@@ -53,7 +53,6 @@ window's size (also take 720x1170 and 1280x720).
 ### Tests owed (the design is still being shaped, so these wait for a stopping point)
 
 - Touch: real multi-touch in a window (steer + throttle + fire at once), and on a phone in a web build.
-- Web export preset and a browser check (none made yet; no `export_presets.cfg`).
 - Market maths: buy/sell symmetry (no profit from buying and selling in one port), drift over 150 days.
 - Encounter balance: pirate strength by day, whether the base ship can win or must pay, storm damage, losing all
   hull (towed, cargo lost).
