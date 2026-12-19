@@ -1,0 +1,753 @@
+class_name Main
+extends Node3D
+## Sirocco (placeholder name): fly between planets, trade, upgrade, survive encounters; a run lasts
+## RunState.DAYS days and the score is net worth. Flight is on the plane y = 0 with a chase camera.
+
+enum S { TITLE, FLY, PORT, POPUP, MAP, END }
+
+const DAY_SECONDS := 3.0 # seconds of flight per day
+const WORLD_EDGE := 1700.0
+
+var state := S.TITLE
+var run: RunState
+var ship: Ship
+var cam: Camera3D
+var hud: Hud
+var planets: Array[Node3D] = []
+var pirates: Array[Pirate] = []
+var bullets: Array = []
+var derelicts: Array[Node3D] = []
+var storms: Array[Node3D] = []
+var docked_at := -1
+var near_planet := -1
+var course := -1
+var next_encounter := 0.0
+var rng := RandomNumberGenerator.new()
+var bot := false
+var best := 0
+var shake := 0.0
+var in_storm := false
+var _title_angle := 0.0
+var _bullet_mesh: BoxMesh
+var _mat_mine: Material
+var _mat_theirs: Material
+var _bot_wait := 0.0
+
+
+func _ready() -> void:
+	rng.randomize()
+	bot = bot or OS.get_cmdline_user_args().has("--bot")
+	_add_inputs()
+	_build_world()
+	hud = Hud.new()
+	add_child(hud)
+	hud.setup(self)
+	_load_best()
+	show_title()
+	if bot:
+		start_run()
+
+
+# ---------------------------------------------------------------- setup
+
+func _key(action: String, keys: Array) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	for k in keys:
+		var e := InputEventKey.new()
+		e.physical_keycode = k
+		InputMap.action_add_event(action, e)
+
+
+func _add_inputs() -> void:
+	_key("turn_left", [KEY_A, KEY_LEFT])
+	_key("turn_right", [KEY_D, KEY_RIGHT])
+	_key("throttle_up", [KEY_W, KEY_UP])
+	_key("throttle_down", [KEY_S, KEY_DOWN])
+	_key("fire", [KEY_SPACE])
+	_key("dock", [KEY_E, KEY_ENTER])
+	_key("map", [KEY_M, KEY_TAB])
+	_key("dev", [KEY_F1])
+
+
+func _build_world() -> void:
+	var we := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var pm := PanoramaSkyMaterial.new()
+	pm.panorama = _star_texture()
+	sky.sky_material = pm
+	e.sky = sky
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.6, 0.45, 0.35)
+	e.ambient_light_energy = 0.5
+	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.glow_enabled = true
+	e.glow_intensity = 0.5
+	we.environment = e
+	add_child(we)
+
+	add_child(Models.star(Data.STAR_RADIUS))
+	var light := OmniLight3D.new()
+	light.omni_range = 4000.0
+	light.omni_attenuation = 0.4
+	light.light_energy = 2.2
+	light.light_color = Color(1.0, 0.88, 0.72)
+	add_child(light)
+
+	for i in Data.PLANETS.size():
+		var d: Dictionary = Data.PLANETS[i]
+		var pl := Models.planet(d["c1"], d["c2"], float(d["radius"]), 100 + i * 17)
+		pl.position = Data.planet_pos(i)
+		add_child(pl)
+		planets.append(pl)
+
+	ship = Ship.new()
+	ship.setup(Models.ship(Color(0.8, 0.74, 0.62), Color(0.35, 0.3, 0.27), Color(0.4, 0.9, 1.0)))
+	add_child(ship)
+	ship.hide()
+
+	cam = Camera3D.new()
+	cam.near = 0.5
+	cam.far = 9000.0
+	add_child(cam)
+	cam.position = Vector3(0, 900, 1800)
+	cam.look_at(Vector3.ZERO)
+
+	_bullet_mesh = BoxMesh.new()
+	_bullet_mesh.size = Vector3(0.35, 0.35, 2.6)
+	_mat_mine = Models.mat(Color(0.5, 1.0, 0.95), 4.0, true)
+	_mat_theirs = Models.mat(Color(1.0, 0.35, 0.2), 4.0, true)
+
+
+func _star_texture() -> ImageTexture:
+	var w := 2048
+	var h := 1024
+	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
+	img.fill(Color(0.035, 0.025, 0.03))
+	var r := RandomNumberGenerator.new()
+	r.seed = 7
+	# a faint warm band, like a dusty galaxy (drawn in 2x2 blocks to keep start-up quick)
+	for y in range(h / 2 - 140, h / 2 + 140, 2):
+		var k := 1.0 - absf(y - h / 2.0) / 140.0
+		for x in range(0, w, 2):
+			var n := 0.5 + 0.5 * sin(x * 0.006 + y * 0.01) * sin(x * 0.017)
+			var c := Color(0.035, 0.025, 0.03).lerp(Color(0.16, 0.08, 0.05), k * k * n)
+			img.fill_rect(Rect2i(x, y, 2, 2), c)
+	for i in 2600:
+		var x := r.randi_range(0, w - 1)
+		var y := r.randi_range(0, h - 1)
+		var b := r.randf_range(0.3, 1.0)
+		b = b * b
+		var tint := Color(1.0, 0.9, 0.75).lerp(Color(0.8, 0.9, 1.0), r.randf())
+		img.set_pixel(x, y, tint * b)
+	return ImageTexture.create_from_image(img)
+
+
+# ---------------------------------------------------------------- flow
+
+func show_title() -> void:
+	state = S.TITLE
+	ship.hide()
+	hud.show_title(best)
+
+
+func start_run() -> void:
+	_clear_space()
+	run = RunState.new()
+	course = -1
+	ship.show()
+	ship.speed = 0.0
+	# start beside the home planet, facing along its orbit rather than into the star
+	var home := planets[0].position
+	ship.position = home + Vector3(-home.z, 0.0, home.x).normalized() * 100.0
+	hud.lever.set_lever(0.7)
+	_dock(0, false)
+
+
+func _dock(i: int, pass_day: bool) -> void:
+	_clear_space()
+	state = S.PORT
+	docked_at = i
+	if course == i:
+		course = -1
+	run.visited[i] = true
+	if pass_day:
+		run.advance(1.0)
+	var out := (ship.position - planets[i].position)
+	out.y = 0.0
+	if out.length() < 1.0:
+		out = -planets[i].position
+	out = out.normalized()
+	ship.position = planets[i].position + out * (Data.planet_radius(i) + 30.0)
+	ship.heading = atan2(-out.x, -out.z)
+	ship.rotation.y = ship.heading
+	ship.speed = 0.0
+	_follow_cam(1.0, true)
+	if run.over():
+		end_run()
+		return
+	hud.show_port(i)
+
+
+func dock_near() -> void:
+	if state == S.FLY and near_planet >= 0:
+		_dock(near_planet, true)
+
+
+func undock() -> void:
+	if state != S.PORT:
+		return
+	state = S.FLY
+	near_planet = -1
+	next_encounter = rng.randf_range(6.0, 14.0)
+	_follow_cam(1.0, true)
+	hud.show_flight()
+
+
+func open_map() -> void:
+	if state != S.FLY:
+		return
+	state = S.MAP
+	hud.stick.release()
+	hud.fire_btn.release()
+	hud.show_map()
+
+
+func close_map() -> void:
+	hud.map.hide()
+	if state == S.MAP:
+		state = S.FLY
+
+
+func set_course(i: int) -> void:
+	course = i
+	close_map()
+
+
+func end_run() -> void:
+	if run == null:
+		return
+	_clear_space()
+	state = S.END
+	var nw := run.net_worth()
+	if nw > best:
+		best = nw
+		_save_best()
+	hud.show_flight()
+	hud.flight.hide()
+	hud.popup.open("star", Icon.GOLD, [["coin", str(nw)], ["star", str(best)]], [
+		{"icon": "restart", "do": func() -> void: start_run()},
+	])
+
+
+func _clear_space() -> void:
+	for p in pirates:
+		p.queue_free()
+	pirates.clear()
+	for b in bullets:
+		(b["node"] as Node).queue_free()
+	bullets.clear()
+	for d in derelicts:
+		d.queue_free()
+	derelicts.clear()
+	for s in storms:
+		s.queue_free()
+	storms.clear()
+	in_storm = false
+
+
+func _load_best() -> void:
+	var cf := ConfigFile.new()
+	if cf.load("user://best.cfg") == OK:
+		best = int(cf.get_value("score", "best", 0))
+
+
+func _save_best() -> void:
+	var cf := ConfigFile.new()
+	cf.set_value("score", "best", best)
+	cf.save("user://best.cfg")
+
+
+# ---------------------------------------------------------------- frame
+
+func _process(delta: float) -> void:
+	for pl in planets:
+		pl.get_node("Body").rotate_y(delta * 0.03)
+	match state:
+		S.TITLE:
+			_title_angle += delta * 0.05
+			cam.position = Vector3(sin(_title_angle), 0.0, cos(_title_angle)) * 1900.0 + Vector3(0, 650, 0)
+			cam.look_at(Vector3.ZERO)
+		S.FLY:
+			_fly(delta)
+			_follow_cam(delta, false)
+		S.PORT:
+			if bot:
+				_bot_port(delta)
+		S.POPUP:
+			if bot:
+				_bot_wait -= delta
+				if _bot_wait <= 0.0:
+					hud.popup.choose(1 if pirates.size() > 0 else 0)
+		_:
+			pass
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("dock"):
+		dock_near()
+	elif event.is_action_pressed("map"):
+		if state == S.MAP:
+			close_map()
+		else:
+			open_map()
+
+
+func _fly(delta: float) -> void:
+	var steer := hud.stick.value.x + Input.get_axis("turn_left", "turn_right")
+	if Input.is_action_pressed("throttle_up"):
+		hud.lever.set_lever(hud.lever.lever + delta * 0.8)
+	if Input.is_action_pressed("throttle_down"):
+		hud.lever.set_lever(hud.lever.lever - delta * 0.8)
+	var firing := hud.fire_btn.held or Input.is_action_pressed("fire")
+	if bot:
+		var b := _bot_fly()
+		steer = b.x
+		firing = b.y > 0.5
+		hud.lever.set_lever(1.0)
+	ship.steer = clampf(steer, -1.0, 1.0)
+	ship.throttle = hud.lever.lever
+	ship.max_speed = run.max_speed()
+	ship.slow = 0.5 if in_storm else 1.0
+	ship.step(delta)
+	_push_out(ship, 5.0)
+	run.advance(delta / DAY_SECONDS)
+
+	ship.cooldown -= delta
+	if firing and ship.cooldown <= 0.0:
+		ship.cooldown = run.fire_interval()
+		_fire_player()
+	_step_pirates(delta)
+	_step_bullets(delta)
+	if state != S.FLY:
+		return
+	_step_derelicts(delta)
+	_step_storms(delta)
+	if state != S.FLY:
+		return
+
+	near_planet = -1
+	for i in planets.size():
+		if ship.position.distance_to(planets[i].position) < Data.planet_radius(i) + 70.0:
+			near_planet = i
+	next_encounter -= delta
+	if next_encounter <= 0.0:
+		if near_planet >= 0 or pirates.size() > 0:
+			next_encounter = 3.0
+		else:
+			_roll_encounter()
+	if run.over():
+		end_run()
+		return
+	hud.refresh()
+
+
+func _follow_cam(delta: float, snap: bool) -> void:
+	var vp := get_viewport().get_visible_rect().size
+	var portrait := vp.y > vp.x
+	var back := 20.0 if portrait else 22.0
+	var up := 19.0 if portrait else 10.0
+	cam.keep_aspect = Camera3D.KEEP_WIDTH if portrait else Camera3D.KEEP_HEIGHT
+	cam.fov = 62.0
+	var f := ship.forward()
+	var want := ship.position - f * back + Vector3.UP * up
+	if snap:
+		cam.position = want
+	else:
+		cam.position = cam.position.lerp(want, 1.0 - exp(-delta * 4.0))
+	var look := ship.position + f * (24.0 if portrait else 20.0)
+	if shake > 0.0:
+		shake = maxf(0.0, shake - delta)
+		look += Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * shake * 3.0
+	cam.look_at(look)
+
+
+func _push_out(n: Node3D, pad: float) -> void:
+	for i in planets.size():
+		var d := n.position - planets[i].position
+		var m := Data.planet_radius(i) + pad
+		if d.length() < m:
+			n.position = planets[i].position + d.normalized() * m
+	var ds := n.position
+	var ms := Data.STAR_RADIUS + pad + 10.0
+	if ds.length() < ms:
+		n.position = ds.normalized() * ms
+	if n.position.length() > WORLD_EDGE:
+		n.position = n.position.normalized() * WORLD_EDGE
+	n.position.y = 0.0
+
+
+# ---------------------------------------------------------------- combat
+
+func _spawn_bullet(pos: Vector3, vel: Vector3, mine: bool, dmg: float) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = _bullet_mesh
+	mi.material_override = _mat_mine if mine else _mat_theirs
+	add_child(mi)
+	mi.position = pos
+	mi.look_at(pos + vel)
+	bullets.append({"node": mi, "vel": vel, "life": 1.3, "mine": mine, "dmg": dmg})
+
+
+func _fire_player() -> void:
+	var f := ship.forward()
+	var dir := f
+	var target: Pirate = null
+	var best_a := 0.4
+	for p in pirates:
+		var to := p.position - ship.position
+		if to.length() > 230.0:
+			continue
+		var a := f.angle_to(to)
+		if a < best_a:
+			best_a = a
+			target = p
+	var shot_speed := 150.0 + ship.speed
+	if target != null:
+		var t := target.position.distance_to(ship.position) / shot_speed
+		dir = (target.position + target.forward() * target.speed * t - ship.position).normalized()
+	var side := ship.right() * (1.0 if rng.randf() < 0.5 else -1.0)
+	_spawn_bullet(ship.position + f * 3.0 + side, dir * shot_speed, true, run.gun_damage())
+
+
+func _step_bullets(delta: float) -> void:
+	for i in range(bullets.size() - 1, -1, -1):
+		var b: Dictionary = bullets[i]
+		var n: MeshInstance3D = b["node"]
+		n.position += (b["vel"] as Vector3) * delta
+		b["life"] = float(b["life"]) - delta
+		var hit := false
+		if b["mine"]:
+			for p in pirates:
+				if p.position.distance_to(n.position) < 4.0:
+					p.hp -= float(b["dmg"])
+					hit = true
+					break
+		elif ship.position.distance_to(n.position) < 3.2:
+			hit = true
+			damage_player(float(b["dmg"]))
+		if hit:
+			_blast(n.position, 1.5, Color(1.0, 0.7, 0.3))
+		if hit or float(b["life"]) <= 0.0:
+			n.queue_free()
+			bullets.remove_at(i)
+		if state != S.FLY:
+			return
+
+
+func _step_pirates(delta: float) -> void:
+	for i in range(pirates.size() - 1, -1, -1):
+		var p := pirates[i]
+		var fire := p.step(delta, ship.position, ship.forward() * ship.speed)
+		_push_out(p, 5.0)
+		if fire:
+			var t := p.position.distance_to(ship.position) / 130.0
+			var aim := (ship.position + ship.forward() * ship.speed * t * 0.7 - p.position).normalized()
+			_spawn_bullet(p.position + p.forward() * 3.0, aim * 130.0, false, p.damage)
+		if p.hp <= 0.0:
+			_blast(p.position, 9.0, Color(1.0, 0.55, 0.2))
+			var loot := rng.randi_range(40, 120) + int(run.day)
+			run.gold += loot
+			hud.toast("coin", "+%d" % loot, Icon.GOLD)
+			p.queue_free()
+			pirates.remove_at(i)
+			continue
+		var dist := p.position.distance_to(ship.position)
+		if dist > 450.0 or (p.leaving and dist > 260.0):
+			p.queue_free()
+			pirates.remove_at(i)
+			if pirates.is_empty() and not p.leaving:
+				hud.toast("check", "")
+
+
+func damage_player(d: float) -> void:
+	run.hull -= d
+	shake = 0.35
+	hud.flash()
+	if run.hull <= 0.0:
+		_wrecked()
+
+
+func _wrecked() -> void:
+	# lose the cargo, get towed to the nearest port with a patched hull; not game over
+	_clear_space()
+	run.lose_cargo()
+	run.hull = run.max_hull() * 0.3
+	run.advance(5.0)
+	var nearest := 0
+	var nd := INF
+	for i in planets.size():
+		var d := ship.position.distance_to(planets[i].position)
+		if d < nd:
+			nd = d
+			nearest = i
+	state = S.POPUP
+	_bot_wait = 0.5
+	hud.flight.hide()
+	hud.popup.open("pirate", Color(1.0, 0.4, 0.3), [["crate", "0"], ["day", "+5"]], [
+		{"icon": "dock", "text": Data.planet_name(nearest), "do": func() -> void: _dock(nearest, false)},
+	])
+
+
+func _blast(pos: Vector3, size: float, c: Color) -> void:
+	var b := Models.blast(c)
+	add_child(b)
+	b.position = pos
+	b.scale = Vector3.ONE * 0.3
+	var m := b.material_override as StandardMaterial3D
+	var tw := b.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(b, "scale", Vector3.ONE * size, 0.45)
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.45)
+	tw.chain().tween_callback(b.queue_free)
+
+
+# ---------------------------------------------------------------- encounters
+
+func _ahead(dist: float, spread: float) -> Vector3:
+	var a := ship.heading + rng.randf_range(-spread, spread)
+	return ship.position + Vector3(-sin(a), 0.0, -cos(a)) * dist
+
+
+func _roll_encounter() -> void:
+	next_encounter = rng.randf_range(14.0, 26.0)
+	var value := run.cargo_value()
+	var weights := [30.0 + minf(value / 60.0, 40.0), 20.0, 18.0, 16.0]
+	var total := 0.0
+	for w in weights:
+		total += w
+	var r := rng.randf() * total
+	var k := 0
+	for i in weights.size():
+		r -= weights[i]
+		if r <= 0.0:
+			k = i
+			break
+	_encounter(k)
+
+
+func _encounter(k: int) -> void:
+	match k:
+		0:
+			_pirates()
+		1:
+			_derelict()
+		2:
+			_storm()
+		3:
+			_trader()
+
+
+func dev_encounter(k: int) -> void:
+	if state == S.FLY:
+		_encounter(k)
+
+
+func dev_warp() -> void:
+	if state != S.FLY:
+		return
+	var target := course if course >= 0 else (docked_at + 1) % planets.size()
+	var pp := planets[target].position
+	var out := (ship.position - pp)
+	out.y = 0.0
+	out = out.normalized()
+	ship.position = pp + out * (Data.planet_radius(target) + 50.0)
+	ship.heading = atan2(out.x, out.z)
+	_follow_cam(1.0, true)
+
+
+func _pirates() -> void:
+	var n := 1
+	if run.day > 40.0 and rng.randf() < 0.5:
+		n += 1
+	if run.day > 90.0 and rng.randf() < 0.5:
+		n += 1
+	for j in n:
+		var p := Pirate.new()
+		p.setup(Models.ship(Color(0.25, 0.2, 0.2), Color(0.55, 0.12, 0.08), Color(1.0, 0.3, 0.15), true))
+		p.position = _ahead(rng.randf_range(160.0, 210.0), 0.6) + ship.right() * (j * 14.0)
+		p.heading = atan2(-(ship.position - p.position).x, -(ship.position - p.position).z)
+		p.rotation.y = p.heading
+		p.max_speed = 44.0 + run.day * 0.07
+		p.hp = 25.0 + run.day * 0.35
+		p.damage = 5.0 + run.day / 25.0
+		add_child(p)
+		pirates.append(p)
+	var demand := maxi(60, int(run.net_worth() * 0.12))
+	state = S.POPUP
+	_bot_wait = 0.5
+	hud.flight.hide()
+	hud.popup.open("pirate", Color(1.0, 0.4, 0.3), [["pirate", "x%d" % n, Color(1.0, 0.4, 0.3)]], [
+		{"icon": "coin", "text": str(demand), "enabled": run.gold >= demand, "do": func() -> void: _pay_pirates(demand)},
+		{"icon": "fire", "do": func() -> void: _resume()},
+	])
+
+
+func _pay_pirates(demand: int) -> void:
+	run.gold -= demand
+	for p in pirates:
+		p.leaving = true
+	_resume()
+
+
+func _resume() -> void:
+	state = S.FLY
+	hud.show_flight()
+
+
+func _derelict() -> void:
+	var d := Models.derelict()
+	d.position = _ahead(rng.randf_range(110.0, 160.0), 0.5)
+	add_child(d)
+	derelicts.append(d)
+	hud.toast("derelict", "", Color(0.4, 0.8, 1.0))
+
+
+func _step_derelicts(delta: float) -> void:
+	for i in range(derelicts.size() - 1, -1, -1):
+		var d := derelicts[i]
+		d.rotate_y(delta * 0.4)
+		d.rotate_x(delta * 0.15)
+		var dist := d.position.distance_to(ship.position)
+		if dist < 10.0:
+			var g := rng.randi_range(0, Data.GOODS.size() - 1)
+			var got := run.add_cargo(g, rng.randi_range(2, 6), 0)
+			var gold := rng.randi_range(20, 90)
+			run.gold += gold
+			if got > 0:
+				hud.toast("good", "+%d %s" % [got, String(Data.GOODS[g]["name"])], Data.good_color(g))
+			hud.toast("coin", "+%d" % gold, Icon.GOLD)
+			d.queue_free()
+			derelicts.remove_at(i)
+		elif dist > 900.0:
+			d.queue_free()
+			derelicts.remove_at(i)
+
+
+func _storm() -> void:
+	var r := rng.randf_range(70.0, 110.0)
+	var s := Models.storm(r)
+	s.position = _ahead(rng.randf_range(170.0, 230.0), 0.25)
+	s.set_meta("r", r)
+	s.set_meta("drift", Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)).normalized() * 6.0)
+	add_child(s)
+	storms.append(s)
+	hud.toast("storm", "", Color(1.0, 0.6, 0.25))
+
+
+func _step_storms(delta: float) -> void:
+	var inside := false
+	for i in range(storms.size() - 1, -1, -1):
+		var s := storms[i]
+		s.position += (s.get_meta("drift") as Vector3) * delta
+		s.rotate_y(delta * 0.2)
+		var dist := s.position.distance_to(ship.position)
+		if dist < float(s.get_meta("r")):
+			inside = true
+		elif dist > 900.0:
+			s.queue_free()
+			storms.remove_at(i)
+	if inside and not in_storm:
+		hud.toast("storm", "", Color(1.0, 0.5, 0.2))
+	in_storm = inside
+	if in_storm:
+		run.hull -= 2.5 * delta
+		shake = maxf(shake, 0.08)
+		if run.hull <= 0.0:
+			_wrecked()
+
+
+func _trader() -> void:
+	var held: Array[int] = []
+	for g in Data.GOODS.size():
+		if run.cargo[g] > 0:
+			held.append(g)
+	state = S.POPUP
+	_bot_wait = 0.5
+	hud.flight.hide()
+	if held.size() > 0 and rng.randf() < 0.5:
+		# buys what you carry at a premium
+		var g: int = held[rng.randi_range(0, held.size() - 1)]
+		var q := run.cargo[g]
+		var each := roundi(Data.good_base(g) * rng.randf_range(1.3, 1.6))
+		hud.popup.open("trader", Icon.AMBER, [["good", "x%d" % q, Data.good_color(g)], ["coin", "+%d" % (q * each), Icon.GOLD]], [
+			{"icon": "check", "do": _trader_buys.bind(g, q, each)},
+			{"icon": "cross", "do": _resume},
+		])
+	else:
+		# sells a good cheap
+		var g := rng.randi_range(0, Data.GOODS.size() - 1)
+		var q := mini(rng.randi_range(4, 10), run.space())
+		var each := roundi(Data.good_base(g) * rng.randf_range(0.45, 0.7))
+		var cost := q * each
+		hud.popup.open("trader", Icon.AMBER, [["good", "x%d" % q, Data.good_color(g)], ["coin", "-%d" % cost, Icon.GOLD]], [
+			{"icon": "check", "enabled": q > 0 and run.gold >= cost, "do": _trader_sells.bind(g, q, each)},
+			{"icon": "cross", "do": _resume},
+		])
+
+
+func _trader_buys(g: int, q: int, each: int) -> void:
+	run.gold += q * each
+	run.cargo[g] = 0
+	run.paid[g] = 0
+	_resume()
+
+
+func _trader_sells(g: int, q: int, each: int) -> void:
+	run.gold -= q * each
+	run.add_cargo(g, q, each)
+	_resume()
+
+
+# ---------------------------------------------------------------- bot (tests and the preview film)
+
+func _bot_fly() -> Vector2:
+	if course < 0:
+		course = (docked_at + 1 + rng.randi_range(0, planets.size() - 2)) % planets.size()
+	var target := planets[course].position
+	var fire := 0.0
+	if pirates.size() > 0:
+		target = pirates[0].position
+		fire = 1.0
+	var to := target - ship.position
+	# go round the star
+	if ship.position.length() < Data.STAR_RADIUS + 120.0:
+		to += ship.position.normalized() * 200.0
+	var want := atan2(-to.x, -to.z)
+	var diff := wrapf(want - ship.heading, -PI, PI)
+	if near_planet == course and pirates.is_empty():
+		dock_near()
+	return Vector2(clampf(-diff * 2.0, -1.0, 1.0), fire)
+
+
+func _bot_port(delta: float) -> void:
+	_bot_wait -= delta
+	if _bot_wait > 0.0:
+		return
+	_bot_wait = 0.6
+	for g in Data.GOODS.size():
+		run.sell_all(docked_at, g)
+	var pick := 0
+	var low := INF
+	for g in Data.GOODS.size():
+		var r := float(run.price(docked_at, g)) / Data.good_base(g)
+		if r < low:
+			low = r
+			pick = g
+	run.buy_max(docked_at, pick)
+	if run.hull < run.max_hull() * 0.6:
+		run.repair()
+	course = -1
+	undock()

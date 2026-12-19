@@ -1,0 +1,320 @@
+class_name Hud
+extends CanvasLayer
+## All the screens: title, flight controls and readouts, port, map, encounter cards, dev panel.
+## Laid out for a portrait phone first (720 wide); stretches to landscape and desktop.
+
+var main: Main
+var root: Control
+var flight: Control
+var stick: TouchPad
+var lever: TouchPad
+var fire_btn: TouchPad
+var dock_btn: Button
+var map_btn: Button
+var day_label: Label
+var gold_label: Label
+var cargo_label: Label
+var hull_bar: ProgressBar
+var markers: Markers
+var toasts: VBoxContainer
+var port: PortUI
+var popup: PopupUI
+var map: MapUI
+var title: Control
+var best_label: Label
+var dev: DevPanel
+var flash_rect: ColorRect
+var top_bar: PanelContainer
+var _taps := 0
+var _tap_time := 0.0
+
+
+static func make_theme() -> Theme:
+	var t := Theme.new()
+	t.default_font_size = 30
+	var line := Color(0.9, 0.62, 0.3)
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.13, 0.085, 0.06, 0.92)
+	normal.border_color = line
+	normal.set_border_width_all(3)
+	normal.set_corner_radius_all(18)
+	normal.set_content_margin_all(8)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.22, 0.14, 0.09, 0.95)
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color(0.55, 0.3, 0.12, 0.95)
+	var disabled := normal.duplicate() as StyleBoxFlat
+	disabled.bg_color = Color(0.1, 0.08, 0.07, 0.6)
+	disabled.border_color = Color(0.4, 0.32, 0.25, 0.6)
+	for k in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
+		var sb: StyleBox = normal
+		match k:
+			"hover":
+				sb = hover
+			"pressed", "hover_pressed":
+				sb = pressed
+			"disabled":
+				sb = disabled
+			"focus":
+				sb = StyleBoxEmpty.new()
+		t.set_stylebox(k, "Button", sb)
+	t.set_color("font_color", "Button", Color(1, 0.9, 0.75))
+	t.set_color("font_disabled_color", "Button", Color(0.6, 0.5, 0.4))
+	var panel := StyleBoxFlat.new()
+	panel.bg_color = Color(0.07, 0.045, 0.035, 0.96)
+	panel.border_color = line
+	panel.set_border_width_all(3)
+	panel.set_corner_radius_all(22)
+	panel.set_content_margin_all(22)
+	t.set_stylebox("panel", "PanelContainer", panel)
+	var bgp := StyleBoxFlat.new()
+	bgp.bg_color = Color(0.06, 0.04, 0.03, 0.97)
+	t.set_stylebox("panel", "Panel", bgp)
+	t.set_color("font_color", "Label", Color(1, 0.9, 0.78))
+	var pb_bg := StyleBoxFlat.new()
+	pb_bg.bg_color = Color(0.2, 0.12, 0.08)
+	pb_bg.set_corner_radius_all(8)
+	var pb_fill := StyleBoxFlat.new()
+	pb_fill.bg_color = Color(0.95, 0.62, 0.28)
+	pb_fill.set_corner_radius_all(8)
+	t.set_stylebox("background", "ProgressBar", pb_bg)
+	t.set_stylebox("fill", "ProgressBar", pb_fill)
+	return t
+
+
+static func place(c: Control, anchor: Vector2, offset: Vector2, sz: Vector2) -> void:
+	c.anchor_left = anchor.x
+	c.anchor_right = anchor.x
+	c.anchor_top = anchor.y
+	c.anchor_bottom = anchor.y
+	c.offset_left = offset.x
+	c.offset_top = offset.y
+	c.offset_right = offset.x + sz.x
+	c.offset_bottom = offset.y + sz.y
+
+
+func setup(m: Main) -> void:
+	main = m
+	root = Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = make_theme()
+	add_child(root)
+	_build_flight()
+	_build_top()
+	port = PortUI.new()
+	port.main = m
+	root.add_child(port)
+	port.hide()
+	map = MapUI.new()
+	map.main = m
+	root.add_child(map)
+	map.picked.connect(func(i: int) -> void: main.set_course(i))
+	map.closed.connect(func() -> void: main.close_map())
+	popup = PopupUI.new()
+	root.add_child(popup)
+	_build_title()
+	flash_rect = ColorRect.new()
+	flash_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flash_rect.color = Color(1.0, 0.25, 0.1, 0.0)
+	root.add_child(flash_rect)
+	dev = DevPanel.new()
+	dev.main = m
+	root.add_child(dev)
+
+
+func _build_top() -> void:
+	top_bar = PanelContainer.new()
+	top_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top_bar.offset_bottom = 92
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.04, 0.03, 0.75)
+	sb.set_content_margin_all(12)
+	top_bar.add_theme_stylebox_override("panel", sb)
+	root.add_child(top_bar)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	top_bar.add_child(row)
+	var day_box := HBoxContainer.new()
+	day_box.mouse_filter = Control.MOUSE_FILTER_STOP
+	day_box.gui_input.connect(_on_day_input)
+	day_box.add_child(Icon.make("day", 44))
+	day_label = Label.new()
+	day_box.add_child(day_label)
+	row.add_child(day_box)
+	row.add_child(_spacer())
+	row.add_child(Icon.make("coin", 44))
+	gold_label = Label.new()
+	row.add_child(gold_label)
+	row.add_child(_spacer())
+	row.add_child(Icon.make("crate", 44))
+	cargo_label = Label.new()
+	row.add_child(cargo_label)
+	row.add_child(_spacer())
+	row.add_child(Icon.make("hull", 44))
+	hull_bar = ProgressBar.new()
+	hull_bar.show_percentage = false
+	hull_bar.custom_minimum_size = Vector2(120, 26)
+	hull_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hull_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(hull_bar)
+
+
+func _spacer() -> Control:
+	var s := Control.new()
+	s.custom_minimum_size = Vector2(6, 0)
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return s
+
+
+func _build_flight() -> void:
+	flight = Control.new()
+	flight.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	flight.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(flight)
+	markers = Markers.new()
+	markers.main = main
+	markers.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	flight.add_child(markers)
+	stick = TouchPad.new()
+	stick.mode = TouchPad.Mode.STICK
+	place(stick, Vector2(0, 1), Vector2(24, -324), Vector2(280, 280))
+	flight.add_child(stick)
+	lever = TouchPad.new()
+	lever.mode = TouchPad.Mode.LEVER
+	place(lever, Vector2(1, 1), Vector2(-134, -400), Vector2(110, 360))
+	flight.add_child(lever)
+	fire_btn = TouchPad.new()
+	fire_btn.mode = TouchPad.Mode.HOLD
+	place(fire_btn, Vector2(1, 1), Vector2(-344, -244), Vector2(196, 196))
+	flight.add_child(fire_btn)
+	dock_btn = Icon.button_text("dock", "", Vector2(320, 104))
+	place(dock_btn, Vector2(0.5, 0), Vector2(-160, 108), Vector2(320, 104))
+	dock_btn.pressed.connect(func() -> void: main.dock_near())
+	flight.add_child(dock_btn)
+	map_btn = Icon.button("map", Vector2(100, 100))
+	place(map_btn, Vector2(1, 0), Vector2(-124, 108), Vector2(100, 100))
+	map_btn.pressed.connect(func() -> void: main.open_map())
+	flight.add_child(map_btn)
+	toasts = VBoxContainer.new()
+	toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toasts.alignment = BoxContainer.ALIGNMENT_BEGIN
+	place(toasts, Vector2(0.5, 0), Vector2(-200, 226), Vector2(400, 300))
+	flight.add_child(toasts)
+
+
+func _build_title() -> void:
+	title = Control.new()
+	title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(title)
+	var col := VBoxContainer.new()
+	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation", 40)
+	title.add_child(col)
+	var name_l := Label.new()
+	name_l.text = "SIROCCO"
+	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_l.add_theme_font_size_override("font_size", 96)
+	name_l.add_theme_color_override("font_color", Color(1.0, 0.8, 0.5))
+	col.add_child(name_l)
+	var play := Icon.button("play", Vector2(220, 220))
+	play.name = "Play"
+	play.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	play.pressed.connect(func() -> void: main.start_run())
+	col.add_child(play)
+	var best_row := HBoxContainer.new()
+	best_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	best_row.add_child(Icon.make("star", 48))
+	best_label = Label.new()
+	best_row.add_child(best_label)
+	col.add_child(best_row)
+
+
+func show_title(best: int) -> void:
+	_hide_all()
+	best_label.text = str(best)
+	best_label.get_parent().visible = best > 0
+	title.show()
+
+
+func show_flight() -> void:
+	_hide_all()
+	top_bar.show()
+	flight.show()
+	refresh()
+
+
+func show_port(p: int) -> void:
+	_hide_all()
+	port.open(p)
+
+
+func show_map() -> void:
+	map.show()
+	map.queue_redraw()
+
+
+func _hide_all() -> void:
+	title.hide()
+	flight.hide()
+	port.hide()
+	map.hide()
+	popup.hide()
+	top_bar.hide()
+	stick.release()
+	fire_btn.release()
+
+
+func refresh() -> void:
+	var run := main.run
+	if run == null:
+		return
+	day_label.text = "%d/%d" % [mini(floori(run.day), RunState.DAYS), RunState.DAYS]
+	gold_label.text = str(run.gold)
+	cargo_label.text = "%d/%d" % [run.cargo_count(), run.capacity()]
+	hull_bar.max_value = run.max_hull()
+	hull_bar.value = run.hull
+	var near := main.near_planet
+	dock_btn.visible = near >= 0 and main.state == Main.S.FLY
+	if near >= 0:
+		(dock_btn.get_meta("label") as Label).text = Data.planet_name(near)
+
+
+func toast(icon: String, text: String, c: Color = Icon.AMBER) -> void:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(Icon.make(icon, 48, c))
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", 34)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	l.add_theme_constant_override("outline_size", 8)
+	row.add_child(l)
+	toasts.add_child(row)
+	var tw := row.create_tween()
+	tw.tween_interval(2.2)
+	tw.tween_property(row, "modulate:a", 0.0, 0.6)
+	tw.tween_callback(row.queue_free)
+
+
+func flash() -> void:
+	flash_rect.color.a = 0.35
+	var tw := flash_rect.create_tween()
+	tw.tween_property(flash_rect, "color:a", 0.0, 0.3)
+
+
+func _on_day_input(event: InputEvent) -> void:
+	# five quick taps on the day opens the dev panel
+	if event is InputEventMouseButton and event.pressed:
+		var now := Time.get_ticks_msec() / 1000.0
+		if now - _tap_time > 0.6:
+			_taps = 0
+		_tap_time = now
+		_taps += 1
+		if _taps >= 5:
+			_taps = 0
+			dev.toggle()

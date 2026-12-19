@@ -1,0 +1,202 @@
+class_name Icon
+extends Control
+## Symbols drawn in code, so buttons need no words. Placeholder art; replaced when the UI is designed.
+
+const AMBER := Color(1.0, 0.82, 0.55)
+const GOLD := Color(1.0, 0.8, 0.25)
+const DARK := Color(0.12, 0.08, 0.06)
+
+var kind := ""
+var tint := AMBER
+var _s := 1.0
+var _o := Vector2.ZERO
+
+
+static func make(k: String, sz: float, c: Color = AMBER) -> Icon:
+	var i := Icon.new()
+	i.kind = k
+	i.tint = c
+	i.custom_minimum_size = Vector2(sz, sz)
+	i.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return i
+
+
+## A button with only a symbol on it.
+static func button(k: String, sz := Vector2(96, 96), c: Color = AMBER) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = sz
+	b.focus_mode = Control.FOCUS_NONE
+	var i := Icon.make(k, 8.0, c)
+	b.add_child(i)
+	i.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var m := minf(sz.x, sz.y) * 0.16
+	i.offset_left = m
+	i.offset_top = m
+	i.offset_right = -m
+	i.offset_bottom = -m
+	b.set_meta("icon", i)
+	return b
+
+
+## A button with a symbol and a short number or name.
+static func button_text(k: String, text: String, sz := Vector2(200, 96), c: Color = AMBER) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = sz
+	b.focus_mode = Control.FOCUS_NONE
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	b.add_child(row)
+	var i := Icon.make(k, sz.y * 0.6, c)
+	row.add_child(i)
+	var l := Label.new()
+	l.text = text
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(l)
+	b.set_meta("icon", i)
+	b.set_meta("label", l)
+	return b
+
+
+func set_kind(k: String, c: Color) -> void:
+	kind = k
+	tint = c
+	queue_redraw()
+
+
+func p(x: float, y: float) -> Vector2:
+	return _o + Vector2(x, y) * _s
+
+
+func _poly(pts: Array, c: Color) -> void:
+	var a := PackedVector2Array()
+	for q in pts:
+		a.append(p(q[0], q[1]))
+	draw_colored_polygon(a, c)
+
+
+func _line(x0: float, y0: float, x1: float, y1: float, c: Color, w := 0.09) -> void:
+	draw_line(p(x0, y0), p(x1, y1), c, maxf(2.0, w * _s), true)
+
+
+func _circle(x: float, y: float, r: float, c: Color) -> void:
+	draw_circle(p(x, y), r * _s, c, true, -1.0, true)
+
+
+func _ring(x: float, y: float, r: float, c: Color, w := 0.08) -> void:
+	draw_arc(p(x, y), r * _s, 0.0, TAU, 40, c, maxf(2.0, w * _s), true)
+
+
+func _draw() -> void:
+	_s = minf(size.x, size.y)
+	_o = (size - Vector2(_s, _s)) * 0.5
+	var c := tint
+	match kind:
+		"coin":
+			_circle(0.5, 0.5, 0.38, GOLD)
+			_ring(0.5, 0.5, 0.25, DARK.lerp(GOLD, 0.4), 0.06)
+		"crate":
+			_poly([[0.14, 0.26], [0.86, 0.26], [0.86, 0.84], [0.14, 0.84]], Color(0.72, 0.5, 0.28))
+			_line(0.14, 0.26, 0.86, 0.84, DARK, 0.06)
+			_line(0.86, 0.26, 0.14, 0.84, DARK, 0.06)
+			_line(0.1, 0.26, 0.9, 0.26, DARK, 0.08)
+		"hull":
+			_poly([[0.5, 0.08], [0.86, 0.22], [0.8, 0.6], [0.5, 0.92], [0.2, 0.6], [0.14, 0.22]], c)
+			_poly([[0.5, 0.2], [0.74, 0.3], [0.7, 0.56], [0.5, 0.78]], DARK.lerp(c, 0.5))
+		"day":
+			_circle(0.5, 0.5, 0.2, GOLD)
+			for k in 8:
+				var a := TAU * k / 8.0
+				var d := Vector2(cos(a), sin(a))
+				_line(0.5 + d.x * 0.29, 0.5 + d.y * 0.29, 0.5 + d.x * 0.42, 0.5 + d.y * 0.42, GOLD, 0.07)
+		"map":
+			_ring(0.5, 0.5, 0.4, c, 0.05)
+			_ring(0.5, 0.5, 0.22, c, 0.05)
+			_circle(0.5, 0.5, 0.08, GOLD)
+			_circle(0.5 + 0.4 * 0.71, 0.5 - 0.4 * 0.71, 0.08, c)
+			_circle(0.28, 0.5, 0.07, c)
+		"fire":
+			_ring(0.5, 0.5, 0.3, c, 0.08)
+			_line(0.5, 0.04, 0.5, 0.3, c)
+			_line(0.5, 0.7, 0.5, 0.96, c)
+			_line(0.04, 0.5, 0.3, 0.5, c)
+			_line(0.7, 0.5, 0.96, 0.5, c)
+			_circle(0.5, 0.5, 0.07, c)
+		"dock":
+			draw_arc(p(0.5, 0.58), 0.34 * _s, -0.9, PI + 0.9, 32, c, maxf(2.0, 0.09 * _s), true)
+			_line(0.5, 0.06, 0.5, 0.5, c)
+			_poly([[0.34, 0.38], [0.66, 0.38], [0.5, 0.6]], c)
+		"launch":
+			_poly([[0.5, 0.06], [0.7, 0.6], [0.5, 0.5], [0.3, 0.6]], c)
+			_poly([[0.4, 0.62], [0.6, 0.62], [0.5, 0.94]], Color(1.0, 0.55, 0.2))
+		"plus":
+			_line(0.2, 0.5, 0.8, 0.5, c, 0.13)
+			_line(0.5, 0.2, 0.5, 0.8, c, 0.13)
+		"minus":
+			_line(0.2, 0.5, 0.8, 0.5, c, 0.13)
+		"up":
+			_poly([[0.5, 0.2], [0.86, 0.62], [0.68, 0.62], [0.5, 0.42], [0.32, 0.62], [0.14, 0.62]], c)
+		"all_in":
+			_poly([[0.5, 0.08], [0.84, 0.46], [0.66, 0.46], [0.5, 0.28], [0.34, 0.46], [0.16, 0.46]], c)
+			_poly([[0.5, 0.48], [0.84, 0.86], [0.66, 0.86], [0.5, 0.68], [0.34, 0.86], [0.16, 0.86]], c)
+		"all_out":
+			_poly([[0.5, 0.92], [0.84, 0.54], [0.66, 0.54], [0.5, 0.72], [0.34, 0.54], [0.16, 0.54]], c)
+			_poly([[0.5, 0.52], [0.84, 0.14], [0.66, 0.14], [0.5, 0.32], [0.34, 0.14], [0.16, 0.14]], c)
+		"wrench":
+			_line(0.22, 0.8, 0.6, 0.42, c, 0.14)
+			_circle(0.66, 0.34, 0.2, c)
+			_circle(0.76, 0.24, 0.1, DARK)
+		"engine":
+			_poly([[0.5, 0.08], [0.78, 0.55], [0.62, 0.92], [0.38, 0.92], [0.22, 0.55]], Color(1.0, 0.55, 0.2))
+			_poly([[0.5, 0.4], [0.62, 0.68], [0.5, 0.88], [0.38, 0.68]], GOLD)
+		"pirate":
+			_circle(0.5, 0.42, 0.32, c)
+			_poly([[0.32, 0.6], [0.68, 0.6], [0.64, 0.86], [0.36, 0.86]], c)
+			_circle(0.38, 0.42, 0.09, DARK)
+			_circle(0.62, 0.42, 0.09, DARK)
+			_line(0.45, 0.72, 0.45, 0.86, DARK, 0.05)
+			_line(0.55, 0.72, 0.55, 0.86, DARK, 0.05)
+		"check":
+			_line(0.16, 0.52, 0.4, 0.76, c, 0.13)
+			_line(0.4, 0.76, 0.86, 0.24, c, 0.13)
+		"cross":
+			_line(0.2, 0.2, 0.8, 0.8, c, 0.13)
+			_line(0.8, 0.2, 0.2, 0.8, c, 0.13)
+		"play":
+			_poly([[0.26, 0.14], [0.86, 0.5], [0.26, 0.86]], c)
+		"restart":
+			draw_arc(p(0.5, 0.52), 0.32 * _s, -PI * 0.35, PI * 1.45, 32, c, maxf(2.0, 0.1 * _s), true)
+			_poly([[0.66, 0.06], [0.86, 0.3], [0.58, 0.34]], c)
+		"star":
+			var pts: Array = []
+			for k in 10:
+				var a := -PI / 2.0 + TAU * k / 10.0
+				var r := 0.44 if k % 2 == 0 else 0.19
+				pts.append([0.5 + cos(a) * r, 0.53 + sin(a) * r])
+			_poly(pts, GOLD)
+		"storm":
+			for k in 3:
+				var y := 0.28 + k * 0.22
+				draw_arc(p(0.36, y), 0.14 * _s, PI, TAU, 12, c, maxf(2.0, 0.07 * _s), true)
+				draw_arc(p(0.64, y), 0.14 * _s, 0.0, PI, 12, c, maxf(2.0, 0.07 * _s), true)
+		"derelict":
+			_poly([[0.12, 0.4], [0.62, 0.3], [0.58, 0.62], [0.16, 0.7]], c)
+			_poly([[0.68, 0.36], [0.9, 0.46], [0.84, 0.66], [0.64, 0.6]], c)
+		"trader":
+			_poly([[0.5, 0.1], [0.8, 0.8], [0.5, 0.64], [0.2, 0.8]], c)
+			_circle(0.78, 0.26, 0.14, GOLD)
+		"good":
+			_poly([[0.5, 0.1], [0.88, 0.5], [0.5, 0.9], [0.12, 0.5]], c)
+			_poly([[0.5, 0.24], [0.68, 0.5], [0.5, 0.5], [0.32, 0.5]], c.lightened(0.35))
+		"market":
+			_line(0.5, 0.12, 0.5, 0.86, c, 0.08)
+			_line(0.16, 0.26, 0.84, 0.26, c, 0.08)
+			draw_arc(p(0.22, 0.5), 0.14 * _s, 0.0, PI, 12, c, maxf(2.0, 0.07 * _s), true)
+			draw_arc(p(0.78, 0.5), 0.14 * _s, 0.0, PI, 12, c, maxf(2.0, 0.07 * _s), true)
+			_line(0.3, 0.86, 0.7, 0.86, c, 0.1)
+		"back":
+			_poly([[0.12, 0.5], [0.5, 0.16], [0.5, 0.38], [0.88, 0.38], [0.88, 0.62], [0.5, 0.62], [0.5, 0.84]], c)
+		_:
+			_ring(0.5, 0.5, 0.35, c)

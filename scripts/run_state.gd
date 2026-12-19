@@ -1,0 +1,190 @@
+class_name RunState
+extends RefCounted
+## One run: money, cargo, hull, upgrades, days, and every planet's market.
+
+const DAYS := 150
+const START_GOLD := 600
+const STEP := 1.025 # each unit bought raises a price by this much; each sold lowers it
+
+var gold := START_GOLD
+var day := 1.0
+var hull := 100.0
+var cargo: Array[int] = []
+var paid: Array[int] = [] # total paid for what is held, per good
+var levels := {"hold": 0, "hull": 0, "engine": 0, "guns": 0}
+var factors: Array = [] # per planet, per good: supply and demand drift round 1.0
+var visited: Array[bool] = []
+var rng := RandomNumberGenerator.new()
+var _whole := 1
+
+
+func _init() -> void:
+	rng.randomize()
+	for g in Data.GOODS.size():
+		cargo.append(0)
+		paid.append(0)
+	for p in Data.PLANETS.size():
+		var f: Array[float] = []
+		for g in Data.GOODS.size():
+			f.append(rng.randf_range(0.85, 1.15))
+		factors.append(f)
+		visited.append(false)
+
+
+func capacity() -> int:
+	return 20 + 15 * int(levels["hold"])
+
+
+func cargo_count() -> int:
+	var n := 0
+	for q in cargo:
+		n += q
+	return n
+
+
+func space() -> int:
+	return capacity() - cargo_count()
+
+
+func max_hull() -> float:
+	return 100.0 + 40.0 * int(levels["hull"])
+
+
+func max_speed() -> float:
+	return 40.0 + 9.0 * int(levels["engine"])
+
+
+func gun_damage() -> float:
+	return 10.0 + 6.0 * int(levels["guns"])
+
+
+func fire_interval() -> float:
+	return 0.32 - 0.04 * int(levels["guns"])
+
+
+func price(p: int, g: int) -> int:
+	var d: Dictionary = Data.PLANETS[p]
+	var m := 1.0
+	if (d["cheap"] as Array).has(g):
+		m = 0.55
+	elif (d["dear"] as Array).has(g):
+		m = 1.75
+	return maxi(1, roundi(Data.good_base(g) * m * float(factors[p][g])))
+
+
+func avg_paid(g: int) -> int:
+	if cargo[g] <= 0:
+		return 0
+	return roundi(float(paid[g]) / cargo[g])
+
+
+func buy(p: int, g: int) -> bool:
+	var pr := price(p, g)
+	if gold < pr or space() <= 0:
+		return false
+	gold -= pr
+	cargo[g] += 1
+	paid[g] += pr
+	factors[p][g] = float(factors[p][g]) * STEP
+	return true
+
+
+func sell(p: int, g: int) -> bool:
+	if cargo[g] <= 0:
+		return false
+	factors[p][g] = float(factors[p][g]) / STEP
+	var a := avg_paid(g)
+	gold += price(p, g)
+	paid[g] = maxi(0, paid[g] - a)
+	cargo[g] -= 1
+	return true
+
+
+func buy_max(p: int, g: int) -> void:
+	while buy(p, g):
+		pass
+
+
+func sell_all(p: int, g: int) -> void:
+	while sell(p, g):
+		pass
+
+
+func add_cargo(g: int, q: int, cost_each: int) -> int:
+	var n := mini(q, space())
+	if n <= 0:
+		return 0
+	cargo[g] += n
+	paid[g] += n * cost_each
+	return n
+
+
+func lose_cargo() -> void:
+	for g in cargo.size():
+		cargo[g] = 0
+		paid[g] = 0
+
+
+func upgrade_cost(k: String) -> int:
+	var lvl := int(levels[k])
+	var costs: Array = Data.UPGRADE_COSTS[k]
+	if lvl >= costs.size():
+		return -1
+	return int(costs[lvl])
+
+
+func upgrade(k: String) -> bool:
+	var c := upgrade_cost(k)
+	if c < 0 or gold < c:
+		return false
+	gold -= c
+	levels[k] = int(levels[k]) + 1
+	if k == "hull":
+		hull += 40.0
+	return true
+
+
+func repair_cost() -> int:
+	return ceili((max_hull() - hull) * 2.0)
+
+
+func repair() -> void:
+	var c := repair_cost()
+	if c <= 0:
+		return
+	if gold >= c:
+		gold -= c
+		hull = max_hull()
+	else:
+		hull = minf(max_hull(), hull + gold / 2.0)
+		gold = 0
+
+
+func cargo_value() -> int:
+	var v := 0
+	for g in cargo.size():
+		v += cargo[g] * Data.good_base(g)
+	return v
+
+
+func net_worth() -> int:
+	return gold + cargo_value()
+
+
+func advance(days: float) -> void:
+	day += days
+	while floori(day) > _whole:
+		_whole += 1
+		_tick_markets()
+
+
+func _tick_markets() -> void:
+	for p in factors.size():
+		for g in Data.GOODS.size():
+			var f: float = factors[p][g]
+			f = lerpf(f, 1.0, 0.05) * (1.0 + rng.randf_range(-0.04, 0.04))
+			factors[p][g] = clampf(f, 0.4, 2.5)
+
+
+func over() -> bool:
+	return day >= DAYS + 1
