@@ -1,7 +1,7 @@
 # Sirocco (placeholder name)
 
-A space trading game after Trade Winds, with a desert-planet look to come. Fly a small ship between seven planets
-round a star, buy cheap and sell dear, upgrade the ship, and deal with pirates, wrecks, dust storms and passing
+A space trading game after Trade Winds, with a desert-planet look to come. Fly a small ship between four solar
+systems (nine planets), buy cheap and sell dear, upgrade the ship, and deal with pirates, wrecks and passing
 traders. A run lasts 150 days; the score is net worth (gold plus cargo at base price) at the end.
 
 First playable, 2026-12-19. Looks are placeholders (Godot primitive shapes, drawn symbols); gameplay first, visuals
@@ -17,13 +17,14 @@ Godot 4.7+ (runs on 4.8), GL Compatibility, portrait phone first (720x1280 base,
 | Lever, bottom right | W/S or up/down | Throttle (stays where you leave it) |
 | Crosshair button | Space (hold) | Fire (shots bend a little toward a pirate in front) |
 | Dock button (top, shows the planet's name) | E / Enter | Dock when close to a planet |
-| Orbit button, top right | M / Tab | Star chart; tap a planet to set course |
+| Orbit button, top right | M / Tab | Star chart: tap a system to zoom in, a planet to set course, the arrow to zoom out |
 | Port: scales / wrench tabs | | Market / shipyard |
 | Port: chevrons down, minus, plus, chevrons up | | Sell all, sell one, buy one, buy as many as fit |
 | Port: rocket | | Launch |
 
-Labels over the view give each planet's name and days away; arrows at the edge point to planets off screen
-(the course planet brighter), red marks are pirates, blue a wreck to salvage, orange a dust storm.
+Labels over the view give the name and days away of each planet in the system you are in, of the course planet,
+and of the other systems (by star); arrows at the edge point to those off screen (the course brighter), red marks
+are pirates, blue a wreck to salvage.
 
 In the market a green price is cheap here (the planet makes it), red is dear (it wants it). Under a good you hold:
 how many and the average you paid, green when selling here would be a profit.
@@ -37,7 +38,7 @@ G="/c/Program Files (x86)/Steam/steamapps/common/Godot Engine/godot.windows.opt.
 "$G" --path . -- --bot             # the bot flies, trades and fights by itself
 ```
 
-Dev panel: +1000 gold, repair, force each encounter, +10 days, warp to course, end run.
+Dev panel: +1000 gold, repair, force each encounter (pirates, wreck, trader), +10 days, warp to course, end run.
 
 ## Tests
 
@@ -47,15 +48,19 @@ Dev panel: +1000 gold, repair, force each encounter, +10 days, warp to course, e
 "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tests/shots.gd -- --out=<dir>
 ```
 
-`shots.gd` saves title, port market, shipyard, flight, pirate card, fight, map, trader and end screens at the
+`shots.gd` saves title, port market, shipyard, flight, pirate card, fight, chart (all systems and one system),
+trader and end screens at the
 window's size (also take 720x1170 and 1280x720).
 
 ### Tests owed (the design is still being shaped, so these wait for a stopping point)
 
 - Touch: real multi-touch in a window (steer + throttle + fire at once), and on a phone in a web build.
 - Market maths: buy/sell symmetry (no profit from buying and selling in one port), drift over 150 days.
-- Encounter balance: pirate strength by day, whether the base ship can win or must pay, storm damage, losing all
-  hull (towed, cargo lost).
+- Encounter balance: pirate strength by day, whether the base ship can win or must pay, losing all hull (towed,
+  cargo lost); how many encounters a long leg between systems brings (about 2-3 at base speed).
+- Solar systems (2026-12-20): a full run's pacing at 4 s a day with 40-90 s legs (enough trips in 150 days?);
+  route profits between each pair of systems; the chart at 720x1170 and 1280x720 and tapping it on a phone; flying
+  from one system to another by hand (the bot's star-avoiding only checked in a 2-minute run).
 - Full run to day 150 by the bot: end card, best score saved.
 - Attract script for a preview film (`tests/attract.gd`), when it goes toward the arcade.
 - Winding/inside-out check once real models replace the primitives.

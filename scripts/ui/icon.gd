@@ -176,11 +176,6 @@ func _draw() -> void:
 				var r := 0.44 if k % 2 == 0 else 0.19
 				pts.append([0.5 + cos(a) * r, 0.53 + sin(a) * r])
 			_poly(pts, GOLD)
-		"storm":
-			for k in 3:
-				var y := 0.28 + k * 0.22
-				draw_arc(p(0.36, y), 0.14 * _s, PI, TAU, 12, c, maxf(2.0, 0.07 * _s), true)
-				draw_arc(p(0.64, y), 0.14 * _s, 0.0, PI, 12, c, maxf(2.0, 0.07 * _s), true)
 		"derelict":
 			_poly([[0.12, 0.4], [0.62, 0.3], [0.58, 0.62], [0.16, 0.7]], c)
 			_poly([[0.68, 0.36], [0.9, 0.46], [0.84, 0.66], [0.64, 0.6]], c)

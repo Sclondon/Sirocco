@@ -1,7 +1,8 @@
 class_name Markers
 extends Control
-## Over the flight view: each planet's name and days away (an arrow at the edge when off screen),
-## pirates in red, wrecks to salvage in blue, dust storms in orange. The course planet is brighter.
+## Over the flight view: the planets of the system the ship is in (and the course planet) by name and
+## days away, other systems by star name and days; an arrow at the edge when off screen. Pirates in red,
+## wrecks to salvage in blue. The course is brighter.
 
 var main: Main
 var _drawn: Array[Vector2] = []
@@ -23,20 +24,30 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	var cam := main.cam
 	var speed := maxf(main.run.max_speed(), 1.0)
+	var here := Data.system_at(main.ship.position)
+	var course_sys := Data.planet_system(main.course) if main.course >= 0 else -1
 	for i in main.planets.size():
+		var on := i == main.course
+		if not on and Data.planet_system(i) != here:
+			continue
 		var pos := main.planets[i].position
 		var dist := maxf(0.0, main.ship.position.distance_to(pos) - Data.planet_radius(i))
 		var days := ceili(dist / speed / Main.DAY_SECONDS)
-		var on := i == main.course
 		var c := Color(1.0, 0.85, 0.45) if on else Color(1.0, 0.9, 0.8, 0.7)
 		var text := "%s  %dd" % [Data.planet_name(i), days]
 		_mark(cam, pos + Vector3(0, Data.planet_radius(i) * 1.1, 0), c, text, font, 34 if on else 26, on)
+	for s in Data.SYSTEMS.size():
+		if s == here or s == course_sys:
+			continue
+		var pos := Data.system_pos(s)
+		var dist := maxf(0.0, main.ship.position.distance_to(pos) - Data.SYSTEM_REACH * 0.6)
+		var days := ceili(dist / speed / Main.DAY_SECONDS)
+		var col: Color = Data.SYSTEMS[s]["col"]
+		_mark(cam, pos + Vector3(0, Data.star_radius(s) * 1.2, 0), Color(col, 0.75), "%s  %dd" % [Data.system_name(s), days], font, 26, false)
 	for p in main.pirates:
 		_mark(cam, p.position, Color(1.0, 0.3, 0.2), "", font, 24, true)
 	for d in main.derelicts:
 		_mark(cam, d.position, Color(0.4, 0.8, 1.0), "", font, 24, true)
-	for s in main.storms:
-		_mark(cam, s.position, Color(1.0, 0.6, 0.25, 0.8), "", font, 24, false)
 
 
 func _mark(cam: Camera3D, pos: Vector3, c: Color, text: String, font: Font, fs: int, arrow_big: bool) -> void:

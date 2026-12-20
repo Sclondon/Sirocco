@@ -91,21 +91,16 @@ static func planet(c1: Color, c2: Color, radius: float, seed_i: int) -> Node3D:
 	m.roughness = 1.0
 	var body := _part(root, sm, m, Vector3.ZERO)
 	body.name = "Body"
-	# the docking ring round the planet
-	var ring := TorusMesh.new()
-	ring.inner_radius = radius * 1.32
-	ring.outer_radius = radius * 1.38
-	ring.rings = 64
-	_part(root, ring, mat(Color(1.0, 0.7, 0.35), 1.6, true), Vector3.ZERO, Vector3(6, 0, 4))
+	# no rings round planets (the user, 2026-12-20); docking is flying close and the dock button
 	return root
 
 
-static func star(radius: float) -> Node3D:
+static func star(radius: float, c := Color(1.0, 0.86, 0.6)) -> Node3D:
 	var root := Node3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = radius
 	sm.height = radius * 2.0
-	_part(root, sm, mat(Color(1.0, 0.86, 0.6), 2.5, true), Vector3.ZERO)
+	_part(root, sm, mat(c, 2.5, true), Vector3.ZERO)
 	var halo := QuadMesh.new()
 	halo.size = Vector2(radius * 6.0, radius * 6.0)
 	var gt := GradientTexture2D.new()
@@ -113,8 +108,8 @@ static func star(radius: float) -> Node3D:
 	gt.fill_from = Vector2(0.5, 0.5)
 	gt.fill_to = Vector2(1.0, 0.5)
 	var g := Gradient.new()
-	g.set_color(0, Color(1.0, 0.75, 0.4, 0.7))
-	g.set_color(1, Color(1.0, 0.5, 0.2, 0.0))
+	g.set_color(0, Color(c.r, c.g * 0.88, c.b * 0.7, 0.7))
+	g.set_color(1, Color(c.r, c.g * 0.6, c.b * 0.35, 0.0))
 	gt.gradient = g
 	var hm := StandardMaterial3D.new()
 	hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -138,26 +133,6 @@ static func derelict() -> Node3D:
 	lamp.radius = 0.5
 	lamp.height = 1.0
 	_part(root, lamp, mat(Color(0.4, 0.8, 1.0), 4.0, true), Vector3(0, 1.2, 0))
-	return root
-
-
-static func storm(radius: float) -> Node3D:
-	var root := Node3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = radius
-	sm.height = radius * 1.0
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.albedo_color = Color(0.85, 0.55, 0.25, 0.28)
-	var n := FastNoiseLite.new()
-	n.frequency = 0.02
-	var nt := NoiseTexture2D.new()
-	nt.seamless = true
-	nt.noise = n
-	m.albedo_texture = nt
-	_part(root, sm, m, Vector3.ZERO)
 	return root
 
 

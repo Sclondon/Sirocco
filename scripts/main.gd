@@ -5,8 +5,7 @@ extends Node3D
 
 enum S { TITLE, FLY, PORT, POPUP, MAP, END }
 
-const DAY_SECONDS := 3.0 # seconds of flight per day
-const WORLD_EDGE := 1700.0
+const DAY_SECONDS := 4.0 # seconds of flight per day
 
 var state := S.TITLE
 var run: RunState
@@ -17,7 +16,6 @@ var planets: Array[Node3D] = []
 var pirates: Array[Pirate] = []
 var bullets: Array = []
 var derelicts: Array[Node3D] = []
-var storms: Array[Node3D] = []
 var docked_at := -1
 var near_planet := -1
 var course := -1
@@ -26,7 +24,6 @@ var rng := RandomNumberGenerator.new()
 var bot := false
 var best := 0
 var shake := 0.0
-var in_storm := false
 var _title_angle := 0.0
 var _bullet_mesh: BoxMesh
 var _mat_mine: Material
@@ -88,13 +85,24 @@ func _build_world() -> void:
 	we.environment = e
 	add_child(we)
 
-	add_child(Models.star(Data.STAR_RADIUS))
-	var light := OmniLight3D.new()
-	light.omni_range = 4000.0
-	light.omni_attenuation = 0.4
-	light.light_energy = 2.2
-	light.light_color = Color(1.0, 0.88, 0.72)
-	add_child(light)
+	# one star and light per solar system; a faint far light keeps ships readable between systems
+	for s in Data.SYSTEMS.size():
+		var col: Color = Data.SYSTEMS[s]["col"]
+		var st := Models.star(Data.star_radius(s), col)
+		st.position = Data.system_pos(s)
+		add_child(st)
+		var light := OmniLight3D.new()
+		light.omni_range = Data.SYSTEM_REACH * 1.8
+		light.omni_attenuation = 0.4
+		light.light_energy = 2.2
+		light.light_color = col.lerp(Color.WHITE, 0.3)
+		light.position = Data.system_pos(s)
+		add_child(light)
+	var far := DirectionalLight3D.new()
+	far.light_energy = 0.35
+	far.light_color = Color(1.0, 0.85, 0.7)
+	far.rotation_degrees = Vector3(-50, 30, 0)
+	add_child(far)
 
 	for i in Data.PLANETS.size():
 		var d: Dictionary = Data.PLANETS[i]
@@ -159,9 +167,9 @@ func start_run() -> void:
 	course = -1
 	ship.show()
 	ship.speed = 0.0
-	# start beside the home planet, facing along its orbit rather than into the star
-	var home := planets[0].position
-	ship.position = home + Vector3(-home.z, 0.0, home.x).normalized() * 100.0
+	# start beside the home planet, facing along its orbit rather than into its star
+	var home := planets[0].position - Data.system_pos(Data.planet_system(0))
+	ship.position = planets[0].position + Vector3(-home.z, 0.0, home.x).normalized() * 100.0
 	hud.lever.set_lever(0.7)
 	_dock(0, false)
 
@@ -178,7 +186,7 @@ func _dock(i: int, pass_day: bool) -> void:
 	var out := (ship.position - planets[i].position)
 	out.y = 0.0
 	if out.length() < 1.0:
-		out = -planets[i].position
+		out = planets[i].position - Data.system_pos(Data.planet_system(i))
 	out = out.normalized()
 	ship.position = planets[i].position + out * (Data.planet_radius(i) + 30.0)
 	ship.heading = atan2(-out.x, -out.z)
@@ -252,10 +260,6 @@ func _clear_space() -> void:
 	for d in derelicts:
 		d.queue_free()
 	derelicts.clear()
-	for s in storms:
-		s.queue_free()
-	storms.clear()
-	in_storm = false
 
 
 func _load_best() -> void:
@@ -278,7 +282,7 @@ func _process(delta: float) -> void:
 	match state:
 		S.TITLE:
 			_title_angle += delta * 0.05
-			cam.position = Vector3(sin(_title_angle), 0.0, cos(_title_angle)) * 1900.0 + Vector3(0, 650, 0)
+			cam.position = Vector3(sin(_title_angle), 0.0, cos(_title_angle)) * 3000.0 + Vector3(0, 1300, 0)
 			cam.look_at(Vector3.ZERO)
 		S.FLY:
 			_fly(delta)
@@ -320,7 +324,6 @@ func _fly(delta: float) -> void:
 	ship.steer = clampf(steer, -1.0, 1.0)
 	ship.throttle = hud.lever.lever
 	ship.max_speed = run.max_speed()
-	ship.slow = 0.5 if in_storm else 1.0
 	ship.step(delta)
 	_push_out(ship, 5.0)
 	run.advance(delta / DAY_SECONDS)
@@ -334,15 +337,13 @@ func _fly(delta: float) -> void:
 	if state != S.FLY:
 		return
 	_step_derelicts(delta)
-	_step_storms(delta)
-	if state != S.FLY:
-		return
 
 	near_planet = -1
 	for i in planets.size():
 		if ship.position.distance_to(planets[i].position) < Data.planet_radius(i) + 70.0:
 			near_planet = i
-	next_encounter -= delta
+	# encounters mostly happen on the long legs between systems
+	next_encounter -= delta * (0.25 if Data.system_at(ship.position) >= 0 else 1.0)
 	if next_encounter <= 0.0:
 		if near_planet >= 0 or pirates.size() > 0:
 			next_encounter = 3.0
@@ -380,12 +381,13 @@ func _push_out(n: Node3D, pad: float) -> void:
 		var m := Data.planet_radius(i) + pad
 		if d.length() < m:
 			n.position = planets[i].position + d.normalized() * m
-	var ds := n.position
-	var ms := Data.STAR_RADIUS + pad + 10.0
-	if ds.length() < ms:
-		n.position = ds.normalized() * ms
-	if n.position.length() > WORLD_EDGE:
-		n.position = n.position.normalized() * WORLD_EDGE
+	for s in Data.SYSTEMS.size():
+		var ds := n.position - Data.system_pos(s)
+		var ms := Data.star_radius(s) + pad + 10.0
+		if ds.length() < ms:
+			n.position = Data.system_pos(s) + ds.normalized() * ms
+	if n.position.length() > Data.WORLD_EDGE:
+		n.position = n.position.normalized() * Data.WORLD_EDGE
 	n.position.y = 0.0
 
 
@@ -522,9 +524,9 @@ func _ahead(dist: float, spread: float) -> Vector3:
 
 
 func _roll_encounter() -> void:
-	next_encounter = rng.randf_range(14.0, 26.0)
+	next_encounter = rng.randf_range(16.0, 28.0)
 	var value := run.cargo_value()
-	var weights := [30.0 + minf(value / 60.0, 40.0), 20.0, 18.0, 16.0]
+	var weights := [36.0 + minf(value / 60.0, 40.0), 26.0, 22.0] # pirates, wreck, trader
 	var total := 0.0
 	for w in weights:
 		total += w
@@ -545,8 +547,6 @@ func _encounter(k: int) -> void:
 		1:
 			_derelict()
 		2:
-			_storm()
-		3:
 			_trader()
 
 
@@ -636,39 +636,6 @@ func _step_derelicts(delta: float) -> void:
 			derelicts.remove_at(i)
 
 
-func _storm() -> void:
-	var r := rng.randf_range(70.0, 110.0)
-	var s := Models.storm(r)
-	s.position = _ahead(rng.randf_range(170.0, 230.0), 0.25)
-	s.set_meta("r", r)
-	s.set_meta("drift", Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)).normalized() * 6.0)
-	add_child(s)
-	storms.append(s)
-	hud.toast("storm", "", Color(1.0, 0.6, 0.25))
-
-
-func _step_storms(delta: float) -> void:
-	var inside := false
-	for i in range(storms.size() - 1, -1, -1):
-		var s := storms[i]
-		s.position += (s.get_meta("drift") as Vector3) * delta
-		s.rotate_y(delta * 0.2)
-		var dist := s.position.distance_to(ship.position)
-		if dist < float(s.get_meta("r")):
-			inside = true
-		elif dist > 900.0:
-			s.queue_free()
-			storms.remove_at(i)
-	if inside and not in_storm:
-		hud.toast("storm", "", Color(1.0, 0.5, 0.2))
-	in_storm = inside
-	if in_storm:
-		run.hull -= 2.5 * delta
-		shake = maxf(shake, 0.08)
-		if run.hull <= 0.0:
-			_wrecked()
-
-
 func _trader() -> void:
 	var held: Array[int] = []
 	for g in Data.GOODS.size():
@@ -722,9 +689,11 @@ func _bot_fly() -> Vector2:
 		target = pirates[0].position
 		fire = 1.0
 	var to := target - ship.position
-	# go round the star
-	if ship.position.length() < Data.STAR_RADIUS + 120.0:
-		to += ship.position.normalized() * 200.0
+	# go round stars
+	for s in Data.SYSTEMS.size():
+		var off := ship.position - Data.system_pos(s)
+		if off.length() < Data.star_radius(s) + 120.0:
+			to += off.normalized() * 200.0
 	var want := atan2(-to.x, -to.z)
 	var diff := wrapf(want - ship.heading, -PI, PI)
 	if near_planet == course and pirates.is_empty():

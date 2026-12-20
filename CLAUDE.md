@@ -12,14 +12,18 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
 
 ## Whose calls
 - The user's: Trade Winds-style trading between planets you fly up to; encounters like pirates; ships are spaceships,
-  not boats; build the game first, visuals later.
-- Claude's picks (not confirmed): the name Sirocco and the planet names; 150 days; the goods, prices and upgrade
+  not boats; build the game first, visuals later; travel between solar systems, not one star; no rings on planets;
+  no dust storms (2026-12-20).
+- Claude's picks (not confirmed): four systems of 2-3 planets each, their places, themes and wind names; the name
+  Sirocco and the planet names; 150 days at 4 s a day; the goods, prices and upgrade
   numbers; flight on a flat plane with a chase camera; the encounter set and odds; web/phone-first GL Compatibility
   (the user was asked web vs PC and did not answer).
 
 ## Conventions
 - No physics engine in play: ships, shots and hits are moved and checked by distance in `main.gd`.
 - Everything happens on the plane y = 0; `Ship.heading` is yaw, forward is `(-sin h, 0, -cos h)`.
+- The map lives in `Data.SYSTEMS` (star places) and `Data.PLANETS` (each with `system`, `angle`, `orbit`); use
+  `Data.planet_pos`, `Data.system_pos`, `Data.system_at`, never a star at the origin.
 - Placeholder models are built in `scripts/models.gd` from primitives. When the look is set, replace them with
   Blender models (`blender-models` skill) and keep colour in textures (C:\Projects\CLAUDE.md).
 - UI is built in code in `scripts/ui/`. Use `set_anchors_and_offsets_preset`, not `set_anchors_preset`, on fresh

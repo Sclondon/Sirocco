@@ -253,8 +253,7 @@ func show_port(p: int) -> void:
 
 
 func show_map() -> void:
-	map.show()
-	map.queue_redraw()
+	map.open()
 
 
 func _hide_all() -> void:
