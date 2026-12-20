@@ -130,9 +130,11 @@ original (no book terms) and only used in these notes; the game shows just the s
   the calendar, so the 150-day economy is unchanged. No fuel or other cost.
 - **Encounters:** nothing can stop it mid-fold. Encounters that fall due while folding wait, and at most one meets
   the ship where it drops out (so a fold leg is no safer than flying it).
-- **Wake:** a tunnel of colour streaks round the ship pinching to a point ahead, three ribbons spiralling past, and
-  streaks of light rushing by; the camera kicks and its view stretches. After a drop-out the wake stays where it was
-  and fades. Speed, charge time and wake strength are on the dev panel.
+- **Wake:** subtle, after the user's "The worm hole effect is wayyy too much" (2026-12-20): a thin set of light
+  streaks rushing by, two faint coloured ribbons spiralling past, and a barely-there ring of colour streaks at the
+  screen's edges (the first version was a bright full-screen tunnel pinching to a point ahead). A light camera kick
+  and a small view stretch. After a drop-out the wake stays where it was and fades. Speed, charge time and wake
+  strength are on the dev panel (strength 1 is the subtle look; about 5 is the first one).
 
 ### Ship effects (the user's ask; looks Claude's picks)
 Every hull has its own engine glow, set in its row of `Data.HULLS` and placed on that model's nozzles: Drifter four

@@ -101,7 +101,7 @@ func _apply() -> void:
 				flick = 0.95 + 0.05 * sin(_t * 23.0 + ph)
 		var k := (0.35 + 0.65 * on) * flick
 		var w := _size * (0.6 + 0.5 * on + 0.25 * over)
-		var len := _len * (0.15 + 0.85 * on + 0.9 * over) * flick
+		var len := _len * (0.15 + 0.85 * on + 0.3 * over) * flick
 		var wide := 2.4 if _style != "flare" else 3.4
 		var cw := w
 		if ring != null:

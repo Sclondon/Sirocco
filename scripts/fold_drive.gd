@@ -12,8 +12,9 @@ extends Node3D
 ##     not the calendar, so the 150-day economy is unchanged. No other cost.
 ##   - Nothing can stop it mid-fold: encounters that fall due while folding wait, and at most one meets the ship
 ##     where it drops out.
-## The wake: a tunnel of colour streaks round the ship that converges ahead, ribbons spiralling past, and streaks of
-## light rushing by; the camera kicks and its view stretches. After a drop-out the wake stays where it was and fades.
+## The wake, toned way down after the user's "The worm hole effect is wayyy too much" (2026-12-20): a thin set of
+## light streaks rushing by, two faint coloured ribbons spiralling past, and a barely-there ring of colour streaks at
+## the screen's edges (the tunnel no longer pinches to the middle); a light camera kick and a small view stretch. After a drop-out the wake stays where it was and fades.
 ## One animated shader (scripts/fx/wake.gdshader) for all three; colour is in the baked textures (tools/bake_fx.gd).
 
 enum F { IDLE, CHARGE, FOLD }
@@ -21,7 +22,7 @@ enum F { IDLE, CHARGE, FOLD }
 const TUNNEL_R := 55.0
 const AHEAD := 900.0
 const BEHIND := 260.0
-const STREAKS := 140
+const STREAKS := 56
 
 var main: Main
 var mode := F.IDLE
@@ -105,20 +106,20 @@ func _tunnel() -> ArrayMesh:
 				var t := float(b) / along
 				var z := lerpf(-AHEAD, BEHIND, t)
 				var ahead := clampf(-z / AHEAD, 0.0, 1.0)
-				var r := TUNNEL_R * lerpf(1.0, 0.04, pow(ahead, 0.7)) * (1.0 + 0.3 * clampf(z / BEHIND, 0.0, 1.0))
+				var r := TUNNEL_R * lerpf(1.0, 0.55, pow(ahead, 0.7)) * (1.0 + 0.3 * clampf(z / BEHIND, 0.0, 1.0))
 				var ang := TAU * a / around
 				st.set_uv(Vector2(float(a) / around, t))
 				st.add_vertex(Vector3(cos(ang) * r, sin(ang) * r * 0.8, z))
 	return st.commit()
 
 
-## Three ribbons spiralling round the ship's path, from far ahead to just behind it.
+## Two ribbons spiralling round the ship's path, from far ahead to just behind it.
 func _ribbon_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var seg := 90
-	for strand in 3:
-		var ph := TAU * strand / 3.0
+	for strand in 2:
+		var ph := TAU * strand / 2.0
 		var pts: Array = []
 		for k in seg + 1:
 			var t := float(k) / seg
@@ -126,7 +127,7 @@ func _ribbon_mesh() -> ArrayMesh:
 			var a := ph + t * TAU * 2.5
 			var r := lerpf(6.0, 26.0, pow(t, 0.8))
 			var c := Vector3(cos(a) * r, sin(a) * r * 0.7, z)
-			var w := Vector3(-sin(a), cos(a) * 0.7, 0.0).normalized() * lerpf(0.8, 3.6, t)
+			var w := Vector3(-sin(a), cos(a) * 0.7, 0.0).normalized() * lerpf(0.3, 1.3, t)
 			pts.append([c - w, c + w, t])
 		for k in seg:
 			var p0: Array = pts[k]
@@ -148,7 +149,7 @@ func _streak_mesh() -> ArrayMesh:
 		var a := r.randf() * TAU
 		var rad := r.randf_range(34.0, 110.0) # clear of the chase camera (about 20 off the path)
 		var c := Vector3(cos(a) * rad, sin(a) * rad * 0.75, 0.0)
-		var side := Vector3(-sin(a), cos(a), 0.0) * r.randf_range(0.15, 0.45)
+		var side := Vector3(-sin(a), cos(a), 0.0) * r.randf_range(0.06, 0.16)
 		var phase := r.randf()
 		var corners := [[c - side + Vector3(0, 0, -0.5), Vector2(0, 0)], [c + side + Vector3(0, 0, -0.5), Vector2(1, 0)],
 			[c + side + Vector3(0, 0, 0.5), Vector2(1, 1)], [c - side + Vector3(0, 0, 0.5), Vector2(0, 1)]]
@@ -223,16 +224,16 @@ func _jump() -> void:
 	mode = F.FOLD
 	_t = 0.0
 	var s := main.ship
-	Fx.burst(main, s.position + s.forward() * 8.0 * main.ship_size(), "flash", Color(0.8, 0.7, 1.0) * 0.9, 14.0, 0.25, 0.2, 1.0)
-	Fx.burst(main, s.position + s.forward() * 6.0, "ring", Color(0.5, 0.8, 1.0) * 0.9, 16.0, 0.5, 0.3, 1.6)
-	main.shake = 0.25
+	Fx.burst(main, s.position + s.forward() * 8.0 * main.ship_size(), "flash", Color(0.8, 0.7, 1.0) * 0.5, 12.0, 0.25, 0.2, 1.0)
+	Fx.burst(main, s.position + s.forward() * 6.0, "ring", Color(0.5, 0.8, 1.0) * 0.45, 14.0, 0.5, 0.3, 1.6)
+	main.shake = 0.1
 
 
 func _drop() -> void:
 	if mode == F.FOLD:
 		var s := main.ship
-		Fx.burst(main, s.position + s.forward() * 6.0, "flash", Color(0.7, 0.85, 1.0) * 2.0, 30.0, 0.45, 0.2, 1.2)
-		main.shake = 0.3
+		Fx.burst(main, s.position + s.forward() * 6.0, "flash", Color(0.7, 0.85, 1.0) * 0.6, 14.0, 0.35, 0.2, 1.2)
+		main.shake = 0.08
 	mode = F.IDLE
 	_charge.hide()
 	main.ship.boost = 1.0
@@ -261,8 +262,8 @@ func day_rate() -> float:
 
 ## Extra camera view angle: a squeeze as it charges, a stretch while folding.
 func fov_add() -> float:
-	var c := -6.0 * clampf(_t / maxf(charge_time, 0.01), 0.0, 1.0) if mode == F.CHARGE else 0.0
-	return c + 26.0 * _amt * (1.0 if mode == F.FOLD else 0.5)
+	var c := -2.0 * clampf(_t / maxf(charge_time, 0.01), 0.0, 1.0) if mode == F.CHARGE else 0.0
+	return c + 7.0 * _amt * (1.0 if mode == F.FOLD else 0.5)
 
 
 ## Called by Main._fly before the ship moves: steering, speed and when to drop out.
@@ -318,9 +319,9 @@ func _process(delta: float) -> void:
 		global_position = s.position
 		rotation = Vector3(0.0, s.heading, 0.0)
 	var k := smoothstep(0.0, 1.0, _amt) * wake_strength # eases in over the first second, so the jump isn't a white-out
-	_tunnel_mat.set_shader_parameter("strength", k * 0.7)
-	_ribbon_mat.set_shader_parameter("strength", k * 1.1)
-	_streak_mat.set_shader_parameter("strength", k * 1.4)
+	_tunnel_mat.set_shader_parameter("strength", k * 0.09)
+	_ribbon_mat.set_shader_parameter("strength", k * 0.5)
+	_streak_mat.set_shader_parameter("strength", k * 0.55)
 	var v := s.speed if mode == F.FOLD else 0.0
 	_streak_mat.set_shader_parameter("streak_speed", v * 1.6)
 	_streak_mat.set_shader_parameter("stretch", 8.0 + v * 0.12)
