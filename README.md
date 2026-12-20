@@ -77,5 +77,7 @@ window's size (also take 720x1170 and 1280x720).
   `markers.gd`, `touch_controls.gd` (stick, lever, fire), `icon.gd` (drawn symbols), `dev_panel.gd`.
 - `art/concept/`: the first concept pictures (wooden galleons, rejected by the user: not used). `.gdignore`d.
 
-Assets: none from outside. The galaxy pictures in `assets/galaxy/` are baked by `tools/make_galaxy.gd` (run it with
-`-s`, then `--import`).
+- `scripts/galaxy.gd`: the galaxy of single stars under the plane (one MultiMesh).
+
+Assets: none from outside. The galaxy's glow and haze textures in `assets/galaxy/` are baked by `tools/bake_galaxy.gd`
+(run it with `-s`, then `--import`). `galaxy.png`, `galaxy_stars.png` and `tools/make_galaxy.gd` are retired, unused.

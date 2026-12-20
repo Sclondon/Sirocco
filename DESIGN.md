@@ -62,10 +62,10 @@ Each system is drawn shrunk about its star by the ship's distance from that star
 and beyond, eased (smoothstep) in between. Star, halo, planets, their spacing and the light's reach all scale.
 Only the drawing shrinks: docking, collisions, the bot, the course and the chart use the true places. Labels and
 edge arrows follow what is drawn. The title view measures from the camera's spot over the plane.
-Under the plane: a spiral galaxy baked to a picture (`tools/make_galaxy.gd`, 2048 px, warm amber), on a 16000-unit
-flat quad 2400 below the plane, drawn added on top of space at 0.45 brightness, its core under the middle of the
-map; and a tiling layer of faint stars at 0.3 of that depth that slides by faster. Both fade out past 8000-14000
-from the camera. All five numbers are on the dev panel.
+Under the plane: a spiral galaxy built like Spore's (the user, 2026-12-20: "too far down, and also needs to be
+constructed like the spore galaxy"): 38,000 single stars in a disc 4200 in radius, its core under the middle of the
+map, the disc's mid-plane 650 below the flight plane (was 2400). A yellow-white bulge, five spiral arms of blue-white
+stars, warmer and denser toward the core, coloured haze along the arms. Depth and brightness are on the dev panel.
 
 ### Shipyard
 Four upgrades, four levels each: hold (+15 units), hull (+40), engine (+9 speed from 40), guns (+6 damage, faster

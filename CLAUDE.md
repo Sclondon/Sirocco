@@ -29,8 +29,22 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   the `planets` nodes, star nodes and light reach each frame. So `planets[i].position` is where a planet is DRAWN;
   game logic (docking, collisions, bot, course, towing) must use `Data.planet_pos(i)`. On-screen marks use the drawn
   place and `main.system_scale(s)`.
-- The galaxy under the plane is two baked pictures in `assets/galaxy/` (made by `tools/make_galaxy.gd`, then
-  `--import`; mipmaps on in their .import) on additive unlit quads; colour lives in the pictures, not a shader.
+- **Decision: the galaxy is built of single stars, like Spore's** (the user, 2026-12-20: "The galaxy is too far down,
+  and also needs to be constructed like the spore galaxy"). `scripts/galaxy.gd` (`Galaxy`, built by `Main._build_galaxy`):
+  38,000 stars from a seeded generator (same every run): a flattened yellow-white/orange bulge (7k), five
+  logarithmic arms (Spore's galaxy has five; pitch 0.4) of mostly blue-white stars warming toward the core (24k), and
+  a thin field between the arms (7k); disc ~100 thick in the arms, so the stars slide by in parallax. Drawn as ONE
+  MultiMesh of billboard quads with ONE StandardMaterial3D (built-in billboard, keep scale = star size), one baked
+  64 px glow (`assets/galaxy/star_glow.png`), colour per instance; plus one flat quad through the disc with the baked
+  core glow and violet/blue haze, pink and teal knots along the arms (`assets/galaxy/haze.png`, 1024 px). Both
+  additive, unlit, no depth write, mipmaps on in their .import. Bake: `tools/bake_galaxy.gd` (`-s`, then `--import`);
+  it shares `Galaxy.arm_point` so the haze lies on the stars. Mid-plane 650 below the flight plane (was 2400),
+  brightness 1, both on the dev panel. Why: the user's ask; one MultiMesh + one material + baked textures is the
+  usual cheap way to draw a star field on phones and WebGL (one draw call, one shader program, colour in data).
+  Alternatives: GPU particles (not in Compatibility/WebGL), one picture (what it replaced, flat). Look and numbers
+  are Claude's picks, after Spore's galaxy view; no Spore assets.
+- Retired, unused, kept on disk: `assets/galaxy/galaxy.png` and `galaxy_stars.png` (the old flat baked layers) and
+  `tools/make_galaxy.gd` that made them.
 - Planets, stars, wrecks and blasts are still placeholders built in `scripts/models.gd` from primitives. When the look is set, replace them with
   Blender models (`blender-models` skill) and keep colour in textures (C:\Projects\CLAUDE.md).
 - **The ships in play are the fleet** (2026-12-20; the user: "The 9 are much better looking, lets add them, the player

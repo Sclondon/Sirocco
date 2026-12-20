@@ -54,11 +54,11 @@ func _ready() -> void:
 	_slider("smallest size", 0.01, 1.0, 0.25,
 		"How big a far-off system is drawn, as a share of its true size (star, planets, spacing and light reach all shrink about the star).\n0.01: a speck. 1: no shrinking at all. Default 0.25. Clamped to 0.01-1 (zero would make it vanish).",
 		func() -> float: return main.shrink_min, func(v: float) -> void: main.shrink_min = v)
-	_slider("galaxy depth", 0.0, 10000.0, 2400.0,
-		"How far below the flight plane the galaxy lies, in world units (the near star layer sits at 0.3 of this).\nLow: it slides by quickly like a floor just under you. High: it barely moves and looks far away; past about 12000 it fades out at the camera's reach.\nDefault 2400.",
+	_slider("galaxy depth", 0.0, 4000.0, 650.0,
+		"How far below the flight plane the middle of the galaxy's disc lies, in world units. The disc is about 100 thick in the arms and its core bulges up to about 300 above and below the middle.\nLow (under 300): the core's stars come up through the plane and stream past the ship. High (2000+): it barely moves and looks far away, a flat picture.\nDefault 650: the nearest stars slide by as you fly while the arms stay well clear of the planets and ships.",
 		func() -> float: return main.galaxy_depth, func(v: float) -> void: main.set_galaxy(v, main.galaxy_bright))
-	_slider("galaxy brightness", 0.0, 3.0, 0.45,
-		"How bright the galaxy below is drawn (it is added on top of the black of space).\n0: gone. 1: the baked picture as made. Above 1 it washes out and its core blooms. Default 0.45.",
+	_slider("galaxy brightness", 0.0, 3.0, 1.0,
+		"How bright the galaxy's stars and coloured haze are drawn (both are added on top of the black of space).\n0: gone. 1: as made. 2 and up: the arms wash out and the core blooms to white. Default 1.",
 		func() -> float: return main.galaxy_bright, func(v: float) -> void: main.set_galaxy(main.galaxy_depth, v))
 	_list.hide()
 	var on := OS.has_feature("editor") and EngineDebugger.is_active()

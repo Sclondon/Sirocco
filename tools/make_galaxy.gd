@@ -1,4 +1,6 @@
 extends SceneTree
+## RETIRED (2026-12-20): the galaxy is now single stars (scripts/galaxy.gd, textures by tools/bake_galaxy.gd).
+## Kept with the pictures it made, unused.
 ## Bakes the galaxy under the play plane into textures, once (colour lives in textures, not shaders).
 ## "$G" --headless --path . --audio-driver Dummy -s res://tools/make_galaxy.gd
 ## Writes assets/galaxy/galaxy.png (the spiral, seen from above, black = nothing: drawn additively) and

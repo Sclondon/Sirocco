@@ -21,10 +21,9 @@ var sys_scale: Array[float] = []
 var shrink_near := 650.0 # at or inside this distance from a star, its system is true size
 var shrink_far := 2400.0 # at or beyond this, it is drawn at shrink_min
 var shrink_min := 0.25
-var galaxy: MeshInstance3D
-var galaxy_stars: MeshInstance3D
-var galaxy_depth := 2400.0
-var galaxy_bright := 0.45
+var galaxy: Galaxy
+var galaxy_depth := 650.0 # the galaxy's mid-plane below the flight plane (was 2400: "too far down", the user)
+var galaxy_bright := 1.0
 var pirates: Array[Pirate] = []
 var bullets: Array = []
 var derelicts: Array[Node3D] = []
@@ -135,7 +134,7 @@ func _build_world() -> void:
 
 	cam = Camera3D.new()
 	cam.near = 0.5
-	cam.far = 16000.0 # reaches the galaxy far below
+	cam.far = 16000.0 # reaches across the galaxy below from the title view
 	add_child(cam)
 	cam.position = Vector3(0, 900, 1800)
 	cam.look_at(Vector3.ZERO)
@@ -173,46 +172,22 @@ func _star_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-## A spiral galaxy far below the plane, for depth: baked pictures (tools/make_galaxy.gd) on two big flat
-## quads drawn additively, unlit. The galaxy deep down; a sparse star layer nearer, sliding by faster.
+## A spiral galaxy of single stars under the plane, its core under the middle of the map (scripts/galaxy.gd).
+## The old baked-picture layers (assets/galaxy/galaxy.png, galaxy_stars.png) are retired, unused.
 func _build_galaxy() -> void:
-	galaxy = _galaxy_layer(preload("res://assets/galaxy/galaxy.png"), 16000.0, 1.0)
+	galaxy = Galaxy.new()
 	galaxy.rotation.y = 0.6
-	galaxy_stars = _galaxy_layer(preload("res://assets/galaxy/galaxy_stars.png"), 16000.0, 8.0)
-	set_galaxy(2400.0, 0.45)
+	add_child(galaxy)
+	galaxy.build()
+	set_galaxy(galaxy_depth, galaxy_bright)
 
 
-func _galaxy_layer(tex: Texture2D, size: float, tiles: float) -> MeshInstance3D:
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(size, size)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.albedo_texture = tex
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	m.uv1_scale = Vector3(tiles, tiles, 1.0)
-	m.disable_fog = true
-	m.render_priority = -10 # behind every other see-through thing
-	# fade out far away, so the far plane and the quad's square edge never show as a line
-	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-	m.distance_fade_min_distance = 14000.0
-	m.distance_fade_max_distance = 8000.0
-	var mi := MeshInstance3D.new()
-	mi.mesh = pm
-	mi.material_override = m
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
-	return mi
-
-
-## depth: how far below the plane the galaxy lies (the star layer sits at 0.3 of that); bright: 0-1+.
+## depth: how far below the plane the galaxy's mid-plane lies; bright: 0 gone, 1 as baked.
 func set_galaxy(depth: float, bright: float) -> void:
 	galaxy_depth = depth
 	galaxy_bright = bright
 	galaxy.position.y = -depth
-	galaxy_stars.position.y = -depth * 0.3
-	(galaxy.material_override as StandardMaterial3D).albedo_color = Color(bright, bright, bright)
-	(galaxy_stars.material_override as StandardMaterial3D).albedo_color = Color(bright, bright, bright) * 0.8
+	galaxy.set_bright(bright)
 
 
 ## Draw each system shrunk about its star by how far it is from the ship (or the camera on the title):
