@@ -40,8 +40,8 @@ G="/c/Program Files (x86)/Steam/steamapps/common/Godot Engine/godot.windows.opt.
 
 Dev panel: +1000 gold, repair, force each encounter (pirates, wreck, trader), next hull (paid for), +10 days, warp to course, end run;
 sliders for the shrinking of distant systems (full-size distance, smallest-size distance, smallest size, point
-distance, point size) and the
-galaxy below (depth, brightness).
+distance, point size), for the planets and star shrinking inside a system (full-size distance, smallest-size
+distance, smallest size) and the galaxy below (depth, brightness).
 
 ## Tests
 
@@ -73,7 +73,9 @@ window's size (also take 720x1170 and 1280x720).
 - `main.tscn` / `scripts/main.gd`: the world, flight, combat, encounters, flow (title, port, map, end), bot.
 - `scripts/data.gd`: goods, planets, upgrade costs. `scripts/run_state.gd`: one run's money, cargo, markets.
 - `scripts/ship.gd`, `scripts/pirate.gd`: movement on the plane; pirate chase and fire.
-- `scripts/models.gd`: the fleet ships (glb from `assets/models/ships/`) and placeholder planets, stars and wrecks from primitive meshes.
+- `scripts/models.gd`: the fleet ships (glb from `assets/models/ships/`), planets and stars (shared shaders in
+  `shaders/`, maps baked by `tools/bake_planets.gd` into `assets/planets/` and `assets/stars/` from each planet's
+  `look` in `data.gd`), placeholder wrecks from primitive meshes.
 - `scripts/ui/`: `hud.gd` (all screens), `port_ui.gd`, `map_ui.gd`, `popup_ui.gd` (encounter and end cards),
   `markers.gd`, `touch_controls.gd` (stick, lever, fire), `icon.gd` (drawn symbols), `dev_panel.gd`.
 - `art/concept/`: the first concept pictures (wooden galleons, rejected by the user: not used). `.gdignore`d.

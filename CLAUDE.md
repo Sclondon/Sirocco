@@ -69,8 +69,30 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   there and stays the main show. Imported Lossy (WebP 0.8, like the ship textures; ~0.1 MB in the pck), no mipmaps. Placement, hues and
   strengths are Claude's picks. The old code-drawn sky (`Main._star_texture`, a warm band and stars) is retired,
   unused, left in main.gd.
-- Planets, stars, wrecks and blasts are still placeholders built in `scripts/models.gd` from primitives. When the look is set, replace them with
-  Blender models (`blender-models` skill) and keep colour in textures (C:\Projects\CLAUDE.md).
+- **Decision: planets and stars are baked maps + three shared shaders** (2026-12-20; the user asked for planets with
+  "different atmospheres, oceans, etc.", better stars, and in-system resizing; the approach follows their rule that
+  colour lives in textures and only live effects in shaders). Each planet's look is its `look` in `Data.PLANETS`
+  (kind, colour ramp, sea share and liquid, caps, craters, clouds, air colour/strength/thickness, chart colour);
+  `tools/bake_planets.gd` turns it into `assets/planets/<name>_surface.png` (1024x512 equirect, alpha = 1 - 0.9 x
+  liquid: never 0, because lossy WebP throws away the colour under fully transparent pixels and the land came out as
+  blocks) and `_clouds.png` (512x256 density), sampled from 3D noise on the sphere (no seam, no pinched poles), plus
+  the stars' shared `assets/stars/plasma.png` and `corona.png`. Re-run the bake and `--import` after changing a look.
+  All import Lossy (WebP 0.8, mipmaps, detect_3d off): set that in a new map's `.import`. Drawn by
+  `shaders/planet.gdshader` (map colour; live only: two drifting cloud copies and their shadow, glint on liquid,
+  lava glow, haze toward the lit limb), `shaders/atmosphere.gdshader` (a shell 5-12% bigger, `cull_front` ON
+  PURPOSE: brightness from how close the view ray passes the centre, brighter toward the sun; airless planets have
+  none) and `shaders/star.gdshader` (plasma map read three ways, drifting and bent, limb dimming, `hot`/`cool`/`flow`
+  from `Data.SYSTEMS`). Corona and wide glow are billboard quads with the StandardMaterial the far points use; Main
+  fades the wide glow out within 4-9 star radii of the camera (it washed a phone view warm). Why: one program per
+  kind (planet, air, star) instead of one per planet, so the browser compiles three; colour in data and maps.
+  Alternatives: a shader per planet or noise maths per pixel live (more programs, slower on phones), Blender models
+  (no gain for spheres). Looks, kinds and numbers are Claude's picks. The old primitive planet/star code is gone
+  from `models.gd` (it made no assets). Wrecks and blasts are still primitive placeholders.
+- **Bodies shrink inside a system too** (the user, 2026-12-20: "the resizing aspect for within a solar system for the
+  star and other planets, though to a smaller degree"). On top of the whole-system shrink, each planet and star is
+  drawn about its own true centre at `body_min` (0.45) beyond `body_far` (900 from the ship to its surface), true size
+  within `body_near` (150), smoothstep between; their places do not move. `Main.planet_scale(i)` / `star_scale(s)`
+  give the drawn size (markers use them). Numbers Claude's, on the dev panel ("bodies ..." sliders).
 - **The ships in play are the fleet** (2026-12-20; the user: "The 9 are much better looking, lets add them, the player
   ship should be the top left", then "Actually we dont need the ornithopter though"). The player starts in
   `dune_ship` (00, top left of the sheet grid); every hull is a row of `Data.HULLS` (name, model, size, base stats,
