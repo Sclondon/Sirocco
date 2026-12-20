@@ -28,6 +28,7 @@ func _ready() -> void:
 		["pirates", func() -> void: main.dev_encounter(0)],
 		["wreck", func() -> void: main.dev_encounter(1)],
 		["trader", func() -> void: main.dev_encounter(2)],
+		["next hull", func() -> void: main.dev_next_hull()],
 		["+10 days", func() -> void: main.run.advance(10.0)],
 		["warp to course", func() -> void: main.dev_warp()],
 		["end run", func() -> void: main.end_run()],

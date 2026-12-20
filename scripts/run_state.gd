@@ -11,6 +11,7 @@ var day := 1.0
 var hull := 100.0
 var cargo: Array[int] = []
 var paid: Array[int] = [] # total paid for what is held, per good
+var kind := 0 # which hull (Data.HULLS)
 var levels := {"hold": 0, "hull": 0, "engine": 0, "guns": 0}
 var factors: Array = [] # per planet, per good: supply and demand drift round 1.0
 var visited: Array[bool] = []
@@ -32,7 +33,7 @@ func _init() -> void:
 
 
 func capacity() -> int:
-	return 20 + 15 * int(levels["hold"])
+	return Data.hull_stat(kind, "hold") + 15 * int(levels["hold"])
 
 
 func cargo_count() -> int:
@@ -47,15 +48,15 @@ func space() -> int:
 
 
 func max_hull() -> float:
-	return 100.0 + 40.0 * int(levels["hull"])
+	return Data.hull_stat(kind, "hull") + 40.0 * int(levels["hull"])
 
 
 func max_speed() -> float:
-	return 40.0 + 9.0 * int(levels["engine"])
+	return Data.hull_stat(kind, "speed") + 9.0 * int(levels["engine"])
 
 
 func gun_damage() -> float:
-	return 10.0 + 6.0 * int(levels["guns"])
+	return Data.hull_stat(kind, "guns") + 6.0 * int(levels["guns"])
 
 
 func fire_interval() -> float:
@@ -144,6 +145,32 @@ func upgrade(k: String) -> bool:
 	return true
 
 
+## What changing to hull h costs: its price less the trade-in of the hull you fly now.
+func hull_cost(h: int) -> int:
+	var back := roundi(Data.hull_stat(kind, "price") * Data.TRADE_IN)
+	return maxi(0, Data.hull_stat(h, "price") - back)
+
+
+## Hold size hull h would have with the upgrades you own.
+func hull_capacity(h: int) -> int:
+	return Data.hull_stat(h, "hold") + 15 * int(levels["hold"])
+
+
+func can_change_hull(h: int) -> bool:
+	return h != kind and gold >= hull_cost(h) and cargo_count() <= hull_capacity(h)
+
+
+## Changes hull: keeps cargo (it must fit) and upgrades; damage carries over as a share.
+func change_hull(h: int) -> bool:
+	if not can_change_hull(h):
+		return false
+	var share := hull / max_hull()
+	gold -= hull_cost(h)
+	kind = h
+	hull = max_hull() * share
+	return true
+
+
 func repair_cost() -> int:
 	return ceili((max_hull() - hull) * 2.0)
 
@@ -168,7 +195,7 @@ func cargo_value() -> int:
 
 
 func net_worth() -> int:
-	return gold + cargo_value()
+	return gold + cargo_value() + roundi(Data.hull_stat(kind, "price") * Data.TRADE_IN)
 
 
 func advance(days: float) -> void:

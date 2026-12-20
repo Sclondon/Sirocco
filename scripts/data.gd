@@ -63,6 +63,29 @@ const UPGRADE_COSTS := {
 	"guns": [450, 1000, 2100, 3900],
 }
 
+# Hulls you can fly, bought at any port's shipyard (Trade Winds style). Base values; the four upgrades stack on
+# top (+15 hold, +40 hull, +9 speed, +6 guns a level) and carry over when you change hull. model: the glb in
+# assets/models/ships/ (the user's turnaround sheets); size: its largest dimension in m (tools/fleet_ships.py).
+# Names, stats and prices are Claude's picks (2026-12-20). The pirates fly PIRATE_MODEL, never for sale.
+const HULLS := [
+	{"name": "Drifter", "model": "dune_ship", "size": 6.0, "hold": 20, "hull": 100, "speed": 40, "guns": 10, "price": 0},
+	{"name": "Mantle", "model": "flying_wing_dropship", "size": 7.0, "hold": 40, "hull": 120, "speed": 38, "guns": 10, "price": 2500},
+	{"name": "Lancer", "model": "twin_hull_gunship", "size": 7.0, "hold": 26, "hull": 160, "speed": 44, "guns": 18, "price": 3500},
+	{"name": "Barge", "model": "monolith_cruiser", "size": 14.0, "hold": 75, "hull": 200, "speed": 30, "guns": 8, "price": 6000},
+	{"name": "Wheel", "model": "spacing_guild", "size": 13.0, "hold": 90, "hull": 150, "speed": 32, "guns": 10, "price": 8500},
+	{"name": "Veil", "model": "bene_gesserit", "size": 6.5, "hold": 22, "hull": 180, "speed": 58, "guns": 14, "price": 9000},
+	{"name": "Regent", "model": "imperial", "size": 9.0, "hold": 55, "hull": 200, "speed": 50, "guns": 16, "price": 13000},
+]
+const PIRATE_MODEL := "harkonnen"
+const TRADER_MODELS := ["flying_wing_dropship", "twin_hull_gunship", "imperial"]
+# a hull you leave is taken back for this share of its price
+const TRADE_IN := 0.5
+
+
+static func hull_stat(h: int, k: String) -> int:
+	return int(HULLS[h][k])
+
+
 static func system_pos(s: int) -> Vector3:
 	var p: Vector2 = SYSTEMS[s]["pos"]
 	return Vector3(p.x, 0.0, p.y)

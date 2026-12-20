@@ -15,6 +15,9 @@
 - "Can we do an effect where distant systems shrink in size and only grow to true size once you approach. Also
   under the plane you move on, there should be a galaxy to give the play area some depth" (2026-12-20).
 
+- "The 9 are much better looking, lets add them, the player ship should be the top left" (2026-12-20, of the
+  fleet models made from their ship sheets), then "Actually we dont need the ornithopter though" (same day).
+
 So: ships are spaceships (no boat hulls, no sails); gameplay first with placeholder looks; the map is several solar
 systems you travel between; no rings on planets; no dust storms.
 
@@ -68,6 +71,30 @@ from the camera. All five numbers are on the dev panel.
 Four upgrades, four levels each: hold (+15 units), hull (+40), engine (+9 speed from 40), guns (+6 damage, faster
 fire). Costs rise from about 400-600 to about 3600-4800. Repair costs 2 gold per hull point.
 
+### Hulls (the fleet in play: which ship is the player's is the user's call, the rest Claude's)
+The player starts in the user's top-left ship (Drifter). A third shipyard tab lists every hull as a small turning
+model, its four stats as bars (with the upgrades you own) and its price. Upgrades stack on the hull's base values
+and carry over to a new hull; the hull you leave is taken back at half its price (so the button shows the price less
+that); cargo comes with you, and a hull whose hold is too small for it shows its hold in red and cannot be bought;
+damage carries over as a share. Net worth counts the hull you fly at its trade-in value, so buying one does not
+sink the score. In-game names are original (no film or book names).
+
+| Hull | Model | Hold | Hull | Speed | Guns | Price |
+| --- | --- | --- | --- | --- | --- | --- |
+| Drifter (start) | 00 dune_ship | 20 | 100 | 40 | 10 | - |
+| Mantle | 03 flying wing | 40 | 120 | 38 | 10 | 2500 |
+| Lancer | 04 twin hull | 26 | 160 | 44 | 18 | 3500 |
+| Barge | 01 monolith | 75 | 200 | 30 | 8 | 6000 |
+| Wheel | 08 ring | 90 | 150 | 32 | 10 | 8500 |
+| Veil | 06 | 22 | 180 | 58 | 14 | 9000 |
+| Regent | 07 | 55 | 200 | 50 | 16 | 13000 |
+
+Mantle is the first step up in hold; Lancer the fighter; Barge and Wheel the big slow haulers; Veil the fast one
+with a small hold (it took the scout's place when the ornithopter was dropped); Regent good at everything and dear.
+Pirates fly 05 (the dark ribbed one), never for sale; passing traders one of 03, 04 or 07 at random, pulling up
+ahead to one side and flying on after the deal. The chase camera sits further back for bigger hulls, and bigger
+hulls are a little easier to hit.
+
 ### Encounters
 Rolled every 16-28 s of flight in open space (the timer runs at a quarter inside a system; not near a planet, not
 while pirates are about); first one 6-14 s after launch. Odds: pirates 36 (+ up to 40 more with cargo), wreck 26,
@@ -85,5 +112,5 @@ Phone portrait first. Steering stick, throttle lever (stays put), hold-to-fire b
 planet, star chart. Keys are extra shortcuts. Symbols over words; numbers where they are needed.
 
 ### Placeholders to replace
-Ship, pirate, planet, wreck and star looks (Godot primitives); the UI's drawn symbols and plain dark
+Planet, wreck and star looks (Godot primitives; the ships are the user's fleet models now); the UI's drawn symbols and plain dark
 panels (to be concepted when the look is set); the name Sirocco and the system and planet names.

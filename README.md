@@ -1,6 +1,6 @@
 # Sirocco (placeholder name)
 
-A space trading game after Trade Winds, with a desert-planet look to come. Fly a small ship between four solar
+A space trading game after Trade Winds, with a desert-planet look to come. Fly a ship between four solar
 systems (nine planets), buy cheap and sell dear, upgrade the ship, and deal with pirates, wrecks and passing
 traders. A run lasts 150 days; the score is net worth (gold plus cargo at base price) at the end.
 
@@ -18,7 +18,7 @@ Godot 4.7+ (runs on 4.8), GL Compatibility, portrait phone first (720x1280 base,
 | Crosshair button | Space (hold) | Fire (shots bend a little toward a pirate in front) |
 | Dock button (top, shows the planet's name) | E / Enter | Dock when close to a planet |
 | Orbit button, top right | M / Tab | Star chart: tap a system to zoom in, a planet to set course, the arrow to zoom out |
-| Port: scales / wrench tabs | | Market / shipyard |
+| Port: scales / wrench / ship tabs | | Market / upgrades and repair / hulls (buy a different ship; a check marks yours) |
 | Port: chevrons down, minus, plus, chevrons up | | Sell all, sell one, buy one, buy as many as fit |
 | Port: rocket | | Launch |
 
@@ -38,7 +38,7 @@ G="/c/Program Files (x86)/Steam/steamapps/common/Godot Engine/godot.windows.opt.
 "$G" --path . -- --bot             # the bot flies, trades and fights by itself
 ```
 
-Dev panel: +1000 gold, repair, force each encounter (pirates, wreck, trader), +10 days, warp to course, end run;
+Dev panel: +1000 gold, repair, force each encounter (pirates, wreck, trader), next hull (paid for), +10 days, warp to course, end run;
 sliders for the shrinking of distant systems (full-size distance, smallest-size distance, smallest size) and the
 galaxy below (depth, brightness).
 
@@ -65,14 +65,14 @@ window's size (also take 720x1170 and 1280x720).
   from one system to another by hand (the bot's star-avoiding only checked in a 2-minute run).
 - Full run to day 150 by the bot: end card, best score saved.
 - Attract script for a preview film (`tests/attract.gd`), when it goes toward the arcade.
-- Winding/inside-out check once real models replace the primitives.
+- Winding/inside-out check of the fleet glbs in game; the hull prices against a full run's earnings (can a player reach Veil or Regent in 150 days?); fights in the big hulls (camera, hit distance).
 
 ## Files
 
 - `main.tscn` / `scripts/main.gd`: the world, flight, combat, encounters, flow (title, port, map, end), bot.
 - `scripts/data.gd`: goods, planets, upgrade costs. `scripts/run_state.gd`: one run's money, cargo, markets.
 - `scripts/ship.gd`, `scripts/pirate.gd`: movement on the plane; pirate chase and fire.
-- `scripts/models.gd`: placeholder looks from primitive meshes.
+- `scripts/models.gd`: the fleet ships (glb from `assets/models/ships/`) and placeholder planets, stars and wrecks from primitive meshes.
 - `scripts/ui/`: `hud.gd` (all screens), `port_ui.gd`, `map_ui.gd`, `popup_ui.gd` (encounter and end cards),
   `markers.gd`, `touch_controls.gd` (stick, lever, fire), `icon.gd` (drawn symbols), `dev_panel.gd`.
 - `art/concept/`: the first concept pictures (wooden galleons, rejected by the user: not used). `.gdignore`d.

@@ -41,6 +41,8 @@ var _bullet_mesh: BoxMesh
 var _mat_mine: Material
 var _mat_theirs: Material
 var _bot_wait := 0.0
+var _ship_kind := 0
+var traders: Array[Node3D] = [] # passing trader ships (looks only; the deal is the card)
 
 
 func _ready() -> void:
@@ -127,7 +129,7 @@ func _build_world() -> void:
 		planets.append(pl)
 
 	ship = Ship.new()
-	ship.setup(Models.ship(Color(0.8, 0.74, 0.62), Color(0.35, 0.3, 0.27), Color(0.4, 0.9, 1.0)))
+	ship.setup(Models.hull_ship(0))
 	add_child(ship)
 	ship.hide()
 
@@ -250,6 +252,7 @@ func start_run() -> void:
 	_clear_space()
 	run = RunState.new()
 	course = -1
+	refit_ship()
 	ship.show()
 	ship.speed = 0.0
 	# start beside the home planet, facing along its orbit rather than into its star
@@ -257,6 +260,27 @@ func start_run() -> void:
 	ship.position = Data.planet_pos(0) + Vector3(-home.z, 0.0, home.x).normalized() * 100.0
 	hud.lever.set_lever(0.7)
 	_dock(0, false)
+
+
+## Puts the model of the run's hull on the ship (after a start or buying a hull at the shipyard).
+func refit_ship() -> void:
+	if _ship_kind == run.kind:
+		return
+	_ship_kind = run.kind
+	ship.setup(Models.hull_ship(run.kind))
+
+
+## Buys hull h at the shipyard; true when it went through.
+func buy_hull(h: int) -> bool:
+	if run == null or not run.change_hull(h):
+		return false
+	refit_ship()
+	return true
+
+
+## The ship's size against the starting hull's 6 m: the chase camera and hit distance grow with it.
+func ship_size() -> float:
+	return maxf(1.0, float(Data.HULLS[run.kind]["size"]) / 6.0) if run != null else 1.0
 
 
 func _dock(i: int, pass_day: bool) -> void:
@@ -346,6 +370,9 @@ func _clear_space() -> void:
 	for d in derelicts:
 		d.queue_free()
 	derelicts.clear()
+	for t in traders:
+		t.queue_free()
+	traders.clear()
 
 
 func _load_best() -> void:
@@ -424,6 +451,7 @@ func _fly(delta: float) -> void:
 	if state != S.FLY:
 		return
 	_step_derelicts(delta)
+	_step_traders(delta)
 
 	near_planet = -1
 	for i in planets.size():
@@ -445,8 +473,9 @@ func _fly(delta: float) -> void:
 func _follow_cam(delta: float, snap: bool) -> void:
 	var vp := get_viewport().get_visible_rect().size
 	var portrait := vp.y > vp.x
-	var back := 20.0 if portrait else 22.0
-	var up := 19.0 if portrait else 10.0
+	var k := pow(ship_size(), 0.75) # bigger hulls: the camera sits further back
+	var back := (20.0 if portrait else 22.0) * k
+	var up := (19.0 if portrait else 10.0) * k
 	cam.keep_aspect = Camera3D.KEEP_WIDTH if portrait else Camera3D.KEEP_HEIGHT
 	cam.fov = 62.0
 	var f := ship.forward()
@@ -520,11 +549,11 @@ func _step_bullets(delta: float) -> void:
 		var hit := false
 		if b["mine"]:
 			for p in pirates:
-				if p.position.distance_to(n.position) < 4.0:
+				if p.position.distance_to(n.position) < 4.5:
 					p.hp -= float(b["dmg"])
 					hit = true
 					break
-		elif ship.position.distance_to(n.position) < 3.2:
+		elif ship.position.distance_to(n.position) < 3.2 * minf(ship_size(), 1.8):
 			hit = true
 			damage_player(float(b["dmg"]))
 		if hit:
@@ -642,6 +671,14 @@ func dev_encounter(k: int) -> void:
 		_encounter(k)
 
 
+## Dev: pays for and buys the next hull in the list (wraps round to the first).
+func dev_next_hull() -> void:
+	var h := (run.kind + 1) % Data.HULLS.size()
+	run.gold += run.hull_cost(h)
+	if buy_hull(h) and state == S.PORT:
+		hud.port.rebuild()
+
+
 func dev_warp() -> void:
 	if state != S.FLY:
 		return
@@ -663,7 +700,7 @@ func _pirates() -> void:
 		n += 1
 	for j in n:
 		var p := Pirate.new()
-		p.setup(Models.ship(Color(0.25, 0.2, 0.2), Color(0.55, 0.12, 0.08), Color(1.0, 0.3, 0.15), true))
+		p.setup(Models.fleet(Data.PIRATE_MODEL))
 		p.position = _ahead(rng.randf_range(160.0, 210.0), 0.6) + ship.right() * (j * 14.0)
 		p.heading = atan2(-(ship.position - p.position).x, -(ship.position - p.position).z)
 		p.rotation.y = p.heading
@@ -728,6 +765,13 @@ func _trader() -> void:
 	for g in Data.GOODS.size():
 		if run.cargo[g] > 0:
 			held.append(g)
+	# the trader's ship pulls up alongside, ahead and to one side, and flies on after the deal
+	var t := Models.fleet(String(Data.TRADER_MODELS[rng.randi_range(0, Data.TRADER_MODELS.size() - 1)]))
+	var side := 1.0 if rng.randf() < 0.5 else -1.0
+	t.position = ship.position + ship.forward() * 40.0 * ship_size() + ship.right() * side * 14.0 * ship_size()
+	t.rotation.y = ship.heading + side * 0.25
+	add_child(t)
+	traders.append(t)
 	state = S.POPUP
 	_bot_wait = 0.5
 	hud.flight.hide()
@@ -750,6 +794,16 @@ func _trader() -> void:
 			{"icon": "check", "enabled": q > 0 and run.gold >= cost, "do": _trader_sells.bind(g, q, each)},
 			{"icon": "cross", "do": _resume},
 		])
+
+
+func _step_traders(delta: float) -> void:
+	for i in range(traders.size() - 1, -1, -1):
+		var t := traders[i]
+		var h := t.rotation.y
+		t.position += Vector3(-sin(h), 0.0, -cos(h)) * 48.0 * delta
+		if t.position.distance_to(ship.position) > 700.0:
+			t.queue_free()
+			traders.remove_at(i)
 
 
 func _trader_buys(g: int, q: int, each: int) -> void:
@@ -795,6 +849,9 @@ func _bot_port(delta: float) -> void:
 	_bot_wait = 0.6
 	for g in Data.GOODS.size():
 		run.sell_all(docked_at, g)
+	var nxt := run.kind + 1
+	if nxt < Data.HULLS.size() and run.gold >= run.hull_cost(nxt) + 800:
+		buy_hull(nxt)
 	var pick := 0
 	var low := INF
 	for g in Data.GOODS.size():

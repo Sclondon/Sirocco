@@ -1,7 +1,6 @@
 class_name Models
 extends RefCounted
-## Placeholder looks built from Godot's primitive meshes. To be replaced by Blender models once the
-## look is set (the user: "build the game first we can change visuals after", 2026-12-19).
+## Looks: the fleet models (glb), and placeholder planets, stars, wrecks and blasts from Godot primitives.
 
 
 static func mat(c: Color, glow := 0.0, unshaded := false) -> StandardMaterial3D:
@@ -27,54 +26,16 @@ static func _part(parent: Node3D, mesh: Mesh, m: Material, pos: Vector3, rot := 
 	return mi
 
 
-## The player's ship: the user's design sheet (art/concept/ship_sheet_user.png) made into a model by the local
-## image-to-3D generator, built by tools/build_player_ship.py. 6 m long, nose down -Z.
-static func player_ship() -> Node3D:
+## One of the fleet: the user's turnaround sheets made into models (tools/fleet_ships.py), nose -Z, centred,
+## sized in metres. Used for the player's hulls (Data.HULLS), the pirates and passing traders.
+static func fleet(model_name: String) -> Node3D:
 	var root := Node3D.new()
-	root.add_child((load("res://assets/models/player_ship.glb") as PackedScene).instantiate())
+	root.add_child((load("res://assets/models/ships/%s.glb" % model_name) as PackedScene).instantiate())
 	return root
 
 
-## A small spaceship pointing down -Z: a flat dart with two engine pods. Pirates get fins and prongs.
-## Not a pirate: the player's ship model instead.
-static func ship(body: Color, trim: Color, glow: Color, pirate := false) -> Node3D:
-	if not pirate:
-		return player_ship()
-	var root := Node3D.new()
-	var body_m := mat(body)
-	var trim_m := mat(trim)
-	var glow_m := mat(glow, 3.0, true)
-	var wedge := PrismMesh.new()
-	wedge.size = Vector3(3.2, 5.0, 0.8)
-	_part(root, wedge, body_m, Vector3(0, 0, -0.2), Vector3(-90, 0, 0))
-	var spine := BoxMesh.new()
-	spine.size = Vector3(0.9, 0.7, 3.6)
-	_part(root, spine, trim_m, Vector3(0, 0.35, 0.5))
-	var cockpit := SphereMesh.new()
-	cockpit.radius = 0.42
-	cockpit.height = 0.6
-	_part(root, cockpit, glow_m, Vector3(0, 0.7, -0.6))
-	var pod := CylinderMesh.new()
-	pod.top_radius = 0.42
-	pod.bottom_radius = 0.5
-	pod.height = 1.8
-	var nozzle := CylinderMesh.new()
-	nozzle.top_radius = 0.36
-	nozzle.bottom_radius = 0.36
-	nozzle.height = 0.12
-	for sx in [-1.0, 1.0]:
-		_part(root, pod, trim_m, Vector3(1.05 * sx, 0.05, 2.0), Vector3(90, 0, 0))
-		var n := _part(root, nozzle, glow_m, Vector3(1.05 * sx, 0.05, 2.95), Vector3(90, 0, 0))
-		n.name = "Nozzle"
-	if pirate:
-		var fin := BoxMesh.new()
-		fin.size = Vector3(0.12, 1.5, 1.8)
-		var prong := BoxMesh.new()
-		prong.size = Vector3(0.22, 0.22, 2.4)
-		for sx in [-1.0, 1.0]:
-			_part(root, fin, trim_m, Vector3(1.55 * sx, 0.55, 1.4), Vector3(0, 0, -28 * sx))
-			_part(root, prong, trim_m, Vector3(0.7 * sx, 0.0, -2.6))
-	return root
+static func hull_ship(h: int) -> Node3D:
+	return fleet(String(Data.HULLS[h]["model"]))
 
 
 static func planet(c1: Color, c2: Color, radius: float, seed_i: int) -> Node3D:

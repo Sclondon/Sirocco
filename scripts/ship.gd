@@ -16,6 +16,8 @@ var _bank := 0.0
 
 
 func setup(m: Node3D) -> void:
+	if model != null:
+		model.queue_free()
 	model = m
 	add_child(m)
 

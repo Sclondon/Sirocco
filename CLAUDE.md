@@ -3,8 +3,8 @@
 Read `README.md` (controls, commands, tests owed) and `DESIGN.md` (rules, numbers, the user's words). History of the
 user's calls: `C:\Users\stewa\.claude\projects\C--Projects-FrontRangeInstituteGames\memory\sirocco.md`.
 
-## State (2026-12-19)
-First playable: flight, docking, market, shipyard, repair, four encounter kinds, map, end of run, dev panel, bot.
+## State (2026-12-20)
+First playable: flight, docking, market, shipyard, hulls to buy (the user's fleet models), repair, four encounter kinds, map, end of run, dev panel, bot.
 On the arcade (live build bff33e1, 2026-12-20, site PR #288) as a secret test cart (code SIROCCO, no scores), github.com/Sclondon/Sirocco (branch `master`, Pages
 from master /). Export: `"$G" --headless --path . --export-release "Web" build/index.html`, commit `build/` with the
 source, then bump `?v=` on SIROCCO_URL in the site's games.tsx (`arcade-publish` skill). Godot 4.8's export templates
@@ -31,28 +31,25 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   place and `main.system_scale(s)`.
 - The galaxy under the plane is two baked pictures in `assets/galaxy/` (made by `tools/make_galaxy.gd`, then
   `--import`; mipmaps on in their .import) on additive unlit quads; colour lives in the pictures, not a shader.
-- Placeholder models are built in `scripts/models.gd` from primitives. When the look is set, replace them with
+- Planets, stars, wrecks and blasts are still placeholders built in `scripts/models.gd` from primitives. When the look is set, replace them with
   Blender models (`blender-models` skill) and keep colour in textures (C:\Projects\CLAUDE.md).
-- The player's ship is `assets/models/player_ship.glb`: **v1 again** (the generator mesh with the sheet projected on
-  it, 6 m, 12k triangles, PNG colour + normal; built by `tools/build_player_ship.py`). The user, 2026-12-20, of v2:
-  "looks way less like the concept art than the first", so v2 and its build script are retired in
-  `art/ship/retired_v2/` (`build_player_ship_v2.py`, raw shape and `views_gen/` there too). What v2 was:
-  6 m, ~760 triangles, hard-cut flat plates, 0.36 MB,
-  from the user's design sheet (`art/concept/ship_sheet_user.png`, 2026-12-20; the user: "Try the generator again,
-  then make it hard cuts"). Its script (Blender, no inputs) built it from plates: a lofted octagon
-  hull whose stations were measured off the local Hunyuan3D-2mv shape, hex engine pods with hex intakes, deck scoops,
-  spine, keel, side strakes and a faceted canopy, unioned (exact boolean) into one closed mesh, flat shaded; colour in
-  one texture (a palette shade per flat plate, baked dark seams on every hard edge, panel lines, dark glass and slatted
-  intakes), JPEG in the glb. Rebuilding from plates instead of cleaning the generator mesh was Claude's pick (the
-  generator's surface stayed soft; remesh, planar decimate and plane snapping gave crumpled facets).
-  Generator inputs: `tools/crop_ship_sheet.py` cuts the sheet into `art/ship/views/`, `tools/prep_ship_views.py` puts
-  them on square canvases at one shared scale (`art/ship/views_gen/`, beam 0.40 x length) for the server's
-  `recenter: false`; that raw result is `art/ship/retired_v2/ship_gen_raw.glb` (seed 7, gitignored, reference only);
-  `art/ship/ship_gen_raw.glb` is v1's raw shape again. Pirates still use the primitive
-  placeholder in `Models.ship`.
+- **The ships in play are the fleet** (2026-12-20; the user: "The 9 are much better looking, lets add them, the player
+  ship should be the top left", then "Actually we dont need the ornithopter though"). The player starts in
+  `dune_ship` (00, top left of the sheet grid); every hull is a row of `Data.HULLS` (name, model, size, base stats,
+  price); pirates fly `harkonnen` (`Data.PIRATE_MODEL`); passing traders one of `Data.TRADER_MODELS` at random. All
+  loaded by `Models.fleet(name)`; `Main.refit_ship()` swaps the model after a hull is bought. The chase camera and the
+  player's hit distance grow with the hull's size (`Main.ship_size()`). The ornithopter's glb is out of the game, in
+  `art/ship/fleet/ornithopter_scout/`. The extracted ship textures import as Lossy (WebP 0.8): lossless made the pck
+  28 MB, lossy 7.7 MB. Re-set that in a new texture's `.import` when a ship is added. Names shown in the game are
+  original (Drifter, Mantle...): never a film or book name such as the sheet file names use.
+- The old player ship (v1: the generator mesh with the sheet projected on it, 6 m, built by
+  `tools/build_player_ship.py`) is retired in `art/ship/retired_v1_live/` (glb, textures, imports). v2 (hard-cut
+  plates, `build_player_ship_v2.py`) is in `art/ship/retired_v2/`; the user, of v2: "looks way less like the concept
+  art than the first". Generator inputs for those: `tools/crop_ship_sheet.py`, `tools/prep_ship_views.py`,
+  `art/ship/views*/`; `art/ship/ship_gen_raw.glb` is v1's raw shape (gitignored).
 - **The fleet** (2026-12-20; the user: "please create versions of these other ship art I made"): nine models from
   the user's turnaround sheets `art/concept/user_ships/00-08` (one row of five equal-scale views: front, left, top,
-  right, rear), in `assets/models/ships/<name>.glb`, NOT used by the game yet. One pipeline, a row per ship in
+  right, rear), in `assets/models/ships/<name>.glb` (used in play: see above). One pipeline, a row per ship in
   `tools/fleet_ships.py` (sizes = largest dimension in m, triangle budgets, upright sheets: Claude's picks):
   `ai3d venv python tools/cut_fleet_sheet.py all` -> start the 2mv server -> `sh tools/gen_fleet.sh 7 <names>` ->
   stop the server -> `sh tools/build_fleet.sh <names>` (Blender, ~1 min each) -> `tools/look_fleet.py look|spin`.

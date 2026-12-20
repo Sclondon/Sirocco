@@ -39,6 +39,11 @@ func _run() -> void:
 	main.hud.port.show_tab(1)
 	await _frames(5)
 	await _shot("port_yard")
+	main.run.gold += 4000
+	main.hud.port.show_tab(2)
+	await _frames(20)
+	await _shot("port_hulls")
+	main.run.gold -= 4000
 	main.hud.port.show_tab(0)
 	main.undock()
 	main.hud.lever.set_lever(0.8)
@@ -62,6 +67,15 @@ func _run() -> void:
 	main.dev_encounter(2)
 	await _frames(5)
 	await _shot("trader")
+	main.hud.popup.choose(1)
+	await _frames(60)
+	await _shot("trader_away")
+	var before: Array = [main.run.capacity(), main.run.max_hull(), main.run.max_speed(), main.run.gun_damage()]
+	for i in 6:
+		main.dev_next_hull()
+	print("HULL ", main.run.kind, " ", before, " -> ", [main.run.capacity(), main.run.max_hull(), main.run.max_speed(), main.run.gun_damage()])
+	await _frames(60)
+	await _shot("flight_regent")
 	main.end_run()
 	await _frames(5)
 	await _shot("end")

@@ -1,6 +1,7 @@
 class_name PortUI
 extends Control
-## The port screen while docked: market (buy and sell) and shipyard (upgrades, repair), then launch.
+## The port screen while docked: market (buy and sell), shipyard (upgrades, repair), hulls (buy a different
+## ship), then launch.
 
 const CHEAP := Color(0.55, 1.0, 0.55)
 const DEAR := Color(1.0, 0.55, 0.4)
@@ -16,6 +17,7 @@ var _day: Label
 var _margin: MarginContainer
 var _list: VBoxContainer
 var _tab_buttons: Array[Button] = []
+var _spinners: Array[Node3D] = [] # hull previews turning in the hull list
 
 
 func _ready() -> void:
@@ -55,7 +57,7 @@ func _ready() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 12)
 	col.add_child(tabs)
-	for k in ["market", "wrench"]:
+	for k in ["market", "wrench", "ship"]:
 		var b := Icon.button(k, Vector2(150, 84))
 		b.toggle_mode = true
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -107,12 +109,16 @@ func rebuild() -> void:
 	_gold.text = str(run.gold)
 	_cargo.text = "%d/%d" % [run.cargo_count(), run.capacity()]
 	_day.text = str(mini(floori(run.day), RunState.DAYS))
+	_spinners.clear()
 	for c in _list.get_children():
 		_list.remove_child(c)
 		c.queue_free()
 	if tab == 0:
 		for g in Data.GOODS.size():
 			_list.add_child(_good_row(g))
+	elif tab == 2:
+		for h in Data.HULLS.size():
+			_list.add_child(_hull_row(h))
 	else:
 		for k in Data.UPGRADE_KEYS:
 			_list.add_child(_upgrade_row(k))
@@ -231,6 +237,124 @@ func _stat_text(k: String) -> String:
 	if maxed or lvl < 0:
 		return str(now)
 	return "%d > %d" % [now, nxt]
+
+
+func _process(delta: float) -> void:
+	for s in _spinners:
+		s.rotate_y(delta * 0.6)
+
+
+## One hull in the hull list: a small turning model, its name, four stat bars (with the upgrades you own),
+## and the price after trade-in; a check on the hull you fly; a red hold size when your cargo would not fit.
+func _hull_row(h: int) -> Control:
+	var run := main.run
+	var box := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.3, 0.2, 0.12, 0.55) if h == run.kind else Color(0.0, 0.0, 0.0, 0.0)
+	sb.set_corner_radius_all(10)
+	box.add_theme_stylebox_override("panel", sb)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	box.add_child(row)
+	row.add_child(_hull_preview(h, Vector2(180, 150)))
+
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 0)
+	var n := Label.new()
+	n.text = String(Data.HULLS[h]["name"])
+	n.add_theme_font_size_override("font_size", 28)
+	col.add_child(n)
+	var lv: Dictionary = run.levels
+	var stats := [
+		["crate", Data.hull_stat(h, "hold") + 15 * int(lv["hold"]), 150],
+		["hull", Data.hull_stat(h, "hull") + 40 * int(lv["hull"]), 360],
+		["engine", Data.hull_stat(h, "speed") + 9 * int(lv["engine"]), 94],
+		["fire", Data.hull_stat(h, "guns") + 6 * int(lv["guns"]), 42],
+	]
+	for st in stats:
+		col.add_child(_stat_bar(String(st[0]), int(st[1]), float(st[2])))
+	row.add_child(col)
+
+	if h == run.kind:
+		var here := Icon.make("check", 64)
+		here.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(here)
+	elif run.cargo_count() > run.hull_capacity(h):
+		# your cargo would not fit: show the hold it has, in red
+		var b := Icon.button_text("crate", str(run.hull_capacity(h)), Vector2(170, 84), DEAR)
+		b.disabled = true
+		(b.get_meta("label") as Label).modulate = DEAR
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(b)
+	else:
+		var cost := run.hull_cost(h)
+		var b := Icon.button_text("coin", str(cost), Vector2(170, 84))
+		b.name = "BuyHull%d" % h
+		b.disabled = not run.can_change_hull(h)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.pressed.connect(func() -> void: _act(func() -> void: main.buy_hull(h)))
+		row.add_child(b)
+	return box
+
+
+func _stat_bar(icon: String, v: int, top: float) -> Control:
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", 6)
+	r.add_child(Icon.make(icon, 28))
+	var back := ColorRect.new()
+	back.color = Color(0.3, 0.22, 0.16)
+	back.custom_minimum_size = Vector2(120, 12)
+	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var fill := ColorRect.new()
+	fill.color = Color(1.0, 0.7, 0.3)
+	fill.size = Vector2(120.0 * clampf(v / top, 0.04, 1.0), 12)
+	back.add_child(fill)
+	r.add_child(back)
+	var l := Label.new()
+	l.text = str(v)
+	l.add_theme_font_size_override("font_size", 22)
+	r.add_child(l)
+	return r
+
+
+## A small 3D view of hull h turning on its own: every hull is framed to the same size.
+func _hull_preview(h: int, sz: Vector2) -> Control:
+	var svc := SubViewportContainer.new()
+	svc.custom_minimum_size = sz
+	svc.stretch = true
+	svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vp := SubViewport.new()
+	vp.own_world_3d = true
+	vp.transparent_bg = true
+	vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	svc.add_child(vp)
+	var we := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_CLEAR_COLOR
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.7, 0.6, 0.5)
+	e.ambient_light_energy = 0.7
+	we.environment = e
+	vp.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-50, 40, 0)
+	sun.light_energy = 1.4
+	sun.light_color = Color(1.0, 0.9, 0.78)
+	vp.add_child(sun)
+	var spin := Node3D.new()
+	vp.add_child(spin)
+	var m := Models.hull_ship(h)
+	m.scale = Vector3.ONE * (6.0 / float(Data.HULLS[h]["size"]))
+	spin.add_child(m)
+	spin.rotation.y = 0.8 + h * 0.5
+	_spinners.append(spin)
+	var cam := Camera3D.new()
+	cam.fov = 40.0
+	var at := Vector3(0, 4.2, 7.6)
+	cam.transform = Transform3D(Basis.looking_at(-at), at) # not in the tree yet, so no look_at
+	vp.add_child(cam)
+	return svc
 
 
 func _repair_row() -> Control:
