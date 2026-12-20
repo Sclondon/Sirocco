@@ -1,0 +1,301 @@
+extends SceneTree
+## Bakes the planets' and stars' textures, once (colour lives in textures and data, not in shaders):
+##   assets/planets/<name>_surface.png  1024x512 equirectangular: colour, alpha = liquid (sea, glass, acid or lava)
+##   assets/planets/<name>_clouds.png   512x256 equirectangular cloud density (the shader cuts it by the cover)
+##   assets/stars/plasma.png            512x256 equirectangular, shared by every star: R small cells, G big flows
+##   assets/stars/corona.png            256 px glow with faint streamers, shared, tinted per star
+## Each planet's look is its "look" in Data.PLANETS. Everything is sampled from 3D noise on the sphere, so the
+## maps have no seam and no pinched poles. Seeded: the same every bake.
+## "$G" --headless --path . --audio-driver Dummy -s res://tools/bake_planets.gd </dev/null   then   "$G" --headless --path . --import
+## Only some: -- --only=Zahra,Kesh   (stars too: --only=stars)
+
+const D := preload("res://scripts/data.gd")
+const W := 1024
+const H := 512
+const CW := 512
+const CH := 256
+
+var only: PackedStringArray = []
+
+
+func _initialize() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--only="):
+			only = a.substr(7).split(",")
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://assets/planets"))
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://assets/stars"))
+	for i in D.PLANETS.size():
+		var nm := String(D.PLANETS[i]["name"])
+		if only.is_empty() or only.has(nm):
+			var t := Time.get_ticks_msec()
+			_planet(nm, D.PLANETS[i]["look"])
+			print("baked %s in %d ms" % [nm, Time.get_ticks_msec() - t])
+	if only.is_empty() or only.has("stars"):
+		_plasma()
+		_corona()
+	quit()
+
+
+static func _dir(x: int, y: int, w: int, h: int) -> Vector3:
+	var lon := (x + 0.5) / w * TAU
+	var lat := PI * 0.5 - (y + 0.5) / h * PI
+	return Vector3(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon))
+
+
+static func _noise(seed_i: int, freq: float, octaves: int) -> FastNoiseLite:
+	var n := FastNoiseLite.new()
+	n.seed = seed_i
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.frequency = freq
+	n.fractal_type = FastNoiseLite.FRACTAL_FBM
+	n.fractal_octaves = octaves
+	return n
+
+
+## A colour from a ramp of evenly spaced stops, t in 0..1.
+static func _ramp(stops: Array, t: float) -> Color:
+	t = clampf(t, 0.0, 1.0) * (stops.size() - 1)
+	var k := mini(int(t), stops.size() - 2)
+	return (stops[k] as Color).lerp(stops[k + 1], t - k)
+
+
+func _planet(nm: String, look: Dictionary) -> void:
+	var kind := String(look["kind"])
+	var sd := int(look["seed"])
+	var land: Array = look["land"]
+	var sea := float(look.get("sea", 0.0))
+	var caps := float(look.get("caps", 0.0))
+	var liquid := String(look.get("liquid", "water"))
+	var nh := _noise(sd, 1.5 if kind != "ocean" else 1.9, 6) # height
+	var nw := _noise(sd + 1, 1.2, 3) # warp
+	var nv := _noise(sd + 2, 6.0, 3) # fine variation
+	var nc := _noise(sd + 3, 3.5, 4) # cracks, canyons, lava lines (where it crosses zero)
+
+	# heights (warped, so coasts and ridges come out weird rather than blobby)
+	var hs := PackedFloat32Array()
+	hs.resize(W * H)
+	var qs := PackedFloat32Array()
+	qs.resize(W * H)
+	for y in H:
+		for x in W:
+			var p := _dir(x, y, W, H)
+			var q := nw.get_noise_3dv(p)
+			qs[y * W + x] = q
+			var pw := p + Vector3(q, q * 0.6, -q) * 0.45
+			hs[y * W + x] = clampf(0.5 + 0.75 * nh.get_noise_3dv(pw), 0.0, 1.0)
+	var shade := PackedFloat32Array() # crater floors dark (-), rims bright (+)
+	shade.resize(W * H)
+	_craters(hs, shade, int(look.get("craters", 0)), sd)
+
+	# sea level: the height under which the asked share of the surface (by area) lies
+	var level := -1.0
+	if sea > 0.0:
+		var bins := PackedFloat32Array()
+		bins.resize(512)
+		var total := 0.0
+		for y in H:
+			var wgt := cos(PI * 0.5 - (y + 0.5) / H * PI)
+			total += wgt * W
+			for x in W:
+				bins[mini(int(hs[y * W + x] * 511.0), 511)] += wgt
+		var acc := 0.0
+		for b in 512:
+			acc += bins[b]
+			if acc >= total * sea:
+				level = (b + 1) / 511.0
+				break
+
+	var deep: Color = look.get("sea_deep", Color.BLACK)
+	var shallow: Color = look.get("sea_shallow", Color.BLACK)
+	var spot: Color = look.get("spot", Color.WHITE)
+	var bands := float(look.get("bands", 10.0))
+	var bytes := PackedByteArray()
+	bytes.resize(W * H * 4)
+	for y in H:
+		for x in W:
+			var j := y * W + x
+			var p := _dir(x, y, W, H)
+			var h := hs[j]
+			var q := qs[j]
+			var v := nv.get_noise_3dv(p)
+			var col: Color
+			var a := 0.0
+			if kind == "gas":
+				var t := p.y * bands + q * 0.55 + v * 0.12
+				var b1 := 0.5 + 0.5 * sin(t * PI)
+				var b2 := 0.5 + 0.5 * sin(t * PI * 2.37 + 1.3)
+				col = _ramp(land, b1 * 0.65 + b2 * 0.3 + v * 0.05)
+				# one big storm, an oval stretched along its band, with a pale ring
+				var lat := asin(p.y)
+				var lon := atan2(p.x, p.z)
+				var dl := wrapf(lon - 1.1, -PI, PI) * cos(lat)
+				var e := pow(dl / 0.26, 2.0) + pow((lat + 0.42) / 0.1, 2.0) + q * 0.4
+				col = col.lerp(spot, smoothstep(1.0, 0.35, e))
+				col = col.lerp(_ramp(land, 0.95), 0.5 * exp(-pow((e - 1.25) / 0.25, 2.0)))
+			elif level >= 0.0 and h < level:
+				var depth := (level - h) / maxf(level, 0.01)
+				col = shallow.lerp(deep, smoothstep(0.0, 0.45, depth))
+				a = 1.0
+				if liquid == "lava":
+					col = shallow.lerp(deep, smoothstep(0.0, 0.25, depth))
+			else:
+				var hl := (h - maxf(level, 0.0)) / (1.0 - maxf(level, 0.0))
+				col = _ramp(land, hl + v * 0.07)
+				match kind:
+					"desert":
+						# dune fields: ripples across the wind, bent by the warp, mostly in the lowlands
+						var dune := sin(p.dot(Vector3(0.35, 0.9, 0.25)) * 260.0 + q * 40.0 + v * 6.0)
+						var field := smoothstep(-0.1, 0.25, q + v * 0.3)
+						col = col * (1.0 + 0.08 * dune * field * (1.0 - hl))
+						col = col.lerp(Color(0.98, 0.9, 0.72), 0.3 * smoothstep(0.08, 0.0, hl)) # salt pans
+					"glass":
+						col = col.lerp(Color(0.95, 0.7, 0.42), 0.35 * smoothstep(0.15, 0.0, hl)) # sand at the glass's edge
+					"ice":
+						var r := 1.0 - absf(nc.get_noise_3dv(p))
+						col = col.lerp(Color(0.32, 0.5, 0.72), 0.75 * smoothstep(0.9, 0.98, r))
+					"lava":
+						var r := 1.0 - absf(nc.get_noise_3dv(p + Vector3(q, 0, q) * 0.3))
+						var line := smoothstep(0.93, 0.985, r)
+						col = col.lerp(shallow, line)
+						a = line
+						col = col.lerp(Color(0.5, 0.1, 0.04), 0.4 * smoothstep(0.85, 0.93, r) * (1.0 - line))
+					"salt":
+						var r := 1.0 - absf(nc.get_noise_3dv(p))
+						col = col.lerp(Color(0.42, 0.32, 0.24), 0.45 * smoothstep(0.955, 0.99, r)) # canyons
+					"ocean":
+						col = col.lerp(Color(0.95, 0.88, 0.66), 0.6 * smoothstep(0.06, 0.0, hl)) # beaches
+					"rock":
+						col = col.lerp(Color(0.45, 0.3, 0.18), 0.35 * smoothstep(0.2, 0.6, v + q)) # rust
+			if a < 0.5:
+				col = col * clampf(1.0 + shade[j], 0.4, 1.5)
+			if caps > 0.0:
+				var polar := absf(p.y) - (1.0 - caps) + v * 0.05 + q * 0.04
+				var ice := smoothstep(0.0, 0.025, polar)
+				col = col.lerp(Color(0.95, 0.96, 1.0), ice)
+				a *= 1.0 - ice
+			bytes[j * 4] = clampi(int(col.r * 255.0), 0, 255)
+			bytes[j * 4 + 1] = clampi(int(col.g * 255.0), 0, 255)
+			bytes[j * 4 + 2] = clampi(int(col.b * 255.0), 0, 255)
+			# liquid is stored as alpha 1.0 (dry) down to 0.1 (all liquid), never 0: lossy WebP throws away the
+			# colour under fully transparent pixels
+			bytes[j * 4 + 3] = clampi(int((1.0 - 0.9 * a) * 255.0), 0, 255)
+	var img := Image.create_from_data(W, H, false, Image.FORMAT_RGBA8, bytes)
+	img.save_png("res://assets/planets/%s_surface.png" % nm.to_lower())
+
+	if float(look.get("clouds", 0.0)) > 0.0:
+		_clouds(nm, sd, kind == "gas")
+
+
+## Bowls with raised rims stamped into the heights, each only over its own patch of the map.
+func _craters(hs: PackedFloat32Array, shade: PackedFloat32Array, count: int, sd: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = sd * 7 + 3
+	for c in count:
+		var cdir := Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized()
+		var r := rng.randf_range(0.03, 0.16) * (0.4 if rng.randf() < 0.6 else 1.0) # angle, radians
+		var depth := rng.randf_range(0.05, 0.12)
+		var clat := asin(cdir.y)
+		var reach := r * 1.6
+		var y0 := clampi(int((PI * 0.5 - (clat + reach)) / PI * H) - 1, 0, H - 1)
+		var y1 := clampi(int((PI * 0.5 - (clat - reach)) / PI * H) + 1, 0, H - 1)
+		for y in range(y0, y1 + 1):
+			for x in W:
+				var p := _dir(x, y, W, H)
+				var ang := acos(clampf(p.dot(cdir), -1.0, 1.0))
+				if ang > reach:
+					continue
+				var u := ang / r
+				var dh := 0.0
+				var sh := 0.0
+				if u < 1.0:
+					dh = -depth * (1.0 - u * u)
+					sh = -0.22 * (1.0 - u * u * u)
+				var rim := exp(-pow((u - 1.0) / 0.14, 2.0))
+				dh += depth * 0.55 * rim
+				sh += 0.25 * rim
+				hs[y * W + x] = clampf(hs[y * W + x] + dh, 0.0, 1.0)
+				shade[y * W + x] += sh
+
+
+## Cloud density, stretched along the latitudes (streaks for gas giants), warped into swirls.
+func _clouds(nm: String, sd: int, gas: bool) -> void:
+	var n := _noise(sd + 10, 2.2, 5)
+	var nw := _noise(sd + 11, 1.6, 2)
+	var stretch := 7.0 if gas else 2.2
+	var bytes := PackedByteArray()
+	bytes.resize(CW * CH)
+	for y in CH:
+		for x in CW:
+			var p := _dir(x, y, CW, CH)
+			var q := nw.get_noise_3dv(p * 1.3)
+			var pp := Vector3(p.x, p.y * stretch, p.z) + Vector3(q, q * 0.3, -q) * 0.7
+			var v := clampf(0.5 + 0.85 * n.get_noise_3dv(pp), 0.0, 1.0)
+			bytes[y * CW + x] = int(v * 255.0)
+	var img := Image.create_from_data(CW, CH, false, Image.FORMAT_L8, bytes)
+	img.save_png("res://assets/planets/%s_clouds.png" % nm.to_lower())
+
+
+## The stars' shared surface: R granules (bright cells, dark lanes), G big slow flows and spots.
+func _plasma() -> void:
+	var cell := FastNoiseLite.new()
+	cell.seed = 5
+	cell.noise_type = FastNoiseLite.TYPE_CELLULAR
+	cell.frequency = 9.0
+	cell.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
+	cell.fractal_type = FastNoiseLite.FRACTAL_NONE
+	var big := _noise(6, 2.2, 4)
+	var rs := PackedFloat32Array()
+	var gs := PackedFloat32Array()
+	rs.resize(CW * CH)
+	gs.resize(CW * CH)
+	var rmin := INF
+	var rmax := -INF
+	var gmin := INF
+	var gmax := -INF
+	for y in CH:
+		for x in CW:
+			var p := _dir(x, y, CW, CH)
+			var g := big.get_noise_3dv(p)
+			var r := -cell.get_noise_3dv(p + Vector3(g, -g, g) * 0.08)
+			rs[y * CW + x] = r
+			gs[y * CW + x] = g
+			rmin = minf(rmin, r)
+			rmax = maxf(rmax, r)
+			gmin = minf(gmin, g)
+			gmax = maxf(gmax, g)
+	var bytes := PackedByteArray()
+	bytes.resize(CW * CH * 3)
+	for j in CW * CH:
+		var r := (rs[j] - rmin) / (rmax - rmin)
+		bytes[j * 3] = int(clampf(pow(r, 1.4), 0.0, 1.0) * 255.0)
+		bytes[j * 3 + 1] = int((gs[j] - gmin) / (gmax - gmin) * 255.0)
+		bytes[j * 3 + 2] = 0
+	Image.create_from_data(CW, CH, false, Image.FORMAT_RGB8, bytes).save_png("res://assets/stars/plasma.png")
+	print("baked plasma")
+
+
+## A soft glow round the disc with faint streamers, the disc taking the middle third (the quad is 6 radii wide).
+func _corona() -> void:
+	var n := 256
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	var waves: Array = []
+	for k in 24:
+		waves.append([rng.randi_range(4, 22), rng.randf() * TAU, rng.randf_range(0.3, 1.0)])
+	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
+	for y in n:
+		for x in n:
+			var o := Vector2(x + 0.5 - n * 0.5, y + 0.5 - n * 0.5) / (n * 0.5)
+			var d := o.length()
+			var th := o.angle()
+			var s := 0.0
+			for w in waves:
+				s += float(w[2]) * sin(float(w[0]) * th + float(w[1]))
+			var rays := pow(clampf(0.5 + 0.14 * s, 0.0, 1.0), 2.0)
+			var out := maxf(d - 0.3, 0.0)
+			var v := 0.95 * exp(-out / 0.07) + 0.35 * exp(-out / 0.22) + 0.22 * rays * exp(-out / 0.16)
+			v *= smoothstep(1.0, 0.75, d)
+			v = clampf(v, 0.0, 1.0)
+			img.set_pixel(x, y, Color(v, v, v))
+	img.save_png("res://assets/stars/corona.png")
+	print("baked corona")
