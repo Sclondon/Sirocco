@@ -11,14 +11,16 @@ extends Node3D
 ## textures (tools/bake_galaxy.gd bakes them), not shader maths. Seeded: the same galaxy every run.
 
 const SEED := 20261220
-const RADIUS := 4200.0 # world units from the core to the arms' ends
+const RADIUS := 11000.0 # world units from the core to the arms' ends (the map reaches about 2000)
 const ARMS := 5 # Spore's galaxy has five arms
 const PITCH := 0.40 # tan of the arms' pitch angle: lower winds them tighter
-const ARM_START := 260.0 # radius where the arms leave the bulge
-const BULGE := 380.0 # the bulge's scale radius
-const STARS_BULGE := 7000
-const STARS_ARMS := 24000
-const STARS_DISC := 7000
+const ARM_START := 600.0 # radius where the arms leave the bulge
+const BULGE := 700.0 # the bulge's scale radius (flattened to a lens, see HALF)
+const STARS_BULGE := 9000
+const STARS_ARMS := 56000
+const STARS_DISC := 15000
+const HALF := 90.0 # no star sits further than this above or below the mid-plane, so at the default depth (220)
+# the disc stays 130 under the flight plane: clear of the lowest planet (radius 72) and star (90) bottoms
 const GLOW_PATH := "res://assets/galaxy/star_glow.png" # loaded, not preloaded, so the bake tool can run before they exist
 const HAZE_PATH := "res://assets/galaxy/haze.png"
 
@@ -37,7 +39,7 @@ static func arm_angle(r: float, k: int) -> float:
 static func arm_point(rng: RandomNumberGenerator, scatter: float) -> Vector3:
 	var k := rng.randi_range(0, ARMS - 1)
 	# exponential disc: more stars inward, thinning toward the arms' ends
-	var r := ARM_START + -1500.0 * log(1.0 - rng.randf() * (1.0 - exp(-(RADIUS - ARM_START) / 1500.0)))
+	var r := ARM_START + -3900.0 * log(1.0 - rng.randf() * (1.0 - exp(-(RADIUS - ARM_START) / 3900.0)))
 	var a := arm_angle(r, k)
 	var p := Vector2(cos(a), sin(a)) * r
 	# scatter about the arm, wider further out
@@ -55,25 +57,25 @@ func build() -> void:
 	for n in STARS_BULGE:
 		# a flattened ball, denser toward the middle
 		var r := BULGE * -log(1.0 - rng.randf() * 0.995) * 0.6
-		var dir := Vector3(rng.randfn(0, 1), rng.randfn(0, 1) * 0.55, rng.randfn(0, 1)).normalized()
+		var dir := Vector3(rng.randfn(0, 1), rng.randfn(0, 1) * 0.12, rng.randfn(0, 1)).normalized()
 		var c := _warm(rng)
-		var b := rng.randf_range(0.2, 0.5)
+		var b := rng.randf_range(0.15, 0.4)
 		_put(buf, i, dir * r, _size(rng) * 0.9, c * b)
 		i += 1
 	for n in STARS_ARMS:
 		var p := arm_point(rng, 1.0)
 		var r := p.y
-		var h := rng.randfn(0.0, 1.0) * (45.0 + 160.0 * exp(-r / 700.0))
+		var h := rng.randfn(0.0, 1.0) * (22.0 + 40.0 * exp(-r / 1500.0))
 		# arms are young and blue-white; warmer stars mix in toward the core
-		var c := _warm(rng) if rng.randf() < 0.15 + 0.6 * exp(-r / 1100.0) else _young(rng)
-		var b := rng.randf_range(0.4, 1.0)
+		var c := _warm(rng) if rng.randf() < 0.15 + 0.6 * exp(-r / 2800.0) else _young(rng)
+		var b := rng.randf_range(0.3, 0.8)
 		_put(buf, i, Vector3(p.x, h, p.z), _size(rng), c * b)
 		i += 1
 	for n in STARS_DISC:
 		# a thin field of old stars between the arms
-		var r := -1700.0 * log(1.0 - rng.randf() * (1.0 - exp(-RADIUS * 1.1 / 1700.0)))
+		var r := -4400.0 * log(1.0 - rng.randf() * (1.0 - exp(-RADIUS * 1.1 / 4400.0)))
 		var a := rng.randf() * TAU
-		var h := rng.randfn(0.0, 1.0) * (60.0 + 120.0 * exp(-r / 700.0))
+		var h := rng.randfn(0.0, 1.0) * 30.0
 		var c := _warm(rng) if rng.randf() < 0.6 else _young(rng)
 		_put(buf, i, Vector3(cos(a) * r, h, sin(a) * r), _size(rng) * 0.8, c * rng.randf_range(0.25, 0.6))
 		i += 1
@@ -128,7 +130,7 @@ func _additive(tex: Texture2D) -> StandardMaterial3D:
 
 ## Mostly small stars, a few big bright ones.
 func _size(rng: RandomNumberGenerator) -> float:
-	return 10.0 + 34.0 * pow(rng.randf(), 6.0)
+	return 6.0 + 26.0 * pow(rng.randf(), 6.0)
 
 
 func _young(rng: RandomNumberGenerator) -> Color:
@@ -160,7 +162,7 @@ func _put(buf: PackedFloat32Array, i: int, p: Vector3, s: float, c: Color) -> vo
 	buf[o + 4] = 0.0
 	buf[o + 5] = s
 	buf[o + 6] = 0.0
-	buf[o + 7] = p.y
+	buf[o + 7] = clampf(p.y, -HALF, HALF)
 	buf[o + 8] = 0.0
 	buf[o + 9] = 0.0
 	buf[o + 10] = s

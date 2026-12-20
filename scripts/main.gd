@@ -27,7 +27,7 @@ var point_far := 1500.0 # at or beyond this, a system is only a glowing point
 var point_size := 0.06 # the point's width as a share of its distance from the camera (a steady size on screen)
 var system_points: Array[MeshInstance3D] = []
 var galaxy: Galaxy
-var galaxy_depth := 650.0 # the galaxy's mid-plane below the flight plane (was 2400: "too far down", the user)
+var galaxy_depth := 220.0 # the galaxy's mid-plane below the flight plane (2400, then 650: "still too low", the user)
 var galaxy_bright := 1.0
 var pirates: Array[Pirate] = []
 var bullets: Array = []

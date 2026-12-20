@@ -60,8 +60,8 @@ func _ready() -> void:
 	_slider("point size", 0.0, 0.5, 0.06,
 		"How big a far system's glowing point looks, as a share of its distance from the camera, so it keeps one size on screen however far it is.\n0: gone. 0.06: a bright star. 0.2 and up: a big soft blob. Default 0.06.",
 		func() -> float: return main.point_size, func(v: float) -> void: main.point_size = v)
-	_slider("galaxy depth", 0.0, 4000.0, 650.0,
-		"How far below the flight plane the middle of the galaxy's disc lies, in world units. The disc is about 100 thick in the arms and its core bulges up to about 300 above and below the middle.\nLow (under 300): the core's stars come up through the plane and stream past the ship. High (2000+): it barely moves and looks far away, a flat picture.\nDefault 650: the nearest stars slide by as you fly while the arms stay well clear of the planets and ships.",
+	_slider("galaxy depth", 0.0, 4000.0, 220.0,
+		"How far below the flight plane the middle of the galaxy's disc lies, in world units. No star sits more than 90 above or below the middle (the core is a flat lens, not a ball).\nUnder 170: the galaxy's stars rise among the planets' and suns' lower halves; under 90 they come up through the plane. High (1000+): it barely moves and looks far away, a flat picture.\nDefault 220: the disc's top is 130 under the plane, clear of the biggest planet and sun, and the nearest stars slide by fast as you fly.",
 		func() -> float: return main.galaxy_depth, func(v: float) -> void: main.set_galaxy(v, main.galaxy_bright))
 	_slider("galaxy brightness", 0.0, 3.0, 1.0,
 		"How bright the galaxy's stars and coloured haze are drawn (both are added on top of the black of space).\n0: gone. 1: as made. 2 and up: the arms wash out and the core blooms to white. Default 1.",

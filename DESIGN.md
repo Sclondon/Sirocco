@@ -66,8 +66,9 @@ degrees of its heading); the course target keeps a ring and one edge arrow.
 Only the drawing shrinks: docking, collisions, the bot, the course and the chart use the true places. Labels and
 rings follow what is drawn. The title view measures from the camera's spot over the plane.
 Under the plane: a spiral galaxy built like Spore's (the user, 2026-12-20: "too far down, and also needs to be
-constructed like the spore galaxy"): 38,000 single stars in a disc 4200 in radius, its core under the middle of the
-map, the disc's mid-plane 650 below the flight plane (was 2400). A yellow-white bulge, five spiral arms of blue-white
+constructed like the spore galaxy", then "still too low, and needs to be bigger"): 80,000 single stars in a disc
+11,000 in radius, its core under the middle of the map, no star more than 90 off the disc's mid-plane, which lies 220
+below the flight plane (was 2400, then 650). A yellow-white bulge, five spiral arms of blue-white
 stars, warmer and denser toward the core, coloured haze along the arms. Depth and brightness are on the dev panel.
 
 ### Shipyard

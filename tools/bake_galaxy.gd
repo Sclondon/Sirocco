@@ -32,7 +32,7 @@ func _glow() -> void:
 
 
 func _haze() -> void:
-	var n := 512 # baked at 512 and scaled up: the haze is soft
+	var n := 1024
 	var R: float = GalaxyScript.RADIUS
 	var px := n / (R * 2.0) # pixels per world unit
 	var acc := PackedColorArray()
@@ -42,16 +42,16 @@ func _haze() -> void:
 	for y in n:
 		for x in n:
 			var r := Vector2(x + 0.5 - n * 0.5, y + 0.5 - n * 0.5).length() / px
-			var c := Color(1.0, 0.88, 0.66) * (0.8 * exp(-pow(r / 330.0, 2.0)))
-			c += Color(1.0, 0.66, 0.4) * (0.22 * exp(-r / 650.0))
-			c += Color(0.32, 0.22, 0.55) * (0.12 * exp(-r / 1800.0))
+			var c := Color(1.0, 0.88, 0.66) * (0.8 * exp(-pow(r / 650.0, 2.0)))
+			c += Color(1.0, 0.66, 0.4) * (0.12 * exp(-r / 900.0))
+			c += Color(0.32, 0.22, 0.55) * (0.04 * exp(-r / 4700.0))
 			acc[y * n + x] = c
 	# the arms: overlapping soft puffs of violet and blue, with pink and teal knots
 	var rng := RandomNumberGenerator.new()
 	rng.seed = GalaxyScript.SEED + 1
 	var cols := [Color(0.42, 0.3, 0.95), Color(0.3, 0.45, 1.0), Color(0.62, 0.26, 0.8), Color(1.0, 0.32, 0.6), Color(0.2, 0.7, 0.75)]
 	var odds := [0.32, 0.3, 0.2, 0.12, 0.06]
-	for i in 1300:
+	for i in 2600:
 		var p: Vector3 = GalaxyScript.arm_point(rng, 0.7)
 		var u := rng.randf()
 		var k := 0
@@ -59,8 +59,8 @@ func _haze() -> void:
 			u -= odds[k]
 			k += 1
 		var knot := k >= 3
-		var rad := (rng.randf_range(40.0, 90.0) if knot else rng.randf_range(110.0, 260.0)) * px
-		var gain := (rng.randf_range(0.06, 0.14) if knot else rng.randf_range(0.03, 0.07)) * (1.0 - 0.5 * p.y / R)
+		var rad := (rng.randf_range(100.0, 210.0) if knot else rng.randf_range(260.0, 620.0)) * px
+		var gain := (rng.randf_range(0.035, 0.08) if knot else rng.randf_range(0.012, 0.03)) * (1.0 - 0.5 * p.y / R) * clampf(p.y / 3000.0, 0.35, 1.0) # dimmer near the core, where the arms crowd
 		_puff(acc, n, Vector2(p.x * px + n * 0.5, p.z * px + n * 0.5), rad, cols[k] * gain)
 	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
 	for y in n:
