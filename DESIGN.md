@@ -12,6 +12,9 @@
   rings" (2026-12-20).
 - "remove the dust storms" (2026-12-20, after asking what the random clouds in space were).
 
+- "Can we do an effect where distant systems shrink in size and only grow to true size once you approach. Also
+  under the plane you move on, there should be a galaxy to give the play area some depth" (2026-12-20).
+
 So: ships are spaceships (no boat hulls, no sails); gameplay first with placeholder looks; the map is several solar
 systems you travel between; no rings on planets; no dust storms.
 
@@ -49,6 +52,17 @@ Base prices: Water 24, Spice 140, Ore 45, Silk 95, Parts 75, Glass 60, Relics 24
 unit bought raises it 2.5%, each unit sold lowers it the same (so buying and selling in one port gains nothing).
 The star chart opens on all four systems (stars, planets as dots, days away, the goods visited planets sell cheap);
 tap a system to zoom in on its planets, tap a planet to set course.
+
+### Distant systems shrink; a galaxy below (the user's ask, numbers Claude's)
+Each system is drawn shrunk about its star by the ship's distance from that star: true size within 650 units
+(a system reaches 560, so docking and everything near a planet is always at true size), a quarter size at 2400
+and beyond, eased (smoothstep) in between. Star, halo, planets, their spacing and the light's reach all scale.
+Only the drawing shrinks: docking, collisions, the bot, the course and the chart use the true places. Labels and
+edge arrows follow what is drawn. The title view measures from the camera's spot over the plane.
+Under the plane: a spiral galaxy baked to a picture (`tools/make_galaxy.gd`, 2048 px, warm amber), on a 16000-unit
+flat quad 2400 below the plane, drawn added on top of space at 0.45 brightness, its core under the middle of the
+map; and a tiling layer of faint stars at 0.3 of that depth that slides by faster. Both fade out past 8000-14000
+from the camera. All five numbers are on the dev panel.
 
 ### Shipyard
 Four upgrades, four levels each: hold (+15 units), hull (+40), engine (+9 speed from 40), guns (+6 damage, faster

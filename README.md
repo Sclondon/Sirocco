@@ -38,7 +38,9 @@ G="/c/Program Files (x86)/Steam/steamapps/common/Godot Engine/godot.windows.opt.
 "$G" --path . -- --bot             # the bot flies, trades and fights by itself
 ```
 
-Dev panel: +1000 gold, repair, force each encounter (pirates, wreck, trader), +10 days, warp to course, end run.
+Dev panel: +1000 gold, repair, force each encounter (pirates, wreck, trader), +10 days, warp to course, end run;
+sliders for the shrinking of distant systems (full-size distance, smallest-size distance, smallest size) and the
+galaxy below (depth, brightness).
 
 ## Tests
 
@@ -75,4 +77,5 @@ window's size (also take 720x1170 and 1280x720).
   `markers.gd`, `touch_controls.gd` (stick, lever, fire), `icon.gd` (drawn symbols), `dev_panel.gd`.
 - `art/concept/`: the first concept pictures (wooden galleons, rejected by the user: not used). `.gdignore`d.
 
-Assets: none from outside; everything is drawn in code.
+Assets: none from outside. The galaxy pictures in `assets/galaxy/` are baked by `tools/make_galaxy.gd` (run it with
+`-s`, then `--import`).

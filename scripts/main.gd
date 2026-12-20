@@ -12,7 +12,19 @@ var run: RunState
 var ship: Ship
 var cam: Camera3D
 var hud: Hud
-var planets: Array[Node3D] = []
+var planets: Array[Node3D] = [] # what is drawn: shrunk toward its star when far (see _scale_systems)
+var stars: Array[Node3D] = []
+var star_lights: Array[OmniLight3D] = []
+var sys_scale: Array[float] = []
+# Distant systems are drawn shrunk about their star and grow to true size as the ship nears (the user,
+# 2026-12-20). Game logic always uses the true places (Data.planet_pos); only the drawing shrinks.
+var shrink_near := 650.0 # at or inside this distance from a star, its system is true size
+var shrink_far := 2400.0 # at or beyond this, it is drawn at shrink_min
+var shrink_min := 0.25
+var galaxy: MeshInstance3D
+var galaxy_stars: MeshInstance3D
+var galaxy_depth := 2400.0
+var galaxy_bright := 0.45
 var pirates: Array[Pirate] = []
 var bullets: Array = []
 var derelicts: Array[Node3D] = []
@@ -91,7 +103,10 @@ func _build_world() -> void:
 		var st := Models.star(Data.star_radius(s), col)
 		st.position = Data.system_pos(s)
 		add_child(st)
+		stars.append(st)
+		sys_scale.append(1.0)
 		var light := OmniLight3D.new()
+		star_lights.append(light)
 		light.omni_range = Data.SYSTEM_REACH * 1.8
 		light.omni_attenuation = 0.4
 		light.light_energy = 2.2
@@ -118,10 +133,13 @@ func _build_world() -> void:
 
 	cam = Camera3D.new()
 	cam.near = 0.5
-	cam.far = 9000.0
+	cam.far = 16000.0 # reaches the galaxy far below
 	add_child(cam)
 	cam.position = Vector3(0, 900, 1800)
 	cam.look_at(Vector3.ZERO)
+
+	_build_galaxy()
+	_scale_systems()
 
 	_bullet_mesh = BoxMesh.new()
 	_bullet_mesh.size = Vector3(0.35, 0.35, 2.6)
@@ -153,6 +171,73 @@ func _star_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
+## A spiral galaxy far below the plane, for depth: baked pictures (tools/make_galaxy.gd) on two big flat
+## quads drawn additively, unlit. The galaxy deep down; a sparse star layer nearer, sliding by faster.
+func _build_galaxy() -> void:
+	galaxy = _galaxy_layer(preload("res://assets/galaxy/galaxy.png"), 16000.0, 1.0)
+	galaxy.rotation.y = 0.6
+	galaxy_stars = _galaxy_layer(preload("res://assets/galaxy/galaxy_stars.png"), 16000.0, 8.0)
+	set_galaxy(2400.0, 0.45)
+
+
+func _galaxy_layer(tex: Texture2D, size: float, tiles: float) -> MeshInstance3D:
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(size, size)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.albedo_texture = tex
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	m.uv1_scale = Vector3(tiles, tiles, 1.0)
+	m.disable_fog = true
+	m.render_priority = -10 # behind every other see-through thing
+	# fade out far away, so the far plane and the quad's square edge never show as a line
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	m.distance_fade_min_distance = 14000.0
+	m.distance_fade_max_distance = 8000.0
+	var mi := MeshInstance3D.new()
+	mi.mesh = pm
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mi
+
+
+## depth: how far below the plane the galaxy lies (the star layer sits at 0.3 of that); bright: 0-1+.
+func set_galaxy(depth: float, bright: float) -> void:
+	galaxy_depth = depth
+	galaxy_bright = bright
+	galaxy.position.y = -depth
+	galaxy_stars.position.y = -depth * 0.3
+	(galaxy.material_override as StandardMaterial3D).albedo_color = Color(bright, bright, bright)
+	(galaxy_stars.material_override as StandardMaterial3D).albedo_color = Color(bright, bright, bright) * 0.8
+
+
+## Draw each system shrunk about its star by how far it is from the ship (or the camera on the title):
+## true size inside shrink_near, shrink_min beyond shrink_far, eased in between. Planets, the star (with
+## its halo) and the light's reach all scale, so nothing pops.
+func _scale_systems() -> void:
+	var from := ship.position if ship != null and ship.visible else Vector3(cam.position.x, 0.0, cam.position.z)
+	for s in Data.SYSTEMS.size():
+		var c := Data.system_pos(s)
+		var span := maxf(shrink_far - shrink_near, 1.0)
+		var t := clampf((shrink_far - from.distance_to(c)) / span, 0.0, 1.0)
+		t = t * t * (3.0 - 2.0 * t)
+		var k := lerpf(clampf(shrink_min, 0.01, 1.0), 1.0, t)
+		sys_scale[s] = k
+		stars[s].scale = Vector3.ONE * k
+		star_lights[s].omni_range = Data.SYSTEM_REACH * 1.8 * k
+	for i in planets.size():
+		var s := Data.planet_system(i)
+		var c := Data.system_pos(s)
+		planets[i].position = c + (Data.planet_pos(i) - c) * sys_scale[s]
+		planets[i].scale = Vector3.ONE * sys_scale[s]
+
+
+func system_scale(s: int) -> float:
+	return sys_scale[s]
+
+
 # ---------------------------------------------------------------- flow
 
 func show_title() -> void:
@@ -168,8 +253,8 @@ func start_run() -> void:
 	ship.show()
 	ship.speed = 0.0
 	# start beside the home planet, facing along its orbit rather than into its star
-	var home := planets[0].position - Data.system_pos(Data.planet_system(0))
-	ship.position = planets[0].position + Vector3(-home.z, 0.0, home.x).normalized() * 100.0
+	var home := Data.planet_pos(0) - Data.system_pos(Data.planet_system(0))
+	ship.position = Data.planet_pos(0) + Vector3(-home.z, 0.0, home.x).normalized() * 100.0
 	hud.lever.set_lever(0.7)
 	_dock(0, false)
 
@@ -183,16 +268,17 @@ func _dock(i: int, pass_day: bool) -> void:
 	run.visited[i] = true
 	if pass_day:
 		run.advance(1.0)
-	var out := (ship.position - planets[i].position)
+	var out := (ship.position - Data.planet_pos(i))
 	out.y = 0.0
 	if out.length() < 1.0:
-		out = planets[i].position - Data.system_pos(Data.planet_system(i))
+		out = Data.planet_pos(i) - Data.system_pos(Data.planet_system(i))
 	out = out.normalized()
-	ship.position = planets[i].position + out * (Data.planet_radius(i) + 30.0)
+	ship.position = Data.planet_pos(i) + out * (Data.planet_radius(i) + 30.0)
 	ship.heading = atan2(-out.x, -out.z)
 	ship.rotation.y = ship.heading
 	ship.speed = 0.0
 	_follow_cam(1.0, true)
+	_scale_systems()
 	if run.over():
 		end_run()
 		return
@@ -297,6 +383,7 @@ func _process(delta: float) -> void:
 					hud.popup.choose(1 if pirates.size() > 0 else 0)
 		_:
 			pass
+	_scale_systems()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -340,7 +427,7 @@ func _fly(delta: float) -> void:
 
 	near_planet = -1
 	for i in planets.size():
-		if ship.position.distance_to(planets[i].position) < Data.planet_radius(i) + 70.0:
+		if ship.position.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + 70.0:
 			near_planet = i
 	# encounters mostly happen on the long legs between systems
 	next_encounter -= delta * (0.25 if Data.system_at(ship.position) >= 0 else 1.0)
@@ -377,10 +464,10 @@ func _follow_cam(delta: float, snap: bool) -> void:
 
 func _push_out(n: Node3D, pad: float) -> void:
 	for i in planets.size():
-		var d := n.position - planets[i].position
+		var d := n.position - Data.planet_pos(i)
 		var m := Data.planet_radius(i) + pad
 		if d.length() < m:
-			n.position = planets[i].position + d.normalized() * m
+			n.position = Data.planet_pos(i) + d.normalized() * m
 	for s in Data.SYSTEMS.size():
 		var ds := n.position - Data.system_pos(s)
 		var ms := Data.star_radius(s) + pad + 10.0
@@ -491,7 +578,7 @@ func _wrecked() -> void:
 	var nearest := 0
 	var nd := INF
 	for i in planets.size():
-		var d := ship.position.distance_to(planets[i].position)
+		var d := ship.position.distance_to(Data.planet_pos(i))
 		if d < nd:
 			nd = d
 			nearest = i
@@ -559,7 +646,7 @@ func dev_warp() -> void:
 	if state != S.FLY:
 		return
 	var target := course if course >= 0 else (docked_at + 1) % planets.size()
-	var pp := planets[target].position
+	var pp := Data.planet_pos(target)
 	var out := (ship.position - pp)
 	out.y = 0.0
 	out = out.normalized()
@@ -683,7 +770,7 @@ func _trader_sells(g: int, q: int, each: int) -> void:
 func _bot_fly() -> Vector2:
 	if course < 0:
 		course = (docked_at + 1 + rng.randi_range(0, planets.size() - 2)) % planets.size()
-	var target := planets[course].position
+	var target := Data.planet_pos(course)
 	var fire := 0.0
 	if pirates.size() > 0:
 		target = pirates[0].position

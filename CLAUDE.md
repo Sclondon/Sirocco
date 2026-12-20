@@ -13,7 +13,8 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
 ## Whose calls
 - The user's: Trade Winds-style trading between planets you fly up to; encounters like pirates; ships are spaceships,
   not boats; build the game first, visuals later; travel between solar systems, not one star; no rings on planets;
-  no dust storms (2026-12-20).
+  no dust storms (2026-12-20); distant systems shrink and grow to true size as you approach, and a galaxy under the
+  play plane for depth (2026-12-20; the curve, distances and galaxy look are Claude's picks).
 - Claude's picks (not confirmed): four systems of 2-3 planets each, their places, themes and wind names; the name
   Sirocco and the planet names; 150 days at 4 s a day; the goods, prices and upgrade
   numbers; flight on a flat plane with a chase camera; the encounter set and odds; web/phone-first GL Compatibility
@@ -24,6 +25,12 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
 - Everything happens on the plane y = 0; `Ship.heading` is yaw, forward is `(-sin h, 0, -cos h)`.
 - The map lives in `Data.SYSTEMS` (star places) and `Data.PLANETS` (each with `system`, `angle`, `orbit`); use
   `Data.planet_pos`, `Data.system_pos`, `Data.system_at`, never a star at the origin.
+- Distant systems are drawn shrunk about their star (the user, 2026-12-20): `Main._scale_systems` moves and scales
+  the `planets` nodes, star nodes and light reach each frame. So `planets[i].position` is where a planet is DRAWN;
+  game logic (docking, collisions, bot, course, towing) must use `Data.planet_pos(i)`. On-screen marks use the drawn
+  place and `main.system_scale(s)`.
+- The galaxy under the plane is two baked pictures in `assets/galaxy/` (made by `tools/make_galaxy.gd`, then
+  `--import`; mipmaps on in their .import) on additive unlit quads; colour lives in the pictures, not a shader.
 - Placeholder models are built in `scripts/models.gd` from primitives. When the look is set, replace them with
   Blender models (`blender-models` skill) and keep colour in textures (C:\Projects\CLAUDE.md).
 - The player's ship is `assets/models/player_ship.glb` (6 m, 12k triangles), from the user's design sheet

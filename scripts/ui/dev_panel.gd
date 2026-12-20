@@ -44,10 +44,69 @@ func _ready() -> void:
 				f.call()
 				main.hud.refresh())
 		_list.add_child(b)
+	_slider("full size within", 0.0, 3000.0, 650.0,
+		"How close (in world units, from a system's star) the ship must be for that system to be drawn at true size.\nLow: systems stay shrunk until you are almost at the star. High: they reach full size from far off, so the shrinking is hard to notice.\nDefault 650 (a system reaches 560 from its star, so docking is always at true size). Only the drawing changes; docking and course use the true places.",
+		func() -> float: return main.shrink_near, func(v: float) -> void: main.shrink_near = v)
+	_slider("smallest beyond", 0.0, 8000.0, 2400.0,
+		"Distance (world units, from a system's star) at and beyond which a system is drawn at its smallest.\nBetween this and 'full size within' it grows smoothly. Low: systems grow only in the last stretch. High: they grow slowly over the whole trip.\nDefault 2400 (neighbouring systems are about 2200-3100 apart).",
+		func() -> float: return main.shrink_far, func(v: float) -> void: main.shrink_far = v)
+	_slider("smallest size", 0.01, 1.0, 0.25,
+		"How big a far-off system is drawn, as a share of its true size (star, planets, spacing and light reach all shrink about the star).\n0.01: a speck. 1: no shrinking at all. Default 0.25. Clamped to 0.01-1 (zero would make it vanish).",
+		func() -> float: return main.shrink_min, func(v: float) -> void: main.shrink_min = v)
+	_slider("galaxy depth", 0.0, 10000.0, 2400.0,
+		"How far below the flight plane the galaxy lies, in world units (the near star layer sits at 0.3 of this).\nLow: it slides by quickly like a floor just under you. High: it barely moves and looks far away; past about 12000 it fades out at the camera's reach.\nDefault 2400.",
+		func() -> float: return main.galaxy_depth, func(v: float) -> void: main.set_galaxy(v, main.galaxy_bright))
+	_slider("galaxy brightness", 0.0, 3.0, 0.45,
+		"How bright the galaxy below is drawn (it is added on top of the black of space).\n0: gone. 1: the baked picture as made. Above 1 it washes out and its core blooms. Default 0.45.",
+		func() -> float: return main.galaxy_bright, func(v: float) -> void: main.set_galaxy(main.galaxy_depth, v))
 	_list.hide()
 	var on := OS.has_feature("editor") and EngineDebugger.is_active()
 	on = on or OS.get_cmdline_user_args().has("--dev")
 	visible = on
+
+
+## A labelled slider with a number box; typed numbers may go past the slider's ends.
+func _slider(text: String, lo: float, hi: float, _default: float, tip: String, get_v: Callable, set_v: Callable) -> void:
+	var l := Label.new()
+	l.text = text
+	l.mouse_filter = Control.MOUSE_FILTER_PASS
+	l.add_theme_font_size_override("font_size", 18)
+	_list.add_child(l)
+	var row := HBoxContainer.new()
+	var s := HSlider.new()
+	s.min_value = lo
+	s.max_value = hi
+	s.step = 0.01 if hi <= 3.0 else 1.0
+	s.custom_minimum_size = Vector2(120, 32)
+	s.focus_mode = Control.FOCUS_NONE
+	var n := SpinBox.new()
+	n.min_value = lo
+	n.max_value = hi
+	n.step = s.step
+	n.allow_greater = true
+	n.allow_lesser = lo > 0.0 # a share or distance below zero means nothing
+	n.custom_minimum_size = Vector2(90, 32)
+	for c: Control in [l, s, n]:
+		c.tooltip_text = tip
+	var busy := [false]
+	var apply := func(v: float) -> void:
+		if busy[0] or main == null:
+			return
+		busy[0] = true
+		set_v.call(v)
+		s.set_value_no_signal(v)
+		n.set_value_no_signal(v)
+		busy[0] = false
+	s.value_changed.connect(apply)
+	n.value_changed.connect(apply)
+	row.add_child(s)
+	row.add_child(n)
+	_list.add_child(row)
+	# show the game's current value once main is set
+	(func() -> void:
+		if main != null:
+			s.set_value_no_signal(get_v.call())
+			n.set_value_no_signal(get_v.call())).call_deferred()
 
 
 func toggle() -> void:

@@ -30,12 +30,14 @@ func _draw() -> void:
 		var on := i == main.course
 		if not on and Data.planet_system(i) != here:
 			continue
+		# the mark follows the drawn planet (shrunk toward its star when far); days use its true place
 		var pos := main.planets[i].position
-		var dist := maxf(0.0, main.ship.position.distance_to(pos) - Data.planet_radius(i))
+		var k := main.system_scale(Data.planet_system(i))
+		var dist := maxf(0.0, main.ship.position.distance_to(Data.planet_pos(i)) - Data.planet_radius(i))
 		var days := ceili(dist / speed / Main.DAY_SECONDS)
 		var c := Color(1.0, 0.85, 0.45) if on else Color(1.0, 0.9, 0.8, 0.7)
 		var text := "%s  %dd" % [Data.planet_name(i), days]
-		_mark(cam, pos + Vector3(0, Data.planet_radius(i) * 1.1, 0), c, text, font, 34 if on else 26, on)
+		_mark(cam, pos + Vector3(0, Data.planet_radius(i) * k * 1.1, 0), c, text, font, 34 if on else 26, on)
 	for s in Data.SYSTEMS.size():
 		if s == here or s == course_sys:
 			continue
@@ -43,7 +45,7 @@ func _draw() -> void:
 		var dist := maxf(0.0, main.ship.position.distance_to(pos) - Data.SYSTEM_REACH * 0.6)
 		var days := ceili(dist / speed / Main.DAY_SECONDS)
 		var col: Color = Data.SYSTEMS[s]["col"]
-		_mark(cam, pos + Vector3(0, Data.star_radius(s) * 1.2, 0), Color(col, 0.75), "%s  %dd" % [Data.system_name(s), days], font, 26, false)
+		_mark(cam, pos + Vector3(0, Data.star_radius(s) * main.system_scale(s) * 1.2, 0), Color(col, 0.75), "%s  %dd" % [Data.system_name(s), days], font, 26, false)
 	for p in main.pirates:
 		_mark(cam, p.position, Color(1.0, 0.3, 0.2), "", font, 24, true)
 	for d in main.derelicts:
