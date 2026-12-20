@@ -33,12 +33,19 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `--import`; mipmaps on in their .import) on additive unlit quads; colour lives in the pictures, not a shader.
 - Placeholder models are built in `scripts/models.gd` from primitives. When the look is set, replace them with
   Blender models (`blender-models` skill) and keep colour in textures (C:\Projects\CLAUDE.md).
-- The player's ship is `assets/models/player_ship.glb` (6 m, 12k triangles), from the user's design sheet
-  (`art/concept/ship_sheet_user.png`, 2026-12-20) through the local Hunyuan3D-2mv generator: `tools/crop_ship_sheet.py`
-  cuts the views into `art/ship/views/`, `tools/build_player_ship.py` turns the raw shape (`art/ship/ship_gen_raw.glb`)
-  (9.5 MB, gitignored: kept on this PC only) into the low mesh, `art/ship/player_ship.blend` and the .glb. Its colour texture is the sheet's six views projected
-  onto it along the axes (Claude's pick; seams show on the underside), plus a normal map baked from the raw shape.
-  Pirates still use the primitive placeholder in `Models.ship`.
+- The player's ship is `assets/models/player_ship.glb` (v2: 6 m, ~760 triangles, hard-cut flat plates, 0.36 MB),
+  from the user's design sheet (`art/concept/ship_sheet_user.png`, 2026-12-20; the user: "Try the generator again,
+  then make it hard cuts"). `tools/build_player_ship.py` (Blender, no inputs) builds it from plates: a lofted octagon
+  hull whose stations were measured off the local Hunyuan3D-2mv shape, hex engine pods with hex intakes, deck scoops,
+  spine, keel, side strakes and a faceted canopy, unioned (exact boolean) into one closed mesh, flat shaded; colour in
+  one texture (a palette shade per flat plate, baked dark seams on every hard edge, panel lines, dark glass and slatted
+  intakes), JPEG in the glb. Rebuilding from plates instead of cleaning the generator mesh was Claude's pick (the
+  generator's surface stayed soft; remesh, planar decimate and plane snapping gave crumpled facets).
+  Generator inputs: `tools/crop_ship_sheet.py` cuts the sheet into `art/ship/views/`, `tools/prep_ship_views.py` puts
+  them on square canvases at one shared scale (`art/ship/views_gen/`, beam 0.40 x length) for the server's
+  `recenter: false`; raw result `art/ship/ship_gen_raw.glb` (seed 7, gitignored, reference only). v1 (the generator
+  mesh with the sheet projected on it) is retired in `art/ship/retired_v1/`. Pirates still use the primitive
+  placeholder in `Models.ship`.
 - UI is built in code in `scripts/ui/`. Use `set_anchors_and_offsets_preset`, not `set_anchors_preset`, on fresh
   controls (the latter keeps their zero size: the port list came out empty).
 - Flight controls (`TouchPad`) read touches in `_input` so several fingers work at once; menus use plain Buttons.
