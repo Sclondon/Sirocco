@@ -16,7 +16,7 @@ Godot 4.7+ (runs on 4.8), GL Compatibility, portrait phone first (720x1280 base,
 | Stick, bottom left | A/D or arrows | Steer left/right |
 | Lever, bottom right | W/S or up/down | Throttle (stays where you leave it) |
 | Crosshair button | Space (hold) | Fire (shots bend a little toward a pirate in front) |
-| Spiral button, above fire | F | Fold drive: charge, then race far faster; drops out at the next system ahead, or press again. Dim inside a system or with pirates about |
+| Spiral button, above fire | F | Fold drive on/off: a much faster travel mode, anywhere; drops out at the course planet or just short of a planet or star ahead |
 | Dock button (top, shows the planet's name) | E / Enter | Dock when close to a planet |
 | Orbit button, top right | M / Tab | Star chart: tap a system to zoom in, a planet to set course, the arrow to zoom out |
 | Port: scales / wrench / ship tabs | | Market / upgrades and repair / hulls (buy a different ship; a check marks yours) |

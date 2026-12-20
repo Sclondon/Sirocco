@@ -115,21 +115,18 @@ trader 22.
 - Hull at zero is not the end: all cargo is lost, five days pass and the ship is towed to the nearest planet with
   30% hull.
 
-### Fold drive: the skein drive (the user's ask; every rule, number and the name are Claude's picks)
-A drive for the long legs, switched on with its own button (a spiral, above the fire button) or F. The name is
-original (no book terms) and only used in these notes; the game shows just the symbol.
-- **Where:** only in open space: not inside a system's reach (560 from its star), not near a planet, not with
-  pirates about (pirates paid off and leaving don't count). The button is dim when it can't be used; pressed anyway,
-  it shakes and a symbol says why (a skull for pirates, the chart symbol inside a system). Pirates you chose to fight
-  are faster than the starting ship, so they block the drive until they are shot down.
-- **How:** a 1.2 s charge (the engines build and a glow gathers at the nose; with a course set roughly ahead, the
-  ship turns to it), then a jump to 8 times the ship's top speed. A leg between systems takes about 4-7 s.
-- **Stops:** by itself on reaching the edge of a system it is heading into (so near the course target), at the map's
-  edge, or when the button is pressed again.
-- **Days:** pass by distance, as if the ship had cruised the same way at full speed. It saves the player's time, not
-  the calendar, so the 150-day economy is unchanged. No fuel or other cost.
-- **Encounters:** nothing can stop it mid-fold. Encounters that fall due while folding wait, and at most one meets
-  the ship where it drops out (so a fold leg is no safer than flying it).
+### Fold drive: a second travel mode (the user's ask and call; the details are Claude's picks)
+The user: "it should just be a different travel mode no rules" (2026-12-20, after not following the first set of
+rules). A spiral button above the fire button (or F) switches it on and off; the name "skein drive" is only used in
+these notes, the game shows just the symbol.
+- **Any time, anywhere** the ship is flying: inside systems, near planets, with pirates about. The button is always
+  live. A tap: a half-second charge-up, then 8 times the ship's top speed. Another tap drops out at once.
+- **Steering** works while folding. With a course set roughly ahead, the ship steers itself to it until you steer.
+- **Drops out by itself** on reaching the course planet (so it never overshoots), just short of any planet or star
+  straight ahead (so it never folds into one), and at the edge of the map.
+- **Days** pass by distance, as if the ship had cruised the same way at full speed: it is travel time, so the
+  150-day economy is unchanged.
+- **Encounters** don't start mid-fold; one that falls due waits and can meet the ship when it drops out.
 - **Wake:** subtle, after the user's "The worm hole effect is wayyy too much" (2026-12-20): a thin set of light
   streaks rushing by, two faint coloured ribbons spiralling past, and a barely-there ring of colour streaks at the
   screen's edges (the first version was a bright full-screen tunnel pinching to a point ahead). A light camera kick
@@ -145,7 +142,7 @@ the pirates' red; each bolt has a white-hot core, a flash at the gun, and on a h
 shimmer on the shield of whatever was hit.
 
 ### Controls and screens
-Phone portrait first. Steering stick, throttle lever (stays put), hold-to-fire button, fold drive button, dock button
+Phone portrait first. Steering stick, throttle lever (stays put), hold-to-fire button, fold drive button (a second travel mode), dock button
 when near a planet, star chart. Keys are extra shortcuts. Symbols over words; numbers where they are needed.
 
 ### Placeholders to replace

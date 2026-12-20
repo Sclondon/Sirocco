@@ -51,10 +51,13 @@ func _run() -> void:
 		main.buy_hull(hull)
 	main.undock()
 	main.hud.lever.set_lever(1.0)
-	# pressed inside the home system: refused with a symbol
+	# inside the home system: the drive starts anyway (no rules), and a second tap drops out
 	await _frames(2)
 	main.fold.toggle()
-	print("refuse: why=%s mode=%d toasts=%d" % [main.fold.blocked_by(), main.fold.mode, main.hud.toasts.get_child_count()])
+	await _frames(2)
+	var m1: int = main.fold.mode
+	main.fold.toggle()
+	print("inside a system: started mode=%d, after a second tap mode=%d" % [m1, main.fold.mode])
 	# open space between the home system and Haboob, pointed at Haboob, course to Kesh
 	var start := Vector3(-520, 0, 830)
 	main.course = 2
@@ -111,6 +114,20 @@ func _run() -> void:
 		t0.distance_to(main.ship.position), main.run.day - day0, main.ship.position.distance_to(Data.system_pos(1)), main.state])
 	await _frames(8)
 	await _shot("fold_drop")
+	# no course, pointed straight at a planet: it must drop out short of it
+	main.course = -1
+	var kp: Vector3 = Data.planet_pos(4)
+	var out_dir: Vector3 = (kp - Data.system_pos(int(Data.PLANETS[4]["system"]))).normalized()
+	_place(main, kp + Vector3(-out_dir.z, 0.0, out_dir.x) * 900.0, kp)
+	main.next_encounter = 999.0
+	main.fold.toggle()
+	var w2 := 0
+	while (main.fold.mode != 0 or w2 < 5) and w2 < 900:
+		await process_frame
+		w2 += 1
+	await _frames(30)
+	print("planet ahead: dropped out, %.0f from the surface of %s" % [main.ship.position.distance_to(kp) - Data.planet_radius(4), Data.planet_name(4)])
+	await _shot("fold_short")
 	await _frames(40)
 	await _shot("fold_after")
 	quit()

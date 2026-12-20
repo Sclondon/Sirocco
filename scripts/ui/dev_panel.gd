@@ -87,8 +87,8 @@ func _ready() -> void:
 	_slider("fold speed", 0.0, 40.0, 8.0,
 		"How fast the fold drive carries the ship, as times its own top speed.\n1: no faster than cruising (only the look). 8: a leg between systems takes about 4-7 seconds. 20 and up: it crosses the map in a blink and the streaks blur into lines.\nDefault 8. Days still pass by distance, so this changes waiting, not the calendar. Type a bigger number to go past 40.",
 		func() -> float: return main.fold.speed_mult, func(v: float) -> void: main.fold.speed_mult = maxf(v, 0.1))
-	_slider("fold charge time", 0.0, 3.0, 1.2,
-		"Seconds from pressing the fold button to the jump, while the engines build and a glow gathers at the nose.\n0: it jumps at once. 3: a long wind-up. Default 1.2. Type a bigger number for a longer wait.",
+	_slider("fold charge time", 0.0, 3.0, 0.5,
+		"Seconds from pressing the fold button to the jump, while the engines build and a glow gathers at the nose.\n0: it jumps at once. 3: a long wind-up. Default 0.5. Type a bigger number for a longer wait.",
 		func() -> float: return main.fold.charge_time, func(v: float) -> void: main.fold.charge_time = v)
 	_slider("fold wake strength", 0.0, 8.0, 1.0,
 		"How bright the fold's wake is drawn: the thin streaks of light, the two faint ribbons and the faint ring of colour at the screen's edges.\n0: no wake at all (the small view stretch stays). 1: subtle, as set after the user found the first version far too much. About 5: roughly that first, much stronger look. Default 1. Type a bigger number to go past 8.",

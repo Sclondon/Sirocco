@@ -1,17 +1,17 @@
 class_name FoldDrive
 extends Node3D
-## The skein drive (the user's "folding space" drive, 2026-12-20; the name and every rule here are Claude's picks):
-## a drive for the long legs between systems that the player switches on with its button (or F).
-##   - It works only in open space: not inside a system's reach, not near a planet, not with pirates about
-##     (pirates paid off and leaving don't count). The button is dim when it can't be used.
-##   - Switched on, it charges for charge_time (the engines build, a glow gathers at the nose), then the ship runs
-##     at speed_mult times its top speed. With a course set roughly ahead, it steers itself to the course.
-##   - It drops out by itself on reaching the edge of a system it is heading into (so near the course target),
-##     at the edge of the map, or when the button is pressed again.
-##   - Days pass by distance, as if the ship had cruised the same way at full speed: it saves the player's time,
-##     not the calendar, so the 150-day economy is unchanged. No other cost.
-##   - Nothing can stop it mid-fold: encounters that fall due while folding wait, and at most one meets the ship
-##     where it drops out.
+## The skein drive: a second way to travel, much faster, switched on and off with its button (or F). The user asked
+## for a "folding space" drive (2026-12-20), then: "it should just be a different travel mode no rules".
+##   - It works anywhere, any time the ship is flying: inside systems, near planets, with pirates about.
+##   - The button is always live: a tap starts a short charge-up (charge_time) and the ship then runs at speed_mult
+##     times its top speed; a tap while charging or folding drops out at once.
+##   - Steering works while folding. With a course set roughly ahead, the ship steers itself to it until you steer.
+##   - It drops out by itself on reaching the course planet (so it never overshoots), just short of any planet or star
+##     straight ahead (so it never folds into one), and at the edge of the map.
+##   - Days pass by distance, as if the ship had cruised the same way at full speed (travel time, so the 150-day
+##     economy is unchanged).
+##   - Encounters don't start mid-fold; one that falls due waits and can meet the ship when it drops out.
+## (Names, numbers and the drop-out and encounter handling are Claude's picks.)
 ## The wake, toned way down after the user's "The worm hole effect is wayyy too much" (2026-12-20): a thin set of
 ## light streaks rushing by, two faint coloured ribbons spiralling past, and a barely-there ring of colour streaks at
 ## the screen's edges (the tunnel no longer pinches to the middle); a light camera kick and a small view stretch. After a drop-out the wake stays where it was and fades.
@@ -27,7 +27,7 @@ const STREAKS := 56
 var main: Main
 var mode := F.IDLE
 var speed_mult := 8.0 # top speed while folding, times the ship's own
-var charge_time := 1.2 # seconds from switching on to the jump
+var charge_time := 0.5 # seconds from switching on to the jump (a brief charge-up)
 var wake_strength := 1.0 # brightness of the wake (0 none)
 var button: Button
 var _t := 0.0
@@ -167,22 +167,9 @@ func _build_button() -> void:
 	main.hud.flight.add_child(button)
 
 
-## Can the drive be switched on now?
+## Can the drive be switched on now? Any time the ship is flying (the user: "no rules").
 func available() -> bool:
-	return blocked_by() == ""
-
-
-## What stops the drive now: "" (nothing), "pirate" (pirates chasing), "map" (inside a system or near a planet),
-## "busy" (not flying). Named after the symbol shown when the button is pressed anyway.
-func blocked_by() -> String:
-	if main == null or main.run == null or main.state != Main.S.FLY:
-		return "busy"
-	for p in main.pirates:
-		if not p.leaving:
-			return "pirate"
-	if Data.system_at(main.ship.position) >= 0 or main.near_planet >= 0:
-		return "map"
-	return ""
+	return main != null and main.run != null and main.state == Main.S.FLY
 
 
 func busy() -> bool:
@@ -191,24 +178,10 @@ func busy() -> bool:
 
 func toggle() -> void:
 	if mode == F.IDLE:
-		var why := blocked_by()
-		if why == "":
+		if available():
 			_engage()
-		elif why != "busy":
-			_refuse(why)
 	else:
 		_drop()
-
-
-## Pressed when it can't be used: the button shakes and a symbol says why (the 2026-12-20 web check found presses
-## on the dim button gave no sign at all).
-func _refuse(why: String) -> void:
-	main.hud.toast(why, "", Color(1.0, 0.4, 0.3) if why == "pirate" else Icon.AMBER)
-	var x := button.position.x
-	var tw := button.create_tween()
-	for k in 4:
-		tw.tween_property(button, "position:x", x + (10.0 if k % 2 == 0 else -10.0), 0.04)
-	tw.tween_property(button, "position:x", x, 0.04)
 
 
 func _engage() -> void:
@@ -276,31 +249,51 @@ func step(delta: float) -> void:
 		_drop()
 		return
 	_t += delta
+	# the player's own steering always wins; with none, a course roughly ahead steers the ship
+	if absf(s.steer) > 0.1:
+		_aim = false
 	if _aim and main.course >= 0:
 		var to := Data.planet_pos(main.course) - s.position
 		var diff := wrapf(atan2(-to.x, -to.z) - s.heading, -PI, PI)
 		s.steer = clampf(-diff * 2.5, -1.0, 1.0)
-	elif mode == F.FOLD:
-		s.steer *= 0.35
 	if mode == F.CHARGE:
 		var k := clampf(_t / maxf(charge_time, 0.01), 0.0, 1.0)
 		s.glow_extra = k * 1.5
-		if not available():
-			_drop()
-		elif _t >= charge_time:
+		if _t >= charge_time:
 			_jump()
 		return
 	s.boost = speed_mult
 	s.throttle = 1.0
 	s.glow_extra = 0.0
-	# drop out at the edge of a system ahead, or at the map's edge
+	# how far the ship runs before it can slow: a little lead so it stops short, not inside
+	var lead := 40.0 + s.speed * 0.35
+	# arrived at the course planet
+	if main.course >= 0:
+		var pc := Data.planet_pos(main.course)
+		if s.position.distance_to(pc) < Data.planet_radius(main.course) + 60.0 + lead:
+			_drop()
+			return
+	# a planet or star straight ahead: drop out just short of it
+	for i in Data.PLANETS.size():
+		if _ahead(s, Data.planet_pos(i), Data.planet_radius(i), lead):
+			_drop()
+			return
 	for i in Data.SYSTEMS.size():
-		var to_star := Data.system_pos(i) - s.position
-		if to_star.length() < Data.SYSTEM_REACH + 30.0 and to_star.dot(s.forward()) > 0.0:
+		if _ahead(s, Data.system_pos(i), Data.star_radius(i), lead):
 			_drop()
 			return
 	if s.position.length() > Data.WORLD_EDGE - 40.0:
 		_drop()
+
+
+## True when a body of radius r at c lies across the ship's path within lead of its surface.
+func _ahead(s: Ship, c: Vector3, r: float, lead: float) -> bool:
+	var to := c - s.position
+	var along := to.dot(s.forward())
+	if along <= 0.0:
+		return false
+	var side := (to - s.forward() * along).length()
+	return side < r + 12.0 and along - r < lead
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -339,11 +332,9 @@ func _process(delta: float) -> void:
 	# the button: lit when it can be used, glowing while charging or folding
 	if button != null and button.is_visible_in_tree():
 		var on := mode != F.IDLE
-		var dim := not on and not available()
 		var ic: Icon = button.get_meta("icon")
 		var tint := Icon.AMBER
 		if on:
 			tint = Color(0.7, 0.6, 1.0).lerp(Color(0.5, 0.95, 1.0), 0.5 + 0.5 * sin(_t * 8.0))
 		if ic.tint != tint:
 			ic.set_kind("fold", tint)
-		button.modulate.a = 0.4 if dim else 1.0
