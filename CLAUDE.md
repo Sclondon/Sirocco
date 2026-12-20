@@ -66,7 +66,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   red/dusty pink, blue/amber, cyan/rose), nine far galaxies (spirals face-on and tilted, ellipticals, edge-on discs
   with dust lanes), ~11k faint stars and 260 brighter ones. Nebulae and galaxies sit from the horizon to ~45 degrees
   up, where the cameras look; below the horizon is kept dark, because the near galaxy is drawn added over the sky
-  there and stays the main show. Imported VRAM Compressed (S3TC, 4 MB in the pck), no mipmaps. Placement, hues and
+  there and stays the main show. Imported Lossy (WebP 0.8, like the ship textures; ~0.1 MB in the pck), no mipmaps. Placement, hues and
   strengths are Claude's picks. The old code-drawn sky (`Main._star_texture`, a warm band and stars) is retired,
   unused, left in main.gd.
 - Planets, stars, wrecks and blasts are still placeholders built in `scripts/models.gd` from primitives. When the look is set, replace them with

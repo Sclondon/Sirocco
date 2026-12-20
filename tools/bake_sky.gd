@@ -111,11 +111,11 @@ func _bright_stars() -> void:
 func _nebulae() -> void:
 	# [longitude 0-1, elevation deg, half-width px, half-height px, tilt rad, colour A, colour B, strength]
 	var list := [
-		[0.06, 14.0, 560, 150, 0.25, Color(0.55, 0.22, 0.08), Color(0.10, 0.42, 0.45), 0.55],
+		[0.06, 14.0, 560, 150, 0.25, Color(0.40, 0.17, 0.10), Color(0.10, 0.42, 0.45), 0.28], # toned down: it lay behind Harmattan and washed the frame warm
 		[0.24, 26.0, 380, 170, -0.5, Color(0.50, 0.10, 0.36), Color(0.62, 0.46, 0.15), 0.5],
 		[0.41, 9.0, 640, 120, 0.1, Color(0.24, 0.42, 0.14), Color(0.32, 0.15, 0.52), 0.45],
 		[0.58, 22.0, 460, 200, 0.6, Color(0.52, 0.08, 0.08), Color(0.62, 0.36, 0.42), 0.5],
-		[0.74, 12.0, 520, 140, -0.2, Color(0.12, 0.20, 0.58), Color(0.62, 0.36, 0.10), 0.5],
+		[0.74, 12.0, 520, 140, -0.2, Color(0.12, 0.20, 0.58), Color(0.62, 0.36, 0.10), 0.38],
 		[0.89, 32.0, 340, 150, 0.9, Color(0.10, 0.46, 0.50), Color(0.56, 0.20, 0.36), 0.45],
 	]
 	for nb in list:
