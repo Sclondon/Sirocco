@@ -27,8 +27,8 @@ static func _part(parent: Node3D, mesh: Mesh, m: Material, pos: Vector3, rot := 
 	return mi
 
 
-## The player's ship: the user's design sheet (art/concept/ship_sheet_user.png) built as hard-cut plates, sized from the
-## local image-to-3D generator's shape, by tools/build_player_ship.py. 6 m long, nose down -Z.
+## The player's ship: the user's design sheet (art/concept/ship_sheet_user.png) made into a model by the local
+## image-to-3D generator, built by tools/build_player_ship.py. 6 m long, nose down -Z.
 static func player_ship() -> Node3D:
 	var root := Node3D.new()
 	root.add_child((load("res://assets/models/player_ship.glb") as PackedScene).instantiate())
