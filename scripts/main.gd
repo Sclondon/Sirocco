@@ -30,9 +30,14 @@ var system_points: Array[MeshInstance3D] = []
 # than whole systems shrink (the user, 2026-12-20: "the resizing aspect for within a solar system for the star
 # and other planets, though to a smaller degree"). Each body shrinks about its own true centre, so docking,
 # orbits and markers still line up. Distances are from the ship to the body's surface. Numbers Claude's.
-var body_near := 150.0 # at or inside this, a planet or star is true size
-var body_far := 900.0 # at or beyond this, it is drawn at body_min
-var body_min := 0.45
+var body_near := 80.0 # at or inside this, a planet is true size (docking is within 70 of the surface)
+var body_far := 450.0 # at or beyond this, it is drawn at body_min
+var body_min := 0.15
+# Stars have their own, tighter curve (the user, 2026-12-20: "the sun's shouldnt look so close and huge unless
+# its a very close planet"): modest from a planet's orbit, big only when flying close to the star itself.
+var star_near := 60.0 # at or inside this (ship to the star's surface), a star is true size
+var star_far := 330.0 # at or beyond this, it is drawn at star_min
+var star_min := 0.15
 var planet_k: Array[float] = [] # each planet's drawn size (system shrink times its own)
 var star_k: Array[float] = [] # each star's drawn size
 var galaxy: Galaxy
@@ -242,7 +247,7 @@ func _scale_systems() -> void:
 		var k := lerpf(clampf(shrink_min, 0.001, 1.0), 1.0, t)
 		sys_scale[s] = k
 		var whole := d < point_far
-		star_k[s] = k * _body_shrink(d - Data.star_radius(s) * k)
+		star_k[s] = k * _shrink(d - Data.star_radius(s) * k, star_near, star_far, star_min)
 		stars[s].scale = Vector3.ONE * star_k[s]
 		# the star's wide soft glow: gone within 4 radii of the camera, full from 9 radii out
 		var glow := stars[s].get_node("Glow") as MeshInstance3D
@@ -264,15 +269,15 @@ func _scale_systems() -> void:
 		var c := Data.system_pos(s)
 		var at := c + (Data.planet_pos(i) - c) * sys_scale[s]
 		planets[i].position = at
-		planet_k[i] = sys_scale[s] * _body_shrink(from.distance_to(at) - Data.planet_radius(i) * sys_scale[s])
+		planet_k[i] = sys_scale[s] * _shrink(from.distance_to(at) - Data.planet_radius(i) * sys_scale[s], body_near, body_far, body_min)
 		planets[i].scale = Vector3.ONE * planet_k[i]
 
 
-## A body's own shrink by its distance (to its surface) from the ship: 1 within body_near, body_min beyond
-## body_far, eased between.
-func _body_shrink(d: float) -> float:
-	var t := clampf((body_far - d) / maxf(body_far - body_near, 1.0), 0.0, 1.0)
-	return lerpf(clampf(body_min, 0.001, 1.0), 1.0, t * t * (3.0 - 2.0 * t))
+## A body's own shrink by its distance d (to its surface) from the ship: 1 within near, smallest beyond far,
+## eased between.
+func _shrink(d: float, near: float, far: float, smallest: float) -> float:
+	var t := clampf((far - d) / maxf(far - near, 1.0), 0.0, 1.0)
+	return lerpf(clampf(smallest, 0.001, 1.0), 1.0, t * t * (3.0 - 2.0 * t))
 
 
 func system_scale(s: int) -> float:

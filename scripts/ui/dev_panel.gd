@@ -60,15 +60,24 @@ func _ready() -> void:
 	_slider("point size", 0.0, 0.5, 0.06,
 		"How big a far system's glowing point looks, as a share of its distance from the camera, so it keeps one size on screen however far it is.\n0: gone. 0.06: a bright star. 0.2 and up: a big soft blob. Default 0.06.",
 		func() -> float: return main.point_size, func(v: float) -> void: main.point_size = v)
-	_slider("bodies full size within", 0.0, 3000.0, 150.0,
-		"Inside a system: how close (world units, from the ship to the surface) a planet or the star must be to be drawn at true size.\nLow: they grow only when you are nearly on top of them. High: they stay full size from far across the system, so the effect is hard to see.\nDefault 150 (docking happens within 70 of a planet, so a docked planet is always true size). Only the drawing changes; docking and courses use the true places.",
+	_slider("planets full size within", 0.0, 3000.0, 80.0,
+		"Inside a system: how close (world units, from the ship to the surface) a planet must be to be drawn at true size.\nLow: planets grow only when you are nearly on top of them. High: they stay full size from far across the system, so the effect is hard to see.\nDefault 80 (docking happens within 70 of a planet's surface, so a docked planet is always true size). Only the drawing changes; docking and courses use the true places.",
 		func() -> float: return main.body_near, func(v: float) -> void: main.body_near = v)
-	_slider("bodies smallest beyond", 0.0, 8000.0, 900.0,
-		"Inside a system: the distance (world units, ship to surface) at and beyond which a planet or the star is drawn at its smallest. Between this and 'bodies full size within' it grows smoothly.\nLow: they shrink only a little way off. High: they shrink slowly over the whole system.\nDefault 900 (planets of one system are about 300-800 apart).",
+	_slider("planets smallest beyond", 0.0, 8000.0, 450.0,
+		"Inside a system: the distance (world units, ship to surface) at and beyond which a planet is drawn at its smallest. Between this and 'planets full size within' it grows smoothly.\nLow: planets shrink only a short way off. High: they shrink slowly over the whole system.\nDefault 450 (planets of one system are about 300-800 apart, so the others are small from any port).",
 		func() -> float: return main.body_far, func(v: float) -> void: main.body_far = v)
-	_slider("bodies smallest size", 0.0, 1.0, 0.45,
-		"Inside a system: the strength of the planets' and star's own shrinking, as a share of true size when far. Each shrinks about its own centre; their places do not move.\n0: far ones become specks. 1: no shrinking. Default 0.45. Kept above 0.001. This comes on top of the whole-system shrinking above.",
+	_slider("planets smallest size", 0.0, 1.0, 0.15,
+		"Inside a system: how small a far planet is drawn, as a share of its true size. Each shrinks about its own centre; places do not move.\n0: far planets become specks. 1: no shrinking. Default 0.15. Kept above 0.001. This comes on top of the whole-system shrinking above.",
 		func() -> float: return main.body_min, func(v: float) -> void: main.body_min = v)
+	_slider("sun full size within", 0.0, 3000.0, 60.0,
+		"Inside a system: how close (world units, from the ship to its surface) the sun must be to be drawn at true size. Its corona and glow shrink with it.\nLow: the sun only looks big when you skim it. High: it looks big and close from every planet.\nDefault 60.",
+		func() -> float: return main.star_near, func(v: float) -> void: main.star_near = v)
+	_slider("sun smallest beyond", 0.0, 8000.0, 330.0,
+		"Inside a system: the distance (world units, ship to the sun's surface) at and beyond which the sun is drawn at its smallest.\nLow: it shrinks quickly as you leave it. High: it stays big out to the outer planets.\nDefault 330: from the inner planets (about 220 from the sun's surface) it is about half size, from the outer ones (300-370) near its smallest.",
+		func() -> float: return main.star_far, func(v: float) -> void: main.star_far = v)
+	_slider("sun smallest size", 0.0, 1.0, 0.15,
+		"Inside a system: how small the sun is drawn from far off, as a share of its true size (corona and glow included).\n0: a speck. 1: no shrinking. Default 0.15. Kept above 0.001. On top of the whole-system shrinking above.",
+		func() -> float: return main.star_min, func(v: float) -> void: main.star_min = v)
 	_slider("galaxy depth", 0.0, 4000.0, 220.0,
 		"How far below the flight plane the middle of the galaxy's disc lies, in world units. No star sits more than 90 above or below the middle (the core is a flat lens, not a ball).\nUnder 170: the galaxy's stars rise among the planets' and suns' lower halves; under 90 they come up through the plane. High (1000+): it barely moves and looks far away, a flat picture.\nDefault 220: the disc's top is 130 under the plane, clear of the biggest planet and sun, and the nearest stars slide by fast as you fly.",
 		func() -> float: return main.galaxy_depth, func(v: float) -> void: main.set_galaxy(v, main.galaxy_bright))

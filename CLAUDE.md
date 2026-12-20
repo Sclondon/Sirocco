@@ -96,10 +96,14 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   see at docking. Rim and shell keep 30% on the dark side. Coasts are blended over a height band in the bake (`COAST`),
   not switched per texel (that showed as pixel steps up close).
 - **Bodies shrink inside a system too** (the user, 2026-12-20: "the resizing aspect for within a solar system for the
-  star and other planets, though to a smaller degree"). On top of the whole-system shrink, each planet and star is
-  drawn about its own true centre at `body_min` (0.45) beyond `body_far` (900 from the ship to its surface), true size
-  within `body_near` (150), smoothstep between; their places do not move. `Main.planet_scale(i)` / `star_scale(s)`
-  give the drawn size (markers use them). Numbers Claude's, on the dev panel ("bodies ..." sliders).
+  star and other planets, though to a smaller degree"; then "The shrink grow effect in the solar system should be
+  stronger, the sun's shouldnt look so close and huge unless its a very close planet"). On top of the whole-system
+  shrink, each planet and star is drawn about its own true centre, smoothstep by the ship's distance to its surface;
+  their places do not move. Planets: true size within `body_near` (80; docking is within 70), `body_min` 0.15 beyond
+  `body_far` (450). Stars, their own tighter curve: true within `star_near` (60), `star_min` 0.15 beyond `star_far`
+  (330), so from the inner planets (~220 from the sun's surface) a sun is ~0.4 size, from mid and outer ones 0.15;
+  corona and glow shrink with it. `Main.planet_scale(i)` / `star_scale(s)` give the drawn size (markers use them).
+  Numbers Claude's, on the dev panel ("planets ..." and "sun ..." sliders).
 - **The ships in play are the fleet** (2026-12-20; the user: "The 9 are much better looking, lets add them, the player
   ship should be the top left", then "Actually we dont need the ornithopter though"). The player starts in
   `dune_ship` (00, top left of the sheet grid); every hull is a row of `Data.HULLS` (name, model, size, base stats,
