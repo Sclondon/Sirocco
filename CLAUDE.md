@@ -90,7 +90,11 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   kind (planet, air, star) instead of one per planet, so the browser compiles three; colour in data and maps.
   Alternatives: a shader per planet or noise maths per pixel live (more programs, slower on phones), Blender models
   (no gain for spheres). Looks, kinds and numbers are Claude's picks. The old primitive planet/star code is gone
-  from `models.gd` (it made no assets). Wrecks and blasts are still primitive placeholders.
+  from `models.gd` (it made no assets). Wrecks and blasts are still primitive placeholders. Lighting: planets skip the
+  scene's warm ambient (`ambient_light_disabled`, own dim fill `night_fill` in their colours) and sit on layer 2,
+  outside the ships' far light (`light_cull_mask = 1`): both turned pale ice tan and grey on the dark side you often
+  see at docking. Rim and shell keep 30% on the dark side. Coasts are blended over a height band in the bake (`COAST`),
+  not switched per texel (that showed as pixel steps up close).
 - **Bodies shrink inside a system too** (the user, 2026-12-20: "the resizing aspect for within a solar system for the
   star and other planets, though to a smaller degree"). On top of the whole-system shrink, each planet and star is
   drawn about its own true centre at `body_min` (0.45) beyond `body_far` (900 from the ship to its surface), true size
