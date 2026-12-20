@@ -5,3 +5,6 @@
 /art/ship/ship_gen_raw.glb
 /art/ship/retired_v2/ship_gen_raw.glb
 *.blend1
+/art/ship/fleet/*/*_gen_raw*.glb
+__pycache__/
+/art/ship/fleet/*/views_gen/
