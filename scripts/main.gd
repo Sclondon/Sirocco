@@ -18,9 +18,14 @@ var star_lights: Array[OmniLight3D] = []
 var sys_scale: Array[float] = []
 # Distant systems are drawn shrunk about their star and grow to true size as the ship nears (the user,
 # 2026-12-20). Game logic always uses the true places (Data.planet_pos); only the drawing shrinks.
+# Stronger since 2026-12-20 (the user: "more pronounced, they should just look like a star point from a
+# distance"): far systems shrink to a speck and are swapped for one glowing point.
 var shrink_near := 650.0 # at or inside this distance from a star, its system is true size
-var shrink_far := 2400.0 # at or beyond this, it is drawn at shrink_min
-var shrink_min := 0.25
+var shrink_far := 1400.0 # at or beyond this, it is drawn at shrink_min
+var shrink_min := 0.04
+var point_far := 1500.0 # at or beyond this, a system is only a glowing point
+var point_size := 0.06 # the point's width as a share of its distance from the camera (a steady size on screen)
+var system_points: Array[MeshInstance3D] = []
 var galaxy: Galaxy
 var galaxy_depth := 650.0 # the galaxy's mid-plane below the flight plane (was 2400: "too far down", the user)
 var galaxy_bright := 1.0
@@ -140,6 +145,7 @@ func _build_world() -> void:
 	cam.look_at(Vector3.ZERO)
 
 	_build_galaxy()
+	_build_system_points()
 	_scale_systems()
 
 	_bullet_mesh = BoxMesh.new()
@@ -190,21 +196,57 @@ func set_galaxy(depth: float, bright: float) -> void:
 	galaxy.set_bright(bright)
 
 
+## One glowing point per system, standing in for it from far off (the user, 2026-12-20: "they should just look
+## like a star point from a distance"). Same baked glow as the galaxy's stars, tinted the star's colour.
+func _build_system_points() -> void:
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+	for s in Data.SYSTEMS.size():
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.billboard_keep_scale = true
+		m.albedo_texture = load(Galaxy.GLOW_PATH)
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		m.disable_fog = true
+		var mi := MeshInstance3D.new()
+		mi.mesh = quad
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Data.system_pos(s)
+		add_child(mi)
+		system_points.append(mi)
+
+
 ## Draw each system shrunk about its star by how far it is from the ship (or the camera on the title):
-## true size inside shrink_near, shrink_min beyond shrink_far, eased in between. Planets, the star (with
-## its halo) and the light's reach all scale, so nothing pops.
+## true size inside shrink_near, shrink_min beyond shrink_far, eased in between. Toward point_far a glowing
+## point fades in over it; beyond point_far only the point is drawn (planets, star and light hidden).
 func _scale_systems() -> void:
 	var from := ship.position if ship != null and ship.visible else Vector3(cam.position.x, 0.0, cam.position.z)
 	for s in Data.SYSTEMS.size():
 		var c := Data.system_pos(s)
+		var d := from.distance_to(c)
 		var span := maxf(shrink_far - shrink_near, 1.0)
-		var t := clampf((shrink_far - from.distance_to(c)) / span, 0.0, 1.0)
+		var t := clampf((shrink_far - d) / span, 0.0, 1.0)
 		t = t * t * (3.0 - 2.0 * t)
-		var k := lerpf(clampf(shrink_min, 0.01, 1.0), 1.0, t)
+		var k := lerpf(clampf(shrink_min, 0.001, 1.0), 1.0, t)
 		sys_scale[s] = k
+		var whole := d < point_far
 		stars[s].scale = Vector3.ONE * k
+		stars[s].visible = whole
 		star_lights[s].omni_range = Data.SYSTEM_REACH * 1.8 * k
+		star_lights[s].visible = whole
+		# the point: fades in over the last third before point_far, a steady size on screen
+		var p := smoothstep(point_far * 0.67, point_far, d)
+		var pt := system_points[s]
+		pt.visible = p > 0.0
+		pt.scale = Vector3.ONE * cam.global_position.distance_to(c) * point_size
+		var col: Color = Data.SYSTEMS[s]["col"]
+		(pt.material_override as StandardMaterial3D).albedo_color = col * (2.5 * p)
 	for i in planets.size():
+		planets[i].visible = stars[Data.planet_system(i)].visible
 		var s := Data.planet_system(i)
 		var c := Data.system_pos(s)
 		planets[i].position = c + (Data.planet_pos(i) - c) * sys_scale[s]

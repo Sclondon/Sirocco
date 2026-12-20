@@ -48,12 +48,18 @@ func _ready() -> void:
 	_slider("full size within", 0.0, 3000.0, 650.0,
 		"How close (in world units, from a system's star) the ship must be for that system to be drawn at true size.\nLow: systems stay shrunk until you are almost at the star. High: they reach full size from far off, so the shrinking is hard to notice.\nDefault 650 (a system reaches 560 from its star, so docking is always at true size). Only the drawing changes; docking and course use the true places.",
 		func() -> float: return main.shrink_near, func(v: float) -> void: main.shrink_near = v)
-	_slider("smallest beyond", 0.0, 8000.0, 2400.0,
-		"Distance (world units, from a system's star) at and beyond which a system is drawn at its smallest.\nBetween this and 'full size within' it grows smoothly. Low: systems grow only in the last stretch. High: they grow slowly over the whole trip.\nDefault 2400 (neighbouring systems are about 2200-3100 apart).",
+	_slider("smallest beyond", 0.0, 8000.0, 1400.0,
+		"Distance (world units, from a system's star) at and beyond which a system is drawn at its smallest.\nBetween this and 'full size within' it grows smoothly. Low: systems grow only in the last stretch. High: they grow slowly over the whole trip.\nDefault 1400 (neighbouring systems are about 2200-3100 apart).",
 		func() -> float: return main.shrink_far, func(v: float) -> void: main.shrink_far = v)
-	_slider("smallest size", 0.01, 1.0, 0.25,
-		"How big a far-off system is drawn, as a share of its true size (star, planets, spacing and light reach all shrink about the star).\n0.01: a speck. 1: no shrinking at all. Default 0.25. Clamped to 0.01-1 (zero would make it vanish).",
+	_slider("smallest size", 0.0, 1.0, 0.04,
+		"The strength of the shrinking: how big a far-off system is drawn, as a share of its true size (star, planets, spacing and light reach all shrink about the star).\n0: a speck. 1: no shrinking at all. Default 0.04. Kept above 0.001 (zero would make it vanish).",
 		func() -> float: return main.shrink_min, func(v: float) -> void: main.shrink_min = v)
+	_slider("point beyond", 0.0, 8000.0, 1500.0,
+		"Distance (world units, from a system's star) at and beyond which a system is only a glowing point in its star's colour: its planets and star are hidden. The point fades in over the last third before this.\nLow: systems stay whole (if tiny) until far off. High (past 4000): you rarely see points at all.\nDefault 1500 (a system reaches 560 from its star, so from inside one system the others are points).",
+		func() -> float: return main.point_far, func(v: float) -> void: main.point_far = v)
+	_slider("point size", 0.0, 0.5, 0.06,
+		"How big a far system's glowing point looks, as a share of its distance from the camera, so it keeps one size on screen however far it is.\n0: gone. 0.06: a bright star. 0.2 and up: a big soft blob. Default 0.06.",
+		func() -> float: return main.point_size, func(v: float) -> void: main.point_size = v)
 	_slider("galaxy depth", 0.0, 4000.0, 650.0,
 		"How far below the flight plane the middle of the galaxy's disc lies, in world units. The disc is about 100 thick in the arms and its core bulges up to about 300 above and below the middle.\nLow (under 300): the core's stars come up through the plane and stream past the ship. High (2000+): it barely moves and looks far away, a flat picture.\nDefault 650: the nearest stars slide by as you fly while the arms stay well clear of the planets and ships.",
 		func() -> float: return main.galaxy_depth, func(v: float) -> void: main.set_galaxy(v, main.galaxy_bright))

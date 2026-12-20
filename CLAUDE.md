@@ -14,7 +14,9 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
 - The user's: Trade Winds-style trading between planets you fly up to; encounters like pirates; ships are spaceships,
   not boats; build the game first, visuals later; travel between solar systems, not one star; no rings on planets;
   no dust storms (2026-12-20); distant systems shrink and grow to true size as you approach, and a galaxy under the
-  play plane for depth (2026-12-20; the curve, distances and galaxy look are Claude's picks).
+  play plane for depth (2026-12-20; the curve, distances and galaxy look are Claude's picks); then, the same day,
+  the galaxy closer and built like Spore's, the shrinking "more pronounced, they should just look like a star point
+  from a distance", and names "only labeled when looking at them not a bunch of arrows everywhere".
 - Claude's picks (not confirmed): four systems of 2-3 planets each, their places, themes and wind names; the name
   Sirocco and the planet names; 150 days at 4 s a day; the goods, prices and upgrade
   numbers; flight on a flat plane with a chase camera; the encounter set and odds; web/phone-first GL Compatibility
@@ -28,7 +30,16 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
 - Distant systems are drawn shrunk about their star (the user, 2026-12-20): `Main._scale_systems` moves and scales
   the `planets` nodes, star nodes and light reach each frame. So `planets[i].position` is where a planet is DRAWN;
   game logic (docking, collisions, bot, course, towing) must use `Data.planet_pos(i)`. On-screen marks use the drawn
-  place and `main.system_scale(s)`.
+  place and `main.system_scale(s)`. Since the user's "star point" call (2026-12-20): a system shrinks to 0.04 by
+  1400 from its star, and beyond `point_far` (1500) its star, planets and light are hidden and one glowing point in
+  the star's colour (`system_points`, the galaxy's glow texture, a steady size on screen) stands in; it fades in over
+  the last third before that. Numbers Claude's, all on the dev panel.
+- **Labels only on what the ship points at** (the user, 2026-12-20). `scripts/ui/markers.gd` names one thing: of the
+  planets of the system you are in, the course planet and the other systems, the one nearest the ship's heading
+  within 12 degrees (on the plane), with days away. Claude's pick: aim by heading, not by screen centre or a tap,
+  because steering already points the ship on touch and keys alike and the chase camera looks down past the ship.
+  No edge arrows except one for the course target (so it stays findable) and one for a wreck to salvage; rings on
+  the course target, pirates and wrecks when on screen. The star chart still sets the course.
 - **Decision: the galaxy is built of single stars, like Spore's** (the user, 2026-12-20: "The galaxy is too far down,
   and also needs to be constructed like the spore galaxy"). `scripts/galaxy.gd` (`Galaxy`, built by `Main._build_galaxy`):
   38,000 stars from a seeded generator (same every run): a flattened yellow-white/orange bulge (7k), five

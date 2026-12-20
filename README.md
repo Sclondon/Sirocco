@@ -22,9 +22,9 @@ Godot 4.7+ (runs on 4.8), GL Compatibility, portrait phone first (720x1280 base,
 | Port: chevrons down, minus, plus, chevrons up | | Sell all, sell one, buy one, buy as many as fit |
 | Port: rocket | | Launch |
 
-Labels over the view give the name and days away of each planet in the system you are in, of the course planet,
-and of the other systems (by star); arrows at the edge point to those off screen (the course brighter), red marks
-are pirates, blue a wreck to salvage.
+Point the ship at a planet of the system you are in, the course planet or another system (a glowing point from
+afar) and its name and days away show over it. A gold ring marks the course target, with an arrow at the screen
+edge when it is off screen; red rings are pirates, a blue ring (and edge arrow) a wreck to salvage.
 
 In the market a green price is cheap here (the planet makes it), red is dear (it wants it). Under a good you hold:
 how many and the average you paid, green when selling here would be a profit.
@@ -39,7 +39,8 @@ G="/c/Program Files (x86)/Steam/steamapps/common/Godot Engine/godot.windows.opt.
 ```
 
 Dev panel: +1000 gold, repair, force each encounter (pirates, wreck, trader), next hull (paid for), +10 days, warp to course, end run;
-sliders for the shrinking of distant systems (full-size distance, smallest-size distance, smallest size) and the
+sliders for the shrinking of distant systems (full-size distance, smallest-size distance, smallest size, point
+distance, point size) and the
 galaxy below (depth, brightness).
 
 ## Tests

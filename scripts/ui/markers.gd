@@ -1,11 +1,16 @@
 class_name Markers
 extends Control
-## Over the flight view: the planets of the system the ship is in (and the course planet) by name and
-## days away, other systems by star name and days; an arrow at the edge when off screen. Pirates in red,
-## wrecks to salvage in blue. The course is brighter.
+## Over the flight view. A name is shown only on what the ship is pointed at (the user, 2026-12-20: "they should
+## only be labeled when looking at them not a bunch of arrows everywhere"): of the planets in the system the ship
+## is in, the course planet and the other systems (by star), the one nearest the ship's heading within AIM_CONE,
+## with its days away. Steering is aiming, so this works the same with touch and keys.
+## Always shown: a small ring on the course target (one arrow at the screen edge when it is off screen, so the way
+## stays findable), red rings on pirates, a blue ring on a wreck to salvage (with an edge arrow, as it must be
+## flown to). No other arrows.
+
+const AIM_CONE := deg_to_rad(12.0) # how far off the heading something may be and still be named
 
 var main: Main
-var _drawn: Array[Vector2] = []
 
 
 func _ready() -> void:
@@ -20,39 +25,65 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	if main == null or main.cam == null or main.run == null:
 		return
-	_drawn.clear()
 	var font := get_theme_default_font()
 	var cam := main.cam
+	var from := main.ship.position
+	var fwd := main.ship.forward()
 	var speed := maxf(main.run.max_speed(), 1.0)
-	var here := Data.system_at(main.ship.position)
+	var here := Data.system_at(from)
 	var course_sys := Data.planet_system(main.course) if main.course >= 0 else -1
+	# what is pointed at: the smallest angle off the heading, within the cone
+	var best_angle := AIM_CONE
+	var best_text := ""
+	var best_pos := Vector3.ZERO
+	var best_col := Color.WHITE
 	for i in main.planets.size():
-		var on := i == main.course
-		if not on and Data.planet_system(i) != here:
+		if i != main.course and Data.planet_system(i) != here:
 			continue
-		# the mark follows the drawn planet (shrunk toward its star when far); days use its true place
-		var pos := main.planets[i].position
-		var k := main.system_scale(Data.planet_system(i))
-		var dist := maxf(0.0, main.ship.position.distance_to(Data.planet_pos(i)) - Data.planet_radius(i))
-		var days := ceili(dist / speed / Main.DAY_SECONDS)
-		var c := Color(1.0, 0.85, 0.45) if on else Color(1.0, 0.9, 0.8, 0.7)
-		var text := "%s  %dd" % [Data.planet_name(i), days]
-		_mark(cam, pos + Vector3(0, Data.planet_radius(i) * k * 1.1, 0), c, text, font, 34 if on else 26, on)
+		var a := _angle_off(from, fwd, Data.planet_pos(i))
+		if a < best_angle:
+			best_angle = a
+			var k := main.system_scale(Data.planet_system(i))
+			var dist := maxf(0.0, from.distance_to(Data.planet_pos(i)) - Data.planet_radius(i))
+			best_text = "%s  %dd" % [Data.planet_name(i), ceili(dist / speed / Main.DAY_SECONDS)]
+			best_pos = main.planets[i].position + Vector3(0, Data.planet_radius(i) * k * 1.1, 0)
+			best_col = Color(1.0, 0.85, 0.45) if i == main.course else Color(1.0, 0.9, 0.8)
 	for s in Data.SYSTEMS.size():
-		if s == here or s == course_sys:
+		if s == here:
 			continue
 		var pos := Data.system_pos(s)
-		var dist := maxf(0.0, main.ship.position.distance_to(pos) - Data.SYSTEM_REACH * 0.6)
-		var days := ceili(dist / speed / Main.DAY_SECONDS)
-		var col: Color = Data.SYSTEMS[s]["col"]
-		_mark(cam, pos + Vector3(0, Data.star_radius(s) * main.system_scale(s) * 1.2, 0), Color(col, 0.75), "%s  %dd" % [Data.system_name(s), days], font, 26, false)
+		var a := _angle_off(from, fwd, pos)
+		# the course planet's own label wins over its system's when both are in the cone
+		if a < best_angle and not (s == course_sys and best_text != "" and best_pos.distance_to(pos) < Data.SYSTEM_REACH):
+			best_angle = a
+			var dist := maxf(0.0, from.distance_to(pos) - Data.SYSTEM_REACH * 0.6)
+			best_text = "%s  %dd" % [Data.system_name(s), ceili(dist / speed / Main.DAY_SECONDS)]
+			best_pos = pos + Vector3(0, Data.star_radius(s) * main.system_scale(s) * 1.2, 0)
+			best_col = Data.SYSTEMS[s]["col"]
+
+	if main.course >= 0:
+		var k := main.system_scale(course_sys)
+		_mark(cam, main.planets[main.course].position + Vector3(0, Data.planet_radius(main.course) * k * 1.1, 0), Color(1.0, 0.85, 0.45), 9.0, true)
 	for p in main.pirates:
-		_mark(cam, p.position, Color(1.0, 0.3, 0.2), "", font, 24, true)
+		_mark(cam, p.position, Color(1.0, 0.3, 0.2), 18.0, false)
 	for d in main.derelicts:
-		_mark(cam, d.position, Color(0.4, 0.8, 1.0), "", font, 24, true)
+		_mark(cam, d.position, Color(0.4, 0.8, 1.0), 18.0, true)
+	if best_text != "" and not cam.is_position_behind(best_pos):
+		var sp := cam.unproject_position(best_pos)
+		draw_string_outline(font, sp + Vector2(-200, -14), best_text, HORIZONTAL_ALIGNMENT_CENTER, 400, 28, 6, Color(0, 0, 0, 0.7))
+		draw_string(font, sp + Vector2(-200, -14), best_text, HORIZONTAL_ALIGNMENT_CENTER, 400, 28, best_col)
 
 
-func _mark(cam: Camera3D, pos: Vector3, c: Color, text: String, font: Font, fs: int, arrow_big: bool) -> void:
+## Angle between the ship's heading and the way to pos, on the plane.
+func _angle_off(from: Vector3, fwd: Vector3, pos: Vector3) -> float:
+	var to := Vector2(pos.x - from.x, pos.z - from.z)
+	if to.length() < 1.0:
+		return PI
+	return absf(Vector2(fwd.x, fwd.z).angle_to(to))
+
+
+## A ring where pos is on screen; with edge_arrow, an arrow at the edge pointing the way when it is not.
+func _mark(cam: Camera3D, pos: Vector3, c: Color, r: float, edge_arrow: bool) -> void:
 	var rect := get_rect()
 	var inset := rect.grow(-48.0)
 	var top_pad := 120.0
@@ -62,12 +93,9 @@ func _mark(cam: Camera3D, pos: Vector3, c: Color, text: String, font: Font, fs: 
 	var behind := cam.is_position_behind(pos)
 	var sp := cam.unproject_position(pos)
 	if not behind and inset.has_point(sp):
-		if text != "":
-			draw_string_outline(font, sp + Vector2(-200, -8), text, HORIZONTAL_ALIGNMENT_CENTER, 400, fs, 6, Color(0, 0, 0, 0.7))
-			draw_string(font, sp + Vector2(-200, -8), text, HORIZONTAL_ALIGNMENT_CENTER, 400, fs, c)
-		else:
-			var r := 18.0
-			draw_arc(sp, r, 0.0, TAU, 24, c, 3.0, true)
+		draw_arc(sp, r, 0.0, TAU, 24, c, 3.0, true)
+		return
+	if not edge_arrow:
 		return
 	# off screen: an arrow on the edge pointing the way, seen from above (ahead is up)
 	var local := cam.global_transform.affine_inverse() * pos
@@ -79,17 +107,6 @@ func _mark(cam: Camera3D, pos: Vector3, c: Color, text: String, font: Font, fs: 
 	var half := inset.size * 0.5
 	var t := minf(half.x / maxf(absf(dir.x), 0.001), half.y / maxf(absf(dir.y), 0.001))
 	var at := center + dir * t
-	var s := 22.0 if arrow_big else 16.0
+	var s := 20.0
 	var side := Vector2(-dir.y, dir.x)
 	draw_colored_polygon(PackedVector2Array([at + dir * s, at - dir * s * 0.6 + side * s * 0.8, at - dir * s * 0.6 - side * s * 0.8]), c)
-	if text != "":
-		var lc := at - dir * 40.0
-		lc.x = clampf(lc.x, rect.position.x + 110.0, rect.end.x - 110.0)
-		# nudge up past labels already drawn this frame so edge names don't pile on each other
-		for r in _drawn:
-			if absf(r.x - lc.x) < 170.0 and absf(r.y - lc.y) < 30.0:
-				lc.y = r.y - 32.0
-		_drawn.append(lc)
-		var lp := lc + Vector2(-200, 8)
-		draw_string_outline(font, lp, text, HORIZONTAL_ALIGNMENT_CENTER, 400, fs - 4, 6, Color(0, 0, 0, 0.7))
-		draw_string(font, lp, text, HORIZONTAL_ALIGNMENT_CENTER, 400, fs - 4, c)

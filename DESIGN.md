@@ -58,10 +58,13 @@ tap a system to zoom in on its planets, tap a planet to set course.
 
 ### Distant systems shrink; a galaxy below (the user's ask, numbers Claude's)
 Each system is drawn shrunk about its star by the ship's distance from that star: true size within 650 units
-(a system reaches 560, so docking and everything near a planet is always at true size), a quarter size at 2400
+(a system reaches 560, so docking and everything near a planet is always at true size), 0.04 of true size at 1400
 and beyond, eased (smoothstep) in between. Star, halo, planets, their spacing and the light's reach all scale.
+Beyond 1500 a system is only a glowing point in its star's colour (the user: "they should just look like a star
+point from a distance"); the point fades in from 1000. Names show only on what the ship is pointed at (within 12
+degrees of its heading); the course target keeps a ring and one edge arrow.
 Only the drawing shrinks: docking, collisions, the bot, the course and the chart use the true places. Labels and
-edge arrows follow what is drawn. The title view measures from the camera's spot over the plane.
+rings follow what is drawn. The title view measures from the camera's spot over the plane.
 Under the plane: a spiral galaxy built like Spore's (the user, 2026-12-20: "too far down, and also needs to be
 constructed like the spore galaxy"): 38,000 single stars in a disc 4200 in radius, its core under the middle of the
 map, the disc's mid-plane 650 below the flight plane (was 2400). A yellow-white bulge, five spiral arms of blue-white
