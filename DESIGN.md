@@ -18,6 +18,10 @@
 - "The 9 are much better looking, lets add them, the player ship should be the top left" (2026-12-20, of the
   fleet models made from their ship sheets), then "Actually we dont need the ornithopter though" (same day).
 
+- "The ships engines need different glows, the lasers need better effects, the ship should have a "folding space"
+  drive to travel far distances that you have to activate and should leave a trippie "wake" through the interstellar
+  medium like rhat scene in interstellar or star trek beyond" (2026-12-20).
+
 So: ships are spaceships (no boat hulls, no sails); gameplay first with placeholder looks; the map is several solar
 systems you travel between; no rings on planets; no dust storms.
 
@@ -111,9 +115,34 @@ trader 22.
 - Hull at zero is not the end: all cargo is lost, five days pass and the ship is towed to the nearest planet with
   30% hull.
 
+### Fold drive: the skein drive (the user's ask; every rule, number and the name are Claude's picks)
+A drive for the long legs, switched on with its own button (a spiral, above the fire button) or F. The name is
+original (no book terms) and only used in these notes; the game shows just the symbol.
+- **Where:** only in open space: not inside a system's reach (560 from its star), not near a planet, not with
+  pirates about (pirates paid off and leaving don't count). The button is dim when it can't be used.
+- **How:** a 1.2 s charge (the engines build and a glow gathers at the nose; with a course set roughly ahead, the
+  ship turns to it), then a jump to 8 times the ship's top speed. A leg between systems takes about 4-7 s.
+- **Stops:** by itself on reaching the edge of a system it is heading into (so near the course target), at the map's
+  edge, or when the button is pressed again.
+- **Days:** pass by distance, as if the ship had cruised the same way at full speed. It saves the player's time, not
+  the calendar, so the 150-day economy is unchanged. No fuel or other cost.
+- **Encounters:** nothing can stop it mid-fold. Encounters that fall due while folding wait, and at most one meets
+  the ship where it drops out (so a fold leg is no safer than flying it).
+- **Wake:** a tunnel of colour streaks round the ship pinching to a point ahead, three ribbons spiralling past, and
+  streaks of light rushing by; the camera kicks and its view stretches. After a drop-out the wake stays where it was
+  and fades. Speed, charge time and wake strength are on the dev panel.
+
+### Ship effects (the user's ask; looks Claude's picks)
+Every hull has its own engine glow, set in its row of `Data.HULLS` and placed on that model's nozzles: Drifter four
+wide amber flares, Mantle two green jets, Lancer four violet pulses, Barge a deep orange flare from its rear slot,
+Wheel a violet ring of light round its ring of nozzles, Veil one tight blue jet, Regent four white-gold jets; pirates
+four harsh red jets. The glow grows with the throttle and stretches out in a fold. Lasers: the player's are cyan,
+the pirates' red; each bolt has a white-hot core, a flash at the gun, and on a hit a flash, sparks and a ring of
+shimmer on the shield of whatever was hit.
+
 ### Controls and screens
-Phone portrait first. Steering stick, throttle lever (stays put), hold-to-fire button, dock button when near a
-planet, star chart. Keys are extra shortcuts. Symbols over words; numbers where they are needed.
+Phone portrait first. Steering stick, throttle lever (stays put), hold-to-fire button, fold drive button, dock button
+when near a planet, star chart. Keys are extra shortcuts. Symbols over words; numbers where they are needed.
 
 ### Placeholders to replace
 Planet, wreck and star looks (Godot primitives; the ships are the user's fleet models now); the UI's drawn symbols and plain dark

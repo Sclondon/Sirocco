@@ -16,6 +16,7 @@ Godot 4.7+ (runs on 4.8), GL Compatibility, portrait phone first (720x1280 base,
 | Stick, bottom left | A/D or arrows | Steer left/right |
 | Lever, bottom right | W/S or up/down | Throttle (stays where you leave it) |
 | Crosshair button | Space (hold) | Fire (shots bend a little toward a pirate in front) |
+| Spiral button, above fire | F | Fold drive: charge, then race far faster; drops out at the next system ahead, or press again. Dim inside a system or with pirates about |
 | Dock button (top, shows the planet's name) | E / Enter | Dock when close to a planet |
 | Orbit button, top right | M / Tab | Star chart: tap a system to zoom in, a planet to set course, the arrow to zoom out |
 | Port: scales / wrench / ship tabs | | Market / upgrades and repair / hulls (buy a different ship; a check marks yours) |
@@ -41,7 +42,8 @@ G="/c/Program Files (x86)/Steam/steamapps/common/Godot Engine/godot.windows.opt.
 Dev panel: +1000 gold, repair, force each encounter (pirates, wreck, trader), next hull (paid for), +10 days, warp to course, end run;
 sliders for the shrinking of distant systems (full-size distance, smallest-size distance, smallest size, point
 distance, point size), for the planets and star shrinking inside a system (full-size distance, smallest-size
-distance, smallest size) and the galaxy below (depth, brightness).
+distance, smallest size) the galaxy below (depth, brightness)
+and the fold drive (speed, charge time, wake strength).
 
 ## Tests
 
@@ -66,6 +68,11 @@ window's size (also take 720x1170 and 1280x720).
   from one system to another by hand (the bot's star-avoiding only checked in a 2-minute run).
 - Full run to day 150 by the bot: end card, best score saved.
 - Attract script for a preview film (`tests/attract.gd`), when it goes toward the arcade.
+- Fold drive and effects (2026-12-20): engine glows checked from behind on every model (`tools/engine_probe.gd`) and
+  in flight for Drifter, Lancer and Wheel; the fold, a laser fight and the wake checked in stills at 390x844 and
+  1280x720 (`tools/fx_shots.gd`). Owed: frame rate on a phone during a fold and a busy fight (sprites and tweens per
+  shot), the web build in a browser (the wake shader compiling under WebGL), the fold button by touch, the bot never
+  folds (so the smoke test does not cover it), a full run's pacing with the fold.
 - Winding/inside-out check of the fleet glbs in game; the hull prices against a full run's earnings (can a player reach Veil or Regent in 150 days?); fights in the big hulls (camera, hit distance).
 
 ## Files
@@ -81,6 +88,12 @@ window's size (also take 720x1170 and 1280x720).
 - `art/concept/`: the first concept pictures (wooden galleons, rejected by the user: not used). `.gdignore`d.
 
 - `scripts/galaxy.gd`: the galaxy of single stars under the plane (one MultiMesh).
+- `scripts/fold_drive.gd`: the fold drive (its rules, button, wake). `scripts/fx/`: `fx.gd` (shared effect materials,
+  meshes, laser bolts, flashes), `engine_glow.gd` (a hull's engine glow from its data row), `wake.gdshader` (the
+  wake's one shader).
 
 Assets: none from outside. The galaxy's glow and haze textures in `assets/galaxy/` are baked by `tools/bake_galaxy.gd`
 (run it with `-s`, then `--import`). `galaxy.png`, `galaxy_stars.png` and `tools/make_galaxy.gd` are retired, unused.
+The effect textures in `assets/fx/` are baked by `tools/bake_fx.gd` the same way. `tools/engine_probe.gd` looks at
+each model from behind over a half-metre grid (to place nozzles), `tools/fx_shots.gd` takes stills of the engines, a
+fight and a fold (`--gif` saves frames of the fold, `--hull=N` flies another hull).

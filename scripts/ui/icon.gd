@@ -198,6 +198,16 @@ func _draw() -> void:
 			_poly([[0.7, 0.46], [0.84, 0.46], [0.84, 0.86], [0.7, 0.86]], c)
 			_line(0.3, 0.6, 0.38, 0.6, c, 0.07)
 			_line(0.62, 0.6, 0.7, 0.6, c, 0.07)
+		"fold":
+			# the fold drive: a spiral drawn into a point
+			var pts := PackedVector2Array()
+			for k in 48:
+				var t := k / 47.0
+				var a := t * TAU * 1.75 + 0.6
+				var r := 0.04 + 0.4 * t
+				pts.append(p(0.5 + cos(a) * r, 0.5 + sin(a) * r))
+			draw_polyline(pts, c, maxf(2.0, 0.085 * _s), true)
+			_circle(0.5, 0.5, 0.08, c.lightened(0.4))
 		"back":
 			_poly([[0.12, 0.5], [0.5, 0.16], [0.5, 0.38], [0.88, 0.38], [0.88, 0.62], [0.5, 0.62], [0.5, 0.84]], c)
 		_:

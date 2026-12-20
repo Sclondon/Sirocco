@@ -16,7 +16,10 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   no dust storms (2026-12-20); distant systems shrink and grow to true size as you approach, and a galaxy under the
   play plane for depth (2026-12-20; the curve, distances and galaxy look are Claude's picks); then, the same day,
   the galaxy closer and built like Spore's, the shrinking "more pronounced, they should just look like a star point
-  from a distance", and names "only labeled when looking at them not a bunch of arrows everywhere".
+  from a distance", and names "only labeled when looking at them not a bunch of arrows everywhere". Also that day:
+  a different engine glow per ship, better laser effects, and a "folding space" drive you switch on that leaves a
+  trippy wake "like rhat scene in interstellar or star trek beyond" (its rules, name and looks are Claude's picks,
+  in DESIGN.md).
 - Claude's picks (not confirmed): four systems of 2-3 planets each, their places, themes and wind names; the name
   Sirocco and the planet names; 150 days at 4 s a day; the goods, prices and upgrade
   numbers; flight on a flat plane with a chase camera; the encounter set and odds; web/phone-first GL Compatibility
@@ -117,6 +120,22 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `art/ship/fleet/<name>/`; raw generator shapes and `views_gen/` gitignored. 01 monolith and 06 Bene Gesserit are
   drawn nose-up: generated standing (front, left, right, rear as drawn; the middle view unused) and laid down;
   `front_up` picks which face ends on top (Claude's reading: monolith fin up, Bene Gesserit smooth face up).
+- **Decision: ship effects are baked sprites on the galaxy's material setups, plus one wake shader** (2026-12-20,
+  Claude's pick for the user's ask). Engine glows (`scripts/fx/engine_glow.gd`), laser bolts, flashes, sparks and
+  shield rings (`scripts/fx/fx.gd`) are textured quads and crossed-plane meshes with StandardMaterial3D set up flag
+  for flag like the galaxy haze (flat, additive) and the far system points (billboard, additive), so they reuse
+  shader programs the game already compiles; two-sided meshes carry both windings instead of turning culling off
+  (another program). Colour is in `assets/fx/` textures (baked by `tools/bake_fx.gd`; the bolts are baked in each
+  side's colour) and in data (each hull's `engine` row in `Data.HULLS`, `Data.PIRATE_ENGINE`, Fx's laser colours).
+  The fold drive's wake is the one new shader (`scripts/fx/wake.gdshader`): tunnel, ribbons and streaks are three
+  meshes sharing it, moved in the shader so nothing is rebuilt per frame. Usual practice for cheap web/phone VFX: few
+  programs, colour in textures, no GPU particles (not in Compatibility). Alternatives: CPUParticles3D for sparks
+  (a particle billboard is another program), a shader per effect (the cost the user wants avoided). Engine nozzle
+  places were read off each model's rear view (`tools/engine_probe.gd`); re-read them if a ship model is rebuilt.
+- **The fold drive** (`scripts/fold_drive.gd`, the user's ask): Main calls `fold.step()` before the ship moves; it
+  sets `ship.boost` (top speed times `speed_mult`) and `ship.glow_extra`. Days during a fold run at
+  `fold.day_rate()` (by distance, so the calendar is the same as cruising), encounters wait while `fold.busy()`, and
+  `_clear_space` stops it. The bot never folds. Its button is built by the drive into `hud.flight`.
 - UI is built in code in `scripts/ui/`. Use `set_anchors_and_offsets_preset`, not `set_anchors_preset`, on fresh
   controls (the latter keeps their zero size: the port list came out empty).
 - Flight controls (`TouchPad`) read touches in `_input` so several fingers work at once; menus use plain Buttons.

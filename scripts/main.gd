@@ -53,6 +53,7 @@ var _title_angle := 0.0
 var _bot_wait := 0.0
 var _ship_kind := 0
 var traders: Array[Node3D] = [] # passing trader ships (looks only; the deal is the card)
+var fold: FoldDrive # the long-distance drive and its wake (scripts/fold_drive.gd)
 
 
 func _ready() -> void:
@@ -63,6 +64,9 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.setup(self)
+	fold = FoldDrive.new()
+	fold.main = self
+	add_child(fold)
 	_load_best()
 	show_title()
 	if bot:
@@ -405,6 +409,8 @@ func end_run() -> void:
 
 
 func _clear_space() -> void:
+	if fold != null:
+		fold.stop()
 	for p in pirates:
 		p.queue_free()
 	pirates.clear()
@@ -482,9 +488,10 @@ func _fly(delta: float) -> void:
 	ship.steer = clampf(steer, -1.0, 1.0)
 	ship.throttle = hud.lever.lever
 	ship.max_speed = run.max_speed()
+	fold.step(delta)
 	ship.step(delta)
 	_push_out(ship, 5.0)
-	run.advance(delta / DAY_SECONDS)
+	run.advance(delta / DAY_SECONDS * fold.day_rate())
 
 	ship.cooldown -= delta
 	if firing and ship.cooldown <= 0.0:
@@ -502,8 +509,8 @@ func _fly(delta: float) -> void:
 		if ship.position.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + 70.0:
 			near_planet = i
 	# encounters mostly happen on the long legs between systems
-	next_encounter -= delta * (0.25 if Data.system_at(ship.position) >= 0 else 1.0)
-	if next_encounter <= 0.0:
+	next_encounter -= delta * fold.day_rate() * (0.25 if Data.system_at(ship.position) >= 0 else 1.0)
+	if next_encounter <= 0.0 and not fold.busy(): # nothing meets a ship mid-fold
 		if near_planet >= 0 or pirates.size() > 0:
 			next_encounter = 3.0
 		else:
@@ -521,13 +528,13 @@ func _follow_cam(delta: float, snap: bool) -> void:
 	var back := (20.0 if portrait else 22.0) * k
 	var up := (19.0 if portrait else 10.0) * k
 	cam.keep_aspect = Camera3D.KEEP_WIDTH if portrait else Camera3D.KEEP_HEIGHT
-	cam.fov = 62.0
+	cam.fov = 62.0 + (fold.fov_add() if fold != null else 0.0)
 	var f := ship.forward()
 	var want := ship.position - f * back + Vector3.UP * up
 	if snap:
 		cam.position = want
 	else:
-		cam.position = cam.position.lerp(want, 1.0 - exp(-delta * 4.0))
+		cam.position = cam.position.lerp(want, 1.0 - exp(-delta * 4.0 * maxf(1.0, ship.speed / maxf(ship.max_speed, 1.0))))
 	var look := ship.position + f * (24.0 if portrait else 20.0)
 	if shake > 0.0:
 		shake = maxf(0.0, shake - delta)
