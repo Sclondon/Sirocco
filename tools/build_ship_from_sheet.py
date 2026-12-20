@@ -5,7 +5,8 @@
 #      tools/cut_fleet_sheet.py; gitignored), art/ship/fleet/<name>/views/*.png (the sheet's five views)
 # Out: art/ship/fleet/<name>/<name>.blend, <name>_{color,normal}.png,
 #      assets/models/ships/<name>.glb (nose -Z in Godot, largest dimension = size m, one material, JPEG textures).
-# Steps: mild bilateral normal filter on the raw shape (crease sharpening), collapse-decimate to the budget,
+# Steps: mild bilateral normal filter on the raw shape (crease sharpening), the ship's optional "cuts" (fleet_ships.py:
+# top-view prisms the generator filled in, removed by exact boolean), collapse-decimate to the budget,
 # 30 deg angle-based sharp shading, normal map baked from the raw shape and high-passed, colour = the sheet's views
 # projected along the axes weighted by facing^3 and by a ray test (can the view see this texel?), dark crease seams.
 # Everything is worked in the generator's frame (its front view faces Blender -Y, up +Z; an upright ship stands
@@ -108,6 +109,51 @@ co = sharpen(co, FF.reshape(-1, 3))
 me.vertices.foreach_set("co", co.ravel())
 me.update()
 hi.name = "ShipRaw"
+
+
+def apply_cuts(obj, cuts, co):
+    # Post-generator fix (fleet_ships.py "cuts"): remove top-view prisms the generator filled in, exact boolean.
+    lo_c, hi_c = co.min(0), co.max(0)
+    for i, cut in enumerate(cuts):
+        zl, zh = cut.get("z", (lo_c[2] - 1, hi_c[2] + 1))
+        pts = [(x, lo_c[1] + f * (hi_c[1] - lo_c[1])) for x, f in cut["poly"]]  # nose at -Y
+        cm = bpy.data.meshes.new("cut%d" % i)
+        n = len(pts)
+        verts = [(x, y, zl) for x, y in pts] + [(x, y, zh) for x, y in pts]
+        faces = [list(range(n))[::-1], list(range(n, 2 * n))] + \
+                [[k, (k + 1) % n, n + (k + 1) % n, n + k] for k in range(n)]
+        cm.from_pydata(verts, [], faces)
+        cbm = bmesh.new()
+        cbm.from_mesh(cm)
+        bmesh.ops.recalc_face_normals(cbm, faces=cbm.faces)
+        cbm.to_mesh(cm)
+        cbm.free()
+        cobj = bpy.data.objects.new("cut%d" % i, cm)
+        bpy.context.scene.collection.objects.link(cobj)
+        b = obj.modifiers.new("cut", "BOOLEAN")
+        b.operation = "DIFFERENCE"
+        b.solver = "EXACT"
+        b.object = cobj
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.ops.object.modifier_apply(modifier="cut")
+        bpy.data.objects.remove(cobj)
+        bpy.data.meshes.remove(cm)
+    tb = bmesh.new()
+    tb.from_mesh(obj.data)
+    bmesh.ops.triangulate(tb, faces=tb.faces)
+    tb.to_mesh(obj.data)
+    tb.free()
+    obj.data.update()
+    c2 = np.zeros(len(obj.data.vertices) * 3)
+    obj.data.vertices.foreach_get("co", c2)
+    return c2.reshape(-1, 3)
+
+
+if CFG.get("cuts"):
+    co = apply_cuts(hi, CFG["cuts"], co)
+    print("CUT %d prisms, raw tris now %d" % (len(CFG["cuts"]), len(hi.data.polygons)))
 d = co.max(0) - co.min(0)
 print("RAW tris %d  extent x %.2f y %.2f z %.2f" % (len(me.polygons), *d))
 
