@@ -123,16 +123,37 @@ const UPGRADE_COSTS := {
 # top (+15 hold, +40 hull, +9 speed, +6 guns a level) and carry over when you change hull. model: the glb in
 # assets/models/ships/ (the user's turnaround sheets); size: its largest dimension in m (tools/fleet_ships.py).
 # Names, stats and prices are Claude's picks (2026-12-20). The pirates fly PIRATE_MODEL, never for sale.
+# engine: the glow at its nozzles (scripts/fx/engine_glow.gd; the user's ask, looks Claude's picks 2026-12-20):
+#   style jet (tight plume), flare (wide flickering fan), pulse (throbbing knots), ring (a glowing ring);
+#   col the glow, core the hot middle; nozzles: places on the model (m, nose -Z), read off its rear view with
+#   tools/engine_probe.gd; size: nozzle radius (m); len: plume at full throttle (m); ring: ring radius (m).
 const HULLS := [
-	{"name": "Drifter", "model": "dune_ship", "size": 6.0, "hold": 20, "hull": 100, "speed": 40, "guns": 10, "price": 0},
-	{"name": "Mantle", "model": "flying_wing_dropship", "size": 7.0, "hold": 40, "hull": 120, "speed": 38, "guns": 10, "price": 2500},
-	{"name": "Lancer", "model": "twin_hull_gunship", "size": 7.0, "hold": 26, "hull": 160, "speed": 44, "guns": 18, "price": 3500},
-	{"name": "Barge", "model": "monolith_cruiser", "size": 14.0, "hold": 75, "hull": 200, "speed": 30, "guns": 8, "price": 6000},
-	{"name": "Wheel", "model": "spacing_guild", "size": 13.0, "hold": 90, "hull": 150, "speed": 32, "guns": 10, "price": 8500},
-	{"name": "Veil", "model": "bene_gesserit", "size": 6.5, "hold": 22, "hull": 180, "speed": 58, "guns": 14, "price": 9000},
-	{"name": "Regent", "model": "imperial", "size": 9.0, "hold": 55, "hull": 200, "speed": 50, "guns": 16, "price": 13000},
+	{"name": "Drifter", "model": "dune_ship", "size": 6.0, "hold": 20, "hull": 100, "speed": 40, "guns": 10, "price": 0,
+		"engine": {"style": "flare", "col": Color(1.0, 0.55, 0.16), "core": Color(1.0, 0.9, 0.6), "size": 0.28, "len": 3.2,
+			"nozzles": [Vector3(-0.77, 0.3, 2.8), Vector3(0.77, 0.3, 2.8), Vector3(-0.77, -0.33, 2.8), Vector3(0.77, -0.33, 2.8)]}},
+	{"name": "Mantle", "model": "flying_wing_dropship", "size": 7.0, "hold": 40, "hull": 120, "speed": 38, "guns": 10, "price": 2500,
+		"engine": {"style": "jet", "col": Color(0.2, 1.0, 0.6), "core": Color(0.85, 1.0, 0.9), "size": 0.32, "len": 4.5,
+			"nozzles": [Vector3(-0.96, 0.08, 2.4), Vector3(0.96, 0.08, 2.4)]}},
+	{"name": "Lancer", "model": "twin_hull_gunship", "size": 7.0, "hold": 26, "hull": 160, "speed": 44, "guns": 18, "price": 3500,
+		"engine": {"style": "pulse", "col": Color(0.85, 0.3, 1.0), "core": Color(1.0, 0.85, 1.0), "size": 0.3, "len": 4.2,
+			"nozzles": [Vector3(-1.05, 0.38, 3.35), Vector3(1.05, 0.38, 3.35), Vector3(-1.05, -0.43, 3.35), Vector3(1.05, -0.43, 3.35)]}},
+	{"name": "Barge", "model": "monolith_cruiser", "size": 14.0, "hold": 75, "hull": 200, "speed": 30, "guns": 8, "price": 6000,
+		"engine": {"style": "flare", "col": Color(1.0, 0.36, 0.08), "core": Color(1.0, 0.8, 0.45), "size": 0.45, "len": 6.5,
+			"nozzles": [Vector3(0.0, -0.05, 7.05), Vector3(0.0, -0.7, 7.05)]}},
+	{"name": "Wheel", "model": "spacing_guild", "size": 13.0, "hold": 90, "hull": 150, "speed": 32, "guns": 10, "price": 8500,
+		"engine": {"style": "ring", "col": Color(0.6, 0.45, 1.0), "core": Color(0.92, 0.88, 1.0), "size": 0.45, "len": 7.0,
+			"ring": 4.8, "nozzles": [Vector3(0.0, 0.0, 4.4)]}},
+	{"name": "Veil", "model": "bene_gesserit", "size": 6.5, "hold": 22, "hull": 180, "speed": 58, "guns": 14, "price": 9000,
+		"engine": {"style": "jet", "col": Color(0.3, 0.55, 1.0), "core": Color(0.9, 0.95, 1.0), "size": 0.2, "len": 6.0,
+			"nozzles": [Vector3(0.0, -0.1, 3.15)]}},
+	{"name": "Regent", "model": "imperial", "size": 9.0, "hold": 55, "hull": 200, "speed": 50, "guns": 16, "price": 13000,
+		"engine": {"style": "jet", "col": Color(1.0, 0.85, 0.5), "core": Color(1.0, 1.0, 0.92), "size": 0.34, "len": 5.0,
+			"nozzles": [Vector3(-0.92, 0.46, 4.4), Vector3(0.92, 0.46, 4.4), Vector3(-0.92, -0.92, 4.4), Vector3(0.92, -0.92, 4.4)]}},
 ]
 const PIRATE_MODEL := "harkonnen"
+# the pirates' engines: harsh red, four round nozzles
+const PIRATE_ENGINE := {"style": "jet", "col": Color(1.0, 0.16, 0.08), "core": Color(1.0, 0.7, 0.5), "size": 0.4, "len": 4.0,
+	"nozzles": [Vector3(-1.03, 0.69, 3.9), Vector3(1.03, 0.69, 3.9), Vector3(-1.03, -0.69, 3.9), Vector3(1.03, -0.69, 3.9)]}
 const TRADER_MODELS := ["flying_wing_dropship", "twin_hull_gunship", "imperial"]
 # a hull you leave is taken back for this share of its price
 const TRADE_IN := 0.5
@@ -140,6 +161,16 @@ const TRADE_IN := 0.5
 
 static func hull_stat(h: int, k: String) -> int:
 	return int(HULLS[h][k])
+
+
+## The engine glow row for a fleet model: its hull's row, or the pirates' (scripts/fx/engine_glow.gd).
+static func engine_for(model: String) -> Dictionary:
+	if model == PIRATE_MODEL:
+		return PIRATE_ENGINE
+	for h in HULLS:
+		if h["model"] == model:
+			return h.get("engine", {})
+	return {}
 
 
 static func system_pos(s: int) -> Vector3:

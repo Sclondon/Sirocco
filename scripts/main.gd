@@ -50,9 +50,6 @@ var bot := false
 var best := 0
 var shake := 0.0
 var _title_angle := 0.0
-var _bullet_mesh: BoxMesh
-var _mat_mine: Material
-var _mat_theirs: Material
 var _bot_wait := 0.0
 var _ship_kind := 0
 var traders: Array[Node3D] = [] # passing trader ships (looks only; the deal is the card)
@@ -143,7 +140,7 @@ func _build_world() -> void:
 		planet_k.append(1.0)
 
 	ship = Ship.new()
-	ship.setup(Models.hull_ship(0))
+	ship.setup(Models.hull_ship(0), Data.engine_for(String(Data.HULLS[0]["model"])))
 	add_child(ship)
 	ship.hide()
 
@@ -157,11 +154,6 @@ func _build_world() -> void:
 	_build_galaxy()
 	_build_system_points()
 	_scale_systems()
-
-	_bullet_mesh = BoxMesh.new()
-	_bullet_mesh.size = Vector3(0.35, 0.35, 2.6)
-	_mat_mine = Models.mat(Color(0.5, 1.0, 0.95), 4.0, true)
-	_mat_theirs = Models.mat(Color(1.0, 0.35, 0.2), 4.0, true)
 
 
 ## RETIRED (2026-12-20), unused: the old code-drawn sky (warm band and stars); assets/sky/sky.png replaced it.
@@ -319,7 +311,7 @@ func refit_ship() -> void:
 	if _ship_kind == run.kind:
 		return
 	_ship_kind = run.kind
-	ship.setup(Models.hull_ship(run.kind))
+	ship.setup(Models.hull_ship(run.kind), Data.engine_for(String(Data.HULLS[run.kind]["model"])))
 
 
 ## Buys hull h at the shipyard; true when it went through.
@@ -562,10 +554,9 @@ func _push_out(n: Node3D, pad: float) -> void:
 # ---------------------------------------------------------------- combat
 
 func _spawn_bullet(pos: Vector3, vel: Vector3, mine: bool, dmg: float) -> void:
-	var mi := MeshInstance3D.new()
-	mi.mesh = _bullet_mesh
-	mi.material_override = _mat_mine if mine else _mat_theirs
+	var mi := Fx.bolt(mine) # laser look: scripts/fx/fx.gd
 	add_child(mi)
+	Fx.muzzle(self, pos, mine)
 	mi.position = pos
 	mi.look_at(pos + vel)
 	bullets.append({"node": mi, "vel": vel, "life": 1.3, "mine": mine, "dmg": dmg})
@@ -595,7 +586,7 @@ func _fire_player() -> void:
 func _step_bullets(delta: float) -> void:
 	for i in range(bullets.size() - 1, -1, -1):
 		var b: Dictionary = bullets[i]
-		var n: MeshInstance3D = b["node"]
+		var n: Node3D = b["node"]
 		n.position += (b["vel"] as Vector3) * delta
 		b["life"] = float(b["life"]) - delta
 		var hit := false
@@ -609,7 +600,7 @@ func _step_bullets(delta: float) -> void:
 			hit = true
 			damage_player(float(b["dmg"]))
 		if hit:
-			_blast(n.position, 1.5, Color(1.0, 0.7, 0.3))
+			Fx.impact(self, n.position, b["vel"], b["mine"], 1.0 if b["mine"] else minf(ship_size(), 1.8))
 		if hit or float(b["life"]) <= 0.0:
 			n.queue_free()
 			bullets.remove_at(i)
@@ -818,7 +809,12 @@ func _trader() -> void:
 		if run.cargo[g] > 0:
 			held.append(g)
 	# the trader's ship pulls up alongside, ahead and to one side, and flies on after the deal
-	var t := Models.fleet(String(Data.TRADER_MODELS[rng.randi_range(0, Data.TRADER_MODELS.size() - 1)]))
+	var tm := String(Data.TRADER_MODELS[rng.randi_range(0, Data.TRADER_MODELS.size() - 1)])
+	var t := Models.fleet(tm)
+	var tg := EngineGlow.new()
+	t.get_child(0).add_child(tg)
+	tg.setup(Data.engine_for(tm))
+	tg.power = 0.8
 	var side := 1.0 if rng.randf() < 0.5 else -1.0
 	t.position = ship.position + ship.forward() * 40.0 * ship_size() + ship.right() * side * 14.0 * ship_size()
 	t.rotation.y = ship.heading + side * 0.25

@@ -11,12 +11,16 @@ var fire_interval := 1.1
 var cooldown := 1.5
 var leaving := false
 var model: Node3D
+var glow: EngineGlow
 var _bank := 0.0
 
 
 func setup(m: Node3D) -> void:
 	model = m
 	add_child(m)
+	glow = EngineGlow.new()
+	m.add_child(glow)
+	glow.setup(Data.PIRATE_ENGINE)
 
 
 func forward() -> Vector3:
@@ -44,6 +48,8 @@ func step(delta: float, target: Vector3, target_vel: Vector3) -> bool:
 	_bank = lerpf(_bank, clampf(diff, -1.0, 1.0) * 0.6, 1.0 - exp(-4.0 * delta))
 	if model:
 		model.rotation.z = _bank
+	if glow:
+		glow.power = speed / maxf(max_speed, 1.0)
 	cooldown -= delta
 	if not leaving and dist < 95.0 and absf(diff) < 0.3 and cooldown <= 0.0:
 		cooldown = fire_interval
