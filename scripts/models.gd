@@ -27,8 +27,19 @@ static func _part(parent: Node3D, mesh: Mesh, m: Material, pos: Vector3, rot := 
 	return mi
 
 
+## The player's ship: the user's design sheet (art/concept/ship_sheet_user.png) made into a model by the local
+## image-to-3D generator, built by tools/build_player_ship.py. 6 m long, nose down -Z.
+static func player_ship() -> Node3D:
+	var root := Node3D.new()
+	root.add_child((load("res://assets/models/player_ship.glb") as PackedScene).instantiate())
+	return root
+
+
 ## A small spaceship pointing down -Z: a flat dart with two engine pods. Pirates get fins and prongs.
+## Not a pirate: the player's ship model instead.
 static func ship(body: Color, trim: Color, glow: Color, pirate := false) -> Node3D:
+	if not pirate:
+		return player_ship()
 	var root := Node3D.new()
 	var body_m := mat(body)
 	var trim_m := mat(trim)

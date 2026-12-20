@@ -26,6 +26,12 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `Data.planet_pos`, `Data.system_pos`, `Data.system_at`, never a star at the origin.
 - Placeholder models are built in `scripts/models.gd` from primitives. When the look is set, replace them with
   Blender models (`blender-models` skill) and keep colour in textures (C:\Projects\CLAUDE.md).
+- The player's ship is `assets/models/player_ship.glb` (6 m, 12k triangles), from the user's design sheet
+  (`art/concept/ship_sheet_user.png`, 2026-12-20) through the local Hunyuan3D-2mv generator: `tools/crop_ship_sheet.py`
+  cuts the views into `art/ship/views/`, `tools/build_player_ship.py` turns the raw shape (`art/ship/ship_gen_raw.glb`)
+  into the low mesh, `art/ship/player_ship.blend` and the .glb. Its colour texture is the sheet's six views projected
+  onto it along the axes (Claude's pick; seams show on the underside), plus a normal map baked from the raw shape.
+  Pirates still use the primitive placeholder in `Models.ship`.
 - UI is built in code in `scripts/ui/`. Use `set_anchors_and_offsets_preset`, not `set_anchors_preset`, on fresh
   controls (the latter keeps their zero size: the port list came out empty).
 - Flight controls (`TouchPad`) read touches in `_input` so several fingers work at once; menus use plain Buttons.
