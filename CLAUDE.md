@@ -60,6 +60,15 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   are Claude's picks, after Spore's galaxy view; no Spore assets.
 - Retired, unused, kept on disk: `assets/galaxy/galaxy.png` and `galaxy_stars.png` (the old flat baked layers) and
   `tools/make_galaxy.gd` that made them.
+- **The sky** (the user, 2026-12-20: "There should be nebulas and other galaxies in the skybox"): one baked
+  equirectangular panorama, `assets/sky/sky.png` (4096x2048), on a PanoramaSkyMaterial, made by `tools/bake_sky.gd`
+  (`-s`, ~10 s, then `--import`). Six wispy layered nebulae (two hues each: rust/teal, magenta/gold, green/violet,
+  red/dusty pink, blue/amber, cyan/rose), nine far galaxies (spirals face-on and tilted, ellipticals, edge-on discs
+  with dust lanes), ~11k faint stars and 260 brighter ones. Nebulae and galaxies sit from the horizon to ~45 degrees
+  up, where the cameras look; below the horizon is kept dark, because the near galaxy is drawn added over the sky
+  there and stays the main show. Imported VRAM Compressed (S3TC, 4 MB in the pck), no mipmaps. Placement, hues and
+  strengths are Claude's picks. The old code-drawn sky (`Main._star_texture`, a warm band and stars) is retired,
+  unused, left in main.gd.
 - Planets, stars, wrecks and blasts are still placeholders built in `scripts/models.gd` from primitives. When the look is set, replace them with
   Blender models (`blender-models` skill) and keep colour in textures (C:\Projects\CLAUDE.md).
 - **The ships in play are the fleet** (2026-12-20; the user: "The 9 are much better looking, lets add them, the player

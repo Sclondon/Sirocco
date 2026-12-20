@@ -91,7 +91,7 @@ func _build_world() -> void:
 	e.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var pm := PanoramaSkyMaterial.new()
-	pm.panorama = _star_texture()
+	pm.panorama = load("res://assets/sky/sky.png") # baked by tools/bake_sky.gd: nebulae, far galaxies, stars
 	sky.sky_material = pm
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -154,6 +154,7 @@ func _build_world() -> void:
 	_mat_theirs = Models.mat(Color(1.0, 0.35, 0.2), 4.0, true)
 
 
+## RETIRED (2026-12-20), unused: the old code-drawn sky (warm band and stars); assets/sky/sky.png replaced it.
 func _star_texture() -> ImageTexture:
 	var w := 2048
 	var h := 1024
