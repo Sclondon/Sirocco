@@ -5,7 +5,7 @@ user's calls: `C:\Users\stewa\.claude\projects\C--Projects-FrontRangeInstituteGa
 
 ## State (2026-12-19)
 First playable: flight, docking, market, shipyard, repair, four encounter kinds, map, end of run, dev panel, bot.
-On the arcade (live build 3d25622, 2026-12-20) as a secret test cart (code SIROCCO, no scores), github.com/Sclondon/Sirocco (branch `master`, Pages
+On the arcade (live build bff33e1, 2026-12-20, site PR #288) as a secret test cart (code SIROCCO, no scores), github.com/Sclondon/Sirocco (branch `master`, Pages
 from master /). Export: `"$G" --headless --path . --export-release "Web" build/index.html`, commit `build/` with the
 source, then bump `?v=` on SIROCCO_URL in the site's games.tsx (`arcade-publish` skill). Godot 4.8's export templates
 are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contained mode), not %APPDATA%.
@@ -33,9 +33,13 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `--import`; mipmaps on in their .import) on additive unlit quads; colour lives in the pictures, not a shader.
 - Placeholder models are built in `scripts/models.gd` from primitives. When the look is set, replace them with
   Blender models (`blender-models` skill) and keep colour in textures (C:\Projects\CLAUDE.md).
-- The player's ship is `assets/models/player_ship.glb` (v2: 6 m, ~760 triangles, hard-cut flat plates, 0.36 MB),
+- The player's ship is `assets/models/player_ship.glb`: **v1 again** (the generator mesh with the sheet projected on
+  it, 6 m, 12k triangles, PNG colour + normal; built by `tools/build_player_ship.py`). The user, 2026-12-20, of v2:
+  "looks way less like the concept art than the first", so v2 and its build script are retired in
+  `art/ship/retired_v2/` (`build_player_ship_v2.py`, raw shape and `views_gen/` there too). What v2 was:
+  6 m, ~760 triangles, hard-cut flat plates, 0.36 MB,
   from the user's design sheet (`art/concept/ship_sheet_user.png`, 2026-12-20; the user: "Try the generator again,
-  then make it hard cuts"). `tools/build_player_ship.py` (Blender, no inputs) builds it from plates: a lofted octagon
+  then make it hard cuts"). Its script (Blender, no inputs) built it from plates: a lofted octagon
   hull whose stations were measured off the local Hunyuan3D-2mv shape, hex engine pods with hex intakes, deck scoops,
   spine, keel, side strakes and a faceted canopy, unioned (exact boolean) into one closed mesh, flat shaded; colour in
   one texture (a palette shade per flat plate, baked dark seams on every hard edge, panel lines, dark glass and slatted
@@ -43,8 +47,8 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   generator's surface stayed soft; remesh, planar decimate and plane snapping gave crumpled facets).
   Generator inputs: `tools/crop_ship_sheet.py` cuts the sheet into `art/ship/views/`, `tools/prep_ship_views.py` puts
   them on square canvases at one shared scale (`art/ship/views_gen/`, beam 0.40 x length) for the server's
-  `recenter: false`; raw result `art/ship/ship_gen_raw.glb` (seed 7, gitignored, reference only). v1 (the generator
-  mesh with the sheet projected on it) is retired in `art/ship/retired_v1/`. Pirates still use the primitive
+  `recenter: false`; that raw result is `art/ship/retired_v2/ship_gen_raw.glb` (seed 7, gitignored, reference only);
+  `art/ship/ship_gen_raw.glb` is v1's raw shape again. Pirates still use the primitive
   placeholder in `Models.ship`.
 - UI is built in code in `scripts/ui/`. Use `set_anchors_and_offsets_preset`, not `set_anchors_preset`, on fresh
   controls (the latter keeps their zero size: the port list came out empty).
