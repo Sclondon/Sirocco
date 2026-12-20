@@ -15,39 +15,95 @@ const GOODS := [
 # Solar systems spread over the flight plane, each a star with planets close round it: trips between
 # systems are the long legs, hops inside one are short. Each system leans to a trade (what its planets
 # make), and no planet wants what another planet of its own system makes, so the money is between systems.
-# pos: the star's place on the plane; star: its radius; col: its light.
+# pos: the star's place on the plane; star: its radius; col: its light, corona and far-off point;
+# hot / cool: its surface, from the bright middle of the disc to the dim edge and the dark cells;
+# flow: how fast its surface churns (2026-12-20, Claude's picks: a yellow sun, a small hot blue-white one,
+# a big slow red one and a pale white one).
 const SYSTEMS := [
-	{"name": "Khamsin", "pos": Vector2(-1170, 765), "star": 80.0, "col": Color(1.0, 0.82, 0.55)},
-	{"name": "Haboob", "pos": Vector2(1070, 1070), "star": 70.0, "col": Color(0.75, 0.85, 1.0)},
-	{"name": "Simoom", "pos": Vector2(-970, -1380), "star": 90.0, "col": Color(1.0, 0.55, 0.35)},
-	{"name": "Harmattan", "pos": Vector2(1275, -1070), "star": 75.0, "col": Color(1.0, 0.95, 0.8)},
+	{"name": "Khamsin", "pos": Vector2(-1170, 765), "star": 80.0, "col": Color(1.0, 0.8, 0.5),
+		"hot": Color(1.0, 0.95, 0.75), "cool": Color(0.95, 0.42, 0.1), "flow": 1.0},
+	{"name": "Haboob", "pos": Vector2(1070, 1070), "star": 58.0, "col": Color(0.66, 0.8, 1.0),
+		"hot": Color(0.92, 0.97, 1.0), "cool": Color(0.3, 0.5, 1.0), "flow": 1.6},
+	{"name": "Simoom", "pos": Vector2(-970, -1380), "star": 108.0, "col": Color(1.0, 0.45, 0.25),
+		"hot": Color(1.0, 0.72, 0.4), "cool": Color(0.6, 0.1, 0.04), "flow": 0.55},
+	{"name": "Harmattan", "pos": Vector2(1275, -1070), "star": 72.0, "col": Color(1.0, 0.94, 0.82),
+		"hot": Color(1.0, 1.0, 0.95), "cool": Color(0.92, 0.66, 0.4), "flow": 0.8},
 ]
 
 # system: which star it circles; angle (degrees) and orbit place it round that star.
 # cheap: goods made there (about half price); dear: goods wanted there (about 1.75x).
+# look: how the planet is drawn (2026-12-20, Claude's picks after the user's "different atmospheres, oceans, etc."):
+#   kind   how tools/bake_planets.gd paints its surface (desert, glass, ice, gas, ocean, rock, lava, salt)
+#   land   colour ramp from low ground to high; seed: its own noise
+#   sea    share of the surface under liquid (0 none), deep and shallow colours; liquid: water, glass, acid
+#          (all shiny) or lava (glows); caps: polar ice reach (0 none); craters: how many
+#   clouds cover 0-1 (0 none) and colour; atmo: rim and haze colour, strength (0 airless), shell thickness
+#          as a share of the radius; dot: its colour on the star chart
+# Colours are baked once into assets/planets/<name>_surface.png and _clouds.png (re-run the bake after a change);
+# only the cloud drift, the rim against the sun and the shine or glow of liquid are live in the shaders.
 const PLANETS := [
 	# Khamsin (home): spice and glass
-	{"name": "Zahra", "system": 0, "angle": 10.0, "orbit": 300.0, "radius": 60.0,
-		"c1": Color(0.78, 0.45, 0.2), "c2": Color(0.98, 0.8, 0.52), "cheap": [1], "dear": [0, 4]},
-	{"name": "Ennedi", "system": 0, "angle": 230.0, "orbit": 430.0, "radius": 72.0,
-		"c1": Color(0.45, 0.28, 0.12), "c2": Color(0.9, 0.66, 0.3), "cheap": [5], "dear": [3, 0]},
+	{"name": "Zahra", "system": 0, "angle": 10.0, "orbit": 300.0, "radius": 60.0, "cheap": [1], "dear": [0, 4],
+		"look": {"kind": "desert", "seed": 11, "dot": Color(0.95, 0.62, 0.3),
+			"land": [Color(0.55, 0.24, 0.1), Color(0.8, 0.45, 0.18), Color(0.93, 0.7, 0.4), Color(0.98, 0.86, 0.62)],
+			"sea": 0.0, "caps": 0.045, "craters": 0,
+			"clouds": 0.28, "cloud_col": Color(1.0, 0.92, 0.8),
+			"atmo": Color(1.0, 0.68, 0.38), "atmo_k": 0.75, "atmo_thick": 0.07}},
+	{"name": "Ennedi", "system": 0, "angle": 230.0, "orbit": 430.0, "radius": 72.0, "cheap": [5], "dear": [3, 0],
+		"look": {"kind": "glass", "seed": 23, "dot": Color(0.4, 0.72, 0.72),
+			"land": [Color(0.16, 0.1, 0.08), Color(0.36, 0.2, 0.12), Color(0.7, 0.42, 0.2), Color(0.86, 0.66, 0.4)],
+			"sea": 0.34, "sea_deep": Color(0.03, 0.12, 0.14), "sea_shallow": Color(0.18, 0.5, 0.5), "liquid": "glass",
+			"caps": 0.0, "craters": 0, "clouds": 0.0,
+			"atmo": Color(0.62, 0.48, 1.0), "atmo_k": 0.45, "atmo_thick": 0.05}},
 	# Haboob: water and silk
-	{"name": "Kesh", "system": 1, "angle": 190.0, "orbit": 280.0, "radius": 48.0,
-		"c1": Color(0.55, 0.68, 0.8), "c2": Color(0.95, 0.96, 0.98), "cheap": [0], "dear": [1, 2]},
-	{"name": "Ourika", "system": 1, "angle": 300.0, "orbit": 400.0, "radius": 55.0,
-		"c1": Color(0.4, 0.22, 0.45), "c2": Color(0.92, 0.6, 0.7), "cheap": [3], "dear": [6, 1]},
-	{"name": "Nefta", "system": 1, "angle": 70.0, "orbit": 360.0, "radius": 62.0,
-		"c1": Color(0.2, 0.4, 0.45), "c2": Color(0.7, 0.9, 0.85), "cheap": [0, 3], "dear": [2, 6]},
+	{"name": "Kesh", "system": 1, "angle": 190.0, "orbit": 280.0, "radius": 48.0, "cheap": [0], "dear": [1, 2],
+		"look": {"kind": "ice", "seed": 31, "dot": Color(0.82, 0.92, 1.0),
+			"land": [Color(0.52, 0.66, 0.8), Color(0.74, 0.85, 0.94), Color(0.93, 0.96, 1.0), Color(1.0, 1.0, 1.0)],
+			"sea": 0.14, "sea_deep": Color(0.04, 0.1, 0.24), "sea_shallow": Color(0.16, 0.36, 0.55), "liquid": "water",
+			"caps": 0.0, "craters": 6,
+			"clouds": 0.35, "cloud_col": Color(0.95, 0.98, 1.0),
+			"atmo": Color(0.45, 0.7, 1.0), "atmo_k": 0.9, "atmo_thick": 0.08}},
+	{"name": "Ourika", "system": 1, "angle": 300.0, "orbit": 400.0, "radius": 55.0, "cheap": [3], "dear": [6, 1],
+		"look": {"kind": "gas", "seed": 41, "dot": Color(0.9, 0.55, 0.72), "bands": 9.0,
+			"land": [Color(0.36, 0.14, 0.3), Color(0.72, 0.34, 0.52), Color(0.95, 0.62, 0.68), Color(1.0, 0.88, 0.82)],
+			"sea": 0.0, "caps": 0.0, "craters": 0, "spot": Color(1.0, 0.95, 0.9),
+			"clouds": 0.3, "cloud_col": Color(1.0, 0.82, 0.86),
+			"atmo": Color(1.0, 0.45, 0.75), "atmo_k": 1.3, "atmo_thick": 0.12}},
+	{"name": "Nefta", "system": 1, "angle": 70.0, "orbit": 360.0, "radius": 62.0, "cheap": [0, 3], "dear": [2, 6],
+		"look": {"kind": "ocean", "seed": 53, "dot": Color(0.3, 0.75, 0.78),
+			"land": [Color(0.7, 0.56, 0.34), Color(0.6, 0.38, 0.2), Color(0.42, 0.36, 0.2), Color(0.86, 0.78, 0.6)],
+			"sea": 0.7, "sea_deep": Color(0.02, 0.14, 0.22), "sea_shallow": Color(0.1, 0.55, 0.58), "liquid": "water",
+			"caps": 0.035, "craters": 0,
+			"clouds": 0.5, "cloud_col": Color(1.0, 1.0, 1.0),
+			"atmo": Color(0.35, 0.85, 0.95), "atmo_k": 1.0, "atmo_thick": 0.09}},
 	# Simoom: ore and parts
-	{"name": "Siwa", "system": 2, "angle": 40.0, "orbit": 320.0, "radius": 65.0,
-		"c1": Color(0.3, 0.36, 0.3), "c2": Color(0.7, 0.75, 0.6), "cheap": [4, 2], "dear": [1]},
-	{"name": "Tamar", "system": 2, "angle": 180.0, "orbit": 420.0, "radius": 70.0,
-		"c1": Color(0.42, 0.14, 0.08), "c2": Color(0.85, 0.35, 0.2), "cheap": [2], "dear": [5, 0]},
+	{"name": "Siwa", "system": 2, "angle": 40.0, "orbit": 320.0, "radius": 65.0, "cheap": [4, 2], "dear": [1],
+		"look": {"kind": "rock", "seed": 61, "dot": Color(0.62, 0.68, 0.5),
+			"land": [Color(0.2, 0.22, 0.18), Color(0.38, 0.4, 0.32), Color(0.56, 0.55, 0.46), Color(0.74, 0.7, 0.6)],
+			"sea": 0.16, "sea_deep": Color(0.12, 0.2, 0.04), "sea_shallow": Color(0.42, 0.55, 0.12), "liquid": "acid",
+			"caps": 0.0, "craters": 40,
+			"clouds": 0.18, "cloud_col": Color(0.86, 0.9, 0.62),
+			"atmo": Color(0.8, 0.95, 0.4), "atmo_k": 0.55, "atmo_thick": 0.06}},
+	{"name": "Tamar", "system": 2, "angle": 180.0, "orbit": 420.0, "radius": 70.0, "cheap": [2], "dear": [5, 0],
+		"look": {"kind": "lava", "seed": 71, "dot": Color(0.95, 0.38, 0.15),
+			"land": [Color(0.05, 0.03, 0.03), Color(0.14, 0.08, 0.06), Color(0.3, 0.16, 0.1), Color(0.46, 0.3, 0.22)],
+			"sea": 0.07, "sea_deep": Color(1.0, 0.45, 0.06), "sea_shallow": Color(1.0, 0.78, 0.3), "liquid": "lava",
+			"glow": Color(1.0, 0.42, 0.08),
+			"caps": 0.0, "craters": 0,
+			"clouds": 0.3, "cloud_col": Color(0.22, 0.16, 0.14),
+			"atmo": Color(1.0, 0.3, 0.12), "atmo_k": 0.9, "atmo_thick": 0.08}},
 	# Harmattan (far): relics
-	{"name": "Hadra", "system": 3, "angle": 150.0, "orbit": 310.0, "radius": 50.0,
-		"c1": Color(0.7, 0.62, 0.5), "c2": Color(0.98, 0.95, 0.88), "cheap": [6], "dear": [4, 3]},
-	{"name": "Dakhla", "system": 3, "angle": 320.0, "orbit": 420.0, "radius": 66.0,
-		"c1": Color(0.5, 0.42, 0.28), "c2": Color(0.85, 0.8, 0.62), "cheap": [6], "dear": [5, 4]},
+	{"name": "Hadra", "system": 3, "angle": 150.0, "orbit": 310.0, "radius": 50.0, "cheap": [6], "dear": [4, 3],
+		"look": {"kind": "salt", "seed": 83, "dot": Color(0.95, 0.92, 0.84),
+			"land": [Color(0.42, 0.36, 0.3), Color(0.74, 0.68, 0.58), Color(0.92, 0.88, 0.8), Color(1.0, 0.98, 0.94)],
+			"sea": 0.0, "caps": 0.0, "craters": 70, "clouds": 0.0,
+			"atmo": Color(0, 0, 0), "atmo_k": 0.0, "atmo_thick": 0.0}},
+	{"name": "Dakhla", "system": 3, "angle": 320.0, "orbit": 420.0, "radius": 66.0, "cheap": [6], "dear": [5, 4],
+		"look": {"kind": "gas", "seed": 97, "dot": Color(0.88, 0.74, 0.5), "bands": 13.0,
+			"land": [Color(0.42, 0.24, 0.12), Color(0.72, 0.5, 0.28), Color(0.9, 0.76, 0.52), Color(0.98, 0.93, 0.8)],
+			"sea": 0.0, "caps": 0.0, "craters": 0, "spot": Color(0.65, 0.28, 0.12),
+			"clouds": 0.3, "cloud_col": Color(1.0, 0.92, 0.75),
+			"atmo": Color(1.0, 0.8, 0.42), "atmo_k": 1.1, "atmo_thick": 0.11}},
 ]
 
 # how far from a star its system reaches (encounters are rarer inside; the chart draws this)
@@ -123,6 +179,15 @@ static func planet_radius(i: int) -> float:
 
 static func planet_name(i: int) -> String:
 	return String(PLANETS[i]["name"])
+
+
+static func planet_look(i: int) -> Dictionary:
+	return PLANETS[i]["look"]
+
+
+## The planet's colour on the star chart.
+static func planet_color(i: int) -> Color:
+	return planet_look(i)["dot"]
 
 
 static func good_color(g: int) -> Color:

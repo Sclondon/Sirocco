@@ -1,6 +1,11 @@
 class_name Models
 extends RefCounted
-## Looks: the fleet models (glb), and placeholder planets, stars, wrecks and blasts from Godot primitives.
+## Looks: the fleet models (glb); planets and stars (spheres with the three shared shaders in shaders/ and baked
+## maps); placeholder wrecks and blasts from Godot primitives.
+
+const PLANET_SHADER := preload("res://shaders/planet.gdshader")
+const ATMO_SHADER := preload("res://shaders/atmosphere.gdshader")
+const STAR_SHADER := preload("res://shaders/star.gdshader")
 
 
 static func mat(c: Color, glow := 0.0, unshaded := false) -> StandardMaterial3D:
@@ -38,58 +43,111 @@ static func hull_ship(h: int) -> Node3D:
 	return fleet(String(Data.HULLS[h]["model"]))
 
 
-static func planet(c1: Color, c2: Color, radius: float, seed_i: int) -> Node3D:
+## Planet i as its look in Data.PLANETS says: a sphere with the shared planet shader and its own baked maps
+## (tools/bake_planets.gd), and, if it has air, a slightly bigger shell with the shared atmosphere shader.
+## Its node is named "Body" (turned slowly by Main). No rings round planets (the user, 2026-12-20).
+static func planet(i: int) -> Node3D:
+	var look := Data.planet_look(i)
+	var radius := Data.planet_radius(i)
+	var key := Data.planet_name(i).to_lower()
+	var sun := Data.system_pos(Data.planet_system(i))
+	var sun_col: Color = Data.SYSTEMS[Data.planet_system(i)]["col"]
+	var root := Node3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = radius
+	sm.height = radius * 2.0
+	sm.radial_segments = 64
+	sm.rings = 32
+	var m := ShaderMaterial.new()
+	m.shader = PLANET_SHADER
+	m.set_shader_parameter("surface", load("res://assets/planets/%s_surface.png" % key))
+	var cover := float(look.get("clouds", 0.0))
+	if cover > 0.0:
+		m.set_shader_parameter("clouds", load("res://assets/planets/%s_clouds.png" % key))
+		m.set_shader_parameter("cloud_cover", cover)
+		m.set_shader_parameter("cloud_color", look.get("cloud_col", Color.WHITE))
+		m.set_shader_parameter("cloud_speed", 0.008 if look["kind"] == "gas" else 0.004)
+	var liquid := String(look.get("liquid", "water"))
+	m.set_shader_parameter("liquid_rough", 0.08 if liquid == "glass" else 0.3)
+	m.set_shader_parameter("liquid_shine", 0.0 if liquid == "lava" else (0.7 if liquid == "glass" else 1.0))
+	if liquid == "lava":
+		m.set_shader_parameter("liquid_glow", look.get("glow", Color(1.0, 0.4, 0.1)))
+		m.set_shader_parameter("glow_power", 1.6)
+	m.set_shader_parameter("land_rough", 0.6 if look["kind"] == "gas" else 0.95)
+	var atmo: Color = look.get("atmo", Color.BLACK)
+	var ak := float(look.get("atmo_k", 0.0))
+	m.set_shader_parameter("atmo_color", atmo)
+	m.set_shader_parameter("atmo_strength", ak)
+	m.set_shader_parameter("sun_pos", sun)
+	m.set_shader_parameter("sun_color", sun_col)
+	var body := _part(root, sm, m, Vector3.ZERO)
+	body.name = "Body"
+	var thick := float(look.get("atmo_thick", 0.0))
+	if ak > 0.0 and thick > 0.0:
+		var shell := SphereMesh.new()
+		shell.radius = radius * (1.0 + thick)
+		shell.height = shell.radius * 2.0
+		shell.radial_segments = 48
+		shell.rings = 24
+		var am := ShaderMaterial.new()
+		am.shader = ATMO_SHADER
+		am.set_shader_parameter("atmo_color", atmo)
+		am.set_shader_parameter("strength", ak)
+		am.set_shader_parameter("inner", radius * 0.985)
+		am.set_shader_parameter("outer", shell.radius)
+		am.set_shader_parameter("sun_pos", sun)
+		var air := _part(root, shell, am, Vector3.ZERO)
+		air.name = "Air"
+		air.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return root
+
+
+## Star s: its disc with the shared star shader (Data.SYSTEMS colours), a corona and a wide soft glow, both
+## billboards with baked textures tinted the star's colour (the same kind of material as the far-off points).
+static func star(s: int) -> Node3D:
+	var d: Dictionary = Data.SYSTEMS[s]
+	var radius := Data.star_radius(s)
+	var col: Color = d["col"]
 	var root := Node3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = radius
 	sm.height = radius * 2.0
 	sm.radial_segments = 48
 	sm.rings = 24
-	var n := FastNoiseLite.new()
-	n.seed = seed_i
-	n.frequency = 0.012
-	n.fractal_octaves = 4
-	var g := Gradient.new()
-	g.set_color(0, c1)
-	g.set_color(1, c2)
-	var nt := NoiseTexture2D.new()
-	nt.width = 512
-	nt.height = 256
-	nt.seamless = true
-	nt.noise = n
-	nt.color_ramp = g
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = nt
-	m.roughness = 1.0
-	var body := _part(root, sm, m, Vector3.ZERO)
-	body.name = "Body"
-	# no rings round planets (the user, 2026-12-20); docking is flying close and the dock button
+	var m := ShaderMaterial.new()
+	m.shader = STAR_SHADER
+	m.set_shader_parameter("plasma", load("res://assets/stars/plasma.png"))
+	m.set_shader_parameter("hot", d["hot"])
+	m.set_shader_parameter("cool", d["cool"])
+	m.set_shader_parameter("flow", float(d["flow"]))
+	var disc := _part(root, sm, m, Vector3.ZERO)
+	disc.name = "Disc"
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_glow_quad(root, "res://assets/stars/corona.png", radius * 6.0, col * 1.2)
+	# a wider soft glow so the star reads from across the system; Main fades it out as the camera nears the star
+	# (it tinted the whole view warm up close) and keeps its colour in metadata "glow"
+	var glow := _glow_quad(root, "res://assets/galaxy/star_glow.png", radius * 8.0, col * 0.3)
+	glow.name = "Glow"
+	glow.set_meta("glow", col * 0.3)
 	return root
 
 
-static func star(radius: float, c := Color(1.0, 0.86, 0.6)) -> Node3D:
-	var root := Node3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = radius
-	sm.height = radius * 2.0
-	_part(root, sm, mat(c, 2.5, true), Vector3.ZERO)
-	var halo := QuadMesh.new()
-	halo.size = Vector2(radius * 6.0, radius * 6.0)
-	var gt := GradientTexture2D.new()
-	gt.fill = GradientTexture2D.FILL_RADIAL
-	gt.fill_from = Vector2(0.5, 0.5)
-	gt.fill_to = Vector2(1.0, 0.5)
-	var g := Gradient.new()
-	g.set_color(0, Color(c.r, c.g * 0.88, c.b * 0.7, 0.7))
-	g.set_color(1, Color(c.r, c.g * 0.6, c.b * 0.35, 0.0))
-	gt.gradient = g
-	var hm := StandardMaterial3D.new()
-	hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	hm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	hm.albedo_texture = gt
-	_part(root, halo, hm, Vector3.ZERO)
-	return root
+static func _glow_quad(root: Node3D, tex: String, size: float, c: Color) -> MeshInstance3D:
+	var q := QuadMesh.new()
+	q.size = Vector2(size, size)
+	var gm := StandardMaterial3D.new()
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	gm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	gm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	gm.billboard_keep_scale = true
+	gm.albedo_texture = load(tex)
+	gm.albedo_color = c
+	gm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	gm.disable_fog = true
+	var mi := _part(root, q, gm, Vector3.ZERO)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
 
 
 static func derelict() -> Node3D:

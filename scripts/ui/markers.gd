@@ -43,7 +43,7 @@ func _draw() -> void:
 		var a := _angle_off(from, fwd, Data.planet_pos(i))
 		if a < best_angle:
 			best_angle = a
-			var k := main.system_scale(Data.planet_system(i))
+			var k := main.planet_scale(i)
 			var dist := maxf(0.0, from.distance_to(Data.planet_pos(i)) - Data.planet_radius(i))
 			best_text = "%s  %dd" % [Data.planet_name(i), ceili(dist / speed / Main.DAY_SECONDS)]
 			best_pos = main.planets[i].position + Vector3(0, Data.planet_radius(i) * k * 1.1, 0)
@@ -58,11 +58,11 @@ func _draw() -> void:
 			best_angle = a
 			var dist := maxf(0.0, from.distance_to(pos) - Data.SYSTEM_REACH * 0.6)
 			best_text = "%s  %dd" % [Data.system_name(s), ceili(dist / speed / Main.DAY_SECONDS)]
-			best_pos = pos + Vector3(0, Data.star_radius(s) * main.system_scale(s) * 1.2, 0)
+			best_pos = pos + Vector3(0, Data.star_radius(s) * main.star_scale(s) * 1.2, 0)
 			best_col = Data.SYSTEMS[s]["col"]
 
 	if main.course >= 0:
-		var k := main.system_scale(course_sys)
+		var k := main.planet_scale(main.course)
 		_mark(cam, main.planets[main.course].position + Vector3(0, Data.planet_radius(main.course) * k * 1.1, 0), Color(1.0, 0.85, 0.45), 9.0, true)
 	for p in main.pirates:
 		_mark(cam, p.position, Color(1.0, 0.3, 0.2), 18.0, false)

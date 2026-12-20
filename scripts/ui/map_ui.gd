@@ -152,7 +152,7 @@ func _draw() -> void:
 				continue
 			var pp := Data.planet_pos(i)
 			var sp := _to_screen(pp)
-			var pc: Color = Data.PLANETS[i]["c2"]
+			var pc := Data.planet_color(i)
 			if zoomed:
 				draw_arc(sc, float(Data.PLANETS[i]["orbit"]) * _vs, 0.0, TAU, 96, Color(1, 0.8, 0.5, 0.12), 2.0, true)
 				var r := maxf(18.0, Data.planet_radius(i) * _vs * 1.3)

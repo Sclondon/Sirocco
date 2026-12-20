@@ -26,6 +26,15 @@ var shrink_min := 0.04
 var point_far := 1500.0 # at or beyond this, a system is only a glowing point
 var point_size := 0.06 # the point's width as a share of its distance from the camera (a steady size on screen)
 var system_points: Array[MeshInstance3D] = []
+# Inside a system too, the star and planets are drawn smaller the further they are from the ship, by less
+# than whole systems shrink (the user, 2026-12-20: "the resizing aspect for within a solar system for the star
+# and other planets, though to a smaller degree"). Each body shrinks about its own true centre, so docking,
+# orbits and markers still line up. Distances are from the ship to the body's surface. Numbers Claude's.
+var body_near := 150.0 # at or inside this, a planet or star is true size
+var body_far := 900.0 # at or beyond this, it is drawn at body_min
+var body_min := 0.45
+var planet_k: Array[float] = [] # each planet's drawn size (system shrink times its own)
+var star_k: Array[float] = [] # each star's drawn size
 var galaxy: Galaxy
 var galaxy_depth := 220.0 # the galaxy's mid-plane below the flight plane (2400, then 650: "still too low", the user)
 var galaxy_bright := 1.0
@@ -106,11 +115,12 @@ func _build_world() -> void:
 	# one star and light per solar system; a faint far light keeps ships readable between systems
 	for s in Data.SYSTEMS.size():
 		var col: Color = Data.SYSTEMS[s]["col"]
-		var st := Models.star(Data.star_radius(s), col)
+		var st := Models.star(s)
 		st.position = Data.system_pos(s)
 		add_child(st)
 		stars.append(st)
 		sys_scale.append(1.0)
+		star_k.append(1.0)
 		var light := OmniLight3D.new()
 		star_lights.append(light)
 		light.omni_range = Data.SYSTEM_REACH * 1.8
@@ -126,11 +136,11 @@ func _build_world() -> void:
 	add_child(far)
 
 	for i in Data.PLANETS.size():
-		var d: Dictionary = Data.PLANETS[i]
-		var pl := Models.planet(d["c1"], d["c2"], float(d["radius"]), 100 + i * 17)
+		var pl := Models.planet(i)
 		pl.position = Data.planet_pos(i)
 		add_child(pl)
 		planets.append(pl)
+		planet_k.append(1.0)
 
 	ship = Ship.new()
 	ship.setup(Models.hull_ship(0))
@@ -235,7 +245,12 @@ func _scale_systems() -> void:
 		var k := lerpf(clampf(shrink_min, 0.001, 1.0), 1.0, t)
 		sys_scale[s] = k
 		var whole := d < point_far
-		stars[s].scale = Vector3.ONE * k
+		star_k[s] = k * _body_shrink(d - Data.star_radius(s) * k)
+		stars[s].scale = Vector3.ONE * star_k[s]
+		# the star's wide soft glow: gone within 4 radii of the camera, full from 9 radii out
+		var glow := stars[s].get_node("Glow") as MeshInstance3D
+		var gd := cam.global_position.distance_to(c) / maxf(Data.star_radius(s) * star_k[s], 1.0)
+		(glow.material_override as StandardMaterial3D).albedo_color = (glow.get_meta("glow") as Color) * smoothstep(4.0, 9.0, gd)
 		stars[s].visible = whole
 		star_lights[s].omni_range = Data.SYSTEM_REACH * 1.8 * k
 		star_lights[s].visible = whole
@@ -250,12 +265,31 @@ func _scale_systems() -> void:
 		planets[i].visible = stars[Data.planet_system(i)].visible
 		var s := Data.planet_system(i)
 		var c := Data.system_pos(s)
-		planets[i].position = c + (Data.planet_pos(i) - c) * sys_scale[s]
-		planets[i].scale = Vector3.ONE * sys_scale[s]
+		var at := c + (Data.planet_pos(i) - c) * sys_scale[s]
+		planets[i].position = at
+		planet_k[i] = sys_scale[s] * _body_shrink(from.distance_to(at) - Data.planet_radius(i) * sys_scale[s])
+		planets[i].scale = Vector3.ONE * planet_k[i]
+
+
+## A body's own shrink by its distance (to its surface) from the ship: 1 within body_near, body_min beyond
+## body_far, eased between.
+func _body_shrink(d: float) -> float:
+	var t := clampf((body_far - d) / maxf(body_far - body_near, 1.0), 0.0, 1.0)
+	return lerpf(clampf(body_min, 0.001, 1.0), 1.0, t * t * (3.0 - 2.0 * t))
 
 
 func system_scale(s: int) -> float:
 	return sys_scale[s]
+
+
+## How big planet i is drawn now, as a share of its true size (both shrinks).
+func planet_scale(i: int) -> float:
+	return planet_k[i]
+
+
+## How big star s is drawn now, as a share of its true size (both shrinks).
+func star_scale(s: int) -> float:
+	return star_k[s]
 
 
 # ---------------------------------------------------------------- flow
