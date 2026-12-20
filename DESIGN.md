@@ -119,7 +119,9 @@ trader 22.
 A drive for the long legs, switched on with its own button (a spiral, above the fire button) or F. The name is
 original (no book terms) and only used in these notes; the game shows just the symbol.
 - **Where:** only in open space: not inside a system's reach (560 from its star), not near a planet, not with
-  pirates about (pirates paid off and leaving don't count). The button is dim when it can't be used.
+  pirates about (pirates paid off and leaving don't count). The button is dim when it can't be used; pressed anyway,
+  it shakes and a symbol says why (a skull for pirates, the chart symbol inside a system). Pirates you chose to fight
+  are faster than the starting ship, so they block the drive until they are shot down.
 - **How:** a 1.2 s charge (the engines build and a glow gathers at the nose; with a course set roughly ahead, the
   ship turns to it), then a jump to 8 times the ship's top speed. A leg between systems takes about 4-7 s.
 - **Stops:** by itself on reaching the edge of a system it is heading into (so near the course target), at the map's

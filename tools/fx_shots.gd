@@ -51,6 +51,10 @@ func _run() -> void:
 		main.buy_hull(hull)
 	main.undock()
 	main.hud.lever.set_lever(1.0)
+	# pressed inside the home system: refused with a symbol
+	await _frames(2)
+	main.fold.toggle()
+	print("refuse: why=%s mode=%d toasts=%d" % [main.fold.blocked_by(), main.fold.mode, main.hud.toasts.get_child_count()])
 	# open space between the home system and Haboob, pointed at Haboob, course to Kesh
 	var start := Vector3(-520, 0, 830)
 	main.course = 2

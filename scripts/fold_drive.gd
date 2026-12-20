@@ -168,14 +168,20 @@ func _build_button() -> void:
 
 ## Can the drive be switched on now?
 func available() -> bool:
+	return blocked_by() == ""
+
+
+## What stops the drive now: "" (nothing), "pirate" (pirates chasing), "map" (inside a system or near a planet),
+## "busy" (not flying). Named after the symbol shown when the button is pressed anyway.
+func blocked_by() -> String:
 	if main == null or main.run == null or main.state != Main.S.FLY:
-		return false
-	if Data.system_at(main.ship.position) >= 0 or main.near_planet >= 0:
-		return false
+		return "busy"
 	for p in main.pirates:
 		if not p.leaving:
-			return false
-	return true
+			return "pirate"
+	if Data.system_at(main.ship.position) >= 0 or main.near_planet >= 0:
+		return "map"
+	return ""
 
 
 func busy() -> bool:
@@ -184,10 +190,24 @@ func busy() -> bool:
 
 func toggle() -> void:
 	if mode == F.IDLE:
-		if available():
+		var why := blocked_by()
+		if why == "":
 			_engage()
+		elif why != "busy":
+			_refuse(why)
 	else:
 		_drop()
+
+
+## Pressed when it can't be used: the button shakes and a symbol says why (the 2026-12-20 web check found presses
+## on the dim button gave no sign at all).
+func _refuse(why: String) -> void:
+	main.hud.toast(why, "", Color(1.0, 0.4, 0.3) if why == "pirate" else Icon.AMBER)
+	var x := button.position.x
+	var tw := button.create_tween()
+	for k in 4:
+		tw.tween_property(button, "position:x", x + (10.0 if k % 2 == 0 else -10.0), 0.04)
+	tw.tween_property(button, "position:x", x, 0.04)
 
 
 func _engage() -> void:
@@ -203,9 +223,9 @@ func _jump() -> void:
 	mode = F.FOLD
 	_t = 0.0
 	var s := main.ship
-	Fx.burst(main, s.position + s.forward() * 8.0 * main.ship_size(), "flash", Color(0.8, 0.7, 1.0) * 1.5, 24.0, 0.3, 0.2, 1.2)
-	Fx.burst(main, s.position + s.forward() * 6.0, "ring", Color(0.5, 0.8, 1.0) * 2.0, 30.0, 0.6, 0.2, 2.0)
-	main.shake = 0.35
+	Fx.burst(main, s.position + s.forward() * 8.0 * main.ship_size(), "flash", Color(0.8, 0.7, 1.0) * 0.9, 14.0, 0.25, 0.2, 1.0)
+	Fx.burst(main, s.position + s.forward() * 6.0, "ring", Color(0.5, 0.8, 1.0) * 0.9, 16.0, 0.5, 0.3, 1.6)
+	main.shake = 0.25
 
 
 func _drop() -> void:
@@ -217,6 +237,8 @@ func _drop() -> void:
 	_charge.hide()
 	main.ship.boost = 1.0
 	main.ship.glow_extra = 0.0
+	# come out at a little over top speed, so a card or the chart opening at the drop-out can't hold fold speed
+	main.ship.speed = minf(main.ship.speed, main.ship.max_speed * 1.5)
 
 
 ## Off at once, wake and all (a new run, a dock, the end).
@@ -290,12 +312,12 @@ func _process(delta: float) -> void:
 		return
 	var s := main.ship
 	var want := 1.0 if mode == F.FOLD else 0.0
-	_amt = move_toward(_amt, want, delta * (2.5 if want > _amt else 0.6))
+	_amt = move_toward(_amt, want, delta * (1.2 if want > _amt else 0.6))
 	visible = _amt > 0.001
 	if mode == F.FOLD:
 		global_position = s.position
 		rotation = Vector3(0.0, s.heading, 0.0)
-	var k := _amt * wake_strength
+	var k := smoothstep(0.0, 1.0, _amt) * wake_strength # eases in over the first second, so the jump isn't a white-out
 	_tunnel_mat.set_shader_parameter("strength", k * 0.7)
 	_ribbon_mat.set_shader_parameter("strength", k * 1.1)
 	_streak_mat.set_shader_parameter("strength", k * 1.4)
@@ -316,11 +338,11 @@ func _process(delta: float) -> void:
 	# the button: lit when it can be used, glowing while charging or folding
 	if button != null and button.is_visible_in_tree():
 		var on := mode != F.IDLE
-		button.disabled = not on and not available()
+		var dim := not on and not available()
 		var ic: Icon = button.get_meta("icon")
 		var tint := Icon.AMBER
 		if on:
 			tint = Color(0.7, 0.6, 1.0).lerp(Color(0.5, 0.95, 1.0), 0.5 + 0.5 * sin(_t * 8.0))
 		if ic.tint != tint:
 			ic.set_kind("fold", tint)
-		button.modulate.a = 0.4 if button.disabled else 1.0
+		button.modulate.a = 0.4 if dim else 1.0
