@@ -5,7 +5,7 @@ user's calls: `C:\Users\stewa\.claude\projects\C--Projects-FrontRangeInstituteGa
 
 ## State (2026-12-20)
 First playable: flight, docking, market, shipyard, hulls to buy (the user's fleet models), repair, four encounter kinds, map, end of run, dev panel, bot.
-On the arcade (live build bff33e1, 2026-12-20, site PR #288) as a secret test cart (code SIROCCO, no scores), github.com/Sclondon/Sirocco (branch `master`, Pages
+On the arcade (live build b19f496, 2026-12-20, site PR #289: the fleet in play) as a secret test cart (code SIROCCO, no scores), github.com/Sclondon/Sirocco (branch `master`, Pages
 from master /). Export: `"$G" --headless --path . --export-release "Web" build/index.html`, commit `build/` with the
 source, then bump `?v=` on SIROCCO_URL in the site's games.tsx (`arcade-publish` skill). Godot 4.8's export templates
 are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contained mode), not %APPDATA%.
