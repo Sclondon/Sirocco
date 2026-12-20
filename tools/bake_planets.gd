@@ -14,6 +14,7 @@ const W := 1024
 const H := 512
 const CW := 512
 const CH := 256
+const COAST := 0.007 # half the height band a coast is blended over
 
 var only: PackedStringArray = []
 
@@ -132,14 +133,8 @@ func _planet(nm: String, look: Dictionary) -> void:
 				var e := pow(dl / 0.26, 2.0) + pow((lat + 0.42) / 0.1, 2.0) + q * 0.4
 				col = col.lerp(spot, smoothstep(1.0, 0.35, e))
 				col = col.lerp(_ramp(land, 0.95), 0.5 * exp(-pow((e - 1.25) / 0.25, 2.0)))
-			elif level >= 0.0 and h < level:
-				var depth := (level - h) / maxf(level, 0.01)
-				col = shallow.lerp(deep, smoothstep(0.0, 0.45, depth))
-				a = 1.0
-				if liquid == "lava":
-					col = shallow.lerp(deep, smoothstep(0.0, 0.25, depth))
 			else:
-				var hl := (h - maxf(level, 0.0)) / (1.0 - maxf(level, 0.0))
+				var hl := maxf(h - maxf(level, 0.0), 0.0) / (1.0 - maxf(level, 0.0))
 				col = _ramp(land, hl + v * 0.07)
 				match kind:
 					"desert":
@@ -166,6 +161,15 @@ func _planet(nm: String, look: Dictionary) -> void:
 						col = col.lerp(Color(0.95, 0.88, 0.66), 0.6 * smoothstep(0.06, 0.0, hl)) # beaches
 					"rock":
 						col = col.lerp(Color(0.45, 0.3, 0.18), 0.35 * smoothstep(0.2, 0.6, v + q)) # rust
+				# the sea, blended into the land over a narrow band of height so coasts are smooth, not a staircase
+				# of texels (they showed as pixel steps at docking range)
+				if level >= 0.0:
+					var cb := smoothstep(level + COAST, level - COAST, h)
+					if cb > 0.0:
+						var depth := maxf(level - h, 0.0) / maxf(level, 0.01)
+						var sc := shallow.lerp(deep, smoothstep(0.0, 0.25 if liquid == "lava" else 0.45, depth))
+						col = col.lerp(sc, cb)
+						a = maxf(a, cb)
 			if a < 0.5:
 				col = col * clampf(1.0 + shade[j], 0.4, 1.5)
 			if caps > 0.0:

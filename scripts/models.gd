@@ -82,6 +82,7 @@ static func planet(i: int) -> Node3D:
 	m.set_shader_parameter("sun_color", sun_col)
 	var body := _part(root, sm, m, Vector3.ZERO)
 	body.name = "Body"
+	body.layers = 2 # out of reach of the far light meant for ships (Main)
 	var thick := float(look.get("atmo_thick", 0.0))
 	if ak > 0.0 and thick > 0.0:
 		var shell := SphereMesh.new()

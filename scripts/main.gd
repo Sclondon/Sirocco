@@ -134,6 +134,7 @@ func _build_world() -> void:
 	far.light_energy = 0.35
 	far.light_color = Color(1.0, 0.85, 0.7)
 	far.rotation_degrees = Vector3(-50, 30, 0)
+	far.light_cull_mask = 1 # ships only: planets are on layer 2 and lit by their star (it tinted their dark side warm)
 	add_child(far)
 
 	for i in Data.PLANETS.size():

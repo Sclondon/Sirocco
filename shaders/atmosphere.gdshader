@@ -29,6 +29,6 @@ void fragment() {
 	float h = clamp((b - inner) / (outer - inner), 0.0, 1.0);
 	float a = pow(1.0 - h, 2.6);
 	vec3 n = (p - ctr) / max(b * sc, 0.0001);
-	float day = smoothstep(-0.45, 0.5, dot(n, normalize(sun_pos - ctr)));
+	float day = mix(0.3, 1.0, smoothstep(-0.45, 0.5, dot(n, normalize(sun_pos - ctr)))); // a faint ring on the dark side too
 	ALBEDO = atmo_color * strength * a * day;
 }

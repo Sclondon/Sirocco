@@ -3,7 +3,9 @@ shader_type spatial;
 // in Data.PLANETS). Colour comes from the baked map; only what moves or answers the sun is worked out here:
 // the cloud drift, the shine or glow of liquid, and the atmosphere's haze toward the lit limb.
 
-render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_lambert, specular_schlick_ggx;
+// The scene's ambient light is off for planets (it is warm, for the ships, and turned pale ice tan and grey on the
+// night side): a dim fill in the planet's own colours, a little toward its star's, stands in for it.
+render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_lambert, specular_schlick_ggx, ambient_light_disabled;
 
 uniform sampler2D surface : source_color, filter_linear_mipmap, repeat_enable; // rgb colour, a = 1 - 0.9 x liquid
 uniform sampler2D clouds : hint_default_black, filter_linear_mipmap, repeat_enable; // cloud density
@@ -19,6 +21,8 @@ uniform vec3 atmo_color : source_color = vec3(0.0);
 uniform float atmo_strength = 0.0;
 uniform vec3 sun_pos; // the star, in world space
 uniform vec3 sun_color : source_color = vec3(1.0);
+uniform float night_fill = 0.4; // how much of its own colour the dark side keeps
+uniform float night_air = 0.3; // how much of the air's rim the dark side keeps
 
 void fragment() {
 	vec4 s = texture(surface, UV);
@@ -53,5 +57,6 @@ void fragment() {
 	EMISSION = sun_color * glint * wet * liquid_shine * 1.6;
 	EMISSION += liquid_glow * glow_power * liquid * (1.0 - 0.75 * c);
 	// the air: a haze toward the limb on the lit side
-	EMISSION += atmo_color * atmo_strength * rim * day;
+	EMISSION += atmo_color * atmo_strength * rim * mix(night_air, 1.0, day);
+	EMISSION += ALBEDO * night_fill * mix(vec3(1.0), sun_color, 0.35) * (1.0 - day * 0.7);
 }
