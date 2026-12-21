@@ -124,17 +124,19 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   far side. The stick's up/down climbs and dives (`orbit_climb` 22/s, between `orbit_floor` (1.4 + 1.2 x hull size, level
   flight, so lower than `ship_pad`) and `orbit_reach`), the height is held when let go; on arrival and after undocking
   it settles `orbit_alt` (1.2 x hull size) over the cloud tops, ~3.5-4 over the ground (the user: "You orbit too far off
-  the planet you cant even see it behind the ui"; it was ~13). The ship's up and the camera's ease from the world's up to the radius over ~1.4 s (`_orbit_t`,
-  `orbit_blend`): the camera rides close behind and high over the ship with that up, pitched down (`orbit_cam_back` 8,
+  the planet you cant even see it behind the ui"; it was ~13). The ship's up and the camera's ease from the world's up to the radius in `orbit_blend_time` (0.4 s; the user: "The transition to orbit needs to
+  be way faster"; it was ~1.4 s), eased out fast (`orbit_ease`), and in the same time the camera moves to its orbit frame
+  and the ship settles to orbit height from wherever it met the orbit (on the dev panel: "orbit drop time"): the camera rides close behind and high over the ship with that up, pitched down (`orbit_cam_back` 8,
   `orbit_cam_up` 11, `orbit_cam_pitch` 48 degrees; landscape 1.3x back, 0.6x up, 10 degrees less), so the surface fills
   the play area above the console with the horizon at ~40% from the top.
   This follows the usual spherical-gravity setup (local up = from the centre, the body's basis rebuilt from up and a
   forward kept along the surface each frame, no Euler angles, so nothing locks at the poles). Leaving: the rocket
-  button, or climbing out past the top: climb out, turn to head along the plane away from the star (`_leave_dir`),
+  button, or climbing out past the top: climb out, turn to head along the plane away from the star (`_leave_dir`), quick to match (~0.9 s to the plane,
+  ~28 over the surface; `_just_left` keeps that orbit from catching the ship again until it is out of reach),
   ease down to y = 0 and the up back to the world's, then ordinary flight (pirates, markers, chart, fold all on the
   plane again). Docking works from anywhere over the planet (the ship waits there; undocking resumes from there).
   While over a planet: pirates break off (it is safe space, Claude's pick), encounters wait (as before), and pressing the fold
-  drive climbs out first (hurried, ~1.4 s) and then folds, as one action (`FoldDrive.waiting`; the user's "no rules"). The bot stays on the plane. `_push_out` leaves the ship's y alone while
+  drive climbs out first (~1.4 s) and then folds, as one action (`FoldDrive.waiting`; the user's "no rules"). The bot stays on the plane. `_push_out` leaves the ship's y alone while
   `ship.sphere`. Numbers Claude's (no dev sliders yet).
 - **Decision: clouds are a floating layer** (the user, 2026-12-20: "the atmosphere needs to be a physical floating
   layer kinda like the storms on our earth in the travel planner project", i.e. Atlas). Each planet with clouds gets

@@ -55,12 +55,14 @@ var star_pow := 5.0 # how steep: higher keeps it small longer, then swells it la
 var orbit_reach := 70.0 # from the surface (the dock button's old reach)
 var orbit_alt := 1.2 # on arrival the ship settles this far over the cloud tops, times the hull's size
 var orbit_climb := 22.0 # world units a second at full stick up or down
-var orbit_blend := 0.7 # how fast the view turns between the plane and the planet, a share a second
+var orbit_blend_time := 0.4 # seconds to drop into orbit: the turn of the ship's and camera's up, the camera's move
+# and the settle to orbit height, all eased out fast (the user: "The transition to orbit needs to be way faster")
 var orbit_cam_back := 8.0 # the orbit camera: how far behind the ship (portrait; times the hull's size)
 var orbit_cam_up := 11.0 # how far over it, along the planet's radius
 var orbit_cam_pitch := 48.0 # how far it looks down, degrees (landscape: 10 less, lower and further back)
 var orbit_planet := -1 # the planet whose orbit the ship is in, or -1
 var _leaving := -1 # the planet being left (no hold, nose turned outward) until back on the plane
+var _just_left := -1 # the planet just left: its orbit does not catch the ship again until it is out of reach
 var _orbit_t := 0.0 # 0 on the plane .. 1 riding the planet; eases the ship's up and the camera's
 var _cam_planet := -1
 var _hold := 0.0 # the height over the surface the ship keeps in orbit
@@ -517,6 +519,7 @@ func _exit_sphere() -> void:
 	ship.position.y = 0.0
 	ship.heading = atan2(-f.x, -f.z)
 	ship.rotation = Vector3(0.0, ship.heading, 0.0)
+	_just_left = _leaving
 	_leaving = -1
 	_orbit_t = 0.0
 
@@ -538,6 +541,11 @@ func _orbit(delta: float) -> void:
 		for i in planets.size():
 			if ship.position.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + orbit_reach:
 				orbit_planet = i
+	if _just_left >= 0:
+		if ship.position.distance_to(Data.planet_pos(_just_left)) > Data.planet_radius(_just_left) + orbit_reach:
+			_just_left = -1
+		elif orbit_planet == _just_left:
+			orbit_planet = -1
 	if bot:
 		return
 	if _leaving >= 0:
@@ -561,21 +569,26 @@ func _orbit(delta: float) -> void:
 		_hold += signf(climb) * (absf(climb) - 0.3) / 0.7 * orbit_climb * delta
 		_hold_goal = _hold
 	else:
-		_hold = move_toward(_hold, _hold_goal, 12.0 * delta)
+		_hold = lerpf(_hold, _hold_goal, 1.0 - exp(-delta * 7.0 / maxf(orbit_blend_time, 0.05)))
 	_hold = clampf(_hold, orbit_floor(), orbit_reach)
 	if climb > 0.3 and _hold > orbit_reach - 2.0: # climbed out: leave
 		leave_orbit() # (as the leave key: the throttle goes up to cruise, so a ship idling in orbit is carried off)
 		return
 	var at := ship.position.distance_to(c)
-	ship.position = c + n * lerpf(at, r + _hold, 1.0 - exp(-4.0 * delta))
+	ship.position = c + n * lerpf(at, r + _hold, 1.0 - exp(-delta * 10.0 / maxf(orbit_blend_time, 0.05)))
 	ship.dir = _along(ship.dir, n)
-	_orbit_t = move_toward(_orbit_t, 1.0, delta * orbit_blend)
+	_orbit_t = move_toward(_orbit_t, 1.0, delta / maxf(orbit_blend_time, 0.01))
 	ship.up = _along(_ride_up(n), ship.dir)
+
+
+## How far into orbit the view is, 0..1, eased out fast (quick start, gentle finish) so the drop is snappy, not a cut.
+func orbit_ease() -> float:
+	return 1.0 - pow(1.0 - clampf(_orbit_t, 0.0, 1.0), 3.0)
 
 
 ## The ship's up while riding a planet: the world's up eased to the radius n by _orbit_t.
 func _ride_up(n: Vector3) -> Vector3:
-	var t := smoothstep(0.0, 1.0, _orbit_t)
+	var t := orbit_ease()
 	if t >= 0.999 or t <= 0.001:
 		return n if t >= 0.999 else Vector3.UP
 	if n.dot(Vector3.UP) < -0.98: # straight under the planet: no single way to turn
@@ -587,7 +600,7 @@ func _ride_up(n: Vector3) -> Vector3:
 ## the ship's up back to the world's, then fly on as before.
 func _leave_step(delta: float) -> void:
 	var i := _leaving
-	var hurry := 2.0 if fold.waiting() else 1.0 # the fold drive is waiting to fire
+	var hurry := 2.0 # quick, to match the fast drop in (it was 1, ~2.2 s, before the user's "way faster")
 	var c := Data.planet_pos(i)
 	var off := ship.position - c
 	var n := off.normalized()
@@ -599,7 +612,7 @@ func _leave_step(delta: float) -> void:
 	ship.dir = ship.dir.slerp(goal, 1.0 - exp(-2.0 * hurry * delta)).normalized()
 	if alt > orbit_reach * (0.3 if hurry > 1.0 else 0.6):
 		ship.position.y = move_toward(ship.position.y, 0.0, maxf(10.0, ship.speed * 0.5) * hurry * delta)
-	_orbit_t = move_toward(_orbit_t, 0.0, delta * orbit_blend * hurry)
+	_orbit_t = move_toward(_orbit_t, 0.0, delta * hurry / maxf(orbit_blend_time * 2.0, 0.01)) # leaving: twice as long, still quick
 	ship.up = _along(_ride_up(n), ship.dir)
 	if (_orbit_t <= 0.0 and absf(ship.position.y) < 0.5 and alt > orbit_reach * (0.4 if hurry > 1.0 else 1.0)) or alt > orbit_reach + 200.0:
 		_exit_sphere()
@@ -794,7 +807,7 @@ func _follow_cam(delta: float, snap: bool) -> void:
 	if ship.sphere:
 		# skimming a planet: close behind and high over the ship, pitched well down, so the surface fills the play
 		# area above the console and the horizon sits high in the frame (the user: "you cant even see it behind the ui")
-		var o := smoothstep(0.0, 1.0, _orbit_t)
+		var o := orbit_ease()
 		var ob := (orbit_cam_back if portrait else orbit_cam_back * 1.3) * k
 		var ou := (orbit_cam_up if portrait else orbit_cam_up * 0.6) * k
 		var p := deg_to_rad(orbit_cam_pitch if portrait else orbit_cam_pitch - 10.0)
@@ -805,7 +818,9 @@ func _follow_cam(delta: float, snap: bool) -> void:
 	if snap:
 		cam.position = want
 	else:
-		cam.position = cam.position.lerp(want, 1.0 - exp(-delta * 4.0 * maxf(1.0, ship.speed / maxf(ship.max_speed, 1.0))))
+		# over a planet the camera keeps up tightly, so dropping into orbit is quick
+		var rate := 4.0 if not ship.sphere else maxf(4.0, 4.0 / maxf(orbit_blend_time, 0.05))
+		cam.position = cam.position.lerp(want, 1.0 - exp(-delta * rate * maxf(1.0, ship.speed / maxf(ship.max_speed, 1.0))))
 	cam.position = _keep_out(cam.position, 2.0)
 	if shake > 0.0:
 		shake = maxf(0.0, shake - delta)
