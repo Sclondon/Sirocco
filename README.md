@@ -97,9 +97,11 @@ window's size (also take 720x1170 and 1280x720).
 - `art/concept/`: the first concept pictures (wooden galleons, rejected by the user: not used). `.gdignore`d.
 
 - `scripts/galaxy.gd`: the galaxy of single stars under the plane (one MultiMesh).
-- `scripts/fold_drive.gd`: the fold drive (its rules, button, wake). `scripts/fx/`: `fx.gd` (shared effect materials,
+- `scripts/traffic.gd`: pirates, traders and wrecks going about their business round the player; meetings start
+  the encounter cards. `tools/traffic_shots.gd` pictures them; `tools/wake_shots.gd` the fold's wake.
+- `scripts/fold_drive.gd`: the fold drive (its rules, button; it stirs the galaxy for the wake). `scripts/fx/`: `fx.gd` (shared effect materials,
   meshes, laser bolts, flashes), `engine_glow.gd` (a hull's engine glow from its data row), `wake.gdshader` (the
-  wake's one shader).
+  galaxy's star and haze shader, which draws the wake).
 
 Assets: none from outside. The galaxy's glow and haze textures in `assets/galaxy/` are baked by `tools/bake_galaxy.gd`
 (run it with `-s`, then `--import`). `galaxy.png`, `galaxy_stars.png` and `tools/make_galaxy.gd` are retired, unused.

@@ -12,32 +12,27 @@ extends Node3D
 ##     economy is unchanged).
 ##   - Encounters don't start mid-fold; one that falls due waits and can meet the ship when it drops out.
 ## (Names, numbers and the drop-out and encounter handling are Claude's picks.)
-## The wake, toned way down after the user's "The worm hole effect is wayyy too much" (2026-12-20): a thin set of
-## light streaks rushing by, two faint coloured ribbons spiralling past, and a barely-there ring of colour streaks at
-## the screen's edges (the tunnel no longer pinches to the middle); a light camera kick and a small view stretch. After a drop-out the wake stays where it was and fades.
-## One animated shader (scripts/fx/wake.gdshader) for all three; colour is in the baked textures (tools/bake_fx.gd).
+## The wake (the user, 2026-12-20: "The jump drive shouldnt be a tunnel but a wake like the boats in gulp", then "The
+## wake should be left in like the galaxy soup medium"): no tunnel or decal; the galaxy's own stars, the cloud just
+## under the plane, part behind the ship like water behind a boat (a churned lane behind the engines, a V of rings
+## spreading out, settling back over a few seconds). Galaxy.stir() keeps the trail, scripts/fx/wake.gdshader (the
+## stars' shader) moves and lights the stars. Ordinary flight leaves a faint version (Claude's pick). A light camera
+## kick and a small view stretch while folding. The old tunnel, ribbon and streak textures (assets/fx/wake_tunnel.png,
+## wake_ribbon.png, streak.png) are retired, unused.
 
 enum F { IDLE, CHARGE, FOLD }
 
-const TUNNEL_R := 55.0
-const AHEAD := 900.0
-const BEHIND := 260.0
-const STREAKS := 56
 
 var main: Main
 var mode := F.IDLE
 var _after_leave := false # pressed over a planet: the ship is climbing out of orbit, the fold starts once clear
 var speed_mult := 8.0 # top speed while folding, times the ship's own
 var charge_time := 0.5 # seconds from switching on to the jump (a brief charge-up)
-var wake_strength := 1.0 # brightness of the wake (0 none)
+var wake_strength := 1.0 # how hard the ship stirs the galaxy (0 none); passed to Galaxy.wake_strength
 var button: Button
 var _t := 0.0
 var _amt := 0.0 # how much of the wake is showing, 0..1
 var _aim := false
-var _tunnel_mat: ShaderMaterial
-var _ribbon_mat: ShaderMaterial
-var _streak_mat: ShaderMaterial
-var _ribbons: Node3D
 var _charge: MeshInstance3D
 
 
@@ -47,118 +42,11 @@ func _ready() -> void:
 		var e := InputEventKey.new()
 		e.physical_keycode = KEY_F
 		InputMap.action_add_event("fold", e)
-	var sh := load("res://scripts/fx/wake.gdshader") as Shader
-	_tunnel_mat = _mat(sh, "wake_tunnel")
-	_tunnel_mat.set_shader_parameter("tile", Vector2(3.0, 5.0))
-	_tunnel_mat.set_shader_parameter("flow", -1.4)
-	_tunnel_mat.set_shader_parameter("spin", 0.05)
-	_tunnel_mat.set_shader_parameter("twist", 0.5)
-	_tunnel_mat.set_shader_parameter("wobble", 0.03)
-	_tunnel_mat.set_shader_parameter("breathe", 0.06)
-	_ribbon_mat = _mat(sh, "wake_ribbon")
-	_ribbon_mat.set_shader_parameter("tile", Vector2(1.0, 6.0))
-	_ribbon_mat.set_shader_parameter("flow", -0.9)
-	_streak_mat = _mat(sh, "streak")
-	_streak_mat.set_shader_parameter("streak_run", AHEAD + BEHIND)
-	_add_mesh(_tunnel(), _tunnel_mat, self)
-	_ribbons = Node3D.new()
-	add_child(_ribbons)
-	_add_mesh(_ribbon_mesh(), _ribbon_mat, _ribbons)
-	var st := _add_mesh(_streak_mesh(), _streak_mat, self)
-	st.position.z = (BEHIND - AHEAD) * 0.5 # the run's middle sits ahead of the ship
 	_charge = Fx.sprite("glow", Color(0.7, 0.55, 1.0), 1.0)
 	main.add_child.call_deferred(_charge)
 	_charge.hide()
 	visible = false
 	_build_button()
-
-
-func _mat(sh: Shader, tex_name: String) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = sh
-	m.set_shader_parameter("tex", Fx.tex(tex_name))
-	m.set_shader_parameter("strength", 0.0)
-	return m
-
-
-func _add_mesh(mesh: Mesh, m: Material, parent: Node3D) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = m
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.custom_aabb = AABB(Vector3(-200, -200, -AHEAD - 200), Vector3(400, 400, AHEAD + BEHIND + 400))
-	parent.add_child(mi)
-	return mi
-
-
-## The tunnel: a tube along z round the ship, wide about it and pinching to a point far ahead.
-## UV.x round (0..1), UV.y along (0 far ahead, 1 behind).
-func _tunnel() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var around := 40
-	var along := 36
-	for j in along:
-		for i in around:
-			var q := [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]]
-			for k in [0, 1, 2, 0, 2, 3]:
-				var a: int = q[k][0]
-				var b: int = q[k][1]
-				var t := float(b) / along
-				var z := lerpf(-AHEAD, BEHIND, t)
-				var ahead := clampf(-z / AHEAD, 0.0, 1.0)
-				var r := TUNNEL_R * lerpf(1.0, 0.55, pow(ahead, 0.7)) * (1.0 + 0.3 * clampf(z / BEHIND, 0.0, 1.0))
-				var ang := TAU * a / around
-				st.set_uv(Vector2(float(a) / around, t))
-				st.add_vertex(Vector3(cos(ang) * r, sin(ang) * r * 0.8, z))
-	return st.commit()
-
-
-## Two ribbons spiralling round the ship's path, from far ahead to just behind it.
-func _ribbon_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var seg := 90
-	for strand in 2:
-		var ph := TAU * strand / 2.0
-		var pts: Array = []
-		for k in seg + 1:
-			var t := float(k) / seg
-			var z := lerpf(-AHEAD * 0.75, 60.0, t)
-			var a := ph + t * TAU * 2.5
-			var r := lerpf(6.0, 26.0, pow(t, 0.8))
-			var c := Vector3(cos(a) * r, sin(a) * r * 0.7, z)
-			var w := Vector3(-sin(a), cos(a) * 0.7, 0.0).normalized() * lerpf(0.3, 1.3, t)
-			pts.append([c - w, c + w, t])
-		for k in seg:
-			var p0: Array = pts[k]
-			var p1: Array = pts[k + 1]
-			var quad := [[p0[0], Vector2(0, p0[2])], [p0[1], Vector2(1, p0[2])], [p1[1], Vector2(1, p1[2])], [p1[0], Vector2(0, p1[2])]]
-			for idx in [0, 1, 2, 0, 2, 3]:
-				st.set_uv(quad[idx][1])
-				st.add_vertex(quad[idx][0])
-	return st.commit()
-
-
-## Streaks of light: thin quads laid along z on a shell round the path; the shader runs them back past the ship.
-func _streak_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var r := RandomNumberGenerator.new()
-	r.seed = 23
-	for n in STREAKS:
-		var a := r.randf() * TAU
-		var rad := r.randf_range(34.0, 110.0) # clear of the chase camera (about 20 off the path)
-		var c := Vector3(cos(a) * rad, sin(a) * rad * 0.75, 0.0)
-		var side := Vector3(-sin(a), cos(a), 0.0) * r.randf_range(0.06, 0.16)
-		var phase := r.randf()
-		var corners := [[c - side + Vector3(0, 0, -0.5), Vector2(0, 0)], [c + side + Vector3(0, 0, -0.5), Vector2(1, 0)],
-			[c + side + Vector3(0, 0, 0.5), Vector2(1, 1)], [c - side + Vector3(0, 0, 0.5), Vector2(0, 1)]]
-		for idx in [0, 1, 2, 0, 2, 3]:
-			st.set_uv(corners[idx][1])
-			st.set_uv2(Vector2(phase, 0.0))
-			st.add_vertex(corners[idx][0])
-	return st.commit()
 
 
 func _build_button() -> void:
@@ -231,6 +119,8 @@ func _drop() -> void:
 func stop() -> void:
 	mode = F.IDLE
 	_after_leave = false
+	if main != null and main.galaxy != null:
+		main.galaxy.calm()
 	_amt = 0.0
 	visible = false
 	_charge.hide()
@@ -324,18 +214,11 @@ func _process(delta: float) -> void:
 	var s := main.ship
 	var want := 1.0 if mode == F.FOLD else 0.0
 	_amt = move_toward(_amt, want, delta * (1.2 if want > _amt else 0.6))
-	visible = _amt > 0.001
-	if mode == F.FOLD:
-		global_position = s.position
-		rotation = Vector3(0.0, s.heading, 0.0)
-	var k := smoothstep(0.0, 1.0, _amt) * wake_strength # eases in over the first second, so the jump isn't a white-out
-	_tunnel_mat.set_shader_parameter("strength", k * 0.09)
-	_ribbon_mat.set_shader_parameter("strength", k * 0.5)
-	_streak_mat.set_shader_parameter("strength", k * 0.55)
-	var v := s.speed if mode == F.FOLD else 0.0
-	_streak_mat.set_shader_parameter("streak_speed", v * 1.6)
-	_streak_mat.set_shader_parameter("stretch", 8.0 + v * 0.12)
-	_ribbons.rotation.z += delta * (1.2 if mode == F.FOLD else 0.3)
+	# the wake: the ship stirs the galaxy below as it goes (only while flying)
+	if main.galaxy != null:
+		main.galaxy.wake_strength = wake_strength
+		if main.state == Main.S.FLY:
+			main.galaxy.stir(s.position, s.speed, delta)
 	# the charge: a glow gathering at the nose
 	if mode == F.CHARGE:
 		var c := clampf(_t / maxf(charge_time, 0.01), 0.0, 1.0)

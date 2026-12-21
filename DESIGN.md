@@ -36,8 +36,8 @@ systems you travel between; no rings on planets; no dust storms.
 Four systems spread over the flight plane (still flat), each a star with 2-3 planets close round it (orbits 280-430
 units; a system reaches 560 units from its star). No rings on any planet: dock by flying close and pressing dock.
 At base speed (40) a hop inside a system takes 10-14 s (3-4 days); a leg to a neighbouring system 37-65 s (10-16
-days); the far diagonals 65-90 s. Engines (up to 76 speed) nearly halve that. Encounters come four times slower
-inside a system, so they mostly happen on the long legs.
+days); the far diagonals 65-90 s. Engines (up to 76 speed) nearly halve that. Pirates are fewer inside systems, so
+most fights happen on the long legs.
 
 | System (place) | Leans to | Planet | Cheap (made there) | Dear (wanted) |
 | --- | --- | --- | --- | --- |
@@ -99,19 +99,32 @@ sink the score. In-game names are original (no film or book names).
 
 Mantle is the first step up in hold; Lancer the fighter; Barge and Wheel the big slow haulers; Veil the fast one
 with a small hold (it took the scout's place when the ornithopter was dropped); Regent good at everything and dear.
-Pirates fly 05 (the dark ribbed one), never for sale; passing traders one of 03, 04 or 07 at random, pulling up
-ahead to one side and flying on after the deal. The chase camera sits further back for bigger hulls, and bigger
+Pirates fly 05 (the dark ribbed one), never for sale; traders one of 03, 04 or 07 at random, flying their routes. The chase camera sits further back for bigger hulls, and bigger
 hulls are a little easier to hit.
 
-### Encounters
-Rolled every 16-28 s of flight in open space (the timer runs at a quarter inside a system; not near a planet, not
-while pirates are about); first one 6-14 s after launch. Odds: pirates 36 (+ up to 40 more with cargo), wreck 26,
-trader 22.
+### Encounters: ships met out there (the user's call; placement and numbers Claude's)
+The user (2026-12-20): "The events shouldnt just randomly pop up, you should have to run into the pirates, traders
+etc going about their business". So there is no timer or random roll any more: pirates, traders and wrecks are out
+in the world (`scripts/traffic.gd`), and an encounter starts only when the ship actually meets one.
+- **Around the player:** ships are made 520-820 units away (mostly ahead) and removed past 1150; at most 2 pirate
+  groups, 4 traders and 2 wrecks at once. Each is seen from afar by a soft glow in its engine colour (red pirates,
+  amber traders) that keeps a few pixels on screen however far it is.
+- **Pirate groups** turn up about every 10-16 s, kept or not by the danger where they would be: 1.4 on the lanes
+  between systems, 1 in other open space, 0.4 inside other systems, 0.12 in the home system, times up to 1.6 for a
+  valuable hold. Half the time on a lane they patrol up and down it, otherwise they lurk round a spot.
+  They see the ship within 240, come for it (a skull toast says so), and the card opens when they are within 75.
+  Outrun them past 520 and they go back to their beat for 20 s.
+- **Traders** fly real routes between two planets at 34 a second, wait 5-10 s at the far planet, then set off for
+  another. Fly within 45 (times the hull's size) of one and it hails you, once a leg.
+- **Wrecks** drift where they were lost, about every 18-30 s half the time.
+- **Nothing starts** during a fold (you fold past ships; dropping out next to one is fine), in a planet's orbit (pirates
+  hunting the ship hold off just outside it and wait), or during another card or fight.
+- The dev panel's pirates / wreck / trader buttons still make one meet the ship at once.
 - **Pirates** (most likely, more so the more cargo is carried): 1 ship, up to 3 later in the run, stronger by day.
-  A card offers: pay them off (about 12% of net worth) or fight. They chase, lead their shots and fire when lined up;
+  When they reach the ship a card offers: pay them off (about 12% of net worth) or fight. They chase, lead their shots and fire when lined up;
   outrun them (past about 450 units) or shoot them down for gold.
-- **Wreck**: appears ahead; fly into it for a few units of a random good and some gold.
-- **Trader**: offers goods at about half base price, or to buy all of one good you carry at about 1.5x base.
+- **Wreck**: fly into it for a few units of a random good and some gold.
+- **Trader**: when hailed, offers goods at about half base price, or to buy all of one good you carry at about 1.5x base.
 - Hull at zero is not the end: all cargo is lost, five days pass and the ship is towed to the nearest planet with
   30% hull.
 
@@ -126,12 +139,19 @@ these notes, the game shows just the symbol.
   straight ahead (so it never folds into one), and at the edge of the map.
 - **Days** pass by distance, as if the ship had cruised the same way at full speed: it is travel time, so the
   150-day economy is unchanged.
-- **Encounters** don't start mid-fold; one that falls due waits and can meet the ship when it drops out.
-- **Wake:** subtle, after the user's "The worm hole effect is wayyy too much" (2026-12-20): a thin set of light
-  streaks rushing by, two faint coloured ribbons spiralling past, and a barely-there ring of colour streaks at the
-  screen's edges (the first version was a bright full-screen tunnel pinching to a point ahead). A light camera kick
-  and a small view stretch. After a drop-out the wake stays where it was and fades. Speed, charge time and wake
-  strength are on the dev panel (strength 1 is the subtle look; about 5 is the first one).
+- **Encounters** don't start mid-fold: you fold past ships, and can drop out next to one.
+- **Wake:** the user (2026-12-20): "The jump drive shouldnt be a tunnel but a wake like the boats in gulp", then "The
+  wake should be left in like the galaxy soup medium". So the tunnel, ribbons and edge streaks are gone (their
+  textures retired, unused), and the wake is the galaxy itself, the cloud of stars and haze just under the plane,
+  stirred like water behind a boat. The ship leaves a trail of places (`Galaxy.stir`, up to 64, one every 26 units);
+  each leaves a trough and sends out a ring at 140 a second. Stars near the top of the cloud are pushed out of the
+  trough and outward by the rings (folding, the ship outruns its rings, so they make a V, as in Gulp's Kelvin wake),
+  and glow in a cool blue while stirred; the haze thins in the lane and glows along it and the crests. It settles back
+  over about 5 s, where the ship passed. Ordinary flight leaves an eighth of it (Claude's pick). A light camera kick
+  and a small view stretch while folding. Gulp's boat wake runs a wave simulation on the GPU; here a trail of points
+  read by the galaxy's own shader does it (`scripts/fx/wake.gdshader`, now the stars' and haze's shader: no extra
+  programs or render passes on phones). From the chase camera the churn shows best right behind the ship and when
+  turning back along the lane. Speed, charge time and wake strength are on the dev panel.
 
 ### Ship effects (the user's ask; looks Claude's picks)
 Every hull has its own engine glow, set in its row of `Data.HULLS` and placed on that model's nozzles: Drifter four

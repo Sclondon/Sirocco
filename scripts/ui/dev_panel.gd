@@ -97,7 +97,7 @@ func _ready() -> void:
 		"Seconds from pressing the fold button to the jump, while the engines build and a glow gathers at the nose.\n0: it jumps at once. 3: a long wind-up. Default 0.5. Type a bigger number for a longer wait.",
 		func() -> float: return main.fold.charge_time, func(v: float) -> void: main.fold.charge_time = v)
 	_slider("fold wake strength", 0.0, 8.0, 1.0,
-		"How bright the fold's wake is drawn: the thin streaks of light, the two faint ribbons and the faint ring of colour at the screen's edges.\n0: no wake at all (the small view stretch stays). 1: subtle, as set after the user found the first version far too much. About 5: roughly that first, much stronger look. Default 1. Type a bigger number to go past 8.",
+		"How hard the ship stirs the galaxy's stars below it: how far they are pushed aside into the wake and how much they light up. Strongest folding; ordinary flight leaves an eighth of it.\n0: no wake at all. 1: a clear lane and V that settle back in a few seconds. 3 and up: the soup is thrown wide and glows. Default 1. Type a bigger number to go past 8.",
 		func() -> float: return main.fold.wake_strength, func(v: float) -> void: main.fold.wake_strength = v)
 	_list.hide()
 	var on := OS.has_feature("editor") and EngineDebugger.is_active()

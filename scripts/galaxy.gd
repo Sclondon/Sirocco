@@ -9,7 +9,8 @@ extends Node3D
 ## faint puffs, so flying over it is flying just above the surface of a deep cloud of stars, with layered parallax.
 ##
 ## Cheap for phones and the web: two draw batches. Stars and nebula puffs are ONE MultiMesh of billboard quads with
-## ONE material (one small baked glow texture, colour per instance); the three haze layers are a second MultiMesh of
+## ONE material (one small baked glow texture, colour per instance; drawn by scripts/fx/wake.gdshader, so the ship
+## leaves a wake in them: see stir()); the three haze layers are a second MultiMesh of
 ## flat quads with one material (one baked haze picture, strength per instance). Both additive, unlit, no depth
 ## write. Colour lives in data and textures (tools/bake_galaxy.gd bakes them), not shader maths. Seeded: the same
 ## galaxy every run.
@@ -34,8 +35,20 @@ const HAZE_PATH := "res://assets/galaxy/haze.png"
 
 var stars: MultiMeshInstance3D
 var haze: MultiMeshInstance3D
-var _star_mat: StandardMaterial3D
-var _haze_mat: StandardMaterial3D
+var _star_mat: ShaderMaterial
+## The wake (the user, 2026-12-20: "The wake should be left in like the galaxy soup medium"): places the ship passed,
+## each [x, z, time, strength]; the star shader parts the top of the cloud round them. Claude's numbers.
+const TRAIL_MAX := 64
+const TRAIL_STEP := 26.0 # a new place every this far...
+const TRAIL_EVERY := 0.4 # ...or this long (s)
+const TRAIL_LIFE := 12.0 # seconds before a place is forgotten (its stir has long settled by then)
+const FOLD_SPEED := 320.0 # speed at which a place gets full strength (the starting ship folding)
+var wake_strength := 1.0 # the dev panel's "fold wake strength"
+var _trail: Array[Vector4] = []
+var _clock := 0.0
+var _last := Vector3.INF
+var _last_t := 0.0
+var _haze_mat: ShaderMaterial
 
 
 ## The angle of arm k at radius r (logarithmic spiral). Shared with tools/bake_galaxy.gd so the haze lies on the stars.
@@ -110,10 +123,11 @@ func build() -> void:
 	mm.mesh = quad
 	mm.instance_count = count
 	mm.buffer = buf
-	_star_mat = _additive(load(GLOW_PATH))
-	_star_mat.vertex_color_use_as_albedo = true
-	_star_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	_star_mat.billboard_keep_scale = true # each star's size is its instance scale
+	# the stars' own shader: billboards like the StandardMaterial they were, plus the wake (scripts/fx/wake.gdshader)
+	_star_mat = ShaderMaterial.new()
+	_star_mat.shader = load("res://scripts/fx/wake.gdshader")
+	_star_mat.set_shader_parameter("tex", load(GLOW_PATH))
+	_star_mat.render_priority = -10
 	stars = MultiMeshInstance3D.new()
 	stars.multimesh = mm
 	stars.material_override = _star_mat
@@ -134,8 +148,10 @@ func build() -> void:
 		hm.set_instance_transform(k, t)
 		var s: float = l[3]
 		hm.set_instance_color(k, Color(s, s, s))
-	_haze_mat = _additive(load(HAZE_PATH))
-	_haze_mat.vertex_color_use_as_albedo = true
+	_haze_mat = ShaderMaterial.new() # the same shader as the stars, in its haze mode (the wake thins and lights it)
+	_haze_mat.shader = _star_mat.shader
+	_haze_mat.set_shader_parameter("tex", load(HAZE_PATH))
+	_haze_mat.set_shader_parameter("haze", true)
 	_haze_mat.render_priority = -11 # under the stars
 	haze = MultiMeshInstance3D.new()
 	haze.multimesh = hm
@@ -146,8 +162,61 @@ func build() -> void:
 
 ## bright: 0 is gone, 1 as baked. The haze gets the same.
 func set_bright(bright: float) -> void:
-	_star_mat.albedo_color = Color(bright, bright, bright)
-	_haze_mat.albedo_color = Color(bright, bright, bright)
+	_star_mat.set_shader_parameter("bright", bright)
+	_haze_mat.set_shader_parameter("bright", bright)
+
+
+## Called every frame with the ship: leaves a place in the trail as it moves and hands the trail to the stars.
+## Faster is stronger: folding parts the soup, ordinary flight barely ripples it.
+func stir(pos: Vector3, speed: float, delta: float) -> void:
+	if _star_mat == null:
+		return
+	_clock += delta
+	var moved := pos.distance_to(_last) if _last != Vector3.INF else INF
+	if speed > 4.0 and (moved > TRAIL_STEP or _clock - _last_t > TRAIL_EVERY):
+		var w := clampf(speed / FOLD_SPEED, 0.0, 1.5) * wake_strength
+		if moved != INF and moved > TRAIL_STEP * 1.5 and moved < speed * 0.25: # not across a jump (a dock, a tow)
+			# fast: fill the gap so the lane has no holes
+			var n := mini(int(moved / TRAIL_STEP), 6)
+			for k in range(1, n):
+				var q := _last.lerp(pos, float(k) / n)
+				_trail.append(Vector4(q.x, q.z, lerpf(_last_t, _clock, float(k) / n), w))
+		_trail.append(Vector4(pos.x, pos.z, _clock, w))
+		_last = pos
+		_last_t = _clock
+	while _trail.size() > TRAIL_MAX or (_trail.size() > 0 and _clock - _trail[0].z > TRAIL_LIFE):
+		_trail.pop_front()
+	var live := PackedVector4Array()
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	var oldest := 0.0
+	for t in _trail:
+		if t.w <= 0.001:
+			continue
+		var age := _clock - t.z
+		live.append(Vector4(t.x, t.y, age, t.w))
+		lo = Vector2(minf(lo.x, t.x), minf(lo.y, t.y))
+		hi = Vector2(maxf(hi.x, t.x), maxf(hi.y, t.y))
+		oldest = maxf(oldest, age)
+	for m in [_star_mat, _haze_mat]:
+		m.set_shader_parameter("trail_count", live.size())
+	if live.is_empty():
+		return
+	live.resize(TRAIL_MAX)
+	var reach := minf(140.0 * oldest, 140.0 * 4.0) + 120.0 # the widest ring still worth stirring for (wave_speed 140)
+	for m in [_star_mat, _haze_mat]:
+		m.set_shader_parameter("trail", live)
+		m.set_shader_parameter("box", Vector4(lo.x - reach, lo.y - reach, hi.x + reach, hi.y + reach))
+		m.set_shader_parameter("top_y", global_position.y)
+
+
+## Forget the trail (a new run, a dock).
+func calm() -> void:
+	_trail.clear()
+	_last = Vector3.INF
+	if _star_mat != null:
+		_star_mat.set_shader_parameter("trail_count", 0)
+		_haze_mat.set_shader_parameter("trail_count", 0)
 
 
 func _additive(tex: Texture2D) -> StandardMaterial3D:
