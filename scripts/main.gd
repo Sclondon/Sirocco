@@ -1102,6 +1102,8 @@ func _push_out(n: Node3D, pad: float) -> void:
 			n.position = Data.system_pos(s) + ds.normalized() * ms
 	if gates != null:
 		gates.push(n, pad) # off the gates' hulls
+	if lanes != null:
+		lanes.push(n, pad) # outside the stations
 	if n.position.length() > Data.WORLD_EDGE:
 		n.position = n.position.normalized() * Data.WORLD_EDGE
 	if not (n == ship and ship.sphere): # riding a planet's sphere the ship leaves the plane

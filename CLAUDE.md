@@ -336,8 +336,12 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   shoot them down (in your fight their shots are yours); pirate bands now sit in ambush 170-260 off a lane's edge.
   Outposts: a station by each capital (dock there for the capital's market: `dock_market` stands in as
   `near_planet`), a waystation mid-lane, relays, beacons and survey probes round each system, blinking beacons by
-  gate mouths. Placeholders (a stood-up `monolith_cruiser` with a ring, a few boxes) until
-  `assets/models/outposts/<kind>.glb` exists, which replaces the kind by name. Cost measured (`tools/lanes_shots.gd`):
+  gate mouths. Models (`Lanes.OUTPOST_MODEL`): capital stations and waystations `station.glb` at
+  `STATION_SCALE` 3.5 (158 m across, over four times a Barge carrier), relays `sat_comms`, beacons `sat_beacon`,
+  survey probes `sat_survey` at `SAT_SCALE` 2.5 (the carriers'); each wears its system's house palette (waystations,
+  Sol and the core neutral), ONE material per house shared by every outpost of it (`_house_mat`). Stations sit
+  outside the patrol loop (planet radius + 230 + rim) and waystations beside their lane; `Lanes.push` (from
+  `Main._push_out`) keeps ships outside a station's rim on the plane, and docking reaches 70 past it. Cost measured (`tools/lanes_shots.gd`):
   ~0.5 ms CPU a frame on the desktop (so ~2-2.5 ms on a phone), the lights one draw per colour, the 12 models ~12
   draws. Spice convoys (the spice-is-fuel brief): two spice freighters (orange engines) under three escorts of the
   spice world's house, two from each spice world, out along its spice route (spice world to its capital) and on by
@@ -468,7 +472,8 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   textures (no extra meshes). Each city has its own shapes after its v1 house sheet and its own palette inside.
   0 inside-out parts (signed volume per closed part). Concepts: `art/concept/stations/`, houses in
   `art/concept/houses/` (v1) and `houses/v2/` (the user's brutalist redo of the house SHIPS, 2026-12-21; the cities may
-  be redone to match). Not placed in the game yet. Why: one draw call and one material per model, colour in textures
+  be redone to match). The station and satellites are placed as the lane outposts (see lane traffic); the cities are
+  not placed yet. Why: one draw call and one material per model, colour in textures
   (the user's rule), 14 looks for the price of 28 small PNGs instead of 14 glbs per model. Shapes, sizes, palettes and
   the role scheme are Claude's picks.
 - **Retired, unused (2026-12-20)**: the flat flight controls. `scripts/ui/touch_controls.gd` (`TouchPad`) and

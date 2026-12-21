@@ -27,7 +27,11 @@ const FREIGHT_COL := Color(1.0, 0.9, 0.72)
 const SPICE_COL := Color(1.0, 0.5, 0.18) # spice freighters' engines (and a spice convoy's one far light)
 const FREIGHT_MODEL := "monolith_cruiser"
 const NAVY_MODEL := "twin_hull_gunship"
-const STATION_MODEL := "monolith_cruiser"
+const OUTPOST_MODEL := {"station": "station", "waystation": "station", "relay": "sat_comms", "beacon": "sat_beacon",
+	"survey": "sat_survey"}
+const STATION_SCALE := 3.5 # station.glb is 45 m across: 158 m drawn, over four times a Barge carrier (35 m at 2.5x)
+const STATION_R := 22.5 * STATION_SCALE # its rim on the plane: ships are kept outside it (push), docking reaches 70 past it
+const SAT_SCALE := 2.5 # satellites at the carriers' scale (10-27 m drawn)
 # each house's engine glow (DESIGN.md, "Houses"), by the system it holds
 const HOUSE_GLOW := {
 	"Vael": Color(0.55, 1.0, 0.95), "Ossuren": Color(1.0, 0.85, 0.45), "Aurelline": Color(1.0, 0.75, 0.3),
@@ -46,6 +50,7 @@ var rng := RandomNumberGenerator.new()
 var _ends := {} # place key -> [[route, at_end], ...]
 var _buckets := {} # colour key -> {mm, mi}
 var _pool := {} # model|colour -> Array[Node3D]
+var _house_mats := {} # house -> its outposts' one material
 var _near_count := 0
 var _fire_t := 0.0
 var _frame := 0
@@ -694,52 +699,47 @@ func _release(m: Dictionary) -> void:
 
 # ---------------------------------------------------------------- outposts
 
-## A model for an outpost kind: the concept model if it has landed (assets/models/outposts/<kind>.glb), else a
-## placeholder (a fleet hull or a few shapes).
-func _outpost_model(kind: String) -> Node3D:
-	var path := "res://assets/models/outposts/%s.glb" % kind
-	if ResourceLoader.exists(path):
-		var root := Node3D.new()
-		root.add_child((load(path) as PackedScene).instantiate())
-		return root
+## The model for an outpost kind (assets/models/stations, the station agent's): capital stations and waystations
+## are station.glb, relays sat_comms, beacons sat_beacon, survey probes sat_survey. house: the palette it wears
+## (assets/models/stations/palettes/<house>.png and _emit.png; "neutral" if none). One material per house, shared
+## by every outpost of that house (the models share the palette's layout), so a house is one material, not one per
+## outpost.
+func _outpost_model(kind: String, house: String) -> Node3D:
+	var file: String = OUTPOST_MODEL.get(kind, "sat_comms")
 	var root := Node3D.new()
-	match kind:
-		"station", "waystation":
-			var hull := Models.fleet(STATION_MODEL)
-			hull.rotation_degrees.x = 90.0 # stood on end, a tower
-			hull.scale = Vector3.ONE * (4.0 if kind == "station" else 2.6)
-			root.add_child(hull)
-			var ring := MeshInstance3D.new()
-			var tm := TorusMesh.new()
-			tm.inner_radius = 26.0 if kind == "station" else 16.0
-			tm.outer_radius = tm.inner_radius + 4.0
-			ring.mesh = tm
-			ring.material_override = Models.mat(Color(0.5, 0.47, 0.44))
-			root.add_child(ring)
-		_:
-			var body := MeshInstance3D.new()
-			var bm := BoxMesh.new()
-			bm.size = Vector3(2.0, 2.0, 3.0)
-			body.mesh = bm
-			body.material_override = Models.mat(Color(0.55, 0.52, 0.48))
-			root.add_child(body)
-			var arm := MeshInstance3D.new()
-			var am := BoxMesh.new()
-			am.size = Vector3(9.0, 0.2, 1.6) if kind != "survey" else Vector3(0.4, 4.0, 0.4)
-			arm.mesh = am
-			arm.material_override = Models.mat(Color(0.25, 0.3, 0.5) if kind == "relay" else Color(0.5, 0.48, 0.44))
-			root.add_child(arm)
-	var lamp_col: Color = {"station": Color(1.0, 0.85, 0.5), "waystation": Color(1.0, 0.85, 0.5), "relay": Color(0.4, 0.9, 1.0),
-		"beacon": Color(1.0, 0.3, 0.25), "survey": Color(0.6, 1.0, 0.6)}.get(kind, Color.WHITE)
-	var lamp := Fx.sprite("glow", lamp_col * 2.0, 8.0 if kind.ends_with("station") else 3.0)
-	lamp.name = "Lamp"
-	lamp.position.y = 2.0
-	root.add_child(lamp)
+	var m := (load("res://assets/models/stations/%s.glb" % file) as PackedScene).instantiate() as Node3D
+	m.scale = Vector3.ONE * (STATION_SCALE if file == "station" else SAT_SCALE)
+	root.add_child(m)
+	for c in m.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		mi.material_override = _house_mat(house, mi.mesh.surface_get_material(0))
+	if kind == "beacon":
+		var lamp := Fx.sprite("glow", Color(1.0, 0.3, 0.25) * 2.0, 3.0 * SAT_SCALE)
+		lamp.name = "Lamp"
+		lamp.position.y = 2.5 * SAT_SCALE
+		root.add_child(lamp)
 	return root
 
 
-func _add_outpost(kind: String, p: Vector3, market := -1) -> void:
-	var n := _outpost_model(kind)
+## A house's outpost material: the models' own material with the house's palette pair, made once per house.
+func _house_mat(house: String, base: Material) -> Material:
+	if _house_mats.has(house):
+		return _house_mats[house]
+	var path := "res://assets/models/stations/palettes/%s.png" % house
+	if not ResourceLoader.exists(path):
+		house = "neutral"
+		path = "res://assets/models/stations/palettes/neutral.png"
+		if _house_mats.has(house):
+			return _house_mats[house]
+	var mat := base.duplicate() as StandardMaterial3D
+	mat.albedo_texture = load(path)
+	mat.emission_texture = load(path.replace(".png", "_emit.png"))
+	_house_mats[house] = mat
+	return mat
+
+
+func _add_outpost(kind: String, p: Vector3, market := -1, house := "neutral") -> void:
+	var n := _outpost_model(kind, house)
 	n.position = p
 	add_child(n)
 	outposts.append({"node": n, "pos": p, "kind": kind, "market": market, "spin": rng.randf_range(-0.1, 0.1),
@@ -757,7 +757,8 @@ func _build_outposts() -> void:
 		var out := cp - c
 		out = out.normalized() if out.length() > 1.0 else Vector3.RIGHT
 		# the capital's station, off its far side from the star: dock there for the capital's market
-		_add_outpost("station", cp + out.rotated(Vector3.UP, 0.5) * (Data.planet_radius(cap) + 120.0), cap)
+		var house := Data.system_name(s).to_lower()
+		_add_outpost("station", cp + out.rotated(Vector3.UP, 0.5) * (Data.planet_radius(cap) + 230.0 + STATION_R), cap, house) # (outside the patrol loop)
 		# satellites round the system, past its planets
 		var reach := 0.0
 		for i in Data.PLANETS.size():
@@ -765,20 +766,20 @@ func _build_outposts() -> void:
 				reach = maxf(reach, Data.planet_pos(i).distance_to(c) + Data.planet_radius(i))
 		for k in 3:
 			var a := rng.randf() * TAU
-			_add_outpost(["relay", "beacon", "survey"][k], c + Vector3(cos(a), 0.0, sin(a)) * (reach + rng.randf_range(50.0, 140.0)))
+			_add_outpost(["relay", "beacon", "survey"][k], c + Vector3(cos(a), 0.0, sin(a)) * (reach + rng.randf_range(50.0, 140.0)), -1, house)
 	# a waystation halfway along each lane, where that is out in open space
 	for r in routes:
 		if r["kind"] == "lane":
 			var mid: Vector3 = _at(r, float(r["len"]) * 0.5)[0]
 			if Data.system_at(mid) < 0:
-				_add_outpost("waystation", mid + Vector3(0, 0, 40.0))
+				_add_outpost("waystation", mid + Vector3(0, 0, STATION_R + 40.0)) # (beside the lane, not in it)
 	# beacons either side of each gate mouth
 	if main.gates != null:
 		for g in main.gates.gates:
 			var ax: Vector3 = g["axis"]
 			var side := Vector3(-ax.z, 0.0, ax.x)
 			for sgn in [-1.0, 1.0]:
-				_add_outpost("beacon", (g["pos"] as Vector3) + ax * sgn * (Gates.HALF + 30.0) + side * (Gates.OUTER + 25.0))
+				_add_outpost("beacon", (g["pos"] as Vector3) + ax * sgn * (Gates.HALF + 30.0) + side * (Gates.OUTER + 25.0), -1, Data.system_name(int(g.get("home", -1))).to_lower() if int(g.get("home", -1)) >= 0 else "neutral")
 
 
 func _draw_outposts(delta: float) -> void:
@@ -807,9 +808,24 @@ func _draw_outposts(delta: float) -> void:
 ## holding off); -1 if none.
 func dock_market(p: Vector3) -> int:
 	for o in outposts:
-		if int(o["market"]) >= 0 and p.distance_to(o["pos"]) < 70.0:
+		if int(o["market"]) >= 0 and p.distance_to(o["pos"]) < STATION_R + 70.0:
 			return o["market"]
 	return -1
+
+
+## Main._push_out: keeps n outside every station's rim on the plane (the satellites are too small to matter).
+func push(n: Node3D, pad: float) -> void:
+	if absf(n.position.y) > 60.0 or (n == main.ship and main.ship.sphere):
+		return
+	for o in outposts:
+		if not String(o["kind"]).ends_with("station"):
+			continue
+		var d: Vector3 = n.position - (o["pos"] as Vector3)
+		d.y = 0.0
+		var r := STATION_R + pad
+		var l := d.length()
+		if l < r:
+			n.position += (d / l if l > 0.01 else Vector3.RIGHT) * (r - l)
 
 
 ## The spice convoy nearest p within reach, on its route (not off chasing): [group, a point `ahead` along its way,
