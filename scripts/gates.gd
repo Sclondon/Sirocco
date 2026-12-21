@@ -23,7 +23,8 @@ extends Node3D
 ## Numbers, places, the pairing and the looks are Claude's picks (2026-12-21).
 
 const MODEL := "spacing_guild"
-const SCALE := 6.0 # the model is 71.3 long, bore 3.56-3.9 in radius, 6.5 outside
+const SCALE := 7.0 # the model is 71.3 long, bore 3.56-3.9 in radius, 6.5 outside (the carriers' widest, 17.5-21,
+# passes with room: the carrier agent's numbers, 2026-12-21)
 const HALF := 35.64 * SCALE # half the tube's length (~214)
 const BORE := 3.5 * SCALE # the clear radius ships fly through (~21)
 const DISC_R := 3.95 * SCALE # the portal disc, a little over the bore at mid-length so it meets the walls
@@ -34,7 +35,7 @@ const COL := Color(0.6, 0.45, 1.0)
 
 var main: Main
 var gates: Array[Dictionary] = [] # {pos, axis, to (partner gate), sys (where it leads), node, spin, disc, mat, point, k}
-var pairs := 4 # how many pairs: the longest trips first, each system with one gate (two on a map of few systems)
+var pairs := 7 # at most this many pairs (fewer where the spacing rules leave no room)
 var out_from_star := 660.0 # each gate's middle at least this far from its star; further when the system's planets
 # reach out further, so the whole tube lies outside them (_out)
 var gate_days := 2.0 # days that pass going through, as for a short fold
@@ -112,34 +113,84 @@ func build() -> void:
 	add_child(_ghost)
 
 
-## Pairs by the longest trips between systems, each system with one gate (two if there are too few systems); each
-## pair's tubes on the line between the two stars, just outside each system, and clear of every other system.
+## Pairs chosen by how much of a trip they cut (the gap between the two tubes), greedily, best first: between two
+## systems, or a system and a hub. Hubs are Sol and the galactic core (Sgr A*, the origin), which take up to
+## HUB_GATES each, so the far arms reach the middle and home; every other system takes one. Each tube lies on the
+## line between its two ends, just outside its own end (past its furthest planet), clear of other systems and 700
+## from other gates; a pair's tubes are at least 1200 apart.
+const HUB_GATES := 3
+const CORE := -1 # the galactic core as a gate end (not a system)
+const CORE_OUT := 900.0 # a core gate's middle this far from Sgr A*
+
+
 func _place() -> void:
+	var ends: Array[int] = [CORE]
+	for s in Data.SYSTEMS.size():
+		ends.append(s)
 	var cand: Array = []
-	for a in Data.SYSTEMS.size():
-		for b in range(a + 1, Data.SYSTEMS.size()):
-			cand.append([Data.system_pos(a).distance_to(Data.system_pos(b)), a, b])
-	cand.sort_custom(func(x, y): return x[0] > y[0])
+	for x in ends.size():
+		for y in range(x + 1, ends.size()):
+			var a: int = ends[x]
+			var b: int = ends[y]
+			var dir := (_end_pos(b) - _end_pos(a)).normalized()
+			# each end may sit up to 50 degrees round from the straight line (a hub's or a crowded star's
+			# neighbours are in the way); both tubes lie along the line between the two places, so they stay
+			# parallel and going through is still a pure move
+			var found := false
+			for ta in [0.0, 25.0, -25.0, 50.0, -50.0]:
+				for tb in [0.0, 25.0, -25.0, 50.0, -50.0]:
+					var pa := _end_pos(a) + dir.rotated(Vector3.UP, deg_to_rad(ta)) * _end_out(a)
+					var pb := _end_pos(b) - dir.rotated(Vector3.UP, deg_to_rad(tb)) * _end_out(b)
+					var axis := (pb - pa).normalized()
+					if _clear_of_systems(pa, a, axis) and _clear_of_systems(pb, b, axis):
+						cand.append([pa.distance_to(pb), a, b, pa, pb, axis])
+						found = true
+						break
+				if found:
+					break
+	# the hubs' pairs first (the far arms to the middle and to Sol), then the rest; longest cut first within each
+	cand.sort_custom(func(p, q):
+		var hp := _most(p[1]) > 1 or _most(p[2]) > 1
+		var hq := _most(q[1]) > 1 or _most(q[2]) > 1
+		return hp and not hq or (hp == hq and p[0] > q[0]))
 	var used := {}
-	var most := 1 if Data.SYSTEMS.size() >= pairs * 2 else 2
 	for c in cand:
 		if gates.size() >= pairs * 2:
 			break
 		var a: int = c[1]
 		var b: int = c[2]
-		if int(used.get(a, 0)) >= most or int(used.get(b, 0)) >= most:
+		var pa: Vector3 = c[3]
+		var pb: Vector3 = c[4]
+		if int(used.get(a, 0)) >= _most(a) or int(used.get(b, 0)) >= _most(b):
 			continue
-		var axis := (Data.system_pos(b) - Data.system_pos(a)).normalized()
-		var pa := Data.system_pos(a) + axis * _out(a)
-		var pb := Data.system_pos(b) - axis * _out(b)
-		if not _clear_of_systems(pa, a) or not _clear_of_systems(pb, b) or not _apart(pa) or not _apart(pb) \
-				or pa.distance_to(pb) < 1200.0: # a real shortcut, not two tubes side by side
+		if pa.distance_to(pb) < 1200.0 or not _apart(pa) or not _apart(pb) or pa.length() > Data.WORLD_EDGE - 200.0 \
+				or pb.length() > Data.WORLD_EDGE - 200.0:
 			continue
 		used[a] = int(used.get(a, 0)) + 1
 		used[b] = int(used.get(b, 0)) + 1
 		var i := gates.size()
-		gates.append({"pos": pa, "axis": axis, "to": i + 1, "sys": b})
-		gates.append({"pos": pb, "axis": axis, "to": i, "sys": a})
+		gates.append({"pos": pa, "axis": c[5], "to": i + 1, "sys": b, "home": a})
+		gates.append({"pos": pb, "axis": c[5], "to": i, "sys": a, "home": b})
+
+
+func _end_pos(e: int) -> Vector3:
+	return Vector3.ZERO if e == CORE else Data.system_pos(e)
+
+
+func _end_out(e: int) -> float:
+	return CORE_OUT if e == CORE else _out(e)
+
+
+func _most(e: int) -> int:
+	if e == CORE or bool(Data.SYSTEMS[e].get("sol", false)):
+		return HUB_GATES
+	return 1
+
+
+## Where gate i leads, by name: the system at its partner's end, or the core.
+func dest_name(i: int) -> String:
+	var e: int = gates[i]["sys"]
+	return "Core" if e == CORE else Data.system_name(e)
 
 
 ## No other gate within 700 of p (two tubes side by side read as one muddle).
@@ -150,15 +201,29 @@ func _apart(p: Vector3) -> bool:
 	return true
 
 
-## No other system's planets within reach of a gate at p.
-func _clear_of_systems(p: Vector3, own: int) -> bool:
+## The whole tube at p (along axis) clear of every other system's planets and star, with room to fly round it.
+func _clear_of_systems(p: Vector3, own: int, axis := Vector3.ZERO) -> bool:
 	for s in Data.SYSTEMS.size():
-		if s != own and p.distance_to(Data.system_pos(s)) < _out(s) + 60.0:
+		if s == own:
+			continue
+		var c := Data.system_pos(s)
+		var ab := axis * HALF * 2.0
+		var a0 := p - axis * HALF
+		var t := clampf((c - a0).dot(ab) / maxf(ab.length_squared(), 0.01), 0.0, 1.0)
+		if (a0 + ab * t).distance_to(c) < _reach(s) + OUTER + 80.0:
 			return false
 	return true
 
 
-## How far from system s's star a gate's middle goes: past its furthest planet or moon by the tube's half length
+## How far system s's planets and moons reach from its star.
+func _reach(s: int) -> float:
+	var reach := Data.star_radius(s) * 2.0
+	for i in Data.PLANETS.size():
+		if Data.planet_system(i) == s:
+			reach = maxf(reach, Data.planet_pos(i).distance_to(Data.system_pos(s)) + Data.planet_radius(i))
+	return reach
+
+
 ## and room to turn.
 func _out(s: int) -> float:
 	var reach := 0.0
@@ -325,7 +390,7 @@ func step_ship(was: Vector3, delta: float) -> void:
 		return
 	_bumped = maxf(0.0, _bumped - delta)
 	_assist(s, delta)
-	var pad := 3.0 * main.ship_size()
+	var pad: float = main.call("ship_beam") if main.has_method("ship_beam") else 3.0 * main.ship_size() # the hull's cross-section
 	for i in gates.size():
 		var p := _wall_push(i, s.position, pad)
 		if p.length() > 0.001:

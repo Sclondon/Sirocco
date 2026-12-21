@@ -19,7 +19,7 @@ const SPAWN_MIN := 520.0
 const SPAWN_MAX := 820.0
 const DESPAWN := 1150.0
 const MAX_GROUPS := 2
-const MAX_TRADERS := 4
+const MAX_TRADERS := 0 # the hailing traders are the lane traffic's now (scripts/lanes.gd); was 4
 const MAX_WRECKS := 2
 const TRADER_SPEED := 34.0
 const PIRATE_GLOW := Color(1.0, 0.3, 0.15)
@@ -168,7 +168,17 @@ func _try_pirates() -> void:
 		n += 1
 	var posts: Array[Vector3] = [p]
 	var lane := _lane(p)
-	if not lurk and float(lane[0]) < 260.0 and rng.randf() < 0.6:
+	if not lurk and main.lanes != null:
+		# a band in ambush off the edge of a trade lane, not in it (the lanes are patrolled)
+		var ln := main.lanes.nearest(p)
+		if float(ln[0]) < 600.0:
+			var along: Vector3 = ln[1]
+			var side := Vector3(-along.z, 0.0, along.x) * (1.0 if rng.randf() < 0.5 else -1.0)
+			var q: Vector3 = (ln[2] as Vector3) + side * rng.randf_range(170.0, 260.0)
+			if _clear(q, 60.0):
+				p = q
+				posts = [p]
+	elif not lurk and float(lane[0]) < 260.0 and rng.randf() < 0.6:
 		# a patrol up and down the lane
 		var along: Vector3 = lane[1]
 		posts = [p - along * 220.0, p + along * 220.0]
@@ -355,9 +365,14 @@ func _step_traders(delta: float) -> void:
 			t.hide()
 			tr["wait"] = rng.randf_range(5.0, 10.0)
 			continue
-		if enabled and not tr["hailed"] and dist < hail * main.ship_size() and _free():
+		if enabled and not tr["hailed"] and dist < hail * _reach_k() and _free():
 			tr["hailed"] = true
 			main.meet_trader(t)
+
+
+## How far reaches grow with the hull (the carrier agent's Main.reach_k when it is there; ship_size grew 2.5x).
+func _reach_k() -> float:
+	return float(main.call("reach_k")) if main.has_method("reach_k") else main.ship_size()
 
 
 ## A trader's way to planet `to` from p through a gate, when shorter (else empty).
@@ -394,7 +409,7 @@ func dev_spawn(k: int) -> void:
 			p.y = 0.0
 			_wreck(p)
 		2:
-			var p := s.position + s.forward() * 40.0 * main.ship_size() + s.right() * 14.0 * main.ship_size()
+			var p := s.position + s.forward() * 40.0 * _reach_k() + s.right() * 14.0 * _reach_k()
 			p.y = 0.0
 			var near := 0
 			var nd := INF

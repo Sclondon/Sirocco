@@ -279,8 +279,12 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
 - **Decision: Wheel gates are seamless portals** (the user, 2026-12-21: "The wheel ship needs to be a much longer
   tube", "They should act as shortcuts between systems", "Rather than docking its a tube you fly through", "It needs
   like a portal non euclidean feature"). `scripts/gates.gd` (`Main.gates`): the Wheel's model (`spacing_guild.glb`,
-  71 m) at 6x as linked pairs on the longest trips (one gate per system, pairs at least 1200 apart, each tube outside
-  its system's furthest planet and clear of other systems; placed from `Data` at start). Both tubes of a pair lie
+  71 m) at 7x (bore radius ~24.5: the carriers' widest, 17.5-21, pass with room) as linked pairs placed from `Data` at
+  start: the hubs first (Sol and the galactic core, up to 3 gates each, so the far arms reach home and the middle),
+  then other systems (one gate each), longest cut first; each end just past its furthest planet (allowed up to 50
+  degrees round from the straight line where a neighbour is in the way), the whole tube clear of other systems,
+  gates 700 apart, a pair's tubes 1200+ apart, up to 7 pairs (5 on the 2026-12-21 map: core-Karst, core-Astrel,
+  Sable-Sol, Lirr-Sol, Solenne-Aurelline). Both tubes of a pair lie
   along the same line, so going through is a pure move (no turn; the sky matches). A plane halfway down each tube is
   the portal: a second camera in a SubViewport sits at the partner by the same move as the play camera, near distance
   set each frame to just short of the partner's plane (Godot 4 has no oblique near plane; Donitzo's Simple Portal
@@ -293,11 +297,59 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   and tubes are sized by distance through the live mouth too (`seen`), so the far side looks as it will. Near a gate
   the chase camera rides low enough to pass through the bore; a ship lined up with a mouth is drawn onto the axis; the
   hull bumps ships off (speed x0.6, no damage); 2 days pass going through; the fold drive drops out short of one.
-  Traders route through a gate when it saves 300+; 40% of pirate groups lurk by a mouth. Labelled on look with the
+  Lane traffic runs through gates (below); 40% of pirate groups lurk by a mouth. Labelled on look with the
   system it leads to. The Wheel is out of the shipyard (`"retired"` in its `Data.HULLS` row, kept so hull numbers
   keep their places; `Data.for_sale`). Picture check: `tools/gate_shots.gd`. Numbers and places Claude's picks.
+- **Decision: lane traffic, after Freelancer** (the user, 2026-12-21: "There needs to be traffic along trade routes,
+  fleets, satellite starion outposts etc like Freelancer"). `scripts/lanes.gd` (`Main.lanes`), all generated from
+  `Data` at start: routes (polylines bent round stars) from each capital to its system's other ports, capital to
+  capital to the two nearest systems (the trade lanes), capital out through a gate (linked on from the partner's
+  middle), and a patrol loop round each capital (54 routes on the 2026-12-21 map). Groups move along them: lone
+  traders, freighter convoys (three `monolith_cruiser` with two house escorts), house patrols of three in formation
+  (~96 groups, ~260 ships). Far off (past 1300 from the camera) a group is ONE light; nearer, each ship is a light;
+  the 12 nearest within 320 are full models with engine glows from a pool (house colours from DESIGN.md's houses).
+  Lights: one MultiMesh per colour with the system points' billboard material (no new shader); every ship has a
+  fixed slot, written in place, far groups refreshed a third at a time. Near traders hail you (the old trader card;
+  Traffic's own traders are off, `MAX_TRADERS` 0). Patrols near the player go after pirate bands within 650 and
+  shoot them down (in your fight their shots are yours); pirate bands now sit in ambush 170-260 off a lane's edge.
+  Outposts: a station by each capital (dock there for the capital's market: `dock_market` stands in as
+  `near_planet`), a waystation mid-lane, relays, beacons and survey probes round each system, blinking beacons by
+  gate mouths. Placeholders (a stood-up `monolith_cruiser` with a ring, a few boxes) until
+  `assets/models/outposts/<kind>.glb` exists, which replaces the kind by name. Cost measured (`tools/lanes_shots.gd`):
+  ~0.5 ms CPU a frame on the desktop (so ~2-2.5 ms on a phone), the lights one draw per colour, the 12 models ~12
+  draws. Why: the usual way to show crowds cheaply (simulate everything as data, draw far things as instanced
+  points, full detail only near the camera, pooled). Kinds, counts, speeds and placement are Claude's picks.
 - UI is built in code in `scripts/ui/`. Use `set_anchors_and_offsets_preset`, not `set_anchors_preset`, on fresh
   controls (the latter keeps their zero size: the port list came out empty).
+- **Decision: the trade screens are a local bazaar with goods holograms** (the user, 2026-12-21: "The trading ui needs
+  a lot of work", "you cant scroll the ships menu", picked a bazaar look that "needs to reflect the local to some
+  degree", "shouldnt use that exact layout just the vibe" of `art/concept/ui/01_bazaar_skins.png`, then "little 3d
+  models that are colored holograms", "the holograms should be full color"). `scripts/ui/port_ui.gd`: a header plate
+  (planet, day, money, the hold as one bar coloured by good), tabs (market, shipyard, ships) and launch, one page per
+  job. Market: a stall of bays (2 across, 4 held sideways), each with its good's buy (up) and sell (down) price and
+  how many you hold; tap a bay to pick, then the dock's big sell/buy buttons trade one, faster while held (0.4 s,
+  then quicker repeats). Shipyard: four upgrade rows, repair only when hurt. Ships: one hull at a time, solid and
+  turning, stepped by arrows or a sideways drag on its view (one hull per drag), stats against yours (tick = your
+  ship); hulls not `Data.for_sale` are hidden unless you fly one. Held sideways: page left, header/dock/tabs right,
+  and the whole port scaled so a UI unit is at least 0.5 px (`Skins.zoom`; the 720x1280 base made it 0.3 px, 9 px
+  text). Widgets are built once and updated in place (`refresh`; `rebuild` kept as its old name for callers).
+  **Skins** (`scripts/ui/skins.gd`): a Theme per skin from baked pictures in `assets/ui/skins/<skin>/` (9-patch frame,
+  bay, plain/buy/sell plates, tiling pattern, valance; `tools/bake_ui.gd`, then `--import`) and a small palette;
+  three skins: desert (carved wood, gold, carpet, cloth awning), glass (silver, teal glass, caustics), iron (black
+  steel, rivets, hazard orange). Which a market wears: `Skins.SYSTEM_SKIN` by system name (Vael, Nacre, Lirr, Rhime
+  glass; Karst, Rusk, Sable iron; the rest desert: Claude's first mapping from the house colours, to redo when the
+  houses get their own skins). The encounter card (`popup_ui.gd`) wears the last market's skin; paying shows a minus
+  on a sell plate, fighting a red plate. Font: Rajdhani Bold (OFL, `assets/fonts/`), 34 units by default, nothing
+  under 32 (17 px on a 390-wide phone); taps at least 96 units (52 px). **Goods holograms**: low-poly full-colour models
+  (`tools/build_goods.py`, Blender: `assets/models/goods/<good>.glb` by lower-case good name, a crate for any good
+  without one; colours painted into ONE shared palette texture, `goods_palette.png`; `.blend` in `art/goods/`),
+  drawn by ONE shader, `shaders/hologram.gdshader` (the model's colours a little see-through, scanlines, flicker, a
+  rising sweep, an edge glow; modes for the projector disc and beam in the skin's glow colour), all in ONE
+  SubViewport over the stall (`scripts/ui/holo_stage.gd`, `HoloStage`; an orthographic camera, each hologram placed
+  over its bay's spot every frame). The ships page uses a second HoloStage with the hull solid and lit. Why: the
+  user's asks; one view and one shader program keep a phone to one extra pass and one compile. Alternatives: a
+  viewport per good (what the old hull list did, seven passes), painted 2D icons (the brief before holograms).
+  Layout, skins, art, numbers and the mapping are Claude's picks.
 - **The flight console** (the user, 2026-12-20: "The controls need to be an interactive spaceship controls kinda like
   the gulp mobile controls"): a 3D cockpit console along the bottom of the screen, after Gulp's panel
   (`Gulp/docs/notes/panel-title-ui.md`). Three housings: the helm (left: the stick, which leans; a red hull lamp that

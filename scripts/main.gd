@@ -101,6 +101,7 @@ var fold: FoldDrive # the long-distance drive and its wake (scripts/fold_drive.g
 var traffic: Traffic # pirates, traders and wrecks out in the world (scripts/traffic.gd)
 var wonders: Wonders # black hole, pulsar, nebulae, comets between the systems (scripts/wonders.gd)
 var gates: Gates # the Wheel gates, portals between far systems (scripts/gates.gd)
+var lanes: Lanes # trade routes, convoys, patrols, stations and satellites (scripts/lanes.gd)
 
 
 func _ready() -> void:
@@ -121,6 +122,10 @@ func _ready() -> void:
 	gates.main = self
 	add_child(gates)
 	gates.build()
+	lanes = Lanes.new()
+	lanes.main = self
+	add_child(lanes)
+	lanes.build()
 	_load_best()
 	show_title()
 	if bot:
@@ -906,7 +911,10 @@ func _fly(delta: float) -> void:
 		if over < orbit_reach and over < near_best:
 			near_best = over
 			near_planet = i if Data.is_market(i) else -1
+	if near_planet < 0:
+		near_planet = lanes.dock_market(ship.position) # a capital's station docks you at the capital's market
 	traffic.step(delta) # encounters are ships met out there, not a timer (the user's call, 2026-12-20)
+	lanes.step(delta)
 	if run.over():
 		end_run()
 		return

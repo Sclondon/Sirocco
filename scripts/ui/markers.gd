@@ -71,7 +71,7 @@ func _draw() -> void:
 			if a < best_angle:
 				best_angle = a
 				var dist := maxf(0.0, from.distance_to(gp) - Gates.HALF)
-				best_text = "» %s  %dd" % [Data.system_name(g["sys"]), ceili(dist / speed / Main.DAY_SECONDS)]
+				best_text = "» %s  %dd" % [main.gates.dest_name(i), ceili(dist / speed / Main.DAY_SECONDS)]
 				best_pos = gp + Vector3(0, Gates.OUTER * float(g["k"]) * 1.3, 0)
 				best_col = Gates.COL.lightened(0.35)
 

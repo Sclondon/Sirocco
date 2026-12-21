@@ -49,11 +49,11 @@ func _run() -> void:
 	main.traffic.clear()
 	var gates: Gates = main.gates
 	for gi in gates.gates.size():
-		print("GATE ", gi, " at ", gates.gates[gi]["pos"], " to ", gates.gates[gi]["to"], " leads to ", Data.system_name(gates.gates[gi]["sys"]))
+		print("GATE ", gi, " at ", gates.gates[gi]["pos"], " to ", gates.gates[gi]["to"], " leads to ", gates.dest_name(gi))
 	var g: Dictionary = gates.gates[0]
 	var ax: Vector3 = -(g["axis"] as Vector3) # flying in from the open side, back toward the system
 	var side := Vector3(-ax.z, 0.0, ax.x)
-	print("GATES ", gates.gates.size(), " first at ", g["pos"], " leads to ", Data.system_name(g["sys"]),
+	print("GATES ", gates.gates.size(), " first at ", g["pos"], " leads to ", gates.dest_name(0),
 		" partner at ", gates.gates[g["to"]]["pos"])
 	var start: Vector3 = g["pos"] - ax * (Gates.HALF + 420.0) + side * 22.0
 	main.orbit_planet = -1

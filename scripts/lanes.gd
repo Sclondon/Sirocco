@@ -1,0 +1,764 @@
+class_name Lanes
+extends Node3D
+## The lived-in galaxy, after Freelancer (the user, 2026-12-21: "There needs to be traffic along trade routes, fleets,
+## satellite starion outposts etc like Freelancer"). Everything is generated from Data at start, so it follows the map:
+##   - Routes (polylines, bent round stars): each system's capital to its other markets; capital to capital between
+##     neighbouring systems (the trade lanes); capital out through a Wheel gate and on from the partner; a patrol loop
+##     round each capital.
+##   - Groups stream along them: lone traders, freighter convoys with two escorts, house patrols of three in
+##     formation. A group is one place on its route; its ships are slots round it.
+##   - Far off, every ship is one light in its engine colour (one MultiMesh per colour, the system points' material:
+##     no new shader); only the few nearest the player are full models with glows (pooled), and only they hail you
+##     (traders, the old trader card) or fight (patrols chase pirate bands near you, so you can watch or join).
+##   - Outposts: a station by each capital (dock there for the capital's market) and on each lane, satellites (relays,
+##     beacons, survey probes) round systems and gate mouths. Placeholders until the concept models land: a model at
+##     assets/models/outposts/<kind>.glb replaces the placeholder of that kind by name.
+## Numbers, kinds, colours and placement are Claude's picks (2026-12-21); house engine colours from DESIGN.md's houses.
+
+const NEAR := 320.0 # ships within this of the player are full models
+const MAX_NEAR := 12
+const SPLIT := 1300.0 # beyond this from the camera a group is drawn as one light (a convoy as one bigger one)
+const TRADER_COL := Color(1.0, 0.75, 0.35)
+const FREIGHT_COL := Color(1.0, 0.9, 0.72)
+const FREIGHT_MODEL := "monolith_cruiser"
+const NAVY_MODEL := "twin_hull_gunship"
+const STATION_MODEL := "monolith_cruiser"
+# each house's engine glow (DESIGN.md, "Houses"), by the system it holds
+const HOUSE_GLOW := {
+	"Vael": Color(0.55, 1.0, 0.95), "Ossuren": Color(1.0, 0.85, 0.45), "Aurelline": Color(1.0, 0.75, 0.3),
+	"Karst": Color(1.0, 0.25, 0.1), "Verdane": Color(0.55, 1.0, 0.5), "Sable": Color(0.6, 0.4, 1.0),
+	"Rhime": Color(0.75, 0.9, 1.0), "Solenne": Color(1.0, 1.0, 0.95), "Rusk": Color(1.0, 0.5, 0.15),
+	"Lirr": Color(0.8, 0.95, 1.0), "Nacre": Color(1.0, 0.6, 0.7), "Astrel": Color(0.4, 0.4, 1.0),
+	"Corith": Color(1.0, 0.88, 0.55),
+}
+
+var main: Main
+var density := 1.0 # groups per route, times this (set before build)
+var routes: Array[Dictionary] = [] # {pts, cum, len, kind, sys, link_end, link_start, loop}
+var groups: Array[Dictionary] = [] # {kind, route, d, dir, speed, members: [{model, col, slot, node}], hailed, chase, free}
+var outposts: Array[Dictionary] = [] # {node, pos, sys, kind, market, base, spin}
+var rng := RandomNumberGenerator.new()
+var _ends := {} # place key -> [[route, at_end], ...]
+var _buckets := {} # colour key -> {mm, mi}
+var _pool := {} # model|colour -> Array[Node3D]
+var _near_count := 0
+var _fire_t := 0.0
+var _frame := 0
+
+
+
+func build() -> void:
+	rng.seed = 2112
+	_build_routes()
+	_build_groups()
+	_build_outposts()
+	_place_members()
+	_slot_lights()
+
+
+# ---------------------------------------------------------------- routes
+
+func _capital(s: int) -> int:
+	var first := -1
+	for i in Data.PLANETS.size():
+		if Data.planet_system(i) != s or not _market(i):
+			continue
+		if bool(Data.PLANETS[i].get("capital", false)):
+			return i
+		if first < 0:
+			first = i
+	return first
+
+
+func _market(i: int) -> bool:
+	return bool(Data.PLANETS[i].get("market", true))
+
+
+func _key(p: Vector3) -> String:
+	return "%d,%d" % [roundi(p.x), roundi(p.z)]
+
+
+## a to b, bent out round any star near the way.
+func _detour(a: Vector3, b: Vector3) -> Array[Vector3]:
+	var pts: Array[Vector3] = [a, b]
+	for pass_n in 2:
+		var k := 0
+		while k < pts.size() - 1:
+			var p0 := pts[k]
+			var p1 := pts[k + 1]
+			var bent := false
+			for s in Data.SYSTEMS.size():
+				var c := Data.system_pos(s)
+				var r := Data.star_radius(s) * maxf(main.star_big, 1.0) + 70.0
+				var ab := p1 - p0
+				var t := clampf((c - p0).dot(ab) / maxf(ab.length_squared(), 0.01), 0.0, 1.0)
+				if t <= 0.02 or t >= 0.98:
+					continue
+				var q := p0 + ab * t
+				if q.distance_to(c) < r:
+					var out := q - c
+					if out.length() < 1.0:
+						out = Vector3(-ab.z, 0.0, ab.x)
+					pts.insert(k + 1, c + out.normalized() * r * 1.2)
+					bent = true
+					break
+			if not bent:
+				k += 1
+	return pts
+
+
+func _add_route(pts: Array[Vector3], kind: String, sys: int, loop := false) -> int:
+	var cum := PackedFloat32Array([0.0])
+	for k in range(1, pts.size()):
+		cum.append(cum[k - 1] + pts[k - 1].distance_to(pts[k]))
+	var i := routes.size()
+	routes.append({"pts": pts, "cum": cum, "len": cum[cum.size() - 1], "kind": kind, "sys": sys, "loop": loop,
+		"link_end": -1, "link_start": -1})
+	if not loop:
+		for e in [[pts[0], false], [pts[pts.size() - 1], true]]:
+			var key := _key(e[0])
+			if not _ends.has(key):
+				_ends[key] = []
+			_ends[key].append([i, e[1]])
+	return i
+
+
+func _build_routes() -> void:
+	var caps: Array[int] = []
+	for s in Data.SYSTEMS.size():
+		caps.append(_capital(s))
+	for s in Data.SYSTEMS.size():
+		var cap := caps[s]
+		if cap < 0:
+			continue
+		var cp := Data.planet_pos(cap)
+		# the capital to each other market of its system
+		for i in Data.PLANETS.size():
+			if i != cap and Data.planet_system(i) == s and _market(i):
+				_add_route(_detour(cp, Data.planet_pos(i)), "local", s)
+		# a patrol loop round the capital
+		var loop: Array[Vector3] = []
+		var lr := Data.planet_radius(cap) + 170.0
+		for k in 25:
+			var a := TAU * k / 24.0
+			loop.append(cp + Vector3(cos(a), 0.0, sin(a)) * lr)
+		_add_route(loop, "loop", s, true)
+	# the trade lanes: each capital to its two nearest systems' capitals
+	var done := {}
+	for s in Data.SYSTEMS.size():
+		if caps[s] < 0:
+			continue
+		var near: Array = []
+		for o in Data.SYSTEMS.size():
+			if o != s and caps[o] >= 0:
+				near.append([Data.system_pos(s).distance_to(Data.system_pos(o)), o])
+		near.sort_custom(func(x, y): return x[0] < y[0])
+		for n in mini(2, near.size()):
+			var o: int = near[n][1]
+			var key := "%d-%d" % [mini(s, o), maxi(s, o)]
+			if done.has(key):
+				continue
+			done[key] = true
+			_add_route(_detour(Data.planet_pos(caps[s]), Data.planet_pos(caps[o])), "lane", s)
+	# out through each Wheel gate: capital -> just off the mouth -> the gate's middle, linked to the partner's way on
+	if main.gates != null:
+		var by_gate := {}
+		for gi in main.gates.gates.size():
+			var g: Dictionary = main.gates.gates[gi]
+			var home: int = g.get("home", _nearest_system(g["pos"]))
+			if home < 0 or caps[home] < 0: # (a gate at the galactic core has no capital: no route)
+				continue
+			var ax: Vector3 = g["axis"]
+			# the mouth facing home
+			var sgn := 1.0 if (Data.system_pos(home) - (g["pos"] as Vector3)).dot(ax) < 0.0 else -1.0
+			var mouth: Vector3 = g["pos"] - ax * sgn * (Gates.HALF + 80.0)
+			var pts := _detour(Data.planet_pos(caps[home]), mouth)
+			pts.append(g["pos"])
+			by_gate[gi] = _add_route(pts, "gate", home)
+		for gi in by_gate.keys():
+			var partner: int = main.gates.gates[gi]["to"]
+			if by_gate.has(partner):
+				routes[by_gate[gi]]["link_end"] = by_gate[partner] # reaching the middle: on from the partner's middle
+
+
+func _nearest_system(p: Vector3) -> int:
+	var best := -1
+	var bd := INF
+	for s in Data.SYSTEMS.size():
+		var d := p.distance_to(Data.system_pos(s))
+		if d < bd:
+			bd = d
+			best = s
+	return best
+
+
+## [place, way along] at distance d along route r.
+func _at(r: Dictionary, d: float) -> Array:
+	var pts: Array[Vector3] = r["pts"]
+	var cum: PackedFloat32Array = r["cum"]
+	d = clampf(d, 0.0, r["len"])
+	var k := cum.bsearch(d) - 1
+	k = clampi(k, 0, pts.size() - 2)
+	var seg := maxf(cum[k + 1] - cum[k], 0.001)
+	var u := (d - cum[k]) / seg
+	var dirv := (pts[k + 1] - pts[k]) / seg
+	return [pts[k].lerp(pts[k + 1], u), dirv]
+
+
+## The nearest point on any lane to p: [distance, direction, point] (Traffic puts pirate bands on lane edges).
+func nearest(p: Vector3) -> Array:
+	var best := [INF, Vector3.FORWARD, p]
+	for r in routes:
+		if r["kind"] != "lane":
+			continue
+		var pts: Array[Vector3] = r["pts"]
+		for k in pts.size() - 1:
+			var ab := pts[k + 1] - pts[k]
+			var t := clampf((p - pts[k]).dot(ab) / maxf(ab.length_squared(), 0.01), 0.0, 1.0)
+			var q := pts[k] + ab * t
+			var d := p.distance_to(q)
+			if d < best[0]:
+				best = [d, ab.normalized(), q]
+	return best
+
+
+# ---------------------------------------------------------------- groups
+
+func _build_groups() -> void:
+	for ri in routes.size():
+		var r: Dictionary = routes[ri]
+		var n := 0
+		match r["kind"]:
+			"lane":
+				n = 3
+			"local":
+				n = 1
+			"gate":
+				n = 1
+			"loop":
+				n = 1
+		n = roundi(n * density)
+		for k in n:
+			var kind := "trader"
+			if r["kind"] == "loop":
+				kind = "patrol"
+			elif r["kind"] == "lane":
+				kind = ["trader", "convoy", "patrol"][k % 3]
+			elif r["kind"] == "gate":
+				kind = "convoy" if rng.randf() < 0.5 else "trader"
+			_add_group(kind, ri, rng.randf() * float(r["len"]))
+		if r["kind"] == "local" and rng.randf() < 0.5 * density:
+			_add_group("trader", ri, rng.randf() * float(r["len"]))
+
+
+func _house_col(s: int) -> Color:
+	return HOUSE_GLOW.get(Data.system_name(s), Color(0.8, 0.85, 1.0))
+
+
+func _add_group(kind: String, ri: int, d: float) -> void:
+	var r: Dictionary = routes[ri]
+	var house := _house_col(r["sys"])
+	var members: Array = []
+	var speed := 34.0
+	match kind:
+		"trader":
+			members.append({"model": Data.TRADER_MODELS[rng.randi_range(0, Data.TRADER_MODELS.size() - 1)],
+				"col": TRADER_COL, "slot": Vector2.ZERO})
+		"convoy":
+			speed = 26.0
+			for j in 3:
+				members.append({"model": FREIGHT_MODEL, "col": FREIGHT_COL, "slot": Vector2(0.0, j * 34.0)})
+			members.append({"model": NAVY_MODEL, "col": house, "slot": Vector2(-22.0, 10.0)})
+			members.append({"model": NAVY_MODEL, "col": house, "slot": Vector2(22.0, 58.0)})
+		"patrol":
+			speed = 42.0
+			members.append({"model": NAVY_MODEL, "col": house, "slot": Vector2.ZERO})
+			members.append({"model": NAVY_MODEL, "col": house, "slot": Vector2(-16.0, 14.0)})
+			members.append({"model": NAVY_MODEL, "col": house, "slot": Vector2(16.0, 14.0)})
+	for m in members:
+		m["node"] = null
+		m["pos"] = Vector3.ZERO
+	groups.append({"kind": kind, "route": ri, "d": d, "dir": 1.0 if rng.randf() < 0.5 else -1.0, "speed": speed,
+		"members": members, "hailed": false, "chase": null, "free": Vector3.INF, "p": Vector3.ZERO, "near": false,
+		"had": false})
+
+
+## Called by Main._fly (and on the title, so the sky is busy there too).
+func step(delta: float) -> void:
+	for g in groups:
+		if g["chase"] != null or g["free"] != Vector3.INF:
+			_step_free(g, delta)
+			continue
+		var r: Dictionary = routes[g["route"]]
+		g["d"] = float(g["d"]) + float(g["dir"]) * float(g["speed"]) * delta
+		if r["loop"]:
+			g["d"] = fposmod(float(g["d"]), float(r["len"]))
+		elif float(g["d"]) > float(r["len"]) or float(g["d"]) < 0.0:
+			_turnout(g)
+	_place_members()
+
+
+## At the end of a route: on through a gate, or onto another route from that place (or back the way it came).
+func _turnout(g: Dictionary) -> void:
+	var r: Dictionary = routes[g["route"]]
+	var at_end := float(g["d"]) >= float(r["len"])
+	if at_end and int(r["link_end"]) >= 0:
+		# through the gate: on from the partner's middle, outward along its way home (run backwards)
+		var nr: Dictionary = routes[r["link_end"]]
+		g["route"] = r["link_end"]
+		g["d"] = float(nr["len"])
+		g["dir"] = -1.0
+		g["hailed"] = false
+		return
+	var pts: Array[Vector3] = r["pts"]
+	var place: Vector3 = pts[pts.size() - 1] if at_end else pts[0]
+	var opts: Array = _ends.get(_key(place), [])
+	var pick: Array = []
+	for o in opts:
+		if o[0] != g["route"] and not (g["kind"] == "patrol" and routes[o[0]]["kind"] == "gate"):
+			pick.append(o)
+	g["hailed"] = false
+	if pick.is_empty() or rng.randf() < 0.25:
+		g["dir"] = -float(g["dir"])
+		g["d"] = clampf(float(g["d"]), 0.0, float(r["len"]))
+		return
+	var o: Array = pick[rng.randi_range(0, pick.size() - 1)]
+	g["route"] = o[0]
+	var nr2: Dictionary = routes[o[0]]
+	if o[1]: # it meets this place at its end: run it backwards
+		g["d"] = float(nr2["len"])
+		g["dir"] = -1.0
+	else:
+		g["d"] = 0.0
+		g["dir"] = 1.0
+
+
+## A group's place and heading: on its route, or free (chasing pirates, or flying back to its route).
+func _group_frame(g: Dictionary) -> Array:
+	if g["free"] != Vector3.INF:
+		var f: Vector3 = g.get("free_dir", Vector3.FORWARD)
+		return [g["free"], f]
+	var at := _at(routes[g["route"]], g["d"])
+	return [at[0], (at[1] as Vector3) * float(g["dir"])]
+
+
+func _place_members() -> void:
+	var cam_p := main.cam.global_position if main.cam != null else Vector3.ZERO
+	for g in groups:
+		var fr := _group_frame(g)
+		var p: Vector3 = fr[0]
+		var f: Vector3 = fr[1]
+		g["p"] = p
+		g["near"] = p.distance_to(cam_p) < SPLIT # (far off a group is one light: its ships aren't placed)
+		if not g["near"] and g["chase"] == null:
+			continue
+		var side := Vector3(-f.z, 0.0, f.x)
+		for m in g["members"]:
+			var sl: Vector2 = m["slot"]
+			m["pos"] = p + side * sl.x - f * sl.y
+			m["fwd"] = f
+
+
+# ---------------------------------------------------------------- patrols and pirates
+
+func _pirates_near(p: Vector3, reach: float) -> Pirate:
+	var best: Pirate = null
+	var bd := reach
+	var all: Array = main.pirates.duplicate()
+	if main.traffic != null:
+		for tg in main.traffic.groups:
+			all.append_array(tg["ships"])
+	for pr in all:
+		if is_instance_valid(pr):
+			var d: float = (pr as Pirate).position.distance_to(p)
+			if d < bd:
+				bd = d
+				best = pr
+	return best
+
+
+## Patrols near the player go after pirate bands within reach, shoot them down, then fly back to their route.
+func _patrols(delta: float) -> void:
+	if main.run == null or main.state != Main.S.FLY:
+		return
+	_fire_t -= delta
+	var fire := _fire_t <= 0.0
+	if fire:
+		_fire_t = 0.45
+	for g in groups:
+		if g["kind"] != "patrol":
+			continue
+		var fr := _group_frame(g)
+		var p: Vector3 = fr[0]
+		if p.distance_to(main.ship.position) > 1400.0:
+			continue
+		var target: Pirate = g["chase"] if g["chase"] != null and is_instance_valid(g["chase"]) else null
+		if target == null:
+			g["chase"] = null
+			target = _pirates_near(p, 650.0)
+			if target != null:
+				g["chase"] = target
+				g["free"] = p
+				g["free_dir"] = fr[1]
+		if target != null and fire and target.position.distance_to(p) < 190.0:
+			var m: Dictionary = g["members"][rng.randi_range(0, g["members"].size() - 1)]
+			var from: Vector3 = m["pos"]
+			var to := target.position - from
+			if main.pirates.has(target):
+				main._spawn_bullet(from + to.normalized() * 4.0, to.normalized() * 170.0, true, 8.0) # helps your fight
+			else:
+				Fx.burst(main, target.position, "flash", Color(1.0, 0.6, 0.3) * 0.6, 6.0, 0.2, 0.3, 1.0)
+				target.hp -= 8.0
+				if target.hp <= 0.0:
+					main._blast(target.position, 9.0, Color(1.0, 0.55, 0.2))
+					for tg in main.traffic.groups:
+						(tg["ships"] as Array).erase(target)
+					target.queue_free()
+					g["chase"] = null
+
+
+func _step_free(g: Dictionary, delta: float) -> void:
+	var p: Vector3 = g["free"]
+	var goal: Vector3
+	var target: Pirate = g["chase"] if g["chase"] != null and is_instance_valid(g["chase"]) else null
+	if target != null:
+		goal = target.position + (p - target.position).normalized() * 110.0 # stand off and shoot
+	else:
+		g["chase"] = null
+		goal = _at(routes[g["route"]], g["d"])[0] # back to where it left its route
+		if p.distance_to(goal) < 20.0:
+			g["free"] = Vector3.INF
+			return
+	var to := goal - p
+	to.y = 0.0
+	if to.length() > 1.0:
+		var f: Vector3 = (g.get("free_dir", to.normalized()) as Vector3).slerp(to.normalized(), minf(1.0, delta * 2.0)).normalized()
+		g["free_dir"] = f
+		g["free"] = p + f * minf(58.0 * delta, to.length())
+
+
+# ---------------------------------------------------------------- drawing
+
+func _process(delta: float) -> void:
+	if main == null or main.cam == null or routes.is_empty():
+		return
+	if main.state != Main.S.FLY and main.state != Main.S.PORT:
+		step(delta) # the title and menus: keep it moving (Main._fly steps it in flight)
+	_patrols(delta)
+	var cam_p := main.cam.global_position
+	var me := main.ship.position if main.ship.visible else cam_p
+	if main.gates != null:
+		me -= main.gates.cam_shift
+	# who is near enough to be a full model
+	var near: Array = []
+	for g in groups:
+		if main.state != Main.S.FLY or (g["p"] as Vector3).distance_to(me) > NEAR + 90.0:
+			continue
+		for m in g["members"]:
+			var d: float = (m["pos"] as Vector3).distance_to(me)
+			if d < NEAR and main.state == Main.S.FLY:
+				near.append([d, m, g])
+	near.sort_custom(func(x, y): return x[0] < y[0])
+	near.resize(mini(near.size(), MAX_NEAR))
+	var keep := {}
+	for e in near:
+		keep[e[1]] = true
+	for g in groups:
+		if not g.get("had", false):
+			continue
+		g["had"] = false
+		for m in g["members"]:
+			if m["node"] != null:
+				if keep.has(m):
+					g["had"] = true
+				else:
+					_release(m)
+	_near_count = near.size()
+	for e in near:
+		var m: Dictionary = e[1]
+		var g: Dictionary = e[2]
+		g["had"] = true
+		if m["node"] == null:
+			m["node"] = _take(m["model"], m["col"])
+		var n: Node3D = m["node"]
+		n.position = m["pos"]
+		var f: Vector3 = m["fwd"]
+		n.rotation.y = atan2(-f.x, -f.z)
+		if (_frame + int(n.get_instance_id())) % 10 == 0:
+			n.visible = not _inside_planet(n.position) # (docking into a planet; checked every 10 frames)
+		if g["kind"] == "trader" and not g["hailed"] and main.traffic != null and main.traffic.enabled \
+				and float(e[0]) < main.traffic.hail * _reach_k() and main.traffic._free():
+			g["hailed"] = true
+			main.meet_trader(n)
+	_draw_lights(cam_p)
+	_draw_outposts(delta)
+
+
+## How far reaches grow with the hull (the carrier agent's Main.reach_k when it is there).
+func _reach_k() -> float:
+	return float(main.call("reach_k")) if main.has_method("reach_k") else main.ship_size()
+
+
+func _inside_planet(p: Vector3) -> bool:
+	var s := Data.system_at(p)
+	if s < 0:
+		return false
+	for i in Data.PLANETS.size():
+		if Data.planet_system(i) == s and p.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + 6.0:
+			return true
+	return false
+
+
+## Where p is drawn: pulled in toward its star as that system is drawn shrunk; INF where the system is only a point.
+func _drawn(p: Vector3) -> Vector3:
+	var s := Data.system_at(p)
+	if s < 0:
+		return p
+	if not main.stars[s].visible:
+		return Vector3.INF
+	var c := Data.system_pos(s)
+	return c + (p - c) * main.sys_scale[s]
+
+
+func _bucket(c: Color) -> Dictionary:
+	var key := c.to_html()
+	if not _buckets.has(key):
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = Fx.quad()
+		mm.instance_count = 64
+		mm.visible_instance_count = 0
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = Fx.sprite_mat("glow", c * 1.6)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.custom_aabb = AABB(Vector3(-20000, -2000, -20000), Vector3(40000, 4000, 40000))
+		add_child(mi)
+		_buckets[key] = {"mm": mm, "list": [], "buf": PackedFloat32Array()}
+	return _buckets[key]
+
+
+## Every ship has a fixed slot in its colour's light buffer (_slot_lights, at start); each frame the slots are
+## written in place and each buffer handed over once. Far off a group is one light (its first ship's slot, bigger;
+## the others drawn at size 0); a ship drawn as a full model has no light.
+func _slot_lights() -> void:
+	for gi in groups.size():
+		var g: Dictionary = groups[gi]
+		g["i"] = gi
+		var first := true
+		for m in g["members"]:
+			var b := _bucket(m["col"])
+			m["lead"] = first
+			m["zero"] = false
+			first = false
+			(b["list"] as Array).append([g, m])
+	for b in _buckets.values():
+		var n: int = (b["list"] as Array).size()
+		var mm: MultiMesh = b["mm"]
+		mm.instance_count = n
+		mm.visible_instance_count = n
+		var buf := PackedFloat32Array()
+		buf.resize(n * 12)
+		b["buf"] = buf
+
+
+func _draw_lights(cam_p: Vector3) -> void:
+	_frame += 1
+	for gi in groups.size():
+		var g: Dictionary = groups[gi]
+		if (gi + _frame) % 15 == 0 or not g.has("sys"):
+			g["sys"] = Data.system_at(g["p"]) # (re-checked every 15 frames, a few at a time)
+		var sys: int = g["sys"]
+		g["vis"] = sys < 0 or main.stars[sys].visible
+		g["k"] = main.sys_scale[sys] if sys >= 0 else 1.0
+		g["c"] = Data.system_pos(sys) if sys >= 0 else Vector3.ZERO
+	for b in _buckets.values():
+		var buf: PackedFloat32Array = b["buf"]
+		var list: Array = b["list"]
+		for j in list.size():
+			var g: Dictionary = list[j][0]
+			var m: Dictionary = list[j][1]
+			var near: bool = g["near"]
+			if not near and (int(g["i"]) + _frame) % 3 != 0:
+				continue # far groups move little on screen: a third of them each frame
+			if not near and not m["lead"] and m["zero"]:
+				continue # (already hidden in the group's one light)
+			var sz := 0.0
+			var p := Vector3.ZERO
+			if g["vis"] and m["node"] == null:
+				var k: float = g["k"]
+				var c: Vector3 = g["c"]
+				if g["near"]:
+					p = c + ((m["pos"] as Vector3) - c) * k
+					sz = maxf(cam_p.distance_to(p) * 0.012, 2.0)
+				elif m["lead"]:
+					p = c + ((g["p"] as Vector3) - c) * k
+					sz = maxf(cam_p.distance_to(p) * 0.012, 2.0) * (1.0 + 0.25 * ((g["members"] as Array).size() - 1))
+			m["zero"] = sz == 0.0
+			var o := j * 12
+			buf[o] = sz
+			buf[o + 5] = sz
+			buf[o + 10] = sz
+			buf[o + 3] = p.x
+			buf[o + 7] = p.y
+			buf[o + 11] = p.z
+		(b["mm"] as MultiMesh).buffer = buf
+		b["buf"] = buf
+
+
+func _take(model: String, c: Color) -> Node3D:
+	var key := "%s|%s" % [model, c.to_html()]
+	var list: Array = _pool.get(key, [])
+	if not list.is_empty():
+		var n: Node3D = list.pop_back()
+		n.show()
+		return n
+	var t := Models.fleet(model)
+	var e := Data.engine_for(model).duplicate(true)
+	e["col"] = c
+	e["core"] = c.lerp(Color.WHITE, 0.6)
+	var tg := EngineGlow.new()
+	t.get_child(0).add_child(tg)
+	tg.setup(e)
+	tg.power = 0.8
+	t.set_meta("pool", key)
+	add_child(t)
+	return t
+
+
+func _release(m: Dictionary) -> void:
+	var n: Node3D = m["node"]
+	m["node"] = null
+	n.hide()
+	var key: String = n.get_meta("pool")
+	if not _pool.has(key):
+		_pool[key] = []
+	_pool[key].append(n)
+
+
+# ---------------------------------------------------------------- outposts
+
+## A model for an outpost kind: the concept model if it has landed (assets/models/outposts/<kind>.glb), else a
+## placeholder (a fleet hull or a few shapes).
+func _outpost_model(kind: String) -> Node3D:
+	var path := "res://assets/models/outposts/%s.glb" % kind
+	if ResourceLoader.exists(path):
+		var root := Node3D.new()
+		root.add_child((load(path) as PackedScene).instantiate())
+		return root
+	var root := Node3D.new()
+	match kind:
+		"station", "waystation":
+			var hull := Models.fleet(STATION_MODEL)
+			hull.rotation_degrees.x = 90.0 # stood on end, a tower
+			hull.scale = Vector3.ONE * (4.0 if kind == "station" else 2.6)
+			root.add_child(hull)
+			var ring := MeshInstance3D.new()
+			var tm := TorusMesh.new()
+			tm.inner_radius = 26.0 if kind == "station" else 16.0
+			tm.outer_radius = tm.inner_radius + 4.0
+			ring.mesh = tm
+			ring.material_override = Models.mat(Color(0.5, 0.47, 0.44))
+			root.add_child(ring)
+		_:
+			var body := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(2.0, 2.0, 3.0)
+			body.mesh = bm
+			body.material_override = Models.mat(Color(0.55, 0.52, 0.48))
+			root.add_child(body)
+			var arm := MeshInstance3D.new()
+			var am := BoxMesh.new()
+			am.size = Vector3(9.0, 0.2, 1.6) if kind != "survey" else Vector3(0.4, 4.0, 0.4)
+			arm.mesh = am
+			arm.material_override = Models.mat(Color(0.25, 0.3, 0.5) if kind == "relay" else Color(0.5, 0.48, 0.44))
+			root.add_child(arm)
+	var lamp_col: Color = {"station": Color(1.0, 0.85, 0.5), "waystation": Color(1.0, 0.85, 0.5), "relay": Color(0.4, 0.9, 1.0),
+		"beacon": Color(1.0, 0.3, 0.25), "survey": Color(0.6, 1.0, 0.6)}.get(kind, Color.WHITE)
+	var lamp := Fx.sprite("glow", lamp_col * 2.0, 8.0 if kind.ends_with("station") else 3.0)
+	lamp.name = "Lamp"
+	lamp.position.y = 2.0
+	root.add_child(lamp)
+	return root
+
+
+func _add_outpost(kind: String, p: Vector3, market := -1) -> void:
+	var n := _outpost_model(kind)
+	n.position = p
+	add_child(n)
+	outposts.append({"node": n, "pos": p, "kind": kind, "market": market, "spin": rng.randf_range(-0.1, 0.1),
+		"phase": rng.randf() * TAU, "sys": Data.system_at(p), "k": -1.0,
+		"lamp": n.get_node_or_null("Lamp") if kind == "beacon" else null})
+
+
+func _build_outposts() -> void:
+	for s in Data.SYSTEMS.size():
+		var cap := _capital(s)
+		if cap < 0:
+			continue
+		var c := Data.system_pos(s)
+		var cp := Data.planet_pos(cap)
+		var out := cp - c
+		out = out.normalized() if out.length() > 1.0 else Vector3.RIGHT
+		# the capital's station, off its far side from the star: dock there for the capital's market
+		_add_outpost("station", cp + out.rotated(Vector3.UP, 0.5) * (Data.planet_radius(cap) + 120.0), cap)
+		# satellites round the system, past its planets
+		var reach := 0.0
+		for i in Data.PLANETS.size():
+			if Data.planet_system(i) == s:
+				reach = maxf(reach, Data.planet_pos(i).distance_to(c) + Data.planet_radius(i))
+		for k in 3:
+			var a := rng.randf() * TAU
+			_add_outpost(["relay", "beacon", "survey"][k], c + Vector3(cos(a), 0.0, sin(a)) * (reach + rng.randf_range(50.0, 140.0)))
+	# a waystation halfway along each lane, where that is out in open space
+	for r in routes:
+		if r["kind"] == "lane":
+			var mid: Vector3 = _at(r, float(r["len"]) * 0.5)[0]
+			if Data.system_at(mid) < 0:
+				_add_outpost("waystation", mid + Vector3(0, 0, 40.0))
+	# beacons either side of each gate mouth
+	if main.gates != null:
+		for g in main.gates.gates:
+			var ax: Vector3 = g["axis"]
+			var side := Vector3(-ax.z, 0.0, ax.x)
+			for sgn in [-1.0, 1.0]:
+				_add_outpost("beacon", (g["pos"] as Vector3) + ax * sgn * (Gates.HALF + 30.0) + side * (Gates.OUTER + 25.0))
+
+
+func _draw_outposts(delta: float) -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	var cam_p := main.cam.global_position
+	for o in outposts:
+		var n: Node3D = o["node"]
+		var s: int = o["sys"]
+		var k := main.sys_scale[s] if s >= 0 else 1.0
+		var vis: bool = main.stars[s].visible if s >= 0 else cam_p.distance_to(o["pos"]) < 2500.0
+		if vis != n.visible:
+			n.visible = vis
+		if not vis:
+			continue
+		if k != float(o["k"]): # (moved and sized only when its system's drawn size changes)
+			o["k"] = k
+			n.position = Data.system_pos(s) + ((o["pos"] as Vector3) - Data.system_pos(s)) * k if s >= 0 else o["pos"]
+			n.scale = Vector3.ONE * k
+		if k > 0.5 and cam_p.distance_to(n.position) < 1500.0:
+			n.rotate_y(float(o["spin"]) * delta)
+			if o["lamp"] != null:
+				(o["lamp"] as Node3D).visible = fmod(t + float(o["phase"]), 1.4) < 0.3 # a blink
+
+
+## Main._fly: a dockable station within reach stands in for its market planet (the dock key, docking, pirates
+## holding off); -1 if none.
+func dock_market(p: Vector3) -> int:
+	for o in outposts:
+		if int(o["market"]) >= 0 and p.distance_to(o["pos"]) < 70.0:
+			return o["market"]
+	return -1
+
+
+## For the perf line: groups, ships, full models now.
+func counts() -> Vector3i:
+	var ships := 0
+	for g in groups:
+		ships += (g["members"] as Array).size()
+	return Vector3i(groups.size(), ships, _near_count)
