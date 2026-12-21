@@ -1,8 +1,14 @@
 class_name Galaxy
 extends Node3D
-## The spiral galaxy under the flight plane, built the way Spore's galaxy view is (the user, 2026-12-20:
-## "needs to be constructed like the spore galaxy"): many thousands of single stars in 3D, a bright
-## yellow-white bulge, five logarithmic spiral arms and coloured haze along them.
+## The Milky Way under the flight plane (the user, 2026-12-21: "the galaxy should be the milky way"), built the way
+## Spore's galaxy view is (the user, 2026-12-20: "needs to be constructed like the spore galaxy"): many thousands of
+## single stars in 3D. A barred spiral laid out in real light years (MW_ARMS: Scutum-Centaurus, Perseus,
+## Sagittarius-Carina, Norma-Outer and the Orion Spur through the Sun, a bar 27 degrees off the Sun-centre line) and
+## carried onto the map by Data.from_core, the same squeeze as the systems and destinations, so the core
+## (Sagittarius A*) is the map's origin and things land in their real arms. A warm yellow-white bulge rising through
+## the plane at the core, blue-white arms warming inward, pink star-forming knots, dust lanes dimming the stars along
+## the arms' inner edges (and darkening the baked haze there). Arm stars are spread evenly along the arms as drawn,
+## so the stretched neighbourhood of the Sun is as full as anywhere.
 ## Since "galaxy needs to be just below the movement plane and look more 3D" (the user, same day) the node's origin
 ## is the galaxy's TOP surface, just under the plane, and everything lies below it: a deep cloud of stars down to
 ## DEPTH_MAX, deeper toward the core, a bulge that swells downward, haze at three depths and nebula clumps of big
@@ -16,16 +22,13 @@ extends Node3D
 ## galaxy every run.
 
 const SEED := 20261220
-const RADIUS := 11000.0 # world units from the core to the arms' ends (the map reaches about 2000)
-const ARMS := 5 # Spore's galaxy has five arms
-const PITCH := 0.40 # tan of the arms' pitch angle: lower winds them tighter
-const ARM_START := 600.0 # radius where the arms leave the bulge
 const BULGE := 700.0 # the bulge's scale radius
-const STARS_BULGE := 9000
+const STARS_BULGE := 8000
+const STARS_BAR := 6000
 const BULGE_UP := 330.0 # how high the bulge rises above the galaxy's top at the middle (~300 above the flight plane)
 const BULGE_SPREAD := 650.0 # how far out it keeps its height before tapering to the disc
 const CORE_PUFFS := 30
-const STARS_ARMS := 56000
+const STARS_ARMS := 50000
 const STARS_DISC := 15000
 const CLUMPS := 40 # nebula clumps with volume...
 const PUFFS := 10 # ...each this many big faint puffs at different depths
@@ -38,9 +41,13 @@ const SQUASH_SCALE := 350.0
 const SQUASH_TAIL := 0.06
 # haze layers: [depth below the top, turn (radians), scale, strength]. Turned a little each, so the arms seem to
 # twist down through the disc and the layers never line up into one flat picture.
-const HAZE_LAYERS := [[-40.0, 0.0, 1.0, 0.3], [-280.0, 0.2, 0.96, 0.4], [-750.0, 0.4, 0.9, 0.55]]
+const HAZE_LAYERS := [[-40.0, 0.0, 1.0, 0.3], [-280.0, 0.05, 0.97, 0.4], [-750.0, 0.1, 0.93, 0.55]]
 const GLOW_PATH := "res://assets/galaxy/star_glow.png" # loaded, not preloaded, so the bake tool can run before they exist
 const HAZE_PATH := "res://assets/galaxy/haze.png"
+# the haze picture's square on the map: centred HAZE_MID toward the Sun from the core, HAZE_HALF each way (the
+# squeezed Milky Way reaches ~6100 toward the Sun's side, ~3900 past the core and ~5000 to either side)
+const HAZE_MID := 1100.0
+const HAZE_HALF := 5100.0
 
 var stars: MultiMeshInstance3D
 var haze: MultiMeshInstance3D
@@ -73,36 +80,146 @@ var _ribbon_mat: ShaderMaterial
 var _haze_mat: ShaderMaterial
 
 
-## The angle of arm k at radius r (logarithmic spiral). Shared with tools/bake_galaxy.gd so the haze lies on the stars.
-static func arm_angle(r: float, k: int) -> float:
-	return log(maxf(r, ARM_START) / ARM_START) / PITCH + TAU * k / ARMS
+# ---- the Milky Way (the user, 2026-12-21: "the galaxy should be the milky way"). Its arms are laid out in real
+# light years about the galactic centre and carried onto the map by Data.from_core (the same squeeze as the systems
+# and destinations), so every star and nebula lands in the arm it is really in. Axes as Data's: +y toward the Sun;
+# an azimuth beta is measured from the Sun's direction the way the Galaxy turns (toward l 90), point =
+# (-R sin beta, R cos beta). Arms are logarithmic spirals R = R0 x e^(-beta tan(pitch)), trailing. Numbers are
+# rounded from Reid et al. 2019 and the usual four-arm picture (Claude's picks): two major arms (Scutum-Centaurus,
+# Perseus) leave the ends of a central bar 27 degrees off the Sun-centre line, two minor ones (Sagittarius-Carina,
+# Norma-Outer) between them, and the Orion Spur, a short arm segment, runs through the Sun.
+const MW_PITCH := 12.0 # degrees
+const MW_EDGE := 55000.0 # light years: the arms stop here
+const MW_BAR_HALF := 14700.0 # the bar's half-length
+const MW_BAR_ANGLE := 27.0 # degrees off the Sun-centre line, its near end on the l > 0 side
+# [name, R0 at beta 0 (ly), first beta (degrees; the arm runs outward from there to MW_EDGE), last beta or -999,
+#  share of the arm stars per unit of length as drawn, width (sigma, ly)]
+const MW_ARMS := [
+	["Scutum-Centaurus", 16000.0, 27.0, -999.0, 1.0, 1300.0],
+	["Perseus", 31200.0, 207.0, -999.0, 1.0, 1300.0],
+	["Sagittarius-Carina", 22300.0, 116.0, -999.0, 0.7, 1100.0],
+	["Norma-Outer", 43500.0, 296.0, -999.0, 0.6, 1200.0],
+	["Orion Spur", 26700.0, 38.0, -32.0, 0.55, 900.0],
+]
+static var _paths: Array = [] # per arm (and the bar): game points, running length, width, real radius, share
+static var _arm_w := PackedFloat32Array() # each arm's pick weight: its length as drawn times its share
+static var _arm_sum := 0.0
 
 
-## A point near arm k: (x, z) in galaxy space plus the radius. Shared with the haze bake.
+## The arms and the bar as paths on the map, built once from MW_ARMS through Data.from_core.
+static func _make_paths() -> void:
+	if not _paths.is_empty():
+		return
+	var tp := tan(deg_to_rad(MW_PITCH))
+	var specs := []
+	for a: Array in MW_ARMS:
+		var pts: Array[Vector2] = []
+		var b := deg_to_rad(float(a[2]))
+		var last := deg_to_rad(float(a[3])) if float(a[3]) > -900.0 else -INF
+		while b >= last:
+			var r := float(a[1]) * exp(-b * tp)
+			if r > MW_EDGE:
+				break
+			pts.append(Vector2(-r * sin(b), r * cos(b)))
+			b -= deg_to_rad(0.5)
+		specs.append([pts, float(a[4]), float(a[5])])
+	# the bar: a straight line through the centre
+	var bar: Array[Vector2] = []
+	var axis := Vector2(-sin(deg_to_rad(MW_BAR_ANGLE)), cos(deg_to_rad(MW_BAR_ANGLE)))
+	for k in 61:
+		bar.append(axis * lerpf(-MW_BAR_HALF, MW_BAR_HALF, k / 60.0))
+	specs.append([bar, 1.3, 2600.0])
+	for sp: Array in specs:
+		var real: Array[Vector2] = sp[0]
+		var game := PackedVector2Array()
+		var cum := PackedFloat32Array()
+		var wide := PackedFloat32Array()
+		var rr := PackedFloat32Array()
+		var total := 0.0
+		for k in real.size():
+			var g3 := Data.from_core(real[k])
+			var g := Vector2(g3.x, g3.z)
+			if k > 0:
+				var step := g.distance_to(game[k - 1])
+				total += step
+				# the width as drawn: the real width times how much the map stretches here
+				wide.append(float(sp[2]) * step / maxf(real[k].distance_to(real[k - 1]), 1.0))
+			else:
+				wide.append(0.0)
+			game.append(g)
+			cum.append(total)
+			rr.append(real[k].length())
+		wide[0] = wide[1] if wide.size() > 1 else 0.0
+		_paths.append({"pts": game, "cum": cum, "wide": wide, "R": rr, "share": float(sp[1]), "len": total})
+	for k in _paths.size() - 1:
+		_arm_w.append(float(_paths[k]["len"]) * float(_paths[k]["share"]))
+		_arm_sum += _arm_w[k]
+
+
+## A point near an arm (or the bar, when bar is true), spread evenly along the arms as drawn (the map stretches
+## them near the Sun, so this keeps the stars as dense there as anywhere). Returns
+## {"p": map place (x, z), "r": its distance from the core, "off": signed offset across the arm in widths
+## (negative toward the core: the inner edge, where the dust lanes are), "R": real radius in light years}.
+static func arm_sample(rng: RandomNumberGenerator, scatter: float, bar := false) -> Dictionary:
+	var p := arm_fast(rng, scatter, bar)
+	return {"p": p, "r": p.length(), "off": _s_off, "R": _s_real_r}
+
+
+static var _s_off := 0.0 # arm_fast's other results (no Dictionary per star: 56,000 of them cost ~200 ms)
+static var _s_real_r := 0.0
+
+
+## arm_sample without the Dictionary: returns the map place; the offset and real radius are left in _s_off, _s_real_r.
+static func arm_fast(rng: RandomNumberGenerator, scatter: float, bar := false) -> Vector2:
+	_make_paths()
+	var path: Dictionary
+	if bar:
+		path = _paths[_paths.size() - 1]
+	else:
+		var u := rng.randf() * _arm_sum
+		path = _paths[0]
+		for k in _paths.size() - 1:
+			if u < _arm_w[k]:
+				path = _paths[k]
+				break
+			u -= _arm_w[k]
+	var cum: PackedFloat32Array = path["cum"]
+	var pts: PackedVector2Array = path["pts"]
+	var s := rng.randf() * float(path["len"])
+	var i := clampi(cum.bsearch(s) - 1, 0, pts.size() - 2)
+	var t := clampf((s - cum[i]) / maxf(cum[i + 1] - cum[i], 0.001), 0.0, 1.0)
+	var p := pts[i].lerp(pts[i + 1], t)
+	var along := (pts[i + 1] - pts[i]).normalized()
+	var across := Vector2(-along.y, along.x)
+	if across.dot(-p) < 0.0: # make "across" point toward the core
+		across = -across
+	var off := rng.randfn(0.0, 1.0)
+	var w := float((path["wide"] as PackedFloat32Array)[i + 1]) * scatter
+	p += across * (-off * w) + along * rng.randfn(0.0, 1.0) * w * 0.3
+	_s_off = off
+	_s_real_r = (path["R"] as PackedFloat32Array)[i]
+	return p
+
+
+## A point near an arm: (x, z) on the map plus its distance from the core in y. Shared with the haze bake.
 static func arm_point(rng: RandomNumberGenerator, scatter: float) -> Vector3:
-	var k := rng.randi_range(0, ARMS - 1)
-	# exponential disc: more stars inward, thinning toward the arms' ends
-	var r := ARM_START + -3900.0 * log(1.0 - rng.randf() * (1.0 - exp(-(RADIUS - ARM_START) / 3900.0)))
-	var a := arm_angle(r, k)
-	var p := Vector2(cos(a), sin(a)) * r
-	# scatter about the arm, wider further out
-	p += Vector2(rng.randfn(0.0, 1.0), rng.randfn(0.0, 1.0)) * (35.0 + r * 0.05) * scatter
-	return Vector3(p.x, r, p.y)
+	var a := arm_sample(rng, scatter)
+	var p: Vector2 = a["p"]
+	return Vector3(p.x, float(a["r"]), p.y)
 
 
 func build() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED
-	var count := STARS_BULGE + STARS_ARMS + STARS_DISC + CLUMPS * PUFFS + CORE_PUFFS
+	var count := STARS_BULGE + STARS_BAR + STARS_ARMS + STARS_DISC + CLUMPS * PUFFS + CORE_PUFFS
 	var buf := PackedFloat32Array()
 	buf.resize(count * 16) # 12 floats of transform + 4 of colour per star
 	var i := 0
-	# the galaxy's core under the middle of the play area (the mean of the systems' places)
-	var mid := Vector2.ZERO
-	for s in Data.SYSTEMS:
-		mid += s["pos"] / Data.SYSTEMS.size()
-	position.x = mid.x
-	position.z = mid.y
+	# the core is Sagittarius A*, the map's origin (Data.from_core); the galaxy lies in map axes, not turned
+	position.x = 0.0
+	position.z = 0.0
+	rotation = Vector3.ZERO
+	var keep_clear := _clear_spots()
 	for n in STARS_BULGE:
 		# the bulge (the user, 2026-12-20: "The galaxy should bulge up into the center of the play area past the
 		# plane"): a fat lens of old stars, BULGE_UP tall above the top at the middle, tapering to the thin disc by
@@ -112,6 +229,9 @@ func build() -> void:
 		var hh := BULGE_UP * exp(-pow(r / BULGE_SPREAD, 2.0)) + 30.0
 		var y := clampf(rng.randfn(0.0, 0.5), -1.0, 1.0) * hh
 		var p := Vector3(cos(a) * r, y, sin(a) * r)
+		if y > 0.0 and _near_spot(p, keep_clear):
+			p.y = -y # nothing of the bulge stands up round a system's star (the imperial world sits ~750 out)
+			y = p.y
 		var size := _size(rng) * (1.1 if y > 0.0 else 0.9 * _depth_size(y))
 		_put(buf, i, p, size, _warm(rng) * rng.randf_range(0.25, 0.6) * (1.0 if y > 0.0 else 0.35))
 		i += 1
@@ -121,27 +241,62 @@ func build() -> void:
 		var a := rng.randf() * TAU
 		var hh := BULGE_UP * exp(-pow(r / BULGE_SPREAD, 2.0))
 		var p := Vector3(cos(a) * r, rng.randf_range(-0.3, 0.8) * hh, sin(a) * r)
+		if p.y > 0.0 and _near_spot(p, keep_clear):
+			p.y = -p.y
 		_put(buf, i, p, rng.randf_range(220.0, 480.0), _warm(rng) * rng.randf_range(0.06, 0.11))
 		i += 1
+	for n in STARS_BAR:
+		# the bar: old yellow and orange stars along a fat line through the core, under the plane
+		var q := arm_fast(rng, 1.0, true)
+		var d := absf(rng.randfn(0.0, 1.0)) * 420.0
+		_put(buf, i, Vector3(q.x, -d, q.y), _size(rng) * _depth_size(-d), _warm(rng) * rng.randf_range(0.3, 0.7))
+		i += 1
 	for n in STARS_ARMS:
-		var p := arm_point(rng, 1.0)
-		var r := p.y
+		var q := arm_fast(rng, 1.0)
+		var r := q.length()
+		var real_r := _s_real_r
+		var off := _s_off
 		# deeper toward the core: a few hundred units at the arms' ends, ~400 more near the middle
-		var d := absf(rng.randfn(0.0, 1.0)) * (90.0 + 380.0 * exp(-r / 3500.0))
+		var d := absf(rng.randfn(0.0, 1.0)) * (90.0 + 380.0 * exp(-r / 1500.0))
 		# arms are young and blue-white; warmer stars mix in toward the core
-		var c := _warm(rng) if rng.randf() < 0.15 + 0.6 * exp(-r / 2800.0) else _young(rng)
-		_put(buf, i, Vector3(p.x, -d, p.z), _size(rng) * _depth_size(-d), c * rng.randf_range(0.3, 0.8))
+		var c := _warm(rng) if rng.randf() < 0.15 + 0.6 * exp(-real_r / 9000.0) else _young(rng)
+		var k := rng.randf_range(0.3, 0.8)
+		if off < -0.25 and off > -1.0: # the dust lane along the arm's inner edge: stars seen through it are dim
+			k *= 0.22
+		_put(buf, i, Vector3(q.x, -d, q.y), _size(rng) * _depth_size(-d), c * k)
 		i += 1
-	for n in STARS_DISC:
-		# a deep, thin cloud of old stars between and under the arms
-		var r := -4400.0 * log(1.0 - rng.randf() * (1.0 - exp(-RADIUS * 1.1 / 4400.0)))
-		var a := rng.randf() * TAU
-		var d := pow(rng.randf(), 1.3) * (300.0 + 1300.0 * exp(-r / 4000.0))
+	# the real distance from the centre over the haze square, on a coarse grid (the inverse map per star cost ~200 ms)
+	var gn := 96
+	var real_grid := PackedFloat32Array()
+	real_grid.resize(gn * gn)
+	for gy in gn:
+		for gx in gn:
+			var gp := Vector3(lerpf(-HAZE_HALF, HAZE_HALF, gx / (gn - 1.0)), 0.0, HAZE_MID + lerpf(-HAZE_HALF, HAZE_HALF, gy / (gn - 1.0)))
+			real_grid[gy * gn + gx] = Data.to_core(gp).length()
+	var placed := 0
+	while placed < STARS_DISC:
+		# a deep, thin cloud of old stars between and under the arms: even on the map, thinning with the real
+		# distance from the centre (exponential disc, 12,000 ly)
+		var p := Vector3(rng.randf_range(-HAZE_HALF, HAZE_HALF), 0.0, HAZE_MID + rng.randf_range(-HAZE_HALF, HAZE_HALF))
+		var fx := (p.x + HAZE_HALF) / (HAZE_HALF * 2.0) * (gn - 1.0)
+		var fz := (p.z - HAZE_MID + HAZE_HALF) / (HAZE_HALF * 2.0) * (gn - 1.0)
+		var ix := mini(int(fx), gn - 2)
+		var iz := mini(int(fz), gn - 2)
+		var tx := fx - ix
+		var tz := fz - iz
+		var real_r := lerpf(lerpf(real_grid[iz * gn + ix], real_grid[iz * gn + ix + 1], tx),
+			lerpf(real_grid[(iz + 1) * gn + ix], real_grid[(iz + 1) * gn + ix + 1], tx), tz)
+		if real_r > MW_EDGE or rng.randf() > exp(-real_r / 12000.0) * 1.3:
+			continue
+		var r := Vector2(p.x, p.z).length()
+		var d := pow(rng.randf(), 1.3) * (300.0 + 1300.0 * exp(-r / 1500.0))
 		var c := _warm(rng) if rng.randf() < 0.6 else _young(rng)
-		_put(buf, i, Vector3(cos(a) * r, -d, sin(a) * r), _size(rng) * 0.8 * _depth_size(-d), c * rng.randf_range(0.25, 0.6))
+		_put(buf, i, Vector3(p.x, -d, p.z), _size(rng) * 0.8 * _depth_size(-d), c * rng.randf_range(0.25, 0.6))
 		i += 1
-	# nebula clumps: a few big soft puffs around a spot on an arm, spread through a few hundred units of depth
-	var tints := [Color(0.5, 0.3, 1.0), Color(1.0, 0.35, 0.65), Color(0.25, 0.75, 0.8), Color(0.35, 0.5, 1.0), Color(0.75, 0.3, 0.9)]
+		placed += 1
+	# star-forming knots along the arms: pink and red glowing gas (H II regions) with a few blue reflection clouds,
+	# a few big soft puffs each through a few hundred units of depth
+	var tints := [Color(1.0, 0.35, 0.6), Color(1.0, 0.3, 0.45), Color(0.95, 0.4, 0.75), Color(0.4, 0.55, 1.0), Color(0.6, 0.35, 0.95)]
 	for n in CLUMPS:
 		var at := arm_point(rng, 0.5)
 		var depth := rng.randf_range(220.0, 800.0)
@@ -190,7 +345,7 @@ func build() -> void:
 
 	# the haze: one flat picture drawn at three depths in one batch
 	var pm := PlaneMesh.new()
-	pm.size = Vector2.ONE * RADIUS * 2.0
+	pm.size = Vector2.ONE * HAZE_HALF * 2.0
 	var hm := MultiMesh.new()
 	hm.transform_format = MultiMesh.TRANSFORM_3D
 	hm.use_colors = true
@@ -198,7 +353,9 @@ func build() -> void:
 	hm.instance_count = HAZE_LAYERS.size()
 	for k in HAZE_LAYERS.size():
 		var l: Array = HAZE_LAYERS[k]
-		var t := Transform3D(Basis(Vector3.UP, float(l[1])).scaled(Vector3.ONE * float(l[2])), Vector3(0, -squash(-float(l[0])), 0))
+		# each layer turned and scaled a little about the core, so the arms seem to twist down through the disc
+		var b := Basis(Vector3.UP, float(l[1])).scaled(Vector3.ONE * float(l[2]))
+		var t := Transform3D(b, b * Vector3(0, 0, HAZE_MID) + Vector3(0, -squash(-float(l[0])), 0))
 		hm.set_instance_transform(k, t)
 		var s: float = l[3]
 		hm.set_instance_color(k, Color(s, s, s))
@@ -384,6 +541,21 @@ func _additive(tex: Texture2D) -> StandardMaterial3D:
 	m.disable_receive_shadows = true
 	m.render_priority = -10 # behind every other see-through thing
 	return m
+
+
+## System stars the bulge keeps clear of above the plane (its stars there are flipped below it).
+func _clear_spots() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for s in Data.SYSTEMS.size():
+		out.append(Data.system_pos(s))
+	return out
+
+
+func _near_spot(p: Vector3, spots: Array[Vector3]) -> bool:
+	for c in spots:
+		if Vector2(p.x - c.x, p.z - c.z).length() < 450.0:
+			return true
+	return false
 
 
 ## Mostly small stars, a few big bright ones.

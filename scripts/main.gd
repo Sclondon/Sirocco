@@ -100,6 +100,7 @@ var _ship_kind := 0
 var traders: Array[Node3D] = [] # passing trader ships (looks only; the deal is the card)
 var fold: FoldDrive # the long-distance drive and its wake (scripts/fold_drive.gd)
 var traffic: Traffic # pirates, traders and wrecks out in the world (scripts/traffic.gd)
+var wonders: Wonders # black hole, pulsar, nebulae, comets between the systems (scripts/wonders.gd)
 var gates: Gates # the Wheel gates, portals between far systems (scripts/gates.gd)
 
 
@@ -212,6 +213,9 @@ func _build_world() -> void:
 
 	_build_galaxy()
 	_build_system_points()
+	wonders = Wonders.new()
+	add_child(wonders)
+	wonders.build(self)
 	_scale_systems()
 
 
@@ -869,6 +873,7 @@ func _process(delta: float) -> void:
 		_:
 			pass
 	_scale_systems()
+	wonders.step(delta)
 
 
 func _unhandled_input(event: InputEvent) -> void:

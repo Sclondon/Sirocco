@@ -2,7 +2,8 @@ extends SceneTree
 ## Bakes the galaxy's two textures, once (colour lives in textures and data, not shaders):
 ##   assets/galaxy/star_glow.png  64 px soft round glow every star is drawn with (tinted by its instance colour)
 ##   assets/galaxy/haze.png       1024 px top view of the core glow and the coloured haze along the arms,
-##                                laid on one flat quad through the disc (Galaxy.RADIUS * 2 across)
+##                                laid on one flat quad through the disc (Galaxy.HAZE_HALF * 2 across, centred
+##                                Galaxy.HAZE_MID toward the Sun from the core)
 ## "$G" --headless --path . --audio-driver Dummy -s res://tools/bake_galaxy.gd </dev/null   then   "$G" --headless --path . --import
 ## The arms come from scripts/galaxy.gd (Galaxy.arm_point), so the haze lies along the stars.
 
@@ -33,19 +34,32 @@ func _glow() -> void:
 
 func _haze() -> void:
 	var n := 1024
-	var R: float = GalaxyScript.RADIUS
-	var px := n / (R * 2.0) # pixels per world unit
+	var half: float = GalaxyScript.HAZE_HALF
+	var mid: float = GalaxyScript.HAZE_MID
+	var px := n / (half * 2.0) # pixels per world unit
+	var core := Vector2(n * 0.5, n * 0.5 - mid * px) # the core (map origin) in pixels
 	var acc := PackedColorArray()
 	acc.resize(n * n)
 	acc.fill(Color(0, 0, 0))
-	# the core: a yellow-white glow and a wider warm one; a faint violet disc
+	# the core: a yellow-white glow and a wider warm one; a faint violet disc, thinning with the real distance from
+	# the centre (the map squeezes the far side)
+	var dust := PackedFloat32Array()
+	dust.resize(n * n)
+	dust.fill(0.0)
 	for y in n:
 		for x in n:
-			var r := Vector2(x + 0.5 - n * 0.5, y + 0.5 - n * 0.5).length() / px
+			var w := Vector2((x + 0.5 - core.x) / px, (y + 0.5 - core.y) / px)
+			var r := w.length()
+			var real_r := Data.to_core(Vector3(w.x, 0.0, w.y)).length()
 			var c := Color(1.0, 0.88, 0.66) * (0.8 * exp(-pow(r / 650.0, 2.0)))
 			c += Color(1.0, 0.66, 0.4) * (0.12 * exp(-r / 900.0))
-			c += Color(0.32, 0.22, 0.55) * (0.04 * exp(-r / 4700.0))
+			c += Color(0.32, 0.22, 0.55) * (0.05 * exp(-real_r / 14000.0) * clampf((55000.0 - real_r) / 8000.0, 0.0, 1.0))
 			acc[y * n + x] = c
+	# the bar: a warm glow along it
+	for i in 500:
+		var a: Dictionary = GalaxyScript.arm_sample(rng0(), 0.6, true)
+		var q: Vector2 = a["p"]
+		_puff(acc, n, core + q * px, rng0().randf_range(180.0, 320.0) * px, Color(1.0, 0.75, 0.45) * 0.007)
 	# the arms: overlapping soft puffs of violet and blue, with pink and teal knots
 	var rng := RandomNumberGenerator.new()
 	rng.seed = GalaxyScript.SEED + 1
@@ -53,6 +67,7 @@ func _haze() -> void:
 	var odds := [0.32, 0.3, 0.2, 0.12, 0.06]
 	for i in 2600:
 		var p: Vector3 = GalaxyScript.arm_point(rng, 0.7)
+		var R := half * 1.6
 		var u := rng.randf()
 		var k := 0
 		while k < odds.size() - 1 and u > odds[k]:
@@ -60,12 +75,22 @@ func _haze() -> void:
 			k += 1
 		var knot := k >= 3
 		var rad := (rng.randf_range(100.0, 210.0) if knot else rng.randf_range(260.0, 620.0)) * px
-		var gain := (rng.randf_range(0.035, 0.08) if knot else rng.randf_range(0.012, 0.03)) * (1.0 - 0.5 * p.y / R) * clampf(p.y / 3000.0, 0.35, 1.0) # dimmer near the core, where the arms crowd
-		_puff(acc, n, Vector2(p.x * px + n * 0.5, p.z * px + n * 0.5), rad, cols[k] * gain)
+		var gain := (rng.randf_range(0.06, 0.12) if knot else rng.randf_range(0.018, 0.04)) * (1.0 - 0.5 * p.y / R) * clampf(p.y / 3000.0, 0.35, 1.0) # dimmer near the core, where the arms crowd
+		_puff(acc, n, core + Vector2(p.x, p.z) * px, rad, cols[k] * gain)
+	# dust lanes: dark streaks along the arms' inner edges, taken out of the haze
+	for i in 3500:
+		var a: Dictionary = GalaxyScript.arm_sample(rng, 0.25)
+		if absf(float(a["off"])) > 1.2:
+			continue
+		var q: Vector2 = a["p"]
+		# moved to the inner edge: across, toward the core, by about half the arm's width
+		var to_core := -q.normalized()
+		var at := q + to_core * rng.randf_range(30.0, 90.0)
+		_dust(dust, n, core + at * px, rng.randf_range(25.0, 55.0) * px, rng.randf_range(0.05, 0.12))
 	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
 	for y in n:
 		for x in n:
-			var c := acc[y * n + x]
+			var c := acc[y * n + x] * (1.0 - clampf(dust[y * n + x], 0.0, 0.85))
 			# soft roll-off so overlaps never clip hard; and fade to black well before the quad's edge
 			var r := Vector2(x + 0.5 - n * 0.5, y + 0.5 - n * 0.5).length() / (n * 0.5)
 			var edge := clampf((1.0 - r) / 0.12, 0.0, 1.0)
@@ -73,6 +98,26 @@ func _haze() -> void:
 	img.resize(1024, 1024, Image.INTERPOLATE_CUBIC)
 	img.save_png(OUT + "/haze.png")
 	print("wrote haze.png")
+
+
+var _r0: RandomNumberGenerator
+func rng0() -> RandomNumberGenerator:
+	if _r0 == null:
+		_r0 = RandomNumberGenerator.new()
+		_r0.seed = 77
+	return _r0
+
+
+func _dust(dust: PackedFloat32Array, n: int, at: Vector2, rad: float, k: float) -> void:
+	var x0 := maxi(0, int(at.x - rad * 2.0))
+	var x1 := mini(n - 1, int(at.x + rad * 2.0))
+	var y0 := maxi(0, int(at.y - rad * 2.0))
+	var y1 := mini(n - 1, int(at.y + rad * 2.0))
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			var d2 := (Vector2(x + 0.5, y + 0.5) - at).length_squared() / (rad * rad)
+			if d2 < 4.0:
+				dust[y * n + x] += k * exp(-d2 * 1.5)
 
 
 func _puff(acc: PackedColorArray, n: int, at: Vector2, rad: float, c: Color) -> void:

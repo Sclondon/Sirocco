@@ -75,6 +75,18 @@ func _draw() -> void:
 				best_pos = gp + Vector3(0, Gates.OUTER * float(g["k"]) * 1.3, 0)
 				best_col = Gates.COL.lightened(0.35)
 
+	# the destinations between the systems: Sgr A*, nebulae, the pulsar, comets (scripts/wonders.gd)
+	if main.wonders != null:
+		for k in main.wonders.count():
+			var wp := main.wonders.pos(k)
+			var a := _angle_off(from, fwd, wp)
+			if a < best_angle:
+				best_angle = a
+				var dist := maxf(0.0, from.distance_to(wp) - 60.0)
+				best_text = "%s  %dd" % [main.wonders.wonder_name(k), ceili(dist / speed / Main.DAY_SECONDS)]
+				best_pos = wp + Vector3(0, 60.0 * main.wonders.scales[k] + 10.0, 0)
+				best_col = main.wonders.color(k).lightened(0.3)
+
 	if main.course >= 0:
 		var k := main.planet_scale(main.course)
 		_mark(cam, main.planets[main.course].position + Vector3(0, Data.planet_radius(main.course) * k * 1.1, 0), Color(1.0, 0.85, 0.45), 9.0, true)
