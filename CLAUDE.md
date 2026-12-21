@@ -248,8 +248,10 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   back aboard. Pirates shoot a fighter that is nearer them than the carrier; one shot down is lost (`RunState.wing`)
   and replaced on docking at `Data.FIGHTER.cost` each (`RunState.restock`, a gold toast). One steering rule for
   every mode (velocity turned toward a wanted one at a set rate), Main's ordinary bullets, at most six: cheap on
-  phones. Model: `Data.FIGHTER.model`, a placeholder (the Veil's model at 0.55) until the fighter concepts become
-  models; swap the name and scale. No bay upgrade yet (it would need a port tab).
+  phones. Models (26c4ed5): `assets/models/fighters/<kind>.glb` (interceptor, bomber, drone, scout; real size,
+  nose -Z), loaded by `Models.fighter(kind)`; each kind's size and engine row in `Data.FIGHTER_KINDS`, each carrier's
+  mix by hull name in `Data.WINGS` (`Data.wing_kind(h, slot)`). Stats (speed, hp, guns) are still shared in
+  `Data.FIGHTER`. No bay upgrade yet (it would need a port tab).
 - The old player ship (v1: the generator mesh with the sheet projected on it, 6 m, built by
   `tools/build_player_ship.py`) is retired in `art/ship/retired_v1_live/` (glb, textures, imports). v2 (hard-cut
   plates, `build_player_ship_v2.py`) is in `art/ship/retired_v2/`; the user, of v2: "looks way less like the concept
