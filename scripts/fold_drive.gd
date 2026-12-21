@@ -25,6 +25,7 @@ enum F { IDLE, CHARGE, FOLD }
 
 var main: Main
 var mode := F.IDLE
+var _calmed := false # the wake was settled on arriving over a planet
 var _after_leave := false # pressed over a planet: the ship is climbing out of orbit, the fold starts once clear
 var speed_mult := 8.0 # top speed while folding, times the ship's own
 var charge_time := 0.5 # seconds from switching on to the jump (a brief charge-up)
@@ -217,7 +218,14 @@ func _process(delta: float) -> void:
 	# the wake: the ship stirs the galaxy below as it goes (only while flying)
 	if main.galaxy != null:
 		main.galaxy.wake_strength = wake_strength
-		if main.state == Main.S.FLY:
+		if s.sphere:
+			# over a planet the camera rolls to the planet's radius, and the flat wake ribbon left behind on the plane
+			# then stands across the view as a wall: settle the wake once on arrival, and stir none while there
+			if not _calmed:
+				main.galaxy.calm()
+				_calmed = true
+		elif main.state == Main.S.FLY:
+			_calmed = false
 			main.galaxy.stir(s.position, s.speed, delta, s.forward())
 	# the charge: a glow gathering at the nose
 	if mode == F.CHARGE:
