@@ -51,7 +51,7 @@ func _draw() -> void:
 			best_pos = main.planets[i].position + Vector3(0, Data.planet_radius(i) * k * 1.1, 0)
 			best_col = Color(1.0, 0.85, 0.45) if i == main.course else Color(1.0, 0.9, 0.8)
 	for s in Data.SYSTEMS.size():
-		if s == here:
+		if s == here or not Data.on_layer(s): # (other layers' systems are unnamed points)
 			continue
 		var pos := Data.system_pos(s)
 		var a := _angle_off(from, fwd, pos)

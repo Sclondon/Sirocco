@@ -36,32 +36,62 @@ systems you travel between; no rings on planets; no dust storms.
 The user (2026-12-21): "Lets have 12 systems that make up the great houses and an imperial world. Earth and our
 system should be added as well, and planets should have moons you can visit / orbit as well (and for gas giants with
 many, some out of plane you can't, theyre just for setting.)", then "the galaxy should be the milky way and the
-systems based on real stars". Fourteen systems on the flight plane, each a real star (`Data.SYSTEMS`: `real`, `type`,
-galactic longitude `l` and distance `ly`). Sagittarius A* is the origin; the Sun sits 3200 toward +z out on the
-Orion Spur; each star lies in its true direction from the Sun, its distance squeezed by `Data.galactic_dist` (the
-galaxy agent's mapping) and then nudged out, keeping the order of real distance, until systems are at least 1250
-apart and 1450 from Sol (so most sit at the nudge, not the formula). The throne, Corith, is Kaus Australis, the
-nearest of the picks to the core (750 from Sgr A*). Stars are drawn at sizes by type (white dwarf 11 to hypergiant
-140); six have a companion drawn beside them (`pair`, scenery). Reach per system (`reach`, `Data.system_reach`, 480
-to 820). The map spans ~6500 x 5300; `WORLD_EDGE` 6900 from Sgr A*. The real star's name shows small on the zoomed
-star chart only (Claude's pick). Which star each house holds: Claude's pick, by the houses' looks.
+systems based on real stars", then "yes the center of the milky way is the center of the map", "Their positions
+should be accurate" and, on layers, "Instead of everything being on the same plane, lets add layers you can switch
+between, the current layer being the top" and "Obviously other systems and anything can go on the other layers".
+Every system sits on a real star, cluster or star-forming region at its REAL place (`Data.SYSTEMS`: `real`, `type`,
+galactic longitude `l`, latitude `b`, distance `ly`): `Data.system_pos` is `Data.galactic(l, ly x cos b)` (the
+galaxy agent's mapping: Sagittarius A* at the origin, the Sun 3200 toward +z, directions true, distance squeezed), and
+nothing is nudged by hand. Values looked up 2026-12-21: maser parallaxes from Reid et al. 2019 (VizieR J/ApJ/885/131),
+globular clusters from Baumgardt & Vasiliev 2021, stars from Gaia-era papers (Eta Carinae 2.3 kpc, LBV 1806-20 8.7
+kpc Bibby 2008, Westerlund 1 ~4.1 kpc, Rho Cassiopeiae 2.8 kpc). The core is the middle of the map: to have systems
+round it, the houses moved from their first near stars (Alpha Centauri, Vega...) to objects spread over the disc,
+the Perseus and Outer arms, Norma, and one beyond the core (Claude's picks, keeping 1250+ between any two on a
+layer and the throne clear of Sgr A* itself). The throne, Corith, is LBV 1806-20, one of the most luminous stars
+known, 590 from Sgr A*. Sol stays on the Sun.
 
-| # | House | Real star | Planets (capital first; moons under their planet) |
+**Layers.** A layer is a slice of real height over the galaxy's mid-plane (ly x sin b): within 1000 ly of it is the
+plane (layer 0), above is layer +1, below is layer -1 (`Data.layer_for`, `LAYER_SLICE_LY`; nearly every disc object
+is within a few hundred ly, so the other layers hold the globular clusters of the halo). Every layer is flown on the
+same flat plane (the ship stays at y 0); only the layer flown (`Data.current_layer`) is live: its systems are drawn
+whole, caught, docked at and met, and the others show as faint star points `LAYER_GAP` (220) above or below it,
+unnamed (`Data.layer_y`). `Main.switch_layer(dir)` swoops the world up or down past the ship over 1.5 s (the stick,
+throttle and guns work throughout, as in the orbit swoop); the new layer becomes the one flown halfway, and ships,
+shots and wrecks of the old one stay behind. Not while over a body, folding, mid-switch or with pirates on you
+(Claude's pick). Keys PageUp / PageDown for now; the console's control is the console agent's. Destinations take a
+layer the same way (the galaxy agent's; the Cat's Eye is on +1). Two houses live on the layer above: Rusk (Omega
+Centauri, with Ochre, a spice world) and Aurelline. The systems with no house there and below have made-up names.
+Stars are drawn at sizes by type (60 to 150); five have a companion drawn beside them (`pair`, scenery). Reach per
+system 420 to 820. The map spans ~7300 x 10200 on the layers; `WORLD_EDGE` 6900 from Sgr A*. The real name shows
+small on the zoomed star chart only.
+
+| # | House | Real object, layer | Planets (capital first; moons under their planet) |
 | --- | --- | --- | --- |
-| 0 | Ossuren (home) | Alpha Centauri A + B | Zahra, Ennedi |
-| 1 | Vael | Vega | Nefta, Kesh, Ourika |
-| 2 | Karst | Betelgeuse | Siwa, Tamar |
-| 3 | Aurelline | Canopus | Dakhla, Hadra |
-| 4 | Nacre | Sirius A + B | Corvel, Brisk (no port) |
-| 5 | Rusk | Aldebaran | Ochre (spice world), Tallow (gas, no port; moon Sennet) |
-| 6 | Astrel | Algol (pair) | Vesper, Grail |
-| 7 | Verdane | Achernar | Lumen (moon Pell, no port), Halcyon (no port) |
-| 8 | Corith, the throne | Kaus Australis | Aurel, Regalia (gas, no port; moon Crest), Bastion |
-| 9 | Lirr | Spica (pair) | Cinder, Mire (no port) |
-| 10 | Rhime | Polaris (pair) | Glacis, Pale (gas, no port; moon Sleet, no port) |
-| 11 | Solenne | Deneb | Mirage, Ember (spice world) |
-| 12 | Sable | Eta Carinae (pair) | Shroud, Cerule (spice world) |
-| 13 | Sol | the Sun | Mercury, Venus, Earth (Moon), Mars, Jupiter (Io, Europa, Ganymede, Callisto), Saturn (Titan), Uranus, Neptune |
+| 0 | Ossuren (home) | Rho Cassiopeiae (yellow hypergiant), 0 | Zahra, Ennedi |
+| 1 | Vael | NGC 3603 (young massive cluster), 0 | Nefta, Kesh, Ourika |
+| 2 | Karst | Westerlund 1 (red supergiant W26), 0 | Siwa, Tamar |
+| 3 | Aurelline | G097.53+03.18 (Outer arm), **+1** | Dakhla, Hadra |
+| 4 | Nacre | Sh2-269 (Perseus arm), 0 | Corvel, Brisk (no port) |
+| 5 | Rusk | Omega Centauri (globular), **+1** | Ochre (spice world), Tallow (gas, no port; moon Sennet) |
+| 6 | Astrel | W51 (pair), 0 | Vesper, Grail |
+| 7 | Verdane | G075.29+01.32 (Outer arm), 0 | Lumen (moon Pell, no port), Halcyon (no port) |
+| 8 | Corith, the throne | LBV 1806-20, 0 | Aurel, Regalia (gas, no port; moon Crest), Bastion |
+| 9 | Lirr | G007.47+00.05, beyond the core (pair), 0 | Cinder, Mire (no port) |
+| 10 | Rhime | G048.60+00.02, Perseus arm (pair), 0 | Glacis, Pale (gas, no port; moon Sleet, no port) |
+| 11 | Solenne | G031.24-00.11, Perseus arm, 0 | Mirage, Ember (spice world) |
+| 12 | Sable | Eta Carinae (pair), 0 | Shroud, Cerule (spice world) |
+| 13 | Sol | the Sun, 0 | Mercury, Venus, Earth (Moon), Mars, Jupiter (Io, Europa, Ganymede, Callisto), Saturn (Titan), Uranus, Neptune |
+| 14 | Ivren | M13, +1 | Halde, Wenna |
+| 15 | Calder | M5, +1 | Brae, Tolt |
+| 16 | Thessa | M56, +1 | Cairn, Mereth |
+| 17 | Ombral | M14, +1 | Sorrel, Parr |
+| 18 | Fenn | NGC 4147, +1 | Ashby, Wick |
+| 19 | Yarrow | 47 Tucanae, -1 | Tarn, Gorse |
+| 20 | Sedge | M15, -1 | Quill, Dross |
+| 21 | Varn | M22, -1 | Lusk, Scree |
+| 22 | Ilis | M54 (heart of the Sagittarius dwarf galaxy, beyond the core), -1 | Rook, Hollin |
+| 23 | Tamsin | NGC 2808, -1 | Fable, Gloam |
+| 24 | Orrin | NGC 1851, -1 | Wold, Cress |
 
 Sol is scaled to game distances (orbits 200-760, Jupiter 74 and Earth 30 across in radius, not true ratios) and uses
 real names and looks: Earth's map by latitude (green tropics, desert belts, forest, tundra, ice caps; `kind` "earth"),
@@ -74,9 +104,9 @@ orbit, docked at if they have a port, shrunk and grown with their system. The or
 reach the ship is in, and leaving a moon heads out away from its planet, so it never drops the ship into the planet's
 orbit; catch zones are at least 25 apart. **Scenery moons** (`scenery`: radius, distance, tilt, angle, which moon's
 map) are small spheres on tilted orbits out of the plane, children of their planet: no catching, labels or collision.
-Jupiter, Saturn, Tallow, Regalia and Pale have them. **Ports**: 29 of the 46 bodies (`market`, default true;
+Jupiter, Saturn, Tallow, Regalia and Pale have them. **Ports**: 51 of the 68 bodies (every world of the eleven systems off the house list has a port) (`market`, default true;
 `Data.markets()`); docking, traders and the bot use only those. Small moons' maps bake at 512 (`res`). Planet maps are
-loaded only while their system is drawn (`Models.set_maps`, from `Main._scale_systems`), so a phone never holds all 46.
+loaded only while their system is drawn (`Models.set_maps`, from `Main._scale_systems`), so a phone never holds all 68.
 
 | System | Port | Cheap (made there) | Dear (wanted) |
 | --- | --- | --- | --- |
@@ -109,6 +139,7 @@ loaded only while their system is drawn (`Models.set_maps`, from `Main._scale_sy
 | | Moon | Glass | Relics |
 | | Europa | Water | Relics |
 | | Titan | Ore | Relics |
+| Layers +1 and -1 | (two ports per system) | see each row's cheap / dear in `Data.PLANETS` | |
 
 No port wants what another port of its own system makes, so the money is in the trips between systems. Systems,
 planets, looks, places and trades are Claude's picks.

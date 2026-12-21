@@ -35,7 +35,20 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
 - Everything happens on the plane y = 0; `Ship.heading` is yaw, forward is `(-sin h, 0, -cos h)`. Except the player's ship
   over a planet (`ship.sphere`, see Orbit): then `ship.forward()` is `ship.dir`, 3D, and `heading` only follows it.
 - The map lives in `Data.SYSTEMS` (star places) and `Data.PLANETS` (each with `system`, `angle`, `orbit`); use
-  `Data.planet_pos`, `Data.system_pos`, `Data.system_at`, never a star at the origin.
+  `Data.planet_pos`, `Data.system_pos`, `Data.system_at`, never a star at the origin. **Systems sit at their real
+  places** (the user, 2026-12-21: "yes the center of the milky way is the center of the map", "Their positions should
+  be accurate"): a row has the real object's `l`, `b`, `ly`, and `system_pos` is `Data.galactic(l, ly x cos b)`, worked
+  out once. Never place or nudge one by hand; to change where a system is, give it a different real object (looked
+  up, not from memory). Picks, sources and the table: DESIGN.md "The map".
+- **Layers** (the user, 2026-12-21: "lets add layers you can switch between, the current layer being the top",
+  "Obviously other systems and anything can go on the other layers"): `Data.LAYERS` [1, 0, -1], each system's and
+  destination's layer from its real height (`Data.layer_for(b, ly)`: within 1000 ly of the mid-plane is 0).
+  `Data.current_layer` is the one flown; game logic keeps to it (`Data.on_layer(s)`, `planet_on_layer(i)`,
+  `markets_here()`; `system_at`, orbit catching, docking, `_push_out`, the fold's drop-outs, the tow, the bot and the
+  markers already do). The ship stays at y 0; other layers are drawn `Data.layer_y(l, main.layer_f)` above or below
+  (faint points, unnamed). `Main.switch_layer(dir)` / `can_switch_layer` / `switching_layer()`: a 1.5 s swoop with full
+  control; the layer flips halfway and traffic, traders, wrecks and shots are cleared. Gates and lanes are built
+  from every system at start: they must keep to a layer too (the traffic agent's).
 - Distant systems are drawn shrunk about their star (the user, 2026-12-20): `Main._scale_systems` moves and scales
   the `planets` nodes, star nodes and light reach each frame. So `planets[i].position` is where a planet is DRAWN;
   game logic (docking, collisions, bot, course, towing) must use `Data.planet_pos(i)`. On-screen marks use the drawn
