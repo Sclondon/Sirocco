@@ -1,0 +1,399 @@
+class_name Traffic
+extends Node
+## Ships going about their business, met in the world instead of rolled at random (the user, 2026-12-20: "The
+## events shouldnt just randomly pop up, you should have to run into the pirates, traders etc going about their
+## business"). Placement, numbers and rules are Claude's picks (DESIGN.md, "Traffic"):
+##   - Pirates lurk or patrol in groups, most on the lanes between systems, fewer inside systems, few near home.
+##     They see the ship within `notice` and come for it; the pirate card (pay or fight) opens when they reach `meet`.
+##     Outrun them past `lose` and they go back to their beat.
+##   - Traders fly real routes between planets, stop at the far planet a while, then set off for another. Fly up to
+##     one (within `hail`) and it hails you: the trader card.
+##   - Wrecks drift where they were lost; fly into one to salvage it (as before).
+##   - Ships live in a ring round the player: made 520-820 away, gone past 1150, a cap per kind.
+##   - Nothing starts during a fold (you fold past them), in orbit round a planet (pirates hold off outside it), or
+##     while another card or fight is on. Seen from afar by a glow in their engine colour that keeps a few pixels.
+
+const SPAWN_MIN := 520.0
+const SPAWN_MAX := 820.0
+const DESPAWN := 1150.0
+const MAX_GROUPS := 2
+const MAX_TRADERS := 4
+const MAX_WRECKS := 2
+const TRADER_SPEED := 34.0
+const PIRATE_GLOW := Color(1.0, 0.3, 0.15)
+const TRADER_GLOW := Color(1.0, 0.75, 0.35)
+
+var main: Main
+var enabled := true # tools turn traffic off to film other things
+var pirate_rate := 1.0 # how often pirate groups turn up (0 none)
+var notice := 240.0 # pirates see the ship within this
+var meet := 75.0 # the pirate card opens within this
+var lose := 520.0 # pirates give up beyond this
+var hail := 45.0 # a trader hails within this (times the hull's size)
+var groups: Array[Dictionary] = [] # {ships: Array[Pirate], posts: Array[Vector3], post: int, hunting: bool, calm: float}
+var traders: Array[Dictionary] = [] # {node, to: int, wait: float, hailed: bool}
+var rng := RandomNumberGenerator.new()
+var _t_pirate := 4.0
+var _t_trader := 0.5
+var _t_wreck := 8.0
+
+
+func _ready() -> void:
+	rng.randomize()
+
+
+## Called by Main._fly each frame.
+func step(delta: float) -> void:
+	if main.run == null:
+		return
+	_step_groups(delta)
+	_step_traders(delta)
+	if not enabled:
+		return
+	_t_pirate -= delta
+	_t_trader -= delta
+	_t_wreck -= delta
+	if _t_pirate <= 0.0:
+		_t_pirate = rng.randf_range(10.0, 16.0)
+		if groups.size() < MAX_GROUPS:
+			_try_pirates()
+	if _t_trader <= 0.0:
+		_t_trader = rng.randf_range(6.0, 11.0)
+		if traders.size() < MAX_TRADERS:
+			_try_trader()
+	if _t_wreck <= 0.0:
+		_t_wreck = rng.randf_range(18.0, 30.0)
+		if main.derelicts.size() < MAX_WRECKS and rng.randf() < 0.5:
+			var p := _spot(400.0, 700.0, 1.0)
+			if p != Vector3.INF:
+				_wreck(p)
+
+
+## Can a meeting start now?
+func _free() -> bool:
+	return main.state == Main.S.FLY and not main.fold.busy() and main.near_planet < 0 and main.orbit_planet < 0 \
+		and main.pirates.is_empty()
+
+
+func clear() -> void:
+	for g in groups:
+		for p in g["ships"]:
+			p.queue_free()
+	groups.clear()
+	for t in traders:
+		t["node"].queue_free()
+	traders.clear()
+
+
+# ---------------------------------------------------------------- where things go
+
+## A random point between rmin and rmax from the player, mostly ahead (within ahead_spread radians), clear of every
+## planet and star and inside the map; Vector3.INF when none was found.
+func _spot(rmin: float, rmax: float, ahead_spread: float) -> Vector3:
+	var s := main.ship
+	for k in 8:
+		var a := s.heading + rng.randf_range(-ahead_spread, ahead_spread)
+		if rng.randf() < 0.25:
+			a = rng.randf() * TAU
+		var p := Vector3(s.position.x, 0.0, s.position.z) + Vector3(-sin(a), 0.0, -cos(a)) * rng.randf_range(rmin, rmax)
+		if _clear(p, 150.0):
+			return p
+	return Vector3.INF
+
+
+func _clear(p: Vector3, pad: float) -> bool:
+	if p.length() > Data.WORLD_EDGE - 60.0:
+		return false
+	for i in Data.PLANETS.size():
+		if p.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + pad:
+			return false
+	for s in Data.SYSTEMS.size():
+		if p.distance_to(Data.system_pos(s)) < Data.star_radius(s) * maxf(main.star_big, 1.0) + pad:
+			return false
+	return true
+
+
+## The lane between two systems nearest p: [distance, direction along it].
+func _lane(p: Vector3) -> Array:
+	var best := INF
+	var dir := Vector3.FORWARD
+	for a in Data.SYSTEMS.size():
+		for b in range(a + 1, Data.SYSTEMS.size()):
+			var pa := Data.system_pos(a)
+			var pb := Data.system_pos(b)
+			var ab := pb - pa
+			var t := clampf((p - pa).dot(ab) / ab.length_squared(), 0.0, 1.0)
+			var d := p.distance_to(pa + ab * t)
+			if d < best:
+				best = d
+				dir = ab.normalized()
+	return [best, dir]
+
+
+## How likely pirates are at p: few in the home system, some in other systems, most in the open, most of all on
+## the lanes between systems; more when the hold is worth more.
+func danger(p: Vector3) -> float:
+	var sys := Data.system_at(p)
+	var d := 1.0
+	if sys == Data.planet_system(0):
+		d = 0.12
+	elif sys >= 0:
+		d = 0.4
+	elif float(_lane(p)[0]) < 220.0:
+		d = 1.4
+	return d * (1.0 + minf(main.run.cargo_value() / 3000.0, 0.6))
+
+
+# ---------------------------------------------------------------- pirates
+
+func _try_pirates() -> void:
+	var p := _spot(SPAWN_MIN, SPAWN_MAX, 1.3)
+	if p == Vector3.INF:
+		return
+	if rng.randf() * 2.2 > danger(p) * pirate_rate:
+		return
+	var n := 1
+	if main.run.day > 40.0 and rng.randf() < 0.5:
+		n += 1
+	if main.run.day > 90.0 and rng.randf() < 0.5:
+		n += 1
+	var posts: Array[Vector3] = [p]
+	var lane := _lane(p)
+	if float(lane[0]) < 260.0 and rng.randf() < 0.6:
+		# a patrol up and down the lane
+		var along: Vector3 = lane[1]
+		posts = [p - along * 220.0, p + along * 220.0]
+	_add_group(p, n, posts, false)
+
+
+func _add_group(p: Vector3, n: int, posts: Array[Vector3], hunting: bool) -> void:
+	var ships: Array[Pirate] = []
+	var day := main.run.day
+	for j in n:
+		var pr := Pirate.new()
+		pr.setup(Models.fleet(Data.PIRATE_MODEL))
+		pr.position = p + Vector3(rng.randf_range(-20.0, 20.0), 0.0, rng.randf_range(-20.0, 20.0)) + Vector3.RIGHT * j * 16.0
+		pr.heading = rng.randf() * TAU
+		pr.rotation.y = pr.heading
+		pr.max_speed = 44.0 + day * 0.07
+		pr.hp = 25.0 + day * 0.35
+		pr.damage = 5.0 + day / 25.0
+		pr.slot = Vector3(j * 16.0, 0.0, j * 9.0)
+		main.add_child(pr)
+		_beacon(pr, PIRATE_GLOW)
+		ships.append(pr)
+	groups.append({"ships": ships, "posts": posts, "post": 0, "hunting": hunting, "calm": 0.0, "aim": posts[0]})
+
+
+func _step_groups(delta: float) -> void:
+	var s := main.ship
+	for gi in range(groups.size() - 1, -1, -1):
+		var g: Dictionary = groups[gi]
+		var ships: Array = g["ships"]
+		if ships.is_empty():
+			groups.remove_at(gi)
+			continue
+		var lead: Pirate = ships[0]
+		var dist := INF
+		for p in ships:
+			dist = minf(dist, p.position.distance_to(s.position))
+		if dist > DESPAWN:
+			for p in ships:
+				p.queue_free()
+			groups.remove_at(gi)
+			continue
+		g["calm"] = maxf(0.0, float(g["calm"]) - delta)
+		var orbiting := main.orbit_planet >= 0 or main.near_planet >= 0
+		if not g["hunting"]:
+			if enabled and dist < notice and float(g["calm"]) <= 0.0 and not main.fold.busy() and not orbiting \
+					and main.state == Main.S.FLY:
+				g["hunting"] = true
+				main.hud.toast("pirate", "", Color(1.0, 0.4, 0.3))
+		elif dist > lose:
+			g["hunting"] = false
+			g["calm"] = 20.0
+		if g["hunting"]:
+			var target := s.position
+			if orbiting:
+				# hold off outside the orbit and wait
+				var i: int = main.orbit_planet if main.orbit_planet >= 0 else main.near_planet
+				var c := Data.planet_pos(i)
+				var out := lead.position - c
+				out.y = 0.0
+				target = c + out.normalized() * (Data.planet_radius(i) + main.orbit_reach + 90.0)
+			for p in ships:
+				if orbiting:
+					p.cruise(delta, target + p.slot, 0.6)
+				else:
+					p.step(delta, s.position, s.forward() * s.speed) # no shots before the card
+				main._push_out(p, 5.0)
+			if dist < meet and _free():
+				groups.remove_at(gi)
+				main.meet_pirates(ships)
+			continue
+		# about their business: to the current post, then the next
+		var aim: Vector3 = g["aim"]
+		if lead.position.distance_to(aim) < 25.0:
+			var posts: Array = g["posts"]
+			g["post"] = (int(g["post"]) + 1) % posts.size()
+			var base: Vector3 = posts[g["post"]]
+			aim = base + Vector3(rng.randf_range(-90.0, 90.0), 0.0, rng.randf_range(-90.0, 90.0))
+			if not _clear(aim, 40.0):
+				aim = base
+			g["aim"] = aim
+		for p in ships:
+			p.cruise(delta, aim + p.slot, 0.45)
+			main._push_out(p, 5.0)
+	_beacons()
+
+
+# ---------------------------------------------------------------- traders
+
+func _try_trader() -> void:
+	var me := Vector3(main.ship.position.x, 0.0, main.ship.position.z)
+	for k in 6:
+		var a := rng.randi_range(0, Data.PLANETS.size() - 1)
+		var b := rng.randi_range(0, Data.PLANETS.size() - 2)
+		if b >= a:
+			b += 1
+		var pa := Data.planet_pos(a)
+		var pb := Data.planet_pos(b)
+		var picks: Array[Vector3] = []
+		for j in 41:
+			var q := pa.lerp(pb, j / 40.0)
+			var d := q.distance_to(me)
+			if d > SPAWN_MIN * 0.8 and d < SPAWN_MAX and _clear(q, 30.0):
+				picks.append(q)
+		if picks.is_empty():
+			continue
+		_add_trader(picks[rng.randi_range(0, picks.size() - 1)], b)
+		return
+
+
+func _add_trader(p: Vector3, to: int) -> Node3D:
+	var tm := String(Data.TRADER_MODELS[rng.randi_range(0, Data.TRADER_MODELS.size() - 1)])
+	var t := Models.fleet(tm)
+	var tg := EngineGlow.new()
+	t.get_child(0).add_child(tg)
+	tg.setup(Data.engine_for(tm))
+	tg.power = 0.8
+	t.position = p
+	var to_v := Data.planet_pos(to) - p
+	t.rotation.y = atan2(-to_v.x, -to_v.z)
+	main.add_child(t)
+	_beacon(t, TRADER_GLOW)
+	traders.append({"node": t, "to": to, "wait": 0.0, "hailed": false})
+	return t
+
+
+func _step_traders(delta: float) -> void:
+	var s := main.ship
+	for i in range(traders.size() - 1, -1, -1):
+		var tr: Dictionary = traders[i]
+		var t: Node3D = tr["node"]
+		var dist := t.position.distance_to(s.position)
+		if dist > DESPAWN:
+			t.queue_free()
+			traders.remove_at(i)
+			continue
+		if float(tr["wait"]) > 0.0:
+			# docked at a planet for a while, then off to another
+			tr["wait"] = float(tr["wait"]) - delta
+			if float(tr["wait"]) <= 0.0:
+				var from: int = tr["to"]
+				var nxt := rng.randi_range(0, Data.PLANETS.size() - 2)
+				if nxt >= from:
+					nxt += 1
+				tr["to"] = nxt
+				tr["hailed"] = false
+				var way := (Data.planet_pos(nxt) - Data.planet_pos(from)).normalized()
+				t.position = Data.planet_pos(from) + way * (Data.planet_radius(from) + 20.0)
+				t.rotation.y = atan2(-way.x, -way.z)
+				t.show()
+			continue
+		var goal := Data.planet_pos(tr["to"])
+		var to_v := goal - t.position
+		var want := atan2(-to_v.x, -to_v.z)
+		t.rotation.y += clampf(wrapf(want - t.rotation.y, -PI, PI), -0.8 * delta, 0.8 * delta)
+		var h := t.rotation.y
+		t.position += Vector3(-sin(h), 0.0, -cos(h)) * TRADER_SPEED * delta
+		main._push_out(t, 8.0)
+		if to_v.length() < Data.planet_radius(tr["to"]) + 25.0:
+			t.hide()
+			tr["wait"] = rng.randf_range(5.0, 10.0)
+			continue
+		if enabled and not tr["hailed"] and dist < hail * main.ship_size() and _free():
+			tr["hailed"] = true
+			main.meet_trader(t)
+
+
+# ---------------------------------------------------------------- wrecks and dev
+
+func _wreck(p: Vector3) -> void:
+	var d := Models.derelict()
+	d.position = p
+	main.add_child(d)
+	main.derelicts.append(d)
+
+
+## Dev panel and test shots: a meeting of kind k (0 pirates, 1 wreck, 2 trader) right now.
+func dev_spawn(k: int) -> void:
+	var s := main.ship
+	match k:
+		0:
+			var n := 1 + (1 if main.run.day > 40.0 else 0)
+			var p := s.position + s.forward() * 180.0
+			p.y = 0.0
+			_add_group(p, n, [p] as Array[Vector3], true)
+			var g: Dictionary = groups.pop_back()
+			for pr in g["ships"]:
+				var to: Vector3 = s.position - pr.position
+				pr.heading = atan2(-to.x, -to.z)
+				pr.rotation.y = pr.heading
+			main.meet_pirates(g["ships"])
+		1:
+			var p := s.position + s.forward() * 130.0
+			p.y = 0.0
+			_wreck(p)
+		2:
+			var p := s.position + s.forward() * 40.0 * main.ship_size() + s.right() * 14.0 * main.ship_size()
+			p.y = 0.0
+			var near := 0
+			var nd := INF
+			for i in Data.PLANETS.size():
+				var d := p.distance_to(Data.planet_pos(i))
+				if d < nd and d > 200.0:
+					nd = d
+					near = i
+			var t := _add_trader(p, near)
+			traders[-1]["hailed"] = true
+			t.rotation.y = s.heading + 0.25
+			main.meet_trader(t)
+
+
+# ---------------------------------------------------------------- seen from afar
+
+## A soft glow in the ship's engine colour that keeps a few pixels on screen however far away it is.
+func _beacon(n: Node3D, c: Color) -> void:
+	var b := Fx.sprite("glow", c * 1.6, 1.0)
+	b.name = "Beacon"
+	n.add_child(b)
+
+
+func _beacons() -> void:
+	var cam_p := main.cam.global_position
+	for g in groups:
+		for p in g["ships"]:
+			_size_beacon(p, cam_p)
+	for t in traders:
+		_size_beacon(t["node"], cam_p)
+
+
+func _size_beacon(n: Node3D, cam_p: Vector3) -> void:
+	var b := n.get_node_or_null("Beacon") as Node3D
+	if b == null:
+		return
+	var d := n.global_position.distance_to(cam_p)
+	var k := smoothstep(90.0, 220.0, d)
+	b.visible = k > 0.01
+	b.scale = Vector3.ONE * maxf(d * 0.045 * k, 0.01)

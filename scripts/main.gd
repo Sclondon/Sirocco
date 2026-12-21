@@ -73,7 +73,7 @@ var derelicts: Array[Node3D] = []
 var docked_at := -1
 var near_planet := -1
 var course := -1
-var next_encounter := 0.0
+var next_encounter := 0.0 # unused since encounters are met in the world (Traffic); kept for old tools
 var rng := RandomNumberGenerator.new()
 var bot := false
 var best := 0
@@ -83,6 +83,7 @@ var _bot_wait := 0.0
 var _ship_kind := 0
 var traders: Array[Node3D] = [] # passing trader ships (looks only; the deal is the card)
 var fold: FoldDrive # the long-distance drive and its wake (scripts/fold_drive.gd)
+var traffic: Traffic # pirates, traders and wrecks out in the world (scripts/traffic.gd)
 
 
 func _ready() -> void:
@@ -96,6 +97,9 @@ func _ready() -> void:
 	fold = FoldDrive.new()
 	fold.main = self
 	add_child(fold)
+	traffic = Traffic.new()
+	traffic.main = self
+	add_child(traffic)
 	_load_best()
 	show_title()
 	if bot:
@@ -429,7 +433,6 @@ func undock() -> void:
 		return
 	state = S.FLY
 	near_planet = -1
-	next_encounter = rng.randf_range(6.0, 14.0)
 	_into_orbit(docked_at)
 	_follow_cam(1.0, true)
 	hud.show_flight()
@@ -658,6 +661,8 @@ func end_run() -> void:
 func _clear_space() -> void:
 	if fold != null:
 		fold.stop()
+	if traffic != null:
+		traffic.clear()
 	for p in pirates:
 		p.queue_free()
 	pirates.clear()
@@ -756,13 +761,7 @@ func _fly(delta: float) -> void:
 	for i in planets.size():
 		if ship.position.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + orbit_reach:
 			near_planet = i
-	# encounters mostly happen on the long legs between systems
-	next_encounter -= delta * fold.day_rate() * (0.25 if Data.system_at(ship.position) >= 0 else 1.0)
-	if next_encounter <= 0.0 and not fold.busy(): # nothing meets a ship mid-fold
-		if near_planet >= 0 or pirates.size() > 0:
-			next_encounter = 3.0
-		else:
-			_roll_encounter()
+	traffic.step(delta) # encounters are ships met out there, not a timer (the user's call, 2026-12-20)
 	if run.over():
 		end_run()
 		return
@@ -874,6 +873,8 @@ func _step_bullets(delta: float) -> void:
 		elif ship.position.distance_to(n.position) < 3.2 * minf(ship_size(), 1.8):
 			hit = true
 			damage_player(float(b["dmg"]))
+			if state != S.FLY: # wrecked: _clear_space has emptied the list already
+				return
 		if hit:
 			Fx.impact(self, n.position, b["vel"], b["mine"], 1.0 if b["mine"] else minf(ship_size(), 1.8))
 		if hit or float(b["life"]) <= 0.0:
@@ -952,41 +953,9 @@ func _blast(pos: Vector3, size: float, c: Color) -> void:
 
 # ---------------------------------------------------------------- encounters
 
-func _ahead(dist: float, spread: float) -> Vector3:
-	var a := ship.heading + rng.randf_range(-spread, spread)
-	return ship.position + Vector3(-sin(a), 0.0, -cos(a)) * dist
-
-
-func _roll_encounter() -> void:
-	next_encounter = rng.randf_range(16.0, 28.0)
-	var value := run.cargo_value()
-	var weights := [36.0 + minf(value / 60.0, 40.0), 26.0, 22.0] # pirates, wreck, trader
-	var total := 0.0
-	for w in weights:
-		total += w
-	var r := rng.randf() * total
-	var k := 0
-	for i in weights.size():
-		r -= weights[i]
-		if r <= 0.0:
-			k = i
-			break
-	_encounter(k)
-
-
-func _encounter(k: int) -> void:
-	match k:
-		0:
-			_pirates()
-		1:
-			_derelict()
-		2:
-			_trader()
-
-
 func dev_encounter(k: int) -> void:
 	if state == S.FLY:
-		_encounter(k)
+		traffic.dev_spawn(k)
 
 
 ## Dev: pays for and buys the next hull in the list (wraps round to the first).
@@ -1010,22 +979,10 @@ func dev_warp() -> void:
 	_follow_cam(1.0, true)
 
 
-func _pirates() -> void:
-	var n := 1
-	if run.day > 40.0 and rng.randf() < 0.5:
-		n += 1
-	if run.day > 90.0 and rng.randf() < 0.5:
-		n += 1
-	for j in n:
-		var p := Pirate.new()
-		p.setup(Models.fleet(Data.PIRATE_MODEL))
-		p.position = _ahead(rng.randf_range(160.0, 210.0), 0.6) + ship.right() * (j * 14.0)
-		p.heading = atan2(-(ship.position - p.position).x, -(ship.position - p.position).z)
-		p.rotation.y = p.heading
-		p.max_speed = 44.0 + run.day * 0.07
-		p.hp = 25.0 + run.day * 0.35
-		p.damage = 5.0 + run.day / 25.0
-		add_child(p)
+## A pirate group has reached the ship (Traffic): they join the fight list and the card asks pay or fight.
+func meet_pirates(group: Array) -> void:
+	var n := group.size()
+	for p in group:
 		pirates.append(p)
 	var demand := maxi(60, int(run.net_worth() * 0.12))
 	state = S.POPUP
@@ -1049,14 +1006,6 @@ func _resume() -> void:
 	hud.show_flight()
 
 
-func _derelict() -> void:
-	var d := Models.derelict()
-	d.position = _ahead(rng.randf_range(110.0, 160.0), 0.5)
-	add_child(d)
-	derelicts.append(d)
-	hud.toast("derelict", "", Color(0.4, 0.8, 1.0))
-
-
 func _step_derelicts(delta: float) -> void:
 	for i in range(derelicts.size() - 1, -1, -1):
 		var d := derelicts[i]
@@ -1078,23 +1027,12 @@ func _step_derelicts(delta: float) -> void:
 			derelicts.remove_at(i)
 
 
-func _trader() -> void:
+## The ship has flown up to a trader (Traffic): it hails, buying what you carry or selling a good cheap.
+func meet_trader(_t: Node3D) -> void:
 	var held: Array[int] = []
 	for g in Data.GOODS.size():
 		if run.cargo[g] > 0:
 			held.append(g)
-	# the trader's ship pulls up alongside, ahead and to one side, and flies on after the deal
-	var tm := String(Data.TRADER_MODELS[rng.randi_range(0, Data.TRADER_MODELS.size() - 1)])
-	var t := Models.fleet(tm)
-	var tg := EngineGlow.new()
-	t.get_child(0).add_child(tg)
-	tg.setup(Data.engine_for(tm))
-	tg.power = 0.8
-	var side := 1.0 if rng.randf() < 0.5 else -1.0
-	t.position = ship.position + ship.forward() * 40.0 * ship_size() + ship.right() * side * 14.0 * ship_size()
-	t.rotation.y = ship.heading + side * 0.25
-	add_child(t)
-	traders.append(t)
 	state = S.POPUP
 	_bot_wait = 0.5
 	hud.flight.hide()

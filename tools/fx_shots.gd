@@ -35,6 +35,9 @@ func _shot(name: String) -> void:
 
 func _place(main, pos: Vector3, toward: Vector3) -> void:
 	var to: Vector3 = toward - pos
+	main.orbit_planet = -1 # out in open space, off any planet's sphere
+	main.ship.sphere = false
+	main.ship.basis = Basis()
 	main.ship.position = pos
 	main.ship.heading = atan2(-to.x, -to.z)
 	main.ship.rotation.y = main.ship.heading
@@ -62,7 +65,8 @@ func _run() -> void:
 	var start := Vector3(-520, 0, 830)
 	main.course = 2
 	_place(main, start, Data.planet_pos(2))
-	main.next_encounter = 999.0
+	main.traffic.enabled = false
+	main.traffic.clear()
 	await _frames(60)
 	await _shot("engines")
 	# a laser fight: one pirate close ahead
@@ -83,7 +87,7 @@ func _run() -> void:
 	for p in main.pirates:
 		p.queue_free()
 	main.pirates.clear()
-	main.next_encounter = 999.0
+	main.traffic.enabled = false
 	await _frames(20)
 	_place(main, start, Data.planet_pos(2))
 	main.ship.speed = main.ship.max_speed
@@ -104,6 +108,7 @@ func _run() -> void:
 	else:
 		await _frames(20)
 		await _shot("fold_a")
+		print("wake trail %d places, galaxy top %.1f" % [main.galaxy._trail.size(), main.galaxy.global_position.y])
 		await _frames(25)
 		await _shot("fold_b")
 	var waited := 0
@@ -119,7 +124,7 @@ func _run() -> void:
 	var kp: Vector3 = Data.planet_pos(4)
 	var out_dir: Vector3 = (kp - Data.system_pos(int(Data.PLANETS[4]["system"]))).normalized()
 	_place(main, kp + Vector3(-out_dir.z, 0.0, out_dir.x) * 900.0, kp)
-	main.next_encounter = 999.0
+	main.traffic.enabled = false
 	main.fold.toggle()
 	var w2 := 0
 	while (main.fold.mode != 0 or w2 < 5) and w2 < 900:
