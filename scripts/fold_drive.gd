@@ -35,6 +35,10 @@ var _t := 0.0
 var _amt := 0.0 # how much of the wake is showing, 0..1
 var _aim := false
 var _charge: MeshInstance3D
+## The body (Main's numbering: planets, then stars) the fold started beside, ignored until the ship is this far
+## over its surface (-1: none).
+var _left := -1
+const LEAVE_CLEAR := 300.0
 
 
 func _ready() -> void:
@@ -89,6 +93,16 @@ func _engage() -> void:
 	mode = F.CHARGE
 	_t = 0.0
 	_aim = false
+	# the body the ship folds away from (just left its orbit, or flying by it): the drop-out checks ignore it, and
+	# gates, until the ship is clear of it, or the fold would end at once, the nose still toward it (the Chrome check
+	# of 43ff170: "the lever seems to do nothing")
+	_left = -1
+	var best := LEAVE_CLEAR
+	for b in main.planets.size() + main.stars.size():
+		var over := main.ship.position.distance_to(main.body_pos(b)) - main.body_radius(b)
+		if over < best:
+			best = over
+			_left = b
 	if main.has_course():
 		var to := main.course_point() - main.ship.position
 		_aim = main.ship.forward().angle_to(to) < deg_to_rad(100.0)
@@ -96,11 +110,36 @@ func _engage() -> void:
 
 func _jump() -> void:
 	mode = F.FOLD
+	_nose_out()
 	_t = 0.0
 	var s := main.ship
 	Fx.burst(main, s.position + s.forward() * 8.0 * main.ship_size(), "flash", Color(0.8, 0.7, 1.0) * 0.5, 12.0, 0.25, 0.2, 1.0)
 	Fx.burst(main, s.position + s.forward() * 6.0, "ring", Color(0.5, 0.8, 1.0) * 0.45, 14.0, 0.5, 0.3, 1.6)
 	main.shake = 0.1
+
+
+# Jumping beside a body with the nose toward it (as after the swoop out of orbit, still over the planet's face), the
+# fold would plough into it and skim round its surface: turn the nose to run past it and out, keeping the side it
+# was turning to.
+func _nose_out() -> void:
+	var s := main.ship
+	if _left < 0 or s.sphere:
+		return
+	var out := s.position - main.body_pos(_left)
+	out.y = 0.0
+	if out.length() < 0.01:
+		return
+	out = out.normalized()
+	var f := s.forward()
+	f.y = 0.0
+	if f.dot(out) > 0.2:
+		return # already heading away
+	var along := f - out * f.dot(out)
+	if along.length() < 0.05:
+		along = out.cross(Vector3.UP)
+	var d := (along.normalized() + out * 0.6).normalized()
+	s.heading = atan2(-d.x, -d.z)
+	s.rotation.y = s.heading
 
 
 func _drop() -> void:
@@ -120,6 +159,7 @@ func _drop() -> void:
 func stop() -> void:
 	mode = F.IDLE
 	_after_leave = false
+	_left = -1
 	if main != null and main.galaxy != null:
 		main.galaxy.calm()
 	_amt = 0.0
@@ -175,8 +215,10 @@ func step(delta: float) -> void:
 	s.glow_extra = 0.0
 	# how far the ship runs before it can slow: a little lead so it stops short, not inside
 	var lead := 40.0 + s.speed * 0.35
+	if _left >= 0 and s.position.distance_to(main.body_pos(_left)) - main.body_radius(_left) > LEAVE_CLEAR + 100.0:
+		_left = -1 # clear of the body it started beside
 	# arrived at the course planet or place (not a gate mouth on the way: gates drop it out below)
-	if main.has_course() and main.course_via.is_empty():
+	if main.has_course() and main.course_via.is_empty() and (_left < 0 or main.course != _left):
 		var pc := main.course_point()
 		var pr := Data.planet_radius(main.course) if main.course >= 0 else 60.0
 		if pc != Vector3.INF and s.position.distance_to(pc) < pr + 60.0 + lead:
@@ -184,14 +226,14 @@ func step(delta: float) -> void:
 			return
 	# a planet or star straight ahead: drop out just short of it
 	for i in Data.PLANETS.size():
-		if _ahead(s, Data.planet_pos(i), Data.planet_radius(i), lead):
+		if i != _left and _ahead(s, Data.planet_pos(i), Data.planet_radius(i), lead):
 			_drop()
 			return
 	for i in Data.SYSTEMS.size():
-		if _ahead(s, Data.system_pos(i), Data.star_radius(i) * maxf(main.star_big, 1.0), lead):
+		if i + main.planets.size() != _left and _ahead(s, Data.system_pos(i), Data.star_radius(i) * maxf(main.star_big, 1.0), lead):
 			_drop()
 			return
-	if main.gates != null and main.gates.blocks(s, lead): # a Wheel gate, as any other body
+	if _left < 0 and main.gates != null and main.gates.blocks(s, lead): # a Wheel gate, as any other body
 		_drop()
 		return
 	if s.position.length() > Data.WORLD_EDGE - 40.0:

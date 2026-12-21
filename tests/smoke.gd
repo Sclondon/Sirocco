@@ -35,6 +35,12 @@ func _run() -> void:
 		if not forced and fights == 0 and i > 60 * 40 and main.state == main.S.FLY:
 			forced = true
 			main.dev_encounter(0)
+			# (in close, inside the pirates' firing reach of 3 gaps, so the fight runs: from the 180 the dev spawn
+			# uses, the bot shot it down from afar and the fight went untested)
+			var gap: float = 12.0 + 3.0 * main.ship_size()
+			for p in main.pirates:
+				p.position = main.ship.position + main.ship.forward() * gap * 2.0 + main.ship.right() * gap * 0.5
+				p.position.y = 0.0
 			print("no pirates met by t=%ds: one brought in" % [i / 60])
 		if i % 600 == 0:
 			print("t=%ds day=%.1f gold=%d hull=%d cargo=%d state=%d" % [i / 60, main.run.day, main.run.gold, main.run.hull, main.run.cargo_count(), main.state])

@@ -5,7 +5,7 @@ user's calls: `C:\Users\stewa\.claude\projects\C--Projects-FrontRangeInstituteGa
 
 ## State (2026-12-20)
 First playable: flight, docking, market, shipyard, hulls to buy (the user's fleet models), repair, four encounter kinds, map, end of run, dev panel, bot.
-On the arcade (live build 1d851ec), open to everyone since 2026-12-21 (the user's call, site PR #311; no scores, not
+On the arcade (live build 43ff170), open to everyone since 2026-12-21 (the user's call, site PR #311; no scores, not
 early access, not featured), github.com/Sclondon/Sirocco (branch `master`, Pages
 from master /). Export: `"$G" --headless --path . --export-release "Web" build/index.html`, commit `build/` with the
 source, then bump `?v=` on SIROCCO_URL in the site's games.tsx (`arcade-publish` skill). Godot 4.8's export templates
