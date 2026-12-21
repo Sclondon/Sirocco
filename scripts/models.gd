@@ -10,8 +10,8 @@ const CLOUD_SHADER := preload("res://shaders/clouds.gdshader")
 const STORM_TEX := preload("res://assets/planets/storm.png")
 const CLOUD_DETAIL := preload("res://assets/planets/cloud_detail.png")
 # The cloud layer floats this far above the surface, times the planet's radius: the deck, and its thicker tops.
-const CLOUD_LOW := 0.11
-const CLOUD_HIGH := 0.145
+const CLOUD_LOW := 0.025
+const CLOUD_HIGH := 0.04
 
 
 static func mat(c: Color, glow := 0.0, unshaded := false) -> StandardMaterial3D:

@@ -121,22 +121,25 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   REPLACES Claude's first pick, an equator-only circle on the plane). Within `orbit_reach` (70) of a planet's
   surface the ship rides the planet as a sphere (`Ship.sphere`, `dir`, `up`; `Main._orbit`): the stick turns the nose
   about the planet's radius and the throttle carries it along the surface, so great circles reach the poles and the
-  far side. The stick's up/down climbs and dives (`orbit_climb` 22/s, between `ship_pad` and `orbit_reach`), the
-  height is held when let go; on arrival and after undocking it settles `orbit_alt` (4 x hull size) over the cloud
-  tops. The ship's up and the camera's ease from the world's up to the radius over ~1.4 s (`_orbit_t`,
-  `orbit_blend`): the camera rides behind and above the ship with that up, so the planet's curve fills the lower view.
+  far side. The stick's up/down climbs and dives (`orbit_climb` 22/s, between `orbit_floor` (1.4 + 1.2 x hull size, level
+  flight, so lower than `ship_pad`) and `orbit_reach`), the height is held when let go; on arrival and after undocking
+  it settles `orbit_alt` (1.2 x hull size) over the cloud tops, ~3.5-4 over the ground (the user: "You orbit too far off
+  the planet you cant even see it behind the ui"; it was ~13). The ship's up and the camera's ease from the world's up to the radius over ~1.4 s (`_orbit_t`,
+  `orbit_blend`): the camera rides close behind and high over the ship with that up, pitched down (`orbit_cam_back` 8,
+  `orbit_cam_up` 11, `orbit_cam_pitch` 48 degrees; landscape 1.3x back, 0.6x up, 10 degrees less), so the surface fills
+  the play area above the console with the horizon at ~40% from the top.
   This follows the usual spherical-gravity setup (local up = from the centre, the body's basis rebuilt from up and a
   forward kept along the surface each frame, no Euler angles, so nothing locks at the poles). Leaving: the rocket
   button, or climbing out past the top: climb out, turn to head along the plane away from the star (`_leave_dir`),
   ease down to y = 0 and the up back to the world's, then ordinary flight (pirates, markers, chart, fold all on the
   plane again). Docking works from anywhere over the planet (the ship waits there; undocking resumes from there).
   While over a planet: pirates break off (it is safe space, Claude's pick), encounters wait (as before), and pressing the fold
-  drive climbs out first (hurried, ~2 s) and then folds, as one action (`FoldDrive.waiting`; the user's "no rules"). The bot stays on the plane. `_push_out` leaves the ship's y alone while
+  drive climbs out first (hurried, ~1.4 s) and then folds, as one action (`FoldDrive.waiting`; the user's "no rules"). The bot stays on the plane. `_push_out` leaves the ship's y alone while
   `ship.sphere`. Numbers Claude's (no dev sliders yet).
 - **Decision: clouds are a floating layer** (the user, 2026-12-20: "the atmosphere needs to be a physical floating
   layer kinda like the storms on our earth in the travel planner project", i.e. Atlas). Each planet with clouds gets
-  two shells over its surface, the deck at `Models.CLOUD_LOW` (0.11 of the radius) and thinner tops at `CLOUD_HIGH`
-  (0.145), children of the turning Body, drawn by ONE shared `shaders/clouds.gdshader` (blend, no depth write,
+  two thin shells hugging its surface, the deck at `Models.CLOUD_LOW` (0.025 of the radius) and thinner tops at
+  `CLOUD_HIGH` (0.04) (the user: "the cloud layers are also too high"; they were 0.11 and 0.145), children of the turning Body, drawn by ONE shared `shaders/clouds.gdshader` (blend, no depth write,
   both sides so you see the underside when diving, unshaded with its own day/night from the star). Cover is the
   planet's baked `_clouds.png` drifting in two copies (as the ground used to draw it); storms are Atlas's hurricanes
   baked once into `assets/planets/storm.png` (two arms round a clear eye, `bake_planets.gd --only=storm`) and laid

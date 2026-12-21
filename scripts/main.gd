@@ -53,9 +53,12 @@ var star_pow := 5.0 # how steep: higher keeps it small longer, then swells it la
 # leaves (the leave button, or climbing out past orbit_reach): out and away from the star, eased down to y = 0.
 # Numbers Claude's picks.
 var orbit_reach := 70.0 # from the surface (the dock button's old reach)
-var orbit_alt := 4.0 # on arrival the ship settles this far over the cloud tops, times the hull's size
+var orbit_alt := 1.2 # on arrival the ship settles this far over the cloud tops, times the hull's size
 var orbit_climb := 22.0 # world units a second at full stick up or down
 var orbit_blend := 0.7 # how fast the view turns between the plane and the planet, a share a second
+var orbit_cam_back := 8.0 # the orbit camera: how far behind the ship (portrait; times the hull's size)
+var orbit_cam_up := 11.0 # how far over it, along the planet's radius
+var orbit_cam_pitch := 48.0 # how far it looks down, degrees (landscape: 10 less, lower and further back)
 var orbit_planet := -1 # the planet whose orbit the ship is in, or -1
 var _leaving := -1 # the planet being left (no hold, nose turned outward) until back on the plane
 var _orbit_t := 0.0 # 0 on the plane .. 1 riding the planet; eases the ship's up and the camera's
@@ -478,7 +481,13 @@ func _into_orbit(i: int) -> void:
 
 ## The height over planet i's surface the ship settles at on arrival: just over the cloud tops.
 func arrival_height(i: int) -> float:
-	return maxf(ship_pad() + 2.0, Data.planet_radius(i) * Models.CLOUD_HIGH + orbit_alt * ship_size())
+	return maxf(orbit_floor() + 0.5, Data.planet_radius(i) * Models.CLOUD_HIGH + orbit_alt * ship_size())
+
+
+## The lowest the ship flies over a planet's surface while riding it (level, so less than ship_pad, which allows
+## for any heading on the plane): just clear of the hull's underside, so it can skim and dive into the clouds.
+func orbit_floor() -> float:
+	return 1.4 + 1.2 * ship_size()
 
 
 ## The leave button: break orbit, climb out and head away from the star, back to the plane.
@@ -553,7 +562,7 @@ func _orbit(delta: float) -> void:
 		_hold_goal = _hold
 	else:
 		_hold = move_toward(_hold, _hold_goal, 12.0 * delta)
-	_hold = clampf(_hold, ship_pad(), orbit_reach)
+	_hold = clampf(_hold, orbit_floor(), orbit_reach)
 	if climb > 0.3 and _hold > orbit_reach - 2.0: # climbed out: leave
 		leave_orbit() # (as the leave key: the throttle goes up to cruise, so a ship idling in orbit is carried off)
 		return
@@ -588,11 +597,11 @@ func _leave_step(delta: float) -> void:
 	if alt < orbit_reach * 0.8:
 		goal = (goal + n * 1.2).normalized()
 	ship.dir = ship.dir.slerp(goal, 1.0 - exp(-2.0 * hurry * delta)).normalized()
-	if alt > orbit_reach * 0.6:
+	if alt > orbit_reach * (0.3 if hurry > 1.0 else 0.6):
 		ship.position.y = move_toward(ship.position.y, 0.0, maxf(10.0, ship.speed * 0.5) * hurry * delta)
 	_orbit_t = move_toward(_orbit_t, 0.0, delta * orbit_blend * hurry)
 	ship.up = _along(_ride_up(n), ship.dir)
-	if (_orbit_t <= 0.0 and absf(ship.position.y) < 0.5 and alt > orbit_reach * (0.6 if hurry > 1.0 else 1.0)) or alt > orbit_reach + 200.0:
+	if (_orbit_t <= 0.0 and absf(ship.position.y) < 0.5 and alt > orbit_reach * (0.4 if hurry > 1.0 else 1.0)) or alt > orbit_reach + 200.0:
 		_exit_sphere()
 
 
@@ -743,7 +752,7 @@ func _fly(delta: float) -> void:
 	fold.step(delta)
 	ship.step(delta)
 	_orbit(delta)
-	_push_out(ship, ship_pad())
+	_push_out(ship, orbit_floor() if ship.sphere else ship_pad())
 	run.advance(delta / DAY_SECONDS * fold.day_rate())
 
 	ship.cooldown -= delta
@@ -780,14 +789,24 @@ func _follow_cam(delta: float, snap: bool) -> void:
 	# over a planet the camera's up is the ship's (eased to the planet's radius), so it rides behind and above
 	# with the planet's curve filling the lower view
 	var cu := ship.up if ship.sphere else Vector3.UP
-	var want := ship.position - f * back + cu * up * (lerpf(1.0, 0.7, _orbit_t) if ship.sphere else 1.0)
-	want = _keep_out(want, 4.0)
+	var want := ship.position - f * back + cu * up
+	var look := ship.position + f * (24.0 if portrait else 20.0)
+	if ship.sphere:
+		# skimming a planet: close behind and high over the ship, pitched well down, so the surface fills the play
+		# area above the console and the horizon sits high in the frame (the user: "you cant even see it behind the ui")
+		var o := smoothstep(0.0, 1.0, _orbit_t)
+		var ob := (orbit_cam_back if portrait else orbit_cam_back * 1.3) * k
+		var ou := (orbit_cam_up if portrait else orbit_cam_up * 0.6) * k
+		var p := deg_to_rad(orbit_cam_pitch if portrait else orbit_cam_pitch - 10.0)
+		var ow := ship.position - f * ob + cu * ou
+		want = want.lerp(ow, o)
+		look = look.lerp(ow + (f * cos(p) - cu * sin(p)) * 30.0, o)
+	want = _keep_out(want, 2.0)
 	if snap:
 		cam.position = want
 	else:
 		cam.position = cam.position.lerp(want, 1.0 - exp(-delta * 4.0 * maxf(1.0, ship.speed / maxf(ship.max_speed, 1.0))))
-	var look := ship.position + f * (24.0 if portrait else 20.0)
-	cam.position = _keep_out(cam.position, 4.0)
+	cam.position = _keep_out(cam.position, 2.0)
 	if shake > 0.0:
 		shake = maxf(0.0, shake - delta)
 		look += Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * shake * 3.0
