@@ -228,3 +228,50 @@ static func good_color(g: int) -> Color:
 
 static func good_base(g: int) -> int:
 	return int(GOODS[g]["base"])
+
+
+# ---------------------------------------------------------------- the Milky Way: real places to game places
+# The one mapping from real galactic positions to the map (the user, 2026-12-21: "the galaxy should be the milky way
+# and the systems based on real stars"). Everything placed from the real sky goes through it: the systems' stars,
+# the destinations (Sagittarius A*, nebulae, the Crab pulsar) and every star and arm of the galaxy under the plane,
+# so things land in the arms they are really in. Real places are given as catalogue values: galactic longitude l
+# (degrees; 0 toward the galactic centre, 90 the way the Sun goes round) and distance from the Sun in light years.
+# Directions are kept; distance is squeezed by a log: h(d) proportional to ln(1 + d / GAL_D0), so the neighbourhood the
+# systems sit in spreads over the map while the core (26,700 ly) is GAL_CORE away and the far side of the galaxy
+# folds in behind it. Sagittarius A* is the game's origin (the galaxy's core and bulge); the Sun is GAL_CORE toward
+# +z from it, so a ship with heading 0 (forward -z) flies toward the core. Seen from above (galactic north = +y),
+# longitude runs anticlockwise: l 90 is -x. Numbers Claude's picks (2026-12-21), shared by the system and
+# destination agents.
+const GAL_SUN_CORE_LY := 26700.0 # the Sun's real distance from the galactic centre
+const GAL_D0 := 500.0 # light years: inside this the squeeze is nearly linear, far beyond it logarithmic
+const GAL_CORE := 3200.0 # game units from the Sun to Sagittarius A* (the origin)
+
+
+## Game distance from the Sun for a real distance d (light years).
+static func galactic_dist(d_ly: float) -> float:
+	return GAL_CORE * log(1.0 + d_ly / GAL_D0) / log(1.0 + GAL_SUN_CORE_LY / GAL_D0)
+
+
+## The Sun's place on the map.
+static func sun_pos() -> Vector3:
+	return Vector3(0.0, 0.0, GAL_CORE)
+
+
+## A real place by galactic longitude (degrees) and distance from the Sun (light years) -> its place on the plane.
+static func galactic(l_deg: float, d_ly: float) -> Vector3:
+	var l := deg_to_rad(l_deg)
+	return sun_pos() + Vector3(-sin(l), 0.0, -cos(l)) * galactic_dist(d_ly)
+
+
+## A real place given as an offset from the Sun in light years, in the map's axes (x: toward l 270, y: toward l 180,
+## i.e. away from the core) -> its place on the plane. The galaxy's generator uses this with galactocentric points.
+static func from_sun(v_ly: Vector2) -> Vector3:
+	var d := v_ly.length()
+	if d < 0.001:
+		return sun_pos()
+	return sun_pos() + Vector3(v_ly.x, 0.0, v_ly.y) / d * galactic_dist(d)
+
+
+## A real place given as an offset from the galactic centre in light years (same axes) -> its place on the plane.
+static func from_core(v_ly: Vector2) -> Vector3:
+	return from_sun(v_ly - Vector2(0.0, GAL_SUN_CORE_LY))
