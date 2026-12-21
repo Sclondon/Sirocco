@@ -194,5 +194,29 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `_clear_space` stops it. The bot never folds. Its button is built by the drive into `hud.flight`.
 - UI is built in code in `scripts/ui/`. Use `set_anchors_and_offsets_preset`, not `set_anchors_preset`, on fresh
   controls (the latter keeps their zero size: the port list came out empty).
-- Flight controls (`TouchPad`) read touches in `_input` so several fingers work at once; menus use plain Buttons.
+- **The flight console** (the user, 2026-12-20: "The controls need to be an interactive spaceship controls kinda like
+  the gulp mobile controls"): a 3D cockpit console along the bottom of the screen, after Gulp's panel
+  (`Gulp/docs/notes/panel-title-ui.md`). Three housings: the helm (left: the stick, which leans; a red hull lamp that
+  flashes under 30% hull; the chart key), the centre (the fold lever, thrown over by a tap, with five violet lamps
+  that fill as it charges and pulse while folding, and the dock and leave-orbit keys, lit amber when usable, dimmed
+  when not; the planet's name over them), the engine (right: the big fire button, which sinks and glows while held;
+  the throttle sliding in its slot; a speed dial). Model `tools/build_console.py` (Blender, ~1.5 min with the Cycles
+  bake) -> `assets/models/console.glb` (~5,000 triangles, 0 inside out), `assets/console/console_atlas.png` (1024,
+  imported Lossy with mipmaps), `art/console/console.blend`; `tools/look_console.py` renders it from five sides and in
+  a moved pose; `tools/console_shots.gd` takes stills driven by fake multi-touch. Code: `scripts/ui/console_model.gd`
+  (`ConsoleModel`, a SubViewport with its own World3D, clear background, a far narrow-lens camera, so `to_screen`
+  maps touches to parts by sum), `scripts/ui/console.gd` (`Console`: the touches, several fingers at once; draws the
+  viewport over the bottom strip), `scripts/ui/control_state.gd` (`ControlState`: `hud.stick.value` (x and y),
+  `hud.lever.lever`, `hud.fire_btn.held`, same names Main read before). Paint: one unshaded shader
+  (`shaders/console.gdshader`), one material per paint name, own copies only for the lamps, keys and fire cap so they
+  can glow. Numbers in CAPITALS are in both `build_console.py` and `ConsoleModel`: change both. Layout: 720 units across
+  a portrait phone (all three shrink together if narrower); on wide screens sized by height (`Console.unit`), the
+  helm and engine in the corners, the centre midway; about a sixth to a fifth of the screen tall. Decision (Claude's
+  pick, after Gulp's): SubViewport + own world, viewport only the bottom strip (fewer pixels on a phone); the look
+  (sand paint worn to steel, warm dark gunmetal plates, rust and bone accents, rubber grips) and every layout choice
+  are Claude's picks, not yet seen by the user.
+- **Retired, unused (2026-12-20)**: the flat flight controls. `scripts/ui/touch_controls.gd` (`TouchPad`) and
+  `Hud._build_flat_controls` (stick, lever, fire, dock, leave and chart buttons) are kept, not called; FoldDrive
+  still builds its flat spiral button, and `Console` hides it each frame (so `fold_drive.gd` needed no edit).
+- Flight controls (`Console`) read touches in `_input` so several fingers work at once; menus use plain Buttons.
 - The dev panel is on in editor Play runs and with `-- --dev`.

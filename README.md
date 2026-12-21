@@ -11,16 +11,19 @@ Godot 4.7+ (runs on 4.8), GL Compatibility, portrait phone first (720x1280 base,
 
 ## Controls
 
+The flight controls are a 3D cockpit console along the bottom of the screen; its parts move when touched, and
+several fingers work at once (steer, throttle and fire together). A mouse works as a finger.
+
 | On screen | Keys | What |
 | --- | --- | --- |
-| Stick, bottom left | A/D or arrows | Steer left/right |
+| Stick (left housing; a touch anywhere on it) | A/D or arrows | Steer left/right |
 | Stick up/down, over a planet | | Climb and dive (through the clouds); climb past the top of the orbit to leave |
-| Lever, bottom right | W/S or up/down | Throttle (stays where you leave it) |
-| Crosshair button | Space (hold) | Fire (shots bend a little toward a pirate in front) |
-| Spiral button, above fire | F | Fold drive on/off: a much faster travel mode, anywhere; drops out at the course planet or just short of a planet or star ahead; not while flying over a planet |
-| Dock button (top, shows the planet's name) | E / Enter | Dock when close to a planet |
-| Rocket button, beside dock | | Leave a planet's orbit, back to open space heading away from the star |
-| Orbit button, top right | M / Tab | Star chart: tap a system to zoom in, a planet to set course, the arrow to zoom out |
+| Throttle (right housing, the slot) | W/S or up/down | Throttle (stays where you leave it) |
+| Big crosshair button (right housing; a touch anywhere else on it) | Space (hold) | Fire (shots bend a little toward a pirate in front) |
+| Fold lever (middle housing; its lamps fill as it charges) | F | Fold drive on/off: a much faster travel mode, anywhere; drops out at the course planet or just short of a planet or star ahead; not while flying over a planet |
+| Dock key (middle, lit when you can dock; the planet's name over it) | E / Enter | Dock when close to a planet |
+| Leave key (middle, beside dock, lit in orbit) | | Leave a planet's orbit, back to open space heading away from the star |
+| Chart key (left housing, top right) | M / Tab | Star chart: tap a system to zoom in, a planet to set course, the arrow to zoom out |
 | Port: scales / wrench / ship tabs | | Market / upgrades and repair / hulls (buy a different ship; a check marks yours) |
 | Port: chevrons down, minus, plus, chevrons up | | Sell all, sell one, buy one, buy as many as fit |
 | Port: rocket | | Launch |
@@ -61,6 +64,10 @@ window's size (also take 720x1170 and 1280x720).
 
 ### Tests owed (the design is still being shaped, so these wait for a stopping point)
 
+- The flight console (2026-12-20): checked with fake multi-touch stills at 390x844 and 1280x720
+  (`tools/console_shots.gd`). Owed: real fingers on a phone in a web build (hit areas, the stick's reach), its cost
+  on a phone (a second 3D viewport the width of the screen, ~5k triangles, MSAA 2x), 720x1170 and tablet shapes,
+  whether markers' edge arrows at the bottom are hidden behind it.
 - Touch: real multi-touch in a window (steer + throttle + fire at once), and on a phone in a web build.
 - Market maths: buy/sell symmetry (no profit from buying and selling in one port), drift over 150 days.
 - Encounter balance: pirate strength by day, whether the base ship can win or must pay, losing all hull (towed,
@@ -86,7 +93,7 @@ window's size (also take 720x1170 and 1280x720).
   `shaders/`, maps baked by `tools/bake_planets.gd` into `assets/planets/` and `assets/stars/` from each planet's
   `look` in `data.gd`), placeholder wrecks from primitive meshes.
 - `scripts/ui/`: `hud.gd` (all screens), `port_ui.gd`, `map_ui.gd`, `popup_ui.gd` (encounter and end cards),
-  `markers.gd`, `touch_controls.gd` (stick, lever, fire), `icon.gd` (drawn symbols), `dev_panel.gd`.
+  `markers.gd`, `console.gd` + `console_model.gd` (the 3D flight console, model from `tools/build_console.py`), `control_state.gd`; `touch_controls.gd` (the old flat stick, lever and fire: retired, unused), `icon.gd` (drawn symbols), `dev_panel.gd`.
 - `art/concept/`: the first concept pictures (wooden galleons, rejected by the user: not used). `.gdignore`d.
 
 - `scripts/galaxy.gd`: the galaxy of single stars under the plane (one MultiMesh).

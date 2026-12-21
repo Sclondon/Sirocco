@@ -6,11 +6,15 @@ extends CanvasLayer
 var main: Main
 var root: Control
 var flight: Control
-var stick: TouchPad
-var lever: TouchPad
-var fire_btn: TouchPad
+## What the flight controls ask for (Main reads these), set by the console's stick, throttle and fire button.
+var stick := ControlState.new()
+var lever := ControlState.new()
+var fire_btn := ControlState.new()
+## The flight controls: a 3D cockpit console along the bottom of the screen (scripts/ui/console.gd).
+var console: Console
+## Retired with the flat controls (see _build_flat_controls): dock, leave and chart are keys on the console now.
 var dock_btn: Button
-var leave_btn: Button # in orbit, beside dock: break orbit and fly back out (Main.leave_orbit)
+var leave_btn: Button
 var map_btn: Button
 var day_label: Label
 var gold_label: Label
@@ -179,18 +183,34 @@ func _build_flight() -> void:
 	markers.main = main
 	markers.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	flight.add_child(markers)
-	stick = TouchPad.new()
-	stick.mode = TouchPad.Mode.STICK
-	place(stick, Vector2(0, 1), Vector2(24, -324), Vector2(280, 280))
-	flight.add_child(stick)
-	lever = TouchPad.new()
-	lever.mode = TouchPad.Mode.LEVER
-	place(lever, Vector2(1, 1), Vector2(-134, -400), Vector2(110, 360))
-	flight.add_child(lever)
-	fire_btn = TouchPad.new()
-	fire_btn.mode = TouchPad.Mode.HOLD
-	place(fire_btn, Vector2(1, 1), Vector2(-344, -244), Vector2(196, 196))
-	flight.add_child(fire_btn)
+	console = Console.new()
+	console.main = main
+	console.stick = stick
+	console.lever = lever
+	console.fire = fire_btn
+	flight.add_child(console)
+	toasts = VBoxContainer.new()
+	toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toasts.alignment = BoxContainer.ALIGNMENT_BEGIN
+	place(toasts, Vector2(0.5, 0), Vector2(-200, 226), Vector2(400, 300))
+	flight.add_child(toasts)
+
+
+## RETIRED (2026-12-20), not called: the flat on-screen controls (TouchPad stick, lever and fire button; the dock,
+## leave and chart buttons) that the console replaced. Kept, unused, as the house rule asks.
+func _build_flat_controls() -> void:
+	var stick_pad := TouchPad.new()
+	stick_pad.mode = TouchPad.Mode.STICK
+	place(stick_pad, Vector2(0, 1), Vector2(24, -324), Vector2(280, 280))
+	flight.add_child(stick_pad)
+	var lever_pad := TouchPad.new()
+	lever_pad.mode = TouchPad.Mode.LEVER
+	place(lever_pad, Vector2(1, 1), Vector2(-134, -400), Vector2(110, 360))
+	flight.add_child(lever_pad)
+	var fire_pad := TouchPad.new()
+	fire_pad.mode = TouchPad.Mode.HOLD
+	place(fire_pad, Vector2(1, 1), Vector2(-344, -244), Vector2(196, 196))
+	flight.add_child(fire_pad)
 	dock_btn = Icon.button_text("dock", "", Vector2(320, 104))
 	place(dock_btn, Vector2(0.5, 0), Vector2(-214, 108), Vector2(320, 104))
 	dock_btn.pressed.connect(func() -> void: main.dock_near())
@@ -203,11 +223,6 @@ func _build_flight() -> void:
 	place(map_btn, Vector2(1, 0), Vector2(-124, 108), Vector2(100, 100))
 	map_btn.pressed.connect(func() -> void: main.open_map())
 	flight.add_child(map_btn)
-	toasts = VBoxContainer.new()
-	toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	toasts.alignment = BoxContainer.ALIGNMENT_BEGIN
-	place(toasts, Vector2(0.5, 0), Vector2(-200, 226), Vector2(400, 300))
-	flight.add_child(toasts)
 
 
 func _build_title() -> void:
@@ -270,6 +285,8 @@ func _hide_all() -> void:
 	top_bar.hide()
 	stick.release()
 	fire_btn.release()
+	if console:
+		console.release()
 
 
 func refresh() -> void:
@@ -281,12 +298,7 @@ func refresh() -> void:
 	cargo_label.text = "%d/%d" % [run.cargo_count(), run.capacity()]
 	hull_bar.max_value = run.max_hull()
 	hull_bar.value = run.hull
-	var near := main.near_planet
-	var in_orbit := main.orbit_planet >= 0 and main.orbit_planet != main._leaving and main.state == Main.S.FLY
-	dock_btn.visible = near >= 0 and main.state == Main.S.FLY and main.orbit_planet != main._leaving
-	leave_btn.visible = in_orbit
-	if near >= 0:
-		(dock_btn.get_meta("label") as Label).text = Data.planet_name(near)
+	# (dock and leave are keys on the console, lit when they can be used: Console._can_dock and _can_leave)
 
 
 func toast(icon: String, text: String, c: Color = Icon.AMBER) -> void:
