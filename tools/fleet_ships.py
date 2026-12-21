@@ -8,7 +8,13 @@
 #   front_up: after laying it down, the sheet's front view faces up (True) or down (False).
 # size: the ship's largest dimension in metres (Claude's pick, 2026-12-20: scouts ~4-5 m, gunships/dropships
 #   ~6-8 m, cruiser and Guild ring ~12-15 m).
-# tris: triangle budget of the game mesh.
+# tris: triangle budget of the game mesh. tex: texture size (default 1024).
+# stretch: lengthen the ship along its axis (generator frame, metres after scaling to size, nose at -Y). The plain
+#   slab of the shape between a and b is stretched so the ship grows by n module lengths; the colour repeats the
+#   sheet's band between length fractions mod[0] and mod[1] from the nose (groove to groove) n more times, so the
+#   panels repeat instead of smearing. The result is recentred.
+# lining: paint the bore (faces looking in at the axis) a dark lining with glowing rings under each repeated
+#   groove, colour col, ring_w metres wide: an emission texture, since the sheet never shows the inside.
 # hole_frac: enclosed background holes smaller than this share of a view's box are filled (paint inside outlines);
 #   bigger ones stay open (the Guild ring's hole).
 # cuts: post-generator fix for gaps the generator filled in (it is only given front, side and rear views, so a slot
@@ -31,6 +37,12 @@ SHIPS = {
     "harkonnen":            dict(sheet="05_harkonnen.png", upright=False, size=8.0, tris=9500),
     "bene_gesserit":        dict(sheet="06_bene_gesserit.png", upright=True, front_up=True, size=6.5, tris=8000),
     "imperial":             dict(sheet="07_imperial.png", upright=False, size=9.0, tris=9500),
-    "spacing_guild":        dict(sheet="08_spacing_guild.png", upright=False, size=13.0, tris=10000, hole_frac=0.05),
+    # The Wheel: lengthened into a long open tube to fly through (the user, 2026-12-21: "The wheel ship needs to be a
+    # much longer tube", then "Rather than docking its a tube you fly through", a shortcut between systems).
+    # size stays the sheet ring's 13 m across; see "stretch" and "lining" in build_ship_from_sheet.py.
+    "spacing_guild":        dict(sheet="08_spacing_guild.png", upright=False, size=13.0, tris=15000, hole_frac=0.05,
+                                 tex=2048,
+                                 stretch=dict(a=-0.6, b=1.2, mod=(0.315, 0.665), n=5),
+                                 lining=dict(col=(0.6, 0.45, 1.0), ring_w=0.3)),
 }
 ROLES = ("front", "left", "top", "right", "back")

@@ -4,7 +4,8 @@
 # In:  art/ship/fleet/<name>/<name>_gen_raw.glb (local Hunyuan3D-2mv, recenter false, views from
 #      tools/cut_fleet_sheet.py; gitignored), art/ship/fleet/<name>/views/*.png (the sheet's five views)
 # Out: art/ship/fleet/<name>/<name>.blend, <name>_{color,normal}.png,
-#      assets/models/ships/<name>.glb (nose -Z in Godot, largest dimension = size m, one material, JPEG textures).
+#      assets/models/ships/<name>.glb (nose -Z in Godot, largest dimension = size m, one material, JPEG textures),
+#      plus <name>_emit.png for a ship with a "lining", and longer by its "stretch" (fleet_ships.py).
 # Steps: mild bilateral normal filter on the raw shape (crease sharpening), the ship's optional "cuts" (fleet_ships.py:
 # top-view prisms the generator filled in, removed by exact boolean), collapse-decimate to the budget,
 # 30 deg angle-based sharp shading, normal map baked from the raw shape and high-passed, colour = the sheet's views
@@ -31,7 +32,7 @@ SIZE = CFG["size"]
 TRIS = CFG["tris"]
 UPRIGHT = CFG["upright"]
 SHARP_DEG = 30.0
-TEX = 1024
+TEX = CFG.get("tex", 1024)
 NRM_HIGHPASS = 6.0
 SEAM = 0.5
 K = SIZE / 6.0  # bake distances were tuned on the 6 m player ship
@@ -154,6 +155,35 @@ def apply_cuts(obj, cuts, co):
 if CFG.get("cuts"):
     co = apply_cuts(hi, CFG["cuts"], co)
     print("CUT %d prisms, raw tris now %d" % (len(CFG["cuts"]), len(hi.data.polygons)))
+
+# Optional lengthening (fleet_ships.py "stretch"): stretch a plain slab [a, b] so the ship grows by n colour modules,
+# then recentre. src_y() maps a lengthened y back to the sheet's y for the colour, repeating the module band.
+ST = CFG.get("stretch")
+L0 = co[:, 1].max() - co[:, 1].min()
+Y0 = co[:, 1].min()
+DL = 0.0
+if ST:
+    G1 = Y0 + ST["mod"][0] * L0
+    G2 = Y0 + ST["mod"][1] * L0
+    MOD = G2 - G1
+    DL = ST["n"] * MOD
+    a_, b_ = ST["a"], ST["b"]
+    assert G1 < a_ < b_ < G2
+    y = co[:, 1]
+    k = (b_ - a_ + DL) / (b_ - a_)
+    co[:, 1] = np.where(y < a_, y, np.where(y > b_, y + DL, a_ + (y - a_) * k)) - DL / 2
+    hi.data.vertices.foreach_set("co", co.ravel())
+    hi.data.update()
+    print("STRETCH module %.2f m x %d: length %.2f -> %.2f" % (MOD, ST["n"], L0, L0 + DL))
+
+
+def src_y(y):
+    if not ST:
+        return y
+    y = y + DL / 2
+    return np.where(y < G1, y, np.where(y < G2 + DL, G1 + np.mod(y - G1, MOD), y - DL))
+
+
 d = co.max(0) - co.min(0)
 print("RAW tris %d  extent x %.2f y %.2f z %.2f" % (len(me.polygons), *d))
 
@@ -262,6 +292,14 @@ tex.image = seam_img
 bpy.ops.object.bake(type="EMIT", margin=8)
 SEAMV = np.array(seam_img.pixels[:]).reshape(TEX, TEX, 4)[::-1, :, 0].copy()
 valid = np.linalg.norm(N, axis=2) > 0.5
+# where each texel sits on the sheet's views (a lengthened ship reads its repeated band)
+PV = P.copy()
+PV[..., 1] = src_y(P[..., 1])
+VB_lo = bb_lo.copy()
+VB_size = bb_size.copy()
+if ST:
+    VB_lo[1] += DL / 2
+    VB_size[1] -= DL
 
 
 def load_view(name):
@@ -288,7 +326,7 @@ def sample(img_box, ur, vd):
 
     def frac(axis_sign):
         i, s = axis_sign
-        t = (P[..., i] - bb_lo[i]) / bb_size[i]
+        t = (PV[..., i] - VB_lo[i]) / VB_size[i]
         return t if s > 0 else 1 - t
     u = x0 + frac(ur) * (x1 - x0 - 1)
     v = y0 + frac(vd) * (y1 - y0 - 1)
@@ -321,6 +359,28 @@ for name, (ur, vd, dvec) in VIEWS.items():
     wsum += w
     print("VIEW", name, "seen texels", int(vis.sum()))
 col = np.where(wsum[..., None] > 1e-3, col / np.maximum(wsum, 1e-3)[..., None], DARK)
+LIN = CFG.get("lining")
+EMIT = None
+if LIN:
+    # The bore: texels whose normal looks in at the ship's axis (Y) rather than along it. Dark steel plates with a
+    # glowing ring under each of the hull's repeated grooves (and the two real ones), soft-edged.
+    rr = np.maximum(np.hypot(P[..., 0], P[..., 2]), 1e-6)
+    inward = -(N[..., 0] * P[..., 0] + N[..., 2] * P[..., 2]) / rr
+    bore = np.clip((inward - 0.45) / 0.25, 0, 1) * valid
+    yy = P[..., 1] + DL / 2  # un-recentred, as the module grooves were measured
+    rings = [G1 + i * MOD for i in range(ST["n"] + 2)] if ST else []
+    dist = np.full(P.shape[:2], 1e9)
+    for g in rings:
+        dist = np.minimum(dist, np.abs(yy - g))
+    ring = np.clip(1 - (dist - LIN["ring_w"] / 2) / 0.12, 0, 1) * bore
+    ang = np.arctan2(P[..., 2], P[..., 0])
+    seams = (np.abs(np.mod(ang / (2 * np.pi) * 24, 1) - 0.5) > 0.47) | (np.abs(np.mod((yy - G1) / (MOD / 2), 1) - 0.5) > 0.485)
+    plate = np.where(seams, 0.09, 0.2)[..., None] * np.array([1.0, 1.0, 1.08])
+    lc = np.array(LIN["col"])
+    col = col * (1 - bore[..., None]) + plate * bore[..., None]
+    col = col * (1 - ring[..., None]) + (0.35 + 0.65 * lc) * ring[..., None]
+    EMIT = ring[..., None] * lc
+    print("LINING bore texels %d, ring texels %d" % (int((bore > 0.5).sum()), int((ring > 0.5).sum())))
 seam = np.clip((SEAMV - 0.75) / 0.2, 0, 1)
 col *= (1 - SEAM) + SEAM * seam[..., None]
 color_img = bpy.data.images.new(NAME + "_color", TEX, TEX, alpha=False)
@@ -378,6 +438,19 @@ nmap = ft.nodes.new("ShaderNodeNormalMap")
 ft.links.new(ct.outputs[0], bsdf.inputs["Base Color"])
 ft.links.new(nt_.outputs[0], nmap.inputs["Color"])
 ft.links.new(nmap.outputs[0], bsdf.inputs["Normal"])
+if EMIT is not None:
+    # the bore's glowing rings (fleet_ships.py "lining"): glTF emissive texture, no shader of our own
+    emit_img = bpy.data.images.new(NAME + "_emit", TEX, TEX, alpha=False)
+    pe = np.ones((TEX, TEX, 4))
+    pe[..., :3] = np.clip(EMIT, 0, 1)
+    emit_img.pixels[:] = pe[::-1].ravel()
+    emit_img.filepath_raw = os.path.join(DIR, NAME + "_emit.png")
+    emit_img.file_format = "PNG"
+    emit_img.save()
+    et = ft.nodes.new("ShaderNodeTexImage")
+    et.image = emit_img
+    ft.links.new(et.outputs[0], bsdf.inputs["Emission Color"])
+    bsdf.inputs["Emission Strength"].default_value = 1.0
 bsdf.inputs["Roughness"].default_value = 0.85
 bsdf.inputs["Metallic"].default_value = 0.1
 lo.data.materials.append(fm)
@@ -426,6 +499,10 @@ bpy.ops.export_scene.gltf(filepath=OUT_GLB, export_format="GLB", use_selection=T
                           export_apply=True, export_image_format="JPEG", export_jpeg_quality=88)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(DIR, NAME + ".blend"))
 d = np.array([v.co[:] for v in lo.data.vertices])
+if ST:
+    rb = np.hypot(d[:, 0], d[:, 2])
+    print("BORE narrowest radius %.2f m (diameter %.2f), mid-length radius %.2f m" % (
+        rb.min(), 2 * rb.min(), rb[np.abs(d[:, 1]) < 2].min()))
 d = d.max(0) - d.min(0)
 print("RESULT %s tris %d  width %.2f length %.2f height %.2f  glb bytes %d" % (
     NAME, len(lo.data.polygons), d[0], d[1], d[2], os.path.getsize(OUT_GLB)))

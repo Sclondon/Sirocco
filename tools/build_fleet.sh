@@ -5,5 +5,5 @@ cd "$(dirname "$0")/.."
 B="/c/Program Files/Blender Foundation/Blender 4.3/blender.exe"
 for n in "$@"; do
   timeout 900 "$B" -b --factory-startup --python tools/build_ship_from_sheet.py -- "$n" 2>&1 \
-    | grep -E "RAW|LOW|INSIDE|RESULT|Error|DONE" || echo "FAILED $n"
+    | grep -E "RAW|LOW|INSIDE|RESULT|STRETCH|LINING|BORE|Error|DONE" || echo "FAILED $n"
 done
