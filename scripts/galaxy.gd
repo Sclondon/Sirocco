@@ -59,10 +59,11 @@ var _last_t := 0.0
 ## each frame (scripts/fx/wake.gdshader, mode 2). Claude's numbers.
 const RIBBON_LEN := 1300.0 # how far back along the path it reaches
 const RIBBON_STEP := 12.0 # resampled every this far, so it bends smoothly
-const RIBBON_SPREAD := 0.36 # half-width grows this much per unit behind (about the Kelvin angle)
-const RIBBON_WIDE := 230.0 # and stops growing here
+const RIBBON_SPREAD := 180.0 # the half-width opens fast behind the stern and levels off over about this far
+const RIBBON_WIDE := 230.0 # toward this (wider than a true Kelvin V near the ship, so the V shows between the ship
+                           # and the console on a phone)
 const RIBBON_FADE := 5.5 # seconds for a stretch of it to fade to a third
-const RIBBON_SINK := 250.0 # over this far behind, it sinks from just under the ship into the top of the soup
+const RIBBON_SINK := 140.0 # over this far behind, it sinks from under the ship (5 below) into the top of the soup
 var _ribbon: MeshInstance3D
 var _ribbon_mesh: ImmediateMesh
 var _ribbon_mat: ShaderMaterial
@@ -155,6 +156,8 @@ func build() -> void:
 	_ribbon_mat = ShaderMaterial.new()
 	_ribbon_mat.shader = _star_mat.shader
 	_ribbon_mat.set_shader_parameter("mode", 2)
+	_ribbon_mat.set_shader_parameter("ribbon_spread", RIBBON_SPREAD)
+	_ribbon_mat.set_shader_parameter("ribbon_wide", RIBBON_WIDE)
 	_ribbon_mat.render_priority = 1
 	_ribbon_mesh = ImmediateMesh.new()
 	_ribbon = MeshInstance3D.new()
@@ -311,22 +314,26 @@ func _build_ribbon(pos: Vector3, fwd: Vector3, now_w: float) -> void:
 	var top := global_position.y
 	for k in n:
 		# just under the ship at the stern, sinking into the soup behind
-		pts[k].y = lerpf(pos.y - 2.5, top - 8.0, smoothstep(0.0, RIBBON_SINK, back[k]))
+		pts[k].y = lerpf(pos.y - 5.0, top - 8.0, smoothstep(0.0, RIBBON_SINK, back[k]))
 	_ribbon_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _ribbon_mat)
 	for k in n - 1:
-		var wa := 8.0 + minf(back[k] * RIBBON_SPREAD, RIBBON_WIDE)
-		var wb := 8.0 + minf(back[k + 1] * RIBBON_SPREAD, RIBBON_WIDE)
-		var quad := [[pts[k] - sides[k] * wa, 0.0, back[k], alpha[k]], [pts[k] + sides[k] * wa, 1.0, back[k], alpha[k]],
-			[pts[k + 1] + sides[k + 1] * wb, 1.0, back[k + 1], alpha[k + 1]], [pts[k + 1] - sides[k + 1] * wb, 0.0, back[k + 1], alpha[k + 1]]]
+		var wa := _ribbon_half(back[k])
+		var wb := _ribbon_half(back[k + 1])
+		var quad := [[pts[k] - sides[k] * wa, 0.0, back[k], alpha[k], wa], [pts[k] + sides[k] * wa, 1.0, back[k], alpha[k], wa],
+			[pts[k + 1] + sides[k + 1] * wb, 1.0, back[k + 1], alpha[k + 1], wb], [pts[k + 1] - sides[k + 1] * wb, 0.0, back[k + 1], alpha[k + 1], wb]]
 		# both windings, so it shows from above and below
 		for idx in [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]:
 			var v: Array = quad[idx]
 			var at: Vector3 = v[0]
 			_ribbon_mesh.surface_set_uv(Vector2(v[1], v[2]))
-			_ribbon_mesh.surface_set_uv2(Vector2(at.x, at.z)) # world place, for the churn's pattern
 			_ribbon_mesh.surface_set_color(Color(1, 1, 1, v[3]))
 			_ribbon_mesh.surface_add_vertex(at)
 	_ribbon_mesh.surface_end()
+
+
+## The ribbon's half-width at a distance behind the stern (the shader sums the same).
+func _ribbon_half(back: float) -> float:
+	return 8.0 + RIBBON_WIDE * (1.0 - exp(-back / RIBBON_SPREAD))
 
 
 ## How bright a stretch of ribbon is: strong only when folding (a strength near 1), fading with its age.

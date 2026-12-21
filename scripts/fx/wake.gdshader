@@ -35,11 +35,15 @@ uniform float ring_width = 50.0;
 uniform float trough_width = 110.0;   // half-width of the churned lane right behind the engines
 uniform float settle = 5.0;           // seconds for the disturbance to fall to a third
 uniform float push = 70.0;            // how far the stars are pushed (world units, at full strength)
-uniform float glow_gain = 4.0;        // stirred stars and ring crests brighten this much
+uniform float glow_gain = 2.5;        // stirred stars and ring crests brighten this much
 uniform float clear = 0.4;            // how much of the haze the trough pushes aside (0 none, 1 all)
 uniform vec3 tint = vec3(0.45, 0.8, 1.0); // the light of stirred soup (the wake's colour)
+uniform float ribbon_base = 8.0;      // the ribbon's half-width at the stern, its growth per unit behind and its
+uniform float ribbon_spread = 180.0;  // widest: Galaxy sets these from its RIBBON_ numbers
+uniform float ribbon_wide = 230.0;
 uniform float ribbon_strength = 1.0; // the ribbon's brightness (the dev panel's wake strength)
-uniform float foam = 0.05;            // how bright the churned lane and the crests glow in the haze
+uniform float foam = 0.025;           // how bright the churned lane and the crests glow in the haze
+uniform vec2 near_fade = vec2(30.0, 160.0); // bulge stars above the galaxy top closer to the camera than x are gone, full past y (they rise round the ships)
 
 varying float v_stir;
 varying vec3 v_world;
@@ -82,7 +86,7 @@ void vertex() {
 			vec2 shove;
 			float tr;
 			float rg;
-			stir_at(wp.xz, exp(-(top_y - wp.y) / depth_fall), shove, tr, rg);
+			stir_at(wp.xz, min(exp(-(top_y - wp.y) / depth_fall), 1.0), shove, tr, rg); // the bulge above the top: full stir, no more
 			// a little sideways swirl, so the soup looks stirred rather than just shoved
 			vec2 swirl = vec2(-shove.y, shove.x) * 0.25;
 			off = vec3(shove.x + swirl.x, -length(shove) * 0.4, shove.y + swirl.y) * push;
@@ -99,19 +103,23 @@ void fragment() {
 	if (mode == 2) {
 		float ax = abs(UV.x * 2.0 - 1.0); // 0 down the middle, 1 at the outer edge
 		float back = UV.y;
-		vec2 w = UV2; // world place: the churn's pattern stays where it was left, as foam does
+		vec2 w = v_world.xz; // world place: the churn's pattern stays where it was left, as foam does
 		// turbulence: a few drifting waves in the world, no pattern tied to the strip (that drew kinked chevrons)
 		float n = sin(w.x * 0.045 + TIME * 1.7) * sin(w.y * 0.052 - TIME * 1.3)
 			+ 0.6 * sin(w.x * 0.11 - w.y * 0.09 + TIME * 2.9) + 0.4 * sin(w.y * 0.17 + w.x * 0.05 - TIME * 3.7);
 		n = n * 0.25 + 0.5; // about 0..1
-		float arm = exp(-pow((ax - 0.74) / 0.12, 2.0)) * (0.75 + 0.5 * n);
-		float churn_w = 0.22 + 0.3 * clamp(back / 300.0, 0.0, 1.0);
-		float churn = exp(-pow(ax / churn_w, 2.0)) * (0.35 + 0.65 * exp(-back / 450.0)) * (0.45 + 0.9 * n);
-		float wash = (1.0 - smoothstep(0.0, 0.8, ax)) * 0.18 * n; // a faint stirred sheen between the arms
-		float start = smoothstep(0.0, 8.0, back); // from just behind the engines
+		// widths in world units, so near the ship, where the strip is narrow, the crests and the churn stay thin
+		// lines instead of filling it into one bright wash. The half-width is Galaxy._build_ribbon's own sum.
+		float hw = ribbon_base + ribbon_wide * (1.0 - exp(-back / ribbon_spread));
+		float across = ax * hw;
+		float crest = 0.74 * hw;
+		float arm = exp(-pow((across - crest) / (4.0 + back * 0.035), 2.0)) * (0.75 + 0.5 * n);
+		float churn = exp(-pow(across / (3.0 + back * 0.09), 2.0)) * (0.35 + 0.65 * exp(-back / 450.0)) * (0.45 + 0.9 * n);
+		float wash = (1.0 - smoothstep(0.0, 0.8, ax)) * 0.1 * n; // a faint stirred sheen between the arms
+		float start = smoothstep(0.0, 10.0, back); // from just behind the engines
 		float edge = 1.0 - smoothstep(0.88, 1.0, ax);
 		float a = COLOR.a * start * edge * ribbon_strength;
-		ALBEDO = (tint * (arm * 0.8 + churn * 0.6 + wash) + vec3(0.9, 0.97, 1.0) * churn * 0.18) * a;
+		ALBEDO = (tint * (arm * 0.8 + churn * 0.36 + wash) + vec3(0.9, 0.97, 1.0) * churn * 0.11) * a;
 	} else {
 		vec3 g = texture(tex, UV).rgb;
 		vec3 c = COLOR.rgb * g;
@@ -130,6 +138,9 @@ void fragment() {
 			}
 		} else {
 			c = c * (1.0 + v_stir * glow_gain) + tint * g * v_stir * 0.35;
+			if (v_world.y > top_y) { // only the bulge above the top: the disc under the ships stays as it was
+				c *= smoothstep(near_fade.x, near_fade.y, length(v_world - CAMERA_POSITION_WORLD));
+			}
 		}
 		ALBEDO = c * bright;
 	}
