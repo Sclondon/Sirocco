@@ -251,7 +251,7 @@ func px_per_metre() -> float:
 	return _px * scale_now
 
 
-## Moves the parts and lights the lamps. stick: x right, y up (-1..1); lever: the fold lever, 0 at rest .. 1 pulled;
+## Moves the parts and lights the lamps. stick: x right, y up (-1..1); lever: the fold lever, 0 at rest (down) .. 1 up (engaged);
 ## fire held; charge 0..1 while the drive charges, `folding` once it runs; keys: name -> [lit, pressed 0..1].
 func show_state(stick: Vector2, lever: float, fire: bool, charging: bool, charge: float, folding: bool,
 		hull_low: bool, keys: Dictionary, delta: float) -> void:
@@ -260,7 +260,7 @@ func show_state(stick: Vector2, lever: float, fire: bool, charging: bool, charge
 	_stick.rotation.x = lerpf(_stick.rotation.x, -stick.y * STICK_LEAN, ease)
 	_stick.rotation.y = lerpf(_stick.rotation.y, stick.x * STICK_LEAN, ease)
 	_kick *= exp(-14.0 * delta)
-	_lever.position = _hi.lerp(_lo, clampf(lever + _kick, -0.06, 1.0))
+	_lever.position = _lo.lerp(_hi, clampf(lever + _kick, -0.06, 1.0)) # (rests down, flips UP to fold: the user, "The fold jump switch should flip up not down")
 	_fire.position = _fire.position.lerp(_fire_rest + Vector3(0, 0, -FIRE_SINK if fire else 0.0), 1.0 - exp(-40.0 * delta))
 	_set_glow("Fire", FIRE_GLOW * (1.0 + 0.4 * sin(t * 30.0)) if fire else Color.BLACK)
 	for k in 5:
@@ -285,7 +285,7 @@ func show_state(stick: Vector2, lever: float, fire: bool, charging: bool, charge
 			m.set_shader_parameter(&"tint", Color.WHITE if lit else Color(0.25, 0.27, 0.3))
 
 
-## The fold lever knocks against its stop and springs back (it can't be pulled now).
+## The fold lever knocks against its stop and springs back (it can't be thrown now).
 func nudge() -> void:
 	_kick = 0.25
 

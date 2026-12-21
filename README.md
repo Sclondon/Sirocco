@@ -22,7 +22,7 @@ blank cover instead); what doesn't fit there becomes a button on the screen.
 | | R / C (PgUp / PgDn) | Over a planet: climb and dive; climb past the top of the orbit to leave |
 | Screen (middle housing) | | Scanner (blips by kind, stations, gates, your course as an arrow on the rim; your heading is up), course and days to go (or the world you can dock at), hull, fuel and speed; hails from traders and pirates (tap a reply in the lower half) |
 | Big crosshair button (right housing; a touch anywhere else on it) | Space (hold) | Fire (shots bend a little toward a pirate in front) |
-| Fold lever (right housing, its channel; lamps fill as it charges) | F | Pull it down: the fold drive charges and engages (a much faster travel mode, anywhere; drops out at the course planet or just short of a planet or star ahead); push it back up: drop out. A tap throws it either way |
+| Fold lever (right housing, its channel; lamps fill as it charges) | F | Flip it up: the fold drive charges and engages (a much faster travel mode, anywhere; drops out at the course planet or just short of a planet or star ahead); bring it back down: drop out. A tap throws it either way |
 | Dock key (middle, under the screen; lit when you can dock, the world's name on the screen) | E / Enter | Dock when close to a planet |
 | Leave key (middle, beside dock, lit in orbit) | | Leave a planet's orbit, back to open space |
 | Launch key (right housing, top left; a fighter symbol, lit when it can be used; only with a fighter bay) | L | A carrier with a fighter bay (Mantle 3, Regent 4, Barge 6) puts its fighters out; again calls them home. They escort, go for pirates near you, and come home when the fight is over. A port replaces lost ones on docking |

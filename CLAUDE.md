@@ -457,8 +457,8 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   any hull) brings it to rest. The swoop out of orbit holds thrust at 0.9 and the exit leaves it at cruise to coast;
   a running fold holds thrust at 1. `hud.lever` is no longer a control: a held cruise the bot and tools set. Climbing
   over a planet moved to keys (R/C), since the stick's up now thrusts; on a phone the held height stays (Claude's call).
-  **The fold lever** (rack, its channel, five violet lamps beside it): pull it down to charge and engage, push it back
-  up to drop out, a tap throws it; untouched it follows the drive (it springs back up when the drive drops out on its
+  **The fold lever** (rack, its channel, five violet lamps beside it): flip it UP to charge and engage (the user: "The fold jump switch should flip up not down"), bring it back
+  down to drop out, a tap throws it; untouched it follows the drive (it drops back down when the drive drops out on its
   own); refused, it knocks back (`ConsoleModel.nudge`). **The screen** (`scripts/ui/console_screen.gd`, `ConsoleScreen`,
   a 512x389 2D SubViewport drawn on the centre's `Screen` quad by the same console shader): scanner (700 m, heading
   up; blips by kind from `lanes.groups`, `traffic`, `pirates`, `wing.out`; stations, gates, worlds; the course as a rim

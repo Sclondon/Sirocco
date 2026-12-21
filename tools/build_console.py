@@ -57,8 +57,8 @@ STICK_AT = (0.0, 0.9)
 FIRE_AT = (-0.3, 0.9)
 LAUNCH_AT = (-0.3, 1.9)
 CHANNEL_X = 0.66
-LEVER_HI = 1.95       # at rest (pushed back)
-LEVER_LO = 0.5        # pulled: the fold drive engaged
+LEVER_HI = 1.95       # flipped up: the fold drive engaged (the game sets the pose; the glb holds it here)
+LEVER_LO = 0.5        # at rest, down
 LAMP_X = 0.36
 KEY = 0.44
 

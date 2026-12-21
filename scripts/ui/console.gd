@@ -14,7 +14,7 @@ extends Control
 ##   under it the dock and leave-orbit keys, lit when they can be used.
 ## - The rack (right): one socket per kind of module (ShipModules.SOCKETS); what the ship has fitted fills them
 ##   (ShipModules.fit), blank covers the rest, and what doesn't fit becomes a button on the screen. Today: the fire
-##   button (guns), the fold lever (the fold drive: pull it down to charge and engage, push it back up to drop out; a
+##   button (guns), the fold lever (the fold drive: flip it up to charge and engage, bring it back down to drop out; a
 ##   tap throws it either way) and the launch key (a fighter bay). The console refits itself when the list changes.
 ##
 ## A mouse works as a finger (the project turns mouse presses into touches). Keys stay as shortcuts (Main, FoldDrive).
@@ -26,7 +26,7 @@ var lever: ControlState
 var fire: ControlState
 var model: ConsoleModel
 var screen: ConsoleScreen
-## Where the fold lever stands: 0 at rest (pushed back) .. 1 pulled (engaged).
+## Where the fold lever stands: 0 at rest (down) .. 1 flipped up (engaged).
 var fold_pos := 0.0
 var slots := {} # socket -> ShipModules row, as fitted
 var _comps := ""
@@ -305,7 +305,7 @@ func _push(at: Vector2, px: float) -> void:
 func _pull(at: Vector2) -> void:
 	var hi := point("FoldHi")
 	var lo := point("FoldLo")
-	fold_pos = clampf((at.y - hi.y) / maxf(lo.y - hi.y, 1.0), 0.0, 1.0)
+	fold_pos = clampf((lo.y - at.y) / maxf(lo.y - hi.y, 1.0), 0.0, 1.0) # (up engages)
 
 
 func _draw() -> void:
