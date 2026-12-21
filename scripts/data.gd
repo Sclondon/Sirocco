@@ -236,20 +236,26 @@ static func good_base(g: int) -> int:
 # the destinations (Sagittarius A*, nebulae, the Crab pulsar) and every star and arm of the galaxy under the plane,
 # so things land in the arms they are really in. Real places are given as catalogue values: galactic longitude l
 # (degrees; 0 toward the galactic centre, 90 the way the Sun goes round) and distance from the Sun in light years.
-# Directions are kept; distance is squeezed by a log: h(d) proportional to ln(1 + d / GAL_D0), so the neighbourhood the
-# systems sit in spreads over the map while the core (26,700 ly) is GAL_CORE away and the far side of the galaxy
-# folds in behind it. Sagittarius A* is the game's origin (the galaxy's core and bulge); the Sun is GAL_CORE toward
-# +z from it, so a ship with heading 0 (forward -z) flies toward the core. Seen from above (galactic north = +y),
-# longitude runs anticlockwise: l 90 is -x. Numbers Claude's picks (2026-12-21), shared by the system and
-# destination agents.
+# Directions are kept; distance d is squeezed: h(d) = GAL_CORE x f(d) / f(26,700), f(d) = d / GAL_LIN + ln(1 + d / GAL_D0).
+# The log term spreads the neighbourhood the systems sit in (Sirius ~18, 300 ly ~320, Betelgeuse ~440, Orion Nebula
+# ~670, Deneb ~900, Carina ~1490); the straight term keeps the galaxy's shape further off, so the barred spiral still
+# reads from above (a pure log folded the far side into a thin rim). Sagittarius A* is the game's origin (the
+# galaxy's core and bulge); the Sun is GAL_CORE toward +z from it, so a ship with heading 0 (forward -z) flies toward
+# the core. Seen from above (galactic north = +y), longitude runs anticlockwise: l 90 is -x. Numbers Claude's picks
+# (2026-12-21), shared by the system and destination agents.
 const GAL_SUN_CORE_LY := 26700.0 # the Sun's real distance from the galactic centre
-const GAL_D0 := 500.0 # light years: inside this the squeeze is nearly linear, far beyond it logarithmic
+const GAL_D0 := 100.0 # light years: the near stars spread out over this (a log term)
+const GAL_LIN := 2860.0 # light years: and a straight term, so the galaxy far off keeps its shape
 const GAL_CORE := 3200.0 # game units from the Sun to Sagittarius A* (the origin)
 
 
 ## Game distance from the Sun for a real distance d (light years).
 static func galactic_dist(d_ly: float) -> float:
-	return GAL_CORE * log(1.0 + d_ly / GAL_D0) / log(1.0 + GAL_SUN_CORE_LY / GAL_D0)
+	return GAL_CORE * _gal_f(d_ly) / _gal_f(GAL_SUN_CORE_LY)
+
+
+static func _gal_f(d: float) -> float:
+	return d / GAL_LIN + log(1.0 + d / GAL_D0)
 
 
 ## The Sun's place on the map.
@@ -275,3 +281,16 @@ static func from_sun(v_ly: Vector2) -> Vector3:
 ## A real place given as an offset from the galactic centre in light years (same axes) -> its place on the plane.
 static func from_core(v_ly: Vector2) -> Vector3:
 	return from_sun(v_ly - Vector2(0.0, GAL_SUN_CORE_LY))
+
+
+## The other way: a place on the map -> its real offset from the galactic centre in light years (same axes).
+static func to_core(p: Vector3) -> Vector2:
+	var v := Vector2(p.x, p.z - sun_pos().z)
+	var h := v.length()
+	if h < 0.001:
+		return Vector2(0.0, GAL_SUN_CORE_LY)
+	var goal := h / GAL_CORE * _gal_f(GAL_SUN_CORE_LY)
+	var d := GAL_LIN * goal # Newton from above (f is concave past its log start)
+	for _n in 12:
+		d = maxf(d - (_gal_f(d) - goal) / (1.0 / GAL_LIN + 1.0 / (GAL_D0 + d)), 0.0)
+	return v / h * d + Vector2(0.0, GAL_SUN_CORE_LY)
