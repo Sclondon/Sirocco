@@ -203,6 +203,7 @@ func _step_groups(delta: float) -> void:
 			groups.remove_at(gi)
 			continue
 		g["calm"] = maxf(0.0, float(g["calm"]) - delta)
+		Pirate.separate(ships, 14.0)
 		var orbiting := main.orbit_planet >= 0 or main.near_planet >= 0
 		if not g["hunting"]:
 			if enabled and dist < notice and float(g["calm"]) <= 0.0 and not main.fold.busy() and not orbiting \

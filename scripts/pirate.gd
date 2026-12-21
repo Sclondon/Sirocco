@@ -12,6 +12,8 @@ var fire_interval := 1.1
 var cooldown := 1.5
 var leaving := false
 var slot := Vector3.ZERO # its place in the group's formation
+var gap := 16.0 # never closer than this to the ship it chases (Main sets it by the hull's size)
+var _side := 1.0 # which way it breaks off after a pass
 var model: Node3D
 var glow: EngineGlow
 var _bank := 0.0
@@ -36,8 +38,14 @@ func step(delta: float, target: Vector3, target_vel: Vector3) -> bool:
 	var want: Vector3
 	if leaving:
 		want = -to
+	elif dist < gap * 2.5:
+		# too close: break off to one side and come round again, rather than fly into the ship
+		var away := -to.normalized()
+		want = away + Vector3(-away.z, 0.0, away.x) * _side
 	else:
 		want = target + target_vel * clampf(dist / 110.0, 0.0, 1.5) - position
+		if dist > gap * 5.0:
+			_side = -_side if randf() < 0.002 else _side
 	var want_h := atan2(-want.x, -want.z)
 	var diff := wrapf(want_h - heading, -PI, PI)
 	heading += clampf(diff, -2.0 * delta, 2.0 * delta)
@@ -45,11 +53,33 @@ func step(delta: float, target: Vector3, target_vel: Vector3) -> bool:
 	if not leaving and dist < 30.0:
 		target_speed = max_speed * 0.55
 	_move(delta, diff, target_speed, 30.0)
+	# a hard floor on the gap, so it is never drawn over the ship
+	var off := position - target
+	off.y = 0.0
+	if off.length() < gap:
+		var flat := Vector3(target.x, position.y, target.z)
+		position = flat + (off.normalized() if off.length() > 0.01 else -forward()) * gap
 	cooldown -= delta
 	if not leaving and dist < 95.0 and absf(diff) < 0.3 and cooldown <= 0.0:
 		cooldown = fire_interval
 		return true
 	return false
+
+
+## Keeps the pirates in a list at least gap apart from each other.
+static func separate(list: Array, min_gap: float) -> void:
+	for i in list.size():
+		for j in range(i + 1, list.size()):
+			var a: Pirate = list[i]
+			var b: Pirate = list[j]
+			var d := b.position - a.position
+			d.y = 0.0
+			var l := d.length()
+			if l < min_gap:
+				var n := d / l if l > 0.01 else Vector3.RIGHT
+				var fix := n * (min_gap - l) * 0.5
+				a.position -= fix
+				b.position += fix
 
 
 ## Goes about its business: turns gently toward a point and cruises at frac of top speed. Never fires.

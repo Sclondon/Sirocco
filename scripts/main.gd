@@ -885,8 +885,10 @@ func _step_bullets(delta: float) -> void:
 
 
 func _step_pirates(delta: float) -> void:
+	Pirate.separate(pirates, 14.0)
 	for i in range(pirates.size() - 1, -1, -1):
 		var p := pirates[i]
+		p.gap = 16.0 * ship_size()
 		var fire := p.step(delta, ship.position, ship.forward() * ship.speed)
 		_push_out(p, 5.0)
 		if fire:
