@@ -2,30 +2,38 @@ class_name Galaxy
 extends Node3D
 ## The spiral galaxy under the flight plane, built the way Spore's galaxy view is (the user, 2026-12-20:
 ## "needs to be constructed like the spore galaxy"): many thousands of single stars in 3D, a bright
-## yellow-white bulge, five logarithmic spiral arms, a disc with real thickness (so it slides by in parallax),
-## and a soft haze along the arms.
+## yellow-white bulge, five logarithmic spiral arms and coloured haze along them.
+## Since "galaxy needs to be just below the movement plane and look more 3D" (the user, same day) the node's origin
+## is the galaxy's TOP surface, just under the plane, and everything lies below it: a deep cloud of stars down to
+## DEPTH_MAX, deeper toward the core, a bulge that swells downward, haze at three depths and nebula clumps of big
+## faint puffs, so flying over it is flying just above the surface of a deep cloud of stars, with layered parallax.
 ##
-## Cheap for phones and the web: every star is one instance of ONE MultiMesh of billboard quads with ONE
-## material (one small baked glow texture, each star's colour in its instance colour); the haze and core glow
-## are one baked picture on one flat quad. Both additive, unlit, no depth write. Colour lives in data and
-## textures (tools/bake_galaxy.gd bakes them), not shader maths. Seeded: the same galaxy every run.
+## Cheap for phones and the web: two draw batches. Stars and nebula puffs are ONE MultiMesh of billboard quads with
+## ONE material (one small baked glow texture, colour per instance); the three haze layers are a second MultiMesh of
+## flat quads with one material (one baked haze picture, strength per instance). Both additive, unlit, no depth
+## write. Colour lives in data and textures (tools/bake_galaxy.gd bakes them), not shader maths. Seeded: the same
+## galaxy every run.
 
 const SEED := 20261220
 const RADIUS := 11000.0 # world units from the core to the arms' ends (the map reaches about 2000)
 const ARMS := 5 # Spore's galaxy has five arms
 const PITCH := 0.40 # tan of the arms' pitch angle: lower winds them tighter
 const ARM_START := 600.0 # radius where the arms leave the bulge
-const BULGE := 700.0 # the bulge's scale radius (flattened to a lens, see HALF)
+const BULGE := 700.0 # the bulge's scale radius
 const STARS_BULGE := 9000
 const STARS_ARMS := 56000
 const STARS_DISC := 15000
-const HALF := 90.0 # no star sits further than this above or below the mid-plane, so at the default depth (220)
-# the disc stays 130 under the flight plane: clear of the lowest planet (radius 72) and star (90) bottoms
+const CLUMPS := 40 # nebula clumps with volume...
+const PUFFS := 10 # ...each this many big faint puffs at different depths
+const DEPTH_MAX := 2200.0 # the deepest star below the top surface
+# haze layers: [depth below the top, turn (radians), scale, strength]. Turned a little each, so the arms seem to
+# twist down through the disc and the layers never line up into one flat picture.
+const HAZE_LAYERS := [[-40.0, 0.0, 1.0, 0.3], [-280.0, 0.2, 0.96, 0.4], [-750.0, 0.4, 0.9, 0.55]]
 const GLOW_PATH := "res://assets/galaxy/star_glow.png" # loaded, not preloaded, so the bake tool can run before they exist
 const HAZE_PATH := "res://assets/galaxy/haze.png"
 
 var stars: MultiMeshInstance3D
-var haze: MeshInstance3D
+var haze: MultiMeshInstance3D
 var _star_mat: StandardMaterial3D
 var _haze_mat: StandardMaterial3D
 
@@ -50,35 +58,49 @@ static func arm_point(rng: RandomNumberGenerator, scatter: float) -> Vector3:
 func build() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED
-	var count := STARS_BULGE + STARS_ARMS + STARS_DISC
+	var count := STARS_BULGE + STARS_ARMS + STARS_DISC + CLUMPS * PUFFS
 	var buf := PackedFloat32Array()
 	buf.resize(count * 16) # 12 floats of transform + 4 of colour per star
 	var i := 0
 	for n in STARS_BULGE:
-		# a flattened ball, denser toward the middle
-		var r := BULGE * -log(1.0 - rng.randf() * 0.995) * 0.6
-		var dir := Vector3(rng.randfn(0, 1), rng.randfn(0, 1) * 0.12, rng.randfn(0, 1)).normalized()
-		var c := _warm(rng)
-		var b := rng.randf_range(0.15, 0.4)
-		_put(buf, i, dir * r, _size(rng) * 0.9, c * b)
+		# a half ball hanging down from the top: flat on top, swelling downward, denser toward the middle
+		var r := BULGE * -log(1.0 - rng.randf() * 0.995) * 0.7
+		var dir := Vector3(rng.randfn(0, 1), -absf(rng.randfn(0, 1)) * 0.8, rng.randfn(0, 1)).normalized()
+		var p := dir * r
+		p.y -= absf(rng.randfn(0.0, 1.0)) * 30.0
+		_put(buf, i, p, _size(rng) * 0.9 * _depth_size(p.y), _warm(rng) * rng.randf_range(0.15, 0.4))
 		i += 1
 	for n in STARS_ARMS:
 		var p := arm_point(rng, 1.0)
 		var r := p.y
-		var h := rng.randfn(0.0, 1.0) * (22.0 + 40.0 * exp(-r / 1500.0))
+		# deeper toward the core: a few hundred units at the arms' ends, ~400 more near the middle
+		var d := absf(rng.randfn(0.0, 1.0)) * (90.0 + 380.0 * exp(-r / 3500.0))
 		# arms are young and blue-white; warmer stars mix in toward the core
 		var c := _warm(rng) if rng.randf() < 0.15 + 0.6 * exp(-r / 2800.0) else _young(rng)
-		var b := rng.randf_range(0.3, 0.8)
-		_put(buf, i, Vector3(p.x, h, p.z), _size(rng), c * b)
+		_put(buf, i, Vector3(p.x, -d, p.z), _size(rng) * _depth_size(-d), c * rng.randf_range(0.3, 0.8))
 		i += 1
 	for n in STARS_DISC:
-		# a thin field of old stars between the arms
+		# a deep, thin cloud of old stars between and under the arms
 		var r := -4400.0 * log(1.0 - rng.randf() * (1.0 - exp(-RADIUS * 1.1 / 4400.0)))
 		var a := rng.randf() * TAU
-		var h := rng.randfn(0.0, 1.0) * 30.0
+		var d := pow(rng.randf(), 1.3) * (300.0 + 1300.0 * exp(-r / 4000.0))
 		var c := _warm(rng) if rng.randf() < 0.6 else _young(rng)
-		_put(buf, i, Vector3(cos(a) * r, h, sin(a) * r), _size(rng) * 0.8, c * rng.randf_range(0.25, 0.6))
+		_put(buf, i, Vector3(cos(a) * r, -d, sin(a) * r), _size(rng) * 0.8 * _depth_size(-d), c * rng.randf_range(0.25, 0.6))
 		i += 1
+	# nebula clumps: a few big soft puffs around a spot on an arm, spread through a few hundred units of depth
+	var tints := [Color(0.5, 0.3, 1.0), Color(1.0, 0.35, 0.65), Color(0.25, 0.75, 0.8), Color(0.35, 0.5, 1.0), Color(0.75, 0.3, 0.9)]
+	for n in CLUMPS:
+		var at := arm_point(rng, 0.5)
+		var depth := rng.randf_range(220.0, 800.0)
+		var tint: Color = tints[rng.randi() % tints.size()]
+		for m in PUFFS:
+			var off := Vector3(rng.randfn(0.0, 1.0) * 160.0, rng.randfn(0.0, 1.0) * 120.0, rng.randfn(0.0, 1.0) * 160.0)
+			var p := Vector3(at.x, -depth, at.z) + off
+			p.y = minf(p.y, -200.0)
+			# never wider than its depth, so no puff swamps the view from just above
+			var size := minf(rng.randf_range(160.0, 380.0), -p.y * 0.9)
+			_put(buf, i, p, size, tint * rng.randf_range(0.03, 0.06))
+			i += 1
 
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE
@@ -98,12 +120,25 @@ func build() -> void:
 	stars.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(stars)
 
+	# the haze: one flat picture drawn at three depths in one batch
 	var pm := PlaneMesh.new()
 	pm.size = Vector2.ONE * RADIUS * 2.0
+	var hm := MultiMesh.new()
+	hm.transform_format = MultiMesh.TRANSFORM_3D
+	hm.use_colors = true
+	hm.mesh = pm
+	hm.instance_count = HAZE_LAYERS.size()
+	for k in HAZE_LAYERS.size():
+		var l: Array = HAZE_LAYERS[k]
+		var t := Transform3D(Basis(Vector3.UP, float(l[1])).scaled(Vector3.ONE * float(l[2])), Vector3(0, float(l[0]), 0))
+		hm.set_instance_transform(k, t)
+		var s: float = l[3]
+		hm.set_instance_color(k, Color(s, s, s))
 	_haze_mat = _additive(load(HAZE_PATH))
+	_haze_mat.vertex_color_use_as_albedo = true
 	_haze_mat.render_priority = -11 # under the stars
-	haze = MeshInstance3D.new()
-	haze.mesh = pm
+	haze = MultiMeshInstance3D.new()
+	haze.multimesh = hm
 	haze.material_override = _haze_mat
 	haze.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(haze)
@@ -131,6 +166,11 @@ func _additive(tex: Texture2D) -> StandardMaterial3D:
 ## Mostly small stars, a few big bright ones.
 func _size(rng: RandomNumberGenerator) -> float:
 	return 6.0 + 26.0 * pow(rng.randf(), 6.0)
+
+
+## Stars near the top are fine dust (they are seen from close by), deeper ones full size.
+func _depth_size(y: float) -> float:
+	return clampf(0.15 + -y / 300.0, 0.15, 1.4)
 
 
 func _young(rng: RandomNumberGenerator) -> Color:
@@ -162,7 +202,7 @@ func _put(buf: PackedFloat32Array, i: int, p: Vector3, s: float, c: Color) -> vo
 	buf[o + 4] = 0.0
 	buf[o + 5] = s
 	buf[o + 6] = 0.0
-	buf[o + 7] = clampf(p.y, -HALF, HALF)
+	buf[o + 7] = clampf(p.y, -DEPTH_MAX, 0.0)
 	buf[o + 8] = 0.0
 	buf[o + 9] = 0.0
 	buf[o + 10] = s
