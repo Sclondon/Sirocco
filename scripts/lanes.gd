@@ -88,20 +88,33 @@ func _key(p: Vector3) -> String:
 	return "%d,%d" % [roundi(p.x), roundi(p.z)]
 
 
-## a to b, bent out round any star near the way.
-func _detour(a: Vector3, b: Vector3) -> Array[Vector3]:
+## a to b on layer l, bent out round any star of that layer near the way. Why it once never ended (the start froze
+## at star_big 1.25): it bent round the stars of every layer, and a bend made round another layer's star landed
+## inside Thessa's keep-out (an upper-layer lane); a segment that starts inside a keep-out always dips into it, so
+## it was bent again and again. Now only the route's own layer counts, a bend goes only where it is clear of every
+## keep-out (further out, or round the other side), and a star whose keep-out holds an end (a port close to its
+## sun) is kept out only to just inside that end. The 24-point cap stays as a safety net.
+func _detour(a: Vector3, b: Vector3, l: int) -> Array[Vector3]:
+	var stars: Array = [] # [centre, keep-out radius]
+	for s in Data.SYSTEMS.size():
+		if Data.system_layer(s) != l:
+			continue
+		var c := Data.system_pos(s)
+		var r := Data.star_radius(s) * maxf(main.star_big, 1.0) + 70.0
+		r = minf(r, minf(c.distance_to(a), c.distance_to(b)) * 0.9) # (an end inside it: keep out only to just inside the end)
+		stars.append([c, r])
 	var pts: Array[Vector3] = [a, b]
 	for pass_n in 2:
 		var k := 0
 		while k < pts.size() - 1:
-			if pts.size() > 24: # (a bend that lands by another star could bend forever: froze the start at star_big 1.25)
+			if pts.size() > 24: # (a safety net: it converges now, see above)
 				break
 			var p0 := pts[k]
 			var p1 := pts[k + 1]
 			var bent := false
-			for s in Data.SYSTEMS.size():
-				var c := Data.system_pos(s)
-				var r := Data.star_radius(s) * maxf(main.star_big, 1.0) + 70.0
+			for st in stars:
+				var c: Vector3 = st[0]
+				var r: float = st[1]
 				var ab := p1 - p0
 				var t := clampf((c - p0).dot(ab) / maxf(ab.length_squared(), 0.01), 0.0, 1.0)
 				if t <= 0.02 or t >= 0.98:
@@ -111,12 +124,31 @@ func _detour(a: Vector3, b: Vector3) -> Array[Vector3]:
 					var out := q - c
 					if out.length() < 1.0:
 						out = Vector3(-ab.z, 0.0, ab.x)
-					pts.insert(k + 1, c + out.normalized() * r * 1.2)
+					var bend := _clear_bend(c, out.normalized(), r, stars)
+					if bend == Vector3.INF:
+						continue # (nowhere clear to bend: leave this segment as it is)
+					pts.insert(k + 1, bend)
 					bent = true
 					break
 			if not bent:
 				k += 1
 	return pts
+
+
+## A bend point round the star at c (keep-out r), on the side `out` if it is clear of every keep-out, else further
+## out or round the other side; INF if none is clear.
+func _clear_bend(c: Vector3, out: Vector3, r: float, stars: Array) -> Vector3:
+	for dir in [out, -out]:
+		for m in [1.2, 1.6, 2.2]:
+			var p: Vector3 = c + dir * r * m
+			var clear := true
+			for st in stars:
+				if p.distance_to(st[0]) < float(st[1]) * 1.05:
+					clear = false
+					break
+			if clear:
+				return p
+	return Vector3.INF
 
 
 func _add_route(pts: Array[Vector3], kind: String, sys: int, loop := false) -> int:
@@ -147,7 +179,7 @@ func _build_routes() -> void:
 		# the capital to each other market of its system
 		for i in Data.PLANETS.size():
 			if i != cap and Data.planet_system(i) == s and _market(i):
-				_add_route(_detour(cp, Data.planet_pos(i)), "local", s)
+				_add_route(_detour(cp, Data.planet_pos(i), Data.system_layer(s)), "local", s)
 		# a patrol loop round the capital
 		var loop: Array[Vector3] = []
 		var lr := Data.planet_radius(cap) + 170.0
@@ -159,7 +191,7 @@ func _build_routes() -> void:
 	for w in Data.spice_worlds():
 		var ws := Data.planet_system(w)
 		if caps[ws] >= 0 and caps[ws] != w:
-			_add_route(_detour(Data.planet_pos(w), Data.planet_pos(caps[ws])), "spice", ws)
+			_add_route(_detour(Data.planet_pos(w), Data.planet_pos(caps[ws]), Data.system_layer(ws)), "spice", ws)
 	# the trade lanes: each capital to its two nearest systems' capitals
 	var done := {}
 	for s in Data.SYSTEMS.size():
@@ -176,7 +208,7 @@ func _build_routes() -> void:
 			if done.has(key):
 				continue
 			done[key] = true
-			_add_route(_detour(Data.planet_pos(caps[s]), Data.planet_pos(caps[o])), "lane", s)
+			_add_route(_detour(Data.planet_pos(caps[s]), Data.planet_pos(caps[o]), Data.system_layer(s)), "lane", s)
 	# out through each Wheel gate: capital -> just off the mouth -> the gate's middle, linked to the partner's way on
 	if main.gates != null:
 		var by_gate := {}
@@ -189,7 +221,7 @@ func _build_routes() -> void:
 			# the mouth facing home
 			var sgn := 1.0 if (Data.system_pos(home) - (g["pos"] as Vector3)).dot(ax) < 0.0 else -1.0
 			var mouth: Vector3 = g["pos"] - ax * sgn * (Gates.HALF + 80.0)
-			var pts := _detour(Data.planet_pos(caps[home]), mouth)
+			var pts := _detour(Data.planet_pos(caps[home]), mouth, Data.system_layer(home))
 			pts.append(g["pos"])
 			by_gate[gi] = _add_route(pts, "gate", home)
 		for gi in by_gate.keys():
