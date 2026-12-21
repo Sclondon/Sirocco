@@ -61,7 +61,7 @@ var _cam_planet := -1
 var planet_k: Array[float] = [] # each planet's drawn size (system shrink times its own)
 var star_k: Array[float] = [] # each star's drawn size
 var galaxy: Galaxy
-var galaxy_depth := 220.0 # the galaxy's mid-plane below the flight plane (2400, then 650: "still too low", the user)
+var galaxy_depth := 25.0 # how far below the flight plane the galaxy's TOP lies (2400, 650, 220 mid-plane before; the user: "just below the movement plane")
 var galaxy_bright := 1.0
 var pirates: Array[Pirate] = []
 var bullets: Array = []
