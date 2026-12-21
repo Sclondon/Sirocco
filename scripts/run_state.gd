@@ -12,7 +12,8 @@ var hull := 100.0
 var cargo: Array[int] = []
 var paid: Array[int] = [] # total paid for what is held, per good
 var kind := 0 # which hull (Data.HULLS)
-var levels := {"hold": 0, "hull": 0, "engine": 0, "guns": 0}
+var levels := {"hold": 0, "hull": 0, "engine": 0, "guns": 0, "tank": 0}
+var fuel := 0.0 # spice in the tank (Data: spice is the ships' fuel); starts full
 var factors: Array = [] # per planet, per good: supply and demand drift round 1.0
 var visited: Array[bool] = []
 var wing := 0 # fighters aboard or out (not lost); a lost one is replaced at a port (restock)
@@ -23,6 +24,7 @@ var _whole := 1
 func _init() -> void:
 	rng.randomize()
 	wing = Data.hull_bay(kind)
+	fuel = fuel_max()
 	for g in Data.GOODS.size():
 		cargo.append(0)
 		paid.append(0)
@@ -68,7 +70,9 @@ func fire_interval() -> float:
 func price(p: int, g: int) -> int:
 	var d: Dictionary = Data.PLANETS[p]
 	var m := 1.0
-	if (d["cheap"] as Array).has(g):
+	if g == Data.SPICE: # cheap only on the three spice worlds, dearer the further from them (Data.spice_markup)
+		m = Data.spice_markup(p)
+	elif (d["cheap"] as Array).has(g):
 		m = 0.55
 	elif (d["dear"] as Array).has(g):
 		m = 1.75
@@ -170,6 +174,7 @@ func change_hull(h: int) -> bool:
 	gold -= hull_cost(h)
 	kind = h
 	hull = max_hull() * share
+	fuel = minf(fuel, fuel_max())
 	wing = Data.hull_bay(h) # a new hull comes with its full wing
 	return true
 
@@ -183,6 +188,60 @@ func restock() -> int:
 	wing += n
 	gold -= n * each
 	return n * each
+
+
+# ---------------------------------------------------------------- fuel (spice in its own tank)
+
+## The tank's size: the hull's own plus the tank upgrades.
+func fuel_max() -> float:
+	return float(Data.hull_stat(kind, "tank") + Data.TANK_STEP * int(levels["tank"]))
+
+
+## Burns spice for delta seconds of flight (Data.burn). Returns true while there is any left.
+func burn(delta: float, speed_share: float, folding: bool, fighters: int) -> bool:
+	fuel = maxf(0.0, fuel - Data.burn(speed_share, folding, kind, fighters) * delta)
+	return fuel > 0.0
+
+
+func dry() -> bool:
+	return fuel <= 0.0
+
+
+## Whole units of spice the tank can still take.
+func fuel_room() -> int:
+	return floori(fuel_max() - fuel + 0.001)
+
+
+## What filling the tank at port p would cost: spice from the hold first (already yours), the rest at the port's
+## spice price.
+func fill_cost(p: int) -> int:
+	var buy_n := maxi(0, fuel_room() - cargo[Data.SPICE])
+	return buy_n * price(p, Data.SPICE)
+
+
+## One tap fills the tank at port p: hold spice first, then as much as the gold buys (each unit bought raises the
+## price, as in the market). Returns how many units went in.
+func fill(p: int) -> int:
+	var n := 0
+	while fuel_room() > 0 and cargo[Data.SPICE] > 0:
+		var a := avg_paid(Data.SPICE)
+		cargo[Data.SPICE] -= 1
+		paid[Data.SPICE] = maxi(0, paid[Data.SPICE] - a)
+		fuel += 1.0
+		n += 1
+	while fuel_room() > 0 and gold >= price(p, Data.SPICE):
+		gold -= price(p, Data.SPICE)
+		factors[p][Data.SPICE] = float(factors[p][Data.SPICE]) * STEP
+		fuel += 1.0
+		n += 1
+	if fuel_room() <= 0:
+		fuel = maxf(fuel, fuel_max() - 0.001)
+	return n
+
+
+## What a tow to a port costs (dry or wrecked out there): a base and a share of the distance.
+func tow_cost(dist: float) -> int:
+	return 120 + roundi(dist * 0.08)
 
 
 func repair_cost() -> int:
@@ -209,7 +268,7 @@ func cargo_value() -> int:
 
 
 func net_worth() -> int:
-	return gold + cargo_value() + roundi(Data.hull_stat(kind, "price") * Data.TRADE_IN)
+	return gold + cargo_value() + roundi(fuel * Data.good_base(Data.SPICE)) + roundi(Data.hull_stat(kind, "price") * Data.TRADE_IN)
 
 
 func advance(days: float) -> void:

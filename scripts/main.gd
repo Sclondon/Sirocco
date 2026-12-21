@@ -931,10 +931,11 @@ func _fly(delta: float) -> void:
 		hud.lever.set_lever(1.0)
 	ship.steer = clampf(steer, -1.0, 1.0)
 	ship.throttle = hud.lever.lever
-	ship.max_speed = run.max_speed()
+	ship.max_speed = run.max_speed() * (Data.RESERVE_SPEED if run.dry() else 1.0) # dry: reserve thrust only
 	var was := ship.position
 	fold.step(delta)
 	ship.step(delta)
+	_burn_fuel(delta)
 	gates.step_ship(was, delta)
 	_orbit(delta)
 	_push_out(ship, orbit_floor() if ship.sphere else ship_pad())
@@ -1187,13 +1188,7 @@ func _wrecked() -> void:
 	run.lose_cargo()
 	run.hull = run.max_hull() * 0.3
 	run.advance(5.0)
-	var nearest := 0
-	var nd := INF
-	for i in planets.size():
-		var d := ship.position.distance_to(Data.planet_pos(i))
-		if d < nd:
-			nd = d
-			nearest = i
+	var nearest := nearest_port()
 	state = S.POPUP
 	_bot_wait = 0.5
 	hud.flight.hide()
@@ -1265,6 +1260,53 @@ func _pay_pirates(demand: int) -> void:
 	for p in pirates:
 		p.leaving = true
 	_resume()
+
+
+## The port nearest the ship (towing goes there).
+func nearest_port() -> int:
+	var nearest := 0
+	var nd := INF
+	for i in Data.markets():
+		var d := ship.position.distance_to(Data.planet_pos(i))
+		if d < nd:
+			nd = d
+			nearest = i
+	return nearest
+
+
+## Spice burnt this frame (Data.burn: cruise slowly, the fold fast, fighters a little; drifting and stopped burn
+## nothing). Running dry drops the fold and offers a tow, once each time the tank empties.
+func _burn_fuel(delta: float) -> void:
+	if bot and run.fuel < 1.0:
+		run.fuel = 1.0 # (the bot refuels at port; it never strands the smoke test)
+	var share := ship.speed / maxf(run.max_speed(), 1.0)
+	var had := not run.dry()
+	run.burn(delta, minf(share, 1.0), fold.busy() and fold.mode == FoldDrive.F.FOLD, wing.out.size() if wing != null else 0)
+	if had and run.dry():
+		if fold.busy():
+			fold.toggle() # (drops it)
+		_offer_tow()
+
+
+## The tank ran dry out there: a tow to the nearest port for gold and days, or crawl on (reserve thrust).
+func _offer_tow() -> void:
+	if state != S.FLY or bot:
+		return
+	var port := nearest_port()
+	var cost := run.tow_cost(ship.position.distance_to(Data.planet_pos(port)))
+	state = S.POPUP
+	hud.flight.hide()
+	hud.popup.open("fuel", Icon.AMBER, [["fuel", "0", Color(1.0, 0.6, 0.2)]], [
+		{"icon": "dock", "text": "%s  %d" % [Data.planet_name(port), cost], "enabled": run.gold >= cost, "do": func() -> void: _tow(port, cost)},
+		{"icon": "cross", "do": _resume},
+	])
+
+
+func _tow(port: int, cost: int) -> void:
+	run.gold -= cost
+	run.advance(3.0)
+	_clear_space()
+	_dock(port, false)
 
 
 func _resume() -> void:
@@ -1400,6 +1442,7 @@ func _bot_port(delta: float) -> void:
 		if r < low:
 			low = r
 			pick = g
+	run.fill(docked_at) # the tank first, so the bot never strands itself
 	run.buy_max(docked_at, pick)
 	if run.hull < run.max_hull() * 0.6:
 		run.repair()

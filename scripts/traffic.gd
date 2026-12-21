@@ -140,10 +140,10 @@ func danger(p: Vector3) -> float:
 	if sys == Data.planet_system(0):
 		d = 0.12
 	elif sys >= 0:
-		d = 0.4
+		d = 0.4 * Data.system_danger(sys) # (Sable, round the blue spice world, is pirate country)
 	elif float(_lane(p)[0]) < 220.0:
 		d = 1.4
-	return d * (1.0 + minf(main.run.cargo_value() / 3000.0, 0.6))
+	return d * (1.0 + minf((main.run.cargo_value() + main.run.cargo[Data.SPICE] * Data.good_base(Data.SPICE)) / 3000.0, 0.6)) # (pirates like a hold of spice)
 
 
 # ---------------------------------------------------------------- pirates

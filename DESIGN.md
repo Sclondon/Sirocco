@@ -53,14 +53,14 @@ star chart only (Claude's pick). Which star each house holds: Claude's pick, by 
 | 2 | Karst | Betelgeuse | Siwa, Tamar |
 | 3 | Aurelline | Canopus | Dakhla, Hadra |
 | 4 | Nacre | Sirius A + B | Corvel, Brisk (no port) |
-| 5 | Rusk | Aldebaran | Ochre, Tallow (gas, no port; moon Sennet) |
+| 5 | Rusk | Aldebaran | Ochre (spice world), Tallow (gas, no port; moon Sennet) |
 | 6 | Astrel | Algol (pair) | Vesper, Grail |
 | 7 | Verdane | Achernar | Lumen (moon Pell, no port), Halcyon (no port) |
 | 8 | Corith, the throne | Kaus Australis | Aurel, Regalia (gas, no port; moon Crest), Bastion |
 | 9 | Lirr | Spica (pair) | Cinder, Mire (no port) |
 | 10 | Rhime | Polaris (pair) | Glacis, Pale (gas, no port; moon Sleet, no port) |
-| 11 | Solenne | Deneb | Mirage, Ember |
-| 12 | Sable | Eta Carinae (pair) | Shroud, Scald (no port) |
+| 11 | Solenne | Deneb | Mirage, Ember (spice world) |
+| 12 | Sable | Eta Carinae (pair) | Shroud, Cerule (spice world) |
 | 13 | Sol | the Sun | Mercury, Venus, Earth (Moon), Mars, Jupiter (Io, Europa, Ganymede, Callisto), Saturn (Titan), Uranus, Neptune |
 
 Sol is scaled to game distances (orbits 200-760, Jupiter 74 and Earth 30 across in radius, not true ratios) and uses
@@ -74,43 +74,68 @@ orbit, docked at if they have a port, shrunk and grown with their system. The or
 reach the ship is in, and leaving a moon heads out away from its planet, so it never drops the ship into the planet's
 orbit; catch zones are at least 25 apart. **Scenery moons** (`scenery`: radius, distance, tilt, angle, which moon's
 map) are small spheres on tilted orbits out of the plane, children of their planet: no catching, labels or collision.
-Jupiter, Saturn, Tallow, Regalia and Pale have them. **Ports**: 28 of the 46 bodies (`market`, default true;
+Jupiter, Saturn, Tallow, Regalia and Pale have them. **Ports**: 29 of the 46 bodies (`market`, default true;
 `Data.markets()`); docking, traders and the bot use only those. Small moons' maps bake at 512 (`res`). Planet maps are
 loaded only while their system is drawn (`Models.set_maps`, from `Main._scale_systems`), so a phone never holds all 46.
 
 | System | Port | Cheap (made there) | Dear (wanted) |
 | --- | --- | --- | --- |
-| Ossuren (home) | Zahra | Spice | Water, Parts |
+| Ossuren (home) | Zahra | Ore | Water, Parts |
 | | Ennedi | Glass | Silk, Water |
-| Vael | Kesh | Water | Spice, Ore |
-| | Ourika | Silk | Relics, Spice |
+| Vael | Kesh | Water | Ore |
+| | Ourika | Silk | Relics |
 | | Nefta | Water, Silk | Ore, Relics |
-| Karst | Siwa | Parts, Ore | Spice |
+| Karst | Siwa | Parts, Ore | Glass |
 | | Tamar | Ore | Glass, Water |
 | Aurelline | Hadra | Relics | Parts, Silk |
 | | Dakhla | Relics | Glass, Parts |
-| Nacre | Corvel | Water, Glass | Spice, Relics |
-| Rusk | Ochre | Spice, Ore | Water, Silk |
+| Nacre | Corvel | Water, Glass | Relics |
+| Rusk | Ochre | **Spice**, Ore | Water, Silk |
 | | Sennet | Glass | Parts |
 | Astrel | Vesper | Ore, Parts | Water, Silk |
-| | Grail | Relics | Glass, Spice |
+| | Grail | Relics | Glass |
 | Verdane | Lumen | Water, Silk | Ore, Parts |
-| Corith | Aurel | Silk, Relics | Spice, Glass, Ore |
-| | Crest | Parts | Spice |
-| | Bastion | Parts | Water, Spice |
+| Corith | Aurel | Silk, Relics | Glass, Ore |
+| | Crest | Parts | Water |
+| | Bastion | Parts | Water |
 | Lirr | Cinder | Glass, Ore | Water, Silk |
-| Rhime | Glacis | Water, Relics | Spice, Parts |
+| Rhime | Glacis | Water, Relics | Parts |
 | Solenne | Mirage | Glass, Silk | Ore, Relics |
-| | Ember | Spice | Ore, Water |
+| | Ember | **Spice** | Ore, Water |
 | Sable | Shroud | Relics, Ore | Water, Parts |
-| Sol | Earth | Silk, Parts | Relics, Spice |
-| | Mars | Ore | Relics, Spice |
-| | Moon | Glass | Spice |
+| | Cerule | **Spice** | Water, Glass |
+| Sol | Earth | Silk, Parts | Relics |
+| | Mars | Ore | Relics |
+| | Moon | Glass | Relics |
 | | Europa | Water | Relics |
-| | Titan | Ore | Spice |
+| | Titan | Ore | Relics |
 
 No port wants what another port of its own system makes, so the money is in the trips between systems. Systems,
 planets, looks, places and trades are Claude's picks.
+
+### Spice is fuel; three spice worlds (2026-12-21)
+The user (2026-12-21): "Spice should work as gas for ships and there's should only be 3 spice planets in the galaxy
+(desert planets of different exotic colors orange, magenta, blue iridescent)". Spice is made only on **Ochre** (Rusk,
+Aldebaran: deep orange ergs, an ex-raider house's capital), **Ember** (Solenne, Deneb, far west: magenta) and
+**Cerule** (Sable, Eta Carinae, far east: blue sand that shifts toward teal and violet across its dunes; it was Scald,
+a lava world with no port). Spread west, south and east; Sable is pirate country (`danger` 1.8 in its SYSTEMS row,
+pirates 1.8x as likely inside it), and pirates also count spice in the hold as loot. All three baked as whole-planet
+ergs (crossing crescent dune sets, slip-face shadows, dust bands; looks `dunes`, `dust`, `iridescent`): the
+shimmer is in the map, no shader change.
+- **Price**: 0.5x base on a spice world; anywhere else 1.3x plus 0.35x per 1000 units from the nearest spice world,
+  up to 2.6x (`Data.spice_markup`), with the usual drift and the 2.5% per unit bought or sold. Spice is on no
+  port's cheap or dear list but the three.
+- **Tank**: its own tank, not the hold (Claude's pick: cargo you carry to sell and fuel you burn are different
+  decisions, and a separate gauge is clearer). Drifter 10, Lancer and Veil 10-12, Mantle 16, Regent 18, Barge 24;
+  the tank upgrade (shipyard, after guns) adds 6 a level for 400 / 900 / 1800 / 3400. Starts full. At a port one
+  tap fills it (`RunState.fill`): spice from the hold first, then bought at the port's spice price.
+- **Burn** (`Data.burn`, a second): cruise 0.025 at full speed (by the speed share; drifting burns nothing, nor does
+  docking), the fold 0.35 while it runs, each fighter out 0.004; times (hull size / 6)^0.6 (a Barge ~1.66x).
+  About 1 unit to cruise between neighbouring systems, ~1.75 to fold it.
+- **Dry**: no fold (the lever refuses, `FoldDrive.available`), top speed down to 30% (reserve thrust), and a card
+  offers a tow to the nearest port for 120 + 0.08 per unit of distance and 3 days, or crawl on.
+- The smoke bot fills its tank at every port and is never left dry.
+Numbers are Claude's picks.
 
 Base prices: Water 24, Spice 140, Ore 45, Silk 95, Parts 75, Glass 60, Relics 240. Cheap is about 0.55x, dear about
 1.75x. Each planet's price per good also has a factor that drifts back toward 1 and wanders a little each day; each

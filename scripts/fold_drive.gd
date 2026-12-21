@@ -59,7 +59,7 @@ func _build_button() -> void:
 
 ## Can the drive be switched on now? Any time the ship is flying (the user: "no rules").
 func available() -> bool:
-	return main != null and main.run != null and main.state == Main.S.FLY
+	return main != null and main.run != null and main.state == Main.S.FLY and not main.run.dry() # (no fold on an empty tank)
 
 
 ## True while the ship climbs out of orbit to fold (Main hurries the climb).

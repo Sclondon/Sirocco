@@ -94,6 +94,14 @@ func _draw() -> void:
 	_o = (size - Vector2(_s, _s)) * 0.5
 	var c := tint
 	match kind:
+		"fuel": # spice as fuel: a glowing vial of grains (the tank, the tow card, the tank upgrade)
+			var sp := Data.good_color(Data.SPICE)
+			_circle(0.5, 0.56, 0.42, Color(sp, 0.18))
+			_poly([[0.4, 0.12], [0.6, 0.12], [0.6, 0.34], [0.76, 0.56], [0.76, 0.86], [0.24, 0.86], [0.24, 0.56], [0.4, 0.34]], DARK.lerp(sp, 0.35))
+			_poly([[0.28, 0.58], [0.72, 0.58], [0.72, 0.82], [0.28, 0.82]], sp)
+			for g in [[0.36, 0.52], [0.5, 0.48], [0.62, 0.53], [0.44, 0.42], [0.56, 0.4]]:
+				_circle(g[0], g[1], 0.03, sp.lightened(0.4))
+			_line(0.36, 0.12, 0.64, 0.12, sp.lightened(0.2), 0.06)
 		"coin":
 			_circle(0.5, 0.5, 0.38, GOLD)
 			_ring(0.5, 0.5, 0.25, DARK.lerp(GOLD, 0.4), 0.06)

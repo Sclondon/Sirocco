@@ -341,6 +341,10 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   ~0.5 ms CPU a frame on the desktop (so ~2-2.5 ms on a phone), the lights one draw per colour, the 12 models ~12
   draws. Why: the usual way to show crowds cheaply (simulate everything as data, draw far things as instanced
   points, full detail only near the camera, pooled). Kinds, counts, speeds and placement are Claude's picks.
+- **Spice is fuel** (the user, 2026-12-21; DESIGN.md "Spice is fuel"): `RunState.fuel` / `fuel_max()` / `dry()` /
+  `burn()` / `fill(p)` / `fill_cost(p)` / `tow_cost(d)`, `Data.burn`, `Data.SPICE`, `Data.spice_worlds()`,
+  `Data.spice_markup(p)`, `Data.system_danger(s)`; Main burns it each flying frame (`_burn_fuel`) and offers the tow
+  (`_offer_tow`, `nearest_port`). Only three planets (`"spice": true`) make it. Icon "fuel" (a glowing vial).
 - UI is built in code in `scripts/ui/`. Use `set_anchors_and_offsets_preset`, not `set_anchors_preset`, on fresh
   controls (the latter keeps their zero size: the port list came out empty).
 - **Decision: the trade screens are a local bazaar with goods holograms** (the user, 2026-12-21: "The trading ui needs

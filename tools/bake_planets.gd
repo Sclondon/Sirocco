@@ -183,7 +183,29 @@ func _planet(nm: String, look: Dictionary) -> void:
 						var dune := sin(p.dot(Vector3(0.35, 0.9, 0.25)) * 260.0 + q * 40.0 + v * 6.0)
 						var field := smoothstep(-0.1, 0.25, q + v * 0.3)
 						col = col * (1.0 + 0.08 * dune * field * (1.0 - hl))
-						col = col.lerp(Color(0.98, 0.9, 0.72), 0.3 * smoothstep(0.08, 0.0, hl)) # salt pans
+						var dk := float(look.get("dunes", 0.0))
+						if dk > 0.0:
+							# the spice worlds: whole-planet ergs. Seas of crescent dunes (two crossing ripple sets bent by
+							# the warp, sharp crests, shadowed slip faces), dust bands along the latitudes, dark rock
+							# showing between the ergs; colours from the land ramp and "dust"
+							var lat := asin(p.y)
+							var erg := smoothstep(-0.25, 0.2, q + v * 0.5)
+							var w1 := p.dot(Vector3(0.3, 0.85, 0.42)) * 210.0 + q * 34.0 + v * 9.0
+							var w2 := p.dot(Vector3(-0.6, 0.3, 0.74)) * 150.0 + q * 22.0
+							var crest := pow(0.5 + 0.5 * sin(w1), 6.0) * 0.7 + pow(0.5 + 0.5 * sin(w2), 8.0) * 0.4
+							var slip := smoothstep(0.2, -0.6, cos(w1)) * 0.5
+							col = _ramp(land, clampf(0.35 + 0.45 * erg + 0.3 * crest - 0.25 * slip + v * 0.08, 0.0, 1.0))
+							col = col.lerp(look.get("dust", col), 0.35 * (1.0 - erg) * dk) # rock and flats between ergs
+							var band := 0.5 + 0.5 * sin(lat * 9.0 + q * 2.5 + v * 1.5)
+							col = col.lerp(look.get("dust", col), 0.18 * band * dk)
+							if float(look.get("iridescent", 0.0)) > 0.0:
+								# blue sand that shifts hue across the dunes: crests toward teal and violet by the dune's
+								# phase, as if the grains turned the light
+								var hue := 0.5 + 0.5 * sin(w1 * 0.5 + w2 * 0.35 + q * 6.0)
+								var tint := Color(0.2, 0.95, 0.9).lerp(Color(0.72, 0.4, 1.0), hue)
+								col = col.lerp(col * tint * 1.6, 0.55 * crest + 0.2 * erg)
+						else:
+							col = col.lerp(Color(0.98, 0.9, 0.72), 0.3 * smoothstep(0.08, 0.0, hl)) # salt pans
 					"glass":
 						col = col.lerp(Color(0.95, 0.7, 0.42), 0.35 * smoothstep(0.15, 0.0, hl)) # sand at the glass's edge
 					"ice":

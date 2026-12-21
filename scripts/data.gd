@@ -75,7 +75,7 @@ const SYSTEMS := [
 	{"name": "Solenne", "real": "Deneb", "type": "A2 Ia supergiant", "house": true, "l": 84.3, "ly": 2600.0, "r": 3050.0,
 		"pos": Vector2(-3035, 2897), "star": 140.0, "reach": 600.0, "col": Color(0.92, 0.95, 1.0),
 		"hot": Color(1.0, 1.0, 1.0), "cool": Color(0.6, 0.7, 1.0), "flow": 0.7},
-	{"name": "Sable", "real": "Eta Carinae", "type": "LBV hypergiant + O/WR", "house": true, "l": 287.6, "ly": 7500.0, "r": 3650.0,
+	{"danger": 1.8, "name": "Sable", "real": "Eta Carinae", "type": "LBV hypergiant + O/WR", "house": true, "l": 287.6, "ly": 7500.0, "r": 3650.0,
 		"pos": Vector2(3479, 2096), "star": 140.0, "reach": 620.0, "col": Color(0.86, 0.9, 1.0),
 		"hot": Color(0.96, 0.97, 1.0), "cool": Color(0.75, 0.42, 0.5), "flow": 2.2,
 		"pair": {"r": 60.0, "at": Vector3(200.0, 110.0, 170.0), "col": Color(0.7, 0.82, 1.0),
@@ -105,7 +105,7 @@ const SYSTEMS := [
 # only the cloud drift, the rim against the sun and the shine or glow of liquid are live in the shaders.
 const PLANETS := [
 	# 0-1 Ossuren (Alpha Centauri, home): spice and glass
-	{"name": "Zahra", "system": 0, "angle": 10.0, "orbit": 300.0, "radius": 60.0, "capital": true, "cheap": [1], "dear": [0, 4],
+	{"name": "Zahra", "system": 0, "angle": 10.0, "orbit": 300.0, "radius": 60.0, "capital": true, "cheap": [2], "dear": [0, 4],
 		"look": {"kind": "desert", "seed": 11, "dot": Color(0.95, 0.62, 0.3),
 			"land": [Color(0.55, 0.24, 0.1), Color(0.8, 0.45, 0.18), Color(0.93, 0.7, 0.4), Color(0.98, 0.86, 0.62)],
 			"sea": 0.0, "caps": 0.045, "craters": 0,
@@ -118,14 +118,14 @@ const PLANETS := [
 			"caps": 0.0, "craters": 0, "clouds": 0.0,
 			"atmo": Color(0.62, 0.48, 1.0), "atmo_k": 0.45, "atmo_thick": 0.05}},
 	# 2-4 Vael (Vega): water and silk
-	{"name": "Kesh", "system": 1, "angle": 190.0, "orbit": 280.0, "radius": 48.0, "cheap": [0], "dear": [1, 2],
+	{"name": "Kesh", "system": 1, "angle": 190.0, "orbit": 280.0, "radius": 48.0, "cheap": [0], "dear": [2],
 		"look": {"kind": "ice", "seed": 31, "dot": Color(0.82, 0.92, 1.0),
 			"land": [Color(0.52, 0.66, 0.8), Color(0.74, 0.85, 0.94), Color(0.93, 0.96, 1.0), Color(1.0, 1.0, 1.0)],
 			"sea": 0.14, "sea_deep": Color(0.04, 0.1, 0.24), "sea_shallow": Color(0.16, 0.36, 0.55), "liquid": "water",
 			"caps": 0.0, "craters": 6,
 			"clouds": 0.35, "cloud_col": Color(0.95, 0.98, 1.0), "storms": [[-30.0, 120.0, 30.0]],
 			"atmo": Color(0.45, 0.7, 1.0), "atmo_k": 0.9, "atmo_thick": 0.08}},
-	{"name": "Ourika", "system": 1, "angle": 300.0, "orbit": 400.0, "radius": 55.0, "cheap": [3], "dear": [6, 1],
+	{"name": "Ourika", "system": 1, "angle": 300.0, "orbit": 400.0, "radius": 55.0, "cheap": [3], "dear": [6],
 		"look": {"kind": "gas", "seed": 41, "dot": Color(0.9, 0.55, 0.72), "bands": 9.0,
 			"land": [Color(0.36, 0.14, 0.3), Color(0.72, 0.34, 0.52), Color(0.95, 0.62, 0.68), Color(1.0, 0.88, 0.82)],
 			"sea": 0.0, "caps": 0.0, "craters": 0, "spot": Color(1.0, 0.95, 0.9),
@@ -139,7 +139,7 @@ const PLANETS := [
 			"clouds": 0.5, "cloud_col": Color(1.0, 1.0, 1.0), "storms": [[16.0, 30.0, 36.0], [-18.0, 150.0, 30.0], [28.0, 260.0, 24.0]],
 			"atmo": Color(0.35, 0.85, 0.95), "atmo_k": 1.0, "atmo_thick": 0.09}},
 	# 5-6 Karst (Betelgeuse, a red supergiant: its worlds sit well out): ore and parts
-	{"name": "Siwa", "system": 2, "angle": 40.0, "orbit": 440.0, "radius": 65.0, "capital": true, "cheap": [4, 2], "dear": [1],
+	{"name": "Siwa", "system": 2, "angle": 40.0, "orbit": 440.0, "radius": 65.0, "capital": true, "cheap": [4, 2], "dear": [5],
 		"look": {"kind": "rock", "seed": 61, "dot": Color(0.62, 0.68, 0.5),
 			"land": [Color(0.2, 0.22, 0.18), Color(0.38, 0.4, 0.32), Color(0.56, 0.55, 0.46), Color(0.74, 0.7, 0.6)],
 			"sea": 0.16, "sea_deep": Color(0.12, 0.2, 0.04), "sea_shallow": Color(0.42, 0.55, 0.12), "liquid": "acid",
@@ -167,7 +167,7 @@ const PLANETS := [
 			"clouds": 0.3, "cloud_col": Color(1.0, 0.92, 0.75), "storms": [[-20.0, 300.0, 30.0]],
 			"atmo": Color(1.0, 0.8, 0.42), "atmo_k": 1.1, "atmo_thick": 0.11}},
 	# 9-10 Nacre (Sirius): water and glass
-	{"name": "Corvel", "system": 4, "angle": 40.0, "orbit": 300.0, "radius": 58.0, "capital": true, "cheap": [0, 5], "dear": [1, 6],
+	{"name": "Corvel", "system": 4, "angle": 40.0, "orbit": 300.0, "radius": 58.0, "capital": true, "cheap": [0, 5], "dear": [6],
 		"look": {"kind": "ocean", "seed": 101, "dot": Color(0.95, 0.7, 0.72), "freq": 1.6,
 			"land": [Color(0.86, 0.62, 0.6), Color(0.74, 0.5, 0.5), Color(0.5, 0.62, 0.5), Color(0.95, 0.9, 0.88)],
 			"sea": 0.62, "sea_deep": Color(0.02, 0.12, 0.2), "sea_shallow": Color(0.2, 0.6, 0.56), "liquid": "water",
@@ -180,12 +180,13 @@ const PLANETS := [
 			"sea": 0.0, "caps": 0.0, "craters": 55, "clouds": 0.0,
 			"atmo": Color(0, 0, 0), "atmo_k": 0.0, "atmo_thick": 0.0}},
 	# 11-13 Rusk (Aldebaran, an orange giant): spice and ore
-	{"name": "Ochre", "system": 5, "angle": 120.0, "orbit": 400.0, "radius": 62.0, "capital": true, "cheap": [1, 2], "dear": [0, 3],
-		"look": {"kind": "desert", "seed": 113, "dot": Color(0.86, 0.5, 0.26),
-			"land": [Color(0.42, 0.16, 0.08), Color(0.66, 0.3, 0.12), Color(0.82, 0.5, 0.26), Color(0.9, 0.7, 0.46)],
-			"sea": 0.0, "caps": 0.0, "craters": 8,
-			"clouds": 0.2, "cloud_col": Color(0.95, 0.78, 0.6), "storms": [[12.0, 100.0, 30.0]],
-			"atmo": Color(1.0, 0.55, 0.3), "atmo_k": 0.7, "atmo_thick": 0.07}},
+	{"name": "Ochre", "system": 5, "angle": 120.0, "orbit": 400.0, "radius": 62.0, "capital": true, "spice": true, "cheap": [1, 2], "dear": [0, 3],
+		"look": {"kind": "desert", "seed": 113, "dot": Color(1.0, 0.5, 0.1), "dunes": 1.0,
+			"land": [Color(0.5, 0.14, 0.02), Color(0.86, 0.36, 0.04), Color(1.0, 0.56, 0.12), Color(1.0, 0.76, 0.36)],
+			"dust": Color(0.62, 0.2, 0.04),
+			"sea": 0.0, "caps": 0.0, "craters": 0,
+			"clouds": 0.16, "cloud_col": Color(1.0, 0.7, 0.4), "storms": [[12.0, 100.0, 30.0]],
+			"atmo": Color(1.0, 0.5, 0.15), "atmo_k": 0.85, "atmo_thick": 0.07}},
 	{"name": "Tallow", "system": 5, "angle": 290.0, "orbit": 500.0, "radius": 76.0, "market": false, "cheap": [], "dear": [],
 		"look": {"kind": "gas", "seed": 127, "dot": Color(0.9, 0.78, 0.6), "bands": 11.0,
 			"land": [Color(0.5, 0.36, 0.22), Color(0.78, 0.62, 0.42), Color(0.92, 0.82, 0.64), Color(1.0, 0.95, 0.85)],
@@ -206,7 +207,7 @@ const PLANETS := [
 			"glow": Color(1.0, 0.36, 0.1), "caps": 0.0, "craters": 10,
 			"clouds": 0.22, "cloud_col": Color(0.5, 0.5, 0.6), "storms": [[-14.0, 40.0, 26.0]],
 			"atmo": Color(0.55, 0.6, 1.0), "atmo_k": 0.6, "atmo_thick": 0.06}},
-	{"name": "Grail", "system": 6, "angle": 250.0, "orbit": 430.0, "radius": 46.0, "cheap": [6], "dear": [5, 1],
+	{"name": "Grail", "system": 6, "angle": 250.0, "orbit": 430.0, "radius": 46.0, "cheap": [6], "dear": [5],
 		"look": {"kind": "salt", "seed": 149, "dot": Color(0.9, 0.86, 0.95),
 			"land": [Color(0.4, 0.36, 0.44), Color(0.68, 0.64, 0.74), Color(0.88, 0.86, 0.92), Color(0.98, 0.97, 1.0)],
 			"sea": 0.0, "caps": 0.0, "craters": 45, "clouds": 0.0,
@@ -230,7 +231,7 @@ const PLANETS := [
 			"sea": 0.0, "caps": 0.0, "craters": 12, "clouds": 0.15, "cloud_col": Color(0.95, 0.98, 1.0), "storms": [],
 			"atmo": Color(0.6, 0.8, 1.0), "atmo_k": 0.5, "atmo_thick": 0.05}},
 	# 19-22 Corith (Kaus Australis): the imperial world. Wants spice, glass and ore; sells silk and relics
-	{"name": "Aurel", "system": 8, "angle": 90.0, "orbit": 340.0, "radius": 70.0, "capital": true, "cheap": [3, 6], "dear": [1, 5, 2],
+	{"name": "Aurel", "system": 8, "angle": 90.0, "orbit": 340.0, "radius": 70.0, "capital": true, "cheap": [3, 6], "dear": [5, 2],
 		"look": {"kind": "ocean", "seed": 167, "dot": Color(1.0, 0.86, 0.45), "freq": 1.7,
 			"land": [Color(0.86, 0.84, 0.78), Color(0.94, 0.92, 0.86), Color(0.8, 0.7, 0.42), Color(1.0, 0.98, 0.94)],
 			"sea": 0.45, "sea_deep": Color(0.03, 0.06, 0.16), "sea_shallow": Color(0.16, 0.3, 0.52), "liquid": "water",
@@ -244,13 +245,13 @@ const PLANETS := [
 			"clouds": 0.25, "cloud_col": Color(0.9, 0.86, 1.0), "storms": [[18.0, 100.0, 24.0]],
 			"atmo": Color(0.6, 0.5, 1.0), "atmo_k": 1.2, "atmo_thick": 0.11},
 		"scenery": [[8.0, 150.0, 32.0, 330.0, "europa"], [6.0, 185.0, -26.0, 80.0, "moon"], [5.0, 210.0, 44.0, 150.0, "callisto"]]},
-	{"name": "Crest", "system": 8, "parent": 20, "angle": 330.0, "orbit": 190.0, "radius": 16.0, "cheap": [4], "dear": [1],
+	{"name": "Crest", "system": 8, "parent": 20, "angle": 330.0, "orbit": 190.0, "radius": 16.0, "cheap": [4], "dear": [0],
 		"look": {"kind": "glass", "seed": 179, "dot": Color(0.6, 0.85, 0.9), "res": 512,
 			"land": [Color(0.14, 0.12, 0.16), Color(0.3, 0.26, 0.32), Color(0.52, 0.46, 0.5), Color(0.72, 0.66, 0.7)],
 			"sea": 0.3, "sea_deep": Color(0.04, 0.12, 0.2), "sea_shallow": Color(0.3, 0.6, 0.7), "liquid": "glass",
 			"caps": 0.0, "craters": 12, "clouds": 0.0,
 			"atmo": Color(0, 0, 0), "atmo_k": 0.0, "atmo_thick": 0.0}},
-	{"name": "Bastion", "system": 8, "angle": 340.0, "orbit": 440.0, "radius": 48.0, "cheap": [4], "dear": [0, 1],
+	{"name": "Bastion", "system": 8, "angle": 340.0, "orbit": 440.0, "radius": 48.0, "cheap": [4], "dear": [0],
 		"look": {"kind": "rock", "seed": 181, "dot": Color(0.7, 0.66, 0.62),
 			"land": [Color(0.12, 0.12, 0.13), Color(0.3, 0.3, 0.3), Color(0.6, 0.57, 0.52), Color(0.9, 0.88, 0.84)],
 			"sea": 0.0, "caps": 0.06, "craters": 30, "clouds": 0.1, "cloud_col": Color(0.9, 0.9, 0.92), "storms": [],
@@ -271,7 +272,7 @@ const PLANETS := [
 			"clouds": 0.4, "cloud_col": Color(0.78, 0.84, 0.5), "storms": [[10.0, 30.0, 30.0]],
 			"atmo": Color(0.75, 0.9, 0.3), "atmo_k": 0.8, "atmo_thick": 0.08}},
 	# 25-27 Rhime (Polaris): water and relics
-	{"name": "Glacis", "system": 10, "angle": 280.0, "orbit": 360.0, "radius": 58.0, "capital": true, "cheap": [0, 6], "dear": [1, 4],
+	{"name": "Glacis", "system": 10, "angle": 280.0, "orbit": 360.0, "radius": 58.0, "capital": true, "cheap": [0, 6], "dear": [4],
 		"look": {"kind": "ice", "seed": 197, "dot": Color(0.86, 0.94, 1.0),
 			"land": [Color(0.42, 0.48, 0.56), Color(0.66, 0.76, 0.86), Color(0.88, 0.94, 1.0), Color(1.0, 1.0, 1.0)],
 			"sea": 0.2, "sea_deep": Color(0.03, 0.08, 0.2), "sea_shallow": Color(0.14, 0.32, 0.5), "liquid": "water",
@@ -298,13 +299,14 @@ const PLANETS := [
 			"caps": 0.0, "craters": 0,
 			"clouds": 0.15, "cloud_col": Color(1.0, 1.0, 1.0), "storms": [],
 			"atmo": Color(1.0, 0.85, 0.5), "atmo_k": 0.7, "atmo_thick": 0.07}},
-	{"name": "Ember", "system": 11, "angle": 230.0, "orbit": 520.0, "radius": 52.0, "cheap": [1], "dear": [2, 0],
-		"look": {"kind": "desert", "seed": 227, "dot": Color(0.95, 0.55, 0.35),
-			"land": [Color(0.5, 0.18, 0.12), Color(0.72, 0.32, 0.18), Color(0.88, 0.52, 0.32), Color(0.96, 0.74, 0.54)],
+	{"name": "Ember", "system": 11, "angle": 230.0, "orbit": 520.0, "radius": 52.0, "spice": true, "cheap": [1], "dear": [2, 0],
+		"look": {"kind": "desert", "seed": 227, "dot": Color(1.0, 0.3, 0.75), "dunes": 1.0,
+			"land": [Color(0.36, 0.04, 0.24), Color(0.7, 0.1, 0.46), Color(0.94, 0.3, 0.68), Color(1.0, 0.62, 0.86)],
+			"dust": Color(0.5, 0.06, 0.32),
 			"sea": 0.0, "caps": 0.0, "craters": 0,
-			"clouds": 0.2, "cloud_col": Color(1.0, 0.82, 0.7), "storms": [[-12.0, 140.0, 28.0]],
-			"atmo": Color(1.0, 0.55, 0.4), "atmo_k": 0.7, "atmo_thick": 0.07}},
-	# 30-31 Sable (Eta Carinae, a hypergiant): relics and ore
+			"clouds": 0.16, "cloud_col": Color(1.0, 0.72, 0.9), "storms": [[-12.0, 140.0, 28.0]],
+			"atmo": Color(1.0, 0.4, 0.8), "atmo_k": 0.85, "atmo_thick": 0.07}},
+	# 30-31 Sable (Eta Carinae, a hypergiant): relics and ore, and Cerule, a spice world (pirate country: "danger")
 	{"name": "Shroud", "system": 12, "angle": 150.0, "orbit": 440.0, "radius": 60.0, "capital": true, "cheap": [6, 2], "dear": [0, 4],
 		"look": {"kind": "rock", "seed": 229, "dot": Color(0.6, 0.45, 0.85),
 			"land": [Color(0.1, 0.08, 0.14), Color(0.22, 0.18, 0.3), Color(0.38, 0.32, 0.48), Color(0.62, 0.58, 0.7)],
@@ -312,12 +314,14 @@ const PLANETS := [
 			"caps": 0.0, "craters": 20,
 			"clouds": 0.4, "cloud_col": Color(0.7, 0.62, 0.85), "storms": [[22.0, 20.0, 32.0], [-18.0, 230.0, 26.0]],
 			"atmo": Color(0.7, 0.5, 1.0), "atmo_k": 0.9, "atmo_thick": 0.08}},
-	{"name": "Scald", "system": 12, "angle": 320.0, "orbit": 540.0, "radius": 54.0, "market": false, "cheap": [], "dear": [],
-		"look": {"kind": "lava", "seed": 233, "dot": Color(1.0, 0.45, 0.2),
-			"land": [Color(0.06, 0.04, 0.04), Color(0.16, 0.08, 0.06), Color(0.3, 0.14, 0.1), Color(0.44, 0.26, 0.2)],
-			"sea": 0.16, "sea_deep": Color(1.0, 0.4, 0.05), "sea_shallow": Color(1.0, 0.75, 0.3), "liquid": "lava",
-			"glow": Color(1.0, 0.4, 0.06), "caps": 0.0, "craters": 0, "clouds": 0.0,
-			"atmo": Color(1.0, 0.3, 0.1), "atmo_k": 0.5, "atmo_thick": 0.05}},
+	# a spice world (was Scald, a lava world with no port, until 2026-12-21): blue sand that shifts hue across its dunes
+	{"name": "Cerule", "system": 12, "angle": 320.0, "orbit": 540.0, "radius": 56.0, "spice": true, "cheap": [1], "dear": [0, 5],
+		"look": {"kind": "desert", "seed": 233, "dot": Color(0.3, 0.6, 1.0), "dunes": 1.0, "iridescent": 1.0,
+			"land": [Color(0.04, 0.1, 0.34), Color(0.1, 0.3, 0.7), Color(0.26, 0.58, 0.95), Color(0.66, 0.86, 1.0)],
+			"dust": Color(0.08, 0.16, 0.46),
+			"sea": 0.0, "caps": 0.0, "craters": 0,
+			"clouds": 0.14, "cloud_col": Color(0.75, 0.88, 1.0), "storms": [[20.0, 220.0, 26.0]],
+			"atmo": Color(0.4, 0.65, 1.0), "atmo_k": 0.9, "atmo_thick": 0.07}},
 	# 32-39 Sol: our own system, real names and looks, squeezed to the game's distances. Earth and Mars are markets.
 	{"name": "Mercury", "system": 13, "angle": 30.0, "orbit": 200.0, "radius": 14.0, "market": false, "cheap": [], "dear": [],
 		"look": {"kind": "rock", "seed": 239, "dot": Color(0.66, 0.62, 0.58), "res": 512,
@@ -330,14 +334,14 @@ const PLANETS := [
 			"sea": 0.0, "caps": 0.0, "craters": 0,
 			"clouds": 0.92, "cloud_col": Color(1.0, 0.92, 0.7), "storms": [],
 			"atmo": Color(1.0, 0.88, 0.6), "atmo_k": 1.3, "atmo_thick": 0.1}},
-	{"name": "Earth", "system": 13, "angle": 250.0, "orbit": 310.0, "radius": 30.0, "cheap": [3, 4], "dear": [6, 1],
+	{"name": "Earth", "system": 13, "angle": 250.0, "orbit": 310.0, "radius": 30.0, "cheap": [3, 4], "dear": [6],
 		"look": {"kind": "earth", "seed": 251, "dot": Color(0.3, 0.55, 0.95), "freq": 1.05,
 			"land": [Color(0.22, 0.4, 0.16), Color(0.3, 0.44, 0.2), Color(0.46, 0.42, 0.28), Color(0.62, 0.58, 0.52)],
 			"sea": 0.68, "sea_deep": Color(0.01, 0.06, 0.2), "sea_shallow": Color(0.06, 0.3, 0.5), "liquid": "water",
 			"caps": 0.09, "craters": 0,
 			"clouds": 0.5, "cloud_col": Color(1.0, 1.0, 1.0), "storms": [[18.0, 300.0, 22.0], [-20.0, 80.0, 20.0], [45.0, 170.0, 26.0]],
 			"atmo": Color(0.38, 0.62, 1.0), "atmo_k": 1.0, "atmo_thick": 0.08}},
-	{"name": "Mars", "system": 13, "angle": 10.0, "orbit": 400.0, "radius": 19.0, "cheap": [2], "dear": [6, 1],
+	{"name": "Mars", "system": 13, "angle": 10.0, "orbit": 400.0, "radius": 19.0, "cheap": [2], "dear": [6],
 		"look": {"kind": "rock", "seed": 257, "dot": Color(0.85, 0.42, 0.24),
 			"land": [Color(0.36, 0.16, 0.1), Color(0.6, 0.28, 0.14), Color(0.74, 0.4, 0.22), Color(0.84, 0.56, 0.36)],
 			"sea": 0.0, "caps": 0.07, "craters": 30,
@@ -370,7 +374,7 @@ const PLANETS := [
 			"clouds": 0.12, "cloud_col": Color(0.9, 0.95, 1.0), "storms": [],
 			"atmo": Color(0.36, 0.55, 1.0), "atmo_k": 1.0, "atmo_thick": 0.08}},
 	# 40-45 Sol's moons you can reach (in the plane): the Moon; Jupiter's four Galileans; Saturn's Titan
-	{"name": "Moon", "system": 13, "parent": 34, "angle": 140.0, "orbit": 120.0, "radius": 9.0, "cheap": [5], "dear": [1],
+	{"name": "Moon", "system": 13, "parent": 34, "angle": 140.0, "orbit": 120.0, "radius": 9.0, "cheap": [5], "dear": [6],
 		"look": {"kind": "rock", "seed": 281, "dot": Color(0.8, 0.8, 0.8), "res": 512, "freq": 1.1,
 			"land": [Color(0.24, 0.24, 0.25), Color(0.46, 0.46, 0.46), Color(0.66, 0.66, 0.65), Color(0.78, 0.78, 0.77)],
 			"sea": 0.0, "caps": 0.0, "craters": 80, "clouds": 0.0,
@@ -396,7 +400,7 @@ const PLANETS := [
 			"land": [Color(0.14, 0.12, 0.11), Color(0.26, 0.23, 0.2), Color(0.4, 0.36, 0.32), Color(0.66, 0.62, 0.58)],
 			"sea": 0.0, "caps": 0.0, "craters": 120, "clouds": 0.0,
 			"atmo": Color(0, 0, 0), "atmo_k": 0.0, "atmo_thick": 0.0}},
-	{"name": "Titan", "system": 13, "parent": 37, "angle": 120.0, "orbit": 165.0, "radius": 13.0, "cheap": [2], "dear": [1],
+	{"name": "Titan", "system": 13, "parent": 37, "angle": 120.0, "orbit": 165.0, "radius": 13.0, "cheap": [2], "dear": [6],
 		"look": {"kind": "desert", "seed": 313, "dot": Color(0.9, 0.62, 0.3), "res": 512,
 			"land": [Color(0.32, 0.22, 0.12), Color(0.5, 0.34, 0.18), Color(0.62, 0.46, 0.26), Color(0.72, 0.58, 0.38)],
 			"sea": 0.0, "caps": 0.0, "craters": 0,
@@ -409,13 +413,14 @@ const SYSTEM_REACH := 560.0
 # the edge of the map, about Sagittarius A* (the origin): Betelgeuse sits ~6100 out
 const WORLD_EDGE := 6900.0
 
-const UPGRADE_KEYS := ["hold", "hull", "engine", "guns"]
-const UPGRADE_ICONS := {"hold": "crate", "hull": "hull", "engine": "engine", "guns": "fire"}
+const UPGRADE_KEYS := ["hold", "hull", "engine", "guns", "tank"]
+const UPGRADE_ICONS := {"hold": "crate", "hull": "hull", "engine": "engine", "guns": "fire", "tank": "fuel"}
 const UPGRADE_COSTS := {
 	"hold": [500, 1100, 2300, 4200],
 	"hull": [400, 900, 1900, 3600],
 	"engine": [600, 1300, 2600, 4800],
 	"guns": [450, 1000, 2100, 3900],
+	"tank": [400, 900, 1800, 3400], # +TANK_STEP spice each
 }
 
 # Hulls you can fly, bought at any port's shipyard (Trade Winds style). Base values; the four upgrades stack on
@@ -433,27 +438,27 @@ const UPGRADE_COSTS := {
 # the Barge 35 m; any more and a carrier dwarfs the planets it orbits (radius 48-72).
 const CARRIER_SCALE := 2.5
 const HULLS := [
-	{"name": "Drifter", "model": "dune_ship", "size": 6.0, "hold": 20, "hull": 100, "speed": 40, "guns": 10, "price": 0,
+	{"name": "Drifter", "model": "dune_ship", "size": 6.0, "hold": 20, "tank": 10, "hull": 100, "speed": 40, "guns": 10, "price": 0,
 		"engine": {"style": "flare", "col": Color(1.0, 0.55, 0.16), "core": Color(1.0, 0.9, 0.6), "size": 0.28, "len": 3.2,
 			"nozzles": [Vector3(-0.77, 0.3, 2.8), Vector3(0.77, 0.3, 2.8), Vector3(-0.77, -0.33, 2.8), Vector3(0.77, -0.33, 2.8)]}},
-	{"name": "Mantle", "model": "flying_wing_dropship", "size": 7.0, "bay": 3, "hold": 40, "hull": 120, "speed": 38, "guns": 10, "price": 2500,
+	{"name": "Mantle", "model": "flying_wing_dropship", "size": 7.0, "bay": 3, "hold": 40, "tank": 16, "hull": 120, "speed": 38, "guns": 10, "price": 2500,
 		"engine": {"style": "jet", "col": Color(0.2, 1.0, 0.6), "core": Color(0.85, 1.0, 0.9), "size": 0.32, "len": 4.5,
 			"nozzles": [Vector3(-0.96, 0.08, 2.4), Vector3(0.96, 0.08, 2.4)]}},
-	{"name": "Lancer", "model": "twin_hull_gunship", "size": 7.0, "hold": 26, "hull": 160, "speed": 44, "guns": 18, "price": 3500,
+	{"name": "Lancer", "model": "twin_hull_gunship", "size": 7.0, "hold": 26, "tank": 12, "hull": 160, "speed": 44, "guns": 18, "price": 3500,
 		"engine": {"style": "pulse", "col": Color(0.85, 0.3, 1.0), "core": Color(1.0, 0.85, 1.0), "size": 0.3, "len": 4.2,
 			"nozzles": [Vector3(-1.05, 0.38, 3.35), Vector3(1.05, 0.38, 3.35), Vector3(-1.05, -0.43, 3.35), Vector3(1.05, -0.43, 3.35)]}},
-	{"name": "Barge", "model": "monolith_cruiser", "size": 14.0, "bay": 6, "hold": 75, "hull": 200, "speed": 30, "guns": 8, "price": 6000,
+	{"name": "Barge", "model": "monolith_cruiser", "size": 14.0, "bay": 6, "hold": 75, "tank": 24, "hull": 200, "speed": 30, "guns": 8, "price": 6000,
 		"engine": {"style": "flare", "col": Color(1.0, 0.36, 0.08), "core": Color(1.0, 0.8, 0.45), "size": 0.45, "len": 6.5,
 			"nozzles": [Vector3(0.0, -0.05, 7.05), Vector3(0.0, -0.7, 7.05)]}},
 	# RETIRED from the shipyard (2026-12-21): the Wheel's model is now the gates' long tube (scripts/gates.gd). The row
 	# stays, so hull numbers (RunState.kind) keep their places; for_sale() skips it.
-	{"name": "Wheel", "retired": true, "model": "spacing_guild", "size": 13.0, "hold": 90, "hull": 150, "speed": 32, "guns": 10, "price": 8500,
+	{"name": "Wheel", "retired": true, "model": "spacing_guild", "size": 13.0, "hold": 90, "tank": 24, "hull": 150, "speed": 32, "guns": 10, "price": 8500,
 		"engine": {"style": "ring", "col": Color(0.6, 0.45, 1.0), "core": Color(0.92, 0.88, 1.0), "size": 0.45, "len": 7.0,
 			"ring": 4.8, "nozzles": [Vector3(0.0, 0.0, 35.0)]}},
-	{"name": "Veil", "model": "bene_gesserit", "size": 6.5, "hold": 22, "hull": 180, "speed": 58, "guns": 14, "price": 9000,
+	{"name": "Veil", "model": "bene_gesserit", "size": 6.5, "hold": 22, "tank": 10, "hull": 180, "speed": 58, "guns": 14, "price": 9000,
 		"engine": {"style": "jet", "col": Color(0.3, 0.55, 1.0), "core": Color(0.9, 0.95, 1.0), "size": 0.2, "len": 6.0,
 			"nozzles": [Vector3(0.0, -0.1, 3.15)]}},
-	{"name": "Regent", "model": "imperial", "size": 9.0, "bay": 4, "hold": 55, "hull": 200, "speed": 50, "guns": 16, "price": 13000,
+	{"name": "Regent", "model": "imperial", "size": 9.0, "bay": 4, "hold": 55, "tank": 18, "hull": 200, "speed": 50, "guns": 16, "price": 13000,
 		"engine": {"style": "jet", "col": Color(1.0, 0.85, 0.5), "core": Color(1.0, 1.0, 0.92), "size": 0.34, "len": 5.0,
 			"nozzles": [Vector3(-0.92, 0.46, 4.4), Vector3(0.92, 0.46, 4.4), Vector3(-0.92, -0.92, 4.4), Vector3(0.92, -0.92, 4.4)]}},
 ]
@@ -500,6 +505,53 @@ static func for_sale(h: int) -> bool:
 
 static func hull_stat(h: int, k: String) -> int:
 	return int(HULLS[h][k])
+
+
+# ---------------------------------------------------------------- spice: the ships' fuel (the user, 2026-12-21:
+# "Spice should work as gas for ships and there's should only be 3 spice planets in the galaxy"). The ship has its
+# own tank (RunState.fuel, up to fuel_max: the hull's "tank" plus TANK_STEP per tank upgrade), filled at a port from
+# spice in the hold first, then bought at the port's spice price. Numbers Claude's picks.
+const SPICE := 1 # the good that is fuel
+const TANK_STEP := 6 # spice per tank upgrade
+const BURN_CRUISE := 0.025 # spice a second at full speed (times speed share; drifting or stopped burns nothing)
+const BURN_FOLD := 0.35 # spice a second while the fold drive runs (the big cost)
+const BURN_FIGHTER := 0.004 # spice a second for each fighter out
+const RESERVE_SPEED := 0.3 # dry: top speed falls to this share (reserve thrust); no fold
+const SPICE_AT_SOURCE := 0.5 # price share on a spice world
+const SPICE_NEAR := 1.3 # price share at a port next to a spice world ...
+const SPICE_PER_1000 := 0.35 # ... rising this much per 1000 units from the nearest one ...
+const SPICE_MAX := 2.6 # ... up to this
+
+
+## Spice burnt a second: speed_share is the ship's speed over its top speed (0 drifting), folding while the fold
+## drive runs, h the hull (bigger carriers burn more), fighters how many are out. Orbit burns like cruising.
+static func burn(speed_share: float, folding: bool, h: int, fighters: int) -> float:
+	var b := BURN_FOLD if folding else BURN_CRUISE * clampf(speed_share, 0.0, 1.0)
+	return b * pow(float(HULLS[h]["size"]) / 6.0, 0.6) + BURN_FIGHTER * fighters
+
+
+## The three spice worlds, the only places spice is made.
+static func spice_worlds() -> Array[int]:
+	var out: Array[int] = []
+	for i in PLANETS.size():
+		if bool(PLANETS[i].get("spice", false)):
+			out.append(i)
+	return out
+
+
+## Spice's price share at port p: cheap on a spice world, dearer with distance from the nearest one.
+static func spice_markup(p: int) -> float:
+	if bool(PLANETS[p].get("spice", false)):
+		return SPICE_AT_SOURCE
+	var d := INF
+	for w in spice_worlds():
+		d = minf(d, planet_pos(p).distance_to(planet_pos(w)))
+	return minf(SPICE_NEAR + SPICE_PER_1000 * d / 1000.0, SPICE_MAX)
+
+
+## How likely pirates are in system s, times the usual (Sable, pirate country round a spice world: 1.8).
+static func system_danger(s: int) -> float:
+	return float(SYSTEMS[s].get("danger", 1.0))
 
 
 ## How many fighters hull h carries (0: none).
