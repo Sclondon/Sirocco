@@ -38,6 +38,7 @@ var body_min := 0.15
 var star_near := 60.0 # at or inside this (ship to the star's surface), a star is true size
 var star_far := 330.0 # at or beyond this, it is drawn at star_min
 var star_min := 0.15
+var star_max := 0.55 # the largest a star is ever drawn, even up close (the user: suns should not look close and huge)
 # Orbit (the user, 2026-12-20: "Once you get into the orbit of the of a planet you should be able to fly around
 # it", then "And then you can leave the planet to return to the interstellar medium"). Within orbit_reach of a
 # planet's surface the ship is in its orbit: a gentle pull holds it at orbit_alt, the nose follows the circle
@@ -262,7 +263,7 @@ func _scale_systems() -> void:
 		var k := lerpf(clampf(shrink_min, 0.001, 1.0), 1.0, t)
 		sys_scale[s] = k
 		var whole := d < point_far
-		star_k[s] = k * _shrink(d - Data.star_radius(s) * k, star_near, star_far, star_min)
+		star_k[s] = k * star_max * _shrink(d - Data.star_radius(s) * k * star_max, star_near, star_far, star_min / maxf(star_max, 0.001))
 		stars[s].scale = Vector3.ONE * star_k[s]
 		# the star's wide soft glow: gone within 4 radii of the camera, full from 9 radii out
 		var glow := stars[s].get_node("Glow") as MeshInstance3D
@@ -448,7 +449,8 @@ func _orbit(delta: float) -> void:
 		return
 	var out := off / r
 	if orbit_planet == _leaving:
-		ship.heading = rotate_toward(ship.heading, atan2(-out.x, -out.z), 1.6 * delta)
+		var d := _leave_dir(orbit_planet, out)
+		ship.heading = rotate_toward(ship.heading, atan2(-d.x, -d.z), 1.6 * delta)
 		ship.rotation.y = ship.heading
 		return
 	var want := Data.planet_radius(orbit_planet) + orbit_alt * ship_size()
@@ -460,6 +462,24 @@ func _orbit(delta: float) -> void:
 		if ship.forward().angle_to(tan) < deg_to_rad(40.0):
 			ship.heading = rotate_toward(ship.heading, atan2(-tan.x, -tan.z), orbit_assist * delta)
 			ship.rotation.y = ship.heading
+
+
+## The way out when leaving planet i's orbit (out: from the planet to the ship): along the orbit, on the side
+## heading away from the star, tilted outward from the planet and from the star. Never toward the star: straight
+## outward from a planet on its sun side pointed at the sun (the user's live check, 2026-12-20).
+func _leave_dir(i: int, out: Vector3) -> Vector3:
+	var from_star := Data.planet_pos(i) - Data.system_pos(Data.planet_system(i))
+	from_star.y = 0.0
+	from_star = from_star.normalized()
+	var tan := Vector3(-out.z, 0.0, out.x)
+	var side := tan.dot(from_star)
+	if absf(side) < 0.05:
+		side = tan.dot(ship.forward())
+	if side < 0.0:
+		tan = -tan
+	var d := tan + out * 0.6 + from_star * 0.6
+	d.y = 0.0
+	return d.normalized()
 
 
 ## How close the ship's centre may come to a planet's surface: grows with the hull, so no hull clips the sphere.
@@ -667,7 +687,7 @@ func _push_out(n: Node3D, pad: float) -> void:
 			n.position = Data.planet_pos(i) + d.normalized() * m
 	for s in Data.SYSTEMS.size():
 		var ds := n.position - Data.system_pos(s)
-		var ms := Data.star_radius(s) + pad + 10.0
+		var ms := Data.star_radius(s) * star_max + pad + 10.0 # the star as drawn up close
 		if ds.length() < ms:
 			n.position = Data.system_pos(s) + ds.normalized() * ms
 	if n.position.length() > Data.WORLD_EDGE:

@@ -102,7 +102,8 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   their places do not move. Planets: true size within `body_near` (80; docking is within 70), `body_min` 0.15 beyond
   `body_far` (450). Stars, their own tighter curve: true within `star_near` (60), `star_min` 0.15 beyond `star_far`
   (330), so from the inner planets (~220 from the sun's surface) a sun is ~0.4 size, from mid and outer ones 0.15;
-  corona and glow shrink with it. `Main.planet_scale(i)` / `star_scale(s)` give the drawn size (markers use them).
+  corona and glow shrink with it. A star is never drawn above `star_max` (0.55 of true size), even up close, and
+  ships stop at that drawn surface (`_push_out`). `Main.planet_scale(i)` / `star_scale(s)` give the drawn size (markers use them).
   Numbers Claude's, on the dev panel ("planets ..." and "sun ..." sliders).
 - **Orbit** (the user, 2026-12-20: "Once you get into the orbit of the of a planet you should be able to fly around
   it", "And then you can leave the planet to return to the interstellar medium"). Within `orbit_reach` (70) of a
@@ -111,7 +112,9 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   centred and the nose within 40 degrees of the circle, the nose follows the circle, so letting go means circling.
   The camera eases outward and up and turns partly toward the planet (`_orbit_t`), and is kept out of every sphere
   (`_keep_out`); the ship's floor above the surface grows with the hull (`ship_pad`). Docking is only the dock
-  button; a leave button (rocket) beside it turns the nose outward at full throttle, with no pull, until clear.
+  button; a leave button (rocket) beside it heads out at full throttle, with no pull, until clear: along the orbit on
+  the side away from the star, tilted out from the planet and the star (`_leave_dir`; straight out from a planet's
+  sun side pointed at the sun).
   Undocking puts the ship back in orbit, flying along the circle. Stays on the plane (equator only), Claude's pick:
   everything else lives on y = 0. The bot gets no pull or assist. Numbers Claude's (no dev sliders yet).
 - Ennedi's surface map imports **lossless**, the one exception to lossy planet maps: its thin teal glass edges
