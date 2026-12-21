@@ -70,11 +70,12 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `tools/make_galaxy.gd` that made them.
 - **The sky** (the user, 2026-12-20: "There should be nebulas and other galaxies in the skybox"): one baked
   equirectangular panorama, `assets/sky/sky.png` (4096x2048), on a PanoramaSkyMaterial, made by `tools/bake_sky.gd`
-  (`-s`, ~10 s, then `--import`). Six wispy layered nebulae (two hues each: rust/teal, magenta/gold, green/violet,
-  red/dusty pink, blue/amber, cyan/rose), nine far galaxies (spirals face-on and tilted, ellipticals, edge-on discs
-  with dust lanes), ~11k faint stars and 260 brighter ones. Nebulae and galaxies sit from the horizon to ~45 degrees
-  up, where the cameras look; below the horizon is kept dark, because the near galaxy is drawn added over the sky
-  there and stays the main show. Imported Lossy (WebP 0.8, like the ship textures; ~0.1 MB in the pck), no mipmaps. Placement, hues and
+  (`-s`, ~45 s, then `--import`). Fourteen wispy layered nebulae (two hues each), sixteen far galaxies (spirals
+  face-on and tilted, ellipticals, edge-on discs with dust lanes), ~11k faint stars and 300 brighter ones, over the
+  whole sphere since orbit lets the camera face any way: six big nebulae and nine galaxies round the horizon (the
+  richest band), fewer and fainter up to and over straight up, and below the horizon everything at `BELOW` (0.35),
+  because the near galaxy is drawn added over the sky there and stays the main show. Nebulae are worked out by
+  direction with 3D noise, so they keep their shape at the poles. Imported Lossy (WebP 0.8, like the ship textures; ~0.1 MB in the pck), no mipmaps. Placement, hues and
   strengths are Claude's picks. The old code-drawn sky (`Main._star_texture`, a warm band and stars) is retired,
   unused, left in main.gd.
 - **Decision: planets and stars are baked maps + three shared shaders** (four since the cloud layer, below) (2026-12-20; the user asked for planets with
@@ -187,15 +188,28 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   shader programs the game already compiles; two-sided meshes carry both windings instead of turning culling off
   (another program). Colour is in `assets/fx/` textures (baked by `tools/bake_fx.gd`; the bolts are baked in each
   side's colour) and in data (each hull's `engine` row in `Data.HULLS`, `Data.PIRATE_ENGINE`, Fx's laser colours).
-  The fold drive's wake is the one new shader (`scripts/fx/wake.gdshader`): tunnel, ribbons and streaks are three
-  meshes sharing it, moved in the shader so nothing is rebuilt per frame. Usual practice for cheap web/phone VFX: few
+  The fold drive's wake is the one new shader (`scripts/fx/wake.gdshader`), since 2026-12-20 the galaxy's own star
+  and haze shader (see the fold drive below). Usual practice for cheap web/phone VFX: few
   programs, colour in textures, no GPU particles (not in Compatibility). Alternatives: CPUParticles3D for sparks
   (a particle billboard is another program), a shader per effect (the cost the user wants avoided). Engine nozzle
   places were read off each model's rear view (`tools/engine_probe.gd`); re-read them if a ship model is rebuilt.
 - **The fold drive** (`scripts/fold_drive.gd`, the user's ask): Main calls `fold.step()` before the ship moves; it
   sets `ship.boost` (top speed times `speed_mult`) and `ship.glow_extra`. Days during a fold run at
-  `fold.day_rate()` (by distance, so the calendar is the same as cruising), encounters wait while `fold.busy()`, and
+  `fold.day_rate()` (by distance, so the calendar is the same as cruising), meetings wait while `fold.busy()`, and
   `_clear_space` stops it. The bot never folds. Its button is built by the drive into `hud.flight`.
+  **Its wake is the galaxy soup** (the user, 2026-12-20: "a wake like the boats in gulp", "left in like the galaxy
+  soup medium"): `Galaxy.stir()` (called by the drive each flying frame) keeps up to 64 places the ship passed and
+  hands them to the galaxy's star and haze materials, both `scripts/fx/wake.gdshader` (`haze` switches the mode, a
+  uniform, so one program). Stars are pushed out of the trough and by spreading rings and brightened; haze thins and
+  glows. Only stars inside the trail's box run the loop. Why: Gulp's wake is a GPU wave simulation in SubViewports
+  (more programs and passes than a phone build wants); a point trail in the medium's own shader is the cheap form.
+  The old tunnel/ribbon/streak textures are retired, unused.
+- **Encounters are ships in the world** (the user, 2026-12-20: "you should have to run into the pirates, traders etc
+  going about their business"): `scripts/traffic.gd` (`Main.traffic`) makes pirate groups (patrolling lanes or
+  lurking), traders (planet-to-planet routes) and wrecks in a ring round the player, removes them far off, and calls
+  `Main.meet_pirates(group)` / `Main.meet_trader(node)` when the ship meets one; then the old cards and fight run
+  (met pirates move into `Main.pirates`). No timer (`Main.next_encounter` is unused, kept for old tools).
+  `traffic.enabled = false` (tools) stops meetings and new ships. Numbers in DESIGN.md, Claude's picks.
 - UI is built in code in `scripts/ui/`. Use `set_anchors_and_offsets_preset`, not `set_anchors_preset`, on fresh
   controls (the latter keeps their zero size: the port list came out empty).
 - **The flight console** (the user, 2026-12-20: "The controls need to be an interactive spaceship controls kinda like
