@@ -157,6 +157,8 @@ func _add_inputs() -> void:
 	_key("dock", [KEY_E, KEY_ENTER])
 	_key("map", [KEY_M, KEY_TAB])
 	_key("launch", [KEY_L])
+	_key("climb", [KEY_R, KEY_PAGEUP]) # (over a body: climb and dive; the stick flies the ship now)
+	_key("dive", [KEY_C, KEY_PAGEDOWN])
 	_key("dev", [KEY_F1])
 
 
@@ -441,7 +443,7 @@ func start_run() -> void:
 	# start beside the home planet, facing along its orbit rather than into its star
 	var home := Data.planet_pos(0) - Data.system_pos(Data.planet_system(0))
 	ship.position = Data.planet_pos(0) + Vector3(-home.z, 0.0, home.x).normalized() * 100.0
-	hud.lever.set_lever(0.7)
+	hud.lever.set_lever(0.0) # (no held cruise: the ship moves while the stick is pushed)
 	_dock(0, false)
 
 
@@ -566,8 +568,8 @@ func _into_orbit(i: int) -> void:
 	orbit_planet = i
 	orbit_body = i
 	orbit_star = -1
-	ship.speed = run.max_speed() * 0.4
-	hud.lever.set_lever(0.4)
+	ship.speed = run.max_speed() * 0.4 # (then it coasts to a stop unless the stick is pushed)
+	hud.lever.set_lever(0.0)
 	if bot:
 		var flat := ship.position - c
 		flat.y = 0.0
@@ -615,8 +617,7 @@ func orbit_floor() -> float:
 func leave_orbit() -> void:
 	if not can_leave():
 		return
-	_leaving = _ride
-	hud.lever.set_lever(maxf(hud.lever.lever, 0.9))
+	_leaving = _ride # (while leaving, _fly holds the thrust at cruise: the swoop carries the ship out)
 	# the swoop out starts from wherever the ship is (mid-flydown too: _orbit_t just runs back down from there); the
 	# heading stays the player's (the user, 2026-12-21: no losing control; the old auto-heading out is gone)
 	_hold = ship.position.distance_to(body_pos(_leaving)) - body_radius(_leaving)
@@ -635,7 +636,7 @@ func _enter_sphere() -> void:
 
 func _exit_sphere() -> void:
 	if _leaving >= 0:
-		hud.lever.set_lever(maxf(hud.lever.lever, 0.9)) # leaving ends at cruise, carried off from the planet
+		ship.speed = maxf(ship.speed, run.max_speed() * 0.9) # leaving ends at cruise and coasts on, off the planet
 	var f := ship.dir
 	f.y = 0.0
 	if f.length() < 0.01:
@@ -737,9 +738,10 @@ func _orbit(delta: float) -> void:
 	ship.up = _along(_ride_up(n), ship.dir)
 
 
-## The stick's up/down over a body: climbs or dives the held height (also during the flydown). Returns it.
+## Climb and dive over a body (keys; the stick flies the ship since 2026-12-21): the held height (also during the
+## flydown). Returns it.
 func _climb_input(delta: float) -> float:
-	var climb := -hud.stick.value.y
+	var climb := Input.get_axis("dive", "climb")
 	if absf(climb) > 0.3:
 		_hold_goal = clampf((_hold if _orbit_t >= 1.0 else _hold_goal) + signf(climb) * (absf(climb) - 0.3) / 0.7 * orbit_climb * delta, orbit_floor(), body_reach(_ride))
 		if _orbit_t >= 1.0:
@@ -918,19 +920,27 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _fly(delta: float) -> void:
-	var steer := hud.stick.value.x + Input.get_axis("turn_left", "turn_right")
+	# The ship moves only while the stick is pushed (the user, 2026-12-21: "You should only move when you move your
+	# joystick"): how far it is pushed is the thrust, which way sets the turn (straight up flies on, 45 degrees off or
+	# more is a full turn, pulled back comes about); let go and it coasts to a stop (Ship.coast). Keys: W thrusts,
+	# A/D turn. Hud.lever is no control any more: a held cruise for tools and the bot.
+	var sv := hud.stick.value
+	var thrust := clampf((sv.length() - 0.12) / 0.88, 0.0, 1.0)
+	var steer := clampf(atan2(sv.x, sv.y) / (PI * 0.25), -1.0, 1.0) if thrust > 0.0 else 0.0
+	steer += Input.get_axis("turn_left", "turn_right")
 	if Input.is_action_pressed("throttle_up"):
-		hud.lever.set_lever(hud.lever.lever + delta * 0.8)
-	if Input.is_action_pressed("throttle_down"):
-		hud.lever.set_lever(hud.lever.lever - delta * 0.8)
+		thrust = 1.0
+	thrust = maxf(thrust, hud.lever.lever)
+	if _leaving >= 0 or fold.mode == FoldDrive.F.FOLD:
+		thrust = maxf(thrust, 0.9 if _leaving >= 0 else 1.0) # (the swoop out of orbit and a fold carry the ship)
 	var firing := hud.fire_btn.held or Input.is_action_pressed("fire")
 	if bot:
 		var b := _bot_fly()
 		steer = b.x
 		firing = b.y > 0.5
-		hud.lever.set_lever(1.0)
+		thrust = 1.0
 	ship.steer = clampf(steer, -1.0, 1.0)
-	ship.throttle = hud.lever.lever
+	ship.throttle = thrust
 	ship.max_speed = run.max_speed() * (Data.RESERVE_SPEED if run.dry() else 1.0) # dry: reserve thrust only
 	var was := ship.position
 	fold.step(delta)
@@ -1248,8 +1258,7 @@ func meet_pirates(group: Array) -> void:
 	var demand := maxi(60, int(run.net_worth() * 0.12))
 	state = S.POPUP
 	_bot_wait = 0.5
-	hud.flight.hide()
-	hud.popup.open("pirate", Color(1.0, 0.4, 0.3), [["pirate", "x%d" % n, Color(1.0, 0.4, 0.3)]], [
+	hud.popup.hail("pirate", Color(1.0, 0.4, 0.3), [["pirate", "x%d" % n, Color(1.0, 0.4, 0.3)]], [
 		{"icon": "coin", "text": str(demand), "enabled": run.gold >= demand, "do": func() -> void: _pay_pirates(demand)},
 		{"icon": "fire", "do": func() -> void: _resume()},
 	])
@@ -1343,13 +1352,12 @@ func meet_trader(_t: Node3D) -> void:
 			held.append(g)
 	state = S.POPUP
 	_bot_wait = 0.5
-	hud.flight.hide()
 	if held.size() > 0 and rng.randf() < 0.5:
 		# buys what you carry at a premium
 		var g: int = held[rng.randi_range(0, held.size() - 1)]
 		var q := run.cargo[g]
 		var each := roundi(Data.good_base(g) * rng.randf_range(1.3, 1.6))
-		hud.popup.open("trader", Icon.AMBER, [["good", "x%d" % q, Data.good_color(g)], ["coin", "+%d" % (q * each), Icon.GOLD]], [
+		hud.popup.hail("trader", Icon.AMBER, [["good", "x%d" % q, Data.good_color(g)], ["coin", "+%d" % (q * each), Icon.GOLD]], [
 			{"icon": "check", "do": _trader_buys.bind(g, q, each)},
 			{"icon": "cross", "do": _resume},
 		])
@@ -1359,7 +1367,7 @@ func meet_trader(_t: Node3D) -> void:
 		var q := mini(rng.randi_range(4, 10), run.space())
 		var each := roundi(Data.good_base(g) * rng.randf_range(0.45, 0.7))
 		var cost := q * each
-		hud.popup.open("trader", Icon.AMBER, [["good", "x%d" % q, Data.good_color(g)], ["coin", "-%d" % cost, Icon.GOLD]], [
+		hud.popup.hail("trader", Icon.AMBER, [["good", "x%d" % q, Data.good_color(g)], ["coin", "-%d" % cost, Icon.GOLD]], [
 			{"icon": "check", "enabled": q > 0 and run.gold >= cost, "do": _trader_sells.bind(g, q, each)},
 			{"icon": "cross", "do": _resume},
 		])

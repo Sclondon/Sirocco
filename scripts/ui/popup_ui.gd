@@ -11,6 +11,16 @@ var _icon: Icon
 var _lines: VBoxContainer
 var _buttons: HBoxContainer
 var skin := ""
+## The console's screen (set by Console): hails from ships open there instead of on this card.
+var screen: ConsoleScreen
+
+
+## A ship hails you (traders, pirates): on the console's screen when there is one, else on this card.
+func hail(icon: String, icon_color: Color, lines: Array, options: Array) -> void:
+	if screen != null and screen.is_inside_tree():
+		screen.hail(icon, icon_color, lines, options)
+	else:
+		open(icon, icon_color, lines, options)
 
 
 func _ready() -> void:
@@ -115,7 +125,10 @@ func open(icon: String, icon_color: Color, lines: Array, options: Array) -> void
 
 
 func choose(i: int) -> void:
-	## For the bot and tests: press option i.
+	## For the bot and tests: press option i (of the hail on the console's screen, if one is open there).
+	if screen != null and screen.hailing:
+		screen.choose(i)
+		return
 	var kids := _buttons.get_children()
 	var live: Array = []
 	for k in kids:

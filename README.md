@@ -12,19 +12,22 @@ Godot 4.7+ (runs on 4.8), GL Compatibility, portrait phone first (720x1280 base,
 ## Controls
 
 The flight controls are a 3D cockpit console along the bottom of the screen; its parts move when touched, and
-several fingers work at once (steer, throttle and fire together). A mouse works as a finger.
+several fingers work at once (steer, fire and the fold lever together). A mouse works as a finger. The right
+housing's controls come from what the ship has fitted (`scripts/ship_modules.gd`): no fighter bay, no launch key (a
+blank cover instead); what doesn't fit there becomes a button on the screen.
 
 | On screen | Keys | What |
 | --- | --- | --- |
-| Stick (left housing; a touch anywhere on it) | A/D or arrows | Steer left/right |
-| Stick up/down, over a planet | | Climb and dive (through the clouds); climb past the top of the orbit to leave |
-| Throttle (right housing, the slot) | W/S or up/down | Throttle (stays where you leave it) |
+| Stick (left housing; a touch anywhere on it) | W thrust, A/D or arrows turn | The ship moves only while it is pushed: how far is the thrust, which way the turn (pushed up flies on, sideways turns, pulled back comes about); let go and it coasts to a stop |
+| | R / C (PgUp / PgDn) | Over a planet: climb and dive; climb past the top of the orbit to leave |
+| Screen (middle housing) | | Scanner (blips by kind, stations, gates, your course as an arrow on the rim; your heading is up), course and days to go (or the world you can dock at), hull, fuel and speed; hails from traders and pirates (tap a reply in the lower half) |
 | Big crosshair button (right housing; a touch anywhere else on it) | Space (hold) | Fire (shots bend a little toward a pirate in front) |
-| Fold lever (middle housing; its lamps fill as it charges) | F | Fold drive on/off: a much faster travel mode, anywhere; drops out at the course planet or just short of a planet or star ahead; not while flying over a planet |
-| Dock key (middle, lit when you can dock; the planet's name over it) | E / Enter | Dock when close to a planet |
-| Leave key (middle, beside dock, lit in orbit) | | Leave a planet's orbit, back to open space heading away from the star |
-| Launch key (right housing, top middle; a fighter symbol, lit when it can be used) | L | A carrier with a fighter bay (Mantle 3, Regent 4, Barge 6) puts its fighters out; again calls them home. They escort, go for pirates near you, and come home when the fight is over. A port replaces lost ones on docking |
-| Chart key (left housing, top right) | M / Tab | Star chart: tap a system to zoom in, a planet to set course, the arrow to zoom out |
+| Fold lever (right housing, its channel; lamps fill as it charges) | F | Pull it down: the fold drive charges and engages (a much faster travel mode, anywhere; drops out at the course planet or just short of a planet or star ahead); push it back up: drop out. A tap throws it either way |
+| Dock key (middle, under the screen; lit when you can dock, the world's name on the screen) | E / Enter | Dock when close to a planet |
+| Leave key (middle, beside dock, lit in orbit) | | Leave a planet's orbit, back to open space |
+| Launch key (right housing, top left; a fighter symbol, lit when it can be used; only with a fighter bay) | L | A carrier with a fighter bay (Mantle 3, Regent 4, Barge 6) puts its fighters out; again calls them home. They escort, go for pirates near you, and come home when the fight is over. A port replaces lost ones on docking |
+| Chart key (left housing, top left) | M / Tab | Star chart: tap a system to zoom in, a planet to set course, the arrow to zoom out |
+| Ship key (left housing, top right) | | Ship viewer |
 | Port: scales / wrench / ship tabs | | Market / upgrades and repair / hulls (buy a different ship; a check marks yours) |
 | Port: chevrons down, minus, plus, chevrons up | | Sell all, sell one, buy one, buy as many as fit |
 | Port: rocket | | Launch |
@@ -65,8 +68,12 @@ window's size (also take 720x1170 and 1280x720).
 
 ### Tests owed (the design is still being shaped, so these wait for a stopping point)
 
-- The flight console (2026-12-20): checked with fake multi-touch stills at 390x844 and 1280x720
-  (`tools/console_shots.gd`). Owed: real fingers on a phone in a web build (hit areas, the stick's reach), its cost
+- The flight console v2 (2026-12-21: futuristic look, screen, modules, stick-only thrust, fold lever): checked with
+  fake touches at 390x844 and 844x390 for a basic ship and a fully kitted carrier with a made-up extra module
+  (`tools/console_shots.gd --kit=basic|carrier --extra`): stick thrust and coast, lever pull engages and push drops
+  out, launch, hails answered on the screen; smoke test passed. Owed: the screen's legibility on a real phone (it is
+  about 135x100 pt at 390 wide), the screen viewport's cost on a phone (a third viewport, 512x389, redrawn every
+  frame), the web build. Also owed from v1: real fingers on a phone in a web build (hit areas, the stick's reach), its cost
   on a phone (a second 3D viewport the width of the screen, ~5k triangles, MSAA 2x), 720x1170 and tablet shapes,
   whether markers' edge arrows at the bottom are hidden behind it.
 - Touch: real multi-touch in a window (steer + throttle + fire at once), and on a phone in a web build.

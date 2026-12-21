@@ -1,25 +1,32 @@
-"""Builds the flight console: a low-poly 3D control panel along the bottom of the screen, one baked texture.
+"""Builds the flight console (v2, the futuristic one): a low-poly 3D cockpit console along the bottom of the screen,
+one baked texture, a screen, and module sockets.
 
     blender -b --factory-startup --python tools/build_console.py [-- --no-bake]
 
-Writes assets/models/console.glb, assets/console/console_atlas.png and art/console/console.blend.
+Writes assets/models/console.glb, assets/console/console_atlas.png and art/console/console.blend. (v1, the brown
+wood-and-brass box, is retired in art/console/retired_v1/.)
 
 The user (2026-12-20): "The controls need to be an interactive spaceship controls kinda like the gulp mobile
-controls". After Gulp's panel (Gulp/tools/build_panel.py, scripts/panel_model.gd): a model in a little world of its
-own, drawn over the game, whose parts move when touched. Its own look: dusty desert-tech, sand paint worn to steel at
-the edges, dark gunmetal face plates, rust-orange and bone accents, rubber grips (Claude's picks).
+controls"; then (2026-12-21) "The control ui needs to look more futuristic and needs a screen so characters can hail
+you and other info and things can be shown there like a scanner maybe", and it "needs to be modular for the
+components you have installed on your ship". Look (Claude's picks): dark glossy shells and near-black face plates,
+clean bevels catching a gunmetal rim, lit edge strips (amber along the tops, teal along the feet), glowing teal
+symbols on dark keys, glass lamp domes; sand inlays keep the desert-tech warmth.
 
 Three housings, each with its origin at the middle of its foot, its face toward -Y (Godot's +Z, the camera), Z up.
-The front of every face plate is at y = FACE (so Godot's z = -FACE): scripts/ui/console_model.gd places and moves the
-parts by these names:
-  Helm    > Stick (pivot in its socket; the grip points at the camera and leans), HullLamp, Chart (a key)
-  Engine  > Throttle (slides along Z between the ThrottleLo and ThrottleHi markers), Fire (the big button: pushed in
-            along +Y), NeedleSpeed (turns about Y), Launch (a key: the fighters out and home)
-  Centre  > FoldLever (turns about Y round its hub: LEVER_REST at rest, LEVER_ON thrown), FoldLamp1..5, Dock, Leave
-            (keys: pushed in along +Y)
-Material names stay on the model: the game paints each by name (paint, metal, steel, rust, stripe, rubber, bone, ink,
-key, cap, lamp). Every part is unwrapped into ONE atlas, and Cycles bakes colour with light from the upper left and
-the shadows where parts meet into it (moving parts baked alone, so no shadow is left behind when they move).
+The front of every face plate is at y = FACE. scripts/ui/console_model.gd places and moves the parts by these names:
+  Helm    > Stick (pivot in its socket: leans), HullLamp, Chart and View (keys: pushed in along +Y)
+  Centre  > Screen (a quad with its own 0..1 UV, material "screen": the game draws a SubViewport on it), Dock, Leave
+  Rack    > the module sockets (scripts/ship_modules.gd: SOCKETS), each with a blank cover Blank<socket> shown when
+            nothing is fitted there, and the modules built in place:
+            ModFire   (socket FireSocket):  the guard and collar, Fire (the cap: pushed in along +Y)
+            ModFold   (socket LeverSocket): the channel, FoldLamp1..5, FoldLever (slides along Z between the FoldHi
+                      (at rest) and FoldLo (pulled: engaged) markers)
+            ModLaunch (socket KeySocket1):  Launch (a key)
+Material names stay on the model: the game paints each by name (shell, plate, trim, chrome, rubber, sand, amber,
+teal, glass, key, cap). Every part but the screen is unwrapped into ONE atlas, and Cycles bakes colour with light
+from the upper left and the shadows where parts meet into it: the housings, the modules (with their moving parts)
+and the blank covers are baked as three groups, so nothing leaves a shadow where it may not be.
 The numbers in CAPITALS that console_model.gd also holds are printed at the end as the CONSOLE line: change both.
 """
 import bpy
@@ -37,22 +44,23 @@ BLEND = os.path.join(ROOT, "art", "console", "console.blend")
 ATLAS_SIZE = 1024
 BAKE = "--no-bake" not in sys.argv
 
-SIDE_WIDE = 2.45
-SIDE_TALL = 2.5
-MID_WIDE = 1.95
-MID_TALL = 2.35
+SIDE_WIDE = 2.05
+SIDE_TALL = 2.4
+MID_WIDE = 2.9
+MID_TALL = 3.2
 DEPTH = 0.5
 FACE = -0.02
-STICK_AT = (0.0, 1.05)
-FIRE_AT = (-0.38, 1.0)
-SLOT_X = 0.8
-THROTTLE_LO = 0.5
-THROTTLE_HI = 2.0
-LEVER_HUB = (0.0, 0.98)
-LEVER_LONG = 0.78
-LEVER_REST = 0.62     # radians, tilted left (Godot rotation.z)
-LEVER_ON = -0.62      # thrown right
-LAMP_R = 1.13
+SCREEN_W = 2.5
+SCREEN_LO = 0.95
+SCREEN_HI = 2.85
+STICK_AT = (0.0, 0.9)
+FIRE_AT = (-0.3, 0.9)
+LAUNCH_AT = (-0.3, 1.9)
+CHANNEL_X = 0.66
+LEVER_HI = 1.95       # at rest (pushed back)
+LEVER_LO = 0.5        # pulled: the fold drive engaged
+LAMP_X = 0.36
+KEY = 0.44
 
 for o in list(bpy.data.objects):
     bpy.data.objects.remove(o, do_unlink=True)
@@ -74,7 +82,7 @@ def _nodes(mat):
 
 
 def _wear(nt, width=0.02):
-    """0 on flat faces, 1 on worn edges: dot of the Bevel node's normal with the true normal, broken by noise."""
+    """0 on flat faces, 1 on the bevelled edges: dot of the Bevel node's normal with the true normal."""
     bev = nt.nodes.new("ShaderNodeBevel")
     bev.inputs["Radius"].default_value = width
     bev.samples = 8
@@ -85,21 +93,10 @@ def _wear(nt, width=0.02):
     nt.links.new(geo.outputs["Normal"], dot.inputs[1])
     edge = nt.nodes.new("ShaderNodeMapRange")
     edge.inputs["From Min"].default_value = 0.985
-    edge.inputs["From Max"].default_value = 0.94
+    edge.inputs["From Max"].default_value = 0.93
+    edge.clamp = True
     nt.links.new(dot.outputs["Value"], edge.inputs["Value"])
-    noise = nt.nodes.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = 9.0
-    noise.inputs["Detail"].default_value = 4.0
-    mul = nt.nodes.new("ShaderNodeMath")
-    mul.operation = "MULTIPLY"
-    nt.links.new(edge.outputs["Result"], mul.inputs[0])
-    ramp = nt.nodes.new("ShaderNodeMapRange")
-    ramp.inputs["From Min"].default_value = 0.38
-    ramp.inputs["From Max"].default_value = 0.62
-    nt.links.new(noise.outputs["Fac"], ramp.inputs["Value"])
-    nt.links.new(ramp.outputs["Result"], mul.inputs[1])
-    mul.use_clamp = True
-    return mul.outputs["Value"]
+    return edge.outputs["Result"]
 
 
 def _mottle(nt, a, b, scale=4.0):
@@ -114,55 +111,38 @@ def _mottle(nt, a, b, scale=4.0):
     return mix.outputs["Result"]
 
 
-def material(name, a, b=None, worn=None, rough=0.7, stripes=None, scale=4.0):
+def material(name, a, b=None, rim=None, scale=4.0):
+    """A colour, faintly mottled toward b; rim: the colour the bevelled edges catch (a clean highlight)."""
     mat = bpy.data.materials.new(name)
     nt = _nodes(mat)
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     bsdf = nt.nodes.new("ShaderNodeBsdfDiffuse")
-    bsdf.inputs["Roughness"].default_value = rough
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
     colour = _mottle(nt, a, b or a, scale)
-    if stripes:
-        # diagonal hazard bands: the wave texture split hard into two colours
-        wave = nt.nodes.new("ShaderNodeTexWave")
-        wave.wave_type = "BANDS"
-        wave.bands_direction = "DIAGONAL"
-        wave.inputs["Scale"].default_value = 3.2
-        wave.inputs["Distortion"].default_value = 0.0
-        hard = nt.nodes.new("ShaderNodeMath")
-        hard.operation = "GREATER_THAN"
-        hard.inputs[1].default_value = 0.5
-        nt.links.new(wave.outputs["Fac"], hard.inputs[0])
+    if rim:
         mix = nt.nodes.new("ShaderNodeMix")
         mix.data_type = "RGBA"
         nt.links.new(colour, mix.inputs["A"])
-        mix.inputs["B"].default_value = (*stripes, 1)
-        nt.links.new(hard.outputs["Value"], mix.inputs["Factor"])
-        colour = mix.outputs["Result"]
-    if worn:
-        w = _wear(nt)
-        mix = nt.nodes.new("ShaderNodeMix")
-        mix.data_type = "RGBA"
-        nt.links.new(colour, mix.inputs["A"])
-        mix.inputs["B"].default_value = (*worn, 1)
-        nt.links.new(w, mix.inputs["Factor"])
+        mix.inputs["B"].default_value = (*rim, 1)
+        nt.links.new(_wear(nt), mix.inputs["Factor"])
         colour = mix.outputs["Result"]
     nt.links.new(colour, bsdf.inputs["Color"])
     return mat
 
 
 M = {
-    "paint": material("paint", (0.60, 0.43, 0.25), (0.50, 0.34, 0.19), worn=(0.30, 0.28, 0.26), scale=3.0),
-    "metal": material("metal", (0.14, 0.115, 0.09), (0.09, 0.075, 0.06), worn=(0.30, 0.28, 0.25), scale=6.0),
-    "steel": material("steel", (0.36, 0.35, 0.33), (0.26, 0.25, 0.23), worn=(0.6, 0.58, 0.55), scale=8.0),
-    "rust": material("rust", (0.62, 0.22, 0.07), (0.45, 0.15, 0.05), worn=(0.33, 0.27, 0.22), scale=5.0),
-    "stripe": material("stripe", (0.62, 0.24, 0.07), (0.5, 0.18, 0.05), worn=(0.3, 0.28, 0.25), stripes=(0.80, 0.72, 0.56)),
-    "rubber": material("rubber", (0.05, 0.045, 0.042), (0.035, 0.032, 0.03), scale=10.0),
-    "bone": material("bone", (0.80, 0.73, 0.58), (0.72, 0.64, 0.5), scale=6.0),
-    "ink": material("ink", (0.05, 0.04, 0.035)),
-    "key": material("key", (0.74, 0.60, 0.40), (0.66, 0.52, 0.34), worn=(0.4, 0.37, 0.33), scale=5.0),
-    "cap": material("cap", (0.62, 0.14, 0.05), (0.5, 0.1, 0.04), worn=(0.35, 0.3, 0.27), scale=5.0),
-    "lamp": material("lamp", (0.55, 0.5, 0.45), (0.5, 0.45, 0.4), scale=6.0),
+    "shell": material("shell", (0.07, 0.075, 0.085), (0.06, 0.064, 0.074), rim=(0.42, 0.44, 0.48), scale=3.0),
+    "plate": material("plate", (0.03, 0.033, 0.04), (0.024, 0.027, 0.033), rim=(0.2, 0.22, 0.25), scale=8.0),
+    "trim": material("trim", (0.17, 0.18, 0.2), (0.14, 0.15, 0.17), rim=(0.55, 0.57, 0.6), scale=6.0),
+    "chrome": material("chrome", (0.5, 0.52, 0.55), (0.42, 0.44, 0.47), rim=(0.85, 0.86, 0.88), scale=8.0),
+    "rubber": material("rubber", (0.03, 0.03, 0.035), (0.022, 0.022, 0.026), scale=10.0),
+    "sand": material("sand", (0.62, 0.47, 0.3), (0.55, 0.41, 0.25), rim=(0.8, 0.68, 0.5), scale=4.0),
+    "amber": material("amber", (1.0, 0.6, 0.2)),
+    "teal": material("teal", (0.3, 0.95, 0.9)),
+    "glass": material("glass", (0.06, 0.08, 0.1), (0.05, 0.07, 0.09), scale=6.0),
+    "key": material("key", (0.1, 0.11, 0.13), (0.085, 0.095, 0.11), rim=(0.4, 0.42, 0.46), scale=5.0),
+    "cap": material("cap", (0.55, 0.1, 0.05), (0.46, 0.08, 0.04), rim=(0.95, 0.45, 0.3), scale=5.0),
+    "screen": material("screen", (0.0, 0.0, 0.0)),
 }
 
 
@@ -249,7 +229,7 @@ def cyl_x(name, cx, cy, cz, r, length, mat, parent, verts=12):
 
 
 def ring(name, cx, cz, r_out, r_in, y0, y1, mat, parent, verts=24):
-    """A flat washer (a closed loop, no caps inside each other)."""
+    """A flat washer."""
     bm = bmesh.new()
     angs = [i * math.tau / verts for i in range(verts)]
     def lay(r, y):
@@ -257,10 +237,10 @@ def ring(name, cx, cz, r_out, r_in, y0, y1, mat, parent, verts=24):
     of, ob, inf, inb = lay(r_out, y0), lay(r_out, y1), lay(r_in, y0), lay(r_in, y1)
     for i in range(verts):
         j = (i + 1) % verts
-        bm.faces.new((of[i], of[j], ob[j], ob[i]))      # outside wall
-        bm.faces.new((inf[j], inf[i], inb[i], inb[j]))  # inside wall
-        bm.faces.new((of[j], of[i], inf[i], inf[j]))    # front
-        bm.faces.new((ob[i], ob[j], inb[j], inb[i]))    # back
+        bm.faces.new((of[i], of[j], ob[j], ob[i]))
+        bm.faces.new((inf[j], inf[i], inb[i], inb[j]))
+        bm.faces.new((of[j], of[i], inf[i], inf[j]))
+        bm.faces.new((ob[i], ob[j], inb[j], inb[i]))
     return _obj(name, bm, mat, parent)
 
 
@@ -290,7 +270,7 @@ def dome(name, cx, cz, r, y0, mat, parent, verts=12, rings=3):
 
 
 def stroke(name, pts, width, y0, y1, mat, parent, closed=False):
-    """A raised line (a symbol): one thin box per segment, joined into one object."""
+    """A raised line (a symbol, a lit strip): one thin box per segment, joined into one object."""
     bm = bmesh.new()
     segs = list(zip(pts, pts[1:] + ([pts[0]] if closed else [])))
     for k, ((x0, z0), (x1, z1)) in enumerate(segs):
@@ -309,7 +289,6 @@ def stroke(name, pts, width, y0, y1, mat, parent, closed=False):
         for i in range(4):
             j = (i + 1) % 4
             bm.faces.new((f[i], f[j], b[j], b[i]))
-    # (separate boxes: recalc keeps each one outward on its own)
     bm.normal_update()
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
@@ -333,14 +312,10 @@ def _fix_winding(ob):
     bm.free()
 
 
-def arc(cx, cz, r, a0, a1, n):
-    return [(cx + r * math.cos(a0 + (a1 - a0) * k / n), cz + r * math.sin(a0 + (a1 - a0) * k / n)) for k in range(n + 1)]
-
-
-def bevel(ob, width=0.025):
+def bevel(ob, width=0.025, segments=1):
     mod = ob.modifiers.new("bevel", "BEVEL")
     mod.width = width
-    mod.segments = 1
+    mod.segments = segments
     mod.limit_method = "ANGLE"
     bpy.context.view_layer.objects.active = ob
     for o in bpy.context.selected_objects:
@@ -349,149 +324,179 @@ def bevel(ob, width=0.025):
     bpy.ops.object.modifier_apply(modifier="bevel")
 
 
-def bolts(parent, pts, y):
-    for k, (x, z) in enumerate(pts):
-        cyl("%s_bolt%d" % (parent.name, k), x, z, 0.045, y - 0.035, y + 0.01, "steel", parent, verts=6)
-
-
-def key(name, parent, cx, cz, symbol):
-    """A square key in a dark bezel; the cap (its own node, pushed in along +Y) carries a symbol."""
-    box(name + "Bezel", cx, cz, 0.66, 0.66, FACE - 0.04, FACE + 0.02, "metal", parent)
+def key(name, parent, cx, cz, symbol, size=KEY):
+    """A square key in a trim bezel; the dark cap (its own node, pushed in along +Y) carries a glowing teal symbol.
+    The symbol is drawn for a 0.5 cap and scaled to the size."""
+    k = size / 0.5
+    bz = box(name + "Bezel", cx, cz, size * 1.3, size * 1.3, FACE - 0.04, FACE + 0.02, "trim", parent)
+    bevel(bz, 0.02)
     pivot = empty(name, (cx, FACE, cz), parent)
-    cap = box(name + "Cap", cx, cz, 0.5, 0.5, FACE - 0.2, FACE - 0.03, "key", pivot)
-    bevel(cap, 0.03)
-    y0, y1 = FACE - 0.215, FACE - 0.19
-    for k, (pts, closed) in enumerate(symbol):
-        stroke("%sSign%d" % (name, k), [(cx + x, cz + z) for x, z in pts], 0.055, y0, y1, "ink", pivot, closed)
+    cap = box(name + "Cap", cx, cz, size, size, FACE - 0.18, FACE - 0.03, "key", pivot)
+    bevel(cap, 0.03, 2)
+    y0, y1 = FACE - 0.195, FACE - 0.17
+    for n, (pts, closed) in enumerate(symbol):
+        stroke("%sSign%d" % (name, n), [(cx + x * k, cz + z * k) for x, z in pts], 0.05 * k, y0, y1, "teal", pivot, closed)
     return pivot
 
 
 def housing(name, x, wide, tall, chamfer):
+    """A dark glossy shell, a near-black face plate set into it, a lit amber strip along the top and a teal one along
+    the foot, and a sand inlay down each cheek."""
     root = empty(name, (x, 0.0, 0.0))
-    body = prism(name + "Body", chamfered(wide, tall, chamfer), 0.0, DEPTH, "paint", root, x, 0.0)
-    bevel(body, 0.05)
+    body = prism(name + "Body", chamfered(wide, tall, chamfer), 0.0, DEPTH, "shell", root, x, 0.0)
+    bevel(body, 0.06, 2)
     inset = 0.13
-    plate = prism(name + "Plate", chamfered(wide - inset * 2, tall - inset * 2, chamfer * 0.75), FACE, 0.04, "metal", root, x, inset)
+    plate = prism(name + "Plate", chamfered(wide - inset * 2, tall - inset * 2, chamfer * 0.75), FACE, 0.04, "plate", root, x, inset)
     bevel(plate, 0.02)
-    # a hazard band along the foot, and bolts at the plate's corners
-    box(name + "Band", x, 0.06, wide - 0.3, 0.1, -0.012, 0.03, "stripe", root)
-    w2 = wide / 2 - inset - 0.1
-    bolts(root, [(x - w2, inset + 0.1), (x + w2, inset + 0.1), (x - w2 + chamfer * 0.5, tall - inset - 0.1), (x + w2 - chamfer * 0.5, tall - inset - 0.1)], FACE)
+    top = tall - inset * 0.5
+    run = wide / 2 - chamfer - 0.04
+    stroke(name + "TopStrip", [(x - run, top), (x + run, top)], 0.035, -0.012, 0.03, "amber", root)
+    stroke(name + "FootStrip", [(x - wide / 2 + 0.25, inset * 0.5), (x + wide / 2 - 0.25, inset * 0.5)], 0.03, -0.012, 0.03, "teal", root)
+    for s in (-1, 1):
+        box(name + "Cheek%d" % (s + 1), x + s * (wide / 2 - inset * 0.5), (tall - chamfer) * 0.5, 0.05, (tall - chamfer) * 0.55, -0.01, 0.03, "sand", root)
     return root
 
 
-# ---------------------------------------------------------------- the helm (left): stick, hull lamp, chart key
+def circle(r, n=16, cx=0.0, cz=0.0):
+    return [(cx + r * math.cos(a), cz + r * math.sin(a)) for a in [i * math.tau / n for i in range(n)]]
+
+
+# ---------------------------------------------------------------- the helm (left): stick, hull lamp, chart and view keys
 
 HX = -(SIDE_WIDE + MID_WIDE) / 2 - 0.1
-helm = housing("Helm", HX, SIDE_WIDE, SIDE_TALL, 0.4)
+helm = housing("Helm", HX, SIDE_WIDE, SIDE_TALL, 0.24)
 sx, sz = HX + STICK_AT[0], STICK_AT[1]
-ring("HelmWellRim", sx, sz, 0.8, 0.66, FACE - 0.07, FACE + 0.01, "steel", helm, 28)
-cyl("HelmWell", sx, sz, 0.67, FACE - 0.008, FACE + 0.01, "rubber", helm, 28)
-# arrows round the well, one each way the stick goes
+ring("HelmWellRim", sx, sz, 0.7, 0.58, FACE - 0.06, FACE + 0.01, "trim", helm, 32)
+ring("HelmWellGlow", sx, sz, 0.6, 0.565, FACE - 0.07, FACE - 0.05, "teal", helm, 32)
+cyl("HelmWell", sx, sz, 0.59, FACE - 0.008, FACE + 0.01, "plate", helm, 32)
 for k in range(4):
     a = k * math.pi / 2
     c = Vector((math.cos(a), math.sin(a)))
     s = Vector((-c.y, c.x))
-    tip = Vector((sx, sz)) + c * 0.98
-    back = Vector((sx, sz)) + c * 0.88
-    stroke("HelmArrow%d" % k, [tuple(back + s * 0.08), tuple(tip), tuple(back - s * 0.08)], 0.04, FACE - 0.03, FACE + 0.005, "bone", helm)
+    tip = Vector((sx, sz)) + c * 0.5
+    back = Vector((sx, sz)) + c * 0.42
+    stroke("HelmArrow%d" % k, [tuple(back + s * 0.06), tuple(tip), tuple(back - s * 0.06)], 0.03, FACE - 0.03, FACE + 0.005, "teal", helm)
 stick = empty("Stick", (sx, FACE, sz), helm)
-cyl("StickBoot", sx, sz, 0.42, FACE - 0.01, FACE - 0.26, "rubber", stick, 14, r1=0.16, smooth=True)
-cyl("StickShaft", sx, sz, 0.08, FACE - 0.25, FACE - 0.74, "steel", stick, 10, smooth=True)
-cyl("StickGrip", sx, sz, 0.2, FACE - 0.72, FACE - 1.12, "rubber", stick, 14, r1=0.22, smooth=True)
-cyl("StickHat", sx, sz, 0.24, FACE - 1.1, FACE - 1.2, "metal", stick, 14)
-dome("StickTop", sx, sz, 0.21, FACE - 1.19, "paint", stick, 14)
-cyl("StickThumb", sx + 0.09, sz + 0.07, 0.065, FACE - 1.3, FACE - 1.36, "rust", stick, 8)
-# the hull warning lamp (upper left) and the chart key (upper right)
-hlx, hlz = HX - 0.72, 2.0
-ring("HullLampRim", hlx, hlz, 0.2, 0.14, FACE - 0.06, FACE + 0.01, "steel", helm, 16)
+cyl("StickBoot", sx, sz, 0.36, FACE - 0.01, FACE - 0.22, "rubber", stick, 16, r1=0.14, smooth=True)
+cyl("StickShaft", sx, sz, 0.07, FACE - 0.21, FACE - 0.66, "chrome", stick, 10, smooth=True)
+cyl("StickGrip", sx, sz, 0.19, FACE - 0.64, FACE - 1.02, "shell", stick, 16, r1=0.21, smooth=True)
+cyl("StickBand", sx, sz, 0.215, FACE - 0.8, FACE - 0.86, "amber", stick, 16)
+cyl("StickHat", sx, sz, 0.23, FACE - 1.0, FACE - 1.08, "trim", stick, 16)
+dome("StickTop", sx, sz, 0.2, FACE - 1.07, "shell", stick, 16)
+cyl("StickThumb", sx + 0.08, sz + 0.07, 0.06, FACE - 1.17, FACE - 1.23, "teal", stick, 10)
+hlx, hlz = HX, 2.05
+ring("HullLampRim", hlx, hlz, 0.15, 0.1, FACE - 0.05, FACE + 0.01, "trim", helm, 16)
 lamp = empty("HullLamp", (hlx, FACE, hlz), helm)
-dome("HullLampGlass", hlx, hlz, 0.15, FACE - 0.02, "lamp", lamp, 12)
-orbit = [(0.16 * math.cos(a), 0.16 * math.sin(a)) for a in [i * math.tau / 16 for i in range(16)]]
-key("Chart", helm, HX + 0.72, 2.0, [(orbit, True), ([(-0.03, 0.0), (0.03, 0.0)], False), ([(0.13, 0.08), (0.17, 0.12)], False)])
+dome("HullLampGlass", hlx, hlz, 0.11, FACE - 0.015, "glass", lamp, 12)
+orbit = circle(0.16, 16)
+key("Chart", helm, HX - 0.48, 1.9, [(orbit, True), ([(-0.03, 0.0), (0.03, 0.0)], False), ([(0.13, 0.08), (0.17, 0.12)], False)])
+# the ship viewer: a small ship in a bracket
+shipsym = [([(0.0, 0.17), (0.11, -0.1), (0.0, -0.04), (-0.11, -0.1)], True), ([(-0.19, 0.12), (-0.19, 0.19), (-0.12, 0.19)], False),
+           ([(0.19, -0.12), (0.19, -0.19), (0.12, -0.19)], False)]
+key("View", helm, HX + 0.48, 1.9, shipsym)
 
-# ---------------------------------------------------------------- the engine (right): fire, throttle, speed dial
+# ---------------------------------------------------------------- the centre: the screen, dock and leave keys
 
-EX = (SIDE_WIDE + MID_WIDE) / 2 + 0.1
-engine = housing("Engine", EX, SIDE_WIDE, SIDE_TALL, 0.4)
-tx = EX + SLOT_X
-box("ThrottleFrame", tx, (THROTTLE_LO + THROTTLE_HI) / 2, 0.38, THROTTLE_HI - THROTTLE_LO + 0.42, FACE - 0.05, FACE + 0.02, "steel", engine)
-box("ThrottleSlot", tx, (THROTTLE_LO + THROTTLE_HI) / 2, 0.13, THROTTLE_HI - THROTTLE_LO + 0.2, FACE - 0.06, FACE - 0.04, "rubber", engine)
-for k in range(7):
-    z = THROTTLE_LO + (THROTTLE_HI - THROTTLE_LO) * k / 6
-    long = 0.16 if k in (0, 6) else 0.09
-    box("ThrottleTick%d" % k, tx - 0.27 - long / 2, z, long, 0.035, FACE - 0.02, FACE + 0.005, "bone", engine)
-empty("ThrottleLo", (tx, FACE, THROTTLE_LO), engine)
-empty("ThrottleHi", (tx, FACE, THROTTLE_HI), engine)
-thr = empty("Throttle", (tx, FACE, (THROTTLE_LO + THROTTLE_HI) / 2), engine)
-tz = (THROTTLE_LO + THROTTLE_HI) / 2
-car = box("ThrottleCarriage", tx, tz, 0.3, 0.22, FACE - 0.12, FACE - 0.05, "steel", thr)
-bevel(car, 0.02)
-cyl("ThrottleStem", tx, tz, 0.055, FACE - 0.11, FACE - 0.5, "steel", thr, 8)
-cyl_x("ThrottleGrip", tx - 0.05, FACE - 0.52, tz, 0.1, 0.56, "rubber", thr, 12)
-cyl_x("ThrottleEndL", tx - 0.37, FACE - 0.52, tz, 0.115, 0.08, "rust", thr, 12)
-cyl_x("ThrottleEndR", tx + 0.27, FACE - 0.52, tz, 0.115, 0.08, "rust", thr, 12)
-fx, fz = EX + FIRE_AT[0], FIRE_AT[1]
-ring("FireGuard", fx, fz, 0.7, 0.56, FACE - 0.16, FACE + 0.01, "steel", engine, 28)
-ring("FireCollar", fx, fz, 0.56, 0.4, FACE - 0.04, FACE + 0.01, "metal", engine, 28)
-fire = empty("Fire", (fx, FACE, fz), engine)
-cyl("FireCap", fx, fz, 0.5, FACE - 0.05, FACE - 0.26, "cap", fire, 28, r1=0.46)
-cross = [(0.24 * math.cos(a), 0.24 * math.sin(a)) for a in [i * math.tau / 18 for i in range(18)]]
-y0, y1 = FACE - 0.275, FACE - 0.25
-stroke("FireSign0", [(fx + x, fz + z) for x, z in cross], 0.05, y0, y1, "bone", fire, True)
-for k in range(4):
-    a = k * math.pi / 2
-    stroke("FireSign%d" % (k + 1), [(fx + 0.1 * math.cos(a), fz + 0.1 * math.sin(a)), (fx + 0.36 * math.cos(a), fz + 0.36 * math.sin(a))], 0.05, y0, y1, "bone", fire)
-# the speed dial, upper left
-dx, dz = EX - 0.78, 2.0
-ring("SpeedRim", dx, dz, 0.3, 0.24, FACE - 0.06, FACE + 0.01, "steel", engine, 20)
-cyl("SpeedFace", dx, dz, 0.245, FACE - 0.012, FACE + 0.01, "bone", engine, 20)
-for k in range(7):
-    a = math.pi / 2 + 2.2 - 4.4 * k / 6
-    stroke("SpeedTick%d" % k, [(dx + 0.15 * math.cos(a), dz + 0.15 * math.sin(a)), (dx + 0.21 * math.cos(a), dz + 0.21 * math.sin(a))], 0.025, FACE - 0.02, FACE - 0.008, "ink", engine)
-needle = empty("NeedleSpeed", (dx, FACE, dz), engine)
-stroke("NeedleSpeedBar", [(dx, dz - 0.04), (dx, dz + 0.2)], 0.035, FACE - 0.035, FACE - 0.02, "rust", needle)
-cyl("NeedleSpeedHub", dx, dz, 0.045, FACE - 0.045, FACE - 0.015, "metal", needle, 8)
-# the launch key (top middle, between the dial and the throttle): the carrier's fighters out and home again. Its
-# symbol is a small delta fighter, nose up (2026-12-21, the user's carriers; place and look Claude's picks)
-LAUNCH_AT = (0.0, 2.05)
-fighter = [([(-0.15, -0.13), (0.0, 0.17), (0.15, -0.13), (0.0, -0.05)], True), ([(0.0, -0.2), (0.0, -0.27)], False)]
-key("Launch", engine, EX + LAUNCH_AT[0], LAUNCH_AT[1], fighter)
-
-# ---------------------------------------------------------------- the centre: the fold lever, its lamps, dock and leave
-
-centre = housing("Centre", 0.0, MID_WIDE, MID_TALL, 0.32)
-hx, hz = LEVER_HUB
-# the lever's track: a dark arc it swings along, end stops at either end
-box("FoldTrackBase", hx, hz + 0.02, 0.5, 0.36, FACE - 0.03, FACE + 0.01, "steel", centre)
-track = arc(hx, hz, LEVER_LONG * 0.82, math.pi / 2 - LEVER_REST - 0.08, math.pi / 2 - LEVER_ON + 0.08, 10)
-stroke("FoldTrack", track, 0.05, FACE - 0.02, FACE + 0.005, "bone", centre)
-for k, a in enumerate((math.pi / 2 + LEVER_REST + 0.13, math.pi / 2 + LEVER_ON - 0.13)):
-    stop_x, stop_z = hx + LEVER_LONG * 0.82 * math.cos(a), hz + LEVER_LONG * 0.82 * math.sin(a)
-    cyl("FoldStop%d" % k, stop_x, stop_z, 0.07, FACE - 0.1, FACE + 0.01, "rust", centre, 8)
-for k in range(5):
-    a = math.pi / 2 + LEVER_REST - (LEVER_REST - LEVER_ON) * k / 4
-    lx, lz = hx + LAMP_R * math.cos(a), hz + LAMP_R * math.sin(a)
-    ring("FoldLampRim%d" % (k + 1), lx, lz, 0.115, 0.075, FACE - 0.05, FACE + 0.01, "steel", centre, 12)
-    lp = empty("FoldLamp%d" % (k + 1), (lx, FACE, lz), centre)
-    dome("FoldLamp%dGlass" % (k + 1), lx, lz, 0.085, FACE - 0.015, "lamp", lp, 10)
-lever = empty("FoldLever", (hx, FACE, hz), centre)
-arm = prism("FoldArm", [(-0.075, -0.1), (0.075, -0.1), (0.06, LEVER_LONG), (-0.06, LEVER_LONG)], FACE - 0.16, FACE - 0.06, "rust", lever, hx, hz)
-bevel(arm, 0.02)
-cyl("FoldKnob", hx, hz + LEVER_LONG, 0.17, FACE - 0.1, FACE - 0.55, "rubber", lever, 14, r1=0.19, smooth=True)
-cyl("FoldKnobCap", hx, hz + LEVER_LONG, 0.2, FACE - 0.54, FACE - 0.62, "steel", lever, 14)
-cyl("FoldHub", hx, hz, 0.21, FACE - 0.04, FACE - 0.2, "steel", lever, 16)
-spiral = []
-for k in range(22):
-    t = k / 21
-    a = t * math.tau * 1.6
-    r = 0.025 + 0.14 * t
-    spiral.append((hx + r * math.cos(a), hz + r * math.sin(a)))
-stroke("FoldSign", spiral, 0.03, FACE - 0.215, FACE - 0.195, "ink", lever)
+centre = housing("Centre", 0.0, MID_WIDE, MID_TALL, 0.3)
+smid = (SCREEN_LO + SCREEN_HI) / 2
+sh = SCREEN_HI - SCREEN_LO
+frame = box("ScreenFrame", 0.0, smid, SCREEN_W + 0.18, sh + 0.18, FACE - 0.06, FACE + 0.02, "trim", centre)
+bevel(frame, 0.03, 2)
+box("ScreenWell", 0.0, smid, SCREEN_W + 0.04, sh + 0.04, FACE - 0.07, FACE - 0.055, "plate", centre)
+# the screen: a quad facing the camera, its own UV (not in the atlas)
+bm = bmesh.new()
+sw2 = SCREEN_W / 2
+quad = [bm.verts.new((x, FACE - 0.075, z)) for x, z in [(-sw2, SCREEN_LO), (sw2, SCREEN_LO), (sw2, SCREEN_HI), (-sw2, SCREEN_HI)]]
+face = bm.faces.new(quad)
+uvl = bm.loops.layers.uv.new("UVMap")
+for loop in face.loops:
+    v = loop.vert.co
+    loop[uvl].uv = ((v.x + sw2) / SCREEN_W, (v.z - SCREEN_LO) / sh)
+me = bpy.data.meshes.new("Screen")
+bm.to_mesh(me)
+bm.free()
+me.materials.append(M["screen"])
+screen = bpy.data.objects.new("Screen", me)
+coll.objects.link(screen)
+screen.parent = centre
+screen.matrix_parent_inverse = centre.matrix_world.inverted()
+# a lit corner tick at each corner of the frame
+for sxn in (-1, 1):
+    for szn in (-1, 1):
+        cx, cz = sxn * (sw2 + 0.09), smid + szn * (sh / 2 + 0.09)
+        stroke("ScreenTick%d%d" % (sxn + 1, szn + 1), [(cx - sxn * 0.22, cz), (cx, cz), (cx, cz - szn * 0.22)], 0.03, FACE - 0.075, FACE - 0.05, "amber", centre)
 down = [([(-0.16, -0.14), (0.16, -0.14)], False), ([(0.0, 0.17), (0.0, -0.06)], False), ([(-0.1, 0.03), (0.0, -0.07), (0.1, 0.03)], False)]
 up = [([(-0.16, -0.14), (0.16, -0.14)], False), ([(0.0, -0.08), (0.0, 0.16)], False), ([(-0.1, 0.06), (0.0, 0.16), (0.1, 0.06)], False)]
-key("Dock", centre, -0.42, 0.4, down)
-key("Leave", centre, 0.42, 0.4, up)
+key("Dock", centre, -0.55, 0.5, down)
+key("Leave", centre, 0.55, 0.5, up)
+
+# ---------------------------------------------------------------- the rack (right): the module sockets
+
+RX = (SIDE_WIDE + MID_WIDE) / 2 + 0.1
+rack = housing("Rack", RX, SIDE_WIDE, SIDE_TALL, 0.24)
+fx, fz = RX + FIRE_AT[0], FIRE_AT[1]
+cxl = RX + CHANNEL_X
+kx, kz = RX + LAUNCH_AT[0], LAUNCH_AT[1]
+lmid = (LEVER_LO + LEVER_HI) / 2
+llen = LEVER_HI - LEVER_LO
+
+# the blank covers (shown where nothing is fitted)
+blank = empty("BlankFireSocket", (fx, FACE, fz), rack)
+cyl("BlankFireCover", fx, fz, 0.5, FACE - 0.03, FACE + 0.01, "trim", blank, 28)
+ring("BlankFireRing", fx, fz, 0.42, 0.38, FACE - 0.045, FACE - 0.025, "plate", blank, 28)
+blank = empty("BlankLeverSocket", (cxl, FACE, lmid), rack)
+bc = box("BlankLeverCover", cxl - 0.14, lmid, 0.66, llen + 0.36, FACE - 0.03, FACE + 0.01, "trim", blank)
+bevel(bc, 0.02)
+for k in range(5):
+    box("BlankLeverSlit%d" % k, cxl - 0.14, lmid - 0.5 + k * 0.25, 0.4, 0.05, FACE - 0.045, FACE - 0.025, "plate", blank)
+blank = empty("BlankKeySocket1", (kx, FACE, kz), rack)
+bk = box("BlankKeyCover", kx, kz, KEY * 1.3, KEY * 1.3, FACE - 0.03, FACE + 0.01, "trim", blank)
+bevel(bk, 0.02)
+box("BlankKeyMark", kx, kz, KEY * 0.6, 0.04, FACE - 0.045, FACE - 0.025, "plate", blank)
+
+# guns: the big fire button
+mod = empty("ModFire", (fx, FACE, fz), rack)
+ring("FireGuard", fx, fz, 0.54, 0.43, FACE - 0.14, FACE + 0.01, "trim", mod, 32)
+ring("FireGuardGlow", fx, fz, 0.555, 0.535, FACE - 0.1, FACE - 0.05, "amber", mod, 32)
+ring("FireCollar", fx, fz, 0.44, 0.33, FACE - 0.04, FACE + 0.01, "plate", mod, 32)
+fire = empty("Fire", (fx, FACE, fz), mod)
+cyl("FireCap", fx, fz, 0.4, FACE - 0.05, FACE - 0.24, "cap", fire, 32, r1=0.37)
+cross = circle(0.2, 18)
+y0, y1 = FACE - 0.255, FACE - 0.23
+stroke("FireSign0", [(fx + x, fz + z) for x, z in cross], 0.045, y0, y1, "amber", fire, True)
+for k in range(4):
+    a = k * math.pi / 2
+    stroke("FireSign%d" % (k + 1), [(fx + 0.08 * math.cos(a), fz + 0.08 * math.sin(a)), (fx + 0.3 * math.cos(a), fz + 0.3 * math.sin(a))], 0.045, y0, y1, "amber", fire)
+
+# the fold drive: a lever pulled down its channel, five lamps beside it
+mod = empty("ModFold", (cxl, FACE, lmid), rack)
+fr = box("FoldFrame", cxl, lmid, 0.34, llen + 0.36, FACE - 0.05, FACE + 0.02, "trim", mod)
+bevel(fr, 0.02)
+box("FoldSlot", cxl, lmid, 0.1, llen + 0.16, FACE - 0.06, FACE - 0.04, "rubber", mod)
+for k in range(6):
+    z = LEVER_LO + llen * k / 5
+    box("FoldTick%d" % k, cxl + 0.22, z, 0.07 if k not in (0, 5) else 0.12, 0.03, FACE - 0.02, FACE + 0.005, "amber", mod)
+empty("FoldHi", (cxl, FACE, LEVER_HI), mod)
+empty("FoldLo", (cxl, FACE, LEVER_LO), mod)
+for k in range(5):
+    lz = LEVER_LO + 0.08 + (llen - 0.16) * k / 4
+    lx = RX + LAMP_X
+    ring("FoldLampRim%d" % (k + 1), lx, lz, 0.1, 0.065, FACE - 0.045, FACE + 0.01, "trim", mod, 12)
+    lp = empty("FoldLamp%d" % (k + 1), (lx, FACE, lz), mod)
+    dome("FoldLamp%dGlass" % (k + 1), lx, lz, 0.075, FACE - 0.012, "glass", lp, 10)
+lever = empty("FoldLever", (cxl, FACE, LEVER_HI), mod)
+car = box("FoldCarriage", cxl, LEVER_HI, 0.28, 0.2, FACE - 0.11, FACE - 0.05, "trim", lever)
+bevel(car, 0.02)
+cyl("FoldStem", cxl, LEVER_HI, 0.05, FACE - 0.1, FACE - 0.42, "chrome", lever, 10)
+cyl_x("FoldGrip", cxl, FACE - 0.45, LEVER_HI, 0.1, 0.36, "shell", lever, 14)
+cyl_x("FoldGripBand", cxl, FACE - 0.45, LEVER_HI, 0.106, 0.06, "teal", lever, 14)
+cyl_x("FoldEndL", cxl - 0.2, FACE - 0.45, LEVER_HI, 0.11, 0.05, "trim", lever, 14)
+cyl_x("FoldEndR", cxl + 0.2, FACE - 0.45, LEVER_HI, 0.11, 0.05, "trim", lever, 14)
+
+# the fighter bay: the launch key (a small delta fighter, nose up)
+mod = empty("ModLaunch", (kx, FACE, kz), rack)
+fighter = [([(-0.15, -0.13), (0.0, 0.17), (0.15, -0.13), (0.0, -0.05)], True), ([(0.0, -0.2), (0.0, -0.27)], False)]
+key("Launch", mod, kx, kz, fighter)
 
 # ---------------------------------------------------------------- checks, bake, export
 
@@ -499,17 +504,21 @@ def meshes_under(root):
     return [o for o in root.children_recursive if o.type == "MESH"]
 
 
-MOVING = ["Stick", "Throttle", "Fire", "FoldLever", "NeedleSpeed", "Dock", "Leave", "Chart", "Launch"]
-moving = []
-for named in MOVING:
-    moving += meshes_under(bpy.data.objects[named])
-static = [o for o in bpy.data.objects if o.type == "MESH" and o not in moving]
-every = static + moving
+MODULES = ["ModFire", "ModFold", "ModLaunch", "Stick", "Dock", "Leave", "Chart", "View"]
+BLANKS = ["BlankFireSocket", "BlankLeverSocket", "BlankKeySocket1"]
+parts = []
+for named in MODULES:
+    parts += meshes_under(bpy.data.objects[named])
+blanks = []
+for named in BLANKS:
+    blanks += meshes_under(bpy.data.objects[named])
+static = [o for o in bpy.data.objects if o.type == "MESH" and o not in parts and o not in blanks and o.name != "Screen"]
+every = static + parts + blanks
 
 
 def inside_out(ob):
     """Faces whose normal points into their own part: a ray from each triangle's middle along its normal must
-    leave the part an even number of times (the skill's check)."""
+    leave the part an even number of times."""
     from mathutils.bvhtree import BVHTree
     bm = bmesh.new()
     bm.from_mesh(ob.data)
@@ -536,18 +545,22 @@ def inside_out(ob):
 
 bad_total = 0
 tri_total = 0
-for ob in every:
-    if ob.name.startswith(("HelmArrow", "FireSign", "FoldTrack", "FoldSign", "SpeedTick", "NeedleSpeedBar")) or "Sign" in ob.name:
-        # strokes are many small boxes that overlap at the joints; check each box's own winding by its volume sign
-        continue
+for ob in every + [screen]:
+    if "Sign" in ob.name or "Strip" in ob.name or "Arrow" in ob.name or "ScreenTick" in ob.name:
+        continue # (strokes: many small boxes overlapping at the joints, each wound outward on its own)
     bad, total = inside_out(ob)
     tri_total += total
     if bad:
         bad_total += bad
         print("INSIDE-OUT", ob.name, bad, "of", total)
+# the screen must face the camera (-Y)
+sn = (screen.matrix_world.to_3x3() @ screen.data.polygons[0].normal)
+if sn.y > -0.9:
+    bad_total += 1
+    print("INSIDE-OUT Screen faces", sn)
 print("INSIDE-OUT total", bad_total, "triangles checked", tri_total)
 
-# one atlas for everything
+# one atlas for everything but the screen
 bpy.ops.object.select_all(action="DESELECT")
 for o in every:
     o.select_set(True)
@@ -572,8 +585,10 @@ bpy.ops.uv.pack_islands(margin=0.004)
 bpy.ops.object.mode_set(mode="OBJECT")
 
 img = bpy.data.images.new("console_atlas", ATLAS_SIZE, ATLAS_SIZE, alpha=False)
-img.generated_color = (0.3, 0.25, 0.2, 1)
-for mat in M.values():
+img.generated_color = (0.05, 0.05, 0.06, 1)
+for name, mat in M.items():
+    if name == "screen":
+        continue
     nt = mat.node_tree
     node = nt.nodes.new("ShaderNodeTexImage")
     node.image = img
@@ -594,15 +609,14 @@ if BAKE:
         print("no GPU bake:", e)
     world = bpy.data.worlds.new("w")
     world.use_nodes = True
-    world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.42, 0.38, 0.34, 1)
+    world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.4, 0.42, 0.46, 1)
     world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.9
     scene.world = world
     sun_data = bpy.data.lights.new("sun", "SUN")
-    sun_data.energy = 3.2
+    sun_data.energy = 3.0
     sun_data.angle = math.radians(8)
     sun = bpy.data.objects.new("BakeSun", sun_data)
     coll.objects.link(sun)
-    # from the upper left, in front
     sun.rotation_euler = (Vector((0.5, 0.65, -0.62)) * -1).to_track_quat("-Z", "Y").to_euler()
 
     def bake_group(group, others, clear):
@@ -622,38 +636,39 @@ if BAKE:
             o.select_set(True)
         bpy.context.view_layer.objects.active = group[0]
         bpy.ops.object.duplicate()
-        dup = list(bpy.context.selected_objects)
         bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
-        bpy.context.view_layer.objects.active = dup[0]
         bpy.ops.object.join()
         ob = bpy.context.view_layer.objects.active
         ob.name = name
         return ob
 
+    screen.hide_render = True
     js = joined(static, "BakeStatic")
-    jm = joined(moving, "BakeMoving")
+    jp = joined(parts, "BakeParts")
+    jb = joined(blanks, "BakeBlanks")
     for o in every:
         o.hide_render = True
-    bake_group([js], [jm], True)
-    bake_group([jm], [js], False)
+    bake_group([js], [jp, jb], True)
+    bake_group([jp], [js, jb], False)
+    bake_group([jb], [js, jp], False)
     os.makedirs(os.path.dirname(ATLAS), exist_ok=True)
     img.filepath_raw = ATLAS
     img.file_format = "PNG"
     img.save()
-    for o in (js, jm):
+    for o in (js, jp, jb):
         bpy.data.objects.remove(o, do_unlink=True)
     bpy.data.objects.remove(sun, do_unlink=True)
-    for o in every:
+    for o in every + [screen]:
         o.hide_render = False
     print("baked", ATLAS)
 
 # the game paints by name with its own shader: the glb keeps names, not pictures
-for mat in M.values():
+for name, mat in M.items():
     nt = _nodes(mat)
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
-    if os.path.exists(ATLAS):
+    if name != "screen" and os.path.exists(ATLAS):
         # (in the .blend only, unlinked: the atlas for looking at it; the glb carries no pictures)
         tex = nt.nodes.new("ShaderNodeTexImage")
         tex.image = bpy.data.images.load(ATLAS, check_existing=True)
@@ -665,7 +680,9 @@ bpy.ops.object.select_all(action="DESELECT")
 bpy.ops.export_scene.gltf(filepath=GLB, export_format="GLB", export_materials="EXPORT", export_image_format="NONE", export_apply=True,
                           export_yup=True, use_selection=False, export_cameras=False, export_lights=False)
 bpy.ops.wm.save_as_mainfile(filepath=BLEND)
-tris = sum(len(o.data.loop_triangles) for o in every if not o.data.calc_loop_triangles())
-print("CONSOLE SIDE_WIDE=%s SIDE_TALL=%s MID_WIDE=%s MID_TALL=%s FACE=%s LEVER_REST=%s LEVER_ON=%s" % (
-    SIDE_WIDE, SIDE_TALL, MID_WIDE, MID_TALL, FACE, LEVER_REST, LEVER_ON))
+for o in every:
+    o.data.calc_loop_triangles()
+tris = sum(len(o.data.loop_triangles) for o in every)
+print("CONSOLE SIDE_WIDE=%s SIDE_TALL=%s MID_WIDE=%s MID_TALL=%s FACE=%s SCREEN_W=%s SCREEN_LO=%s SCREEN_HI=%s" % (
+    SIDE_WIDE, SIDE_TALL, MID_WIDE, MID_TALL, FACE, SCREEN_W, SCREEN_LO, SCREEN_HI))
 print("triangles", tris, "objects", len(every))
