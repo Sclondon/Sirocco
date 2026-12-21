@@ -10,6 +10,7 @@ var stick: TouchPad
 var lever: TouchPad
 var fire_btn: TouchPad
 var dock_btn: Button
+var leave_btn: Button # in orbit, beside dock: break orbit and fly back out (Main.leave_orbit)
 var map_btn: Button
 var day_label: Label
 var gold_label: Label
@@ -191,9 +192,13 @@ func _build_flight() -> void:
 	place(fire_btn, Vector2(1, 1), Vector2(-344, -244), Vector2(196, 196))
 	flight.add_child(fire_btn)
 	dock_btn = Icon.button_text("dock", "", Vector2(320, 104))
-	place(dock_btn, Vector2(0.5, 0), Vector2(-160, 108), Vector2(320, 104))
+	place(dock_btn, Vector2(0.5, 0), Vector2(-214, 108), Vector2(320, 104))
 	dock_btn.pressed.connect(func() -> void: main.dock_near())
 	flight.add_child(dock_btn)
+	leave_btn = Icon.button("launch", Vector2(104, 104))
+	place(leave_btn, Vector2(0.5, 0), Vector2(118, 108), Vector2(104, 104))
+	leave_btn.pressed.connect(func() -> void: main.leave_orbit())
+	flight.add_child(leave_btn)
 	map_btn = Icon.button("map", Vector2(100, 100))
 	place(map_btn, Vector2(1, 0), Vector2(-124, 108), Vector2(100, 100))
 	map_btn.pressed.connect(func() -> void: main.open_map())
@@ -277,7 +282,9 @@ func refresh() -> void:
 	hull_bar.max_value = run.max_hull()
 	hull_bar.value = run.hull
 	var near := main.near_planet
-	dock_btn.visible = near >= 0 and main.state == Main.S.FLY
+	var in_orbit := main.orbit_planet >= 0 and main.orbit_planet != main._leaving and main.state == Main.S.FLY
+	dock_btn.visible = near >= 0 and main.state == Main.S.FLY and main.orbit_planet != main._leaving
+	leave_btn.visible = in_orbit
 	if near >= 0:
 		(dock_btn.get_meta("label") as Label).text = Data.planet_name(near)
 

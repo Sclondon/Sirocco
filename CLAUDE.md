@@ -104,6 +104,19 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   (330), so from the inner planets (~220 from the sun's surface) a sun is ~0.4 size, from mid and outer ones 0.15;
   corona and glow shrink with it. `Main.planet_scale(i)` / `star_scale(s)` give the drawn size (markers use them).
   Numbers Claude's, on the dev panel ("planets ..." and "sun ..." sliders).
+- **Orbit** (the user, 2026-12-20: "Once you get into the orbit of the of a planet you should be able to fly around
+  it", "And then you can leave the planet to return to the interstellar medium"). Within `orbit_reach` (70) of a
+  planet's surface the ship is in its orbit (`Main._orbit`, true places from `Data.planet_pos`): a capped pull holds it
+  `orbit_alt` (26 x hull size) above the surface (at most 9 a second, so flying away always wins); with the stick
+  centred and the nose within 40 degrees of the circle, the nose follows the circle, so letting go means circling.
+  The camera eases outward and up and turns partly toward the planet (`_orbit_t`), and is kept out of every sphere
+  (`_keep_out`); the ship's floor above the surface grows with the hull (`ship_pad`). Docking is only the dock
+  button; a leave button (rocket) beside it turns the nose outward at full throttle, with no pull, until clear.
+  Undocking puts the ship back in orbit, flying along the circle. Stays on the plane (equator only), Claude's pick:
+  everything else lives on y = 0. The bot gets no pull or assist. Numbers Claude's (no dev sliders yet).
+- Ennedi's surface map imports **lossless**, the one exception to lossy planet maps: its thin teal glass edges
+  against orange rock are a colour change, and lossy WebP keeps colour at half resolution, so they came out in 2x2
+  blocks (~0.7 MB more in the pck). If Nefta or Siwa coasts look blocky up close, do the same.
 - **The ships in play are the fleet** (2026-12-20; the user: "The 9 are much better looking, lets add them, the player
   ship should be the top left", then "Actually we dont need the ornithopter though"). The player starts in
   `dune_ship` (00, top left of the sheet grid); every hull is a row of `Data.HULLS` (name, model, size, base stats,
