@@ -8,8 +8,10 @@ extends Control
 ## Marker places: engines from the hull's nozzles in Data.HULLS; guns, hold, hull and fold drive from the model's
 ## bounds (nose -Z), so every hull gets them without per-hull data.
 
-const KEYS := ["engine", "guns", "hold", "hull", "fold"]
-const ICONS := {"hold": "crate", "hull": "hull", "engine": "engine", "guns": "fire", "fold": "fold"}
+const KEYS := ["engine", "guns", "hold", "hull", "fold", "bay"]
+const ICONS := {"hold": "crate", "hull": "hull", "engine": "engine", "guns": "fire", "fold": "fold", "bay": "launch"}
+## Always fitted (the hull itself and what every ship has); the rest only when ShipModules lists them.
+const CORE := ["engine", "hold", "hull"]
 
 var main: Main
 var docked := false
@@ -52,6 +54,7 @@ var _pinch0 := 0.0
 var _dist0 := 0.0
 var _paused_game := false
 var _kind := -1
+var _fitted: Array = []
 
 
 func _ready() -> void:
@@ -216,6 +219,7 @@ func open(at_port: bool, s: String) -> void:
 		(_markers[k]["glow"] as Glow).col = glow
 	if main.run.kind != _kind:
 		_load_ship(main.run.kind)
+	_fitted = fitted(main.run)
 	focus = ""
 	_want_target = Vector3.ZERO
 	_want_dist = _home_dist()
@@ -227,6 +231,21 @@ func open(at_port: bool, s: String) -> void:
 		get_tree().paused = true
 		_paused_game = true
 	pick("hull")
+
+
+## The markers this ship gets: the core parts, plus the fitted components from ShipModules.components (the same
+## list the console builds its controls from: "guns", "fold", "bay"). Loaded by path, so without that script
+## every component shows.
+static func fitted(run: RunState) -> Array:
+	var out: Array = CORE.duplicate()
+	var path := "res://scripts/ship_modules.gd"
+	if ResourceLoader.exists(path):
+		for c in load(path).components(run):
+			if KEYS.has(c) and not out.has(c):
+				out.append(c)
+	else:
+		out.append_array(["guns", "fold"])
+	return out
 
 
 func close() -> void:
@@ -257,6 +276,7 @@ func _load_ship(h: int) -> void:
 		"hold": Vector3(c.x, c.y - _box.size.y * 0.2, c.z + _box.size.z * 0.05),
 		"hull": Vector3(_box.end.x - _box.size.x * 0.12, c.y, c.z - _box.size.z * 0.1),
 		"fold": Vector3(c.x, _box.end.y - _box.size.y * 0.1, c.z + _box.size.z * 0.25),
+		"bay": Vector3(c.x, _box.position.y + _box.size.y * 0.12, c.z + _box.size.z * 0.15),
 	}
 
 
@@ -371,6 +391,8 @@ func _stat(k: String) -> Array:
 			return [int(run.max_speed()), int(run.max_speed()) + 9]
 		"guns":
 			return [int(run.gun_damage()), int(run.gun_damage()) + 6]
+		"bay":
+			return [int(Data.HULLS[run.kind].get("bay", 0)), ""]
 		"fold":
 			return ["x%d" % int(main.fold.speed_mult) if main.fold != null else "-", ""]
 	return [0, 0]
@@ -399,7 +421,7 @@ func _process(delta: float) -> void:
 		# parts on the far side of the ship hide until it is turned round
 		var c := _box.get_center()
 		var far := (p - c).dot((_cam.position - c).normalized()) < -0.08 * _box.size.length()
-		b.visible = not _cam.is_position_behind(p) and not far
+		b.visible = _fitted.has(key) and not _cam.is_position_behind(p) and not far
 		var sp := _cam.unproject_position(p) / k
 		b.position = sp - b.size * 0.5
 

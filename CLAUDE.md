@@ -373,8 +373,10 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
 - **The ship viewer** (the user, 2026-12-21: "a shipviewer mode where you can check your components"):
   `scripts/ui/ship_viewer.gd` (`ShipViewer`, `Hud.open_viewer()`), your hull full screen and lit in its own
   SubViewport, turned by a drag, zoomed by a pinch or the wheel. Glowing markers on the engines (the hull's nozzles
-  in `Data.HULLS`), guns, hold, hull and fold drive (those four from the model's bounds, nose -Z, so no per-hull data);
-  markers on the far side hide until you turn the ship. Tap one: the camera eases to it and a skinned panel shows
+  in `Data.HULLS`), guns, hold, hull, fold drive and fighter bay (those from the model's bounds, nose -Z, so no
+  per-hull data); engines, hold and hull always, guns, fold and bay only when `ShipModules.components(run)` lists
+  them (the console agent's one list of fitted parts, which the console builds its controls from;
+  `ShipViewer.fitted`). Markers on the far side hide until you turn the ship. Tap one: the camera eases to it and a skinned panel shows
   its level pips and number; docked it sells the next level (`RunState.upgrade`) and, on the hull, repair. It
   replaced the shipyard list: the port's wrench tab opens it (the list page code is still in `port_ui.gd`, unused).
   In flight it pauses the tree while open (it runs with `PROCESS_MODE_ALWAYS`). Opened in flight from a ship button
