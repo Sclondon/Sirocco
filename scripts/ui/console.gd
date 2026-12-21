@@ -195,7 +195,10 @@ func _process(delta: float) -> void:
 
 
 func _can_dock() -> bool:
-	return main != null and main.near_planet >= 0 and main.state == Main.S.FLY and main.orbit_planet != main._leaving
+	# (not while climbing out of the world being left; a station has no orbit, so orbit_planet is -1 there, as is
+	# _leaving when not leaving: comparing the two alone kept the key dark at every station)
+	return main != null and main.near_planet >= 0 and main.state == Main.S.FLY \
+		and not (main._leaving >= 0 and main.orbit_planet == main._leaving)
 
 
 func _can_launch() -> bool:

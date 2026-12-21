@@ -316,9 +316,7 @@ func _scanner(c: Vector2, rad: float) -> void:
 
 # Where the course leads now (the map's next gate mouth, the course world or a point), INF with no course.
 func _goal() -> Vector3:
-	if main.has_method("has_course"):
-		return main.call("course_point") if main.call("has_course") else Vector3.INF
-	return Data.planet_pos(main.course) if main.course >= 0 else Vector3.INF
+	return main.course_point() if main.has_course() else Vector3.INF
 
 
 func _blip(c: Vector2, v: Vector2, rad: float, col: Color, r: float) -> void:

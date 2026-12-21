@@ -1452,9 +1452,13 @@ func _next_market(i: int) -> int:
 
 func _bot_fly() -> Vector2:
 	if course < 0:
+		# one of the three nearest ports: a trader's hop, not a random port across the galaxy (a far pick took more than
+		# the smoke test's two minutes to reach, so it saw no dock)
 		var ports := Data.markets()
 		ports.erase(docked_at)
-		course = ports[rng.randi_range(0, ports.size() - 1)]
+		var here := ship.position
+		ports.sort_custom(func(a: int, b: int) -> bool: return here.distance_to(Data.planet_pos(a)) < here.distance_to(Data.planet_pos(b)))
+		course = ports[rng.randi_range(0, mini(2, ports.size() - 1))]
 	var target := Data.planet_pos(course)
 	var fire := 0.0
 	if pirates.size() > 0:
