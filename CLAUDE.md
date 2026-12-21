@@ -418,6 +418,22 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   pick, after Gulp's): SubViewport + own world, viewport only the bottom strip (fewer pixels on a phone); the look
   (sand paint worn to steel, warm dark gunmetal plates, rust and bone accents, rubber grips) and every layout choice
   are Claude's picks, not yet seen by the user.
+- **Decision: station, satellites and city miniatures are one-mesh models coloured by a role palette** (the user,
+  2026-12-21: "concept art / models for a space station, satellites, and building minituares to put on the planets to
+  represent cities"). `tools/build_stations.py` (Blender, ~2 min for all, `--only a,b`, `--look <dir>` renders four
+  sides and the top) -> `assets/models/stations/` (`station.glb` ~45 m across, `sat_comms`, `sat_beacon`,
+  `sat_survey` 5-11 m) and `assets/models/cities/city_<house>.glb` (13, ~5 m across, standing on their origin, ground
+  slab top at y 0); `.blend` files in `art/stations/`. Every part has a role (base, base2, accent, trim, dark, glow,
+  window, ground, special) and its UVs sit in that role's swatch of a 4x4, 256 px palette, so **a house's look is
+  just its palette**: `assets/models/stations/palettes/<house>.png` and `<house>_emit.png` (only glow and windows
+  lit), 14 in all (neutral + 13 houses, colours from DESIGN.md "Houses"). The station and satellites are exported with
+  the neutral palette; for a house variant, set that house's two PNGs as the material's albedo and emission
+  textures (no extra meshes). Each city has its own shapes after its v1 house sheet and its own palette inside.
+  0 inside-out parts (signed volume per closed part). Concepts: `art/concept/stations/`, houses in
+  `art/concept/houses/` (v1) and `houses/v2/` (the user's brutalist redo of the house SHIPS, 2026-12-21; the cities may
+  be redone to match). Not placed in the game yet. Why: one draw call and one material per model, colour in textures
+  (the user's rule), 14 looks for the price of 28 small PNGs instead of 14 glbs per model. Shapes, sizes, palettes and
+  the role scheme are Claude's picks.
 - **Retired, unused (2026-12-20)**: the flat flight controls. `scripts/ui/touch_controls.gd` (`TouchPad`) and
   `Hud._build_flat_controls` (stick, lever, fire, dock, leave and chart buttons) are kept, not called; FoldDrive
   still builds its flat spiral button, and `Console` hides it each frame (so `fold_drive.gd` needed no edit).
