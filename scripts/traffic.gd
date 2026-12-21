@@ -140,7 +140,7 @@ func danger(p: Vector3) -> float:
 	if sys == Data.planet_system(0):
 		d = 0.12
 	elif sys >= 0:
-		d = 0.4 * Data.system_danger(sys) # (Sable, round the blue spice world, is pirate country)
+		d = 0.4 * pow(Data.system_danger(sys), 2.0) # (Sable, round the blue spice world, is pirate country: 1.3)
 	elif float(_lane(p)[0]) < 220.0:
 		d = 1.4
 	return d * (1.0 + minf((main.run.cargo_value() + main.run.cargo[Data.SPICE] * Data.good_base(Data.SPICE)) / 3000.0, 0.6)) # (pirates like a hold of spice)
@@ -157,20 +157,41 @@ func _try_pirates() -> void:
 		if q != Vector3.INF and _clear(q, 60.0):
 			p = q
 			lurk = true
+	var prey: Dictionary = {}
+	var prey_at: Array[Vector3] = []
+	var dz := Data.system_danger(Data.system_at(main.ship.position)) if Data.system_at(main.ship.position) >= 0 else 1.0
+	if not lurk and main.lanes != null and rng.randf() < minf(0.5 * dz, 0.9):
+		# lying in wait off the way ahead of a spice convoy (spice is what pirates want most)
+		var sp := main.lanes.spice_ahead(main.ship.position, SPAWN_MAX * 1.6, 380.0)
+		if not sp.is_empty():
+			var f: Vector3 = sp[2]
+			var q: Vector3 = (sp[1] as Vector3) + Vector3(-f.z, 0.0, f.x) * rng.randf_range(170.0, 240.0) \
+				* (1.0 if rng.randf() < 0.5 else -1.0)
+			var dq := q.distance_to(main.ship.position)
+			if dq > SPAWN_MIN * 0.8 and dq < SPAWN_MAX * 1.3 and _clear(q, 60.0):
+				p = q
+				prey = sp[0]
+				prey_at = [q]
 	if p == Vector3.INF:
 		return
-	if not lurk and rng.randf() * 2.2 > danger(p) * pirate_rate:
+	if not lurk and rng.randf() * 2.2 > danger(p) * pirate_rate * (1.6 if not prey.is_empty() else 1.0):
 		return
 	var n := 1
 	if main.run.day > 40.0 and rng.randf() < 0.5:
 		n += 1
 	if main.run.day > 90.0 and rng.randf() < 0.5:
 		n += 1
+	var ps := Data.system_at(p)
+	if not prey.is_empty() or (ps >= 0 and rng.randf() < Data.system_danger(ps) - 1.0):
+		n = mini(n + 1, 4) # bigger bands for a spice convoy, and in pirate country (Sable)
 	var posts: Array[Vector3] = [p]
 	var lane := _lane(p)
-	if not lurk and main.lanes != null:
-		# a band in ambush off the edge of a trade lane, not in it (the lanes are patrolled)
-		var ln := main.lanes.nearest(p)
+	if not prey.is_empty():
+		posts = prey_at
+	elif not lurk and main.lanes != null:
+		# a band in ambush off the edge of a trade lane, not in it (the lanes are patrolled); inside pirate country
+		# (system_danger over 1, Sable) the system's own ways too
+		var ln := main.lanes.nearest(p, ps >= 0 and Data.system_danger(ps) > 1.0)
 		if float(ln[0]) < 600.0:
 			var along: Vector3 = ln[1]
 			var side := Vector3(-along.z, 0.0, along.x) * (1.0 if rng.randf() < 0.5 else -1.0)
@@ -183,6 +204,7 @@ func _try_pirates() -> void:
 		var along: Vector3 = lane[1]
 		posts = [p - along * 220.0, p + along * 220.0]
 	_add_group(p, n, posts, false)
+	groups[groups.size() - 1]["prey"] = prey
 
 
 func _add_group(p: Vector3, n: int, posts: Array[Vector3], hunting: bool) -> void:
@@ -253,6 +275,14 @@ func _step_groups(delta: float) -> void:
 			continue
 		# about their business: to the current post, then the next
 		var aim: Vector3 = g["aim"]
+		var prey: Dictionary = g.get("prey", {})
+		if not prey.is_empty() and (prey["p"] as Vector3).distance_to(lead.position) < 420.0:
+			# their spice convoy has come: close on it (its escorts shoot back)
+			var cp: Vector3 = prey["p"]
+			for p in ships:
+				p.cruise(delta, cp + (lead.position - cp).normalized() * 70.0 + p.slot, 0.9)
+				main._push_out(p, 5.0)
+			continue
 		if lead.position.distance_to(aim) < 25.0:
 			var posts: Array = g["posts"]
 			g["post"] = (int(g["post"]) + 1) % posts.size()

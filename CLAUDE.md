@@ -339,7 +339,13 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   gate mouths. Placeholders (a stood-up `monolith_cruiser` with a ring, a few boxes) until
   `assets/models/outposts/<kind>.glb` exists, which replaces the kind by name. Cost measured (`tools/lanes_shots.gd`):
   ~0.5 ms CPU a frame on the desktop (so ~2-2.5 ms on a phone), the lights one draw per colour, the 12 models ~12
-  draws. Why: the usual way to show crowds cheaply (simulate everything as data, draw far things as instanced
+  draws. Spice convoys (the spice-is-fuel brief): two spice freighters (orange engines) under three escorts of the
+  spice world's house, two from each spice world, out along its spice route (spice world to its capital) and on by
+  lanes and gates only; any convoy's escorts shoot pirates within 160. Pirate bands favour them (Traffic waits
+  170-240 off a convoy's way 380 ahead, more often and one ship bigger where `system_danger` is high, then closes on
+  it), and in-system danger is 0.4 x `system_danger`^2 (Sable 1.3), with ambushes off Sable's own ways too. AI ships
+  burn no spice (no fuel simulation, the coordinator's brief). Cost unchanged (~0.5 ms; one more light colour).
+  Why: the usual way to show crowds cheaply (simulate everything as data, draw far things as instanced
   points, full detail only near the camera, pooled). Kinds, counts, speeds and placement are Claude's picks.
 - **Spice is fuel** (the user, 2026-12-21; DESIGN.md "Spice is fuel"): `RunState.fuel` / `fuel_max()` / `dry()` /
   `burn()` / `fill(p)` / `fill_cost(p)` / `tow_cost(d)`, `Data.burn`, `Data.SPICE`, `Data.spice_worlds()`,

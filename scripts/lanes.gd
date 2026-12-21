@@ -10,6 +10,10 @@ extends Node3D
 ##   - Far off, every ship is one light in its engine colour (one MultiMesh per colour, the system points' material:
 ##     no new shader); only the few nearest the player are full models with glows (pooled), and only they hail you
 ##     (traders, the old trader card) or fight (patrols chase pirate bands near you, so you can watch or join).
+##   - Spice convoys (2026-12-21, spice is fuel): two spice freighters under three escorts of the spice world's house,
+##     from each of the three spice worlds out along the trade lanes and gates to the capitals. Pirate bands favour
+##     them (Traffic waits off their way ahead: spice_ahead); their escorts, like any convoy's, shoot pirates in reach.
+##     AI ships burn no spice: no fuel is simulated for them (the coordinator's brief).
 ##   - Outposts: a station by each capital (dock there for the capital's market) and on each lane, satellites (relays,
 ##     beacons, survey probes) round systems and gate mouths. Placeholders until the concept models land: a model at
 ##     assets/models/outposts/<kind>.glb replaces the placeholder of that kind by name.
@@ -20,6 +24,7 @@ const MAX_NEAR := 12
 const SPLIT := 1300.0 # beyond this from the camera a group is drawn as one light (a convoy as one bigger one)
 const TRADER_COL := Color(1.0, 0.75, 0.35)
 const FREIGHT_COL := Color(1.0, 0.9, 0.72)
+const SPICE_COL := Color(1.0, 0.5, 0.18) # spice freighters' engines (and a spice convoy's one far light)
 const FREIGHT_MODEL := "monolith_cruiser"
 const NAVY_MODEL := "twin_hull_gunship"
 const STATION_MODEL := "monolith_cruiser"
@@ -143,6 +148,11 @@ func _build_routes() -> void:
 			var a := TAU * k / 24.0
 			loop.append(cp + Vector3(cos(a), 0.0, sin(a)) * lr)
 		_add_route(loop, "loop", s, true)
+	# each spice world to its system's capital (the spice convoys' way out to the lanes)
+	for w in Data.spice_worlds():
+		var ws := Data.planet_system(w)
+		if caps[ws] >= 0 and caps[ws] != w:
+			_add_route(_detour(Data.planet_pos(w), Data.planet_pos(caps[ws])), "spice", ws)
 	# the trade lanes: each capital to its two nearest systems' capitals
 	var done := {}
 	for s in Data.SYSTEMS.size():
@@ -206,10 +216,11 @@ func _at(r: Dictionary, d: float) -> Array:
 
 
 ## The nearest point on any lane to p: [distance, direction, point] (Traffic puts pirate bands on lane edges).
-func nearest(p: Vector3) -> Array:
+## in_system: the ways inside a system count too (local and spice routes; pirate country such as Sable).
+func nearest(p: Vector3, in_system := false) -> Array:
 	var best := [INF, Vector3.FORWARD, p]
 	for r in routes:
-		if r["kind"] != "lane":
+		if r["kind"] != "lane" and not (in_system and r["kind"] in ["local", "spice"]):
 			continue
 		var pts: Array[Vector3] = r["pts"]
 		for k in pts.size() - 1:
@@ -249,15 +260,34 @@ func _build_groups() -> void:
 			_add_group(kind, ri, rng.randf() * float(r["len"]))
 		if r["kind"] == "local" and rng.randf() < 0.5 * density:
 			_add_group("trader", ri, rng.randf() * float(r["len"]))
+	_spice_convoys()
+
+
+## Two spice convoys from each spice world, setting out on the ways that leave it (its spice route, or the lanes
+## and gates when it is the capital), some way along already.
+func _spice_convoys() -> void:
+	for w in Data.spice_worlds():
+		var opts: Array = []
+		for o in _ends.get(_key(Data.planet_pos(w)), []):
+			if routes[o[0]]["kind"] in ["spice", "lane", "gate"]:
+				opts.append(o)
+		for k in maxi(1, roundi(2 * density)):
+			if opts.is_empty():
+				break
+			var o: Array = opts[k % opts.size()]
+			var r: Dictionary = routes[o[0]]
+			var along := rng.randf_range(0.1, 0.7) * float(r["len"])
+			_add_group("spice", o[0], float(r["len"]) - along if o[1] else along, Data.planet_system(w))
+			groups[groups.size() - 1]["dir"] = -1.0 if o[1] else 1.0
 
 
 func _house_col(s: int) -> Color:
 	return HOUSE_GLOW.get(Data.system_name(s), Color(0.8, 0.85, 1.0))
 
 
-func _add_group(kind: String, ri: int, d: float) -> void:
+func _add_group(kind: String, ri: int, d: float, house_sys := -1) -> void:
 	var r: Dictionary = routes[ri]
-	var house := _house_col(r["sys"])
+	var house := _house_col(r["sys"] if house_sys < 0 else house_sys)
 	var members: Array = []
 	var speed := 34.0
 	match kind:
@@ -270,6 +300,13 @@ func _add_group(kind: String, ri: int, d: float) -> void:
 				members.append({"model": FREIGHT_MODEL, "col": FREIGHT_COL, "slot": Vector2(0.0, j * 34.0)})
 			members.append({"model": NAVY_MODEL, "col": house, "slot": Vector2(-22.0, 10.0)})
 			members.append({"model": NAVY_MODEL, "col": house, "slot": Vector2(22.0, 58.0)})
+		"spice":
+			speed = 24.0
+			for j in 2:
+				members.append({"model": FREIGHT_MODEL, "col": SPICE_COL, "slot": Vector2(0.0, j * 34.0)})
+			members.append({"model": NAVY_MODEL, "col": house, "slot": Vector2(0.0, -26.0)})
+			members.append({"model": NAVY_MODEL, "col": house, "slot": Vector2(-22.0, 20.0)})
+			members.append({"model": NAVY_MODEL, "col": house, "slot": Vector2(22.0, 46.0)})
 		"patrol":
 			speed = 42.0
 			members.append({"model": NAVY_MODEL, "col": house, "slot": Vector2.ZERO})
@@ -315,7 +352,8 @@ func _turnout(g: Dictionary) -> void:
 	var opts: Array = _ends.get(_key(place), [])
 	var pick: Array = []
 	for o in opts:
-		if o[0] != g["route"] and not (g["kind"] == "patrol" and routes[o[0]]["kind"] == "gate"):
+		if o[0] != g["route"] and not (g["kind"] == "patrol" and routes[o[0]]["kind"] == "gate") \
+				and not (g["kind"] == "spice" and routes[o[0]]["kind"] not in ["spice", "lane", "gate"]):
 			pick.append(o)
 	g["hailed"] = false
 	if pick.is_empty() or rng.randf() < 0.25:
@@ -386,6 +424,13 @@ func _patrols(delta: float) -> void:
 	if fire:
 		_fire_t = 0.45
 	for g in groups:
+		if g["kind"] == "convoy" or g["kind"] == "spice":
+			# escorts keep station and shoot pirates that come within reach of the convoy
+			if fire and (g["p"] as Vector3).distance_to(main.ship.position) < 1400.0:
+				var pr := _pirates_near(g["p"], 160.0)
+				if pr != null:
+					_shoot(g, pr)
+			continue
 		if g["kind"] != "patrol":
 			continue
 		var fr := _group_frame(g)
@@ -401,20 +446,31 @@ func _patrols(delta: float) -> void:
 				g["free"] = p
 				g["free_dir"] = fr[1]
 		if target != null and fire and target.position.distance_to(p) < 190.0:
-			var m: Dictionary = g["members"][rng.randi_range(0, g["members"].size() - 1)]
-			var from: Vector3 = m["pos"]
-			var to := target.position - from
-			if main.pirates.has(target):
-				main._spawn_bullet(from + to.normalized() * 4.0, to.normalized() * 170.0, true, 8.0) # helps your fight
-			else:
-				Fx.burst(main, target.position, "flash", Color(1.0, 0.6, 0.3) * 0.6, 6.0, 0.2, 0.3, 1.0)
-				target.hp -= 8.0
-				if target.hp <= 0.0:
-					main._blast(target.position, 9.0, Color(1.0, 0.55, 0.2))
-					for tg in main.traffic.groups:
-						(tg["ships"] as Array).erase(target)
-					target.queue_free()
-					g["chase"] = null
+			_shoot(g, target)
+
+
+## One shot from one of group g's warships at a pirate: a bullet of yours in your fight, else a hit on the spot.
+func _shoot(g: Dictionary, target: Pirate) -> void:
+	var guns: Array = []
+	for m in g["members"]:
+		if m["model"] == NAVY_MODEL:
+			guns.append(m)
+	if guns.is_empty():
+		return
+	var m: Dictionary = guns[rng.randi_range(0, guns.size() - 1)]
+	var from: Vector3 = m["pos"] if g["near"] or g["free"] != Vector3.INF else g["p"]
+	var to := target.position - from
+	if main.pirates.has(target):
+		main._spawn_bullet(from + to.normalized() * 4.0, to.normalized() * 170.0, true, 8.0) # helps your fight
+	else:
+		Fx.burst(main, target.position, "flash", Color(1.0, 0.6, 0.3) * 0.6, 6.0, 0.2, 0.3, 1.0)
+		target.hp -= 8.0
+		if target.hp <= 0.0:
+			main._blast(target.position, 9.0, Color(1.0, 0.55, 0.2))
+			for tg in main.traffic.groups:
+				(tg["ships"] as Array).erase(target)
+			target.queue_free()
+			g["chase"] = null
 
 
 func _step_free(g: Dictionary, delta: float) -> void:
@@ -754,6 +810,22 @@ func dock_market(p: Vector3) -> int:
 		if int(o["market"]) >= 0 and p.distance_to(o["pos"]) < 70.0:
 			return o["market"]
 	return -1
+
+
+## The spice convoy nearest p within reach, on its route (not off chasing): [group, a point `ahead` along its way,
+## its heading], or [] (Traffic's pirates wait off that point for it).
+func spice_ahead(p: Vector3, reach: float, ahead: float) -> Array:
+	var best: Array = []
+	var bd := reach
+	for g in groups:
+		if g["kind"] != "spice" or g["free"] != Vector3.INF:
+			continue
+		var d := (g["p"] as Vector3).distance_to(p)
+		if d < bd:
+			var at := _at(routes[g["route"]], float(g["d"]) + float(g["dir"]) * ahead)
+			bd = d
+			best = [g, at[0], (at[1] as Vector3) * float(g["dir"])]
+	return best
 
 
 ## For the perf line: groups, ships, full models now.
