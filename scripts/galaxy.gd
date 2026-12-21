@@ -22,6 +22,9 @@ const PITCH := 0.40 # tan of the arms' pitch angle: lower winds them tighter
 const ARM_START := 600.0 # radius where the arms leave the bulge
 const BULGE := 700.0 # the bulge's scale radius
 const STARS_BULGE := 9000
+const BULGE_UP := 330.0 # how high the bulge rises above the galaxy's top at the middle (~300 above the flight plane)
+const BULGE_SPREAD := 650.0 # how far out it keeps its height before tapering to the disc
+const CORE_PUFFS := 30
 const STARS_ARMS := 56000
 const STARS_DISC := 15000
 const CLUMPS := 40 # nebula clumps with volume...
@@ -90,17 +93,35 @@ static func arm_point(rng: RandomNumberGenerator, scatter: float) -> Vector3:
 func build() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED
-	var count := STARS_BULGE + STARS_ARMS + STARS_DISC + CLUMPS * PUFFS
+	var count := STARS_BULGE + STARS_ARMS + STARS_DISC + CLUMPS * PUFFS + CORE_PUFFS
 	var buf := PackedFloat32Array()
 	buf.resize(count * 16) # 12 floats of transform + 4 of colour per star
 	var i := 0
+	# the galaxy's core under the middle of the play area (the mean of the systems' places)
+	var mid := Vector2.ZERO
+	for s in Data.SYSTEMS:
+		mid += s["pos"] / Data.SYSTEMS.size()
+	position.x = mid.x
+	position.z = mid.y
 	for n in STARS_BULGE:
-		# a half ball hanging down from the top: flat on top, swelling downward, denser toward the middle
+		# the bulge (the user, 2026-12-20: "The galaxy should bulge up into the center of the play area past the
+		# plane"): a fat lens of old stars, BULGE_UP tall above the top at the middle, tapering to the thin disc by
+		# ~1200 out; as deep below (squashed with the rest). Denser toward the middle.
 		var r := BULGE * -log(1.0 - rng.randf() * 0.995) * 0.7
-		var dir := Vector3(rng.randfn(0, 1), -absf(rng.randfn(0, 1)) * 0.8, rng.randfn(0, 1)).normalized()
-		var p := dir * r
-		p.y -= absf(rng.randfn(0.0, 1.0)) * 30.0
-		_put(buf, i, p, _size(rng) * 0.9 * _depth_size(p.y), _warm(rng) * rng.randf_range(0.15, 0.4))
+		var a := rng.randf() * TAU
+		var hh := BULGE_UP * exp(-pow(r / BULGE_SPREAD, 2.0)) + 30.0
+		var y := clampf(rng.randfn(0.0, 0.5), -1.0, 1.0) * hh
+		var p := Vector3(cos(a) * r, y, sin(a) * r)
+		var size := _size(rng) * (1.1 if y > 0.0 else 0.9 * _depth_size(y))
+		_put(buf, i, p, size, _warm(rng) * rng.randf_range(0.25, 0.6) * (1.0 if y > 0.0 else 0.35))
+		i += 1
+	for n in CORE_PUFFS:
+		# the core's glow given volume: big faint warm puffs through the bulge, above and below the plane
+		var r := absf(rng.randfn(0.0, 1.0)) * BULGE_SPREAD * 0.6
+		var a := rng.randf() * TAU
+		var hh := BULGE_UP * exp(-pow(r / BULGE_SPREAD, 2.0))
+		var p := Vector3(cos(a) * r, rng.randf_range(-0.3, 0.8) * hh, sin(a) * r)
+		_put(buf, i, p, rng.randf_range(220.0, 480.0), _warm(rng) * rng.randf_range(0.06, 0.11))
 		i += 1
 	for n in STARS_ARMS:
 		var p := arm_point(rng, 1.0)
@@ -410,7 +431,7 @@ func _put(buf: PackedFloat32Array, i: int, p: Vector3, s: float, c: Color) -> vo
 	buf[o + 4] = 0.0
 	buf[o + 5] = s
 	buf[o + 6] = 0.0
-	buf[o + 7] = -squash(-p.y)
+	buf[o + 7] = p.y if p.y > 0.0 else -squash(-p.y) # the bulge above the top is not squashed
 	buf[o + 8] = 0.0
 	buf[o + 9] = 0.0
 	buf[o + 10] = s

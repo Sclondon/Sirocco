@@ -50,9 +50,14 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   yellow-white/orange bulge flattened to a lens (9k), five logarithmic arms (Spore's galaxy has five; pitch 0.4) of
   mostly blue-white stars warming toward the core (56k), and a thin field between the arms (15k). Since "galaxy needs to be just
   below the movement plane and look more 3D" (the user) the node's origin is the galaxy's TOP and every star lies
-  below it, down to `DEPTH_MAX` (2200): arms ~90-470 deep (deeper toward the core), a bulge that hangs down from a
-  flat top, a deep thin field, and 40 nebula clumps of 10 big faint puffs each (220-800 down, never wider than their
-  depth). Stars near the top are drawn small (fine dust seen from close by), deeper ones full size. Stars and puffs:
+  below it, down to `DEPTH_MAX` (2200): arms ~90-470 deep (deeper toward the core), a deep thin field, and 40 nebula clumps of 10 big faint puffs each (220-800 down, never wider than their
+  depth). **The bulge rises through the plane** (the user, 2026-12-20: "The galaxy should bulge up into the center
+  of the play area past the plane"): the galaxy's centre sits under the middle of the map (the mean of the systems'
+  places, ~(51, -154); `Galaxy.build` sets the node's x/z), and the bulge is a lens `BULGE_UP` (330) above the top at
+  the middle, tapering over `BULGE_SPREAD` (650) to the disc, plus 30 big faint warm core puffs. Stars above the top
+  skip `squash`. The star shader fades only stars above the top within `near_fade` (30-160) of the camera, so ships,
+  labels and planets in the bulge stay clear; the stir's depth factor is capped at 1 above the top. Numbers Claude's.
+  Stars near the top are drawn small (fine dust seen from close by), deeper ones full size. Stars and puffs:
   ONE
   MultiMesh of billboard quads with ONE StandardMaterial3D (built-in billboard, keep scale = star size), one baked
   64 px glow (`assets/galaxy/star_glow.png`), colour per instance; plus the baked
