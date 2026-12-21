@@ -8,6 +8,7 @@ const ATMO_SHADER := preload("res://shaders/atmosphere.gdshader")
 const STAR_SHADER := preload("res://shaders/star.gdshader")
 const CLOUD_SHADER := preload("res://shaders/clouds.gdshader")
 const STORM_TEX := preload("res://assets/planets/storm.png")
+const CLOUD_DETAIL := preload("res://assets/planets/cloud_detail.png")
 # The cloud layer floats this far above the surface, times the planet's radius: the deck, and its thicker tops.
 const CLOUD_LOW := 0.11
 const CLOUD_HIGH := 0.145
@@ -104,6 +105,7 @@ static func planet(i: int) -> Node3D:
 			cm.shader = CLOUD_SHADER
 			cm.set_shader_parameter("clouds", load("res://assets/planets/%s_clouds.png" % key))
 			cm.set_shader_parameter("storm", STORM_TEX)
+			cm.set_shader_parameter("detail", CLOUD_DETAIL)
 			cm.set_shader_parameter("cover", cover)
 			cm.set_shader_parameter("layer", float(layer))
 			cm.set_shader_parameter("color", look.get("cloud_col", Color.WHITE))

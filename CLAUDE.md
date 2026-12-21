@@ -83,7 +83,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   (kind, colour ramp, sea share and liquid, caps, craters, clouds, air colour/strength/thickness, chart colour);
   `tools/bake_planets.gd` turns it into `assets/planets/<name>_surface.png` (1024x512 equirect, alpha = 1 - 0.9 x
   liquid: never 0, because lossy WebP throws away the colour under fully transparent pixels and the land came out as
-  blocks) and `_clouds.png` (512x256 density), sampled from 3D noise on the sphere (no seam, no pinched poles), plus
+  blocks) and `_clouds.png` (1024x512 density; `--only=clouds` rebakes just those), sampled from 3D noise on the sphere (no seam, no pinched poles), plus
   the stars' shared `assets/stars/plasma.png` and `corona.png`. Re-run the bake and `--import` after changing a look.
   All import Lossy (WebP 0.8, mipmaps, detect_3d off): set that in a new map's `.import`. Drawn by
   `shaders/planet.gdshader` (map colour; live only: the cloud layer's shadow, glint on liquid,
@@ -129,8 +129,8 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   button, or climbing out past the top: climb out, turn to head along the plane away from the star (`_leave_dir`),
   ease down to y = 0 and the up back to the world's, then ordinary flight (pirates, markers, chart, fold all on the
   plane again). Docking works from anywhere over the planet (the ship waits there; undocking resumes from there).
-  While over a planet: pirates break off (it is safe space, Claude's pick), encounters wait (as before), and the fold
-  drive is refused (it flies the plane). The bot stays on the plane. `_push_out` leaves the ship's y alone while
+  While over a planet: pirates break off (it is safe space, Claude's pick), encounters wait (as before), and pressing the fold
+  drive climbs out first (hurried, ~2 s) and then folds, as one action (`FoldDrive.waiting`; the user's "no rules"). The bot stays on the plane. `_push_out` leaves the ship's y alone while
   `ship.sphere`. Numbers Claude's (no dev sliders yet).
 - **Decision: clouds are a floating layer** (the user, 2026-12-20: "the atmosphere needs to be a physical floating
   layer kinda like the storms on our earth in the travel planner project", i.e. Atlas). Each planet with clouds gets
@@ -142,7 +142,11 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   over the sphere by each planet's `storms` list in its look ([lat, lon, size] degrees, up to 4): they turn
   (anticlockwise north, clockwise south), drift west and sweep the sky round them clear. Colour per planet from
   `cloud_col` (white swirls on Nefta, tan dust on Zahra, ash on Tamar). The ground now draws only the clouds'
-  shadows (`planet.gdshader`, the same drift, slightly offset). Clouds fade within ~14 of the camera so flying
+  shadows (`planet.gdshader`, the same drift, slightly offset). Up close they stay soft: a shared 256 px tiling wisp texture
+  (`assets/planets/cloud_detail.png`, read at two sizes, flat from above near the poles where the map pinches) frays
+  the edges and breaks the bodies into puffs, edges fade over `softness`, and deep bodies are shaded brighter than
+  thin wisps. Cloud maps are greyscale with no alpha, so the lossy-alpha trap does not apply; the old hard look came
+  from 512 px maps cut with a narrow threshold. Clouds fade within ~14 of the camera so flying
   through doesn't blur the view. Why: the user's ask; baked shapes + a few texture reads keep it cheap on phones,
   where Atlas works its storms out per pixel with noise. Cost: a 4th shared shader program (a transparent layer
   can't share the opaque planet's or the additive air's render modes) and 2 transparent spheres per cloudy planet.

@@ -575,6 +575,7 @@ func _ride_up(n: Vector3) -> Vector3:
 ## the ship's up back to the world's, then fly on as before.
 func _leave_step(delta: float) -> void:
 	var i := _leaving
+	var hurry := 2.0 if fold.waiting() else 1.0 # the fold drive is waiting to fire
 	var c := Data.planet_pos(i)
 	var off := ship.position - c
 	var n := off.normalized()
@@ -583,12 +584,12 @@ func _leave_step(delta: float) -> void:
 	var goal := _leave_dir(i, flat.normalized() if flat.length() > 0.1 else Vector3.ZERO)
 	if alt < orbit_reach * 0.8:
 		goal = (goal + n * 1.2).normalized()
-	ship.dir = ship.dir.slerp(goal, 1.0 - exp(-2.0 * delta)).normalized()
+	ship.dir = ship.dir.slerp(goal, 1.0 - exp(-2.0 * hurry * delta)).normalized()
 	if alt > orbit_reach * 0.6:
-		ship.position.y = move_toward(ship.position.y, 0.0, maxf(10.0, ship.speed * 0.5) * delta)
-	_orbit_t = move_toward(_orbit_t, 0.0, delta * orbit_blend)
+		ship.position.y = move_toward(ship.position.y, 0.0, maxf(10.0, ship.speed * 0.5) * hurry * delta)
+	_orbit_t = move_toward(_orbit_t, 0.0, delta * orbit_blend * hurry)
 	ship.up = _along(_ride_up(n), ship.dir)
-	if (_orbit_t <= 0.0 and absf(ship.position.y) < 0.5 and alt > orbit_reach) or alt > orbit_reach + 200.0:
+	if (_orbit_t <= 0.0 and absf(ship.position.y) < 0.5 and alt > orbit_reach * (0.6 if hurry > 1.0 else 1.0)) or alt > orbit_reach + 200.0:
 		_exit_sphere()
 
 

@@ -1,7 +1,9 @@
 extends SceneTree
 ## Bakes the planets' and stars' textures, once (colour lives in textures and data, not in shaders):
 ##   assets/planets/<name>_surface.png  1024x512 equirectangular: colour, alpha = liquid (sea, glass, acid or lava)
-##   assets/planets/<name>_clouds.png   512x256 equirectangular cloud density (the shader cuts it by the cover)
+##   assets/planets/<name>_clouds.png   1024x512 equirectangular cloud density (the shader cuts it by the cover)
+##   assets/planets/cloud_detail.png    256 px tiling wisps, shared: frays the cloud edges up close
+##   (--only=clouds bakes just the cloud maps and the detail; --only=storm the storm)
 ##   assets/stars/plasma.png            512x256 equirectangular, shared by every star: R small cells, G big flows
 ##   assets/stars/corona.png            256 px glow with faint streamers, shared, tinted per star
 ## Each planet's look is its "look" in Data.PLANETS. Everything is sampled from 3D noise on the sphere, so the
@@ -14,6 +16,8 @@ const W := 1024
 const H := 512
 const CW := 512
 const CH := 256
+const CLW := 1024 # the cloud maps (seen up close when skimming them)
+const CLH := 512
 const COAST := 0.007 # half the height band a coast is blended over
 
 var only: PackedStringArray = []
@@ -34,6 +38,13 @@ func _initialize() -> void:
 	if only.is_empty() or only.has("stars"):
 		_plasma()
 		_corona()
+	if only.has("clouds"):
+		for i in D.PLANETS.size():
+			var lk: Dictionary = D.PLANETS[i]["look"]
+			if float(lk.get("clouds", 0.0)) > 0.0:
+				_clouds(String(D.PLANETS[i]["name"]), int(lk["seed"]), lk["kind"] == "gas")
+	if only.is_empty() or only.has("clouds"):
+		_cloud_detail()
 	if only.is_empty() or only.has("storm"):
 		_storm()
 	quit()
@@ -228,19 +239,19 @@ func _craters(hs: PackedFloat32Array, shade: PackedFloat32Array, count: int, sd:
 
 ## Cloud density, stretched along the latitudes (streaks for gas giants), warped into swirls.
 func _clouds(nm: String, sd: int, gas: bool) -> void:
-	var n := _noise(sd + 10, 2.2, 5)
-	var nw := _noise(sd + 11, 1.6, 2)
+	var n := _noise(sd + 10, 2.2, 7)
+	var nw := _noise(sd + 11, 1.6, 3)
 	var stretch := 7.0 if gas else 2.2
 	var bytes := PackedByteArray()
-	bytes.resize(CW * CH)
-	for y in CH:
-		for x in CW:
-			var p := _dir(x, y, CW, CH)
+	bytes.resize(CLW * CLH)
+	for y in CLH:
+		for x in CLW:
+			var p := _dir(x, y, CLW, CLH)
 			var q := nw.get_noise_3dv(p * 1.3)
 			var pp := Vector3(p.x, p.y * stretch, p.z) + Vector3(q, q * 0.3, -q) * 0.7
 			var v := clampf(0.5 + 0.85 * n.get_noise_3dv(pp), 0.0, 1.0)
-			bytes[y * CW + x] = int(v * 255.0)
-	var img := Image.create_from_data(CW, CH, false, Image.FORMAT_L8, bytes)
+			bytes[y * CLW + x] = int(v * 255.0)
+	var img := Image.create_from_data(CLW, CLH, false, Image.FORMAT_L8, bytes)
 	img.save_png("res://assets/planets/%s_clouds.png" % nm.to_lower())
 
 
@@ -281,6 +292,16 @@ func _plasma() -> void:
 		bytes[j * 3 + 2] = 0
 	Image.create_from_data(CW, CH, false, Image.FORMAT_RGB8, bytes).save_png("res://assets/stars/plasma.png")
 	print("baked plasma")
+
+
+## Small tiling wisps shared by every cloud layer: the shader reads them many times over the sphere to fray the
+## edges and break the middles into puffs, so clouds stay soft when skimmed (the planet maps alone are too coarse).
+func _cloud_detail() -> void:
+	var n := _noise(91, 0.03, 4)
+	var img := n.get_seamless_image(256, 256, false, false, 0.2, true)
+	img.convert(Image.FORMAT_L8)
+	img.save_png("res://assets/planets/cloud_detail.png")
+	print("baked cloud detail")
 
 
 ## One storm seen from straight above, shared by every planet's storms (clouds.gdshader turns and drifts them):

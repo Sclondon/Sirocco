@@ -26,6 +26,7 @@ const STREAKS := 56
 
 var main: Main
 var mode := F.IDLE
+var _after_leave := false # pressed over a planet: the ship is climbing out of orbit, the fold starts once clear
 var speed_mult := 8.0 # top speed while folding, times the ship's own
 var charge_time := 0.5 # seconds from switching on to the jump (a brief charge-up)
 var wake_strength := 1.0 # brightness of the wake (0 none)
@@ -169,8 +170,12 @@ func _build_button() -> void:
 
 ## Can the drive be switched on now? Any time the ship is flying (the user: "no rules").
 func available() -> bool:
-	# not while riding a planet's sphere: leave orbit first (the fold flies the plane)
-	return main != null and main.run != null and main.state == Main.S.FLY and not main.ship.sphere
+	return main != null and main.run != null and main.state == Main.S.FLY
+
+
+## True while the ship climbs out of orbit to fold (Main hurries the climb).
+func waiting() -> bool:
+	return _after_leave
 
 
 func busy() -> bool:
@@ -179,7 +184,13 @@ func busy() -> bool:
 
 func toggle() -> void:
 	if mode == F.IDLE:
-		if available():
+		if _after_leave: # pressed again while still climbing out: never mind
+			_after_leave = false
+		elif available() and main.ship.sphere:
+			# over a planet: climb out of orbit first (the fold flies the plane), then fold, as one action
+			_after_leave = true
+			main.leave_orbit()
+		elif available():
 			_engage()
 	else:
 		_drop()
@@ -219,6 +230,7 @@ func _drop() -> void:
 ## Off at once, wake and all (a new run, a dock, the end).
 func stop() -> void:
 	mode = F.IDLE
+	_after_leave = false
 	_amt = 0.0
 	visible = false
 	_charge.hide()
@@ -245,6 +257,10 @@ func step(delta: float) -> void:
 	var s := main.ship
 	if mode == F.IDLE:
 		s.boost = 1.0
+		if _after_leave and not s.sphere:
+			_after_leave = false
+			if available():
+				_engage()
 		return
 	if main.state != Main.S.FLY:
 		_drop()
