@@ -230,6 +230,26 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `art/ship/fleet/ornithopter_scout/`. The extracted ship textures import as Lossy (WebP 0.8): lossless made the pck
   28 MB, lossy 7.7 MB. Re-set that in a new texture's `.import` when a ship is added. Names shown in the game are
   original (Drifter, Mantle...): never a film or book name such as the sheet file names use.
+- **The ships you fly are carriers** (the user, 2026-12-21: "The ship(s) we fly should be large carriers, keep the
+  models but we need concepts for smaller fighters that some ships can launch like the barge"). `Models.hull_ship`
+  draws every hull `Data.CARRIER_SCALE` (2.5, Claude's pick) times its model, scaling the root so the engine glow
+  grows with it; pirates, traders, lane ships and fighters stay at model size. 2.5 because a Barge is then 35 m
+  against an 8 m pirate, and more would dwarf the planets it orbits (radius 48-72). `Main.ship_size()` now includes
+  the scale (Drifter 2.5, Barge 5.83), so everything sized by it grew: stop pads, orbit floor and arrival height,
+  fold flashes, the chase camera (`k = 0.88 x ship_size^0.75`, look-ahead times k). `Main.ship_beam()` is the
+  hull's cross-section radius as drawn (gates' wall pad); `Main.reach_k()` (sqrt of ship_size) is for gentler
+  reaches (trader hails). Heavier: turn, acceleration and bank fall with size (`refit_ship`). Pirates keep a gap of
+  12 + 3 x ship_size from the carrier's centre, break off within 1.8 gaps and fire from up to 3 gaps; a shot hits
+  the carrier inside a capsule along its length (`hits_ship`). Gates are scale 7 (traffic agent) for the room.
+- **Fighters** (`scripts/wing.gd`, `Main.wing`): hulls with a `bay` in `Data.HULLS` (Mantle 3, Regent 4, Barge 6;
+  Claude's picks) launch them from the console's Launch key (right housing, top middle, a delta-fighter symbol; L
+  on keys). They drop out under the carrier one by one, take places either side, go for pirates within 280 of the
+  carrier, and fly home and dock when recalled or 2 s after the fight ends; a fold, dock or tow puts them straight
+  back aboard. Pirates shoot a fighter that is nearer them than the carrier; one shot down is lost (`RunState.wing`)
+  and replaced on docking at `Data.FIGHTER.cost` each (`RunState.restock`, a gold toast). One steering rule for
+  every mode (velocity turned toward a wanted one at a set rate), Main's ordinary bullets, at most six: cheap on
+  phones. Model: `Data.FIGHTER.model`, a placeholder (the Veil's model at 0.55) until the fighter concepts become
+  models; swap the name and scale. No bay upgrade yet (it would need a port tab).
 - The old player ship (v1: the generator mesh with the sheet projected on it, 6 m, built by
   `tools/build_player_ship.py`) is retired in `art/ship/retired_v1_live/` (glb, textures, imports). v2 (hard-cut
   plates, `build_player_ship_v2.py`) is in `art/ship/retired_v2/`; the user, of v2: "looks way less like the concept

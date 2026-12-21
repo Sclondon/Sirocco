@@ -7,6 +7,7 @@ var speed := 0.0
 var max_speed := 40.0
 var turn_rate := 1.7
 var accel := 28.0
+var bank := 0.55 # how far it rolls into a turn at full stick (radians; Main sets less for bigger hulls)
 var throttle := 0.0 # 0..1
 var steer := 0.0 # -1 left .. 1 right
 var slow := 1.0 # dust storms halve it
@@ -62,7 +63,7 @@ func step(delta: float) -> void:
 		heading -= steer * turn_rate * delta
 		position += forward() * speed * delta
 		rotation.y = heading
-	_bank = lerpf(_bank, -steer * 0.55, 1.0 - exp(-6.0 * delta))
+	_bank = lerpf(_bank, -steer * bank, 1.0 - exp(-6.0 * delta))
 	if model:
 		model.rotation.z = _bank
 	if glow:

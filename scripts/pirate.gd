@@ -12,7 +12,7 @@ var fire_interval := 1.1
 var cooldown := 1.5
 var leaving := false
 var slot := Vector3.ZERO # its place in the group's formation
-var gap := 16.0 # never closer than this to the ship it chases (Main sets it by the hull's size)
+var gap := 16.0 # never closer than this to what it chases (Main sets it: the carrier by its size, a fighter less)
 var _side := 1.0 # which way it breaks off after a pass
 var model: Node3D
 var glow: EngineGlow
@@ -38,7 +38,7 @@ func step(delta: float, target: Vector3, target_vel: Vector3) -> bool:
 	var want: Vector3
 	if leaving:
 		want = -to
-	elif dist < gap * 2.5:
+	elif dist < gap * 1.8:
 		# too close: break off to one side and come round again, rather than fly into the ship
 		var away := -to.normalized()
 		want = away + Vector3(-away.z, 0.0, away.x) * _side
@@ -50,7 +50,7 @@ func step(delta: float, target: Vector3, target_vel: Vector3) -> bool:
 	var diff := wrapf(want_h - heading, -PI, PI)
 	heading += clampf(diff, -2.0 * delta, 2.0 * delta)
 	var target_speed := max_speed
-	if not leaving and dist < 30.0:
+	if not leaving and dist < gap + 14.0:
 		target_speed = max_speed * 0.55
 	_move(delta, diff, target_speed, 30.0)
 	# a hard floor on the gap, so it is never drawn over the ship
@@ -60,7 +60,7 @@ func step(delta: float, target: Vector3, target_vel: Vector3) -> bool:
 		var flat := Vector3(target.x, position.y, target.z)
 		position = flat + (off.normalized() if off.length() > 0.01 else -forward()) * gap
 	cooldown -= delta
-	if not leaving and dist < 95.0 and absf(diff) < 0.3 and cooldown <= 0.0:
+	if not leaving and dist < maxf(95.0, gap * 3.0) and absf(diff) < 0.3 and cooldown <= 0.0:
 		cooldown = fire_interval
 		return true
 	return false

@@ -84,6 +84,8 @@ var galaxy_depth := 25.0 # how far below the flight plane the galaxy's TOP lies 
 var galaxy_bright := 1.0
 var pirates: Array[Pirate] = []
 var bullets: Array = []
+var wing: Wing # the carrier's fighters (scripts/wing.gd)
+var _beam := 1.0 # the hull's cross-section radius as drawn (ship_beam)
 var derelicts: Array[Node3D] = []
 var docked_at := -1
 var near_planet := -1
@@ -109,6 +111,9 @@ func _ready() -> void:
 	bot = bot or OS.get_cmdline_user_args().has("--bot")
 	_add_inputs()
 	_build_world()
+	wing = Wing.new()
+	wing.main = self
+	add_child(wing)
 	hud = Hud.new()
 	add_child(hud)
 	hud.setup(self)
@@ -151,6 +156,7 @@ func _add_inputs() -> void:
 	_key("fire", [KEY_SPACE])
 	_key("dock", [KEY_E, KEY_ENTER])
 	_key("map", [KEY_M, KEY_TAB])
+	_key("launch", [KEY_L])
 	_key("dev", [KEY_F1])
 
 
@@ -441,10 +447,33 @@ func start_run() -> void:
 
 ## Puts the model of the run's hull on the ship (after a start or buying a hull at the shipyard).
 func refit_ship() -> void:
-	if _ship_kind == run.kind:
-		return
-	_ship_kind = run.kind
-	ship.setup(Models.hull_ship(run.kind), Data.engine_for(String(Data.HULLS[run.kind]["model"])))
+	if _ship_kind != run.kind:
+		_ship_kind = run.kind
+		ship.setup(Models.hull_ship(run.kind), Data.engine_for(String(Data.HULLS[run.kind]["model"])))
+	# a carrier is heavy: the bigger the hull, the slower it turns, gathers speed and banks (Claude's numbers)
+	var ss := ship_size()
+	ship.turn_rate = 1.7 / pow(ss, 0.35)
+	ship.accel = 28.0 / pow(ss, 0.3)
+	ship.bank = 0.55 / pow(ss, 0.5)
+	var box := _model_box(ship.model.get_child(0) as Node3D) # (the glb, not the engine glow)
+	_beam = Vector2(box.size.x, box.size.y).length() * 0.5 * Data.CARRIER_SCALE
+
+
+## A model's bounds in its own space (its own scale left out).
+static func _model_box(n: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		var t := Transform3D.IDENTITY
+		var p: Node = mi
+		while p != null and p != n:
+			if p is Node3D:
+				t = (p as Node3D).transform * t
+			p = p.get_parent()
+		var b := t * mi.get_aabb()
+		out = b if first else out.merge(b)
+		first = false
+	return out
 
 
 ## Buys hull h at the shipyard; true when it went through.
@@ -455,9 +484,20 @@ func buy_hull(h: int) -> bool:
 	return true
 
 
-## The ship's size against the starting hull's 6 m: the chase camera and hit distance grow with it.
+## The ship's size as drawn (a carrier: Data.CARRIER_SCALE times its model) against the starting hull's 6 m model:
+## the chase camera, the stop distances, the orbit height and the hit distance grow with it.
 func ship_size() -> float:
-	return maxf(1.0, float(Data.HULLS[run.kind]["size"]) / 6.0) if run != null else 1.0
+	return float(Data.HULLS[run.kind]["size"]) * Data.CARRIER_SCALE / 6.0 if run != null else Data.CARRIER_SCALE
+
+
+## The hull's cross-section radius as drawn (half the diagonal of its width and height): what must clear a gate's bore.
+func ship_beam() -> float:
+	return _beam
+
+
+## How far reaches that should grow a little with the hull do (a trader's hail): gentler than ship_size.
+func reach_k() -> float:
+	return sqrt(ship_size())
 
 
 func _dock(i: int, pass_day: bool) -> void:
@@ -469,6 +509,9 @@ func _dock(i: int, pass_day: bool) -> void:
 	run.visited[i] = true
 	if pass_day:
 		run.advance(1.0)
+	var restock := run.restock() # lost fighters replaced at the port
+	if restock > 0:
+		hud.toast("coin", "-%d" % restock, Icon.GOLD)
 	if ship.sphere:
 		# docked from somewhere over the planet: wait there, at the held height
 		ship.position = Data.planet_pos(i) + (ship.position - Data.planet_pos(i)).normalized() * (Data.planet_radius(i) + _hold)
@@ -801,6 +844,8 @@ func end_run() -> void:
 func _clear_space() -> void:
 	if fold != null:
 		fold.stop()
+	if wing != null:
+		wing.stow()
 	if traffic != null:
 		traffic.clear()
 	if gates != null:
@@ -863,6 +908,8 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("dock"):
 		dock_near()
+	elif event.is_action_pressed("launch"):
+		wing.toggle()
 	elif event.is_action_pressed("map"):
 		if state == S.MAP:
 			close_map()
@@ -898,6 +945,7 @@ func _fly(delta: float) -> void:
 		ship.cooldown = run.fire_interval()
 		_fire_player()
 	_step_pirates(delta)
+	wing.step(delta)
 	_step_bullets(delta)
 	if state != S.FLY:
 		return
@@ -924,7 +972,9 @@ func _fly(delta: float) -> void:
 func _follow_cam(delta: float, snap: bool) -> void:
 	var vp := get_viewport().get_visible_rect().size
 	var portrait := vp.y > vp.x
-	var k := pow(ship_size(), 0.75) # bigger hulls: the camera sits further back
+	# bigger hulls: the camera sits further back, though by less than the hull grows, so a carrier fills more of
+	# the view than a small ship would (k 1.7 for the Drifter, 3.3 for the Barge; was 1-1.8 before the carriers)
+	var k := pow(ship_size(), 0.75) * 0.88
 	var back := (20.0 if portrait else 22.0) * k
 	var up := gates.cam_up((19.0 if portrait else 10.0) * k, ship.position) # low enough to pass through a gate
 	cam.keep_aspect = Camera3D.KEEP_WIDTH if portrait else Camera3D.KEEP_HEIGHT
@@ -934,7 +984,7 @@ func _follow_cam(delta: float, snap: bool) -> void:
 	# with the planet's curve filling the lower view
 	var cu := ship.up if ship.sphere else Vector3.UP
 	var want := ship.position - f * back + cu * up
-	var look := ship.position + f * (24.0 if portrait else 20.0)
+	var look := ship.position + f * (24.0 if portrait else 20.0) * k
 	if ship.sphere:
 		# skimming a body: behind and over the ship along its radius, pitched a little further down than the cruise
 		# camera, so the surface fills the play area above the console (the user: "you cant even see it behind the
@@ -1034,7 +1084,20 @@ func _fire_player() -> void:
 		var t := target.position.distance_to(ship.position) / shot_speed
 		dir = (target.position + target.forward() * target.speed * t - ship.position).normalized()
 	var side := ship.right() * (1.0 if rng.randf() < 0.5 else -1.0)
-	_spawn_bullet(ship.position + f * 3.0 + side, dir * shot_speed, true, run.gun_damage())
+	# (from the carrier's bow, off to one side of its beam)
+	_spawn_bullet(ship.position + f * 2.4 * ship_size() + side * ship_beam() * 0.5, dir * shot_speed, true, run.gun_damage())
+
+
+## A fighter's shot (scripts/wing.gd): an ordinary bullet of the player's side.
+func wing_fire(at: Vector3, dir: Vector3, dmg: float) -> void:
+	_spawn_bullet(at, dir * 170.0, true, dmg)
+
+
+## A fighter has been shot down: it is lost until a port replaces it.
+func fighter_lost(at: Vector3) -> void:
+	_blast(at, 4.0, Color(1.0, 0.55, 0.2))
+	run.wing = maxi(0, run.wing - 1)
+	hud.toast("ship", "-1", Color(1.0, 0.4, 0.3))
 
 
 func _step_bullets(delta: float) -> void:
@@ -1050,13 +1113,15 @@ func _step_bullets(delta: float) -> void:
 					p.hp -= float(b["dmg"])
 					hit = true
 					break
-		elif ship.position.distance_to(n.position) < 3.2 * minf(ship_size(), 1.8):
+		elif wing.hit(n.position, float(b["dmg"])):
+			hit = true # (a fighter in the way)
+		elif hits_ship(n.position):
 			hit = true
 			damage_player(float(b["dmg"]))
 			if state != S.FLY: # wrecked: _clear_space has emptied the list already
 				return
 		if hit:
-			Fx.impact(self, n.position, b["vel"], b["mine"], 1.0 if b["mine"] else minf(ship_size(), 1.8))
+			Fx.impact(self, n.position, b["vel"], b["mine"], 1.0 if b["mine"] else clampf(ship_size() * 0.5, 1.0, 2.5))
 		if hit or float(b["life"]) <= 0.0:
 			n.queue_free()
 			bullets.remove_at(i)
@@ -1068,12 +1133,21 @@ func _step_pirates(delta: float) -> void:
 	Pirate.separate(pirates, 14.0)
 	for i in range(pirates.size() - 1, -1, -1):
 		var p := pirates[i]
-		p.gap = 16.0 * ship_size()
-		var fire := p.step(delta, ship.position, ship.forward() * ship.speed)
+		# its mark: the carrier, or one of its fighters if one is nearer it (they keep a smaller gap from a fighter)
+		var mark := ship.position
+		var mark_vel := ship.forward() * ship.speed
+		p.gap = 12.0 + 3.0 * ship_size() # the carrier's half-length and a margin, from its centre
+		var f := wing.nearest(p.position, minf(p.position.distance_to(ship.position) - ship_size() * 3.0, 90.0))
+		if not f.is_empty():
+			mark = (f["node"] as Node3D).position
+			mark.y = 0.0
+			mark_vel = f["vel"]
+			p.gap = 8.0
+		var fire := p.step(delta, mark, mark_vel)
 		_push_out(p, 5.0)
 		if fire:
-			var t := p.position.distance_to(ship.position) / 130.0
-			var aim := (ship.position + ship.forward() * ship.speed * t * 0.7 - p.position).normalized()
+			var t := p.position.distance_to(mark) / 130.0
+			var aim := (mark + mark_vel * t * 0.7 - p.position).normalized()
 			_spawn_bullet(p.position + p.forward() * 3.0, aim * 130.0, false, p.damage)
 		if p.hp <= 0.0:
 			_blast(p.position, 9.0, Color(1.0, 0.55, 0.2))
@@ -1089,6 +1163,14 @@ func _step_pirates(delta: float) -> void:
 			pirates.remove_at(i)
 			if pirates.is_empty() and not p.leaving:
 				hud.toast("check", "")
+
+
+## Does a shot at p hit the carrier? Its hull as a capsule along its length (a long carrier is no ball).
+func hits_ship(p: Vector3) -> bool:
+	var f := ship.forward()
+	var half := ship_size() * 3.0 * 0.85
+	var along := clampf((p - ship.position).dot(f), -half, half)
+	return p.distance_to(ship.position + f * along) < ship_beam() * 0.8 + 1.0
 
 
 func damage_player(d: float) -> void:
@@ -1284,6 +1366,8 @@ func _bot_fly() -> Vector2:
 	if pirates.size() > 0:
 		target = pirates[0].position
 		fire = 1.0
+		if wing.out.is_empty() and wing.usable(): # the carrier's fighters join in
+			wing.toggle()
 	var to := target - ship.position
 	# go round stars
 	for s in Data.SYSTEMS.size():

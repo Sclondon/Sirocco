@@ -14,6 +14,7 @@ extends Control
 ##   Under it the dock key and the leave-orbit key, lit when they can be used.
 ## - The engine (right): the throttle slides in its slot and stays where it is left; the big button fires while it
 ##   is held. A touch near the slot takes the throttle; anywhere else on the engine fires. The dial is the speed.
+##   Over them the launch key: a carrier with fighters puts them out, and calls them home (lit when it can).
 ##
 ## A mouse works as a finger (the project turns mouse presses into touches). Keys stay as shortcuts (Main, FoldDrive).
 
@@ -26,7 +27,7 @@ var _stick_touch := -1
 var _lever_touch := -1
 var _fire_touch := -1
 var _stick_from := Vector2.ZERO
-var _press := {"Dock": 0.0, "Leave": 0.0, "Chart": 0.0}
+var _press := {"Dock": 0.0, "Leave": 0.0, "Chart": 0.0, "Launch": 0.0}
 
 
 func _ready() -> void:
@@ -116,12 +117,17 @@ func _process(delta: float) -> void:
 		"Dock": [_can_dock(), _press["Dock"]],
 		"Leave": [_can_leave(), _press["Leave"]],
 		"Chart": [false, _press["Chart"]],
+		"Launch": [_can_launch(), _press["Launch"]],
 	}, delta)
 	queue_redraw()
 
 
 func _can_dock() -> bool:
 	return main != null and main.near_planet >= 0 and main.state == Main.S.FLY and main.orbit_planet != main._leaving
+
+
+func _can_launch() -> bool:
+	return main != null and main.wing != null and main.wing.usable()
 
 
 func _can_leave() -> bool:
@@ -161,8 +167,8 @@ func _touch(index: int, at: Vector2, px: float) -> bool:
 	var helm := housing("Helm").grow(0.2 * px)
 	var engine := housing("Engine").grow(0.2 * px)
 	var centre := housing("Centre").grow(0.1 * px)
-	for k: String in ["Chart", "Dock", "Leave"]:
-		if at.distance_to(point(k)) < 0.4 * px:
+	for k: String in ["Chart", "Dock", "Leave", "Launch"]:
+		if at.distance_to(point(k)) < (0.36 if k == "Launch" else 0.4) * px:
 			_press[k] = 1.0
 			match k:
 				"Chart":
@@ -173,6 +179,9 @@ func _touch(index: int, at: Vector2, px: float) -> bool:
 				"Leave":
 					if _can_leave():
 						main.leave_orbit()
+				"Launch":
+					if _can_launch():
+						main.wing.toggle()
 			return true
 	if centre.has_point(at):
 		if main.fold != null:

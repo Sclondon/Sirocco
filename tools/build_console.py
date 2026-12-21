@@ -14,7 +14,7 @@ The front of every face plate is at y = FACE (so Godot's z = -FACE): scripts/ui/
 parts by these names:
   Helm    > Stick (pivot in its socket; the grip points at the camera and leans), HullLamp, Chart (a key)
   Engine  > Throttle (slides along Z between the ThrottleLo and ThrottleHi markers), Fire (the big button: pushed in
-            along +Y), NeedleSpeed (turns about Y)
+            along +Y), NeedleSpeed (turns about Y), Launch (a key: the fighters out and home)
   Centre  > FoldLever (turns about Y round its hub: LEVER_REST at rest, LEVER_ON thrown), FoldLamp1..5, Dock, Leave
             (keys: pushed in along +Y)
 Material names stay on the model: the game paints each by name (paint, metal, steel, rust, stripe, rubber, bone, ink,
@@ -452,6 +452,11 @@ for k in range(7):
 needle = empty("NeedleSpeed", (dx, FACE, dz), engine)
 stroke("NeedleSpeedBar", [(dx, dz - 0.04), (dx, dz + 0.2)], 0.035, FACE - 0.035, FACE - 0.02, "rust", needle)
 cyl("NeedleSpeedHub", dx, dz, 0.045, FACE - 0.045, FACE - 0.015, "metal", needle, 8)
+# the launch key (top middle, between the dial and the throttle): the carrier's fighters out and home again. Its
+# symbol is a small delta fighter, nose up (2026-12-21, the user's carriers; place and look Claude's picks)
+LAUNCH_AT = (0.0, 2.05)
+fighter = [([(-0.15, -0.13), (0.0, 0.17), (0.15, -0.13), (0.0, -0.05)], True), ([(0.0, -0.2), (0.0, -0.27)], False)]
+key("Launch", engine, EX + LAUNCH_AT[0], LAUNCH_AT[1], fighter)
 
 # ---------------------------------------------------------------- the centre: the fold lever, its lamps, dock and leave
 
@@ -494,7 +499,7 @@ def meshes_under(root):
     return [o for o in root.children_recursive if o.type == "MESH"]
 
 
-MOVING = ["Stick", "Throttle", "Fire", "FoldLever", "NeedleSpeed", "Dock", "Leave", "Chart"]
+MOVING = ["Stick", "Throttle", "Fire", "FoldLever", "NeedleSpeed", "Dock", "Leave", "Chart", "Launch"]
 moving = []
 for named in MOVING:
     moving += meshes_under(bpy.data.objects[named])

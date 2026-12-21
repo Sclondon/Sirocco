@@ -113,11 +113,11 @@ func _init() -> void:
 	_fire_rest = _fire.position
 	_lever = model.find_child("FoldLever")
 	_needle = model.find_child("NeedleSpeed")
-	for named in ["Dock", "Leave", "Chart"]:
+	for named in ["Dock", "Leave", "Chart", "Launch"]:
 		var k := model.find_child(named) as Node3D
 		_keys[named] = [k, k.position]
 	_paint(model)
-	for named in ["HullLamp", "FoldLamp1", "FoldLamp2", "FoldLamp3", "FoldLamp4", "FoldLamp5", "Dock", "Leave", "Chart", "Fire"]:
+	for named in ["HullLamp", "FoldLamp1", "FoldLamp2", "FoldLamp3", "FoldLamp4", "FoldLamp5", "Dock", "Leave", "Chart", "Launch", "Fire"]:
 		_glows[named] = _own_glow(model.find_child(named) as Node3D)
 
 

@@ -45,8 +45,19 @@ static func fleet(model_name: String) -> Node3D:
 	return root
 
 
+## Hull h as the player flies it: a carrier, its model drawn Data.CARRIER_SCALE times its size. The root is scaled,
+## so the engine glow (a child, placed and sized in model metres) grows with it. (Ship previews reframe it anyway.)
 static func hull_ship(h: int) -> Node3D:
-	return fleet(String(Data.HULLS[h]["model"]))
+	var m := fleet(String(Data.HULLS[h]["model"]))
+	m.scale = Vector3.ONE * Data.CARRIER_SCALE
+	return m
+
+
+## A carrier's fighter (Data.FIGHTER): a fleet model drawn small, its root scaled so its glow shrinks with it.
+static func fighter() -> Node3D:
+	var m := fleet(String(Data.FIGHTER["model"]))
+	m.scale = Vector3.ONE * float(Data.FIGHTER["scale"])
+	return m
 
 
 ## Planet i as its look in Data.PLANETS says: a sphere with the shared planet shader and its own baked maps

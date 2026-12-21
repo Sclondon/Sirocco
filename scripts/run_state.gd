@@ -15,12 +15,14 @@ var kind := 0 # which hull (Data.HULLS)
 var levels := {"hold": 0, "hull": 0, "engine": 0, "guns": 0}
 var factors: Array = [] # per planet, per good: supply and demand drift round 1.0
 var visited: Array[bool] = []
+var wing := 0 # fighters aboard or out (not lost); a lost one is replaced at a port (restock)
 var rng := RandomNumberGenerator.new()
 var _whole := 1
 
 
 func _init() -> void:
 	rng.randomize()
+	wing = Data.hull_bay(kind)
 	for g in Data.GOODS.size():
 		cargo.append(0)
 		paid.append(0)
@@ -168,7 +170,19 @@ func change_hull(h: int) -> bool:
 	gold -= hull_cost(h)
 	kind = h
 	hull = max_hull() * share
+	wing = Data.hull_bay(h) # a new hull comes with its full wing
 	return true
+
+
+## Replaces lost fighters at a port, as many as the gold pays for (Data.FIGHTER cost each). Returns the gold spent.
+func restock() -> int:
+	var each := int(Data.FIGHTER["cost"])
+	var n := mini(Data.hull_bay(kind) - wing, gold / maxi(each, 1))
+	if n <= 0:
+		return 0
+	wing += n
+	gold -= n * each
+	return n * each
 
 
 func repair_cost() -> int:

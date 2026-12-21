@@ -23,6 +23,7 @@ several fingers work at once (steer, throttle and fire together). A mouse works 
 | Fold lever (middle housing; its lamps fill as it charges) | F | Fold drive on/off: a much faster travel mode, anywhere; drops out at the course planet or just short of a planet or star ahead; not while flying over a planet |
 | Dock key (middle, lit when you can dock; the planet's name over it) | E / Enter | Dock when close to a planet |
 | Leave key (middle, beside dock, lit in orbit) | | Leave a planet's orbit, back to open space heading away from the star |
+| Launch key (right housing, top middle; a fighter symbol, lit when it can be used) | L | A carrier with a fighter bay (Mantle 3, Regent 4, Barge 6) puts its fighters out; again calls them home. They escort, go for pirates near you, and come home when the fight is over. A port replaces lost ones on docking |
 | Chart key (left housing, top right) | M / Tab | Star chart: tap a system to zoom in, a planet to set course, the arrow to zoom out |
 | Port: scales / wrench / ship tabs | | Market / upgrades and repair / hulls (buy a different ship; a check marks yours) |
 | Port: chevrons down, minus, plus, chevrons up | | Sell all, sell one, buy one, buy as many as fit |
