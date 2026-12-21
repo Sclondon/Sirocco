@@ -65,6 +65,8 @@ func _draw() -> void:
 	# the Wheel gates, named by the system each leads to (scripts/gates.gd)
 	if main.gates != null:
 		for i in main.gates.gates.size():
+			if not main.gates.on_layer(i):
+				continue
 			var g: Dictionary = main.gates.gates[i]
 			var gp: Vector3 = g["pos"]
 			var a := _angle_off(from, fwd, gp)

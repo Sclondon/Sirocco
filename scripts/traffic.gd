@@ -107,10 +107,10 @@ func _clear(p: Vector3, pad: float) -> bool:
 	if p.length() > Data.WORLD_EDGE - 60.0:
 		return false
 	for i in Data.PLANETS.size():
-		if p.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + pad:
+		if Data.planet_on_layer(i) and p.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + pad:
 			return false
 	for s in Data.SYSTEMS.size():
-		if p.distance_to(Data.system_pos(s)) < Data.star_radius(s) * maxf(main.star_big, 1.0) + pad:
+		if Data.on_layer(s) and p.distance_to(Data.system_pos(s)) < Data.star_radius(s) * maxf(main.star_big, 1.0) + pad:
 			return false
 	return true
 
@@ -120,7 +120,11 @@ func _lane(p: Vector3) -> Array:
 	var best := INF
 	var dir := Vector3.FORWARD
 	for a in Data.SYSTEMS.size():
+		if not Data.on_layer(a):
+			continue
 		for b in range(a + 1, Data.SYSTEMS.size()):
+			if not Data.on_layer(b):
+				continue
 			var pa := Data.system_pos(a)
 			var pb := Data.system_pos(b)
 			var ab := pb - pa
@@ -302,7 +306,7 @@ func _step_groups(delta: float) -> void:
 func _try_trader() -> void:
 	var me := Vector3(main.ship.position.x, 0.0, main.ship.position.z)
 	for k in 6:
-		var ports := Data.markets() # traders run between ports only
+		var ports := Data.markets_here() # traders run between ports only (on the layer flown)
 		var a: int = ports[rng.randi_range(0, ports.size() - 1)]
 		ports.erase(a)
 		var b: int = ports[rng.randi_range(0, ports.size() - 1)]
@@ -351,7 +355,7 @@ func _step_traders(delta: float) -> void:
 			tr["wait"] = float(tr["wait"]) - delta
 			if float(tr["wait"]) <= 0.0:
 				var from: int = tr["to"]
-				var ports := Data.markets()
+				var ports := Data.markets_here()
 				ports.erase(from)
 				var nxt: int = ports[rng.randi_range(0, ports.size() - 1)]
 				tr["to"] = nxt
@@ -445,7 +449,7 @@ func dev_spawn(k: int) -> void:
 			var nd := INF
 			for i in Data.PLANETS.size():
 				var d := p.distance_to(Data.planet_pos(i))
-				if d < nd and d > 200.0 and Data.is_market(i):
+				if d < nd and d > 200.0 and Data.is_market(i) and Data.planet_on_layer(i):
 					nd = d
 					near = i
 			var t := _add_trader(p, near)

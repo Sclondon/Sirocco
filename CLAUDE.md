@@ -47,8 +47,10 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `markets_here()`; `system_at`, orbit catching, docking, `_push_out`, the fold's drop-outs, the tow, the bot and the
   markers already do). The ship stays at y 0; other layers are drawn `Data.layer_y(l, main.layer_f)` above or below
   (faint points, unnamed). `Main.switch_layer(dir)` / `can_switch_layer` / `switching_layer()`: a 1.5 s swoop with full
-  control; the layer flips halfway and traffic, traders, wrecks and shots are cleared. Gates and lanes are built
-  from every system at start: they must keep to a layer too (the traffic agent's).
+  control; the layer flips halfway and traffic, traders, wrecks and shots are cleared. Gates, lanes, outposts and
+  lane ships each carry a layer (`Gates.on_layer(i)`, a route's, group's or outpost's `"layer"`): only the layer
+  flown is met, flown through, docked at, pushed off or drawn; over a switch the two layers' slide past at
+  `layer_y`, others are hidden.
 - Distant systems are drawn shrunk about their star (the user, 2026-12-20): `Main._scale_systems` moves and scales
   the `planets` nodes, star nodes and light reach each frame. So `planets[i].position` is where a planet is DRAWN;
   game logic (docking, collisions, bot, course, towing) must use `Data.planet_pos(i)`. On-screen marks use the drawn
@@ -320,8 +322,10 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   start: the hubs first (Sol and the galactic core, up to 3 gates each, so the far arms reach home and the middle),
   then other systems (one gate each), longest cut first; each end just past its furthest planet (allowed up to 50
   degrees round from the straight line where a neighbour is in the way), the whole tube clear of other systems,
-  gates 700 apart, a pair's tubes 1200+ apart, up to 7 pairs (5 on the 2026-12-21 map: core-Karst, core-Astrel,
-  Sable-Sol, Lirr-Sol, Solenne-Aurelline). Both tubes of a pair lie
+  gates 700 apart, a pair's tubes 1200+ apart. **A pair joins two ends on the same layer** (Claude's pick: crossing
+  layers would break the pure move below), placed layer by layer: up to 7 pairs on the middle layer (with Sol and the
+  core), up to `layer_pairs` (3) on each other. On the real-places map: middle Lirr-Sol, Core-Nacre, Core-Sable,
+  Verdane-Sol, Ossuren-Rhime; upper Thessa-Fenn, Aurelline-Rusk; lower Ilis-Orrin, Sedge-Tamsin. Both tubes of a pair lie
   along the same line, so going through is a pure move (no turn; the sky matches). A plane halfway down each tube is
   the portal: a second camera in a SubViewport sits at the partner by the same move as the play camera, near distance
   set each frame to just short of the partner's plane (Godot 4 has no oblique near plane; Donitzo's Simple Portal
@@ -341,7 +345,8 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   fleets, satellite starion outposts etc like Freelancer"). `scripts/lanes.gd` (`Main.lanes`), all generated from
   `Data` at start: routes (polylines bent round stars) from each capital to its system's other ports, capital to
   capital to the two nearest systems (the trade lanes), capital out through a gate (linked on from the partner's
-  middle), and a patrol loop round each capital (54 routes on the 2026-12-21 map). Groups move along them: lone
+  middle), and a patrol loop round each capital; trade lanes join capitals on the same layer only (51 routes on the middle layer,
+  26 above, 24 below). Groups move along them: lone
   traders, freighter convoys (three `monolith_cruiser` with two house escorts), house patrols of three in formation
   (~96 groups, ~260 ships). Far off (past 1300 from the camera) a group is ONE light; nearer, each ship is a light;
   the 12 nearest within 320 are full models with engine glows from a pool (house colours from DESIGN.md's houses).

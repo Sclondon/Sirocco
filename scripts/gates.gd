@@ -123,10 +123,34 @@ const CORE := -1 # the galactic core as a gate end (not a system)
 const CORE_OUT := 900.0 # a core gate's middle this far from Sgr A*
 
 
+## Layers (2026-12-21): a pair joins two ends on the same layer (Claude's pick over gates that cross layers: a pure
+## move keeps the far side's sky and the portal camera exact). The core is on the middle layer. Each layer is placed
+## on its own, the middle with `pairs`, the others with up to `layer_pairs`.
+var layer_pairs := 3
+
+
 func _place() -> void:
-	var ends: Array[int] = [CORE]
+	for l in Data.LAYERS:
+		_place_layer(int(l), pairs if int(l) == 0 else layer_pairs)
+
+
+## Whether gate i is on the layer flown now (only those are met, flown through, drawn through or lurked by).
+func on_layer(i: int) -> bool:
+	return int(gates[i]["layer"]) == Data.current_layer
+
+
+func _end_layer(e: int) -> int:
+	return 0 if e == CORE else Data.system_layer(e)
+
+
+func _place_layer(layer: int, most_pairs: int) -> void:
+	var ends: Array[int] = []
+	if layer == 0:
+		ends.append(CORE)
 	for s in Data.SYSTEMS.size():
-		ends.append(s)
+		if Data.system_layer(s) == layer:
+			ends.append(s)
+	var first := gates.size()
 	var cand: Array = []
 	for x in ends.size():
 		for y in range(x + 1, ends.size()):
@@ -155,7 +179,7 @@ func _place() -> void:
 		return hp and not hq or (hp == hq and p[0] > q[0]))
 	var used := {}
 	for c in cand:
-		if gates.size() >= pairs * 2:
+		if gates.size() - first >= most_pairs * 2:
 			break
 		var a: int = c[1]
 		var b: int = c[2]
@@ -163,14 +187,14 @@ func _place() -> void:
 		var pb: Vector3 = c[4]
 		if int(used.get(a, 0)) >= _most(a) or int(used.get(b, 0)) >= _most(b):
 			continue
-		if pa.distance_to(pb) < 1200.0 or not _apart(pa) or not _apart(pb) or pa.length() > Data.WORLD_EDGE - 200.0 \
+		if pa.distance_to(pb) < 1200.0 or not _apart(pa, layer) or not _apart(pb, layer) or pa.length() > Data.WORLD_EDGE - 200.0 \
 				or pb.length() > Data.WORLD_EDGE - 200.0:
 			continue
 		used[a] = int(used.get(a, 0)) + 1
 		used[b] = int(used.get(b, 0)) + 1
 		var i := gates.size()
-		gates.append({"pos": pa, "axis": c[5], "to": i + 1, "sys": b, "home": a})
-		gates.append({"pos": pb, "axis": c[5], "to": i, "sys": a, "home": b})
+		gates.append({"pos": pa, "axis": c[5], "to": i + 1, "sys": b, "home": a, "layer": layer})
+		gates.append({"pos": pb, "axis": c[5], "to": i, "sys": a, "home": b, "layer": layer})
 
 
 func _end_pos(e: int) -> Vector3:
@@ -193,10 +217,10 @@ func dest_name(i: int) -> String:
 	return "Core" if e == CORE else Data.system_name(e)
 
 
-## No other gate within 700 of p (two tubes side by side read as one muddle).
-func _apart(p: Vector3) -> bool:
+## No other gate of the layer within 700 of p (two tubes side by side read as one muddle).
+func _apart(p: Vector3, layer: int) -> bool:
 	for g in gates:
-		if p.distance_to(g["pos"]) < 700.0:
+		if int(g["layer"]) == layer and p.distance_to(g["pos"]) < 700.0:
 			return false
 	return true
 
@@ -204,7 +228,7 @@ func _apart(p: Vector3) -> bool:
 ## The whole tube at p (along axis) clear of every other system's planets and star, with room to fly round it.
 func _clear_of_systems(p: Vector3, own: int, axis := Vector3.ZERO) -> bool:
 	for s in Data.SYSTEMS.size():
-		if s == own:
+		if s == own or Data.system_layer(s) != _end_layer(own):
 			continue
 		var c := Data.system_pos(s)
 		var ab := axis * HALF * 2.0
@@ -316,12 +340,16 @@ func push(n: Node3D, pad: float) -> void:
 	if n == main.ship:
 		return
 	for i in gates.size():
+		if not on_layer(i):
+			continue
 		n.position += _wall_push(i, n.position, pad)
 
 
 ## Moves n through a gate if it crossed one going from a; the move made (zero if none).
 func carry(n: Node3D, a: Vector3, r: float) -> Vector3:
 	for i in gates.size():
+		if not on_layer(i):
+			continue
 		if _crossed(i, a, n.position, r):
 			var o := offset(i)
 			n.position += o
@@ -333,6 +361,8 @@ func carry(n: Node3D, a: Vector3, r: float) -> Vector3:
 func blocks(s: Ship, lead: float) -> bool:
 	var f := s.forward()
 	for g in gates:
+		if int(g.get("layer", 0)) != Data.current_layer:
+			continue
 		for k in 5:
 			var c: Vector3 = g["pos"] + (g["axis"] as Vector3) * HALF * (k / 2.0 - 1.0)
 			var to := c - s.position
@@ -348,6 +378,8 @@ func route(a: Vector3, b: Vector3, saving := 300.0) -> Dictionary:
 	var best := a.distance_to(b) - saving
 	var out := {}
 	for i in gates.size():
+		if not on_layer(i):
+			continue
 		var g := gates[i]
 		var ax: Vector3 = g["axis"]
 		var o := offset(i)
@@ -370,6 +402,8 @@ func entry(i: int, sgn: float) -> Vector3:
 func lurk_spot(p: Vector3, rmin: float, rmax: float, rng: RandomNumberGenerator) -> Vector3:
 	var picks: Array[Vector3] = []
 	for g in gates:
+		if int(g.get("layer", 0)) != Data.current_layer:
+			continue
 		for sgn in [-1.0, 1.0]:
 			var ax: Vector3 = g["axis"]
 			var side := Vector3(-ax.z, 0.0, ax.x)
@@ -392,6 +426,8 @@ func step_ship(was: Vector3, delta: float) -> void:
 	_assist(s, delta)
 	var pad: float = main.call("ship_beam") if main.has_method("ship_beam") else 3.0 * main.ship_size() # the hull's cross-section
 	for i in gates.size():
+		if not on_layer(i):
+			continue
 		var p := _wall_push(i, s.position, pad)
 		if p.length() > 0.001:
 			s.position += p
@@ -407,6 +443,8 @@ func step_ship(was: Vector3, delta: float) -> void:
 					main.shake = maxf(main.shake, 0.15)
 					_bumped = 0.4
 	for i in gates.size():
+		if not on_layer(i):
+			continue
 		if _crossed(i, was, s.position, BORE):
 			var o := offset(i)
 			s.position += o
@@ -423,6 +461,8 @@ func _assist(s: Ship, delta: float) -> void:
 		return
 	var f := s.forward()
 	for i in gates.size():
+		if not on_layer(i):
+			continue
 		var g := gates[i]
 		var ax: Vector3 = g["axis"]
 		var c := f.dot(ax)
@@ -452,6 +492,8 @@ func _ghost_step() -> void:
 		_ghost.setup(Models.hull_ship(main.run.kind), Data.engine_for(String(Data.HULLS[main.run.kind]["model"])))
 	var reach := 8.0 * main.ship_size()
 	for i in gates.size():
+		if not on_layer(i):
+			continue
 		var r := _rel(i, s.position)
 		if absf(r[0]) < reach and (r[1] as Vector3).length() < BORE:
 			_ghost.show()
@@ -470,6 +512,8 @@ func cam_in() -> void:
 	# the camera is far from any plane (a dock, a tow, a long turn away): it just goes across
 	var near := false
 	for i in gates.size():
+		if not on_layer(i):
+			continue
 		var r := _rel(i, main.cam.position)
 		if absf(r[0]) < HALF * 1.5 and (r[1] as Vector3).length() < OUTER * 2.0:
 			near = true
@@ -486,6 +530,8 @@ func cam_out() -> void:
 	cam.position -= cam_shift
 	if _cam_last != Vector3.INF:
 		for i in gates.size():
+			if not on_layer(i):
+				continue
 			if _crossed(i, _cam_last, cam.position, OUTER):
 				var o := offset(i)
 				cam.position += o
@@ -498,6 +544,8 @@ func cam_out() -> void:
 func cam_up(up: float, p: Vector3) -> float:
 	var t := 0.0
 	for i in gates.size():
+		if not on_layer(i):
+			continue
 		var r := _rel(i, p)
 		if (r[1] as Vector3).length() > OUTER * 1.6:
 			continue
@@ -527,6 +575,8 @@ func _process(delta: float) -> void:
 	live = -1
 	var best := portal_range
 	for i in gates.size():
+		if not on_layer(i):
+			continue
 		var g := gates[i]
 		var d: float = cam.global_position.distance_to(g["pos"])
 		if d - HALF > best:
@@ -544,11 +594,16 @@ func _process(delta: float) -> void:
 		g["k"] = k
 		var n: Node3D = g["node"]
 		n.scale = Vector3.ONE * k
-		n.visible = d < main.point_far
+		# another layer's gates are not there; over a switch the two layers' slide past at their drawn heights
+		var shown := absf(float(g["layer"]) - main.layer_f) < 1.0
+		var lift := Data.layer_y(int(g["layer"]), main.layer_f)
+		n.position.y = lift
+		n.visible = shown and d < main.point_far
 		(g["spin"] as Node3D).rotation.z = _spin
 		var pt: MeshInstance3D = g["point"]
+		pt.position.y = lift
 		var p := smoothstep(main.point_far * 0.67, main.point_far, d)
-		pt.visible = p > 0.0
+		pt.visible = shown and p > 0.0
 		pt.scale = Vector3.ONE * maxf(cam.global_position.distance_to(g["pos"]) * main.point_size * 0.6, 0.01)
 		(pt.material_override as StandardMaterial3D).albedo_color = COL * (2.0 * p)
 		# the drum reaches away from the camera
