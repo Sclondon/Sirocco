@@ -264,10 +264,12 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   against an 8 m pirate, and more would dwarf the planets it orbits (radius 48-72). `Main.ship_size()` now includes
   the scale (Drifter 2.5, Barge 5.83), so everything sized by it grew: stop pads, orbit floor and arrival height,
   fold flashes, the chase camera (`k = 0.88 x ship_size^0.75`, look-ahead times k). `Main.ship_beam()` is the
-  hull's cross-section radius as drawn (gates' wall pad); `Main.reach_k()` (sqrt of ship_size) is for gentler
+  hull's cross-section radius as drawn (gates' wall pad); `Main.ship_half()` its half width, height and length as
+  drawn, from the model's box, for what sits at the bow, keel or sides (gun muzzles, the fighter bay and places, the
+  console clearance, the orbit floor, so the standing Barge's keel stays 3 m over the ground); `Main.reach_k()` (sqrt of ship_size) is for gentler
   reaches (trader hails). Heavier: turn, acceleration and bank fall with size (`refit_ship`). Pirates keep a gap of
   12 + 3 x ship_size from the carrier's centre, break off within 1.8 gaps and fire from up to 3 gaps; a shot hits
-  the carrier inside a capsule along its length (`hits_ship`). Gates are scale 7 (traffic agent) for the room.
+  the carrier inside its model's box grown by a metre, turned with the hull (`hits_ship`). Gates are scale 7 (traffic agent) for the room.
   **The chase camera keeps the ship above the console and lags a little** (the user, 2026-12-21, on an iPhone: "the
   ui covers the ship", "the camera should lag a bit behind movements"): `Main._clear_console` projects the hull's
   bow, stern and keel each frame and, if any is drawn lower than 3.5% of the screen above `hud.console.top()`, pitches
@@ -303,7 +305,10 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   Each glb: 7-10k triangles, ~0.5-0.9 MB, colour + normal JPEG, nose -Z, centred. `.blend` and texture PNGs in
   `art/ship/fleet/<name>/`; raw generator shapes and `views_gen/` gitignored. 01 monolith and 06 Bene Gesserit are
   drawn nose-up: generated standing (front, left, right, rear as drawn; the middle view unused) and laid down;
-  `front_up` picks which face ends on top (Claude's reading: monolith fin up, Bene Gesserit smooth face up).
+  `front_up` picks which face ends on top (Claude's reading: Bene Gesserit smooth face up). **The Barge (01) flies
+  standing** (the user, 2026-12-21: "Wasnt the barge supposed to be vertical?"): its row has `stand=True`, so it is
+  kept upright as drawn, fin up, the visor face forward and the engine face aft: 14 m tall, 5.1 long, 3.2 wide (35 m
+  tall as a carrier). Its engine row sits on the three big rear nozzles. The Veil (06) is still laid down.
 - **Decision: ship effects are baked sprites on the galaxy's material setups, plus one wake shader** (2026-12-20,
   Claude's pick for the user's ask). Engine glows (`scripts/fx/engine_glow.gd`), laser bolts, flashes, sparks and
   shield rings (`scripts/fx/fx.gd`) are textured quads and crossed-plane meshes with StandardMaterial3D set up flag

@@ -104,6 +104,8 @@ var pirates: Array[Pirate] = []
 var bullets: Array = []
 var wing: Wing # the carrier's fighters (scripts/wing.gd)
 var _beam := 1.0 # the hull's cross-section radius as drawn (ship_beam)
+var _half := Vector3.ONE * 3.0 # the hull's half width, height and length as drawn (ship_half)
+var _hull_box := AABB() # the hull model's box in model metres (hits_ship)
 var derelicts: Array[Node3D] = []
 var docked_at := -1
 var near_planet := -1
@@ -525,6 +527,8 @@ func refit_ship() -> void:
 	ship.bank = 0.55 / pow(ss, 0.5)
 	var box := _model_box(ship.model.get_child(0) as Node3D) # (the glb, not the engine glow)
 	_beam = Vector2(box.size.x, box.size.y).length() * 0.5 * Data.CARRIER_SCALE
+	_half = box.size * 0.5 * Data.CARRIER_SCALE
+	_hull_box = box.grow(1.0 / Data.CARRIER_SCALE)
 
 
 ## A model's bounds in its own space (its own scale left out).
@@ -561,6 +565,12 @@ func ship_size() -> float:
 ## The hull's cross-section radius as drawn (half the diagonal of its width and height): what must clear a gate's bore.
 func ship_beam() -> float:
 	return _beam
+
+
+## The hull's half extents as drawn (x across, y up, z along), from its model: a standing hull (the Barge, 35 m tall
+## and 13 m long) is no longer "long", so what sits at the bow, keel or sides reads these, not ship_size.
+func ship_half() -> Vector3:
+	return _half
 
 
 ## How far reaches that should grow a little with the hull do (a trader's hail): gentler than ship_size.
@@ -677,7 +687,7 @@ func can_leave() -> bool:
 ## The lowest the ship flies over a planet's surface while riding it (level, so less than ship_pad, which allows
 ## for any heading on the plane): just clear of the hull's underside, so it can skim and dive into the clouds.
 func orbit_floor() -> float:
-	return 1.4 + 1.2 * ship_size()
+	return maxf(1.4 + 1.2 * ship_size(), _half.y + 2.5) # (a standing hull: its keel clear)
 
 
 ## The leave button: break orbit, climb out and head away from the star, back to the plane.
@@ -1240,11 +1250,10 @@ func _clear_console() -> void:
 		return
 	var vp := get_viewport().get_visible_rect().size
 	var limit := hud.console.top() / maxf(hud.console.size.y, 1.0) - 0.035 # (a share of the screen's height)
-	var half := ship_size() * 3.0
 	var f := ship.forward()
 	var u := ship.up if ship.sphere else Vector3.UP
 	var low := 0.0
-	for p: Vector3 in [ship.position + f * half, ship.position - f * half, ship.position - u * ship_beam()]:
+	for p: Vector3 in [ship.position + f * _half.z, ship.position - f * _half.z, ship.position - u * _half.y]:
 		if cam.is_position_behind(p):
 			return
 		low = maxf(low, cam.unproject_position(p).y / maxf(vp.y, 1.0))
@@ -1336,7 +1345,7 @@ func _fire_player() -> void:
 		dir = (target.position + target.forward() * target.speed * t - ship.position).normalized()
 	var side := ship.right() * (1.0 if rng.randf() < 0.5 else -1.0)
 	# (from the carrier's bow, off to one side of its beam)
-	_spawn_bullet(ship.position + f * 2.4 * ship_size() + side * ship_beam() * 0.5, dir * shot_speed, true, run.gun_damage())
+	_spawn_bullet(ship.position + f * _half.z * 0.9 + side * _half.x * 0.6, dir * shot_speed, true, run.gun_damage())
 
 
 ## A fighter's shot (scripts/wing.gd): an ordinary bullet of the player's side.
@@ -1416,12 +1425,12 @@ func _step_pirates(delta: float) -> void:
 				hud.toast("check", "")
 
 
-## Does a shot at p hit the carrier? Its hull as a capsule along its length (a long carrier is no ball).
+## Does a shot at p hit the carrier? Inside its model's box (grown by a metre), turned with the hull: a long carrier
+## is no ball, and a standing one (the Barge) no capsule along its length either.
 func hits_ship(p: Vector3) -> bool:
-	var f := ship.forward()
-	var half := ship_size() * 3.0 * 0.85
-	var along := clampf((p - ship.position).dot(f), -half, half)
-	return p.distance_to(ship.position + f * along) < ship_beam() * 0.8 + 1.0
+	var g := ship.model.get_child(0) as Node3D
+	var q := g.global_transform.affine_inverse() * p # (model metres)
+	return _hull_box.has_point(q)
 
 
 func damage_player(d: float) -> void:

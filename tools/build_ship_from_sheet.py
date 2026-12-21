@@ -456,7 +456,9 @@ bsdf.inputs["Metallic"].default_value = 0.1
 lo.data.materials.append(fm)
 
 # Turn to the game's frame: nose to Blender +Y (Godot -Z), up +Z.
-if UPRIGHT:
+if UPRIGHT and CFG.get("stand", False):
+    rot = Matrix.Rotation(math.pi, 4, "Z")  # standing as drawn: the front view (-Y) -> forward (+Y), up stays up
+elif UPRIGHT:
     rot = Matrix.Rotation(-math.pi / 2, 4, "X")  # nose +Z -> +Y, the sheet's front view (-Y) -> up
     if not CFG.get("front_up", True):
         rot = Matrix.Rotation(math.pi, 4, "Y") @ rot

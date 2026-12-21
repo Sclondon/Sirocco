@@ -6,6 +6,8 @@
 # upright: the sheet draws the ship nose-up (01, 06): the generator is then given the ship standing (front, left,
 #   right, rear views as drawn, the middle view unused) and the result is laid down nose-forward afterwards.
 #   front_up: after laying it down, the sheet's front view faces up (True) or down (False).
+#   stand: (upright ships) fly it standing as drawn instead, tall axis up, the sheet's front view forward and its
+#   rear view (the engines) aft. The Barge (01), the user, 2026-12-21: "Wasnt the barge supposed to be vertical?"
 # size: the ship's largest dimension in metres (Claude's pick, 2026-12-20: scouts ~4-5 m, gunships/dropships
 #   ~6-8 m, cruiser and Guild ring ~12-15 m).
 # tris: triangle budget of the game mesh. tex: texture size (default 1024).
@@ -29,7 +31,7 @@ _TWIN_SLOT = [(-0.54, -0.1), (0.54, -0.1), (0.54, 0.40), (0.36, 0.40), (0.36, 0.
               (-0.22, 0.32), (-0.36, 0.35), (-0.36, 0.40), (-0.54, 0.40)]
 SHIPS = {
     "dune_ship":            dict(sheet="00_original_dune_ship.png", upright=False, size=6.0, tris=9000),
-    "monolith_cruiser":     dict(sheet="01_monolith_cruiser.png", upright=True, front_up=False, size=14.0, tris=10000),
+    "monolith_cruiser":     dict(sheet="01_monolith_cruiser.png", upright=True, stand=True, size=14.0, tris=10000),
     "ornithopter_scout":    dict(sheet="02_ornithopter_scout.png", upright=False, size=4.5, tris=7000),
     "flying_wing_dropship": dict(sheet="03_flying_wing_dropship.png", upright=False, size=7.0, tris=9000),
     "twin_hull_gunship":    dict(sheet="04_twin_hull_gunship.png", upright=False, size=7.0, tris=9000,

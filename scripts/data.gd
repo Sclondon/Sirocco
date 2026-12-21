@@ -636,8 +636,9 @@ const HULLS := [
 		"engine": {"style": "pulse", "col": Color(0.85, 0.3, 1.0), "core": Color(1.0, 0.85, 1.0), "size": 0.3, "len": 4.2,
 			"nozzles": [Vector3(-1.05, 0.38, 3.35), Vector3(1.05, 0.38, 3.35), Vector3(-1.05, -0.43, 3.35), Vector3(1.05, -0.43, 3.35)]}},
 	{"name": "Barge", "model": "monolith_cruiser", "size": 14.0, "bay": 6, "hold": 75, "tank": 24, "hull": 200, "speed": 30, "guns": 8, "price": 6000,
-		"engine": {"style": "flare", "col": Color(1.0, 0.36, 0.08), "core": Color(1.0, 0.8, 0.45), "size": 0.45, "len": 6.5,
-			"nozzles": [Vector3(0.0, -0.05, 7.05), Vector3(0.0, -0.7, 7.05)]}},
+		# it flies standing (fin up, 14 m tall, 5.1 m long): the three big nozzles down the rear face's lower half
+		"engine": {"style": "flare", "col": Color(1.0, 0.36, 0.08), "core": Color(1.0, 0.8, 0.45), "size": 0.5, "len": 6.5,
+			"nozzles": [Vector3(0.0, -1.0, 2.6), Vector3(0.0, -2.5, 2.6), Vector3(0.0, -4.2, 2.6)]}},
 	# RETIRED from the shipyard (2026-12-21): the Wheel's model is now the gates' long tube (scripts/gates.gd). The row
 	# stays, so hull numbers (RunState.kind) keep their places; for_sale() skips it.
 	{"name": "Wheel", "retired": true, "model": "spacing_guild", "size": 13.0, "hold": 90, "tank": 24, "hull": 150, "speed": 32, "guns": 10, "price": 8500,

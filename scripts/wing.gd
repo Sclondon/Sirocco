@@ -100,13 +100,13 @@ func _free_slot() -> int:
 # ---------------------------------------------------------------- places on the carrier
 
 func _len() -> float:
-	return main.ship_size() * 6.0
+	return main.ship_half().z * 2.0
 
 
-## The bay: under the carrier's middle, a little aft.
+## The bay: low in the carrier's middle, a little aft (from its model's box, so a standing hull drops them from its keel).
 func _bay() -> Vector3:
 	var s := main.ship
-	return s.global_transform * Vector3(0.0, -main.ship_beam() * 0.6, _len() * 0.15)
+	return s.global_transform * Vector3(0.0, -main.ship_half().y * 0.85, _len() * 0.15)
 
 
 ## Fighter k's place beside the carrier: alternating sides, rows further out and back.
@@ -114,7 +114,7 @@ func _slot(k: int) -> Vector3:
 	var s := main.ship
 	var side := -1.0 if k % 2 == 0 else 1.0
 	var row := float(k / 2)
-	return s.global_transform * Vector3(side * (main.ship_beam() * 1.6 + 7.0 + row * 7.0), 3.0 + row * 2.0, _len() * 0.1 + row * 9.0)
+	return s.global_transform * Vector3(side * (main.ship_half().x * 2.0 + 7.0 + row * 7.0), 3.0 + row * 2.0, _len() * 0.1 + row * 9.0)
 
 
 ## How the carrier is really moving (measured, so a carrier held against a planet or a gate wall counts as still).
