@@ -297,9 +297,10 @@ func _scanner(c: Vector2, rad: float) -> void:
 			if v.length() < rad and _here(o["pos"]):
 				face.draw_rect(Rect2(c + v - Vector2(5, 5), Vector2(10, 10)), STATION, false, 2.5)
 	if main.gates:
-		for g: Dictionary in main.gates.gates:
+		for gi in main.gates.gates.size():
+			var g: Dictionary = main.gates.gates[gi]
 			var v: Vector2 = place.call(g["pos"])
-			if v.length() < rad and _here(g["pos"]):
+			if v.length() < rad and main.gates.on_layer(gi): # (a gate's own layer, not its nearest system's)
 				var q := c + v
 				face.draw_polyline(PackedVector2Array([q + Vector2(0, -8), q + Vector2(8, 0), q + Vector2(0, 8), q + Vector2(-8, 0), q + Vector2(0, -8)]), GATE, 2.5)
 	# ships
