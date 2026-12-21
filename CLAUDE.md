@@ -101,14 +101,18 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   not switched per texel (that showed as pixel steps up close).
 - **Bodies shrink inside a system too** (the user, 2026-12-20: "the resizing aspect for within a solar system for the
   star and other planets, though to a smaller degree"; then "The shrink grow effect in the solar system should be
-  stronger, the sun's shouldnt look so close and huge unless its a very close planet"). On top of the whole-system
-  shrink, each planet and star is drawn about its own true centre, smoothstep by the ship's distance to its surface;
-  their places do not move. Planets: true size within `body_near` (80; docking is within 70), `body_min` 0.15 beyond
-  `body_far` (450). Stars, their own tighter curve: true within `star_near` (60), `star_min` 0.15 beyond `star_far`
-  (330), so from the inner planets (~220 from the sun's surface) a sun is ~0.4 size, from mid and outer ones 0.15;
-  corona and glow shrink with it. A star is never drawn above `star_max` (0.55 of true size), even up close, and
-  ships stop at that drawn surface (`_push_out`). `Main.planet_scale(i)` / `star_scale(s)` give the drawn size (markers use them).
-  Numbers Claude's, on the dev panel ("planets ..." and "sun ..." sliders).
+  stronger, the sun's shouldnt look so close and huge unless its a very close planet"; then "The stars need to get
+  extremely big as you approach, so they need the strongest scaling fake"). On top of the whole-system shrink, each
+  planet and star is drawn about its own true centre by the ship's distance to its surface; places do not move.
+  Planets, smoothstep: true size within `body_near` (80; docking is within 70), `body_min` 0.15 beyond `body_far` (450).
+  Stars, the steepest curve in the game (`Main.star_curve`): `star_min` + (`star_big` - `star_min`) x (1 - t)^`star_pow`,
+  t from `star_near` (20) to `star_far` (420), measured to the TRUE surface so the curve never feeds on itself.
+  Defaults 0.12 / 1.8 / 5: 0.12-0.2 from planets on the far side, up to ~0.45 from an inner planet's sun side, 0.76 at
+  90 out, ~1.3 where the ship stops. Ships stop at the drawn surface (`_star_stop` halves for where it meets the
+  growing sphere); the fold drive drops out short of `star_big` x radius, the bot steers round it. Above ~2.3 the
+  biggest sun (Simoom) would reach Siwa. The old 0.55 cap (`star_max`) is gone. Corona and glow scale with the star.
+  `Main.planet_scale(i)` / `star_scale(s)` give the drawn size (markers use them). Numbers Claude's, on the dev panel
+  ("planets ..." and "sun ..." sliders).
 - **Orbit** (the user, 2026-12-20: "Once you get into the orbit of the of a planet you should be able to fly around
   it", "And then you can leave the planet to return to the interstellar medium"). Within `orbit_reach` (70) of a
   planet's surface the ship is in its orbit (`Main._orbit`, true places from `Data.planet_pos`): a capped pull holds it
