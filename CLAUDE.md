@@ -134,9 +134,10 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   the play area above the console with the horizon at ~40% from the top.
   This follows the usual spherical-gravity setup (local up = from the centre, the body's basis rebuilt from up and a
   forward kept along the surface each frame, no Euler angles, so nothing locks at the poles). Leaving: the rocket
-  button, or climbing out past the top: the swoop out, ending on the plane at the orbit's edge, heading on the way the
-  ship was going, or, if that is toward the star, off to the side away from it (never toward the sun, the user's check;
-  `_leave_goal`); `_just_left` keeps that orbit from catching the ship again until it is out of reach; then ordinary flight (pirates, markers, chart, fold all on the
+  button, or climbing out past the top: the swoop out, ending on the plane at the orbit's edge, heading on the way the ship was going but always nosed out from the planet by at least ~17-30 degrees (a heading
+  flattened onto the plane could point back at it, and the ship sat pressed against it: live build 4968584), or, if
+  that is toward the star, the way out on the side away from it (never toward the sun, the user's check;
+  `_leave_goal`); the throttle goes to cruise (0.9) when the leave starts and again at the exit; `_just_left` keeps that orbit from catching the ship again until it is out of reach; then ordinary flight (pirates, markers, chart, fold all on the
   plane again). Docking works from anywhere over the planet (the ship waits there; undocking resumes from there).
   While over a planet: pirates break off (it is safe space, Claude's pick), encounters wait (as before), and pressing the fold
   drive swoops out first (~0.9 s) and then folds, as one action (`FoldDrive.waiting`; the user's "no rules"). The bot stays on the plane. `_push_out` leaves the ship's y alone while

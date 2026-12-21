@@ -504,21 +504,25 @@ func leave_orbit() -> void:
 	var n := (ship.position - Data.planet_pos(_leaving)).normalized()
 	_hold = ship.position.distance_to(Data.planet_pos(_leaving)) - Data.planet_radius(_leaving)
 	_swoop_elev = asin(clampf(n.y, -1.0, 1.0))
-	# carry on the way the ship is heading, as it came in, unless that is back toward the star (never toward the sun,
-	# the user's check): then away from it
+	# carry on the way the ship is heading, as it came in, but always nosed out from the planet (a heading along the
+	# surface flattened onto the plane can point back at it, and the ship would sit pressed against it), and never
+	# toward the star (the user's check): then the way out on the side away from it
 	var flat := Vector3(n.x, 0.0, n.z)
 	flat = flat.normalized() if flat.length() > 0.05 else (Data.planet_pos(_leaving) - Data.system_pos(Data.planet_system(_leaving))).normalized()
 	var from_star := Data.planet_pos(_leaving) - Data.system_pos(Data.planet_system(_leaving))
 	from_star.y = 0.0
+	from_star = from_star.normalized()
 	_leave_goal = Vector3(ship.dir.x, 0.0, ship.dir.z)
 	if _leave_goal.length() < 0.3:
 		_leave_goal = _leave_dir(_leaving, flat)
-	elif _leave_goal.normalized().dot(from_star.normalized()) < -0.3:
-		# heading sunward: turn off to the side that faces away from the star, not all the way round
-		var side := _leave_goal.normalized().cross(Vector3.UP)
-		if side.dot(from_star) < 0.0:
-			side = -side
-		_leave_goal = side + from_star.normalized() * 0.3
+	else:
+		var g := _leave_goal.normalized()
+		_leave_goal = (g - flat * g.dot(flat)) + flat * maxf(g.dot(flat), 0.6) # along it, and out by at least ~30 degrees
+		if _leave_goal.normalized().dot(from_star) < -0.3:
+			_leave_goal = _leave_dir(_leaving, flat)
+	_leave_goal = _leave_goal.normalized()
+	if _leave_goal.dot(flat) < 0.3: # (the way out from a planet's sun side runs along it): still nose out a little
+		_leave_goal += flat * (0.3 - _leave_goal.dot(flat))
 	_leave_goal = _leave_goal.normalized()
 	_edge_alt = orbit_reach
 	_orbit_t = 1.0
@@ -535,6 +539,8 @@ func _enter_sphere() -> void:
 
 
 func _exit_sphere() -> void:
+	if _leaving >= 0:
+		hud.lever.set_lever(maxf(hud.lever.lever, 0.9)) # leaving ends at cruise, carried off from the planet
 	var f := ship.dir
 	f.y = 0.0
 	if f.length() < 0.01:
