@@ -176,3 +176,25 @@ when near a planet, star chart. Keys are extra shortcuts. Symbols over words; nu
 ### Placeholders to replace
 Planet, wreck and star looks (Godot primitives; the ships are the user's fleet models now); the UI's drawn symbols and plain dark
 panels (to be concepted when the look is set); the name Sirocco and the system and planet names.
+
+### Houses (the user's ask; names, traits and looks Claude's picks)
+The user (2026-12-21): "We should make up some of the great houses and have concept art so they can have unique
+identity in their ships and buildings etc." Twelve great houses, each holding one system, plus the imperial throne;
+our own Solar System is apart from them. Which real star each house holds is the planet agent's pick. Lore lives here,
+not on screen. Concept sheets: `art/concept/houses/`. Every name is original (no film or book names).
+
+| House | Character | Colours | Emblem | Ships (hull, material, engine glow) | Architecture |
+| --- | --- | --- | --- | --- | --- |
+| Vael | water and ice merchants; value purity and patience | sea-glass teal, pearl white, silver | a drop inside a ring | smooth teardrop hulls of tinted glass over pale ceramic, water tanks seen through the skin; pale aqua | glass domes over still pools, cisterns, terraced aqueducts |
+| Ossuren | bone-and-sand nomads, caravan haulers and salvagers; value kin and the long road | bone white, ochre, faded indigo | a rib arch over a single star | ribbed hulls of bleached bone-like plates lashed over frames, tattered cloth vanes; dusty yellow | hide domes over rib arches, crawler cities on legs |
+| Aurelline | baroque bankers of luxury, perfume and art; value splendour | gold, crimson, ivory | a sunburst crown | swollen ornate hulls with gilt filigree, prow statues, stained glass; warm gold | domed palaces, colonnades, gilded spires |
+| Karst | stark black foundry house of ore, metal and arms; value output and discipline | black, steel grey, hazard orange | a square anvil | blocky black slab hulls, open girders, stacks; furnace red | smelter towers, chimneys, slag-black blocks |
+| Verdane | gardeners and terraformers, seed vaults and food; value growth | deep green, terracotta, cream | a sprouting seed in a circle | rounded pod hulls with greenhouse canopies, vine-like trusses; soft green | stepped hanging gardens, greenhouse ziggurats |
+| Sable | couriers and spies, maps and secrets; value silence | midnight violet, black, silver | a closed eye | thin needle hulls of matte black facets; dim violet | windowless obelisks, antenna forests |
+| Rhime | frost miners of ice and coolant; value endurance | ice blue, white, slate | a six-pointed frost star | heavy icebreaker wedge hulls in frost-white armour; cold blue-white | buried bunkers, low domes, ice spires |
+| Solenne | sun-priests who sell power and light; value radiance | white, saffron, sun orange | a sun disc with long rays | slim hulls ringed by mirror petals and solar vanes; bright white | mirror fields, solar towers, white pyramids |
+| Rusk | scrappers and ex-raiders gone legal; value freedom | rust red, dirty yellow, black | a broken chain | patched mismatched plates, spikes and hooks; sputtering orange | stacked containers, gutted hulks turned into homes |
+| Lirr | crystal growers of lenses, glass and gems; value precision | clear quartz, black, copper | a faceted crystal | faceted grown-crystal hulls with copper ribs; prismatic, shifting | grown crystal spires, prism halls |
+| Nacre | biotech house of medicine and grown things; value life | mother-of-pearl, coral pink, sea green | a spiral shell | living shell hulls, grown not built, ridged and pearly; soft rose | coral towers, shell domes, grown arches |
+| Astrel | navigators and astronomers, star charts and clocks; value knowledge | deep blue, bronze, parchment | an astrolabe ring | bronze hulls wrapped in turning armillary rings, clockwork; deep indigo | observatory domes, orreries, tall bronze towers |
+| Corith (the Throne) | the imperial house that rules the others; values order and the line | marble white, gold, black | a crowned eight-pointed star | white stepped pyramid hulls with gold lines (the fleet's white-and-gold ship); pale gold | vast white ziggurats, processional avenues, a palace city |
