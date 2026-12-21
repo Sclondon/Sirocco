@@ -282,8 +282,11 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   by `Models.house_ship(name)`; pipeline settings in `tools/house_ships.py`. All 13 houses have one: the seven v2
   sheets, Ossuren, Rusk, Astrel and Corith from v3 and Aurelline and Verdane from v4. Row options: `lay_flat`
   (Ossuren's crescent, horns first), `mirror` (Aurelline: the drawn wing kept and mirrored), `match` (Rusk: the hazy far
-  copy's colours matched to the cut-off near one), `scripted` (Astrel's rings and Corith's ring of towers are built by
-  `tools/build_house_scripted.py`, gaps open, then textured from the painting; `core` colours Astrel's sphere).
+  copy's colours matched to the cut-off near one), and Astrel's rings and Corith's ring of towers are built AND painted by
+  `tools/build_house_scripted.py` (gaps open; textures painted on their own UVs from baked place, normal and part id:
+  marble blocks, gold-edged black bands, bronze clamps, a blue sphere with violet lit seams, no painted light, plus a
+  faint even fill in the glow map so they read pale in the game's warm light). Don't run build_fighter on those two:
+  its projection smeared them (their `scripted`/`core` rows are only that old path's).
   Textures capped from the start in each `.import` (colour 512, normal and glow 256, lossy 0.8).
 - **Fighters** (`scripts/wing.gd`, `Main.wing`): hulls with a `bay` in `Data.HULLS` (Mantle 3, Regent 4, Barge 6;
   Claude's picks) launch them from the console's Launch key (right housing, top middle, a delta-fighter symbol; L
