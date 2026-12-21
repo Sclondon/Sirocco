@@ -229,7 +229,11 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   (`shaders/console.gdshader`), one material per paint name, own copies only for the lamps, keys and fire cap so they
   can glow. Numbers in CAPITALS are in both `build_console.py` and `ConsoleModel`: change both. Layout: 720 units across
   a portrait phone (all three shrink together if narrower); on wide screens sized by height (`Console.unit`), the
-  helm and engine in the corners, the centre midway; about a sixth to a fifth of the screen tall. Decision (Claude's
+  helm and engine in the corners, the centre midway; about a sixth to a fifth of the screen tall, a third on a phone
+  held sideways (`Console.phone`: mobile / web_android / web_ios, `-- --phone` forces it). The housings stand
+  `ConsoleModel.LIFT` (0.14 m) off the bottom edge (the first live build sat flush and was cut off in a 1568x778
+  browser). Leaving orbit (the key, the fold, or climbing out with the stick) raises the throttle to at least 0.9 in
+  `Main.leave_orbit`, so an idling ship is carried off. Decision (Claude's
   pick, after Gulp's): SubViewport + own world, viewport only the bottom strip (fewer pixels on a phone); the look
   (sand paint worn to steel, warm dark gunmetal plates, rust and bone accents, rubber grips) and every layout choice
   are Claude's picks, not yet seen by the user.

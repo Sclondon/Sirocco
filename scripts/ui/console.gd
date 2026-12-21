@@ -36,16 +36,22 @@ func _ready() -> void:
 	add_child(model)
 
 
+## Is this a phone or tablet (thumbs, not a mouse)? `-- --phone` forces it for pictures.
+static var phone := OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") \
+	or OS.get_cmdline_user_args().has("--phone")
+
+
 ## One unit of the layout: 720 units across a portrait phone; on a wide screen sized by its height instead, so the
-## console stays about a fifth of the screen tall.
+## console stays about a fifth of the screen tall (a desktop, mouse and keys), or about a third on a phone held
+## sideways, where the housings must stay big enough for thumbs.
 func unit() -> float:
-	return minf(size.x / 720.0, size.y / 1300.0)
+	return minf(size.x / 720.0, size.y / (880.0 if phone else 1300.0))
 
 
 ## The strip of screen the console stands in.
 func strip() -> Rect2:
 	var u := unit()
-	var tall := (ConsoleModel.SIDE_TALL + 0.12) * ConsoleModel.METRE * u
+	var tall := (ConsoleModel.SIDE_TALL + ConsoleModel.LIFT + 0.12) * ConsoleModel.METRE * u
 	tall *= minf(1.0, size.x / ((ConsoleModel.SIDE_WIDE * 2.0 + ConsoleModel.MID_WIDE + ConsoleModel.GAP * 4.0) * ConsoleModel.METRE * u))
 	tall = ceilf(tall)
 	return Rect2(0.0, size.y - tall, size.x, tall)
@@ -119,7 +125,9 @@ func _can_dock() -> bool:
 
 
 func _can_leave() -> bool:
-	return main != null and main.orbit_planet >= 0 and main.orbit_planet != main._leaving and main.state == Main.S.FLY
+	# (the same test as Main.leave_orbit, so the key is never lit when pressing it would do nothing)
+	return main != null and main.orbit_planet >= 0 and main.orbit_planet != main._leaving and main.state == Main.S.FLY \
+		and main.ship.sphere
 
 
 func _input(event: InputEvent) -> void:

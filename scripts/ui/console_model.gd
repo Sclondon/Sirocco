@@ -34,6 +34,9 @@ const METRE := 100.0
 const EYE := 40.0
 ## The gap kept between housings and at the screen's edges (m).
 const GAP := 0.06
+## How far the housings stand up off the screen's bottom edge (m): clear of it on every screen, browser frames and
+## phone home bars included (the first live build sat flush and its foot was cut off at 1568x778).
+const LIFT := 0.14
 ## How far the stick leans pushed right over (radians), how far the fire button and keys sink (m).
 const STICK_LEAN := 0.5
 const FIRE_SINK := 0.13
@@ -154,7 +157,7 @@ func lay_out(strip: Vector2, unit: float) -> void:
 	var need := SIDE_WIDE * 2.0 + MID_WIDE + GAP * 4.0
 	scale_now = minf(1.0, wide / need)
 	var s := scale_now
-	var foot := -0.03
+	var foot := LIFT
 	for h: Node3D in [helm, engine, centre]:
 		h.scale = Vector3.ONE * s
 	helm.position = Vector3(-wide * 0.5 + (GAP + SIDE_WIDE * 0.5) * s, foot, 0.0)

@@ -555,7 +555,7 @@ func _orbit(delta: float) -> void:
 		_hold = move_toward(_hold, _hold_goal, 12.0 * delta)
 	_hold = clampf(_hold, ship_pad(), orbit_reach)
 	if climb > 0.3 and _hold > orbit_reach - 2.0: # climbed out: leave
-		_leaving = orbit_planet
+		leave_orbit() # (as the leave key: the throttle goes up to cruise, so a ship idling in orbit is carried off)
 		return
 	var at := ship.position.distance_to(c)
 	ship.position = c + n * lerpf(at, r + _hold, 1.0 - exp(-4.0 * delta))
