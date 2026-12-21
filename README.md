@@ -1,7 +1,7 @@
 # Sirocco (placeholder name)
 
-A space trading game after Trade Winds, with a desert-planet look to come. Fly a ship between four solar
-systems (nine planets), buy cheap and sell dear, upgrade the ship, and deal with pirates, wrecks and passing
+A space trading game after Trade Winds, with a desert-planet look to come. Fly a ship between fourteen
+solar systems of the Milky Way (twelve great houses, the imperial throne and our own Sol; 46 planets and moons, 28 with ports), buy cheap and sell dear, upgrade the ship, and deal with pirates, wrecks and passing
 traders. A run lasts 150 days; the score is net worth (gold plus cargo at base price) at the end.
 
 First playable, 2026-12-19. Looks are placeholders (Godot primitive shapes, drawn symbols); gameplay first, visuals

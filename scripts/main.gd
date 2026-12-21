@@ -179,7 +179,7 @@ func _build_world() -> void:
 		star_k.append(1.0)
 		var light := OmniLight3D.new()
 		star_lights.append(light)
-		light.omni_range = Data.SYSTEM_REACH * 1.8
+		light.omni_range = Data.system_reach(s) * 1.8
 		light.omni_attenuation = 0.4
 		light.light_energy = 2.2
 		light.light_color = col.lerp(Color.WHITE, 0.3)
@@ -319,7 +319,12 @@ func _scale_systems() -> void:
 		var gd := cam.global_position.distance_to(c) / maxf(Data.star_radius(s) * star_k[s], 1.0)
 		(glow.material_override as StandardMaterial3D).albedo_color = (glow.get_meta("glow") as Color) * smoothstep(4.0, 9.0, gd)
 		stars[s].visible = whole
-		star_lights[s].omni_range = Data.SYSTEM_REACH * 1.8 * k
+		if whole != bool(stars[s].get_meta("maps_on", false)): # its planets' maps: loaded only while it is near
+			stars[s].set_meta("maps_on", whole)
+			for i in planets.size():
+				if Data.planet_system(i) == s:
+					Models.set_maps(planets[i], whole)
+		star_lights[s].omni_range = Data.system_reach(s) * 1.8 * k
 		star_lights[s].visible = whole
 		# the point: fades in over the last third before point_far, a steady size on screen
 		var p := smoothstep(point_far * 0.67, point_far, d)
@@ -578,9 +583,7 @@ func leave_orbit() -> void:
 	if from_star.length() < 0.5:
 		from_star = Vector3.FORWARD
 	if not is_star:
-		from_star = Data.planet_pos(_leaving) - Data.system_pos(Data.planet_system(_leaving))
-		from_star.y = 0.0
-		from_star = from_star.normalized()
+		from_star = _away(_leaving)
 	flat = flat.normalized() if flat.length() > 0.05 else from_star
 	_leave_goal = Vector3(ship.dir.x, 0.0, ship.dir.z)
 	if _leave_goal.length() < 0.3:
@@ -638,8 +641,12 @@ func _along(v: Vector3, n: Vector3) -> Vector3:
 func _orbit(delta: float) -> void:
 	orbit_body = -1
 	if not fold.busy():
+		# the nearest body whose orbit has caught the ship (a moon inside its planet's reach, a planet by its star)
+		var best := INF
 		for b in planets.size() + stars.size():
-			if ship.position.distance_to(body_pos(b)) < body_radius(b) + body_reach(b):
+			var over := ship.position.distance_to(body_pos(b)) - body_radius(b)
+			if over < body_reach(b) and over < best:
+				best = over
 				orbit_body = b
 	if _ride >= 0 and orbit_body != _ride and ship.position.distance_to(body_pos(_ride)) < body_radius(_ride) + body_reach(_ride) + 1.0:
 		orbit_body = _ride # (a ridden star's reach is measured from its held size: keep it while over it)
@@ -750,6 +757,15 @@ func _leave_step(delta: float) -> void:
 		_exit_sphere()
 
 
+## On the plane, out from what planet i circles: its star, or for a moon its planet (so leaving a moon never
+## carries the ship straight into its planet's orbit).
+func _away(i: int) -> Vector3:
+	var p := Data.planet_parent(i)
+	var d := Data.planet_pos(i) - (Data.planet_pos(p) if p >= 0 else Data.system_pos(Data.planet_system(i)))
+	d.y = 0.0
+	return d.normalized()
+
+
 ## The way out when leaving planet i's orbit (out: from the planet to the ship, on the plane, or zero over a
 ## pole): along the orbit, on the side heading away from the star, tilted outward from the planet and from the
 ## star. Never toward the star: straight outward from a planet on its sun side pointed at the sun (the user's
@@ -757,9 +773,7 @@ func _leave_step(delta: float) -> void:
 func _leave_dir(i: int, out: Vector3) -> Vector3:
 	if i >= planets.size(): # a star: straight out from it
 		return out if out.length() > 0.5 else Vector3(ship.dir.x, 0.0, ship.dir.z).normalized()
-	var from_star := Data.planet_pos(i) - Data.system_pos(Data.planet_system(i))
-	from_star.y = 0.0
-	from_star = from_star.normalized()
+	var from_star := _away(i)
 	if out.length() < 0.5:
 		return from_star
 	var tan := Vector3(-out.z, 0.0, out.x)
@@ -920,10 +934,13 @@ func _fly(delta: float) -> void:
 	_step_derelicts(delta)
 	_step_traders(delta)
 
-	near_planet = -1
+	near_planet = -1 # the nearest port in orbit reach (worlds without one can be orbited, not docked at)
+	var near_best := INF
 	for i in planets.size():
-		if ship.position.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + orbit_reach:
-			near_planet = i
+		var over := ship.position.distance_to(Data.planet_pos(i)) - Data.planet_radius(i)
+		if over < orbit_reach and over < near_best:
+			near_best = over
+			near_planet = i if Data.is_market(i) else -1
 	traffic.step(delta) # encounters are ships met out there, not a timer (the user's call, 2026-12-20)
 	if run.over():
 		end_run()
@@ -1163,7 +1180,7 @@ func dev_next_hull() -> void:
 func dev_warp() -> void:
 	if state != S.FLY:
 		return
-	var target := course if course >= 0 else (docked_at + 1) % planets.size()
+	var target := course if course >= 0 else _next_market(docked_at)
 	var pp := Data.planet_pos(target)
 	var out := (ship.position - pp)
 	out.y = 0.0
@@ -1274,11 +1291,21 @@ func _trader_sells(g: int, q: int, each: int) -> void:
 	_resume()
 
 
+## The next port in the list after planet i (wrapping round).
+func _next_market(i: int) -> int:
+	for k in range(1, planets.size() + 1):
+		if Data.is_market((i + k) % planets.size()):
+			return (i + k) % planets.size()
+	return i
+
+
 # ---------------------------------------------------------------- bot (tests and the preview film)
 
 func _bot_fly() -> Vector2:
 	if course < 0:
-		course = (docked_at + 1 + rng.randi_range(0, planets.size() - 2)) % planets.size()
+		var ports := Data.markets()
+		ports.erase(docked_at)
+		course = ports[rng.randi_range(0, ports.size() - 1)]
 	var target := Data.planet_pos(course)
 	var fire := 0.0
 	if pirates.size() > 0:

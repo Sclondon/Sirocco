@@ -7,7 +7,8 @@ extends Control
 signal picked(i: int)
 signal closed
 
-const GALAXY_SPAN := 2150.0 # world units from the middle the whole chart must show
+const GALAXY_SPAN := 3900.0 # world units from the middle the whole chart must show
+const GALAXY_MID := Vector2(220.0, 3390.0) # the middle of the systems (Sgr A*, the origin, is off the chart)
 
 var main: Main
 var focus := -1 # -1: all systems; else the system zoomed into
@@ -55,13 +56,13 @@ func zoom(s: int, snap := false) -> void:
 
 func _want_c() -> Vector2:
 	if focus < 0:
-		return Vector2.ZERO
+		return GALAXY_MID
 	var p := Data.system_pos(focus)
 	return Vector2(p.x, p.z)
 
 
 func _want_s() -> float:
-	var span := GALAXY_SPAN if focus < 0 else Data.SYSTEM_REACH * 0.95
+	var span := GALAXY_SPAN if focus < 0 else Data.system_reach(focus) * 0.95
 	return minf(size.x, size.y - 260.0) * 0.48 / span
 
 
@@ -89,10 +90,10 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if focus < 0:
 		var best := -1
-		var best_d := Data.SYSTEM_REACH * _vs + 40.0
+		var best_d := INF
 		for s in Data.SYSTEMS.size():
 			var d := _to_screen(Data.system_pos(s)).distance_to(pos)
-			if d < best_d:
+			if d < Data.system_reach(s) * _vs + 40.0 and d < best_d:
 				best_d = d
 				best = s
 		if best >= 0:
@@ -144,7 +145,8 @@ func _draw() -> void:
 		var sc := _to_screen(Data.system_pos(s))
 		var col: Color = Data.SYSTEMS[s]["col"]
 		var zoomed := s == focus
-		draw_arc(sc, Data.SYSTEM_REACH * _vs, 0.0, TAU, 96, Color(col, 0.18), 2.0, true)
+		var reach := Data.system_reach(s)
+		draw_arc(sc, reach * _vs, 0.0, TAU, 96, Color(col, 0.18), 2.0, true)
 		draw_circle(sc, maxf(8.0, Data.star_radius(s) * _vs), col)
 		var cheap: Array = []
 		for i in Data.PLANETS.size():
@@ -153,17 +155,20 @@ func _draw() -> void:
 			var pp := Data.planet_pos(i)
 			var sp := _to_screen(pp)
 			var pc := Data.planet_color(i)
+			var moon := Data.planet_parent(i) >= 0
 			if zoomed:
-				draw_arc(sc, float(Data.PLANETS[i]["orbit"]) * _vs, 0.0, TAU, 96, Color(1, 0.8, 0.5, 0.12), 2.0, true)
-				var r := maxf(18.0, Data.planet_radius(i) * _vs * 1.3)
+				# orbits round the star, a moon's round its planet
+				var oc := _to_screen(Data.planet_pos(Data.planet_parent(i))) if moon else sc
+				draw_arc(oc, float(Data.PLANETS[i]["orbit"]) * _vs, 0.0, TAU, 96, Color(1, 0.8, 0.5, 0.12), 2.0, true)
+				var r := maxf(10.0 if moon else 18.0, Data.planet_radius(i) * _vs * 1.3)
 				if i == main.course:
 					draw_arc(sp, r + 12.0, 0.0, TAU, 40, gold, 4.0, true)
 				draw_circle(sp, r, pc)
-				_label(font, sp + Vector2(0, r + 34), "%s %dd" % [Data.planet_name(i), _days(ship_p, pp, Data.planet_radius(i))], 28, Color(1, 0.9, 0.78))
+				_label(font, sp + Vector2(0, r + (26 if moon else 34)), "%s %dd" % [Data.planet_name(i), _days(ship_p, pp, Data.planet_radius(i))], 22 if moon else 28, Color(1, 0.9, 0.78) if Data.is_market(i) else Color(0.72, 0.66, 0.6))
 				if main.run.visited[i]:
 					_diamonds(sp + Vector2(0, r + 56), Data.PLANETS[i]["cheap"])
 			else:
-				var r := maxf(6.0, Data.planet_radius(i) * _vs * 1.4)
+				var r := maxf(3.0 if moon else 6.0, Data.planet_radius(i) * _vs * 1.4)
 				if i == main.course:
 					draw_arc(sp, r + 7.0, 0.0, TAU, 24, gold, 3.0, true)
 				draw_circle(sp, r, pc)
@@ -171,9 +176,11 @@ func _draw() -> void:
 					for g in Data.PLANETS[i]["cheap"]:
 						if not cheap.has(g):
 							cheap.append(g)
+		if zoomed: # the real star it is, small under it
+			_label(font, sc + Vector2(0, maxf(8.0, Data.star_radius(s) * _vs) + 30), Data.system_real(s), 20, Color(col.lerp(Color(0.7, 0.66, 0.6), 0.6), 0.8))
 		if focus < 0:
-			var below := sc + Vector2(0, Data.SYSTEM_REACH * _vs + 34)
-			_label(font, below, "%s %dd" % [Data.system_name(s), _days(ship_p, Data.system_pos(s), Data.SYSTEM_REACH * 0.6)], 28, Color(col.lerp(Color(1, 0.9, 0.78), 0.5)))
+			var below := sc + Vector2(0, reach * _vs + 34)
+			_label(font, below, "%s %dd" % [Data.system_name(s), _days(ship_p, Data.system_pos(s), reach * 0.6)], 28, Color(col.lerp(Color(1, 0.9, 0.78), 0.5)))
 			if cheap.size() > 0:
 				_diamonds(below + Vector2(0, 22), cheap)
 	# the ship

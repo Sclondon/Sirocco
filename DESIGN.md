@@ -32,33 +32,91 @@ systems you travel between; no rings on planets; no dust storms.
   the end (gold + cargo at base price). Best score kept on the device.
 - Start at Zahra with 600 gold, a 20-unit hold, 100 hull, docked.
 
-### The map: four solar systems
-Four systems spread over the flight plane (still flat), each a star with 2-3 planets close round it (orbits 280-430
-units; a system reaches 560 units from its star). No rings on any planet: dock by flying close and pressing dock.
-At base speed (40) a hop inside a system takes 10-14 s (3-4 days); a leg to a neighbouring system 37-65 s (10-16
-days); the far diagonals 65-90 s. Engines (up to 76 speed) nearly halve that. Pirates are fewer inside systems, so
-most fights happen on the long legs.
+### The map: the Milky Way, twelve houses, the throne and Sol (2026-12-21)
+The user (2026-12-21): "Lets have 12 systems that make up the great houses and an imperial world. Earth and our
+system should be added as well, and planets should have moons you can visit / orbit as well (and for gas giants with
+many, some out of plane you can't, theyre just for setting.)", then "the galaxy should be the milky way and the
+systems based on real stars". Fourteen systems on the flight plane, each a real star (`Data.SYSTEMS`: `real`, `type`,
+galactic longitude `l` and distance `ly`). Sagittarius A* is the origin; the Sun sits 3200 toward +z out on the
+Orion Spur; each star lies in its true direction from the Sun, its distance squeezed by `Data.galactic_dist` (the
+galaxy agent's mapping) and then nudged out, keeping the order of real distance, until systems are at least 1250
+apart and 1450 from Sol (so most sit at the nudge, not the formula). The throne, Corith, is Kaus Australis, the
+nearest of the picks to the core (750 from Sgr A*). Stars are drawn at sizes by type (white dwarf 11 to hypergiant
+140); six have a companion drawn beside them (`pair`, scenery). Reach per system (`reach`, `Data.system_reach`, 480
+to 820). The map spans ~6500 x 5300; `WORLD_EDGE` 6900 from Sgr A*. The real star's name shows small on the zoomed
+star chart only (Claude's pick). Which star each house holds: Claude's pick, by the houses' looks.
 
-| System (place) | Leans to | Planet | Cheap (made there) | Dear (wanted) |
-| --- | --- | --- | --- | --- |
-| Khamsin (home, south-west) | spice, glass | Zahra | Spice | Water, Parts |
-| | | Ennedi | Glass | Silk, Water |
-| Haboob (south-east) | water, silk | Kesh | Water | Spice, Ore |
-| | | Ourika | Silk | Relics, Spice |
-| | | Nefta | Water, Silk | Ore, Relics |
-| Simoom (north-west) | ore, parts | Siwa | Parts, Ore | Spice |
-| | | Tamar | Ore | Glass, Water |
-| Harmattan (far, north-east) | relics | Hadra | Relics | Parts, Silk |
-| | | Dakhla | Relics | Glass, Parts |
+| # | House | Real star | Planets (capital first; moons under their planet) |
+| --- | --- | --- | --- |
+| 0 | Ossuren (home) | Alpha Centauri A + B | Zahra, Ennedi |
+| 1 | Vael | Vega | Nefta, Kesh, Ourika |
+| 2 | Karst | Betelgeuse | Siwa, Tamar |
+| 3 | Aurelline | Canopus | Dakhla, Hadra |
+| 4 | Nacre | Sirius A + B | Corvel, Brisk (no port) |
+| 5 | Rusk | Aldebaran | Ochre, Tallow (gas, no port; moon Sennet) |
+| 6 | Astrel | Algol (pair) | Vesper, Grail |
+| 7 | Verdane | Achernar | Lumen (moon Pell, no port), Halcyon (no port) |
+| 8 | Corith, the throne | Kaus Australis | Aurel, Regalia (gas, no port; moon Crest), Bastion |
+| 9 | Lirr | Spica (pair) | Cinder, Mire (no port) |
+| 10 | Rhime | Polaris (pair) | Glacis, Pale (gas, no port; moon Sleet, no port) |
+| 11 | Solenne | Deneb | Mirage, Ember |
+| 12 | Sable | Eta Carinae (pair) | Shroud, Scald (no port) |
+| 13 | Sol | the Sun | Mercury, Venus, Earth (Moon), Mars, Jupiter (Io, Europa, Ganymede, Callisto), Saturn (Titan), Uranus, Neptune |
 
-No planet wants what another planet of its own system makes, so the money is in the trips between systems.
-Systems are named after desert winds.
+Sol is scaled to game distances (orbits 200-760, Jupiter 74 and Earth 30 across in radius, not true ratios) and uses
+real names and looks: Earth's map by latitude (green tropics, desert belts, forest, tundra, ice caps; `kind` "earth"),
+Jupiter's bands with the Great Red Spot, Neptune's dark spot, Venus under cloud, Titan in orange haze. Saturn keeps
+its ring (`ring` in its row; the coordinator's call, 2026-12-21: the user's "no rings" was for the made-up planets):
+a flat band baked in `assets/planets/ring.png` on the additive material the haze and ship effects use (no new shader).
+
+**Moons** (`parent` in a `Data.PLANETS` row; `angle` and `orbit` are round the planet): orbited with the full sphere
+orbit, docked at if they have a port, shrunk and grown with their system. The orbit catches the NEAREST body whose
+reach the ship is in, and leaving a moon heads out away from its planet, so it never drops the ship into the planet's
+orbit; catch zones are at least 25 apart. **Scenery moons** (`scenery`: radius, distance, tilt, angle, which moon's
+map) are small spheres on tilted orbits out of the plane, children of their planet: no catching, labels or collision.
+Jupiter, Saturn, Tallow, Regalia and Pale have them. **Ports**: 28 of the 46 bodies (`market`, default true;
+`Data.markets()`); docking, traders and the bot use only those. Small moons' maps bake at 512 (`res`). Planet maps are
+loaded only while their system is drawn (`Models.set_maps`, from `Main._scale_systems`), so a phone never holds all 46.
+
+| System | Port | Cheap (made there) | Dear (wanted) |
+| --- | --- | --- | --- |
+| Ossuren (home) | Zahra | Spice | Water, Parts |
+| | Ennedi | Glass | Silk, Water |
+| Vael | Kesh | Water | Spice, Ore |
+| | Ourika | Silk | Relics, Spice |
+| | Nefta | Water, Silk | Ore, Relics |
+| Karst | Siwa | Parts, Ore | Spice |
+| | Tamar | Ore | Glass, Water |
+| Aurelline | Hadra | Relics | Parts, Silk |
+| | Dakhla | Relics | Glass, Parts |
+| Nacre | Corvel | Water, Glass | Spice, Relics |
+| Rusk | Ochre | Spice, Ore | Water, Silk |
+| | Sennet | Glass | Parts |
+| Astrel | Vesper | Ore, Parts | Water, Silk |
+| | Grail | Relics | Glass, Spice |
+| Verdane | Lumen | Water, Silk | Ore, Parts |
+| Corith | Aurel | Silk, Relics | Spice, Glass, Ore |
+| | Crest | Parts | Spice |
+| | Bastion | Parts | Water, Spice |
+| Lirr | Cinder | Glass, Ore | Water, Silk |
+| Rhime | Glacis | Water, Relics | Spice, Parts |
+| Solenne | Mirage | Glass, Silk | Ore, Relics |
+| | Ember | Spice | Ore, Water |
+| Sable | Shroud | Relics, Ore | Water, Parts |
+| Sol | Earth | Silk, Parts | Relics, Spice |
+| | Mars | Ore | Relics, Spice |
+| | Moon | Glass | Spice |
+| | Europa | Water | Relics |
+| | Titan | Ore | Spice |
+
+No port wants what another port of its own system makes, so the money is in the trips between systems. Systems,
+planets, looks, places and trades are Claude's picks.
 
 Base prices: Water 24, Spice 140, Ore 45, Silk 95, Parts 75, Glass 60, Relics 240. Cheap is about 0.55x, dear about
 1.75x. Each planet's price per good also has a factor that drifts back toward 1 and wanders a little each day; each
 unit bought raises it 2.5%, each unit sold lowers it the same (so buying and selling in one port gains nothing).
-The star chart opens on all four systems (stars, planets as dots, days away, the goods visited planets sell cheap);
-tap a system to zoom in on its planets, tap a planet to set course.
+The star chart opens on all fourteen systems (stars, planets as dots, days away, the goods visited ports sell
+cheap); tap a system to zoom in on its planets and moons (the real star's name small under it), tap one to set course.
 
 ### Distant systems shrink; a galaxy below (the user's ask, numbers Claude's)
 Each system is drawn shrunk about its star by the ship's distance from that star: true size within 650 units
@@ -180,7 +238,7 @@ panels (to be concepted when the look is set); the name Sirocco and the system a
 ### Houses (the user's ask; names, traits and looks Claude's picks)
 The user (2026-12-21): "We should make up some of the great houses and have concept art so they can have unique
 identity in their ships and buildings etc." Twelve great houses, each holding one system, plus the imperial throne;
-our own Solar System is apart from them. Which real star each house holds is the planet agent's pick. Lore lives here,
+our own Solar System is apart from them. Which real star each house holds: see The map above (Claude's pick). Lore lives here,
 not on screen. Concept sheets: `art/concept/houses/`. Every name is original (no film or book names).
 
 | House | Character | Colours | Emblem | Ships (hull, material, engine glow) | Architecture |

@@ -5,7 +5,8 @@ user's calls: `C:\Users\stewa\.claude\projects\C--Projects-FrontRangeInstituteGa
 
 ## State (2026-12-20)
 First playable: flight, docking, market, shipyard, hulls to buy (the user's fleet models), repair, four encounter kinds, map, end of run, dev panel, bot.
-On the arcade (live build b19f496, 2026-12-20, site PR #289: the fleet in play) as a secret test cart (code SIROCCO, no scores), github.com/Sclondon/Sirocco (branch `master`, Pages
+On the arcade (live build 1d851ec), open to everyone since 2026-12-21 (the user's call, site PR #311; no scores, not
+early access, not featured), github.com/Sclondon/Sirocco (branch `master`, Pages
 from master /). Export: `"$G" --headless --path . --export-release "Web" build/index.html`, commit `build/` with the
 source, then bump `?v=` on SIROCCO_URL in the site's games.tsx (`arcade-publish` skill). Godot 4.8's export templates
 are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contained mode), not %APPDATA%.
@@ -20,7 +21,11 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   a different engine glow per ship, better laser effects, and a "folding space" drive you switch on that leaves a
   trippy wake "like rhat scene in interstellar or star trek beyond" (its rules, name and looks are Claude's picks,
   in DESIGN.md).
-- Claude's picks (not confirmed): four systems of 2-3 planets each, their places, themes and wind names; the name
+- The user's (2026-12-21): twelve great-house systems, an imperial world and our Solar System with Earth; moons to
+  visit and orbit, gas giants with extra scenery moons out of the plane; the galaxy is the Milky Way and the systems
+  real stars. Which stars, names, places, moons and trades are Claude's picks (DESIGN.md "The map"). Moons are
+  `Data.PLANETS` rows with `parent`; non-port worlds have `market: false` (`Data.is_market`, `Data.markets()`).
+- Claude's picks (not confirmed): the old four systems (replaced 2026-12-21), the name
   Sirocco and the planet names; 150 days at 4 s a day; the goods, prices and upgrade
   numbers; flight on a flat plane with a chase camera; the encounter set and odds; web/phone-first GL Compatibility
   (the user was asked web vs PC and did not answer).

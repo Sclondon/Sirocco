@@ -66,10 +66,10 @@ static func planet(i: int) -> Node3D:
 	sm.rings = 32
 	var m := ShaderMaterial.new()
 	m.shader = PLANET_SHADER
-	m.set_shader_parameter("surface", load("res://assets/planets/%s_surface.png" % key))
+	_map(root, m, "surface", "res://assets/planets/%s_surface.png" % key)
 	var cover := float(look.get("clouds", 0.0))
 	if cover > 0.0:
-		m.set_shader_parameter("clouds", load("res://assets/planets/%s_clouds.png" % key))
+		_map(root, m, "clouds", "res://assets/planets/%s_clouds.png" % key)
 		m.set_shader_parameter("cloud_cover", cover)
 		m.set_shader_parameter("cloud_color", look.get("cloud_col", Color.WHITE))
 		m.set_shader_parameter("cloud_speed", 0.008 if look["kind"] == "gas" else 0.004)
@@ -103,7 +103,7 @@ static func planet(i: int) -> Node3D:
 			cs.rings = 32
 			var cm := ShaderMaterial.new()
 			cm.shader = CLOUD_SHADER
-			cm.set_shader_parameter("clouds", load("res://assets/planets/%s_clouds.png" % key))
+			_map(root, cm, "clouds", "res://assets/planets/%s_clouds.png" % key)
 			cm.set_shader_parameter("storm", STORM_TEX)
 			cm.set_shader_parameter("detail", CLOUD_DETAIL)
 			cm.set_shader_parameter("cover", cover)
@@ -139,7 +139,82 @@ static func planet(i: int) -> Node3D:
 		var air := _part(root, shell, am, Vector3.ZERO)
 		air.name = "Air"
 		air.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# scenery moons (gas giants with many): small spheres on tilted orbits out of the plane, wearing a reachable
+	# moon's map with the same planet shader; children of the planet, so they shrink and grow with it. No catching,
+	# no labels, no collision (nothing in the game looks at them).
+	for sc: Array in Data.PLANETS[i].get("scenery", []):
+		var ms := SphereMesh.new()
+		ms.radius = float(sc[0])
+		ms.height = ms.radius * 2.0
+		ms.radial_segments = 24
+		ms.rings = 12
+		var mm := ShaderMaterial.new()
+		mm.shader = PLANET_SHADER
+		_map(root, mm, "surface", "res://assets/planets/%s_surface.png" % String(sc[4]))
+		mm.set_shader_parameter("liquid_shine", 0.0)
+		mm.set_shader_parameter("land_rough", 0.95)
+		mm.set_shader_parameter("atmo_strength", 0.0)
+		mm.set_shader_parameter("sun_pos", sun)
+		mm.set_shader_parameter("sun_color", sun_col)
+		var a := deg_to_rad(float(sc[3]))
+		var t := deg_to_rad(float(sc[2]))
+		var moon := _part(root, ms, mm, Vector3(cos(a) * cos(t), sin(t), sin(a) * cos(t)) * float(sc[1]))
+		moon.name = "Scenery"
+		moon.layers = 2
+		moon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Saturn's ring (the one planet with one: the user's "no rings" was for the made-up worlds): a flat band baked
+	# in assets/planets/ring.png, on the same flat additive material setup as the galaxy haze and the ship effects
+	# (so no new shader program), both windings so it shows from above and below
+	var ring: Array = Data.PLANETS[i].get("ring", [])
+	if ring.size() == 3:
+		var rm := StandardMaterial3D.new()
+		rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		rm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		rm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		rm.albedo_color = (look["dot"] as Color).lerp(Color.WHITE, 0.3) * 0.55
+		rm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		rm.disable_fog = true
+		rm.disable_receive_shadows = true
+		rm.render_priority = 1
+		root.set_meta("maps", (root.get_meta("maps", []) as Array) + [[rm, "", "res://assets/planets/ring.png"]])
+		var band := _part(root, _annulus(radius * float(ring[0]), radius * float(ring[1]), 96), rm, Vector3.ZERO, Vector3(float(ring[2]), 0.0, 0.0))
+		band.name = "Ring"
+		band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return root
+
+
+## A flat ring between radii r0 and r1 in the XZ plane, UV.x from the inner edge (0) to the outer (1), with both
+## windings so it is seen from either side without turning culling off.
+static func _annulus(r0: float, r1: float, seg: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in seg:
+		var a0 := TAU * k / seg
+		var a1 := TAU * (k + 1) / seg
+		var p := [Vector3(cos(a0), 0, sin(a0)) * r0, Vector3(cos(a0), 0, sin(a0)) * r1, Vector3(cos(a1), 0, sin(a1)) * r1, Vector3(cos(a1), 0, sin(a1)) * r0]
+		var u := [Vector2(0, 0.5), Vector2(1, 0.5), Vector2(1, 0.5), Vector2(0, 0.5)]
+		for tri in [[0, 1, 2], [0, 2, 3], [0, 2, 1], [0, 3, 2]]:
+			for v in tri:
+				st.set_normal(Vector3.UP)
+				st.set_uv(u[v])
+				st.add_vertex(p[v])
+	return st.commit()
+
+
+## Notes a map to load later: planet maps are loaded only while their system is near (Main.set_system_maps), so
+## the 46 bodies' textures are never all in memory at once on a phone.
+static func _map(root: Node3D, m: Material, param: String, path: String) -> void:
+	root.set_meta("maps", (root.get_meta("maps", []) as Array) + [[m, param, path]])
+
+
+## Loads (on) or lets go of (off) every map a planet node noted with _map.
+static func set_maps(root: Node3D, on: bool) -> void:
+	for e: Array in root.get_meta("maps", []):
+		var tex: Texture2D = load(String(e[2])) if on else null
+		if e[0] is ShaderMaterial:
+			(e[0] as ShaderMaterial).set_shader_parameter(String(e[1]), tex)
+		else:
+			(e[0] as StandardMaterial3D).albedo_texture = tex
 
 
 ## Star s: its disc with the shared star shader (Data.SYSTEMS colours), a corona and a wide soft glow, both
@@ -171,6 +246,28 @@ static func star(s: int) -> Node3D:
 	var glow := _glow_quad(root, "res://assets/galaxy/star_glow.png", radius * 8.0, col * 0.3)
 	glow.name = "Glow"
 	glow.set_meta("glow", col * 0.3)
+	# a companion star (Alpha Centauri B, Sirius B, Algol's, Spica's, Polaris B, Eta Carinae's): scenery hung out of
+	# the plane off the main star, with the same star shader and a corona; a child, so it swells and shrinks with it
+	if d.has("pair"):
+		var pr: Dictionary = d["pair"]
+		var pair := Node3D.new()
+		pair.name = "Pair"
+		pair.position = pr["at"]
+		root.add_child(pair)
+		var ps := SphereMesh.new()
+		ps.radius = float(pr["r"])
+		ps.height = ps.radius * 2.0
+		ps.radial_segments = 32
+		ps.rings = 16
+		var pm := ShaderMaterial.new()
+		pm.shader = STAR_SHADER
+		pm.set_shader_parameter("plasma", load("res://assets/stars/plasma.png"))
+		pm.set_shader_parameter("hot", pr["hot"])
+		pm.set_shader_parameter("cool", pr["cool"])
+		pm.set_shader_parameter("flow", float(d["flow"]) * 1.3)
+		var pd := _part(pair, ps, pm, Vector3.ZERO)
+		pd.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_glow_quad(pair, "res://assets/stars/corona.png", float(pr["r"]) * 6.0, (pr["col"] as Color) * 1.1)
 	return root
 
 

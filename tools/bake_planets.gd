@@ -12,8 +12,8 @@ extends SceneTree
 ## Only some: -- --only=Zahra,Kesh   (stars too: --only=stars)
 
 const D := preload("res://scripts/data.gd")
-const W := 1024
-const H := 512
+const MW := 1024 # the default map width (a look's "res" overrides it)
+const MH := 512
 const CW := 512
 const CH := 256
 const CLW := 1024 # the cloud maps (seen up close when skimming them)
@@ -42,12 +42,35 @@ func _initialize() -> void:
 		for i in D.PLANETS.size():
 			var lk: Dictionary = D.PLANETS[i]["look"]
 			if float(lk.get("clouds", 0.0)) > 0.0:
-				_clouds(String(D.PLANETS[i]["name"]), int(lk["seed"]), lk["kind"] == "gas")
+				_clouds(String(D.PLANETS[i]["name"]), int(lk["seed"]), lk["kind"] == "gas", mini(int(lk.get("res", CLW)), CLW))
 	if only.is_empty() or only.has("clouds"):
 		_cloud_detail()
 	if only.is_empty() or only.has("storm"):
 		_storm()
+	if only.is_empty() or only.has("ring"):
+		_ring()
 	quit()
+
+
+## Saturn's ring as seen face on, one row from the inner edge (left) to the outer (right), drawn round by Models:
+## bright B ring, the dark Cassini division, the fainter A ring with the Encke gap, a faint C ring inside; many
+## fine ringlets. Grey (tinted by the planet's colour in Models); additive, so dark is see-through.
+func _ring() -> void:
+	var w := 512
+	var n := _noise(41, 40.0, 2)
+	var img := Image.create(w, 4, false, Image.FORMAT_L8)
+	for x in w:
+		var t := (x + 0.5) / w
+		var v := 0.0
+		v += 0.22 * smoothstep(0.0, 0.08, t) * smoothstep(0.32, 0.28, t) # C ring, faint
+		v += 0.95 * smoothstep(0.28, 0.33, t) * smoothstep(0.62, 0.6, t) # B ring, bright
+		v += 0.6 * smoothstep(0.655, 0.68, t) * smoothstep(1.0, 0.93, t) # A ring
+		v *= 1.0 - 0.9 * exp(-pow((t - 0.86) / 0.006, 2.0)) # Encke gap
+		v *= 0.78 + 0.22 * (0.5 + 0.5 * n.get_noise_1d(t * 10.0)) # ringlets
+		for y in 4:
+			img.set_pixel(x, y, Color(v, v, v))
+	img.save_png("res://assets/planets/ring.png")
+	print("baked ring")
 
 
 static func _dir(x: int, y: int, w: int, h: int) -> Vector3:
@@ -80,7 +103,10 @@ func _planet(nm: String, look: Dictionary) -> void:
 	var sea := float(look.get("sea", 0.0))
 	var caps := float(look.get("caps", 0.0))
 	var liquid := String(look.get("liquid", "water"))
-	var nh := _noise(sd, 1.5 if kind != "ocean" else 1.9, 6) # height
+	# map size: small moons bake at 512 wide (half the memory and download)
+	var W := int(look.get("res", 1024))
+	var H := W / 2
+	var nh := _noise(sd, float(look.get("freq", 1.9 if kind == "ocean" else 1.5)), 6) # height
 	var nw := _noise(sd + 1, 1.2, 3) # warp
 	var nv := _noise(sd + 2, 6.0, 3) # fine variation
 	var nc := _noise(sd + 3, 3.5, 4) # cracks, canyons, lava lines (where it crosses zero)
@@ -99,7 +125,7 @@ func _planet(nm: String, look: Dictionary) -> void:
 			hs[y * W + x] = clampf(0.5 + 0.75 * nh.get_noise_3dv(pw), 0.0, 1.0)
 	var shade := PackedFloat32Array() # crater floors dark (-), rims bright (+)
 	shade.resize(W * H)
-	_craters(hs, shade, int(look.get("craters", 0)), sd)
+	_craters(hs, shade, int(look.get("craters", 0)), sd, W, H)
 
 	# sea level: the height under which the asked share of the surface (by area) lies
 	var level := -1.0
@@ -122,6 +148,8 @@ func _planet(nm: String, look: Dictionary) -> void:
 	var deep: Color = look.get("sea_deep", Color.BLACK)
 	var shallow: Color = look.get("sea_shallow", Color.BLACK)
 	var spot: Color = look.get("spot", Color.WHITE)
+	var spot_k := float(look.get("spot_k", 1.0))
+	var crack: Color = look.get("crack", Color(0.32, 0.5, 0.72))
 	var bands := float(look.get("bands", 10.0))
 	var bytes := PackedByteArray()
 	bytes.resize(W * H * 4)
@@ -144,8 +172,8 @@ func _planet(nm: String, look: Dictionary) -> void:
 				var lon := atan2(p.x, p.z)
 				var dl := wrapf(lon - 1.1, -PI, PI) * cos(lat)
 				var e := pow(dl / 0.26, 2.0) + pow((lat + 0.42) / 0.1, 2.0) + q * 0.4
-				col = col.lerp(spot, smoothstep(1.0, 0.35, e))
-				col = col.lerp(_ramp(land, 0.95), 0.5 * exp(-pow((e - 1.25) / 0.25, 2.0)))
+				col = col.lerp(spot, smoothstep(1.0, 0.35, e) * spot_k)
+				col = col.lerp(_ramp(land, 0.95), 0.5 * exp(-pow((e - 1.25) / 0.25, 2.0)) * spot_k)
 			else:
 				var hl := maxf(h - maxf(level, 0.0), 0.0) / (1.0 - maxf(level, 0.0))
 				col = _ramp(land, hl + v * 0.07)
@@ -160,7 +188,7 @@ func _planet(nm: String, look: Dictionary) -> void:
 						col = col.lerp(Color(0.95, 0.7, 0.42), 0.35 * smoothstep(0.15, 0.0, hl)) # sand at the glass's edge
 					"ice":
 						var r := 1.0 - absf(nc.get_noise_3dv(p))
-						col = col.lerp(Color(0.32, 0.5, 0.72), 0.75 * smoothstep(0.9, 0.98, r))
+						col = col.lerp(crack, 0.75 * smoothstep(0.9, 0.98, r))
 					"lava":
 						var r := 1.0 - absf(nc.get_noise_3dv(p + Vector3(q, 0, q) * 0.3))
 						var line := smoothstep(0.93, 0.985, r)
@@ -172,6 +200,17 @@ func _planet(nm: String, look: Dictionary) -> void:
 						col = col.lerp(Color(0.42, 0.32, 0.24), 0.45 * smoothstep(0.955, 0.99, r)) # canyons
 					"ocean":
 						col = col.lerp(Color(0.95, 0.88, 0.66), 0.6 * smoothstep(0.06, 0.0, hl)) # beaches
+					"earth":
+						# Earth's land by latitude, so it reads as Earth from orbit: green tropics, tan and ochre deserts
+						# round 15-35 degrees, green and dark forest further out, grey-brown tundra toward the poles;
+						# mountains brown to grey, snow on the highest
+						var la := absf(p.y) + v * 0.06 + q * 0.05
+						var desert := smoothstep(0.17, 0.27, la) * smoothstep(0.62, 0.5, la) * smoothstep(-0.05, 0.2, q + v * 0.4)
+						var tundra := smoothstep(0.78, 0.88, la)
+						col = col.lerp(Color(0.8, 0.66, 0.42), desert * 0.85)
+						col = col.lerp(Color(0.14, 0.3, 0.14), smoothstep(0.62, 0.72, la) * (1.0 - tundra) * 0.6)
+						col = col.lerp(Color(0.5, 0.48, 0.4), tundra)
+						col = col.lerp(Color(0.95, 0.96, 0.98), smoothstep(0.62, 0.8, hl))
 					"rock":
 						col = col.lerp(Color(0.45, 0.3, 0.18), 0.35 * smoothstep(0.2, 0.6, v + q)) # rust
 				# the sea, blended into the land over a narrow band of height so coasts are smooth, not a staircase
@@ -203,11 +242,11 @@ func _planet(nm: String, look: Dictionary) -> void:
 	img.save_png("res://assets/planets/%s_surface.png" % nm.to_lower())
 
 	if float(look.get("clouds", 0.0)) > 0.0:
-		_clouds(nm, sd, kind == "gas")
+		_clouds(nm, sd, kind == "gas", mini(W, CLW))
 
 
 ## Bowls with raised rims stamped into the heights, each only over its own patch of the map.
-func _craters(hs: PackedFloat32Array, shade: PackedFloat32Array, count: int, sd: int) -> void:
+func _craters(hs: PackedFloat32Array, shade: PackedFloat32Array, count: int, sd: int, W: int, H: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = sd * 7 + 3
 	for c in count:
@@ -238,20 +277,21 @@ func _craters(hs: PackedFloat32Array, shade: PackedFloat32Array, count: int, sd:
 
 
 ## Cloud density, stretched along the latitudes (streaks for gas giants), warped into swirls.
-func _clouds(nm: String, sd: int, gas: bool) -> void:
+func _clouds(nm: String, sd: int, gas: bool, cw: int) -> void:
+	var ch := cw / 2
 	var n := _noise(sd + 10, 2.2, 7)
 	var nw := _noise(sd + 11, 1.6, 3)
 	var stretch := 7.0 if gas else 2.2
 	var bytes := PackedByteArray()
-	bytes.resize(CLW * CLH)
-	for y in CLH:
-		for x in CLW:
-			var p := _dir(x, y, CLW, CLH)
+	bytes.resize(cw * ch)
+	for y in ch:
+		for x in cw:
+			var p := _dir(x, y, cw, ch)
 			var q := nw.get_noise_3dv(p * 1.3)
 			var pp := Vector3(p.x, p.y * stretch, p.z) + Vector3(q, q * 0.3, -q) * 0.7
 			var v := clampf(0.5 + 0.85 * n.get_noise_3dv(pp), 0.0, 1.0)
-			bytes[y * CLW + x] = int(v * 255.0)
-	var img := Image.create_from_data(CLW, CLH, false, Image.FORMAT_L8, bytes)
+			bytes[y * cw + x] = int(v * 255.0)
+	var img := Image.create_from_data(cw, ch, false, Image.FORMAT_L8, bytes)
 	img.save_png("res://assets/planets/%s_clouds.png" % nm.to_lower())
 
 

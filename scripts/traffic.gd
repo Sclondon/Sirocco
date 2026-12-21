@@ -262,10 +262,10 @@ func _step_groups(delta: float) -> void:
 func _try_trader() -> void:
 	var me := Vector3(main.ship.position.x, 0.0, main.ship.position.z)
 	for k in 6:
-		var a := rng.randi_range(0, Data.PLANETS.size() - 1)
-		var b := rng.randi_range(0, Data.PLANETS.size() - 2)
-		if b >= a:
-			b += 1
+		var ports := Data.markets() # traders run between ports only
+		var a: int = ports[rng.randi_range(0, ports.size() - 1)]
+		ports.erase(a)
+		var b: int = ports[rng.randi_range(0, ports.size() - 1)]
 		var pa := Data.planet_pos(a)
 		var pb := Data.planet_pos(b)
 		var picks: Array[Vector3] = []
@@ -311,9 +311,9 @@ func _step_traders(delta: float) -> void:
 			tr["wait"] = float(tr["wait"]) - delta
 			if float(tr["wait"]) <= 0.0:
 				var from: int = tr["to"]
-				var nxt := rng.randi_range(0, Data.PLANETS.size() - 2)
-				if nxt >= from:
-					nxt += 1
+				var ports := Data.markets()
+				ports.erase(from)
+				var nxt: int = ports[rng.randi_range(0, ports.size() - 1)]
 				tr["to"] = nxt
 				tr["hailed"] = false
 				var way := (Data.planet_pos(nxt) - Data.planet_pos(from)).normalized()
@@ -400,7 +400,7 @@ func dev_spawn(k: int) -> void:
 			var nd := INF
 			for i in Data.PLANETS.size():
 				var d := p.distance_to(Data.planet_pos(i))
-				if d < nd and d > 200.0:
+				if d < nd and d > 200.0 and Data.is_market(i):
 					nd = d
 					near = i
 			var t := _add_trader(p, near)

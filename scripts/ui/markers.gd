@@ -56,9 +56,9 @@ func _draw() -> void:
 		var pos := Data.system_pos(s)
 		var a := _angle_off(from, fwd, pos)
 		# the course planet's own label wins over its system's when both are in the cone
-		if a < best_angle and not (s == course_sys and best_text != "" and best_pos.distance_to(pos) < Data.SYSTEM_REACH):
+		if a < best_angle and not (s == course_sys and best_text != "" and best_pos.distance_to(pos) < Data.system_reach(s)):
 			best_angle = a
-			var dist := maxf(0.0, from.distance_to(pos) - Data.SYSTEM_REACH * 0.6)
+			var dist := maxf(0.0, from.distance_to(pos) - Data.system_reach(s) * 0.6)
 			best_text = "%s  %dd" % [Data.system_name(s), ceili(dist / speed / Main.DAY_SECONDS)]
 			best_pos = pos + Vector3(0, Data.star_radius(s) * main.star_scale(s) * 1.2, 0)
 			best_col = Data.SYSTEMS[s]["col"]
