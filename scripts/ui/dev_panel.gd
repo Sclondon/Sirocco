@@ -102,6 +102,9 @@ func _ready() -> void:
 	_slider("orbit camera pitch", -30.0, 90.0, 30.0,
 		"In orbit, how far the camera looks down, in degrees (on a wide screen 10 less). The cruise camera looks about 23 down.\n0: straight ahead along the surface, the horizon across the middle. 30 (default): a little steeper than cruising, the surface below the ship. 60 to 90: down at the ground, the horizon gone. Below 0 it looks up into space.",
 		func() -> float: return main.orbit_cam_pitch, func(v: float) -> void: main.orbit_cam_pitch = v)
+	_slider("camera lag", 0.0, 2.0, 0.3,
+		"How far the chase camera trails the ship's turns and speed changes, in seconds: about how long it takes to catch two thirds of the way up.\n0: locked to the ship, it never swings in the frame. 0.3 (default): a turn shows the ship swinging round, then the camera settles behind it. 1 and up: loose and floaty, the ship slides well off centre. Over a planet the orbit camera keeps up tightly whatever this says. Type a bigger number to go past 2.",
+		func() -> float: return main.cam_lag, func(v: float) -> void: main.cam_lag = maxf(v, 0.0))
 	_slider("galaxy depth", 0.0, 3000.0, 25.0,
 		"How far below the flight plane the TOP of the galaxy lies, in world units. Its stars reach down about 2000 below that (deepest under the core), with haze at 40, 280 and 750 under the top.\nNear 0: the top stars brush the ships. 25 (default): a short way under the ships, the planets' lower halves sit in the top layer of stars. 100 and up: clear of every planet, but the near stars slide by more slowly. 1000+: a far picture.",
 		func() -> float: return main.galaxy_depth, func(v: float) -> void: main.set_galaxy(v, main.galaxy_bright))

@@ -258,6 +258,13 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   reaches (trader hails). Heavier: turn, acceleration and bank fall with size (`refit_ship`). Pirates keep a gap of
   12 + 3 x ship_size from the carrier's centre, break off within 1.8 gaps and fire from up to 3 gaps; a shot hits
   the carrier inside a capsule along its length (`hits_ship`). Gates are scale 7 (traffic agent) for the room.
+  **The chase camera keeps the ship above the console and lags a little** (the user, 2026-12-21, on an iPhone: "the
+  ui covers the ship", "the camera should lag a bit behind movements"): `Main._clear_console` projects the hull's
+  bow, stern and keel each frame and, if any is drawn lower than 3.5% of the screen above `hud.console.top()`, pitches
+  the camera down just enough (any screen, any hull, orbit included; no change when already clear).
+  `Main._lagged_forward` eases the heading the camera follows over `cam_lag` (0.3 s, dev slider "camera lag"; the
+  position's ease rate is 1.2 / cam_lag, 4 a second as before), frame-rate free; the orbit frame blends the lag
+  out, and snaps take the ship's heading at once. Numbers Claude's picks.
 - **Fighters** (`scripts/wing.gd`, `Main.wing`): hulls with a `bay` in `Data.HULLS` (Mantle 3, Regent 4, Barge 6;
   Claude's picks) launch them from the console's Launch key (right housing, top middle, a delta-fighter symbol; L
   on keys). They drop out under the carrier one by one, take places either side, go for pirates within 280 of the

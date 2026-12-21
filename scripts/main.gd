@@ -109,6 +109,11 @@ var rng := RandomNumberGenerator.new()
 var bot := false
 var best := 0
 var shake := 0.0
+# The chase camera trails the ship's turns and speed changes a little (the user, 2026-12-21: "the camera should lag a
+# bit behind movements"): how long it takes to catch up, in seconds (a time constant: after it, about two thirds of
+# the way). 0: locked to the ship. Over a planet the orbit camera blends it out.
+var cam_lag := 0.3
+var _cam_f := Vector3.ZERO # the heading the camera follows: the ship's, eased by cam_lag
 var _title_angle := 0.0
 var _bot_wait := 0.0
 var _ship_kind := 0
@@ -1124,7 +1129,7 @@ func _follow_cam(delta: float, snap: bool) -> void:
 	var up := gates.cam_up((19.0 if portrait else 10.0) * k, ship.position) # low enough to pass through a gate
 	cam.keep_aspect = Camera3D.KEEP_WIDTH if portrait else Camera3D.KEEP_HEIGHT
 	cam.fov = 62.0 + (fold.fov_add() if fold != null else 0.0)
-	var f := ship.forward()
+	var f := _lagged_forward(delta, snap)
 	# over a planet the camera's up is the ship's (eased to the planet's radius), so it rides behind and above
 	# with the planet's curve filling the lower view
 	var cu := ship.up if ship.sphere else Vector3.UP
@@ -1147,7 +1152,8 @@ func _follow_cam(delta: float, snap: bool) -> void:
 		cam.position = want
 	else:
 		# over a body the camera keeps up tightly (eased in with the flydown, so the change of pace doesn't jolt)
-		var rate := lerpf(4.0, 10.0, orbit_ease()) if ship.sphere else 4.0
+		var base := 1.2 / maxf(cam_lag, 0.01) # (4 a second at the default 0.3, as before)
+		var rate := lerpf(base, 10.0, orbit_ease()) if ship.sphere else base
 		cam.position = cam.position.lerp(want, 1.0 - exp(-delta * rate * maxf(1.0, ship.speed / maxf(ship.max_speed, 1.0))))
 	cam.position = _keep_out(cam.position, 2.0)
 	if shake > 0.0:
@@ -1156,6 +1162,49 @@ func _follow_cam(delta: float, snap: bool) -> void:
 	var to := (look - cam.position).normalized()
 	if absf(to.dot(cu)) < 0.999:
 		cam.look_at(look, cu)
+	_clear_console()
+
+
+## The heading the chase camera follows: the ship's, eased over cam_lag (frame-rate free), so a turn shows the ship
+## swinging round in the frame before the camera settles behind it. Over a body the orbit camera blends the lag out
+## (its frame turns with the planet). A snap (dock, warp, start) takes the ship's at once.
+func _lagged_forward(delta: float, snap: bool) -> Vector3:
+	var f := ship.forward()
+	if snap or _cam_f == Vector3.ZERO or cam_lag <= 0.0:
+		_cam_f = f
+		return f
+	var g := _cam_f.lerp(f, 1.0 - exp(-delta / cam_lag))
+	_cam_f = g.normalized() if g.length() > 0.001 else f # (a full about-turn passes through zero: take the ship's)
+	if ship.sphere:
+		_cam_f = _cam_f.lerp(f, orbit_ease()).normalized()
+	return _cam_f
+
+
+## Keeps the whole ship above the console (the user, 2026-12-21: "the ui covers the ship"): if any end of the hull
+## (bow, stern, keel) would be drawn lower on the screen than a little above the console's top, the camera pitches
+## down just enough to lift it clear. Worked out fresh each frame from where the ship is drawn, so it follows the
+## console's real height on any screen and any hull size, and leaves the view alone when the ship is already clear.
+func _clear_console() -> void:
+	if hud == null or hud.console == null or not hud.console.is_visible_in_tree() or not ship.visible:
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var limit := hud.console.top() / maxf(hud.console.size.y, 1.0) - 0.035 # (a share of the screen's height)
+	var half := ship_size() * 3.0
+	var f := ship.forward()
+	var u := ship.up if ship.sphere else Vector3.UP
+	var low := 0.0
+	for p: Vector3 in [ship.position + f * half, ship.position - f * half, ship.position - u * ship_beam()]:
+		if cam.is_position_behind(p):
+			return
+		low = maxf(low, cam.unproject_position(p).y / maxf(vp.y, 1.0))
+	if low <= limit:
+		return
+	# the view's half-height as a slope: fov is across when the width is kept (portrait), else up and down
+	var slope := tan(deg_to_rad(cam.fov) * 0.5)
+	if cam.keep_aspect == Camera3D.KEEP_WIDTH:
+		slope *= vp.y / maxf(vp.x, 1.0)
+	var a := atan((low - 0.5) * 2.0 * slope) - atan((limit - 0.5) * 2.0 * slope)
+	cam.rotate_object_local(Vector3.RIGHT, -minf(a, 0.6))
 
 
 ## p moved out of any planet drawn at true size, to pad above its surface (the camera never sits inside one).
