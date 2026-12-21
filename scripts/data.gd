@@ -630,7 +630,8 @@ static func to_core(p: Vector3) -> Vector2:
 	if h < 0.001:
 		return Vector2(0.0, GAL_SUN_CORE_LY)
 	var goal := h / GAL_CORE * _gal_f(GAL_SUN_CORE_LY)
-	var d := GAL_LIN * goal # Newton from above (f is concave past its log start)
-	for _n in 12:
+	# Newton from above: each term alone gives an upper bound (f is the sum of both, rising and concave)
+	var d := minf(GAL_LIN * goal, GAL_D0 * (exp(minf(goal, 60.0)) - 1.0))
+	for _n in 6:
 		d = maxf(d - (_gal_f(d) - goal) / (1.0 / GAL_LIN + 1.0 / (GAL_D0 + d)), 0.0)
 	return v / h * d + Vector2(0.0, GAL_SUN_CORE_LY)
