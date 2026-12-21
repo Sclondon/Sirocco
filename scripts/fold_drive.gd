@@ -226,11 +226,11 @@ func step(delta: float) -> void:
 			return
 	# a planet or star straight ahead: drop out just short of it
 	for i in Data.PLANETS.size():
-		if i != _left and _ahead(s, Data.planet_pos(i), Data.planet_radius(i), lead):
+		if i != _left and Data.planet_on_layer(i) and _ahead(s, Data.planet_pos(i), Data.planet_radius(i), lead):
 			_drop()
 			return
 	for i in Data.SYSTEMS.size():
-		if i + main.planets.size() != _left and _ahead(s, Data.system_pos(i), Data.star_radius(i) * maxf(main.star_big, 1.0), lead):
+		if i + main.planets.size() != _left and Data.on_layer(i) and _ahead(s, Data.system_pos(i), Data.star_radius(i) * maxf(main.star_big, 1.0), lead):
 			_drop()
 			return
 	if _left < 0 and main.gates != null and main.gates.blocks(s, lead): # a Wheel gate, as any other body

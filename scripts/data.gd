@@ -623,6 +623,15 @@ static func markets() -> Array[int]:
 	return out
 
 
+## The ports on the layer flown now (current_layer).
+static func markets_here() -> Array[int]:
+	var out: Array[int] = []
+	for i in markets():
+		if planet_on_layer(i):
+			out.append(i)
+	return out
+
+
 ## How far system s's planets go from its star.
 static func system_reach(s: int) -> float:
 	return float(SYSTEMS[s].get("reach", SYSTEM_REACH))
@@ -633,12 +642,61 @@ static func system_real(s: int) -> String:
 	return String(SYSTEMS[s].get("real", ""))
 
 
-## The system whose reach the point is in, or -1 in open space.
+## The system whose reach the point is in on the layer flown now, or -1 in open space.
 static func system_at(p: Vector3) -> int:
 	for s in SYSTEMS.size():
-		if Vector2(p.x - system_pos(s).x, p.z - system_pos(s).z).length() < system_reach(s):
+		if on_layer(s) and Vector2(p.x - system_pos(s).x, p.z - system_pos(s).z).length() < system_reach(s):
 			return s
 	return -1
+
+
+# ---------------------------------------------------------------- layers (the user, 2026-12-21: "Instead of everything
+# being on the same plane, lets add layers you can switch between, the current layer being the top", then "Obviously
+# other systems and anything can go on the other layers"). A layer is a slice of real height above or below the
+# galaxy's mid-plane: each system's "layer" comes from its real height (distance x sin b), exaggerated into whole
+# slices (LAYER_SLICE_LY each). Every layer is flown on the same flat plane (y 0); only one is live at a time
+# (current_layer): its systems are drawn whole, caught, docked at and met; the others show as faint star points
+# LAYER_GAP above or below it. Main.switch_layer swoops between them.
+const LAYERS := [1, 0, -1] # top to bottom: above the plane, the plane, below it
+const LAYER_GAP := 220.0 # drawn height between layers (other layers' star points sit this far up or down)
+const LAYER_SLICE_LY := 1000.0 # real height (ly) the mid-plane layer spans each way; past it the next layer starts
+const LAYER_GROW := 4.0 # each further layer out spans this many slices (only matters if more layers are added)
+static var current_layer := 0 # the layer flown now (Main sets it)
+
+
+## From the star's real latitude "b" and distance "ly" (layer_for); a row's own "layer" overrides it.
+static func system_layer(s: int) -> int:
+	var row: Dictionary = SYSTEMS[s]
+	if row.has("layer"):
+		return int(row["layer"])
+	return layer_for(float(row.get("b", 0.0)), float(row.get("ly", 0.0)))
+
+
+static func on_layer(s: int) -> bool:
+	return system_layer(s) == current_layer
+
+
+static func planet_on_layer(i: int) -> bool:
+	return on_layer(planet_system(i))
+
+
+static func has_layer(l: int) -> bool:
+	return LAYERS.has(l)
+
+
+## The layer of a real object at galactic latitude b (degrees) and distance d (ly): its height over the mid-plane
+## (d x sin b; the Sun's own ~65 ly is ignored) cut into slices of LAYER_SLICE_LY, clamped to the layers there are.
+static func layer_for(b_deg: float, d_ly: float) -> int:
+	var h := d_ly * sin(deg_to_rad(b_deg))
+	if absf(h) < LAYER_SLICE_LY:
+		return 0
+	return clampi(int(signf(h)) * (1 + int((absf(h) - LAYER_SLICE_LY) / (LAYER_SLICE_LY * LAYER_GROW))), LAYERS[-1], LAYERS[0])
+
+
+## How far above (+) or below (-) the layer flown now layer l is drawn, with lf the layer as it moves in a switch
+## (Main.layer_f). The ship always flies at y 0; the world moves up and down past it.
+static func layer_y(l: int, lf: float) -> float:
+	return (float(l) - lf) * LAYER_GAP
 
 
 static func planet_radius(i: int) -> float:
