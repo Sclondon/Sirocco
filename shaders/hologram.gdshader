@@ -1,0 +1,53 @@
+// The market's goods holograms (the user, 2026-12-21: "little 3d models that are colored holograms", then "the
+// holograms should be full color"). One program for every good and its projector: the model keeps its own painted
+// colours (the shared goods palette texture); the live part is the hologram on top: a little see-through,
+// scanlines, a soft flicker, a rising sweep and an edge glow in the local skin's colour. mode 1 draws the
+// projector's base disc, mode 2 its faint beam, both in the skin's glow colour.
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_always, cull_back;
+
+uniform sampler2D albedo : source_color, filter_nearest;
+uniform vec4 glow_col : source_color = vec4(0.5, 0.9, 1.0, 1.0);
+uniform float bright = 1.0;   // raised while the good is picked
+uniform float alpha = 0.78;
+uniform float mode = 0.0;     // 0 model, 1 base disc, 2 beam
+uniform float seed = 0.0;     // so the goods don't flicker together
+
+varying vec3 lpos;
+
+void vertex() {
+	lpos = VERTEX;
+}
+
+float hash(float n) {
+	return fract(sin(n) * 43758.5453);
+}
+
+void fragment() {
+	float flick = 1.0 - 0.12 * step(0.9, hash(floor(TIME * 11.0) + seed * 17.0));
+	if (mode > 1.5) {
+		// beam: brightest at the disc, fading up; softer toward the silhouette
+		float up = clamp(1.0 - UV.y, 0.0, 1.0);
+		float side = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		ALBEDO = glow_col.rgb * bright;
+		ALPHA = (1.0 - up) * 0.22 * side * flick * glow_col.a;
+	} else if (mode > 0.5) {
+		vec2 d = UV * 2.0 - 1.0;
+		float r = length(d);
+		float ring = smoothstep(0.1, 0.0, abs(r - 0.78)) + smoothstep(1.0, 0.1, r) * 0.45;
+		ring *= 0.8 + 0.2 * sin(r * 30.0 - TIME * 4.0);
+		ALBEDO = glow_col.rgb * (1.2 * bright);
+		ALPHA = clamp(ring, 0.0, 1.0) * flick * glow_col.a;
+	} else {
+		vec3 c = texture(albedo, UV).rgb;
+		// a simple key light in view space so the form reads
+		float ndl = clamp(dot(NORMAL, normalize(vec3(0.45, 0.75, 0.5))), 0.0, 1.0);
+		c *= 0.6 + 0.6 * ndl;
+		float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.2);
+		float scan = 0.84 + 0.16 * sin(FRAGCOORD.y * 1.7 - TIME * 9.0);
+		float sweep = smoothstep(0.93, 1.0, fract(lpos.y * 0.9 - TIME * 0.45 + seed));
+		c = c * scan * flick * bright + glow_col.rgb * (fres * 0.85 + sweep * 0.35);
+		ALBEDO = c;
+		ALPHA = alpha * (0.88 + 0.12 * scan) + fres * 0.1;
+	}
+}

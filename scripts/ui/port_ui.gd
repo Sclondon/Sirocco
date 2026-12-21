@@ -1,391 +1,853 @@
 class_name PortUI
 extends Control
-## The port screen while docked: market (buy and sell), shipyard (upgrades, repair), hulls (buy a different
-## ship), then launch.
+## The port screen while docked, in the local market's skin (Skins): a header plate (planet, day, money, the hold
+## filled by good), tabs (market, shipyard, ships) and launch, and one page per job.
+## Market: a stall of bays, each good's model a turning full-colour hologram over its bay (HoloStage, one shared
+## 3D view) with its buy (up) and sell (down) prices; tap a bay to pick the good, then the trade dock's big sell
+## and buy buttons trade one at a time, faster while held. Shipyard: the four upgrades, and repair when the hull is
+## hurt. Ships: one hull at a time, solid and turning, swiped or stepped through, with its stats against yours.
+## Portrait: one column. Held sideways: the page on the left, header, dock and tabs on the right, scaled up so the
+## text stays readable. Widgets are built once and updated in place (refresh), never rebuilt per tap.
 
-const CHEAP := Color(0.55, 1.0, 0.55)
-const DEAR := Color(1.0, 0.55, 0.4)
-const PLAIN := Color(1.0, 0.9, 0.75)
+const REPEAT_FIRST := 0.4
+const SWIPE := 70.0
 
 var main: Main
 var planet := -1
 var tab := 0
+var skin := ""
+var picked := 0
+var landscape := false
+
+var _bg: TextureRect
+var _body: Control
+var _frame: MarginContainer
+var _box: BoxContainer
+var _side: VBoxContainer
+var _valance: TextureRect
+var _header: PanelContainer
 var _name: Label
-var _gold: Label
-var _cargo: Label
 var _day: Label
-var _margin: MarginContainer
-var _list: VBoxContainer
+var _gold: Label
+var _hold: HoldBar
+var _hold_l: Label
+var _tabs: HBoxContainer
 var _tab_buttons: Array[Button] = []
-var _spinners: Array[Node3D] = [] # hull previews turning in the hull list
+var _launch: Button
+var _pages: Control
+var _market: MarginContainer
+var _stage: HoloStage
+var _grid: GridContainer
+var _bay_group := ButtonGroup.new()
+var _bays: Array[Dictionary] = []
+var _dock: PanelContainer
+var _dock_name: Label
+var _dock_held: Label
+var _sell_b: Button
+var _buy_b: Button
+var _sell_l: Label
+var _buy_l: Label
+var _yard: ScrollContainer
+var _ups: Dictionary = {}
+var _repair: Dictionary = {}
+var _ships: VBoxContainer
+var _ship_stage: HoloStage
+var _ship_name: Label
+var _dots: Dots
+var _ship_bars: Array[StatBar] = []
+var _ship_vals: Array[Label] = []
+var _hull_b: Button
+var _hull_l: Label
+var _hull_icon: Icon
+var _owned: Icon
+var _hulls: Array[int] = []
+var _page := 0
+var _shown_hull := -1
+var _hold_btn: Button
+var _hold_act: Callable
+var _hold_t := 0.0
+var _hold_n := 0
+var _swipe_from := Vector2.ZERO
+var _swiping := false
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var bg := Panel.new()
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
-	var margin := MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 18)
-	add_child(margin)
-	# on wide screens keep the lists a phone's width, centred
-	_margin = margin
+	_bg = TextureRect.new()
+	_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_bg.stretch_mode = TextureRect.STRETCH_TILE
+	_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_bg.mouse_filter = Control.MOUSE_FILTER_STOP # the flight view under the port takes no taps
+	add_child(_bg)
+	_body = Control.new()
+	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_body)
+	_frame = MarginContainer.new()
+	_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for s in ["left", "right", "top", "bottom"]:
+		_frame.add_theme_constant_override("margin_" + s, 14)
+	_body.add_child(_frame)
+	_build_header()
+	_build_tabs()
+	_pages = MarginContainer.new()
+	_pages.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pages.size_flags_stretch_ratio = 1.7
+	_pages.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_market()
+	_build_yard()
+	_build_ships()
+	_build_dock()
+	_side = VBoxContainer.new()
+	_side.add_theme_constant_override("separation", 12)
+	_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_side.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resized.connect(_fit)
+	_arrange(false, true)
+
+
+# ---------------------------------------------------------------- building
+
+func _label(fs: int, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", fs)
+	l.horizontal_alignment = align
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return l
+
+
+func _ignore(c: Control) -> Control:
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return c
+
+
+func _build_header() -> void:
+	_valance = TextureRect.new()
+	_valance.stretch_mode = TextureRect.STRETCH_TILE
+	_valance.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_valance.custom_minimum_size = Vector2(0, 60)
+	_valance.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_header = PanelContainer.new()
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 12)
-	margin.add_child(col)
-
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 8)
-	col.add_child(head)
-	_name = Label.new()
-	_name.add_theme_font_size_override("font_size", 46)
+	col.add_theme_constant_override("separation", 4)
+	_header.add_child(col)
+	var r1 := HBoxContainer.new()
+	r1.add_theme_constant_override("separation", 8)
+	col.add_child(r1)
+	_name = _label(50)
 	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(_name)
-	head.add_child(Icon.make("coin", 40))
-	_gold = Label.new()
-	head.add_child(_gold)
-	head.add_child(Icon.make("crate", 40))
-	_cargo = Label.new()
-	head.add_child(_cargo)
-	head.add_child(Icon.make("day", 40))
-	_day = Label.new()
-	head.add_child(_day)
+	r1.add_child(_name)
+	r1.add_child(Icon.make("day", 40))
+	_day = _label(38)
+	r1.add_child(_day)
+	var r2 := HBoxContainer.new()
+	r2.add_theme_constant_override("separation", 8)
+	col.add_child(r2)
+	r2.add_child(Icon.make("coin", 44))
+	_gold = _label(42)
+	_gold.custom_minimum_size = Vector2(130, 0)
+	r2.add_child(_gold)
+	r2.add_child(Icon.make("crate", 40))
+	_hold = HoldBar.new()
+	_hold.custom_minimum_size = Vector2(120, 34)
+	_hold.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hold.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r2.add_child(_hold)
+	_hold_l = _label(38)
+	r2.add_child(_hold_l)
 
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 12)
-	col.add_child(tabs)
+
+func _build_tabs() -> void:
+	_tabs = HBoxContainer.new()
+	_tabs.add_theme_constant_override("separation", 10)
 	for k in ["market", "wrench", "ship"]:
-		var b := Icon.button(k, Vector2(150, 84))
+		var b := Icon.button(k, Vector2(96, 100))
 		b.toggle_mode = true
+		b.theme_type_variation = "Tab"
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var idx := _tab_buttons.size()
 		b.pressed.connect(func() -> void: show_tab(idx))
-		tabs.add_child(b)
+		_tabs.add_child(b)
 		_tab_buttons.append(b)
+	_launch = Icon.button("launch", Vector2(130, 100))
+	_launch.name = "Launch"
+	_launch.theme_type_variation = "BuyButton"
+	_launch.pressed.connect(func() -> void: main.undock())
+	_tabs.add_child(_launch)
 
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	# a finger dragging more than this far scrolls the list instead of pressing what it started on
-	scroll.scroll_deadzone = 14
-	col.add_child(scroll)
-	_list = VBoxContainer.new()
-	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_list.add_theme_constant_override("separation", 10)
-	scroll.add_child(_list)
 
-	var launch := Icon.button("launch", Vector2(200, 120))
-	launch.name = "Launch"
-	launch.pressed.connect(func() -> void: main.undock())
-	col.add_child(launch)
+func _build_market() -> void:
+	_market = MarginContainer.new()
+	_market.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pages.add_child(_market)
+	_grid = GridContainer.new()
+	_grid.columns = 2
+	_grid.add_theme_constant_override("h_separation", 10)
+	_grid.add_theme_constant_override("v_separation", 10)
+	_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_market.add_child(_grid)
+	var names: Array = []
+	for g in Data.GOODS.size():
+		names.append(String(Data.GOODS[g]["name"]))
+		_grid.add_child(_make_bay(g))
+	_stage = HoloStage.new()
+	_market.add_child(_stage)
+	_stage.set_goods(names, Color(1.0, 0.75, 0.35))
 
+
+func _make_bay(g: int) -> Button:
+	var b := Button.new()
+	b.name = "Bay%d" % g
+	b.theme_type_variation = "Bay"
+	b.toggle_mode = true
+	b.button_group = _bay_group
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 140)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	b.pressed.connect(func() -> void: _pick(g))
+	var m := MarginContainer.new()
+	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for s in ["left", "right", "top", "bottom"]:
+		m.add_theme_constant_override("margin_" + s, 14)
+	b.add_child(_ignore(m))
+	var box := BoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	m.add_child(_ignore(box))
+	var spot := Control.new()
+	spot.custom_minimum_size = Vector2(110, 96)
+	spot.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	spot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_child(_ignore(spot))
+	var info := VBoxContainer.new()
+	info.alignment = BoxContainer.ALIGNMENT_CENTER
+	info.add_theme_constant_override("separation", 0)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_child(_ignore(info))
+	var n := _label(36)
+	n.text = String(Data.GOODS[g]["name"])
+	info.add_child(n)
+	var rows: Array[Label] = []
+	for k in ["tri_up", "tri_down"]:
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 4)
+		r.add_child(Icon.make(k, 26))
+		r.add_child(Icon.make("coin", 32))
+		var l := _label(38)
+		r.add_child(l)
+		info.add_child(_ignore(r))
+		rows.append(l)
+	var held := HBoxContainer.new()
+	held.add_theme_constant_override("separation", 4)
+	held.add_child(Icon.make("crate", 30))
+	var hl := _label(34)
+	held.add_child(hl)
+	info.add_child(_ignore(held))
+	_bays.append({"button": b, "box": box, "spot": spot, "info": info, "buy": rows[0], "sell": rows[1],
+		"held": held, "held_l": hl, "up": (rows[0].get_parent().get_child(0) as Icon),
+		"down": (rows[1].get_parent().get_child(0) as Icon)})
+	return b
+
+
+func _build_dock() -> void:
+	_dock = PanelContainer.new()
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	_dock.add_child(row)
+	_sell_b = _trade_button("SellButton", "tri_down")
+	_sell_b.name = "Sell"
+	_sell_l = _sell_b.get_meta("label")
+	row.add_child(_sell_b)
+	var mid := VBoxContainer.new()
+	mid.alignment = BoxContainer.ALIGNMENT_CENTER
+	mid.custom_minimum_size = Vector2(150, 0)
+	mid.add_theme_constant_override("separation", 0)
+	row.add_child(_ignore(mid))
+	_dock_name = _label(36, HORIZONTAL_ALIGNMENT_CENTER)
+	mid.add_child(_dock_name)
+	var hr := HBoxContainer.new()
+	hr.alignment = BoxContainer.ALIGNMENT_CENTER
+	hr.add_child(Icon.make("crate", 36))
+	_dock_held = _label(40)
+	hr.add_child(_dock_held)
+	mid.add_child(_ignore(hr))
+	_buy_b = _trade_button("BuyButton", "tri_up")
+	_buy_b.name = "Buy"
+	_buy_l = _buy_b.get_meta("label")
+	row.add_child(_buy_b)
+	_sell_b.button_down.connect(func() -> void: _start_hold(_sell_b, func() -> void: main.run.sell(planet, picked)))
+	_buy_b.button_down.connect(func() -> void: _start_hold(_buy_b, func() -> void: main.run.buy(planet, picked)))
+	_sell_b.button_up.connect(_stop_hold)
+	_buy_b.button_up.connect(_stop_hold)
+
+
+func _trade_button(variation: String, arrow: String) -> Button:
+	var b := Button.new()
+	b.theme_type_variation = variation
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(190, 118)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var r := HBoxContainer.new()
+	r.alignment = BoxContainer.ALIGNMENT_CENTER
+	r.add_theme_constant_override("separation", 6)
+	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	b.add_child(_ignore(r))
+	var ic := Icon.make(arrow, 40)
+	r.add_child(ic)
+	r.add_child(Icon.make("coin", 44))
+	var l := _label(46)
+	r.add_child(l)
+	b.set_meta("label", l)
+	b.set_meta("arrow", ic)
+	return b
+
+
+func _build_yard() -> void:
+	_yard = ScrollContainer.new()
+	_yard.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_yard.scroll_deadzone = 14
+	_pages.add_child(_yard)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 10)
+	_yard.add_child(col)
+	for k: String in Data.UPGRADE_KEYS:
+		var p := PanelContainer.new()
+		p.theme_type_variation = "BayPanel"
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		p.add_child(row)
+		row.add_child(Icon.make(String(Data.UPGRADE_ICONS[k]), 72))
+		var mid := VBoxContainer.new()
+		mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mid.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_child(mid)
+		var pips := HBoxContainer.new()
+		pips.add_theme_constant_override("separation", 6)
+		mid.add_child(pips)
+		var stat := HBoxContainer.new()
+		stat.add_theme_constant_override("separation", 6)
+		var now := _label(38)
+		stat.add_child(now)
+		var arrow := Icon.make("right", 26)
+		stat.add_child(arrow)
+		var nxt := _label(38)
+		stat.add_child(nxt)
+		mid.add_child(stat)
+		var b := _price_button("BuyButton", "coin")
+		b.pressed.connect(func() -> void: _act(func() -> void: main.run.upgrade(k)))
+		row.add_child(b)
+		var done := Icon.make("check", 72)
+		done.custom_minimum_size = Vector2(200, 72)
+		row.add_child(done)
+		col.add_child(p)
+		_ups[k] = {"pips": pips, "now": now, "next": nxt, "arrow": arrow, "button": b, "done": done}
+	var rp := PanelContainer.new()
+	rp.theme_type_variation = "BayPanel"
+	var rr := HBoxContainer.new()
+	rr.add_theme_constant_override("separation", 12)
+	rp.add_child(rr)
+	rr.add_child(Icon.make("hull", 72))
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(120, 34)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rr.add_child(bar)
+	var rb := _price_button("Button", "wrench")
+	rb.name = "Repair"
+	rb.pressed.connect(func() -> void: _act(func() -> void: main.run.repair()))
+	rr.add_child(rb)
+	col.add_child(rp)
+	_repair = {"panel": rp, "bar": bar, "button": rb}
+
+
+func _price_button(variation: String, icon: String) -> Button:
+	var b := Button.new()
+	b.theme_type_variation = variation
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(200, 100)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var r := HBoxContainer.new()
+	r.alignment = BoxContainer.ALIGNMENT_CENTER
+	r.add_theme_constant_override("separation", 6)
+	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	b.add_child(_ignore(r))
+	var ic := Icon.make(icon, 44)
+	r.add_child(ic)
+	var l := _label(42)
+	r.add_child(l)
+	b.set_meta("label", l)
+	b.set_meta("icon", ic)
+	return b
+
+
+func _build_ships() -> void:
+	_ships = VBoxContainer.new()
+	_ships.add_theme_constant_override("separation", 10)
+	_ships.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pages.add_child(_ships)
+	var frame := PanelContainer.new()
+	frame.theme_type_variation = "BayPanel"
+	frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	frame.mouse_filter = Control.MOUSE_FILTER_STOP
+	frame.gui_input.connect(_swipe_input)
+	_ships.add_child(frame)
+	_ship_stage = HoloStage.new()
+	_ship_stage.custom_minimum_size = Vector2(0, 220)
+	frame.add_child(_ship_stage)
+	var nav := HBoxContainer.new()
+	nav.add_theme_constant_override("separation", 10)
+	_ships.add_child(nav)
+	var prev := Icon.button("left", Vector2(100, 100))
+	prev.name = "Prev"
+	prev.pressed.connect(func() -> void: _turn_page(-1))
+	nav.add_child(prev)
+	var mid := VBoxContainer.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.alignment = BoxContainer.ALIGNMENT_CENTER
+	nav.add_child(_ignore(mid))
+	_ship_name = _label(46, HORIZONTAL_ALIGNMENT_CENTER)
+	mid.add_child(_ship_name)
+	_dots = Dots.new()
+	_dots.custom_minimum_size = Vector2(0, 20)
+	mid.add_child(_dots)
+	var next := Icon.button("right", Vector2(100, 100))
+	next.name = "Next"
+	next.pressed.connect(func() -> void: _turn_page(1))
+	nav.add_child(next)
+	var stats := GridContainer.new()
+	stats.columns = 2
+	stats.add_theme_constant_override("h_separation", 16)
+	stats.add_theme_constant_override("v_separation", 6)
+	_ships.add_child(stats)
+	for k in ["crate", "hull", "engine", "fire"]:
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 6)
+		r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r.add_child(Icon.make(k, 40))
+		var bar := StatBar.new()
+		bar.custom_minimum_size = Vector2(80, 22)
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		r.add_child(bar)
+		var v := _label(36)
+		v.custom_minimum_size = Vector2(62, 0)
+		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		r.add_child(v)
+		stats.add_child(r)
+		_ship_bars.append(bar)
+		_ship_vals.append(v)
+	var buy_row := HBoxContainer.new()
+	buy_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_ships.add_child(buy_row)
+	_hull_b = _price_button("BuyButton", "coin")
+	_hull_b.name = "BuyHull"
+	_hull_b.custom_minimum_size = Vector2(300, 104)
+	_hull_l = _hull_b.get_meta("label")
+	_hull_icon = _hull_b.get_meta("icon")
+	_hull_b.pressed.connect(func() -> void:
+		if _page < _hulls.size():
+			_act(func() -> void: main.buy_hull(_hulls[_page])))
+	buy_row.add_child(_hull_b)
+	_owned = Icon.make("check", 90)
+	_owned.custom_minimum_size = Vector2(300, 104)
+	buy_row.add_child(_owned)
+
+
+# ---------------------------------------------------------------- layout
 
 func _fit() -> void:
-	var side_m := maxi(18, int((size.x - 820.0) * 0.5))
-	_margin.add_theme_constant_override("margin_left", side_m)
-	_margin.add_theme_constant_override("margin_right", side_m)
+	if _body == null:
+		return
+	var k := Skins.zoom(self)
+	_body.scale = Vector2(k, k)
+	_body.position = Vector2.ZERO
+	_body.size = size / k
+	var wide := _body.size.x > _body.size.y * 1.05
+	_arrange(wide)
 
+
+func _arrange(wide: bool, force := false) -> void:
+	if wide == landscape and not force:
+		return
+	landscape = wide
+	for c in [_valance, _header, _tabs, _pages, _dock]:
+		if c.get_parent() != null:
+			c.get_parent().remove_child(c)
+	if _box != null:
+		if _side.get_parent() != null:
+			_side.get_parent().remove_child(_side)
+		_box.queue_free()
+	_box = BoxContainer.new()
+	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_box.add_theme_constant_override("separation", 12)
+	_frame.add_child(_box)
+	if wide:
+		_box.vertical = false
+		_box.add_child(_pages)
+		_box.add_child(_side)
+		for c in [_valance, _header, _dock]:
+			_side.add_child(c)
+		var gap := Control.new()
+		gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		gap.name = "Gap"
+		_side.add_child(gap)
+		_side.add_child(_tabs)
+	else:
+		_box.vertical = true
+		for c in [_valance, _header, _tabs, _pages, _dock]:
+			_box.add_child(c)
+	for c in _side.get_children():
+		if c.name.begins_with("Gap") and not wide:
+			c.queue_free()
+	_grid.columns = 4 if wide else 2
+	for b in _bays:
+		(b["box"] as BoxContainer).vertical = wide
+		(b["info"] as VBoxContainer).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		for l: String in ["buy", "sell"]:
+			(b[l] as Label).get_parent().alignment = BoxContainer.ALIGNMENT_CENTER if wide else BoxContainer.ALIGNMENT_BEGIN
+		(b["held"] as HBoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER if wide else BoxContainer.ALIGNMENT_BEGIN
+		var n := (b["info"] as VBoxContainer).get_child(0) as Label
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if wide else HORIZONTAL_ALIGNMENT_LEFT
+
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	if _market.visible:
+		var inv := _stage.get_global_transform().affine_inverse()
+		for g in _bays.size():
+			var spot: Control = _bays[g]["spot"]
+			var r := spot.get_global_rect()
+			var c := inv * r.get_center()
+			var s := minf(spot.size.y, spot.size.x * 1.1)
+			_stage.place(g, c, s)
+	if _hold_btn != null:
+		if not _hold_btn.button_pressed or _hold_btn.disabled:
+			_stop_hold()
+		else:
+			_hold_t -= delta
+			while _hold_t <= 0.0 and _hold_btn != null:
+				_hold_n += 1
+				_hold_t += maxf(0.03, 0.16 * pow(0.85, _hold_n))
+				_act(_hold_act)
+				if _hold_btn != null and _hold_btn.disabled:
+					_stop_hold()
+
+
+# ---------------------------------------------------------------- actions
 
 func open(p: int) -> void:
 	planet = p
+	var s := Skins.for_planet(p)
+	if s != skin:
+		set_skin(s)
+	_hulls.clear()
+	for h in Data.HULLS.size():
+		if Data.for_sale(h) or h == main.run.kind:
+			_hulls.append(h)
+	_page = maxi(0, _hulls.find(main.run.kind))
+	_shown_hull = -1
 	show()
 	_fit()
 	show_tab(tab)
 
 
+func set_skin(s: String) -> void:
+	skin = s
+	theme = Skins.theme(s)
+	_bg.texture = Skins.tex(s, "pattern")
+	_valance.texture = Skins.tex(s, "valance")
+	var pal := Skins.pal(s)
+	_stage.set_glow(pal["glow"])
+	_hold.back = pal["bar_back"]
+	_dots.col = pal["text"]
+	for b in _ship_bars:
+		b.col = pal["bar"]
+		b.back = pal["bar_back"]
+		b.mark = pal["text"]
+	if main != null and main.hud != null and main.hud.popup != null:
+		main.hud.popup.set_skin(s)
+
+
 func show_tab(t: int) -> void:
 	tab = t
+	_stop_hold()
 	for i in _tab_buttons.size():
 		_tab_buttons[i].set_pressed_no_signal(i == t)
-	rebuild()
+	_market.visible = t == 0
+	_dock.visible = t == 0
+	_yard.visible = t == 1
+	_ships.visible = t == 2
+	if t == 0:
+		_pick(clampi(picked, 0, Data.GOODS.size() - 1))
+	refresh()
 
 
+## Kept for callers (Main, tools): updates every number and button in place.
 func rebuild() -> void:
+	refresh()
+
+
+func refresh() -> void:
 	if main == null or main.run == null or planet < 0:
 		return
 	var run := main.run
+	var pal := Skins.pal(skin)
 	_name.text = Data.planet_name(planet)
 	_gold.text = str(run.gold)
-	_cargo.text = "%d/%d" % [run.cargo_count(), run.capacity()]
 	_day.text = str(mini(floori(run.day), RunState.DAYS))
-	_spinners.clear()
-	for c in _list.get_children():
-		_list.remove_child(c)
-		c.queue_free()
+	_hold_l.text = "%d/%d" % [run.cargo_count(), run.capacity()]
+	_hold.set_cargo(run.cargo, run.capacity())
 	if tab == 0:
-		for g in Data.GOODS.size():
-			_list.add_child(_good_row(g))
-	elif tab == 2:
-		for h in Data.HULLS.size():
-			_list.add_child(_hull_row(h))
+		_refresh_market(run, pal)
+	elif tab == 1:
+		_refresh_yard(run, pal)
 	else:
-		for k in Data.UPGRADE_KEYS:
-			_list.add_child(_upgrade_row(k))
-		_list.add_child(_repair_row())
-	_pass_drags(_list)
+		_refresh_ships(run, pal)
 
 
-## Buttons, bars and pips default to STOP, which keeps a finger's drag from the ScrollContainer, so a list could
-## not be scrolled by a drag that began on one (the user, 2026-12-21: "you cant scroll the ships menu"). PASS lets
-## the drag reach the list as well; a tap still presses the button.
-func _pass_drags(n: Node) -> void:
-	for c in n.get_children():
-		if c is Control and (c as Control).mouse_filter == Control.MOUSE_FILTER_STOP:
-			(c as Control).mouse_filter = Control.MOUSE_FILTER_PASS
-		_pass_drags(c)
+func _refresh_market(run: RunState, pal: Dictionary) -> void:
+	for g in _bays.size():
+		var b: Dictionary = _bays[g]
+		var buy := run.price(planet, g)
+		var sell := sell_price(g)
+		(b["buy"] as Label).text = str(buy)
+		(b["sell"] as Label).text = str(sell)
+		var ratio := float(buy) / Data.good_base(g)
+		(b["buy"] as Label).modulate = pal["cheap"] if ratio < 0.8 else (pal["dear"] if ratio > 1.3 else Color.WHITE)
+		(b["up"] as Icon).set_kind("tri_up", pal["cheap"])
+		(b["down"] as Icon).set_kind("tri_down", pal["dear"])
+		var held: int = run.cargo[g]
+		(b["held"] as Control).modulate.a = 1.0 if held > 0 else 0.0
+		(b["held_l"] as Label).text = str(held)
+		if held > 0:
+			(b["sell"] as Label).modulate = pal["cheap"] if sell > run.avg_paid(g) else pal["dear"]
+		else:
+			(b["sell"] as Label).modulate = Color(1, 1, 1, 0.75)
+	var g := picked
+	_dock_name.text = String(Data.GOODS[g]["name"])
+	_dock_held.text = str(run.cargo[g])
+	_buy_l.text = str(run.price(planet, g))
+	_sell_l.text = str(sell_price(g))
+	_buy_b.disabled = run.gold < run.price(planet, g) or run.space() <= 0
+	_sell_b.disabled = run.cargo[g] <= 0
+	(_buy_b.get_meta("arrow") as Icon).set_kind("tri_up", pal["buy_text"])
+	(_sell_b.get_meta("arrow") as Icon).set_kind("tri_down", pal["sell_text"])
+
+
+func _refresh_yard(run: RunState, pal: Dictionary) -> void:
+	for k: String in _ups:
+		var u: Dictionary = _ups[k]
+		var lvl := int(run.levels[k])
+		var n_levels: int = (Data.UPGRADE_COSTS[k] as Array).size()
+		var pips: HBoxContainer = u["pips"]
+		while pips.get_child_count() < n_levels:
+			var pip := ColorRect.new()
+			pip.custom_minimum_size = Vector2(30, 30)
+			pip.mouse_filter = Control.MOUSE_FILTER_PASS
+			pips.add_child(pip)
+		for i in pips.get_child_count():
+			(pips.get_child(i) as ColorRect).color = pal["bar"] if i < lvl else pal["bar_back"].lightened(0.15)
+		var cost := run.upgrade_cost(k)
+		var st := _stat(k)
+		(u["now"] as Label).text = str(st[0])
+		(u["next"] as Label).text = str(st[1])
+		(u["next"] as Label).modulate = pal["cheap"]
+		(u["arrow"] as Icon).set_kind("right", pal["cheap"])
+		(u["next"] as Label).visible = cost >= 0
+		(u["arrow"] as Icon).visible = cost >= 0
+		var b: Button = u["button"]
+		b.visible = cost >= 0
+		(u["done"] as Icon).visible = cost < 0
+		if cost >= 0:
+			(b.get_meta("label") as Label).text = str(cost)
+			b.disabled = run.gold < cost
+	var rc := run.repair_cost()
+	(_repair["panel"] as Control).visible = rc > 0
+	var bar: ProgressBar = _repair["bar"]
+	bar.max_value = run.max_hull()
+	bar.value = run.hull
+	var rb: Button = _repair["button"]
+	(rb.get_meta("label") as Label).text = str(rc)
+	rb.disabled = rc <= 0 or run.gold <= 0
+
+
+## [now, after the next upgrade] for upgrade k.
+func _stat(k: String) -> Array:
+	var run := main.run
+	match k:
+		"hold":
+			return [run.capacity(), run.capacity() + 15]
+		"hull":
+			return [int(run.max_hull()), int(run.max_hull()) + 40]
+		"engine":
+			return [int(run.max_speed()), int(run.max_speed()) + 9]
+		"guns":
+			return [int(run.gun_damage()), int(run.gun_damage()) + 6]
+	return [0, 0]
+
+
+func _refresh_ships(run: RunState, pal: Dictionary) -> void:
+	if _hulls.is_empty():
+		return
+	_page = clampi(_page, 0, _hulls.size() - 1)
+	var h := _hulls[_page]
+	if h != _shown_hull:
+		var from := 0 if _shown_hull < 0 else (1 if _hulls.find(_shown_hull) < _page else -1)
+		_ship_stage.set_ship(Models.hull_ship(h), from)
+		_shown_hull = h
+	_ship_name.text = String(Data.HULLS[h]["name"])
+	_dots.count = _hulls.size()
+	_dots.at = _page
+	_dots.queue_redraw()
+	var lv: Dictionary = run.levels
+	var mine := run.kind
+	var rows := [
+		[Data.hull_stat(h, "hold") + 15 * int(lv["hold"]), Data.hull_stat(mine, "hold") + 15 * int(lv["hold"]), 150.0],
+		[Data.hull_stat(h, "hull") + 40 * int(lv["hull"]), Data.hull_stat(mine, "hull") + 40 * int(lv["hull"]), 360.0],
+		[Data.hull_stat(h, "speed") + 9 * int(lv["engine"]), Data.hull_stat(mine, "speed") + 9 * int(lv["engine"]), 94.0],
+		[Data.hull_stat(h, "guns") + 6 * int(lv["guns"]), Data.hull_stat(mine, "guns") + 6 * int(lv["guns"]), 42.0],
+	]
+	for i in rows.size():
+		var v: int = rows[i][0]
+		var m: int = rows[i][1]
+		_ship_bars[i].value = v / float(rows[i][2])
+		_ship_bars[i].mine = m / float(rows[i][2])
+		_ship_bars[i].queue_redraw()
+		_ship_vals[i].text = str(v)
+		_ship_vals[i].modulate = pal["cheap"] if v > m else (pal["dear"] if v < m else Color.WHITE)
+	_owned.visible = h == mine
+	_hull_b.visible = h != mine
+	if h != mine:
+		if run.cargo_count() > run.hull_capacity(h):
+			_hull_icon.set_kind("crate", pal["dear"])
+			_hull_l.text = str(run.hull_capacity(h))
+			_hull_l.modulate = pal["dear"]
+			_hull_b.disabled = true
+		else:
+			_hull_icon.set_kind("coin", Icon.GOLD)
+			_hull_l.text = str(run.hull_cost(h))
+			_hull_l.modulate = Color.WHITE
+			_hull_b.disabled = not run.can_change_hull(h)
+
+
+## What selling one of good g here brings: the price after the sale's own step down (RunState.sell).
+func sell_price(g: int) -> int:
+	var run := main.run
+	var f: float = run.factors[planet][g]
+	run.factors[planet][g] = f / RunState.STEP
+	var p := run.price(planet, g)
+	run.factors[planet][g] = f
+	return p
+
+
+func _pick(g: int) -> void:
+	picked = g
+	_stop_hold()
+	for i in _bays.size():
+		(_bays[i]["button"] as Button).set_pressed_no_signal(i == g)
+	_stage.pick(g)
+	refresh()
 
 
 func _act(f: Callable) -> void:
 	f.call()
-	rebuild()
+	refresh()
 
 
-func _good_row(g: int) -> Control:
-	var run := main.run
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	row.add_child(Icon.make("good", 52, Data.good_color(g)))
-	var names := VBoxContainer.new()
-	names.custom_minimum_size = Vector2(130, 0)
-	names.add_theme_constant_override("separation", -4)
-	var n := Label.new()
-	n.text = String(Data.GOODS[g]["name"])
-	names.add_child(n)
-	var held := Label.new()
-	held.add_theme_font_size_override("font_size", 22)
-	var pr := run.price(planet, g)
-	if run.cargo[g] > 0:
-		held.text = "x%d  %d" % [run.cargo[g], run.avg_paid(g)]
-		held.modulate = CHEAP if pr > run.avg_paid(g) else DEAR
-	else:
-		held.text = " "
-	names.add_child(held)
-	row.add_child(names)
-	var price := Label.new()
-	price.text = str(pr)
-	price.custom_minimum_size = Vector2(90, 0)
-	price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	price.add_theme_font_size_override("font_size", 32)
-	var ratio := float(pr) / Data.good_base(g)
-	price.modulate = CHEAP if ratio < 0.8 else (DEAR if ratio > 1.3 else PLAIN)
-	price.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(price)
-	var bsz := Vector2(76, 76)
-	var sell_all := Icon.button("all_out", bsz)
-	sell_all.disabled = run.cargo[g] <= 0
-	sell_all.pressed.connect(func() -> void: _act(func() -> void: run.sell_all(planet, g)))
-	row.add_child(sell_all)
-	var sell := Icon.button("minus", bsz)
-	sell.disabled = run.cargo[g] <= 0
-	sell.pressed.connect(func() -> void: _act(func() -> void: run.sell(planet, g)))
-	row.add_child(sell)
-	var can_buy := run.gold >= pr and run.space() > 0
-	var buy := Icon.button("plus", bsz)
-	buy.disabled = not can_buy
-	buy.pressed.connect(func() -> void: _act(func() -> void: run.buy(planet, g)))
-	row.add_child(buy)
-	var buy_max := Icon.button("all_in", bsz)
-	buy_max.disabled = not can_buy
-	buy_max.pressed.connect(func() -> void: _act(func() -> void: run.buy_max(planet, g)))
-	row.add_child(buy_max)
-	return row
+func _start_hold(b: Button, f: Callable) -> void:
+	if b.disabled:
+		return
+	_hold_btn = b
+	_hold_act = f
+	_hold_n = 0
+	_hold_t = REPEAT_FIRST
+	_act(f)
 
 
-func _upgrade_row(k: String) -> Control:
-	var run := main.run
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	row.add_child(Icon.make(String(Data.UPGRADE_ICONS[k]), 64))
-	var pips := HBoxContainer.new()
-	pips.add_theme_constant_override("separation", 4)
-	var lvl := int(run.levels[k])
-	var n_levels: int = (Data.UPGRADE_COSTS[k] as Array).size()
-	for i in n_levels:
-		var pip := ColorRect.new()
-		pip.custom_minimum_size = Vector2(22, 34)
-		pip.color = Color(1.0, 0.7, 0.3) if i < lvl else Color(0.3, 0.22, 0.16)
-		pip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		pips.add_child(pip)
-	row.add_child(pips)
-	var stat := Label.new()
-	stat.text = _stat_text(k)
-	stat.add_theme_font_size_override("font_size", 28)
-	stat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stat.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	row.add_child(stat)
-	var cost := run.upgrade_cost(k)
-	if cost < 0:
-		var done := Icon.make("check", 60)
-		row.add_child(done)
-	else:
-		var b := Icon.button_text("coin", str(cost), Vector2(190, 84))
-		b.disabled = run.gold < cost
-		b.pressed.connect(func() -> void: _act(func() -> void: run.upgrade(k)))
-		row.add_child(b)
-	return row
+func _stop_hold() -> void:
+	_hold_btn = null
 
 
-func _stat_text(k: String) -> String:
-	var run := main.run
-	var lvl := int(run.levels[k])
-	var maxed := run.upgrade_cost(k) < 0
-	var now := 0
-	var nxt := 0
-	match k:
-		"hold":
-			now = run.capacity()
-			nxt = now + 15
-		"hull":
-			now = int(run.max_hull())
-			nxt = now + 40
-		"engine":
-			now = int(run.max_speed())
-			nxt = now + 9
-		"guns":
-			now = int(run.gun_damage())
-			nxt = now + 6
-	if maxed or lvl < 0:
-		return str(now)
-	return "%d > %d" % [now, nxt]
+func _turn_page(d: int) -> void:
+	if _hulls.is_empty():
+		return
+	_page = (_page + d + _hulls.size()) % _hulls.size()
+	refresh()
 
 
-func _process(delta: float) -> void:
-	for s in _spinners:
-		s.rotate_y(delta * 0.6)
+## Ships page: a sideways drag across the ship's view steps one hull on or back (one per drag).
+func _swipe_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		_swiping = e.pressed
+		_swipe_from = e.position
+	elif e is InputEventMouseMotion and _swiping:
+		var dx: float = e.position.x - _swipe_from.x
+		if absf(dx) > SWIPE:
+			_turn_page(-1 if dx > 0 else 1)
+			_swiping = false
 
 
-## One hull in the hull list: a small turning model, its name, four stat bars (with the upgrades you own),
-## and the price after trade-in; a check on the hull you fly; a red hold size when your cargo would not fit.
-func _hull_row(h: int) -> Control:
-	var run := main.run
-	var box := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.3, 0.2, 0.12, 0.55) if h == run.kind else Color(0.0, 0.0, 0.0, 0.0)
-	sb.set_corner_radius_all(10)
-	box.add_theme_stylebox_override("panel", sb)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	box.add_child(row)
-	row.add_child(_hull_preview(h, Vector2(180, 150)))
+# ---------------------------------------------------------------- small drawn parts
 
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 0)
-	var n := Label.new()
-	n.text = String(Data.HULLS[h]["name"])
-	n.add_theme_font_size_override("font_size", 28)
-	col.add_child(n)
-	var lv: Dictionary = run.levels
-	var stats := [
-		["crate", Data.hull_stat(h, "hold") + 15 * int(lv["hold"]), 150],
-		["hull", Data.hull_stat(h, "hull") + 40 * int(lv["hull"]), 360],
-		["engine", Data.hull_stat(h, "speed") + 9 * int(lv["engine"]), 94],
-		["fire", Data.hull_stat(h, "guns") + 6 * int(lv["guns"]), 42],
-	]
-	for st in stats:
-		col.add_child(_stat_bar(String(st[0]), int(st[1]), float(st[2])))
-	row.add_child(col)
+## The hold as one bar: a block of each good's colour for what you carry, empty space after it.
+class HoldBar extends Control:
+	var back := Color(0.2, 0.12, 0.07)
+	var _cargo: Array = []
+	var _cap := 1
 
-	if h == run.kind:
-		var here := Icon.make("check", 64)
-		here.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(here)
-	elif run.cargo_count() > run.hull_capacity(h):
-		# your cargo would not fit: show the hold it has, in red
-		var b := Icon.button_text("crate", str(run.hull_capacity(h)), Vector2(170, 84), DEAR)
-		b.disabled = true
-		(b.get_meta("label") as Label).modulate = DEAR
-		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(b)
-	else:
-		var cost := run.hull_cost(h)
-		var b := Icon.button_text("coin", str(cost), Vector2(170, 84))
-		b.name = "BuyHull%d" % h
-		b.disabled = not run.can_change_hull(h)
-		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		b.pressed.connect(func() -> void: _act(func() -> void: main.buy_hull(h)))
-		row.add_child(b)
-	return box
+	func set_cargo(cargo: Array, cap: int) -> void:
+		_cargo = cargo.duplicate()
+		_cap = maxi(1, cap)
+		queue_redraw()
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		draw_rect(r, back)
+		var x := 0.0
+		var unit := size.x / _cap
+		for g in _cargo.size():
+			var n: int = _cargo[g]
+			if n <= 0:
+				continue
+			var w := unit * n
+			var c := Data.good_color(g)
+			draw_rect(Rect2(x, 0, w, size.y), c)
+			draw_rect(Rect2(x, 0, w, size.y * 0.3), c.lightened(0.3))
+			x += w
+		if _cap <= 60:
+			for i in range(1, _cap):
+				draw_line(Vector2(i * unit, 0), Vector2(i * unit, size.y), Color(0, 0, 0, 0.35), 1.5)
+		draw_rect(r, Color(0, 0, 0, 0.6), false, 2.0)
 
 
-func _stat_bar(icon: String, v: int, top: float) -> Control:
-	var r := HBoxContainer.new()
-	r.add_theme_constant_override("separation", 6)
-	r.add_child(Icon.make(icon, 28))
-	var back := ColorRect.new()
-	back.color = Color(0.3, 0.22, 0.16)
-	back.custom_minimum_size = Vector2(120, 12)
-	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var fill := ColorRect.new()
-	fill.color = Color(1.0, 0.7, 0.3)
-	fill.size = Vector2(120.0 * clampf(v / top, 0.04, 1.0), 12)
-	back.add_child(fill)
-	r.add_child(back)
-	var l := Label.new()
-	l.text = str(v)
-	l.add_theme_font_size_override("font_size", 22)
-	r.add_child(l)
-	return r
+## A stat bar: this hull's value filled, a tick where your own ship stands.
+class StatBar extends Control:
+	var value := 0.0
+	var mine := 0.0
+	var col := Color(1.0, 0.7, 0.3)
+	var back := Color(0.2, 0.12, 0.07)
+	var mark := Color.WHITE
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), back)
+		draw_rect(Rect2(0, 0, size.x * clampf(value, 0.03, 1.0), size.y), col)
+		var x := size.x * clampf(mine, 0.0, 1.0)
+		draw_rect(Rect2(x - 2, -4, 4, size.y + 8), mark)
 
 
-## A small 3D view of hull h turning on its own: every hull is framed to the same size.
-func _hull_preview(h: int, sz: Vector2) -> Control:
-	var svc := SubViewportContainer.new()
-	svc.custom_minimum_size = sz
-	svc.stretch = true
-	svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var vp := SubViewport.new()
-	vp.own_world_3d = true
-	vp.transparent_bg = true
-	vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
-	svc.add_child(vp)
-	var we := WorldEnvironment.new()
-	var e := Environment.new()
-	e.background_mode = Environment.BG_CLEAR_COLOR
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.7, 0.6, 0.5)
-	e.ambient_light_energy = 0.7
-	we.environment = e
-	vp.add_child(we)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-50, 40, 0)
-	sun.light_energy = 1.4
-	sun.light_color = Color(1.0, 0.9, 0.78)
-	vp.add_child(sun)
-	var spin := Node3D.new()
-	vp.add_child(spin)
-	var m := Models.hull_ship(h)
-	m.scale = Vector3.ONE * (6.0 / float(Data.HULLS[h]["size"]))
-	spin.add_child(m)
-	spin.rotation.y = 0.8 + h * 0.5
-	_spinners.append(spin)
-	var cam := Camera3D.new()
-	cam.fov = 40.0
-	var at := Vector3(0, 4.2, 7.6)
-	cam.transform = Transform3D(Basis.looking_at(-at), at) # not in the tree yet, so no look_at
-	vp.add_child(cam)
-	return svc
+## Page dots under the ship's name.
+class Dots extends Control:
+	var count := 1
+	var at := 0
+	var col := Color.WHITE
 
-
-func _repair_row() -> Control:
-	var run := main.run
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	row.add_child(Icon.make("hull", 64))
-	var bar := ProgressBar.new()
-	bar.max_value = run.max_hull()
-	bar.value = run.hull
-	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(160, 30)
-	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(bar)
-	var cost := run.repair_cost()
-	var b := Icon.button_text("wrench", str(cost), Vector2(190, 84))
-	b.disabled = cost <= 0 or run.gold <= 0
-	b.pressed.connect(func() -> void: _act(func() -> void: run.repair()))
-	row.add_child(b)
-	return row
+	func _draw() -> void:
+		var gap := 26.0
+		var x0 := size.x * 0.5 - gap * (count - 1) * 0.5
+		for i in count:
+			draw_circle(Vector2(x0 + gap * i, size.y * 0.5), 8.0 if i == at else 5.0, col if i == at else Color(col, 0.4))

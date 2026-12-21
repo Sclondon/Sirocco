@@ -1,0 +1,242 @@
+class_name HoloStage
+extends SubViewportContainer
+## One small 3D view laid over a part of the trade screen: all of the market's goods holograms in ONE viewport
+## (each floats and turns over its bay's spot), or one ship model turning in the shipyard. One viewport per screen,
+## not one per good, so a phone draws a single extra view. Transparent, so the skin's art shows behind.
+
+const HOLO := preload("res://shaders/hologram.gdshader")
+const DEPTH := 20.0
+const PALETTE := "res://assets/models/goods/goods_palette.png" # every good's colours (tools/build_goods.py)
+
+var vp: SubViewport
+var cam: Camera3D
+var _items: Array[Node3D] = []   # goods pivots, or [ship pivot]
+var _mats: Array = []            # per good: [model materials..., base, beam]
+var _spots: Array = []           # per good: [centre in this control, size]
+var _picked := -1
+var _glow := Color(0.5, 0.9, 1.0)
+var _ship_mode := false
+var _ship_model: Node3D
+var _ship_box := AABB()
+var _t := 0.0
+
+
+func _init() -> void:
+	stretch = true
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vp = SubViewport.new()
+	vp.own_world_3d = true
+	vp.transparent_bg = true
+	vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	add_child(vp)
+	cam = Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = 10.0
+	cam.rotation_degrees = Vector3(-14, 0, 0)
+	cam.position = cam.basis.z * DEPTH
+	vp.add_child(cam)
+	resized.connect(_layout)
+
+
+## The goods holograms: one per entry of `names` (Data.GOODS names); a missing model shows as a crate.
+func set_goods(names: Array, glow: Color) -> void:
+	_clear()
+	_ship_mode = false
+	_glow = glow
+	var palette: Texture2D = load(PALETTE)
+	for i in names.size():
+		var path := "res://assets/models/goods/%s.glb" % String(names[i]).to_lower()
+		if not ResourceLoader.exists(path):
+			path = "res://assets/models/goods/crate.glb"
+		var model: Node3D = (load(path) as PackedScene).instantiate()
+		var pivot := Node3D.new()
+		var spin := Node3D.new()
+		spin.name = "Spin"
+		pivot.add_child(spin)
+		spin.add_child(model)
+		var mats: Array = []
+		for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			var m := ShaderMaterial.new()
+			m.shader = HOLO
+			m.set_shader_parameter("seed", i * 0.37)
+			mi.material_override = m
+			mats.append(m)
+		# projector: a glowing disc under it and a faint beam
+		var disc := MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(1.5, 1.5)
+		disc.mesh = pm
+		disc.position.y = -0.04
+		var dm := ShaderMaterial.new()
+		dm.shader = HOLO
+		dm.set_shader_parameter("mode", 1.0)
+		dm.set_shader_parameter("seed", i * 0.37)
+		disc.material_override = dm
+		pivot.add_child(disc)
+		var beam := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.62
+		cm.bottom_radius = 0.5
+		cm.height = 1.1
+		cm.cap_top = false
+		cm.cap_bottom = false
+		cm.radial_segments = 20
+		beam.mesh = cm
+		beam.position.y = 0.55
+		var bm := ShaderMaterial.new()
+		bm.shader = HOLO
+		bm.set_shader_parameter("mode", 2.0)
+		bm.set_shader_parameter("seed", i * 0.37)
+		beam.material_override = bm
+		pivot.add_child(beam)
+		mats.append(dm)
+		mats.append(bm)
+		spin.rotation.y = i * 0.9
+		vp.add_child(pivot)
+		_items.append(pivot)
+		_mats.append(mats)
+		_spots.append([Vector2.ZERO, 0.0])
+	for mats in _mats:
+		for m: ShaderMaterial in mats:
+			m.set_shader_parameter("albedo", palette)
+	set_glow(glow)
+
+
+func set_glow(c: Color) -> void:
+	_glow = c
+	for mats in _mats:
+		for m: ShaderMaterial in mats:
+			m.set_shader_parameter("glow_col", c)
+
+
+## Where good i's hologram stands: a spot centred at `centre` (this control's coordinates), `size` tall.
+func place(i: int, centre: Vector2, size_ui: float) -> void:
+	if i < 0 or i >= _spots.size():
+		return
+	_spots[i] = [centre, size_ui]
+	_layout()
+
+
+func pick(i: int) -> void:
+	_picked = i
+
+
+## One ship, solid and lit, turning in the middle of the view; `from` slides it in from that side (-1, 0, 1).
+func set_ship(model: Node3D, from := 0) -> void:
+	if not _ship_mode:
+		_clear()
+		_ship_mode = true
+		var we := WorldEnvironment.new()
+		var e := Environment.new()
+		e.background_mode = Environment.BG_CLEAR_COLOR
+		e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		e.ambient_light_color = Color(0.75, 0.7, 0.65)
+		e.ambient_light_energy = 0.7
+		we.environment = e
+		vp.add_child(we)
+		var sun := DirectionalLight3D.new()
+		sun.rotation_degrees = Vector3(-45, 35, 0)
+		sun.light_energy = 1.5
+		sun.light_color = Color(1.0, 0.92, 0.82)
+		vp.add_child(sun)
+		var rim := DirectionalLight3D.new()
+		rim.rotation_degrees = Vector3(-20, 200, 0)
+		rim.light_energy = 0.7
+		rim.light_color = Color(0.7, 0.8, 1.0)
+		vp.add_child(rim)
+	var old_spin := 0.8
+	for it in _items:
+		old_spin = (it.get_node("Spin") as Node3D).rotation.y
+		it.queue_free()
+	_items.clear()
+	var pivot := Node3D.new()
+	var spin := Node3D.new()
+	spin.name = "Spin"
+	pivot.add_child(spin)
+	# frame every hull to the same size: its longest side fills ~65% of the view's height, more on a wide view
+	spin.add_child(model)
+	_ship_model = model
+	_ship_box = _aabb(model)
+	_fit_ship()
+	spin.rotation.y = old_spin
+	vp.add_child(pivot)
+	_items.append(pivot)
+	pivot.position = Vector3(float(from) * cam.size * 1.2, 0, 0)
+	if from != 0:
+		create_tween().tween_property(pivot, "position:x", 0.0, 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func _aabb(n: Node) -> AABB:
+	var out := AABB()
+	var first := true
+	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		var t := Transform3D.IDENTITY
+		var p: Node = mi
+		while p != null and p != n:
+			if p is Node3D:
+				t = (p as Node3D).transform * t
+			p = p.get_parent()
+		var b := t * mi.get_aabb()
+		out = b if first else out.merge(b)
+		first = false
+	return out
+
+
+func _clear() -> void:
+	for c in vp.get_children():
+		if c != cam:
+			c.queue_free()
+	_items.clear()
+	_mats.clear()
+	_spots.clear()
+
+
+func _fit_ship() -> void:
+	if _ship_model == null or not is_instance_valid(_ship_model):
+		return
+	var longest := maxf(_ship_box.size.x, maxf(_ship_box.size.y, _ship_box.size.z))
+	var raw := size.x / size.y if size.y > 1.0 else 1.5
+	var want := minf(cam.size * 0.65 * clampf(raw, 1.0, 1.8), cam.size * raw * 0.8)
+	_ship_model.scale = Vector3.ONE * (want / maxf(0.01, longest))
+	_ship_model.position = -_ship_box.get_center() * _ship_model.scale.x
+
+
+func _layout() -> void:
+	if _ship_mode:
+		_fit_ship()
+		return
+	if size.y <= 0.0:
+		return
+	# keep the view's world height fixed; work out world units per UI unit
+	var per := cam.size / size.y
+	for i in _items.size():
+		var c: Vector2 = _spots[i][0]
+		var s: float = _spots[i][1]
+		if s <= 0.0:
+			_items[i].visible = false
+			continue
+		_items[i].visible = true
+		var off := (c - size * 0.5) * per
+		# orthographic: a move on screen is a move along the camera's right and up axes
+		var at := cam.basis.x * off.x - cam.basis.y * off.y
+		_items[i].position = at + Vector3(0, -s * per * 0.42, 0)
+		_items[i].set_meta("scale", s * per * 0.85)
+
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
+	_t += delta
+	for i in _items.size():
+		var it := _items[i]
+		var spin := it.get_node("Spin") as Node3D
+		spin.rotation.y += delta * (0.5 if _ship_mode else 0.7)
+		if _ship_mode:
+			continue
+		var want: float = float(it.get_meta("scale", 1.0)) * (1.1 if i == _picked else 1.0)
+		var s := lerpf(it.scale.x, want, minf(1.0, delta * 10.0)) if it.scale.x > 0.001 else want
+		it.scale = Vector3.ONE * s
+		spin.position.y = 0.08 + 0.05 * sin(_t * 1.6 + i)
+		var b := 1.3 if i == _picked else 0.92
+		for m: ShaderMaterial in _mats[i]:
+			m.set_shader_parameter("bright", b)
