@@ -370,6 +370,15 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   user's asks; one view and one shader program keep a phone to one extra pass and one compile. Alternatives: a
   viewport per good (what the old hull list did, seven passes), painted 2D icons (the brief before holograms).
   Layout, skins, art, numbers and the mapping are Claude's picks.
+- **The ship viewer** (the user, 2026-12-21: "a shipviewer mode where you can check your components"):
+  `scripts/ui/ship_viewer.gd` (`ShipViewer`, `Hud.open_viewer()`), your hull full screen and lit in its own
+  SubViewport, turned by a drag, zoomed by a pinch or the wheel. Glowing markers on the engines (the hull's nozzles
+  in `Data.HULLS`), guns, hold, hull and fold drive (those four from the model's bounds, nose -Z, so no per-hull data);
+  markers on the far side hide until you turn the ship. Tap one: the camera eases to it and a skinned panel shows
+  its level pips and number; docked it sells the next level (`RunState.upgrade`) and, on the hull, repair. It
+  replaced the shipyard list: the port's wrench tab opens it (the list page code is still in `port_ui.gd`, unused).
+  In flight it pauses the tree while open (it runs with `PROCESS_MODE_ALWAYS`). Opened in flight from a ship button
+  on the top bar until the console gets its own key ("View", the console agent's). Claude's picks throughout.
 - **The flight console** (the user, 2026-12-20: "The controls need to be an interactive spaceship controls kinda like
   the gulp mobile controls"): a 3D cockpit console along the bottom of the screen, after Gulp's panel
   (`Gulp/docs/notes/panel-title-ui.md`). Three housings: the helm (left: the stick, which leans; a red hull lamp that

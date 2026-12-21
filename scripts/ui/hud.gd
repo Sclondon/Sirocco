@@ -30,6 +30,8 @@ var best_label: Label
 var dev: DevPanel
 var flash_rect: ColorRect
 var top_bar: PanelContainer
+var viewer: ShipViewer
+var view_btn: Button
 var _taps := 0
 var _tap_time := 0.0
 
@@ -118,6 +120,9 @@ func setup(m: Main) -> void:
 	map.closed.connect(func() -> void: main.close_map())
 	popup = PopupUI.new()
 	root.add_child(popup)
+	viewer = ShipViewer.new()
+	viewer.main = m
+	root.add_child(viewer)
 	_build_title()
 	flash_rect = ColorRect.new()
 	flash_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -164,6 +169,11 @@ func _build_top() -> void:
 	hull_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hull_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(hull_bar)
+	# the ship viewer (until the console has a key for it)
+	view_btn = Icon.button("ship", Vector2(100, 92))
+	view_btn.name = "ShipView"
+	view_btn.pressed.connect(func() -> void: open_viewer())
+	row.add_child(view_btn)
 
 
 func _spacer() -> Control:
@@ -283,6 +293,8 @@ func _hide_all() -> void:
 	map.hide()
 	popup.hide()
 	top_bar.hide()
+	if viewer and viewer.visible:
+		viewer.close()
 	stick.release()
 	fire_btn.release()
 	if console:
@@ -336,3 +348,10 @@ func _on_day_input(event: InputEvent) -> void:
 		if _taps >= 5:
 			_taps = 0
 			dev.toggle()
+
+
+## Opens the ship viewer: at port it sells upgrades in the market's skin; in flight it pauses the game.
+func open_viewer() -> void:
+	var at_port := main.state == Main.S.PORT
+	var s := port.skin if port.skin != "" else "desert"
+	viewer.open(at_port, s)

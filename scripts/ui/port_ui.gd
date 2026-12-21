@@ -574,8 +574,14 @@ func set_skin(s: String) -> void:
 
 
 func show_tab(t: int) -> void:
-	tab = t
 	_stop_hold()
+	if t == 1 and main != null and main.hud != null and main.hud.viewer != null:
+		# the shipyard is the ship viewer now (it sells each component's next level); the list page is retired
+		for i in _tab_buttons.size():
+			_tab_buttons[i].set_pressed_no_signal(i == tab)
+		main.hud.open_viewer()
+		return
+	tab = t
 	for i in _tab_buttons.size():
 		_tab_buttons[i].set_pressed_no_signal(i == t)
 	_market.visible = t == 0
