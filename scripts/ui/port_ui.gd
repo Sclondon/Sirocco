@@ -69,6 +69,8 @@ func _ready() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# a finger dragging more than this far scrolls the list instead of pressing what it started on
+	scroll.scroll_deadzone = 14
 	col.add_child(scroll)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -123,6 +125,17 @@ func rebuild() -> void:
 		for k in Data.UPGRADE_KEYS:
 			_list.add_child(_upgrade_row(k))
 		_list.add_child(_repair_row())
+	_pass_drags(_list)
+
+
+## Buttons, bars and pips default to STOP, which keeps a finger's drag from the ScrollContainer, so a list could
+## not be scrolled by a drag that began on one (the user, 2026-12-21: "you cant scroll the ships menu"). PASS lets
+## the drag reach the list as well; a tap still presses the button.
+func _pass_drags(n: Node) -> void:
+	for c in n.get_children():
+		if c is Control and (c as Control).mouse_filter == Control.MOUSE_FILTER_STOP:
+			(c as Control).mouse_filter = Control.MOUSE_FILTER_PASS
+		_pass_drags(c)
 
 
 func _act(f: Callable) -> void:
