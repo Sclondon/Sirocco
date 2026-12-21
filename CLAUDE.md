@@ -94,8 +94,10 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   cone, in the Crab's filaments), the Orion, Carina and Eagle nebulae (puffs to fly into, a flat glow under them that
   tints the galaxy seen through them, young stars; the Eagle's pillars), the Cat's Eye (a dying star in its shells)
   and Halley's Comet and Hale-Bopp on long ellipses round Sol (Kepler's equation), tails away from the star, longer
-  near it. Placed at their real galactic longitude and distance through `Data.galactic`, then pushed 700 clear of
-  every system's star and 600 of each other (`Wonders.layout`). Far off a point, nearer shrunk by the systems' curve,
+  near it. Placed exactly at their real galactic longitude and distance (d x cos b) through `Data.galactic`
+  (`Wonders.layout`; the user: "Their positions should be accurate", so no pushing clear of systems), each on the
+  layer of its real height (`Wonders.layer`, `Data.layer_for`; the Cat's Eye is on the upper layer, comets take
+  their star's); another layer's destination is only a faint point at `Data.layer_y`, not named or ridden. Far off a point, nearer shrunk by the systems' curve,
   named on look by Markers; destinations only (no trade, no harm). The black hole and the pulsar keep the ship and
   camera outside them and can be orbited: `Wonders.body_pos` / `body_radius` / `body_reach` for Main's bodies
   numbered after the stars. Drawn only with programs already compiled: Fx's flat and billboard additive setups with
