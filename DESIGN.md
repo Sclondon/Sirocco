@@ -150,8 +150,13 @@ these notes, the game shows just the symbol.
   over about 5 s, where the ship passed. Ordinary flight leaves an eighth of it (Claude's pick). A light camera kick
   and a small view stretch while folding. Gulp's boat wake runs a wave simulation on the GPU; here a trail of points
   read by the galaxy's own shader does it (`scripts/fx/wake.gdshader`, now the stars' and haze's shader: no extra
-  programs or render passes on phones). From the chase camera the churn shows best right behind the ship and when
-  turning back along the lane. Speed, charge time and wake strength are on the dev panel.
+  programs or render passes on phones). Then the user, of the live build: "the jump wake doesnt work at all, its just
+  a glow on the bottom of the screen, should be coming off the ship, and the galaxy is still too low". So a ribbon
+  now comes off the ship along the same trail: from just under the engines, a white-blue churn down the middle and
+  two bright crests spreading into a V (about the Kelvin angle, up to 150 each side), sinking into the soup over 250
+  behind and fading over about 3 s (mode 2 of the same shader, rebuilt each frame; strong only when folding). And
+  the galaxy's depth is squashed (`Galaxy.squash`): the bulk of the stars and the brightest haze now lie within about
+  150 of the flight plane, with a faint tail to about 270. Speed, charge time and wake strength are on the dev panel.
 
 ### Ship effects (the user's ask; looks Claude's picks)
 Every hull has its own engine glow, set in its row of `Data.HULLS` and placed on that model's nozzles: Drifter four

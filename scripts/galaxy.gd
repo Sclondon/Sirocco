@@ -26,7 +26,13 @@ const STARS_ARMS := 56000
 const STARS_DISC := 15000
 const CLUMPS := 40 # nebula clumps with volume...
 const PUFFS := 10 # ...each this many big faint puffs at different depths
-const DEPTH_MAX := 2200.0 # the deepest star below the top surface
+const DEPTH_MAX := 2200.0 # the deepest star below the top surface, as generated (before squash())
+## Depth as drawn (the user, 2026-12-20: "the galaxy is still too low"): the generated depths are squashed so the
+## bulk of the stars and the brightest haze lie within about 130 of the top (so within ~150 of the flight plane),
+## with a faint tail below: squash(d) = SQUASH_BULK x (1 - e^(-d / SQUASH_SCALE)) + SQUASH_TAIL x d.
+const SQUASH_BULK := 110.0
+const SQUASH_SCALE := 350.0
+const SQUASH_TAIL := 0.06
 # haze layers: [depth below the top, turn (radians), scale, strength]. Turned a little each, so the arms seem to
 # twist down through the disc and the layers never line up into one flat picture.
 const HAZE_LAYERS := [[-40.0, 0.0, 1.0, 0.3], [-280.0, 0.2, 0.96, 0.4], [-750.0, 0.4, 0.9, 0.55]]
@@ -48,6 +54,17 @@ var _trail: Array[Vector4] = []
 var _clock := 0.0
 var _last := Vector3.INF
 var _last_t := 0.0
+## The wake as the play camera sees it, coming off the ship (the user: "its just a glow on the bottom of the screen,
+## should be coming off the ship"): a strip along the trail from just under the engines down into the soup, rebuilt
+## each frame (scripts/fx/wake.gdshader, mode 2). Claude's numbers.
+const RIBBON_LEN := 900.0 # how far back along the path it reaches
+const RIBBON_SPREAD := 0.36 # half-width grows this much per unit behind (about the Kelvin angle)
+const RIBBON_WIDE := 150.0 # and stops growing here
+const RIBBON_FADE := 3.0 # seconds for a stretch of it to fade to a third
+const RIBBON_SINK := 250.0 # over this far behind, it sinks from just under the ship into the top of the soup
+var _ribbon: MeshInstance3D
+var _ribbon_mesh: ImmediateMesh
+var _ribbon_mat: ShaderMaterial
 var _haze_mat: ShaderMaterial
 
 
@@ -111,7 +128,7 @@ func build() -> void:
 			var p := Vector3(at.x, -depth, at.z) + off
 			p.y = minf(p.y, -200.0)
 			# never wider than its depth, so no puff swamps the view from just above
-			var size := minf(rng.randf_range(160.0, 380.0), -p.y * 0.9)
+			var size := minf(rng.randf_range(160.0, 380.0), squash(-p.y) * 1.2 + 30.0)
 			_put(buf, i, p, size, tint * rng.randf_range(0.03, 0.06))
 			i += 1
 
@@ -134,6 +151,18 @@ func build() -> void:
 	stars.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(stars)
 
+	_ribbon_mat = ShaderMaterial.new()
+	_ribbon_mat.shader = _star_mat.shader
+	_ribbon_mat.set_shader_parameter("mode", 2)
+	_ribbon_mat.render_priority = 1
+	_ribbon_mesh = ImmediateMesh.new()
+	_ribbon = MeshInstance3D.new()
+	_ribbon.mesh = _ribbon_mesh
+	_ribbon.top_level = true # laid in the world, not in the turned galaxy
+	_ribbon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_ribbon)
+	_ribbon.global_transform = Transform3D.IDENTITY
+
 	# the haze: one flat picture drawn at three depths in one batch
 	var pm := PlaneMesh.new()
 	pm.size = Vector2.ONE * RADIUS * 2.0
@@ -144,14 +173,14 @@ func build() -> void:
 	hm.instance_count = HAZE_LAYERS.size()
 	for k in HAZE_LAYERS.size():
 		var l: Array = HAZE_LAYERS[k]
-		var t := Transform3D(Basis(Vector3.UP, float(l[1])).scaled(Vector3.ONE * float(l[2])), Vector3(0, float(l[0]), 0))
+		var t := Transform3D(Basis(Vector3.UP, float(l[1])).scaled(Vector3.ONE * float(l[2])), Vector3(0, -squash(-float(l[0])), 0))
 		hm.set_instance_transform(k, t)
 		var s: float = l[3]
 		hm.set_instance_color(k, Color(s, s, s))
 	_haze_mat = ShaderMaterial.new() # the same shader as the stars, in its haze mode (the wake thins and lights it)
 	_haze_mat.shader = _star_mat.shader
 	_haze_mat.set_shader_parameter("tex", load(HAZE_PATH))
-	_haze_mat.set_shader_parameter("haze", true)
+	_haze_mat.set_shader_parameter("mode", 1)
 	_haze_mat.render_priority = -11 # under the stars
 	haze = MultiMeshInstance3D.new()
 	haze.multimesh = hm
@@ -168,7 +197,7 @@ func set_bright(bright: float) -> void:
 
 ## Called every frame with the ship: leaves a place in the trail as it moves and hands the trail to the stars.
 ## Faster is stronger: folding parts the soup, ordinary flight barely ripples it.
-func stir(pos: Vector3, speed: float, delta: float) -> void:
+func stir(pos: Vector3, speed: float, delta: float, fwd := Vector3.ZERO) -> void:
 	if _star_mat == null:
 		return
 	_clock += delta
@@ -198,6 +227,7 @@ func stir(pos: Vector3, speed: float, delta: float) -> void:
 		lo = Vector2(minf(lo.x, t.x), minf(lo.y, t.y))
 		hi = Vector2(maxf(hi.x, t.x), maxf(hi.y, t.y))
 		oldest = maxf(oldest, age)
+	_build_ribbon(pos, fwd, clampf(speed / FOLD_SPEED, 0.0, 1.5) * wake_strength)
 	for m in [_star_mat, _haze_mat]:
 		m.set_shader_parameter("trail_count", live.size())
 	if live.is_empty():
@@ -210,8 +240,74 @@ func stir(pos: Vector3, speed: float, delta: float) -> void:
 		m.set_shader_parameter("top_y", global_position.y)
 
 
+## The ribbon: from the ship's stern back along the trail, newest first; each point's width, height and fade.
+func _build_ribbon(pos: Vector3, fwd: Vector3, now_w: float) -> void:
+	_ribbon_mesh.clear_surfaces()
+	_ribbon_mat.set_shader_parameter("ribbon_strength", 1.0)
+	var pts: Array[Vector3] = []
+	var alpha: Array[float] = []
+	var back: Array[float] = []
+	var top := global_position.y
+	pts.append(pos - fwd * 3.0)
+	alpha.append(_ribbon_alpha(now_w, 0.0))
+	back.append(0.0)
+	var run := 0.0
+	for k in range(_trail.size() - 1, -1, -1):
+		var t := _trail[k]
+		var p := Vector3(t.x, 0.0, t.y)
+		var prev := pts[pts.size() - 1]
+		var step := Vector2(p.x - prev.x, p.z - prev.z).length()
+		if step < 1.0:
+			continue
+		if step > 120.0: # a jump in the trail (a tow): stop there
+			break
+		run += step
+		if run > RIBBON_LEN:
+			break
+		pts.append(p)
+		alpha.append(_ribbon_alpha(t.w, _clock - t.z))
+		back.append(run)
+	if pts.size() < 2:
+		_ribbon.hide()
+		return
+	var any := false
+	for a in alpha:
+		any = any or a > 0.01
+	if not any:
+		_ribbon.hide()
+		return
+	_ribbon.show()
+	# lift each point: just under the ship at the stern, sinking into the soup behind
+	for k in pts.size():
+		pts[k].y = lerpf(pos.y - 2.5, top - 8.0, smoothstep(0.0, RIBBON_SINK, back[k]))
+	_ribbon_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _ribbon_mat)
+	for k in pts.size() - 1:
+		var a := pts[k]
+		var b := pts[k + 1]
+		var along := Vector3(b.x - a.x, 0.0, b.z - a.z).normalized()
+		var side := Vector3(-along.z, 0.0, along.x)
+		var wa := 5.0 + minf(back[k] * RIBBON_SPREAD, RIBBON_WIDE)
+		var wb := 5.0 + minf(back[k + 1] * RIBBON_SPREAD, RIBBON_WIDE)
+		var quad := [[a - side * wa, 0.0, back[k], alpha[k]], [a + side * wa, 1.0, back[k], alpha[k]],
+			[b + side * wb, 1.0, back[k + 1], alpha[k + 1]], [b - side * wb, 0.0, back[k + 1], alpha[k + 1]]]
+		# both windings, so it shows from above and below
+		for idx in [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]:
+			var v: Array = quad[idx]
+			_ribbon_mesh.surface_set_uv(Vector2(v[1], v[2]))
+			_ribbon_mesh.surface_set_color(Color(1, 1, 1, v[3]))
+			_ribbon_mesh.surface_add_vertex(v[0])
+	_ribbon_mesh.surface_end()
+
+
+## How bright a stretch of ribbon is: strong only when folding (a strength near 1), fading with its age.
+func _ribbon_alpha(w: float, age: float) -> float:
+	return pow(clampf(w, 0.0, 1.5), 1.5) * exp(-age / RIBBON_FADE)
+
+
 ## Forget the trail (a new run, a dock).
 func calm() -> void:
+	if _ribbon_mesh != null:
+		_ribbon_mesh.clear_surfaces()
 	_trail.clear()
 	_last = Vector3.INF
 	if _star_mat != null:
@@ -238,8 +334,14 @@ func _size(rng: RandomNumberGenerator) -> float:
 
 
 ## Stars near the top are fine dust (they are seen from close by), deeper ones full size.
+## A generated depth (>= 0) as drawn: see SQUASH_BULK.
+static func squash(d: float) -> float:
+	d = clampf(d, 0.0, DEPTH_MAX)
+	return SQUASH_BULK * (1.0 - exp(-d / SQUASH_SCALE)) + SQUASH_TAIL * d
+
+
 func _depth_size(y: float) -> float:
-	return clampf(0.15 + -y / 300.0, 0.15, 1.4)
+	return clampf(0.12 + squash(-y) / 200.0, 0.12, 0.9) # sized by depth as drawn: the squashed cloud is closer
 
 
 func _young(rng: RandomNumberGenerator) -> Color:
@@ -271,7 +373,7 @@ func _put(buf: PackedFloat32Array, i: int, p: Vector3, s: float, c: Color) -> vo
 	buf[o + 4] = 0.0
 	buf[o + 5] = s
 	buf[o + 6] = 0.0
-	buf[o + 7] = clampf(p.y, -DEPTH_MAX, 0.0)
+	buf[o + 7] = -squash(-p.y)
 	buf[o + 8] = 0.0
 	buf[o + 9] = 0.0
 	buf[o + 10] = s

@@ -211,7 +211,9 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   uniform, so one program). Stars are pushed out of the trough and by spreading rings and brightened; haze thins and
   glows. Only stars inside the trail's box run the loop. Why: Gulp's wake is a GPU wave simulation in SubViewports
   (more programs and passes than a phone build wants); a point trail in the medium's own shader is the cheap form.
-  The old tunnel/ribbon/streak textures are retired, unused.
+  The old tunnel/ribbon/streak textures are retired, unused. A wake ribbon (`Galaxy._build_ribbon`, shader mode 2)
+  comes off the ship along the trail so the play camera sees it (the user: "should be coming off the ship"), and the
+  galaxy's generated depths go through `Galaxy.squash` (bulk within ~150 of the plane; the user: "still too low").
 - **Encounters are ships in the world** (the user, 2026-12-20: "you should have to run into the pirates, traders etc
   going about their business"): `scripts/traffic.gd` (`Main.traffic`) makes pirate groups (patrolling lanes or
   lurking), traders (planet-to-planet routes) and wrecks in a ring round the player, removes them far off, and calls

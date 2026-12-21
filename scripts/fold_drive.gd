@@ -218,7 +218,7 @@ func _process(delta: float) -> void:
 	if main.galaxy != null:
 		main.galaxy.wake_strength = wake_strength
 		if main.state == Main.S.FLY:
-			main.galaxy.stir(s.position, s.speed, delta)
+			main.galaxy.stir(s.position, s.speed, delta, s.forward())
 	# the charge: a glow gathering at the nose
 	if mode == F.CHARGE:
 		var c := clampf(_t / maxf(charge_time, 0.01), 0.0, 1.0)
