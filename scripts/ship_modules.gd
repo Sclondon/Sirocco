@@ -20,6 +20,9 @@ const LIST := [
 	{"id": "guns", "needs": "guns", "socket": "button", "part": "ModFire", "icon": "fire", "rank": 0, "hold": true},
 	{"id": "fold", "needs": "fold", "socket": "lever", "part": "ModFold", "icon": "fold", "rank": 1},
 	{"id": "launch", "needs": "bay", "socket": "key", "part": "ModLaunch", "icon": "launch", "rank": 2},
+	# the layer switch (Main.switch_layer): two screen buttons, up and down (no 3D part yet)
+	{"id": "layer_up", "needs": "layers", "socket": "key", "part": "", "icon": "tri_up", "rank": 3},
+	{"id": "layer_down", "needs": "layers", "socket": "key", "part": "", "icon": "tri_down", "rank": 4},
 ]
 
 ## The console's sockets by kind, in the order they fill (each has a blank cover in console.glb: Blank<socket>).
@@ -60,6 +63,8 @@ static func components(run: RunState) -> Array[String]:
 		out.append("guns")
 	if Data.hull_bay(run.kind) > 0:
 		out.append("bay")
+	if Data.LAYERS.size() > 1: # every ship can switch layers
+		out.append("layers")
 	for c in test_components:
 		if not out.has(c):
 			out.append(c)

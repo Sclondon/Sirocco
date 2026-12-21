@@ -53,6 +53,8 @@ func _ready() -> void:
 	ShipModules.hook("fold", func() -> bool: return main.fold != null and (_engaged() or main.fold.available()),
 		func() -> void: _throw(not _engaged()))
 	ShipModules.hook("launch", _can_launch, func() -> void: main.wing.toggle())
+	ShipModules.hook("layer_up", func() -> bool: return main.can_switch_layer(1), func() -> void: main.switch_layer(1))
+	ShipModules.hook("layer_down", func() -> bool: return main.can_switch_layer(-1), func() -> void: main.switch_layer(-1))
 
 
 ## Is this a phone or tablet (thumbs, not a mouse)? `-- --phone` forces it for pictures.

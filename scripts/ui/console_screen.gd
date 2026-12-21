@@ -95,8 +95,16 @@ func press(index: int, at: Vector2) -> bool:
 					_answer(p[1])
 				return true
 		return true # (the glass is the hail: a tap elsewhere on it does nothing)
+	# the buttons' whole corner of the glass answers, by the nearest button (the targets are small on a phone)
+	var near := -1
+	var nd := INF
 	for k in _mod_rects.size():
-		if _mod_rects[k].grow(6.0).has_point(at):
+		var d := _mod_rects[k].get_center().distance_to(at)
+		if at.x > 336.0 and at.y > 222.0 and d < nd:
+			nd = d
+			near = k
+	for k in _mod_rects.size():
+		if k == near or _mod_rects[k].grow(6.0).has_point(at):
 			var r: Dictionary = _mods[k]
 			var id := String(r["id"])
 			var h: Dictionary = ShipModules.hooks.get(id, {})
@@ -178,10 +186,12 @@ func _lay_out() -> void:
 	_icon("hull", Vector2(346, 70), 38, INK)
 	_icon("fuel", Vector2(346, 122), 38, Data.good_color(Data.SPICE))
 	_icon("engine", Vector2(346, 174), 38, INK)
+	# (two or fewer: full-height buttons, the bigger target for a thumb on a small phone screen)
+	var tall := _mods.size() <= 2
 	for k in mini(_mods.size(), 4):
-		var r := Rect2(348.0 + (k % 2) * 80.0, 232.0 + (k / 2) * 76.0, 68.0, 68.0)
+		var r := Rect2(348.0 + (k % 2) * 82.0, 232.0 + (k / 2) * 76.0, 74.0, 146.0 if tall else 68.0)
 		_mod_rects.append(r)
-		_icon(String(_mods[k]["icon"]), r.position + Vector2(10, 10), 48, INK)
+		_icon(String(_mods[k]["icon"]), r.get_center() - Vector2(26, 26), 52, INK)
 
 
 # ---------------------------------------------------------------- drawing
@@ -242,6 +252,19 @@ func _draw_scan() -> void:
 	_scanner(Vector2(172, 226), 148.0)
 
 
+# Is this place on the layer flown now? Outposts and gates belong to the nearest system's layer (open space: yes).
+func _here(p: Vector3) -> bool:
+	var best := -1
+	var bd := INF
+	for s in Data.SYSTEMS.size():
+		var sp := Data.system_pos(s)
+		var d := Vector2(p.x - sp.x, p.z - sp.z).length()
+		if d < bd:
+			bd = d
+			best = s
+	return best < 0 or bd > Data.system_reach(best) * 1.5 or Data.on_layer(best)
+
+
 func _scanner(c: Vector2, rad: float) -> void:
 	var s := main.ship
 	for k in 3:
@@ -261,6 +284,8 @@ func _scanner(c: Vector2, rad: float) -> void:
 		return Vector2(rel.dot(right), -rel.dot(fwd)) * k_px
 	# worlds as rings
 	for i in Data.PLANETS.size():
+		if not Data.planet_on_layer(i): # (only the layer flown now)
+			continue
 		var v: Vector2 = place.call(Data.planet_pos(i))
 		var r := Data.planet_radius(i) * k_px
 		if v.length() - r < rad:
@@ -269,12 +294,12 @@ func _scanner(c: Vector2, rad: float) -> void:
 	if main.lanes:
 		for o: Dictionary in main.lanes.outposts:
 			var v: Vector2 = place.call(o["pos"])
-			if v.length() < rad:
+			if v.length() < rad and _here(o["pos"]):
 				face.draw_rect(Rect2(c + v - Vector2(5, 5), Vector2(10, 10)), STATION, false, 2.5)
 	if main.gates:
 		for g: Dictionary in main.gates.gates:
 			var v: Vector2 = place.call(g["pos"])
-			if v.length() < rad:
+			if v.length() < rad and _here(g["pos"]):
 				var q := c + v
 				face.draw_polyline(PackedVector2Array([q + Vector2(0, -8), q + Vector2(8, 0), q + Vector2(0, 8), q + Vector2(-8, 0), q + Vector2(0, -8)]), GATE, 2.5)
 	# ships

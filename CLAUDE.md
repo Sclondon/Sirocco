@@ -462,7 +462,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   bot): a portrait in the caller's colour, the offer, reply plates (paying "-N" on gold, fighting on red), the whole
   lower half of the glass answering by column. The end-of-run, robbed and tow cards stay on `PopupUI`.
   **Modules** (`scripts/ship_modules.gd`, `ShipModules`): `components(run)` is the one list of what is fitted ("fold",
-  "guns", "bay"; a hull row may say `"fold": false` / `"guns": false`); the ship viewer reads the same list. `LIST` maps
+  "guns", "bay", and "layers" on every ship, which puts the layer switch (`Main.switch_layer`) on the screen as up and down buttons, full height while they are the only two, the buttons' whole corner of the glass answering; a hull row may say `"fold": false` / `"guns": false`); the ship viewer reads the same list. `LIST` maps
   component -> control (socket kind, 3D part name in the glb, icon, rank, hold); `fit` fills `SOCKETS` by rank and
   sends the rest to the screen; `hook(id, can, use, up)` wires a control. Console refits itself whenever the list
   changes (a hull bought). To add a component: a row (or `register`), a hook, and a part at a socket in
