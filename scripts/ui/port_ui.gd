@@ -31,6 +31,10 @@ var _day: Label
 var _gold: Label
 var _hold: HoldBar
 var _hold_l: Label
+var _fuel: ProgressBar
+var _fuel_l: Label
+var _fill: Button
+var _fill_l: Label
 var _tabs: HBoxContainer
 var _tab_buttons: Array[Button] = []
 var _launch: Button
@@ -156,6 +160,38 @@ func _build_header() -> void:
 	r2.add_child(_hold)
 	_hold_l = _label(38)
 	r2.add_child(_hold_l)
+	# the tank (spice is fuel): its level and one tap to fill it, hold spice first, then bought here
+	var r3 := HBoxContainer.new()
+	r3.add_theme_constant_override("separation", 8)
+	col.add_child(r3)
+	r3.add_child(Icon.make("fuel", 44))
+	_fuel = ProgressBar.new()
+	_fuel.show_percentage = false
+	_fuel.custom_minimum_size = Vector2(120, 34)
+	_fuel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fuel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_fuel.mouse_filter = Control.MOUSE_FILTER_PASS
+	r3.add_child(_fuel)
+	_fuel_l = _label(38)
+	r3.add_child(_fuel_l)
+	_fill = Button.new()
+	_fill.name = "Fill"
+	_fill.theme_type_variation = "BuyButton"
+	_fill.focus_mode = Control.FOCUS_NONE
+	_fill.custom_minimum_size = Vector2(190, 96)
+	var fr := HBoxContainer.new()
+	fr.alignment = BoxContainer.ALIGNMENT_CENTER
+	fr.add_theme_constant_override("separation", 6)
+	fr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_fill.add_child(_ignore(fr))
+	fr.add_child(Icon.make("fuel", 40))
+	fr.add_child(Icon.make("coin", 40))
+	_fill_l = _label(42)
+	fr.add_child(_fill_l)
+	_fill.pressed.connect(func() -> void:
+		main.run.fill(planet)
+		refresh())
+	r3.add_child(_fill)
 
 
 func _build_tabs() -> void:
@@ -608,6 +644,13 @@ func refresh() -> void:
 	_day.text = str(mini(floori(run.day), RunState.DAYS))
 	_hold_l.text = "%d/%d" % [run.cargo_count(), run.capacity()]
 	_hold.set_cargo(run.cargo, run.capacity())
+	_fuel.max_value = run.fuel_max()
+	_fuel.value = run.fuel
+	_fuel.modulate = Data.good_color(Data.SPICE).lightened(0.2) if run.fuel > run.fuel_max() * 0.25 else Color(1, 0.45, 0.4)
+	_fuel_l.text = "%d/%d" % [floori(run.fuel + 0.001), int(run.fuel_max())]
+	_fill.visible = run.fuel_room() > 0
+	_fill_l.text = str(run.fill_cost(planet))
+	_fill.disabled = run.cargo[Data.SPICE] <= 0 and run.gold < run.price(planet, Data.SPICE)
 	if tab == 0:
 		_refresh_market(run, pal)
 	elif tab == 1:
@@ -694,6 +737,8 @@ func _stat(k: String) -> Array:
 			return [int(run.max_speed()), int(run.max_speed()) + 9]
 		"guns":
 			return [int(run.gun_damage()), int(run.gun_damage()) + 6]
+		"tank":
+			return [int(run.fuel_max()), int(run.fuel_max()) + Data.TANK_STEP]
 	return [0, 0]
 
 

@@ -8,10 +8,10 @@ extends Control
 ## Marker places: engines from the hull's nozzles in Data.HULLS; guns, hold, hull and fold drive from the model's
 ## bounds (nose -Z), so every hull gets them without per-hull data.
 
-const KEYS := ["engine", "guns", "hold", "hull", "fold", "bay"]
-const ICONS := {"hold": "crate", "hull": "hull", "engine": "engine", "guns": "fire", "fold": "fold", "bay": "launch"}
+const KEYS := ["engine", "guns", "hold", "hull", "tank", "fold", "bay"]
+const ICONS := {"hold": "crate", "hull": "hull", "engine": "engine", "guns": "fire", "fold": "fold", "bay": "launch", "tank": "fuel"}
 ## Always fitted (the hull itself and what every ship has); the rest only when ShipModules lists them.
-const CORE := ["engine", "hold", "hull"]
+const CORE := ["engine", "hold", "hull", "tank"]
 
 var main: Main
 var docked := false
@@ -180,7 +180,10 @@ func _build_panel() -> void:
 	_p_fix = _price_button("Button", "wrench")
 	_p_fix.name = "Repair"
 	_p_fix.pressed.connect(func() -> void:
-		main.run.repair()
+		if focus == "tank":
+			main.run.fill(main.docked_at)
+		else:
+			main.run.repair()
 		refresh())
 	_p_fix_l = _p_fix.get_meta("label")
 	r2.add_child(_p_fix)
@@ -198,7 +201,9 @@ func _price_button(variation: String, icon: String) -> Button:
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	b.add_child(r)
-	r.add_child(Icon.make(icon, 44))
+	var ic := Icon.make(icon, 44)
+	r.add_child(ic)
+	b.set_meta("icon", ic)
 	var l := Label.new()
 	l.add_theme_font_size_override("font_size", 42)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -277,6 +282,7 @@ func _load_ship(h: int) -> void:
 		"hull": Vector3(_box.end.x - _box.size.x * 0.12, c.y, c.z - _box.size.z * 0.1),
 		"fold": Vector3(c.x, _box.end.y - _box.size.y * 0.1, c.z + _box.size.z * 0.25),
 		"bay": Vector3(c.x, _box.position.y + _box.size.y * 0.12, c.z + _box.size.z * 0.15),
+		"tank": Vector3(_box.position.x + _box.size.x * 0.15, c.y, c.z + _box.size.z * 0.3),
 	}
 
 
@@ -370,13 +376,21 @@ func refresh() -> void:
 		_p_buy_l.text = str(cost)
 		_p_buy.disabled = run.gold < cost
 	var hull := focus == "hull"
-	_p_bar.get_parent().visible = hull
-	_p_bar.max_value = run.max_hull()
-	_p_bar.value = run.hull
-	var rc := run.repair_cost()
-	_p_fix.visible = hull and docked and rc > 0
-	_p_fix_l.text = str(rc)
-	_p_fix.disabled = run.gold <= 0
+	var tank := focus == "tank"
+	_p_bar.get_parent().visible = hull or tank
+	_p_bar.max_value = run.fuel_max() if tank else run.max_hull()
+	_p_bar.value = run.fuel if tank else run.hull
+	(_p_fix.get_meta("icon") as Icon).set_kind("fuel" if tank else "wrench", Icon.AMBER)
+	if tank:
+		var fc := run.fill_cost(main.docked_at) if docked else 0
+		_p_fix.visible = docked and run.fuel_room() > 0
+		_p_fix_l.text = str(fc)
+		_p_fix.disabled = run.cargo[Data.SPICE] <= 0 and run.gold < run.price(main.docked_at, Data.SPICE)
+	else:
+		var rc := run.repair_cost()
+		_p_fix.visible = hull and docked and rc > 0
+		_p_fix_l.text = str(rc)
+		_p_fix.disabled = run.gold <= 0
 	_fit.call_deferred()
 
 
@@ -391,6 +405,8 @@ func _stat(k: String) -> Array:
 			return [int(run.max_speed()), int(run.max_speed()) + 9]
 		"guns":
 			return [int(run.gun_damage()), int(run.gun_damage()) + 6]
+		"tank":
+			return [int(run.fuel_max()), int(run.fuel_max()) + Data.TANK_STEP]
 		"bay":
 			return [int(Data.HULLS[run.kind].get("bay", 0)), ""]
 		"fold":
