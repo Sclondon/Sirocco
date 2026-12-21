@@ -275,6 +275,9 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `Main._lagged_forward` eases the heading the camera follows over `cam_lag` (0.3 s, dev slider "camera lag"; the
   position's ease rate is 1.2 / cam_lag, 4 a second as before), frame-rate free; the orbit frame blends the lag
   out, and snaps take the ship's heading at once. Numbers Claude's picks.
+- **House ships** (bb634a2): one model per approved v2 house sheet, flown by that house's patrols and escorts; glbs in
+  `assets/models/houses/`, the house-to-model table `Data.HOUSE_SHIPS` (others fall back to `NAVY_FALLBACK`), loaded
+  by `Models.house_ship(name)`; pipeline settings in `tools/house_ships.py`.
 - **Fighters** (`scripts/wing.gd`, `Main.wing`): hulls with a `bay` in `Data.HULLS` (Mantle 3, Regent 4, Barge 6;
   Claude's picks) launch them from the console's Launch key (right housing, top middle, a delta-fighter symbol; L
   on keys). They drop out under the carrier one by one, take places either side, go for pirates within 280 of the
