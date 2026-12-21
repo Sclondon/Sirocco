@@ -190,6 +190,9 @@ func step(delta: float) -> void:
 		if _ahead(s, Data.system_pos(i), Data.star_radius(i) * maxf(main.star_big, 1.0), lead):
 			_drop()
 			return
+	if main.gates != null and main.gates.blocks(s, lead): # a Wheel gate, as any other body
+		_drop()
+		return
 	if s.position.length() > Data.WORLD_EDGE - 40.0:
 		_drop()
 

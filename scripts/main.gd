@@ -100,6 +100,7 @@ var _ship_kind := 0
 var traders: Array[Node3D] = [] # passing trader ships (looks only; the deal is the card)
 var fold: FoldDrive # the long-distance drive and its wake (scripts/fold_drive.gd)
 var traffic: Traffic # pirates, traders and wrecks out in the world (scripts/traffic.gd)
+var gates: Gates # the Wheel gates, portals between far systems (scripts/gates.gd)
 
 
 func _ready() -> void:
@@ -116,6 +117,10 @@ func _ready() -> void:
 	traffic = Traffic.new()
 	traffic.main = self
 	add_child(traffic)
+	gates = Gates.new()
+	gates.main = self
+	add_child(gates)
+	gates.build()
 	_load_best()
 	show_title()
 	if bot:
@@ -284,7 +289,7 @@ func _scale_systems() -> void:
 	var from := ship.position if ship != null and ship.visible else Vector3(cam.position.x, 0.0, cam.position.z)
 	for s in Data.SYSTEMS.size():
 		var c := Data.system_pos(s)
-		var d := from.distance_to(c)
+		var d := gates.seen(from, c) if gates != null else from.distance_to(c) # (through a gate's mouth too)
 		var span := maxf(shrink_far - shrink_near, 1.0)
 		var t := clampf((shrink_far - d) / span, 0.0, 1.0)
 		t = t * t * (3.0 - 2.0 * t)
@@ -325,7 +330,7 @@ func _scale_systems() -> void:
 		var c := Data.system_pos(s)
 		var at := c + (Data.planet_pos(i) - c) * sys_scale[s]
 		planets[i].position = at
-		planet_k[i] = sys_scale[s] * _shrink(from.distance_to(at) - Data.planet_radius(i) * sys_scale[s], body_near, body_far, body_min)
+		planet_k[i] = sys_scale[s] * _shrink((gates.seen(from, at) if gates != null else from.distance_to(at)) - Data.planet_radius(i) * sys_scale[s], body_near, body_far, body_min)
 		planets[i].scale = Vector3.ONE * planet_k[i]
 
 
@@ -810,6 +815,8 @@ func _clear_space() -> void:
 		fold.stop()
 	if traffic != null:
 		traffic.clear()
+	if gates != null:
+		gates.reset()
 	for p in pirates:
 		p.queue_free()
 	pirates.clear()
@@ -848,7 +855,9 @@ func _process(delta: float) -> void:
 			cam.look_at(Vector3.ZERO)
 		S.FLY:
 			_fly(delta)
+			gates.cam_in() # a gate's far side: the camera follows the ship from its own side (scripts/gates.gd)
 			_follow_cam(delta, false)
+			gates.cam_out()
 		S.PORT:
 			if bot:
 				_bot_port(delta)
@@ -887,8 +896,10 @@ func _fly(delta: float) -> void:
 	ship.steer = clampf(steer, -1.0, 1.0)
 	ship.throttle = hud.lever.lever
 	ship.max_speed = run.max_speed()
+	var was := ship.position
 	fold.step(delta)
 	ship.step(delta)
+	gates.step_ship(was, delta)
 	_orbit(delta)
 	_push_out(ship, orbit_floor() if ship.sphere else ship_pad())
 	run.advance(delta / DAY_SECONDS * fold.day_rate())
@@ -920,7 +931,7 @@ func _follow_cam(delta: float, snap: bool) -> void:
 	var portrait := vp.y > vp.x
 	var k := pow(ship_size(), 0.75) # bigger hulls: the camera sits further back
 	var back := (20.0 if portrait else 22.0) * k
-	var up := (19.0 if portrait else 10.0) * k
+	var up := gates.cam_up((19.0 if portrait else 10.0) * k, ship.position) # low enough to pass through a gate
 	cam.keep_aspect = Camera3D.KEEP_WIDTH if portrait else Camera3D.KEEP_HEIGHT
 	cam.fov = 62.0 + (fold.fov_add() if fold != null else 0.0)
 	var f := ship.forward()
@@ -991,6 +1002,8 @@ func _push_out(n: Node3D, pad: float) -> void:
 			ms = _star_stop(s, pad + 10.0) # the star as drawn there
 		if ds.length() < ms:
 			n.position = Data.system_pos(s) + ds.normalized() * ms
+	if gates != null:
+		gates.push(n, pad) # off the gates' hulls
 	if n.position.length() > Data.WORLD_EDGE:
 		n.position = n.position.normalized() * Data.WORLD_EDGE
 	if not (n == ship and ship.sphere): # riding a planet's sphere the ship leaves the plane
@@ -1135,6 +1148,8 @@ func dev_encounter(k: int) -> void:
 ## Dev: pays for and buys the next hull in the list (wraps round to the first).
 func dev_next_hull() -> void:
 	var h := (run.kind + 1) % Data.HULLS.size()
+	while not Data.for_sale(h):
+		h = (h + 1) % Data.HULLS.size()
 	run.gold += run.hull_cost(h)
 	if buy_hull(h) and state == S.PORT:
 		hud.port.rebuild()
@@ -1285,6 +1300,8 @@ func _bot_port(delta: float) -> void:
 	for g in Data.GOODS.size():
 		run.sell_all(docked_at, g)
 	var nxt := run.kind + 1
+	while nxt < Data.HULLS.size() and not Data.for_sale(nxt):
+		nxt += 1
 	if nxt < Data.HULLS.size() and run.gold >= run.hull_cost(nxt) + 800:
 		buy_hull(nxt)
 	var pick := 0

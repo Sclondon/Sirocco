@@ -62,6 +62,18 @@ func _draw() -> void:
 			best_text = "%s  %dd" % [Data.system_name(s), ceili(dist / speed / Main.DAY_SECONDS)]
 			best_pos = pos + Vector3(0, Data.star_radius(s) * main.star_scale(s) * 1.2, 0)
 			best_col = Data.SYSTEMS[s]["col"]
+	# the Wheel gates, named by the system each leads to (scripts/gates.gd)
+	if main.gates != null:
+		for i in main.gates.gates.size():
+			var g: Dictionary = main.gates.gates[i]
+			var gp: Vector3 = g["pos"]
+			var a := _angle_off(from, fwd, gp)
+			if a < best_angle:
+				best_angle = a
+				var dist := maxf(0.0, from.distance_to(gp) - Gates.HALF)
+				best_text = "» %s  %dd" % [Data.system_name(g["sys"]), ceili(dist / speed / Main.DAY_SECONDS)]
+				best_pos = gp + Vector3(0, Gates.OUTER * float(g["k"]) * 1.3, 0)
+				best_col = Gates.COL.lightened(0.35)
 
 	if main.course >= 0:
 		var k := main.planet_scale(main.course)

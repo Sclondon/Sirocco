@@ -141,7 +141,9 @@ const HULLS := [
 	{"name": "Barge", "model": "monolith_cruiser", "size": 14.0, "hold": 75, "hull": 200, "speed": 30, "guns": 8, "price": 6000,
 		"engine": {"style": "flare", "col": Color(1.0, 0.36, 0.08), "core": Color(1.0, 0.8, 0.45), "size": 0.45, "len": 6.5,
 			"nozzles": [Vector3(0.0, -0.05, 7.05), Vector3(0.0, -0.7, 7.05)]}},
-	{"name": "Wheel", "model": "spacing_guild", "size": 13.0, "hold": 90, "hull": 150, "speed": 32, "guns": 10, "price": 8500,
+	# RETIRED from the shipyard (2026-12-21): the Wheel's model is now the gates' long tube (scripts/gates.gd). The row
+	# stays, so hull numbers (RunState.kind) keep their places; for_sale() skips it.
+	{"name": "Wheel", "retired": true, "model": "spacing_guild", "size": 13.0, "hold": 90, "hull": 150, "speed": 32, "guns": 10, "price": 8500,
 		"engine": {"style": "ring", "col": Color(0.6, 0.45, 1.0), "core": Color(0.92, 0.88, 1.0), "size": 0.45, "len": 7.0,
 			"ring": 4.8, "nozzles": [Vector3(0.0, 0.0, 35.0)]}},
 	{"name": "Veil", "model": "bene_gesserit", "size": 6.5, "hold": 22, "hull": 180, "speed": 58, "guns": 14, "price": 9000,
@@ -158,6 +160,11 @@ const PIRATE_ENGINE := {"style": "jet", "col": Color(1.0, 0.16, 0.08), "core": C
 const TRADER_MODELS := ["flying_wing_dropship", "twin_hull_gunship", "imperial"]
 # a hull you leave is taken back for this share of its price
 const TRADE_IN := 0.5
+
+
+## Can hull h be bought at a shipyard (not a retired row)?
+static func for_sale(h: int) -> bool:
+	return not bool(HULLS[h].get("retired", false))
 
 
 static func hull_stat(h: int, k: String) -> int:

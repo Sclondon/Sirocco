@@ -241,6 +241,26 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `Main.meet_pirates(group)` / `Main.meet_trader(node)` when the ship meets one; then the old cards and fight run
   (met pirates move into `Main.pirates`). No timer (`Main.next_encounter` is unused, kept for old tools).
   `traffic.enabled = false` (tools) stops meetings and new ships. Numbers in DESIGN.md, Claude's picks.
+- **Decision: Wheel gates are seamless portals** (the user, 2026-12-21: "The wheel ship needs to be a much longer
+  tube", "They should act as shortcuts between systems", "Rather than docking its a tube you fly through", "It needs
+  like a portal non euclidean feature"). `scripts/gates.gd` (`Main.gates`): the Wheel's model (`spacing_guild.glb`,
+  71 m) at 6x as linked pairs on the longest trips (one gate per system, pairs at least 1200 apart, each tube outside
+  its system's furthest planet and clear of other systems; placed from `Data` at start). Both tubes of a pair lie
+  along the same line, so going through is a pure move (no turn; the sky matches). A plane halfway down each tube is
+  the portal: a second camera in a SubViewport sits at the partner by the same move as the play camera, near distance
+  set each frame to just short of the partner's plane (Godot 4 has no oblique near plane; Donitzo's Simple Portal
+  System compromise), drawn on a drum (a disc plus a few units' depth away from the camera, so the play camera's
+  near plane never cuts it) by `shaders/portal.gdshader` at SCREEN_UV. Ship and camera are moved across each on its own
+  crossing (`cam_shift` while the trailing camera is still this side; a ghost copy draws the half of the ship past
+  the plane), so there is no fade or pop. The portal camera's environment is linear with no glow (the play view
+  tonemaps the disc once; doubled, it came out pale). Only the nearest mouth on screen within 700 is drawn through, at
+  half the screen's size, every frame within 300 and every third further; others are a violet glow. Systems, planets
+  and tubes are sized by distance through the live mouth too (`seen`), so the far side looks as it will. Near a gate
+  the chase camera rides low enough to pass through the bore; a ship lined up with a mouth is drawn onto the axis; the
+  hull bumps ships off (speed x0.6, no damage); 2 days pass going through; the fold drive drops out short of one.
+  Traders route through a gate when it saves 300+; 40% of pirate groups lurk by a mouth. Labelled on look with the
+  system it leads to. The Wheel is out of the shipyard (`"retired"` in its `Data.HULLS` row, kept so hull numbers
+  keep their places; `Data.for_sale`). Picture check: `tools/gate_shots.gd`. Numbers and places Claude's picks.
 - UI is built in code in `scripts/ui/`. Use `set_anchors_and_offsets_preset`, not `set_anchors_preset`, on fresh
   controls (the latter keeps their zero size: the port list came out empty).
 - **The flight console** (the user, 2026-12-20: "The controls need to be an interactive spaceship controls kinda like

@@ -8,6 +8,8 @@ extends Node
 ##     Outrun them past `lose` and they go back to their beat.
 ##   - Traders fly real routes between planets, stop at the far planet a while, then set off for another. Fly up to
 ##     one (within `hail`) and it hails you: the trader card.
+##   - Traders take a Wheel gate when it makes their trip shorter; some pirate groups lurk by the gates' mouths
+##     (scripts/gates.gd; Claude's picks, 2026-12-21).
 ##   - Wrecks drift where they were lost; fly into one to salvage it (as before).
 ##   - Ships live in a ring round the player: made 520-820 away, gone past 1150, a cap per kind.
 ##   - Nothing starts during a fold (you fold past them), in orbit round a planet (pirates hold off outside it), or
@@ -148,9 +150,16 @@ func danger(p: Vector3) -> float:
 
 func _try_pirates() -> void:
 	var p := _spot(SPAWN_MIN, SPAWN_MAX, 1.3)
+	var lurk := false
+	if main.gates != null and rng.randf() < 0.4:
+		# waiting by a gate's mouth for whoever comes through
+		var q := main.gates.lurk_spot(main.ship.position, SPAWN_MIN, SPAWN_MAX * 1.2, rng)
+		if q != Vector3.INF and _clear(q, 60.0):
+			p = q
+			lurk = true
 	if p == Vector3.INF:
 		return
-	if rng.randf() * 2.2 > danger(p) * pirate_rate:
+	if not lurk and rng.randf() * 2.2 > danger(p) * pirate_rate:
 		return
 	var n := 1
 	if main.run.day > 40.0 and rng.randf() < 0.5:
@@ -159,7 +168,7 @@ func _try_pirates() -> void:
 		n += 1
 	var posts: Array[Vector3] = [p]
 	var lane := _lane(p)
-	if float(lane[0]) < 260.0 and rng.randf() < 0.6:
+	if not lurk and float(lane[0]) < 260.0 and rng.randf() < 0.6:
 		# a patrol up and down the lane
 		var along: Vector3 = lane[1]
 		posts = [p - along * 220.0, p + along * 220.0]
@@ -283,7 +292,7 @@ func _add_trader(p: Vector3, to: int) -> Node3D:
 	t.rotation.y = atan2(-to_v.x, -to_v.z)
 	main.add_child(t)
 	_beacon(t, TRADER_GLOW)
-	traders.append({"node": t, "to": to, "wait": 0.0, "hailed": false})
+	traders.append({"node": t, "to": to, "wait": 0.0, "hailed": false, "via": _via(p, to), "in": false})
 	return t
 
 
@@ -311,14 +320,37 @@ func _step_traders(delta: float) -> void:
 				t.position = Data.planet_pos(from) + way * (Data.planet_radius(from) + 20.0)
 				t.rotation.y = atan2(-way.x, -way.z)
 				t.show()
+				tr["via"] = _via(t.position, nxt)
+				tr["in"] = false
 			continue
 		var goal := Data.planet_pos(tr["to"])
+		var turn := 0.8
+		var via: Dictionary = tr["via"]
+		if not via.is_empty():
+			# by a gate: to just off its mouth, then in along the axis
+			var gi: int = via["g"]
+			var sgn: float = via["sgn"]
+			var ent := main.gates.entry(gi, sgn)
+			if not tr["in"] and t.position.distance_to(ent) < 60.0:
+				tr["in"] = true
+			if tr["in"]:
+				var ax: Vector3 = main.gates.gates[gi]["axis"]
+				var r: Vector3 = t.position - (main.gates.gates[gi]["pos"] as Vector3)
+				goal = (main.gates.gates[gi]["pos"] as Vector3) + ax * (r.dot(ax) + sgn * 80.0)
+				turn = 2.5
+			else:
+				goal = ent
 		var to_v := goal - t.position
 		var want := atan2(-to_v.x, -to_v.z)
-		t.rotation.y += clampf(wrapf(want - t.rotation.y, -PI, PI), -0.8 * delta, 0.8 * delta)
+		t.rotation.y += clampf(wrapf(want - t.rotation.y, -PI, PI), -turn * delta, turn * delta)
 		var h := t.rotation.y
+		var was := t.position
 		t.position += Vector3(-sin(h), 0.0, -cos(h)) * TRADER_SPEED * delta
+		if main.gates != null and main.gates.carry(t, was, Gates.BORE) != Vector3.ZERO:
+			tr["via"] = {}
+			tr["in"] = false
 		main._push_out(t, 8.0)
+		to_v = Data.planet_pos(tr["to"]) - t.position
 		if to_v.length() < Data.planet_radius(tr["to"]) + 25.0:
 			t.hide()
 			tr["wait"] = rng.randf_range(5.0, 10.0)
@@ -326,6 +358,11 @@ func _step_traders(delta: float) -> void:
 		if enabled and not tr["hailed"] and dist < hail * main.ship_size() and _free():
 			tr["hailed"] = true
 			main.meet_trader(t)
+
+
+## A trader's way to planet `to` from p through a gate, when shorter (else empty).
+func _via(p: Vector3, to: int) -> Dictionary:
+	return main.gates.route(p, Data.planet_pos(to)) if main.gates != null else {}
 
 
 # ---------------------------------------------------------------- wrecks and dev
