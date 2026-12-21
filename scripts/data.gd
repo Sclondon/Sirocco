@@ -462,11 +462,33 @@ const PIRATE_MODEL := "harkonnen"
 const PIRATE_ENGINE := {"style": "jet", "col": Color(1.0, 0.16, 0.08), "core": Color(1.0, 0.7, 0.5), "size": 0.4, "len": 4.0,
 	"nozzles": [Vector3(-1.03, 0.69, 3.9), Vector3(1.03, 0.69, 3.9), Vector3(-1.03, -0.69, 3.9), Vector3(1.03, -0.69, 3.9)]}
 const TRADER_MODELS := ["flying_wing_dropship", "twin_hull_gunship", "imperial"]
-# The carriers' fighters (scripts/wing.gd). model: a glb in assets/models/ships/, drawn `scale` times its size: a
-# placeholder (the Veil's slim hull, ~3.6 m) until the fighter models exist; swap the name. engine: the glow row of
-# that model's hull, scaled with it. Numbers Claude's picks (2026-12-21).
-const FIGHTER := {"model": "bene_gesserit", "scale": 0.55, "speed": 72.0, "turn": 3.2, "hp": 14.0, "guns": 5.0,
+# The carriers' fighters (scripts/wing.gd). Shared numbers here; each kind's model is assets/models/fighters/<kind>.glb
+# (tools/build_fighter.py, from art/concept/fighters/01_carrier_fighters.png), drawn `scale` times its size (3-5 m).
+# Numbers Claude's picks (2026-12-21).
+const FIGHTER := {"scale": 1.0, "speed": 72.0, "turn": 3.2, "hp": 14.0, "guns": 5.0,
 	"fire": 0.45, "range": 160.0, "cost": 180}
+# The four kinds and their engine glows (rows as in HULLS; nozzles read off each model's rear, m, nose -Z).
+# size: the model's largest dimension in m (tools/fighters.py).
+const FIGHTER_KINDS := {
+	"interceptor": {"size": 5.0, "engine": {"style": "jet", "col": Color(1.0, 0.5, 0.15), "core": Color(1.0, 0.88, 0.6),
+		"size": 0.14, "len": 2.2, "nozzles": [Vector3(-0.55, 0.26, 2.48), Vector3(0.55, 0.26, 2.48),
+			Vector3(-0.55, -0.11, 2.32), Vector3(0.55, -0.11, 2.32), Vector3(-1.78, -0.11, 1.8), Vector3(1.78, -0.11, 1.8)]}},
+	"bomber": {"size": 4.5, "engine": {"style": "flare", "col": Color(1.0, 0.45, 0.12), "core": Color(1.0, 0.85, 0.55),
+		"size": 0.28, "len": 2.0, "nozzles": [Vector3(-0.75, 0.41, 1.81), Vector3(0.75, 0.41, 1.81),
+			Vector3(-2.0, -0.04, 0.8), Vector3(2.0, -0.04, 0.8)]}},
+	"drone": {"size": 3.2, "engine": {"style": "pulse", "col": Color(1.0, 0.55, 0.15), "core": Color(1.0, 0.9, 0.65),
+		"size": 0.12, "len": 1.4, "nozzles": [Vector3(-0.28, 0.11, 1.37), Vector3(0.28, 0.11, 1.37),
+			Vector3(-1.45, 0.56, 0.79), Vector3(1.45, 0.56, 0.79), Vector3(-1.46, -0.3, 0.8), Vector3(1.46, -0.3, 0.8)]}},
+	"scout": {"size": 4.5, "engine": {"style": "jet", "col": Color(1.0, 0.62, 0.2), "core": Color(1.0, 0.92, 0.7),
+		"size": 0.18, "len": 1.8, "nozzles": [Vector3(-0.36, -0.34, 1.93), Vector3(0.36, -0.34, 1.93),
+			Vector3(-1.8, -0.49, 1.18), Vector3(1.8, -0.49, 1.18), Vector3(-0.75, -0.75, 0.71), Vector3(0.75, -0.75, 0.71)]}},
+}
+# Each carrier's wing by hull name, one kind per launch slot (repeated if the bay is bigger). Claude's picks.
+const WINGS := {
+	"Mantle": ["interceptor", "interceptor", "scout"],
+	"Regent": ["interceptor", "bomber", "interceptor", "bomber"],
+	"Barge": ["bomber", "drone", "drone", "bomber", "drone", "scout"],
+}
 # a hull you leave is taken back for this share of its price
 const TRADE_IN := 0.5
 
@@ -483,6 +505,12 @@ static func hull_stat(h: int, k: String) -> int:
 ## How many fighters hull h carries (0: none).
 static func hull_bay(h: int) -> int:
 	return int(HULLS[h].get("bay", 0))
+
+
+## The fighter kind in launch slot k of hull h's wing (FIGHTER_KINDS; interceptors if the hull has no list).
+static func wing_kind(h: int, k: int) -> String:
+	var w: Array = WINGS.get(String(HULLS[h]["name"]), ["interceptor"])
+	return String(w[k % w.size()])
 
 
 ## The engine glow row for a fleet model: its hull's row, or the pirates' (scripts/fx/engine_glow.gd).

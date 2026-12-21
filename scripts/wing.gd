@@ -58,14 +58,16 @@ func launch() -> void:
 			f["mode"] = M.ESCORT
 	var n := aboard()
 	for j in n:
-		var node := Models.fighter()
+		var k := _free_slot()
+		var kind := Data.wing_kind(main.run.kind, k)
+		var node := Models.fighter(kind)
 		var glow := EngineGlow.new()
 		node.add_child(glow)
-		glow.setup(Data.engine_for(String(Data.FIGHTER["model"])))
+		glow.setup(Data.FIGHTER_KINDS[kind]["engine"])
 		add_child(node)
 		node.hide()
 		out.append({"node": node, "glow": glow, "vel": Vector3.ZERO, "hp": float(Data.FIGHTER["hp"]), "mode": M.LAUNCH,
-			"k": _free_slot(), "t": -0.3 * j, "cool": 0.5, "target": null})
+			"k": k, "kind": kind, "t": -0.3 * j, "cool": 0.5, "target": null})
 
 
 func recall() -> void:

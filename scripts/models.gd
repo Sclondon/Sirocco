@@ -53,11 +53,13 @@ static func hull_ship(h: int) -> Node3D:
 	return m
 
 
-## A carrier's fighter (Data.FIGHTER): a fleet model drawn small, its root scaled so its glow shrinks with it.
-static func fighter() -> Node3D:
-	var m := fleet(String(Data.FIGHTER["model"]))
-	m.scale = Vector3.ONE * float(Data.FIGHTER["scale"])
-	return m
+## A carrier's fighter of `kind` (Data.FIGHTER_KINDS: interceptor, bomber, drone, scout), from
+## assets/models/fighters/ (tools/build_fighter.py), its root scaled by Data.FIGHTER's scale so its glow follows.
+static func fighter(kind: String = "interceptor") -> Node3D:
+	var root := Node3D.new()
+	root.add_child((load("res://assets/models/fighters/%s.glb" % kind) as PackedScene).instantiate())
+	root.scale = Vector3.ONE * float(Data.FIGHTER["scale"])
+	return root
 
 
 ## Planet i as its look in Data.PLANETS says: a sphere with the shared planet shader and its own baked maps

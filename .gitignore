@@ -8,3 +8,4 @@
 /art/ship/fleet/*/*_gen_raw*.glb
 __pycache__/
 /art/ship/fleet/*/views_gen/
+/art/ship/fighters/*/*_gen_raw*.glb
