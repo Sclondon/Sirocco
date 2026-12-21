@@ -543,17 +543,23 @@ func _additive(tex: Texture2D) -> StandardMaterial3D:
 	return m
 
 
-## System stars the bulge keeps clear of above the plane (its stars there are flipped below it).
+## System stars the bulge keeps clear of above the plane (its stars there are flipped below it): the middle layer's
+## only (the galaxy is built once; the other layers are drawn LAYER_GAP up or down, as points), within CLEAR_SPOT.
+## Corith sits 587 from the core, so a wider clearing cut into the bulge.
+const CLEAR_SPOT := 300.0
+
+
 func _clear_spots() -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	for s in Data.SYSTEMS.size():
-		out.append(Data.system_pos(s))
+		if Data.system_layer(s) == 0:
+			out.append(Data.system_pos(s))
 	return out
 
 
 func _near_spot(p: Vector3, spots: Array[Vector3]) -> bool:
 	for c in spots:
-		if Vector2(p.x - c.x, p.z - c.z).length() < 450.0:
+		if Vector2(p.x - c.x, p.z - c.z).length() < CLEAR_SPOT:
 			return true
 	return false
 

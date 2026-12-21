@@ -79,7 +79,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   below it, down to `DEPTH_MAX` (2200): arms ~90-470 deep (deeper toward the core), a deep thin field, and 40 nebula clumps of 10 big faint puffs each (220-800 down, never wider than their
   depth). **The bulge rises through the plane** (the user, 2026-12-20: "The galaxy should bulge up into the center
   of the play area past the plane"; since the Milky Way it is at the core, Sagittarius A*, the map's origin; above
-  the plane it keeps 450 clear of any system's star), and the bulge is a lens `BULGE_UP` (330) above the top at
+  the plane it keeps `CLEAR_SPOT` (300) clear of the middle layer's system stars; Corith is 587 from the core), and the bulge is a lens `BULGE_UP` (330) above the top at
   the middle, tapering over `BULGE_SPREAD` (650) to the disc, plus 30 big faint warm core puffs. Stars above the top
   skip `squash`. The star shader fades only stars above the top within `near_fade` (30-160) of the camera, so ships,
   labels and planets in the bulge stay clear; the stir's depth factor is capped at 1 above the top. Numbers Claude's.
