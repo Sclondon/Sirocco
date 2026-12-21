@@ -212,6 +212,17 @@ func fuel_room() -> int:
 	return floori(fuel_max() - fuel + 0.001)
 
 
+## How much the tank can still take, fractions included (a tank at 9.4 of 10 still gets topped up).
+func fuel_gap() -> float:
+	return maxf(0.0, fuel_max() - fuel)
+
+
+## The part of a unit left after the whole ones (bought pro rata), or 0 when it is too small to bother with.
+func _fuel_frac() -> float:
+	var f := fuel_gap() - fuel_room()
+	return f if f > 0.01 else 0.0
+
+
 ## What filling the tank at port p would cost: spice from the hold first (already yours), the rest at the port's
 ## spice price.
 func fill_cost(p: int) -> int:
@@ -222,6 +233,8 @@ func fill_cost(p: int) -> int:
 	for k in buy_n:
 		total += price(p, Data.SPICE)
 		factors[p][Data.SPICE] = float(factors[p][Data.SPICE]) * STEP
+	if _fuel_frac() > 0.0:
+		total += ceili(price(p, Data.SPICE) * _fuel_frac())
 	factors[p][Data.SPICE] = keep
 	return total
 
@@ -241,7 +254,19 @@ func fill(p: int) -> int:
 		factors[p][Data.SPICE] = float(factors[p][Data.SPICE]) * STEP
 		fuel += 1.0
 		n += 1
-	if fuel_room() <= 0:
+	# the last part of a unit: bought pro rata, or a crate from the hold if the gold won't stretch
+	var f := _fuel_frac()
+	if fuel_room() <= 0 and f > 0.0:
+		var c := ceili(price(p, Data.SPICE) * f)
+		if gold >= c:
+			gold -= c
+			factors[p][Data.SPICE] = float(factors[p][Data.SPICE]) * pow(STEP, f)
+			fuel = fuel_max()
+		elif cargo[Data.SPICE] > 0:
+			paid[Data.SPICE] = maxi(0, paid[Data.SPICE] - avg_paid(Data.SPICE))
+			cargo[Data.SPICE] -= 1
+			fuel = fuel_max()
+	if fuel_room() <= 0 and fuel_gap() < 0.01:
 		fuel = maxf(fuel, fuel_max() - 0.001)
 	return n
 

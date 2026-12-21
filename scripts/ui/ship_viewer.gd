@@ -383,7 +383,7 @@ func refresh() -> void:
 	(_p_fix.get_meta("icon") as Icon).set_kind("fuel" if tank else "wrench", Icon.AMBER)
 	if tank:
 		var fc := run.fill_cost(main.docked_at) if docked else 0
-		_p_fix.visible = docked and run.fuel_room() > 0
+		_p_fix.visible = docked and run.fuel_gap() > 0.01
 		_p_fix_l.text = str(fc)
 		_p_fix.disabled = run.cargo[Data.SPICE] <= 0 and run.gold < run.price(main.docked_at, Data.SPICE)
 	else:

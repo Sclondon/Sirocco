@@ -648,7 +648,7 @@ func refresh() -> void:
 	_fuel.value = run.fuel
 	_fuel.modulate = Data.good_color(Data.SPICE).lightened(0.2) if run.fuel > run.fuel_max() * 0.25 else Color(1, 0.45, 0.4)
 	_fuel_l.text = "%d/%d" % [floori(run.fuel + 0.001), int(run.fuel_max())]
-	_fill.visible = run.fuel_room() > 0
+	_fill.visible = run.fuel_gap() > 0.01
 	_fill_l.text = str(run.fill_cost(planet))
 	_fill.disabled = run.cargo[Data.SPICE] <= 0 and run.gold < run.price(planet, Data.SPICE)
 	if tab == 0:
