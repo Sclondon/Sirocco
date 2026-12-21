@@ -94,6 +94,8 @@ func _detour(a: Vector3, b: Vector3) -> Array[Vector3]:
 	for pass_n in 2:
 		var k := 0
 		while k < pts.size() - 1:
+			if pts.size() > 24: # (a bend that lands by another star could bend forever: froze the start at star_big 1.25)
+				break
 			var p0 := pts[k]
 			var p1 := pts[k + 1]
 			var bent := false

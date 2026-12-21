@@ -900,7 +900,7 @@ func _system_chart(ci: float) -> void:
 			var p := _to_screen(pp)
 			var moon := Data.planet_parent(i) >= 0
 			var oc := _to_screen(Data.planet_pos(Data.planet_parent(i))) if moon else sp
-			draw_arc(oc, float(Data.PLANETS[i]["orbit"]) * _vs, 0.0, TAU, 96, Color(INK, 0.16 * ci), 1.5 * _k, true)
+			draw_arc(oc, (pp - (Data.planet_pos(Data.planet_parent(i)) if moon else Data.system_pos(s))).length() * _vs, 0.0, TAU, 96, Color(INK, 0.16 * ci), 1.5 * _k, true)
 			var r := maxf((5.0 if moon else 9.0) * _k, Data.planet_radius(i) * _vs)
 			var pc := Data.planet_color(i)
 			draw_circle(p, r + 3.0 * _k, Color(pc, 0.25 * ci), true, -1.0, true)

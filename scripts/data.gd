@@ -825,8 +825,32 @@ static func planet_system(i: int) -> int:
 static func planet_pos(i: int) -> Vector3:
 	var d: Dictionary = PLANETS[i]
 	var a: float = deg_to_rad(float(d["angle"]))
-	var c := planet_pos(int(d["parent"])) if d.has("parent") else system_pos(int(d["system"]))
-	return c + Vector3(cos(a), 0.0, sin(a)) * float(d["orbit"])
+	if d.has("parent"):
+		return planet_pos(int(d["parent"])) + Vector3(cos(a), 0.0, sin(a)) * float(d["orbit"])
+	var s := int(d["system"])
+	return system_pos(s) + Vector3(cos(a), 0.0, sin(a)) * (float(d["orbit"]) + system_push(s))
+
+
+# Planets kept well clear of their star (the user, 2026-12-21: "Stars are too easy to orbit or planets are too close
+# to their stars ... you can accidentally leave a planet and get sucked into its star"): every planet of system s
+# sits system_push(s) further out than its row's orbit, just enough that the innermost planet's surface is
+# STAR_CLEAR_K x the star's radius (its largest drawn size, Main.star_big) + STAR_CLEAR out from the star's centre.
+# The system's reach grows by the same. Numbers Claude's picks.
+const STAR_CLEAR_K := 1.25
+const STAR_CLEAR := 170.0
+static var _push: Array[float] = []
+
+
+static func system_push(s: int) -> float:
+	if _push.size() != SYSTEMS.size():
+		_push.clear()
+		for k in SYSTEMS.size():
+			var inner := INF
+			for i in PLANETS.size():
+				if int(PLANETS[i]["system"]) == k and not PLANETS[i].has("parent"):
+					inner = minf(inner, float(PLANETS[i]["orbit"]) - float(PLANETS[i]["radius"]))
+			_push.append(maxf(0.0, star_radius(k) * STAR_CLEAR_K + STAR_CLEAR - inner) if inner < INF else 0.0)
+	return _push[s]
 
 
 ## The planet moon i circles, or -1 for a planet.
@@ -863,7 +887,7 @@ static func markets_here() -> Array[int]:
 
 ## How far system s's planets go from its star.
 static func system_reach(s: int) -> float:
-	return float(SYSTEMS[s].get("reach", SYSTEM_REACH))
+	return float(SYSTEMS[s].get("reach", SYSTEM_REACH)) + system_push(s)
 
 
 ## The real star a system is (shown small on the star chart).

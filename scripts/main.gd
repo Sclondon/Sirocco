@@ -32,7 +32,7 @@ var system_points: Array[MeshInstance3D] = []
 # orbits and markers still line up. Distances are from the ship to the body's surface. Numbers Claude's.
 var body_near := 80.0 # at or inside this, a planet is true size (docking is within 70 of the surface)
 var body_far := 450.0 # at or beyond this, it is drawn at body_min
-var body_min := 0.15
+var body_min := 0.45 # (0.15 until the user, 2026-12-21: "they change size too noticeably")
 # Stars have their own, steepest curve (the user, 2026-12-20: "the sun's shouldnt look so close and huge unless
 # its a very close planet", then "The stars need to get extremely big as you approach, so they need the strongest
 # scaling fake"): small from every planet, swelling past true size as you fly at the star itself. The drawn size is
@@ -40,9 +40,18 @@ var body_min := 0.15
 # TRUE surface, so the curve never feeds on itself). Ships stop at the drawn surface (_star_stop).
 var star_near := 20.0 # at or inside this, a star is drawn at star_big
 var star_far := 420.0 # at or beyond this, it is drawn at star_min
-var star_min := 0.12
-var star_big := 1.8 # the largest a star is drawn, times its true size (inner planets keep clear of it)
-var star_pow := 5.0 # how steep: higher keeps it small longer, then swells it later and faster
+# Toned down (the user, 2026-12-21: "they change size too noticeably"): was 0.12 / 1.8 / 5, a 15x swing; now ~3x.
+var star_min := 0.4
+var star_big := 1.25 # the largest a star is drawn, times its true size (Data.STAR_CLEAR_K keeps planets clear of it)
+var star_pow := 3.0 # how steep: higher keeps it small longer, then swells it later and faster
+# A star's orbit catches only on purpose (the user, 2026-12-21: "Stars are too easy to orbit ... you can
+# accidentally leave a planet and get sucked into its star"): its catch is star_catch over its surface (planets
+# keep orbit_reach), only with the nose within star_catch_aim degrees of the star, never in the first
+# star_catch_wait seconds after leaving an orbit, and never while within twice a planet's reach of its surface.
+var star_catch := 14.0
+var star_catch_aim := 35.0
+var star_catch_wait := 4.0
+var _since_leave := 99.0
 # Orbit (the user, 2026-12-20: "Once you get into the orbit of the of a planet you should be able to fly around
 # it", "And then you can leave the planet to return to the interstellar medium", then "The orbit movement doesnt
 # work, you should be able to fly over all points north pole south pole etc."). Within orbit_reach of a planet's
@@ -438,7 +447,24 @@ func body_radius(b: int) -> float:
 func body_reach(b: int) -> float:
 	if b >= planets.size() + stars.size():
 		return wonders.body_reach(b - planets.size() - stars.size())
+	if b >= planets.size():
+		return maxf(star_catch, orbit_floor() + 6.0) # a star: a thin catch, and only on purpose (_star_catchable)
 	return orbit_reach * maxf(1.0, body_radius(b) / 60.0)
+
+
+## Whether star s may catch the ship now: nosed at it, not just out of an orbit, not near one of its planets.
+func _star_catchable(s: int) -> bool:
+	if _since_leave < star_catch_wait:
+		return false
+	var c := Data.system_pos(s)
+	var to := c - ship.position
+	to.y = 0.0
+	if to.length() > 0.01 and rad_to_deg(ship.forward().angle_to(to.normalized())) > star_catch_aim:
+		return false
+	for i in planets.size():
+		if Data.planet_system(i) == s and ship.position.distance_to(Data.planet_pos(i)) - Data.planet_radius(i) < 2.0 * body_reach(i):
+			return false
+	return true
 
 
 ## A body's own shrink by its distance d (to its surface) from the ship: 1 within near, smallest beyond far,
@@ -690,6 +716,7 @@ func _exit_sphere() -> void:
 	_leaving = -1
 	_ride = -1
 	_orbit_t = 0.0
+	_since_leave = 0.0
 
 
 ## v turned to lie along the surface whose up is n (kept as close to v as it can).
@@ -704,6 +731,7 @@ func _along(v: Vector3, n: Vector3) -> Vector3:
 ## held height, the nose kept along the surface, the ship's up eased to the radius); and leaving it. True places
 ## (Data.planet_pos); planets in reach are drawn true size, a star ridden is held at its size where the ship met it.
 func _orbit(delta: float) -> void:
+	_since_leave += delta
 	orbit_body = -1
 	if not fold.busy():
 		# the nearest body whose orbit has caught the ship (a moon inside its planet's reach, a planet by its star)
@@ -713,6 +741,8 @@ func _orbit(delta: float) -> void:
 				continue # (only the black hole and the pulsar can be ridden)
 			if not body_on_layer(b):
 				continue # (worlds and stars on other layers are out of reach)
+			if b >= planets.size() and b < planets.size() + stars.size() and b != _ride and not _star_catchable(b - planets.size()):
+				continue
 			var over := ship.position.distance_to(body_pos(b)) - body_radius(b)
 			if over < body_reach(b) and over < best:
 				best = over
@@ -839,6 +869,27 @@ func _leave_step(delta: float) -> void:
 	alt = lerpf(alt, maxf(alt, lerpf(_edge_alt, _hold, e)), 1.0 - exp(-delta * 6.0))
 	ship.position = c + n * (r + maxf(alt, orbit_floor()))
 	var u := _ride_up(n)
+	# the nose is drawn round to point away from the body (the user, 2026-12-21: "when you leave planets it should
+	# point you flying away from the planet not towards it"): outward from it, blended with the way the ship was
+	# going if that was outward too, and turned off any line into the body's star. As the up eases from the radius
+	# to the world's, the same pull, kept along the surface, ends as a heading straight out on the plane. The stick
+	# still turns the ship on top of this.
+	var away := Vector3(n.x, 0.0, n.z)
+	if away.length() > 0.05:
+		away = away.normalized()
+		var cur := Vector3(ship.dir.x, 0.0, ship.dir.z)
+		if cur.length() > 0.05 and cur.normalized().dot(away) > 0.0:
+			away = (away * 0.7 + cur.normalized() * 0.3).normalized()
+		if i < planets.size():
+			var sd := Data.system_pos(Data.planet_system(i)) - c
+			sd.y = 0.0
+			if sd.length() > 1.0:
+				sd = sd.normalized()
+				var k := away.dot(sd)
+				if k > -0.2: # (never aimed into the star: turned to run past it or away)
+					var side := Vector3(-sd.z, 0.0, sd.x) * (1.0 if away.dot(Vector3(-sd.z, 0.0, sd.x)) >= 0.0 else -1.0)
+					away = (away - sd * (k + 0.2) + side * 0.3).normalized()
+		ship.dir = _turn(ship.dir, _along(away, u), 1.0 - exp(-delta * 5.0))
 	ship.dir = _along(ship.dir, u)
 	ship.up = _along(u, ship.dir)
 	if _orbit_t <= 0.0:

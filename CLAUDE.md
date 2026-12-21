@@ -162,11 +162,19 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   stronger, the sun's shouldnt look so close and huge unless its a very close planet"; then "The stars need to get
   extremely big as you approach, so they need the strongest scaling fake"). On top of the whole-system shrink, each
   planet and star is drawn about its own true centre by the ship's distance to its surface; places do not move.
-  Planets, smoothstep: true size within `body_near` (80; docking is within 70), `body_min` 0.15 beyond `body_far` (450).
+  Planets, smoothstep: true size within `body_near` (80; docking is within 70), `body_min` 0.45 beyond `body_far` (450).
   Stars, the steepest curve in the game (`Main.star_curve`): `star_min` + (`star_big` - `star_min`) x (1 - t)^`star_pow`,
   t from `star_near` (20) to `star_far` (420), measured to the TRUE surface so the curve never feeds on itself.
-  Defaults 0.12 / 1.8 / 5: 0.12-0.2 from planets on the far side, up to ~0.45 from an inner planet's sun side, 0.76 at
-  90 out, ~1.3 where the ship stops. Ships stop at the drawn surface (`_star_stop` halves for where it meets the
+  Defaults 0.4 / 1.25 / 3 since the user's "they change size too noticeably" (2026-12-21; were 0.12 / 1.8 / 5, a
+  15x swing, now about 3x; planets' `body_min` was 0.15): ~0.4 from far-side planets, ~0.56 from an inner planet's
+  sun side. **Planets sit clear of their stars** (same day: "planets are too close to their stars"): `Data.system_push(s)`
+  moves every planet of a system out by the same amount, so the innermost planet's surface is `STAR_CLEAR_K` (1.25,
+  = `star_big`) x the star's radius + `STAR_CLEAR` (170) from its centre; `system_reach` grows by the same. Rows keep
+  their `orbit`; always place planets with `Data.planet_pos`. **A star catches the ship only on purpose** ("you can
+  accidentally leave a planet and get sucked into its star"): its catch is `star_catch` (14) over its surface, only with
+  the nose within `star_catch_aim` (35 degrees) of it, never within `star_catch_wait` (4 s) of leaving an orbit or
+  within twice a planet's reach of that planet (`Main._star_catchable`). Measured leaving Zahra, Mercury, Halde, Tarn and
+  Ochre from three sides with hands off: never caught, nose 110-170 degrees off the star. Ships stop at the drawn surface (`_star_stop` halves for where it meets the
   growing sphere); the fold drive drops out short of `star_big` x radius, the bot steers round it. Above ~2.3 the
   biggest sun (Simoom) would reach Siwa. The old 0.55 cap (`star_max`) is gone. Corona and glow scale with the star.
   `Main.planet_scale(i)` / `star_scale(s)` give the drawn size (markers use them). Numbers Claude's, on the dev panel
@@ -202,14 +210,16 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   stars (`orbit_body`, `body_pos`, `body_radius`, `body_reach`; `orbit_planet` / `orbit_star` split it). A star's
   surface for orbiting is `star_ride_radius` (where its growing drawn surface meets the ship, `_star_stop(s, 0)`), and
   while ridden the star is drawn held at that size (blended in by the flydown), so it is a fixed sphere; its catch is
-  `orbit_reach` x radius / 60. `_push_out` keeps the ship `orbit_floor` over it; there is no heat damage, so nothing
+  `star_catch` and only on purpose (above). `_push_out` keeps the ship `orbit_floor` over it; there is no heat damage, so nothing
   burns. Over a sun: no dock or trade (docking is planets only), no clouds or air, pirates break off as over planets,
   leaving as from a planet. The star shader's `close` uniform (set by Main while riding) dims the face and
   adds a finer grain, and the corona drops to 15%, so the view below the ship doesn't white out.
   This follows the usual spherical-gravity setup (local up = from the centre, the body's basis rebuilt from up and a
   forward kept along the surface each frame, no Euler angles, so nothing locks at the poles). Leaving: the rocket
-  button, or climbing out past the top: the swoop out, ending on the plane, heading wherever the player steers (the old
-  auto-heading out, nosed away from the body and the star, is gone since the user's no-losing-control call); the throttle goes to cruise (0.9) when the leave starts and again at the exit; `_just_left` keeps that orbit from catching the ship again until it is out of reach; then ordinary flight (pirates, markers, chart, fold all on the
+  button, or climbing out past the top: the swoop out, ending on the plane, heading away from the body (the user, 2026-12-21: "when you leave planets it should point you flying away from
+  the planet not towards it"): `_leave_step` eases the nose (rate 5/s) toward outward from the body, blended 30% with
+  the old heading when that was outward too, and turned off any line into the planet's star; the stick still turns
+  the ship on top of it; the throttle goes to cruise (0.9) when the leave starts and again at the exit; `_just_left` keeps that orbit from catching the ship again until it is out of reach; then ordinary flight (pirates, markers, chart, fold all on the
   plane again). Docking works from anywhere over the planet (the ship waits there; undocking resumes from there).
   While over a planet: pirates break off (it is safe space, Claude's pick), encounters wait (as before), and pressing the fold
   drive swoops out first (~0.9 s) and then folds, as one action (`FoldDrive.waiting`; the user's "no rules"). The bot stays on the plane. `_push_out` leaves the ship's y alone while
