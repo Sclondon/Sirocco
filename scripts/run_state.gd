@@ -216,7 +216,14 @@ func fuel_room() -> int:
 ## spice price.
 func fill_cost(p: int) -> int:
 	var buy_n := maxi(0, fuel_room() - cargo[Data.SPICE])
-	return buy_n * price(p, Data.SPICE)
+	# walk fill()'s own loop (each unit bought raises the price by STEP), so the button shows what the tap charges
+	var keep: float = factors[p][Data.SPICE]
+	var total := 0
+	for k in buy_n:
+		total += price(p, Data.SPICE)
+		factors[p][Data.SPICE] = float(factors[p][Data.SPICE]) * STEP
+	factors[p][Data.SPICE] = keep
+	return total
 
 
 ## One tap fills the tank at port p: hold spice first, then as much as the gold buys (each unit bought raises the
