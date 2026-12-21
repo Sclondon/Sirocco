@@ -16,6 +16,11 @@ var cooldown := 0.0
 var model: Node3D
 var glow: EngineGlow
 var _bank := 0.0
+# In a planet's orbit the ship flies over a sphere instead of the plane (Main._orbit sets these each frame and
+# holds the height): dir is forward, along the surface; up is the ship's up (the planet's radius, eased).
+var sphere := false
+var dir := Vector3.FORWARD
+var up := Vector3.UP
 
 
 ## m: the hull's model; engine: its glow row (Data.engine_for).
@@ -30,10 +35,14 @@ func setup(m: Node3D, engine: Dictionary = {}) -> void:
 
 
 func forward() -> Vector3:
+	if sphere:
+		return dir
 	return Vector3(-sin(heading), 0.0, -cos(heading))
 
 
 func right() -> Vector3:
+	if sphere:
+		return dir.cross(up).normalized()
 	return Vector3(cos(heading), 0.0, -sin(heading))
 
 
@@ -41,9 +50,18 @@ func step(delta: float) -> void:
 	var target := throttle * max_speed * slow * boost
 	# the fold drive's speed comes and goes fast; ordinary flight eases as before
 	speed = move_toward(speed, target, accel * delta * (1.0 if boost <= 1.0 and speed <= max_speed else 12.0))
-	heading -= steer * turn_rate * delta
-	position += forward() * speed * delta
-	rotation.y = heading
+	if sphere:
+		# steering turns the nose about the ship's up, so on a planet it can head anywhere, poles included
+		dir = dir.rotated(up, -steer * turn_rate * delta).normalized()
+		position += dir * speed * delta
+		if absf(dir.dot(up)) < 0.999:
+			basis = Basis.looking_at(dir, up)
+		if Vector2(dir.x, dir.z).length() > 0.01:
+			heading = atan2(-dir.x, -dir.z)
+	else:
+		heading -= steer * turn_rate * delta
+		position += forward() * speed * delta
+		rotation.y = heading
 	_bank = lerpf(_bank, -steer * 0.55, 1.0 - exp(-6.0 * delta))
 	if model:
 		model.rotation.z = _bank

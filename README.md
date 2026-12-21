@@ -14,10 +14,12 @@ Godot 4.7+ (runs on 4.8), GL Compatibility, portrait phone first (720x1280 base,
 | On screen | Keys | What |
 | --- | --- | --- |
 | Stick, bottom left | A/D or arrows | Steer left/right |
+| Stick up/down, over a planet | | Climb and dive (through the clouds); climb past the top of the orbit to leave |
 | Lever, bottom right | W/S or up/down | Throttle (stays where you leave it) |
 | Crosshair button | Space (hold) | Fire (shots bend a little toward a pirate in front) |
-| Spiral button, above fire | F | Fold drive on/off: a much faster travel mode, anywhere; drops out at the course planet or just short of a planet or star ahead |
+| Spiral button, above fire | F | Fold drive on/off: a much faster travel mode, anywhere; drops out at the course planet or just short of a planet or star ahead; not while flying over a planet |
 | Dock button (top, shows the planet's name) | E / Enter | Dock when close to a planet |
+| Rocket button, beside dock | | Leave a planet's orbit, back to open space heading away from the star |
 | Orbit button, top right | M / Tab | Star chart: tap a system to zoom in, a planet to set course, the arrow to zoom out |
 | Port: scales / wrench / ship tabs | | Market / upgrades and repair / hulls (buy a different ship; a check marks yours) |
 | Port: chevrons down, minus, plus, chevrons up | | Sell all, sell one, buy one, buy as many as fit |

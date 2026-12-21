@@ -6,6 +6,11 @@ extends RefCounted
 const PLANET_SHADER := preload("res://shaders/planet.gdshader")
 const ATMO_SHADER := preload("res://shaders/atmosphere.gdshader")
 const STAR_SHADER := preload("res://shaders/star.gdshader")
+const CLOUD_SHADER := preload("res://shaders/clouds.gdshader")
+const STORM_TEX := preload("res://assets/planets/storm.png")
+# The cloud layer floats this far above the surface, times the planet's radius: the deck, and its thicker tops.
+const CLOUD_LOW := 0.11
+const CLOUD_HIGH := 0.145
 
 
 static func mat(c: Color, glow := 0.0, unshaded := false) -> StandardMaterial3D:
@@ -83,6 +88,38 @@ static func planet(i: int) -> Node3D:
 	var body := _part(root, sm, m, Vector3.ZERO)
 	body.name = "Body"
 	body.layers = 2 # out of reach of the far light meant for ships (Main)
+	if cover > 0.0:
+		var storms: Array = look.get("storms", [])
+		var vs := PackedVector4Array()
+		for st: Array in storms:
+			# latitude, longitude, size (radians) and a slow drift west, a little different for each
+			vs.append(Vector4(deg_to_rad(st[0]), deg_to_rad(st[1]), deg_to_rad(st[2]), 0.006 + 0.002 * vs.size()))
+		for layer in 2:
+			var cs := SphereMesh.new()
+			cs.radius = radius * (1.0 + (CLOUD_LOW if layer == 0 else CLOUD_HIGH))
+			cs.height = cs.radius * 2.0
+			cs.radial_segments = 64
+			cs.rings = 32
+			var cm := ShaderMaterial.new()
+			cm.shader = CLOUD_SHADER
+			cm.set_shader_parameter("clouds", load("res://assets/planets/%s_clouds.png" % key))
+			cm.set_shader_parameter("storm", STORM_TEX)
+			cm.set_shader_parameter("cover", cover)
+			cm.set_shader_parameter("layer", float(layer))
+			cm.set_shader_parameter("color", look.get("cloud_col", Color.WHITE))
+			cm.set_shader_parameter("speed", 0.008 if look["kind"] == "gas" else 0.004)
+			cm.set_shader_parameter("sun_pos", sun)
+			cm.set_shader_parameter("sun_color", sun_col)
+			cm.set_shader_parameter("storm_count", mini(vs.size(), 4))
+			var padded := vs.duplicate()
+			while padded.size() < 4:
+				padded.append(Vector4.ZERO)
+			cm.set_shader_parameter("storms", padded)
+			var cl := _part(body, cs, cm, Vector3.ZERO) # on the turning body, so the shadows stay under the clouds
+			cl.name = "Clouds" if layer == 0 else "Tops"
+			cl.layers = 2
+			cl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			cl.sorting_offset = float(layer) # the tops draw after the deck
 	var thick := float(look.get("atmo_thick", 0.0))
 	if ak > 0.0 and thick > 0.0:
 		var shell := SphereMesh.new()

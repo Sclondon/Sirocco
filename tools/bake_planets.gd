@@ -34,6 +34,8 @@ func _initialize() -> void:
 	if only.is_empty() or only.has("stars"):
 		_plasma()
 		_corona()
+	if only.is_empty() or only.has("storm"):
+		_storm()
 	quit()
 
 
@@ -279,6 +281,36 @@ func _plasma() -> void:
 		bytes[j * 3 + 2] = 0
 	Image.create_from_data(CW, CH, false, Image.FORMAT_RGB8, bytes).save_png("res://assets/stars/plasma.png")
 	print("baked plasma")
+
+
+## One storm seen from straight above, shared by every planet's storms (clouds.gdshader turns and drifts them):
+## two arms winding in to a dense middle with a clear eye, torn by noise so it reads as weather. After Atlas's
+## hurricanes (its globe.gdshader storm_at), baked here once instead of worked out per pixel. The picture's
+## middle is the eye, its edge the storm's reach; arms wind anticlockwise (the shader mirrors it south).
+func _storm() -> void:
+	var n := 256
+	var rough := _noise(31, 1.5, 3)
+	var fine := _noise(37, 2.5, 3)
+	var bytes := PackedByteArray()
+	bytes.resize(n * n)
+	for y in n:
+		for x in n:
+			var o := Vector2(x + 0.5 - n * 0.5, y + 0.5 - n * 0.5) / (n * 0.5)
+			var d := o.length()
+			var angle := o.angle()
+			var r := 0.5 + 0.5 * rough.get_noise_2d(o.x * 2.0, o.y * 2.0)
+			var fn := 0.5 + 0.5 * fine.get_noise_2d(o.x * 2.0, o.y * 2.0)
+			var dd := d + (r - 0.5) * 0.18
+			var arms := sin(angle * 2.0 + log(maxf(dd, 0.0) + 0.04) * 3.2 + (r - 0.5) * 1.4)
+			var body := smoothstep(1.0, 0.25, dd)
+			var core := smoothstep(0.3, 0.12, dd)
+			var eye := smoothstep(0.04, 0.1, dd)
+			var v := maxf(smoothstep(0.0, 0.7, arms) * body, core) * eye
+			v *= lerpf(0.45, 1.0, smoothstep(0.2, 0.8, fn + core * 0.3)) # torn a little, not holed
+			v *= smoothstep(1.0, 0.85, d) # nothing at the picture's edge
+			bytes[y * n + x] = int(clampf(v, 0.0, 1.0) * 255.0)
+	Image.create_from_data(n, n, false, Image.FORMAT_L8, bytes).save_png("res://assets/planets/storm.png")
+	print("baked storm")
 
 
 ## A soft glow round the disc with faint streamers, the disc taking the middle third (the quad is 6 radii wide).

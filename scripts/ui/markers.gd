@@ -40,6 +40,8 @@ func _draw() -> void:
 	for i in main.planets.size():
 		if i != main.course and Data.planet_system(i) != here:
 			continue
+		if i == main.orbit_planet: # the planet under the ship is not a label
+			continue
 		var a := _angle_off(from, fwd, Data.planet_pos(i))
 		if a < best_angle:
 			best_angle = a

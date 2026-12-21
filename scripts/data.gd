@@ -37,7 +37,8 @@ const SYSTEMS := [
 #   land   colour ramp from low ground to high; seed: its own noise
 #   sea    share of the surface under liquid (0 none), deep and shallow colours; liquid: water, glass, acid
 #          (all shiny) or lava (glows); caps: polar ice reach (0 none); craters: how many
-#   clouds cover 0-1 (0 none) and colour; atmo: rim and haze colour, strength (0 airless), shell thickness
+#   clouds cover 0-1 (0 none) and colour; storms: [latitude, longitude, size] in degrees (they turn and drift
+#          in the cloud layer, after Atlas's hurricanes); atmo: rim and haze colour, strength (0 airless), shell thickness
 #          as a share of the radius; dot: its colour on the star chart
 # Colours are baked once into assets/planets/<name>_surface.png and _clouds.png (re-run the bake after a change);
 # only the cloud drift, the rim against the sun and the shine or glow of liquid are live in the shaders.
@@ -47,7 +48,7 @@ const PLANETS := [
 		"look": {"kind": "desert", "seed": 11, "dot": Color(0.95, 0.62, 0.3),
 			"land": [Color(0.55, 0.24, 0.1), Color(0.8, 0.45, 0.18), Color(0.93, 0.7, 0.4), Color(0.98, 0.86, 0.62)],
 			"sea": 0.0, "caps": 0.045, "craters": 0,
-			"clouds": 0.28, "cloud_col": Color(1.0, 0.92, 0.8),
+			"clouds": 0.28, "cloud_col": Color(1.0, 0.92, 0.8), "storms": [[18.0, 40.0, 33.0], [-26.0, 200.0, 24.0]],
 			"atmo": Color(1.0, 0.68, 0.38), "atmo_k": 0.75, "atmo_thick": 0.07}},
 	{"name": "Ennedi", "system": 0, "angle": 230.0, "orbit": 430.0, "radius": 72.0, "cheap": [5], "dear": [3, 0],
 		"look": {"kind": "glass", "seed": 23, "dot": Color(0.4, 0.72, 0.72),
@@ -61,20 +62,20 @@ const PLANETS := [
 			"land": [Color(0.52, 0.66, 0.8), Color(0.74, 0.85, 0.94), Color(0.93, 0.96, 1.0), Color(1.0, 1.0, 1.0)],
 			"sea": 0.14, "sea_deep": Color(0.04, 0.1, 0.24), "sea_shallow": Color(0.16, 0.36, 0.55), "liquid": "water",
 			"caps": 0.0, "craters": 6,
-			"clouds": 0.35, "cloud_col": Color(0.95, 0.98, 1.0),
+			"clouds": 0.35, "cloud_col": Color(0.95, 0.98, 1.0), "storms": [[-30.0, 120.0, 30.0]],
 			"atmo": Color(0.45, 0.7, 1.0), "atmo_k": 0.9, "atmo_thick": 0.08}},
 	{"name": "Ourika", "system": 1, "angle": 300.0, "orbit": 400.0, "radius": 55.0, "cheap": [3], "dear": [6, 1],
 		"look": {"kind": "gas", "seed": 41, "dot": Color(0.9, 0.55, 0.72), "bands": 9.0,
 			"land": [Color(0.36, 0.14, 0.3), Color(0.72, 0.34, 0.52), Color(0.95, 0.62, 0.68), Color(1.0, 0.88, 0.82)],
 			"sea": 0.0, "caps": 0.0, "craters": 0, "spot": Color(1.0, 0.95, 0.9),
-			"clouds": 0.3, "cloud_col": Color(1.0, 0.82, 0.86),
+			"clouds": 0.3, "cloud_col": Color(1.0, 0.82, 0.86), "storms": [[22.0, 0.0, 27.0], [-15.0, 160.0, 21.0]],
 			"atmo": Color(1.0, 0.45, 0.75), "atmo_k": 1.3, "atmo_thick": 0.12}},
 	{"name": "Nefta", "system": 1, "angle": 70.0, "orbit": 360.0, "radius": 62.0, "cheap": [0, 3], "dear": [2, 6],
 		"look": {"kind": "ocean", "seed": 53, "dot": Color(0.3, 0.75, 0.78),
 			"land": [Color(0.7, 0.56, 0.34), Color(0.6, 0.38, 0.2), Color(0.42, 0.36, 0.2), Color(0.86, 0.78, 0.6)],
 			"sea": 0.7, "sea_deep": Color(0.02, 0.14, 0.22), "sea_shallow": Color(0.1, 0.55, 0.58), "liquid": "water",
 			"caps": 0.035, "craters": 0,
-			"clouds": 0.5, "cloud_col": Color(1.0, 1.0, 1.0),
+			"clouds": 0.5, "cloud_col": Color(1.0, 1.0, 1.0), "storms": [[16.0, 30.0, 36.0], [-18.0, 150.0, 30.0], [28.0, 260.0, 24.0]],
 			"atmo": Color(0.35, 0.85, 0.95), "atmo_k": 1.0, "atmo_thick": 0.09}},
 	# Simoom: ore and parts
 	{"name": "Siwa", "system": 2, "angle": 40.0, "orbit": 320.0, "radius": 65.0, "cheap": [4, 2], "dear": [1],
@@ -82,7 +83,7 @@ const PLANETS := [
 			"land": [Color(0.2, 0.22, 0.18), Color(0.38, 0.4, 0.32), Color(0.56, 0.55, 0.46), Color(0.74, 0.7, 0.6)],
 			"sea": 0.16, "sea_deep": Color(0.12, 0.2, 0.04), "sea_shallow": Color(0.42, 0.55, 0.12), "liquid": "acid",
 			"caps": 0.0, "craters": 40,
-			"clouds": 0.18, "cloud_col": Color(0.86, 0.9, 0.62),
+			"clouds": 0.18, "cloud_col": Color(0.86, 0.9, 0.62), "storms": [[20.0, 90.0, 24.0]],
 			"atmo": Color(0.8, 0.95, 0.4), "atmo_k": 0.55, "atmo_thick": 0.06}},
 	{"name": "Tamar", "system": 2, "angle": 180.0, "orbit": 420.0, "radius": 70.0, "cheap": [2], "dear": [5, 0],
 		"look": {"kind": "lava", "seed": 71, "dot": Color(0.95, 0.38, 0.15),
@@ -90,7 +91,7 @@ const PLANETS := [
 			"sea": 0.07, "sea_deep": Color(1.0, 0.45, 0.06), "sea_shallow": Color(1.0, 0.78, 0.3), "liquid": "lava",
 			"glow": Color(1.0, 0.42, 0.08),
 			"caps": 0.0, "craters": 0,
-			"clouds": 0.3, "cloud_col": Color(0.22, 0.16, 0.14),
+			"clouds": 0.3, "cloud_col": Color(0.22, 0.16, 0.14), "storms": [[10.0, 60.0, 33.0], [-24.0, 220.0, 27.0]],
 			"atmo": Color(1.0, 0.3, 0.12), "atmo_k": 0.9, "atmo_thick": 0.08}},
 	# Harmattan (far): relics
 	{"name": "Hadra", "system": 3, "angle": 150.0, "orbit": 310.0, "radius": 50.0, "cheap": [6], "dear": [4, 3],
@@ -102,7 +103,7 @@ const PLANETS := [
 		"look": {"kind": "gas", "seed": 97, "dot": Color(0.88, 0.74, 0.5), "bands": 13.0,
 			"land": [Color(0.42, 0.24, 0.12), Color(0.72, 0.5, 0.28), Color(0.9, 0.76, 0.52), Color(0.98, 0.93, 0.8)],
 			"sea": 0.0, "caps": 0.0, "craters": 0, "spot": Color(0.65, 0.28, 0.12),
-			"clouds": 0.3, "cloud_col": Color(1.0, 0.92, 0.75),
+			"clouds": 0.3, "cloud_col": Color(1.0, 0.92, 0.75), "storms": [[-20.0, 300.0, 30.0]],
 			"atmo": Color(1.0, 0.8, 0.42), "atmo_k": 1.1, "atmo_thick": 0.11}},
 ]
 
