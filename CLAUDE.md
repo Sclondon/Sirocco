@@ -428,7 +428,14 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   (-1 for a place that is not one, then `course_goal`), `course_via` the gate passages; everything that steers or
   points uses `Main.course_point()` / `has_course()` (fold drive, markers, the console screen), which drops a
   passage once the ship is through. The console is hidden while the chart is open (it reads touches before any
-  button). Routes are straight lines (the fold drops out short of any star in the way). Claude's picks throughout.
+  button). Routes are straight lines (the fold drops out short of any star in the way). **Layers on the chart**: a
+  stack of three keys (one per `Data.LAYERS`, plates lit for its layer, a dot on the one flown) shows one layer at a
+  time (`MapUI.show_layer`), opening on the layer flown; that layer's systems, destinations, lanes, gates and
+  stations are whole and pickable, other layers' systems faint points with a chevron toward their layer, the
+  backdrop dimmed off the mid-plane. A pick on another layer plans the switch first (`_clear_point`: the first point
+  toward the goal clear of the systems of the layer flown, since `can_switch_layer` wants open space), then only that
+  layer's gates; the switch is drawn as a gold ringed chevron and shown on the card. The player still switches by
+  hand. Claude's picks throughout.
 - **The flight console** (the user, 2026-12-20: "The controls need to be an interactive spaceship controls kinda like
   the gulp mobile controls"; v2, 2026-12-21: "The control ui needs to look more futuristic and needs a screen so
   characters can hail you and other info and things can be shown there like a scanner maybe. You should only move
