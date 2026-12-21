@@ -4,8 +4,7 @@ extends Node3D
 ## destinations to the galaxy, such as comets, black holes, nebula, pulsars, and other astronomical features", and
 ## "make them real"): Sagittarius A*, the Crab Pulsar in its nebula, the Orion, Carina and Eagle nebulae, the Cat's
 ## Eye (a dying star) and comets. Destinations only: no trade, no harm. Placed by their real galactic longitude and
-## distance through Data.galactic (the same map as the systems and the galaxy under the plane), then pushed out to
-## CLEAR from every system's star (and each other) so none sits on a system.
+## distance through Data.galactic (the same map as the systems and the galaxy under the plane), exactly (no pushing).
 ## From afar each is one glowing point (the far system points' setup); nearer it is drawn shrunk and grows to true
 ## size by the same curve as the systems (Main's shrink_near / shrink_far / shrink_min / point_far). Named by
 ## Markers when the ship points at one. The black hole and the pulsar can be orbited (Main's orbit bodies, numbered
@@ -16,25 +15,25 @@ extends Node3D
 ## pulsar a small hot one) and the galaxy's star shader for the nebulae's puffs (so they fade near the camera like
 ## the bulge). Colours in the textures and in this list. Looks and numbers are Claude's picks (2026-12-21).
 
-const CLEAR := 700.0 # how far a destination keeps from any system's star
-const SPACING := 600.0 # and from another destination
 # kind: black_hole, pulsar, nebula, dying_star, comet
 # l, d: galactic longitude (degrees) and distance from the Sun (light years); core: true puts it at Sgr A* (fixed)
 # radius: the body (shadow, star); size: a nebula's reach; col: its far point's colour
 # puffs: [count, [colours...]]; stars: bright young stars inside; pillars: columns rising out of it
 # comets: around (a system's name, or the nearest system to the real l / d), a (semi-major axis), e, period (s),
 # phase (0..1), turn (degrees: the long axis's direction)
+# b: real galactic latitude (degrees): the layer comes from the height d x sin b (Data.layer_for), the place on the
+# map from d x cos b; comets take their star's layer
 const LIST := [
 	{"name": "Sagittarius A*", "kind": "black_hole", "core": true, "radius": 45.0, "col": Color(1.0, 0.7, 0.4)},
-	{"name": "Crab Pulsar", "kind": "pulsar", "l": 184.6, "d": 6500.0, "radius": 9.0, "col": Color(0.7, 0.85, 1.0),
+	{"name": "Crab Pulsar", "kind": "pulsar", "l": 184.6, "b": -5.78, "d": 6500.0, "radius": 9.0, "col": Color(0.7, 0.85, 1.0),
 		"size": 230.0, "puffs": [46, [Color(1.0, 0.5, 0.25), Color(0.95, 0.4, 0.3), Color(0.45, 0.6, 1.0), Color(0.7, 0.75, 1.0)]]},
-	{"name": "Orion Nebula", "kind": "nebula", "l": 209.0, "d": 1344.0, "size": 380.0, "col": Color(1.0, 0.5, 0.65),
+	{"name": "Orion Nebula", "kind": "nebula", "l": 209.0, "b": -19.38, "d": 1344.0, "size": 380.0, "col": Color(1.0, 0.5, 0.65),
 		"puffs": [80, [Color(1.0, 0.32, 0.45), Color(0.95, 0.4, 0.55), Color(0.35, 0.9, 0.8), Color(1.0, 0.6, 0.5)]], "stars": 4},
-	{"name": "Carina Nebula", "kind": "nebula", "l": 287.6, "d": 7500.0, "size": 560.0, "col": Color(1.0, 0.65, 0.4),
+	{"name": "Carina Nebula", "kind": "nebula", "l": 287.6, "b": -0.68, "d": 7500.0, "size": 560.0, "col": Color(1.0, 0.65, 0.4),
 		"puffs": [110, [Color(1.0, 0.6, 0.25), Color(0.95, 0.45, 0.3), Color(0.55, 0.45, 1.0), Color(0.4, 0.6, 1.0)]], "stars": 6},
-	{"name": "Eagle Nebula", "kind": "nebula", "l": 17.0, "d": 5700.0, "size": 340.0, "col": Color(0.9, 0.8, 0.45),
+	{"name": "Eagle Nebula", "kind": "nebula", "l": 17.0, "b": 0.79, "d": 5700.0, "size": 340.0, "col": Color(0.9, 0.8, 0.45),
 		"puffs": [60, [Color(0.9, 0.75, 0.35), Color(0.35, 0.75, 0.7), Color(0.95, 0.55, 0.3)]], "stars": 3, "pillars": 3},
-	{"name": "Cat's Eye Nebula", "kind": "dying_star", "l": 96.5, "d": 3300.0, "radius": 5.0, "size": 170.0,
+	{"name": "Cat's Eye Nebula", "kind": "dying_star", "l": 96.5, "b": 29.95, "d": 3300.0, "radius": 5.0, "size": 170.0,
 		"col": Color(0.45, 0.95, 0.85)},
 	{"name": "Halley's Comet", "kind": "comet", "around": "Sol", "a": 900.0, "e": 0.8, "period": 420.0, "phase": 0.15,
 		"turn": 30.0, "col": Color(0.75, 0.9, 1.0)},
@@ -68,9 +67,27 @@ func color(k: int) -> Color:
 	return LIST[k]["col"]
 
 
-## Orbit bodies (Main numbers them after the stars). Only the black hole and the pulsar can be ridden.
+## The layer destination k is on (Data.LAYERS): from its real height, a comet from its star's system.
+static func layer(k: int) -> int:
+	var d: Dictionary = LIST[k]
+	if d["kind"] == "comet":
+		var want := String(d.get("around", ""))
+		for s in Data.SYSTEMS.size():
+			if Data.system_name(s) == want:
+				return Data.system_layer(s)
+		return 0
+	return Data.layer_for(float(d.get("b", 0.0)), float(d.get("d", 0.0)))
+
+
+## On the layer flown now (only those are drawn whole, named, caught and kept clear of).
+func on_layer(k: int) -> bool:
+	return layer(k) == Data.current_layer
+
+
+## Orbit bodies (Main numbers them after the stars). Only the black hole and the pulsar can be ridden, and only on
+## the layer flown now.
 func orbitable(k: int) -> bool:
-	return LIST[k]["kind"] in ["black_hole", "pulsar"]
+	return LIST[k]["kind"] in ["black_hole", "pulsar"] and on_layer(k)
 
 
 func body_pos(k: int) -> Vector3:
@@ -88,7 +105,7 @@ func body_reach(k: int) -> float:
 	return 40.0 if LIST[k]["kind"] == "black_hole" else 28.0
 
 
-## The real places, pushed clear of the systems and of each other (same every run for the same systems).
+## The real places (comets: their star).
 static func layout() -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	for d: Dictionary in LIST:
@@ -97,35 +114,10 @@ static func layout() -> Array[Vector3]:
 		elif d["kind"] == "comet":
 			out.append(_comet_star(d))
 		else:
-			out.append(Data.galactic(float(d["l"]), float(d["d"])))
-	for _round in 60:
-		var moved := false
-		for k in out.size():
-			if LIST[k].get("core", false) or LIST[k]["kind"] == "comet":
-				continue
-			var p := out[k]
-			for s in Data.SYSTEMS.size():
-				p = _push(p, Data.system_pos(s), CLEAR)
-			for j in out.size():
-				if j != k and LIST[j]["kind"] != "comet":
-					p = _push(p, out[j], SPACING)
-			if p.distance_to(out[k]) > 0.5:
-				moved = true
-				out[k] = p
-		if not moved:
-			break
+			out.append(Data.galactic(float(d["l"]), float(d["d"]) * cos(deg_to_rad(float(d.get("b", 0.0))))))
+	# exactly where they really are (the user, 2026-12-21: "Their positions should be accurate"): no pushing clear
+	# of systems (the Carina Nebula wraps round Eta Carinae, as it does)
 	return out
-
-
-static func _push(p: Vector3, from: Vector3, gap: float) -> Vector3:
-	var v := Vector3(p.x - from.x, 0.0, p.z - from.z)
-	var d := v.length()
-	if d >= gap:
-		return p
-	if d < 0.01:
-		v = Vector3(1, 0, 0)
-		d = 1.0
-	return from + v / d * gap * 1.001
 
 
 ## A comet's star: the system named, else the one nearest to its real l / d.
@@ -372,6 +364,7 @@ func step(delta: float) -> void:
 	if main == null:
 		return
 	_comet_t += delta
+	var lf := float(main.get("layer_f")) if main.get("layer_f") != null else float(Data.current_layer)
 	var from := main.ship.position if main.ship != null and main.ship.visible else Vector3(main.cam.position.x, 0.0, main.cam.position.z)
 	for k in LIST.size():
 		var d: Dictionary = LIST[k]
@@ -392,7 +385,10 @@ func step(delta: float) -> void:
 		var sp: Node3D = _spin[k]
 		if sp != null:
 			sp.rotate_object_local(Vector3.UP, delta * (0.12 if kind == "black_hole" else 3.2))
-		var dist := from.distance_to(places[k])
+		var live := on_layer(k)
+		var up := Vector3(0.0, Data.layer_y(layer(k), lf), 0.0) # other layers sit LAYER_GAP above or below
+		nodes[k].position = places[k] + up
+		var dist := from.distance_to(places[k] + up)
 		var span := maxf(main.shrink_far - main.shrink_near, 1.0)
 		var t := clampf((main.shrink_far - dist) / span, 0.0, 1.0)
 		t = t * t * (3.0 - 2.0 * t)
@@ -401,12 +397,13 @@ func step(delta: float) -> void:
 			s = 1.0
 		scales[k] = s
 		nodes[k].scale = Vector3.ONE * s
-		nodes[k].visible = dist < main.point_far
-		var pf := smoothstep(main.point_far * 0.67, main.point_far, dist)
+		nodes[k].visible = live and dist < main.point_far
+		# another layer's destination is only a faint point
+		var pf := smoothstep(main.point_far * 0.67, main.point_far, dist) if live else 0.45
 		var pt := points[k]
 		pt.visible = pf > 0.0
-		pt.global_position = places[k]
-		pt.scale = Vector3.ONE * main.cam.global_position.distance_to(places[k]) * main.point_size
+		pt.global_position = places[k] + up
+		pt.scale = Vector3.ONE * main.cam.global_position.distance_to(places[k] + up) * main.point_size
 		(pt.material_override as StandardMaterial3D).albedo_color = color(k) * (2.2 * pf)
 	_keep_clear()
 
@@ -416,7 +413,7 @@ func _keep_clear() -> void:
 	for k in LIST.size():
 		if not orbitable(k):
 			continue
-		var c := places[k]
+		var c := nodes[k].position
 		var r := body_radius(k) * scales[k]
 		for n: Node3D in [main.ship, main.cam]:
 			if n == null:

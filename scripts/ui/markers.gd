@@ -78,6 +78,8 @@ func _draw() -> void:
 	# the destinations between the systems: Sgr A*, nebulae, the pulsar, comets (scripts/wonders.gd)
 	if main.wonders != null:
 		for k in main.wonders.count():
+			if not main.wonders.on_layer(k):
+				continue # another layer's: a faint point, not named
 			var wp := main.wonders.pos(k)
 			var a := _angle_off(from, fwd, wp)
 			if a < best_angle:
