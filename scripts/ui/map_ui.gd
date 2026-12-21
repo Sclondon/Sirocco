@@ -1,190 +1,980 @@
 class_name MapUI
 extends Control
-## The star chart, seen from above, in two steps. All systems: each star with its planets as dots, its
-## name and days away; tap a system to zoom in. One system: its planets with names, days, and the goods
-## a visited planet sells cheap (small diamonds); tap a planet to set course, the back arrow to zoom out.
+## The star chart (the user, 2026-12-21: "The map UI needs to be redone and should show the galaxy and trade routes
+## etc and your route if you select a place"): a holo-table over the Milky Way itself.
+##   - The backdrop is the galaxy seen from above, baked once from the game's own stars and haze
+##     (tools/bake_map.gd -> assets/galaxy/map.png, MAP_SIZE across round MAP_MID), so the systems sit on it exactly.
+##   - On it: each system as its star in a ring of its house's colour with the house emblem (the throne and Sol
+##     stand out), the three spice worlds with the fuel vial, the trade lanes faint, gate pairs as linked portals,
+##     the destinations (black hole, nebulae, pulsar, the dying star, comets), danger as a red tint (Sable), your
+##     ship and heading, and the traffic near you as moving dots.
+##   - Drag to pan, pinch (or the wheel) to zoom from the whole galaxy down to one system, where it becomes the
+##     system chart: orbits, planets, moons, the station.
+##   - Tap a system, planet, station or destination to pick it (tap a picked system again to zoom to it): the route
+##     is drawn (the fewest days, through gates where they save time; folding legs solid, cruising legs dashed,
+##     each gate jump an arc), and a card shows days and the spice it burns against your tank, with a warning when
+##     you can't make it, and a set-course key that hands the gate passages and the goal to Main.set_route.
+## Look after the console's screen (its ink on dark glass, scanlines, Rajdhani). Layout, glyphs and numbers are
+## Claude's picks (2026-12-21).
 
-signal picked(i: int)
+signal picked(i: int) # kept for old callers; the chart now sets routes itself (Main.set_route)
 signal closed
 
-const GALAXY_SPAN := 3900.0 # world units from the middle the whole chart must show
-const GALAXY_MID := Vector2(220.0, 3390.0) # the middle of the systems (Sgr A*, the origin, is off the chart)
+const MAP_TEX := "res://assets/galaxy/map.png"
+const MAP_MID := Vector2(0.0, 1900.0) # the baked picture's middle (world x, z)
+const MAP_SIZE := 11800.0 # and its width and height in world units
+const INK := Color(0.55, 1.0, 0.95)
+const DIM := Color(0.3, 0.6, 0.6, 0.6)
+const BG := Color(0.0, 0.006, 0.01)
+const GOLD := Color(1.0, 0.82, 0.4)
+const FOLD_COL := Color(0.72, 0.52, 1.0)
+const CRUISE_COL := Color(1.0, 0.8, 0.45)
+const DANGER := Color(1.0, 0.18, 0.12)
+const SPAN_MAX := 9000.0 # the furthest out (world units across the short side)
+const SPAN_MIN := 260.0 # the closest in
+const CRUISE_TAIL := 220.0 # the last stretch of each leg flown at cruise (the fold drops out short of worlds and gates)
 
 var main: Main
-var focus := -1 # -1: all systems; else the system zoomed into
+var focus := -1 # kept for old tools: the system the view is nearest when zoomed into one, else -1
+var sel := {} # the picked place: {kind, i, pos, name, col, planet, goal}
+var route := {} # its route: {legs: [{a, b, fold}], via: [{entry, mid, exit}], days, fuel, gates}
+var _tex: Texture2D
+var _body: Control
+var _card: PanelContainer
+var _card_glyph: Control
+var _card_name: Label
+var _days_l: Label
+var _fuel_l: Label
+var _warn: Icon
+var _fold_i: Icon
+var _go: Button
+var _go_icon: Icon
 var _close: Button
-var _back: Button
+var _home: Button
+var _locate: Button
 var _vc := Vector2.ZERO # view centre (world x, z)
-var _vs := 0.1 # pixels per world unit
+var _vs := 0.1 # UI units per world unit
+var _want_c := Vector2.ZERO
+var _want_s := 0.1
+var _easing := false
+var _touches := {} # index -> position
+var _tap_from := Vector2.ZERO
+var _tap_ok := false
+var _pinch_d := 0.0
+var _pinch_mid := Vector2.ZERO
+var _hits: Array = [] # [screen point, radius, sel] drawn this frame, last on top
+var _k := 1.0 # Skins.zoom: UI units per drawn unit, so lines and text keep their size on wide screens
+var _t := 0.0
+var _theme: Theme
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	_close = Icon.button("cross", Vector2(100, 100))
-	_close.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_close.offset_left = -124
-	_close.offset_right = -24
-	_close.offset_top = 120
-	_close.offset_bottom = 220
+	clip_contents = true
+	if ResourceLoader.exists(MAP_TEX):
+		_tex = load(MAP_TEX)
+	_theme = _make_theme()
+	theme = _theme
+	_body = Control.new()
+	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_body)
+	_close = _key("cross")
 	_close.pressed.connect(func() -> void: closed.emit())
-	add_child(_close)
-	_back = Icon.button("back", Vector2(100, 100))
-	_back.offset_left = 24
-	_back.offset_right = 124
-	_back.offset_top = 120
-	_back.offset_bottom = 220
-	_back.pressed.connect(func() -> void: zoom(-1))
-	add_child(_back)
+	_home = _key("map")
+	_home.name = "Home"
+	_home.pressed.connect(func() -> void: _ease_to(_fit_all()[0], _fit_all()[1]))
+	_locate = _key("locate")
+	_locate.name = "Locate"
+	_locate.pressed.connect(func() -> void:
+		_ease_to(Vector2(main.ship.position.x, main.ship.position.z), maxf(_vs, _scale_for(2400.0))))
+	_build_card()
+	resized.connect(_fit)
+	# the console under the chart takes its touches in _input, before any button here: off while the chart is open
+	visibility_changed.connect(func() -> void:
+		if main != null and main.hud != null and main.hud.console != null:
+			main.hud.console.visible = not visible)
 	hide()
 
 
-## Opens on all systems.
+func _key(icon: String) -> Button:
+	var b := Icon.button(icon, Vector2(104, 104), INK)
+	_body.add_child(b)
+	return b
+
+
+func _build_card() -> void:
+	_card = PanelContainer.new()
+	_body.add_child(_card)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	_card.add_child(col)
+	var r1 := HBoxContainer.new()
+	r1.add_theme_constant_override("separation", 14)
+	col.add_child(r1)
+	_card_glyph = Control.new()
+	_card_glyph.custom_minimum_size = Vector2(72, 72)
+	_card_glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card_glyph.draw.connect(func() -> void:
+		if not sel.is_empty():
+			_glyph_on(_card_glyph, sel, _card_glyph.size * 0.5, 30.0))
+	r1.add_child(_card_glyph)
+	_card_name = Label.new()
+	_card_name.add_theme_font_size_override("font_size", 48)
+	_card_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_card_name.clip_text = true
+	_card_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	r1.add_child(_card_name)
+	var r2 := HBoxContainer.new()
+	r2.add_theme_constant_override("separation", 10)
+	col.add_child(r2)
+	r2.add_child(Icon.make("day", 52))
+	_days_l = Label.new()
+	_days_l.add_theme_font_size_override("font_size", 44)
+	_days_l.custom_minimum_size = Vector2(70, 0)
+	r2.add_child(_days_l)
+	_fold_i = Icon.make("fold", 48, FOLD_COL)
+	r2.add_child(_fold_i)
+	r2.add_child(Icon.make("fuel", 52))
+	_fuel_l = Label.new()
+	_fuel_l.add_theme_font_size_override("font_size", 44)
+	_fuel_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r2.add_child(_fuel_l)
+	_warn = Icon.make("warn", 52)
+	r2.add_child(_warn)
+	_go = Button.new()
+	_go.name = "SetCourse"
+	_go.focus_mode = Control.FOCUS_NONE
+	_go.custom_minimum_size = Vector2(160, 100)
+	_go_icon = Icon.make("course", 8.0, BG)
+	_go_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_go_icon.offset_left = 0
+	_go_icon.offset_right = 0
+	_go_icon.offset_top = 14
+	_go_icon.offset_bottom = -14
+	_go.add_child(_go_icon)
+	_go.theme_type_variation = "GoButton"
+	_go.pressed.connect(_set_course)
+	r2.add_child(_go)
+	_card.hide()
+
+
+func _make_theme() -> Theme:
+	var t := Theme.new()
+	t.default_font = Skins.font()
+	t.default_font_size = 34
+	t.set_color("font_color", "Label", Color(0.85, 1.0, 0.97))
+	t.set_color("font_outline_color", "Label", Color(0, 0, 0, 0.8))
+	t.set_constant("outline_size", "Label", 6)
+	var plate := func(bg: Color, edge: Color, w: int) -> StyleBoxFlat:
+		var s := StyleBoxFlat.new()
+		s.bg_color = bg
+		s.border_color = edge
+		s.set_border_width_all(w)
+		s.set_corner_radius_all(10)
+		s.content_margin_left = 16
+		s.content_margin_right = 16
+		s.content_margin_top = 10
+		s.content_margin_bottom = 10
+		return s
+	t.set_stylebox("normal", "Button", plate.call(Color(0.03, 0.14, 0.15, 0.9), Color(INK, 0.7), 3))
+	t.set_stylebox("hover", "Button", plate.call(Color(0.05, 0.2, 0.21, 0.92), INK, 3))
+	t.set_stylebox("pressed", "Button", plate.call(Color(0.1, 0.32, 0.32, 0.95), INK, 3))
+	t.set_stylebox("disabled", "Button", plate.call(Color(0.03, 0.08, 0.09, 0.8), Color(INK, 0.25), 2))
+	t.set_type_variation("GoButton", "Button")
+	t.set_stylebox("normal", "GoButton", plate.call(Color(INK, 0.85), Color(1, 1, 1, 0.9), 3))
+	t.set_stylebox("hover", "GoButton", plate.call(Color(INK.lightened(0.2), 0.9), Color.WHITE, 3))
+	t.set_stylebox("pressed", "GoButton", plate.call(INK.lightened(0.4), Color.WHITE, 3))
+	t.set_stylebox("disabled", "GoButton", plate.call(Color(0.2, 0.3, 0.3, 0.6), Color(INK, 0.25), 2))
+	var panel: StyleBoxFlat = plate.call(Color(0.01, 0.05, 0.06, 0.92), Color(INK, 0.55), 3)
+	panel.set_corner_radius_all(16)
+	panel.content_margin_left = 22
+	panel.content_margin_right = 22
+	panel.content_margin_top = 16
+	panel.content_margin_bottom = 16
+	panel.shadow_color = Color(INK, 0.12)
+	panel.shadow_size = 10
+	t.set_stylebox("panel", "PanelContainer", panel)
+	return t
+
+
+# ---------------------------------------------------------------- open, fit, view
+
+## Opens on the whole map (keeping the picked place and its route, if any).
 func open() -> void:
 	show()
-	zoom(-1, true)
-
-
-func zoom(s: int, snap := false) -> void:
-	focus = s
-	_back.visible = s >= 0
-	if snap:
-		_vc = _want_c()
-		_vs = _want_s()
+	_fit()
+	var f := _fit_all()
+	_vc = f[0]
+	_vs = f[1]
+	_easing = false
+	_touches.clear()
+	if not sel.is_empty():
+		_pick(sel, false)
 	queue_redraw()
 
 
-func _want_c() -> Vector2:
-	if focus < 0:
-		return GALAXY_MID
-	var p := Data.system_pos(focus)
-	return Vector2(p.x, p.z)
+## Kept for old tools: s >= 0 eases onto system s, -1 back to the whole map.
+func zoom(s: int, snap := false) -> void:
+	var c: Vector2
+	var sc: float
+	if s < 0:
+		var f := _fit_all()
+		c = f[0]
+		sc = f[1]
+	else:
+		var p := Data.system_pos(s)
+		c = Vector2(p.x, p.z)
+		sc = _scale_for(Data.system_reach(s) * 2.3)
+	if snap:
+		_vc = c
+		_vs = sc
+	else:
+		_ease_to(c, sc)
+	queue_redraw()
 
 
-func _want_s() -> float:
-	var span := GALAXY_SPAN if focus < 0 else Data.system_reach(focus) * 0.95
-	return minf(size.x, size.y - 260.0) * 0.48 / span
+func _fit() -> void:
+	_k = Skins.zoom(self)
+	_body.scale = Vector2(_k, _k)
+	_body.size = size / _k
+	var w := _body.size
+	_close.position = Vector2(w.x - 104 - 20, 20)
+	_home.position = Vector2(20, 20)
+	_locate.position = Vector2(20, 20 + 104 + 16)
+	var wide := w.x > w.y * 1.05
+	_card.custom_minimum_size = Vector2(minf(640.0, w.x * 0.45) if wide else w.x - 40.0, 0)
+	_card.reset_size()
+	_card.position = Vector2(w.x - _card.size.x - 20, w.y - _card.size.y - 20) if wide else Vector2(20, w.y - _card.size.y - 20)
+
+
+## The view centre and scale that show every system and the core, clear of the keys and the card.
+func _fit_all() -> Array:
+	var r := Rect2(Vector2.ZERO, Vector2.ZERO)
+	for s in Data.SYSTEMS.size():
+		var p := Data.system_pos(s)
+		r = r.expand(Vector2(p.x, p.z) - Vector2.ONE * Data.system_reach(s))
+		r = r.expand(Vector2(p.x, p.z) + Vector2.ONE * Data.system_reach(s))
+	var room := size - Vector2(80, 260) * _k
+	var sc := minf(room.x / r.size.x, room.y / r.size.y)
+	return [r.get_center() + Vector2(0, 60.0 * _k / sc), sc]
+
+
+## The scale that shows `span` world units across the screen's short side.
+func _scale_for(span: float) -> float:
+	return minf(size.x, size.y) / span
+
+
+func _ease_to(c: Vector2, sc: float) -> void:
+	_want_c = c
+	_want_s = clampf(sc, _scale_for(SPAN_MAX), _scale_for(SPAN_MIN))
+	_easing = true
+
+
+func _to_screen(p: Vector3) -> Vector2:
+	return size * 0.5 + (Vector2(p.x, p.z) - _vc) * _vs
+
+
+func _to_world(sp: Vector2) -> Vector2:
+	return _vc + (sp - size * 0.5) / _vs
+
+
+## 0 on the whole map, 1 on one system: the system chart fades in.
+func _close_in() -> float:
+	var span := minf(size.x, size.y) / _vs
+	return clampf((3200.0 - span) / 1800.0, 0.0, 1.0)
 
 
 func _process(delta: float) -> void:
 	if not visible:
 		return
-	var k := 1.0 - exp(-delta * 9.0)
-	var c := _want_c()
-	var s := _want_s()
-	if _vc.distance_to(c) > 0.5 or absf(_vs - s) > s * 0.002:
-		_vc = _vc.lerp(c, k)
-		_vs = lerpf(_vs, s, k)
-		queue_redraw()
+	_t += delta
+	if _easing:
+		var k := 1.0 - exp(-delta * 7.0)
+		# ease the scale in log space and keep the centre moving with it
+		_vs = exp(lerpf(log(_vs), log(_want_s), k))
+		_vc = _vc.lerp(_want_c, k)
+		if _vc.distance_to(_want_c) * _vs < 0.5 and absf(_vs - _want_s) < _want_s * 0.002:
+			_vc = _want_c
+			_vs = _want_s
+			_easing = false
+	var c := _close_in()
+	focus = Data.system_at(Vector3(_vc.x, 0.0, _vc.y)) if c > 0.5 else -1
+	queue_redraw()
 
 
-func _to_screen(p: Vector3) -> Vector2:
-	return size * 0.5 + Vector2(0, 40) + (Vector2(p.x, p.z) - _vc) * _vs
-
+# ---------------------------------------------------------------- touches
 
 func _gui_input(event: InputEvent) -> void:
-	var pos := Vector2.INF
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		pos = event.position
-	if pos == Vector2.INF:
-		return
-	if focus < 0:
-		var best := -1
-		var best_d := INF
-		for s in Data.SYSTEMS.size():
-			var d := _to_screen(Data.system_pos(s)).distance_to(pos)
-			if d < Data.system_reach(s) * _vs + 40.0 and d < best_d:
-				best_d = d
-				best = s
-		if best >= 0:
-			zoom(best)
-			accept_event()
-		return
-	var best_p := -1
-	var best_pd := 90.0
-	for i in Data.PLANETS.size():
-		if Data.planet_system(i) != focus:
-			continue
-		var d := _to_screen(Data.planet_pos(i)).distance_to(pos)
-		if d < best_pd:
-			best_pd = d
-			best_p = i
-	if best_p >= 0:
-		picked.emit(best_p)
+	if event is InputEventScreenTouch:
+		var e := event as InputEventScreenTouch
+		if e.pressed:
+			_touches[e.index] = e.position
+			if _touches.size() == 1:
+				_tap_from = e.position
+				_tap_ok = true
+			else:
+				_tap_ok = false
+				_pinch_start()
+		else:
+			if _tap_ok and _touches.size() == 1 and e.position.distance_to(_tap_from) < 24.0 * _k:
+				_tap(e.position)
+			_touches.erase(e.index)
+			if _touches.size() >= 2:
+				_pinch_start()
 		accept_event()
+	elif event is InputEventScreenDrag:
+		var e := event as InputEventScreenDrag
+		if not _touches.has(e.index):
+			return
+		_touches[e.index] = e.position
+		_easing = false
+		if _touches.size() == 1:
+			_vc -= e.relative / _vs
+			if e.position.distance_to(_tap_from) > 24.0 * _k:
+				_tap_ok = false
+		else:
+			var pts: Array = _touches.values()
+			var a: Vector2 = pts[0]
+			var b: Vector2 = pts[1]
+			var d := a.distance_to(b)
+			var mid := (a + b) * 0.5
+			if _pinch_d > 1.0:
+				_zoom_at(_pinch_mid, d / _pinch_d)
+				_vc -= (mid - _pinch_mid) / _vs
+			_pinch_d = d
+			_pinch_mid = mid
+		accept_event()
+	elif event is InputEventMouseButton and event.pressed:
+		var e := event as InputEventMouseButton
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_easing = false
+			_zoom_at(e.position, 1.15)
+			accept_event()
+		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_easing = false
+			_zoom_at(e.position, 1.0 / 1.15)
+			accept_event()
 
 
-func _days(from: Vector3, to: Vector3, pad: float) -> int:
-	var speed := maxf(main.run.max_speed(), 1.0)
-	return ceili(maxf(0.0, from.distance_to(to) - pad) / speed / Main.DAY_SECONDS)
+func _pinch_start() -> void:
+	var pts: Array = _touches.values()
+	_pinch_d = (pts[0] as Vector2).distance_to(pts[1])
+	_pinch_mid = ((pts[0] as Vector2) + (pts[1] as Vector2)) * 0.5
 
 
-func _label(font: Font, at: Vector2, text: String, fs: int, c: Color) -> void:
-	draw_string_outline(font, at + Vector2(-160, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 320, fs, 6, Color(0, 0, 0, 0.8))
-	draw_string(font, at + Vector2(-160, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 320, fs, c)
+## Zoom by f keeping the world point under `at` where it is.
+func _zoom_at(at: Vector2, f: float) -> void:
+	var w := _to_world(at)
+	_vs = clampf(_vs * f, _scale_for(SPAN_MAX), _scale_for(SPAN_MIN))
+	_vc = w - (at - size * 0.5) / _vs
 
 
-func _diamonds(at: Vector2, goods: Array) -> void:
-	for k in goods.size():
-		var dc := at + Vector2((k - (goods.size() - 1) * 0.5) * 26.0, 0)
-		var g: int = goods[k]
-		draw_colored_polygon(PackedVector2Array([dc + Vector2(0, -10), dc + Vector2(10, 0), dc + Vector2(0, 10), dc + Vector2(-10, 0)]), Data.good_color(g))
+func _tap(at: Vector2) -> void:
+	var best = null
+	var best_d := INF
+	for h in _hits:
+		var d := (h[0] as Vector2).distance_to(at) - float(h[1])
+		if d < 34.0 * _k and d < best_d + 6.0 * _k:
+			best_d = minf(best_d, d)
+			best = h[2]
+	if best == null:
+		return
+	var s: Dictionary = best
+	if not sel.is_empty() and s["kind"] == "system" and sel["kind"] == "system" and s["i"] == sel["i"]:
+		zoom(s["i"]) # a second tap on a picked system zooms to it
+		return
+	_pick(s, true)
+
+
+# ---------------------------------------------------------------- picking and routes
+
+func _pick(s: Dictionary, _user: bool) -> void:
+	sel = s
+	route = plan(s["goal"])
+	_card.show()
+	_card_name.text = String(s["name"])
+	_card_glyph.queue_redraw()
+	_days_l.text = str(route["days"])
+	var need := float(route["fuel"])
+	var have := main.run.fuel if main.run != null else 0.0
+	_fuel_l.text = "%s / %d" % [_num(need), floori(have + 0.001)]
+	var short := need > have + 0.01
+	_fuel_l.modulate = Color(1.0, 0.45, 0.4) if short else Color.WHITE
+	_warn.visible = short
+	_fold_i.visible = bool(route["folds"])
+	var same := _is_course(s)
+	_go_icon.set_kind("check" if same else "course", BG)
+	_go.disabled = same
+	_fit.call_deferred()
+
+
+func _num(v: float) -> String:
+	return str(ceili(v)) if v >= 10.0 else "%.1f" % v
+
+
+func _is_course(s: Dictionary) -> bool:
+	if main == null:
+		return false
+	if int(s["planet"]) >= 0:
+		return main.course == int(s["planet"])
+	return main.course < 0 and main.course_goal != Vector3.INF and main.course_goal.distance_to(s["goal"]) < 1.0
+
+
+func _set_course() -> void:
+	if sel.is_empty():
+		return
+	var via: Array[Dictionary] = []
+	for v: Dictionary in route["via"]:
+		via.append(v)
+	main.set_route(int(sel["planet"]), sel["goal"], via)
+	closed.emit()
+
+
+## The fastest way from the ship to goal: straight, or through one or two gate pairs where that saves days
+## (a gate costs Gates.gate_days). Legs fold where the ship has the drive, except the last CRUISE_TAIL of each (the
+## drive drops out short of worlds and gates). {legs, via, days, fuel, folds}.
+func plan(goal: Vector3) -> Dictionary:
+	var run := main.run
+	var from := main.ship.position
+	var speed := maxf(run.max_speed(), 1.0)
+	var per_day := speed * Main.DAY_SECONDS
+	var gd := main.gates.gate_days if main.gates != null else 2.0
+	var mouths: Array = [] # [entry, mid, exit] per gate and way
+	if main.gates != null:
+		for i in main.gates.gates.size():
+			var g: Dictionary = main.gates.gates[i]
+			var ax: Vector3 = g["axis"]
+			for sgn in [-1.0, 1.0]:
+				var entry: Vector3 = main.gates.entry(i, sgn)
+				var exit: Vector3 = g["pos"] + main.gates.offset(i) + ax * sgn * (Gates.HALF + 60.0)
+				mouths.append([entry, g["pos"], exit])
+	var best: Array = [] # mouths used
+	var best_days := from.distance_to(goal) / per_day
+	for a in mouths:
+		var d1: float = (from.distance_to(a[0]) + (a[2] as Vector3).distance_to(goal)) / per_day + gd
+		if d1 < best_days - 0.25:
+			best_days = d1
+			best = [a]
+		for b in mouths:
+			if b == a:
+				continue
+			var d2: float = (from.distance_to(a[0]) + (a[2] as Vector3).distance_to(b[0]) + (b[2] as Vector3).distance_to(goal)) / per_day + 2.0 * gd
+			if d2 < best_days - 0.25:
+				best_days = d2
+				best = [a, b]
+	var folds := ShipViewer.fitted(run).has("fold")
+	var cruise_u := Data.burn(1.0, false, run.kind, 0) / speed
+	var fold_mult := main.fold.speed_mult if main.fold != null else 8.0
+	var fold_u := Data.burn(0.0, true, run.kind, 0) / (speed * fold_mult)
+	var legs: Array = []
+	var via: Array = []
+	var at := from
+	for m in best:
+		legs.append({"a": at, "b": m[0]})
+		via.append({"entry": m[0], "mid": m[1], "exit": m[2]})
+		at = m[2]
+	legs.append({"a": at, "b": goal})
+	var fuel := 0.0
+	var dist := 0.0
+	for l: Dictionary in legs:
+		var seg := (l["a"] as Vector3).distance_to(l["b"])
+		dist += seg
+		var tail := minf(seg, CRUISE_TAIL) if folds else seg
+		l["fold"] = folds and seg > CRUISE_TAIL
+		l["tail"] = tail
+		fuel += tail * cruise_u + (seg - tail) * fold_u
+	return {"legs": legs, "via": via, "days": ceili(dist / per_day + best.size() * gd), "fuel": fuel, "folds": folds and dist > CRUISE_TAIL * legs.size()}
+
+
+## The market planet a system's pick leads to: its capital, else its first port, else -1.
+static func capital(s: int) -> int:
+	var first := -1
+	for i in Data.PLANETS.size():
+		if Data.planet_system(i) != s or not Data.is_market(i):
+			continue
+		if bool(Data.PLANETS[i].get("capital", false)):
+			return i
+		if first < 0:
+			first = i
+	return first
+
+
+func _sel_system(s: int) -> Dictionary:
+	var cap := capital(s)
+	var goal := Data.planet_pos(cap) if cap >= 0 else Data.system_pos(s)
+	return {"kind": "system", "i": s, "pos": Data.system_pos(s), "name": Data.system_name(s), "col": _house_col(s),
+		"planet": cap, "goal": goal}
+
+
+func _sel_planet(i: int) -> Dictionary:
+	return {"kind": "planet", "i": i, "pos": Data.planet_pos(i), "name": Data.planet_name(i), "col": Data.planet_color(i),
+		"planet": i, "goal": Data.planet_pos(i)}
+
+
+# ---------------------------------------------------------------- drawing
+
+func _house_col(s: int) -> Color:
+	return Lanes.HOUSE_GLOW.get(Data.system_name(s), Color(0.85, 0.9, 1.0))
+
+
+func _text(at: Vector2, t: String, fs: float, c: Color) -> void:
+	var font := Skins.font()
+	var f := int(fs * _k)
+	var w := 600.0 * _k
+	draw_string_outline(font, at - Vector2(w * 0.5, 0), t, HORIZONTAL_ALIGNMENT_CENTER, w, f, int(6 * _k), Color(0, 0, 0, 0.85))
+	draw_string(font, at - Vector2(w * 0.5, 0), t, HORIZONTAL_ALIGNMENT_CENTER, w, f, c)
+
+
+func _on_screen(p: Vector2, pad: float) -> bool:
+	return Rect2(Vector2.ZERO, size).grow(pad).has_point(p)
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.035, 0.03, 0.94))
+	draw_rect(Rect2(Vector2.ZERO, size), BG)
 	if main == null or main.run == null:
 		return
-	var font := get_theme_default_font()
-	var ship_p := main.ship.position
-	var gold := Color(1.0, 0.85, 0.4)
-	# the course line, under everything
-	if main.course >= 0:
-		draw_line(_to_screen(ship_p), _to_screen(Data.planet_pos(main.course)), Color(gold, 0.5), 3.0, true)
+	_hits.clear()
+	var ci := _close_in()
+	# the galaxy, dimmer as the chart closes in on a system
+	if _tex != null:
+		var tl := _to_screen(Vector3(MAP_MID.x - MAP_SIZE * 0.5, 0.0, MAP_MID.y - MAP_SIZE * 0.5))
+		draw_texture_rect(_tex, Rect2(tl, Vector2.ONE * MAP_SIZE * _vs), false, Color(0.9, 1.0, 1.0, lerpf(1.0, 0.35, ci)))
+	_grid()
+	_danger()
+	_lanes(ci)
+	_gates()
+	_route_lines()
+	_wonders(ci)
+	_systems(ci)
+	if ci > 0.0:
+		_system_chart(ci)
+	_traffic()
+	_ship()
+	_selection()
+	_scan()
+
+
+## A faint holo grid: rings round the core and spokes, finer as you zoom in.
+func _grid() -> void:
+	var span := minf(size.x, size.y) / _vs
+	var step := pow(10.0, floorf(log(span / 3.0) / log(10.0)))
+	var c := Color(INK, 0.07)
+	var w := 1.5 * _k
+	var o := _to_screen(Vector3.ZERO)
+	var far := (size.length() + o.distance_to(size * 0.5)) / _vs
+	var r := step
+	var n := 0
+	while r < far and n < 60:
+		if (o - size * 0.5).length() - r * _vs < size.length():
+			draw_arc(o, r * _vs, 0.0, TAU, 128, c, w, true)
+		r += step
+		n += 1
+	for k in 12:
+		var d := Vector2.from_angle(TAU * k / 12.0)
+		draw_line(o, o + d * far * _vs, c, w)
+
+
+func _danger() -> void:
 	for s in Data.SYSTEMS.size():
-		var sc := _to_screen(Data.system_pos(s))
-		var col: Color = Data.SYSTEMS[s]["col"]
-		var zoomed := s == focus
-		var reach := Data.system_reach(s)
-		draw_arc(sc, reach * _vs, 0.0, TAU, 96, Color(col, 0.18), 2.0, true)
-		draw_circle(sc, maxf(8.0, Data.star_radius(s) * _vs), col)
-		var cheap: Array = []
+		var dg := Data.system_danger(s)
+		if dg <= 1.0:
+			continue
+		var c := _to_screen(Data.system_pos(s))
+		var r := Data.system_reach(s) * 1.7 * _vs
+		for k in 6:
+			var f := 1.0 - k / 6.0
+			draw_circle(c, r * f, Color(DANGER, 0.05 * (dg - 0.8)), true, -1.0, true)
+		draw_arc(c, r, 0.0, TAU, 96, Color(DANGER, 0.5), 2.0 * _k, true)
+
+
+func _lanes(ci: float) -> void:
+	if main.lanes == null:
+		return
+	for r: Dictionary in main.lanes.routes:
+		var kind := String(r["kind"])
+		var c := Color(INK, 0.22)
+		match kind:
+			"lane":
+				pass
+			"gate":
+				c = Color(FOLD_COL, 0.22)
+			"spice":
+				c = Color(Data.good_color(Data.SPICE), 0.3)
+			_:
+				if ci <= 0.0:
+					continue
+				c = Color(INK, 0.14 * ci)
+		var pts := PackedVector2Array()
+		for p: Vector3 in r["pts"]:
+			pts.append(_to_screen(p))
+		if bool(r.get("loop", false)) and pts.size() > 1:
+			pts.append(pts[0])
+		if pts.size() > 1:
+			draw_polyline(pts, c, 2.0 * _k, true)
+
+
+func _gates() -> void:
+	if main.gates == null:
+		return
+	var gs: Array = main.gates.gates
+	for i in gs.size():
+		var g: Dictionary = gs[i]
+		var p := _to_screen(g["pos"])
+		var to := int(g["to"])
+		if i < to:
+			_dashed(p, _to_screen(gs[to]["pos"]), Color(FOLD_COL, 0.35), 2.0 * _k, 14.0 * _k)
+		if not _on_screen(p, 40.0 * _k):
+			continue
+		# the tube along its axis and the portal ring across it
+		var ax := Vector2((g["axis"] as Vector3).x, (g["axis"] as Vector3).z).normalized()
+		var half := maxf(Gates.HALF * _vs, 10.0 * _k)
+		draw_line(p - ax * half, p + ax * half, Color(FOLD_COL, 0.8), 5.0 * _k, true)
+		var side := Vector2(-ax.y, ax.x)
+		var rr := 13.0 * _k
+		var pulse := 0.6 + 0.4 * sin(_t * 3.0 + i)
+		draw_circle(p, rr * 1.6, Color(FOLD_COL, 0.15 * pulse), true, -1.0, true)
+		_ellipse(p, ax * rr * 0.45, side * rr, Color(FOLD_COL, 0.95), 3.0 * _k)
+		_ellipse(p, ax * rr * 0.25, side * rr * 0.55, Color(1, 1, 1, 0.6 * pulse), 2.0 * _k)
+
+
+func _ellipse(c: Vector2, a: Vector2, b: Vector2, col: Color, w: float) -> void:
+	var pts := PackedVector2Array()
+	for k in 33:
+		var t := TAU * k / 32.0
+		pts.append(c + a * cos(t) + b * sin(t))
+	draw_polyline(pts, col, w, true)
+
+
+func _dashed(a: Vector2, b: Vector2, c: Color, w: float, dash: float) -> void:
+	var l := a.distance_to(b)
+	if l < 1.0:
+		return
+	var d := (b - a) / l
+	var s := 0.0
+	var n := 0
+	while s < l and n < 400:
+		draw_line(a + d * s, a + d * minf(s + dash, l), c, w, true)
+		s += dash * 2.0
+		n += 1
+
+
+func _route_lines() -> void:
+	if sel.is_empty() or route.is_empty():
+		return
+	var legs: Array = route["legs"]
+	var via: Array = route["via"]
+	for k in legs.size():
+		var l: Dictionary = legs[k]
+		var a := _to_screen(l["a"])
+		var b := _to_screen(l["b"])
+		var seg := (l["a"] as Vector3).distance_to(l["b"])
+		var tail := float(l["tail"])
+		var m := a.lerp(b, 1.0 - tail / maxf(seg, 0.01))
+		if bool(l["fold"]):
+			draw_line(a, m, Color(FOLD_COL, 0.3), 18.0 * _k, true)
+			draw_line(a, m, FOLD_COL.lightened(0.2), 7.0 * _k, true)
+		else:
+			m = a
+		_dashed(m, b, CRUISE_COL, 6.0 * _k, 10.0 * _k)
+		# a gate jump to the next leg: an arc from the mouth to the far mouth
+		if k < via.size():
+			var e := _to_screen(via[k]["entry"])
+			var x := _to_screen(via[k]["exit"])
+			var mid := (e + x) * 0.5
+			var n := (x - e).orthogonal().normalized() * minf(e.distance_to(x) * 0.25, 160.0 * _k)
+			var pts := PackedVector2Array()
+			for j in 25:
+				var t := j / 24.0
+				pts.append(e.lerp(x, t) + n * 4.0 * t * (1.0 - t))
+			for j in range(0, 24, 2):
+				draw_line(pts[j], pts[j + 1], Color(FOLD_COL, 0.9), 3.0 * _k, true)
+			draw_circle(mid + n, 6.0 * _k, FOLD_COL)
+
+
+func _wonders(ci: float) -> void:
+	if main.wonders == null:
+		return
+	for k in main.wonders.count():
+		var p := _to_screen(main.wonders.pos(k))
+		if not _on_screen(p, 80.0 * _k):
+			continue
+		var s := {"kind": "wonder", "i": k, "pos": main.wonders.pos(k), "name": main.wonders.wonder_name(k),
+			"col": main.wonders.color(k), "planet": -1, "goal": main.wonders.pos(k)}
+		_glyph_on(self, s, p, 16.0 * _k)
+		_hits.append([p, 22.0 * _k, s])
+		if _vs > _scale_for(5200.0) or _picked(s):
+			_text(p + Vector2(0, 46 * _k), s["name"], 24, Color(main.wonders.color(k).lightened(0.3), 0.85))
+
+
+func _systems(ci: float) -> void:
+	var spice := Data.spice_worlds()
+	for s in Data.SYSTEMS.size():
+		var p := _to_screen(Data.system_pos(s))
+		if not _on_screen(p, Data.system_reach(s) * _vs + 80.0 * _k):
+			continue
+		var sd := _sel_system(s)
+		var hc := _house_col(s)
+		var star: Color = Data.SYSTEMS[s]["col"]
+		var big := bool(Data.SYSTEMS[s].get("imperial", false)) or bool(Data.SYSTEMS[s].get("sol", false))
+		var rr := (19.0 if big else 15.0) * _k
+		# its reach, faint; the star; the house ring and emblem
+		draw_arc(p, Data.system_reach(s) * _vs, 0.0, TAU, 96, Color(hc, 0.16 + 0.1 * ci), 2.0 * _k, true)
+		var star_r := maxf(5.0 * _k, Data.star_radius(s) * _vs)
+		draw_circle(p, star_r * 2.2, Color(star, 0.18), true, -1.0, true)
+		draw_circle(p, star_r, star, true, -1.0, true)
+		if ci < 0.85:
+			var a := 1.0 - ci
+			var at := p + Vector2(0, -rr - star_r - 6.0 * _k)
+			draw_circle(at, rr, Color(0.0, 0.04, 0.05, 0.85 * a), true, -1.0, true)
+			draw_arc(at, rr, 0.0, TAU, 40, Color(hc, a), 3.0 * _k, true)
+			if big:
+				draw_arc(at, rr + 6.0 * _k, 0.0, TAU, 40, Color(GOLD, a), 3.0 * _k, true)
+			_crest(Data.system_name(s), at, rr * 0.72, Color(hc.lightened(0.2), a))
+			for i in spice:
+				if Data.planet_system(i) == s:
+					_vial(p + Vector2(star_r + 22.0 * _k, 0), 15.0 * _k, a)
+			_hits.append([at, rr, sd])
+		_hits.append([p, maxf(star_r, 16.0 * _k), sd])
+		var label_at := p + Vector2(0, maxf(star_r, 10.0 * _k) + 34.0 * _k)
+		_text(label_at, Data.system_name(s), 30 if big else 28, Color(hc.lerp(Color.WHITE, 0.45), 0.95))
+
+
+func _system_chart(ci: float) -> void:
+	var spice := Data.spice_worlds()
+	for s in Data.SYSTEMS.size():
+		var sp := _to_screen(Data.system_pos(s))
+		if not _on_screen(sp, Data.system_reach(s) * _vs):
+			continue
 		for i in Data.PLANETS.size():
 			if Data.planet_system(i) != s:
 				continue
 			var pp := Data.planet_pos(i)
-			var sp := _to_screen(pp)
-			var pc := Data.planet_color(i)
+			var p := _to_screen(pp)
 			var moon := Data.planet_parent(i) >= 0
-			if zoomed:
-				# orbits round the star, a moon's round its planet
-				var oc := _to_screen(Data.planet_pos(Data.planet_parent(i))) if moon else sc
-				draw_arc(oc, float(Data.PLANETS[i]["orbit"]) * _vs, 0.0, TAU, 96, Color(1, 0.8, 0.5, 0.12), 2.0, true)
-				var r := maxf(10.0 if moon else 18.0, Data.planet_radius(i) * _vs * 1.3)
-				if i == main.course:
-					draw_arc(sp, r + 12.0, 0.0, TAU, 40, gold, 4.0, true)
-				draw_circle(sp, r, pc)
-				_label(font, sp + Vector2(0, r + (26 if moon else 34)), "%s %dd" % [Data.planet_name(i), _days(ship_p, pp, Data.planet_radius(i))], 22 if moon else 28, Color(1, 0.9, 0.78) if Data.is_market(i) else Color(0.72, 0.66, 0.6))
-				if main.run.visited[i]:
-					_diamonds(sp + Vector2(0, r + 56), Data.PLANETS[i]["cheap"])
-			else:
-				var r := maxf(3.0 if moon else 6.0, Data.planet_radius(i) * _vs * 1.4)
-				if i == main.course:
-					draw_arc(sp, r + 7.0, 0.0, TAU, 24, gold, 3.0, true)
-				draw_circle(sp, r, pc)
-				if main.run.visited[i]:
-					for g in Data.PLANETS[i]["cheap"]:
-						if not cheap.has(g):
-							cheap.append(g)
-		if zoomed: # the real star it is, small under it
-			_label(font, sc + Vector2(0, maxf(8.0, Data.star_radius(s) * _vs) + 30), Data.system_real(s), 20, Color(col.lerp(Color(0.7, 0.66, 0.6), 0.6), 0.8))
-		if focus < 0:
-			var below := sc + Vector2(0, reach * _vs + 34)
-			_label(font, below, "%s %dd" % [Data.system_name(s), _days(ship_p, Data.system_pos(s), reach * 0.6)], 28, Color(col.lerp(Color(1, 0.9, 0.78), 0.5)))
-			if cheap.size() > 0:
-				_diamonds(below + Vector2(0, 22), cheap)
-	# the ship
-	var shp := _to_screen(ship_p)
-	var f := Vector2(main.ship.forward().x, main.ship.forward().z)
+			var oc := _to_screen(Data.planet_pos(Data.planet_parent(i))) if moon else sp
+			draw_arc(oc, float(Data.PLANETS[i]["orbit"]) * _vs, 0.0, TAU, 96, Color(INK, 0.16 * ci), 1.5 * _k, true)
+			var r := maxf((5.0 if moon else 9.0) * _k, Data.planet_radius(i) * _vs)
+			var pc := Data.planet_color(i)
+			draw_circle(p, r + 3.0 * _k, Color(pc, 0.25 * ci), true, -1.0, true)
+			draw_circle(p, r, Color(pc, ci), true, -1.0, true)
+			if main.course == i:
+				draw_arc(p, r + 9.0 * _k, 0.0, TAU, 40, Color(GOLD, ci), 3.0 * _k, true)
+			if spice.has(i):
+				_vial(p + Vector2(r + 18.0 * _k, -r * 0.5), 13.0 * _k, ci)
+			var sel_p := _sel_planet(i)
+			_hits.append([p, r + 6.0 * _k, sel_p])
+			if ci > 0.45:
+				var c := Color(0.9, 1.0, 0.97) if Data.is_market(i) else Color(0.6, 0.75, 0.75)
+				_text(p + Vector2(0, r + (22.0 if moon else 30.0) * _k), Data.planet_name(i), 20 if moon else 26, Color(c, ci))
+	# stations (dock for the capital's market) and waystations
+	if main.lanes != null:
+		for o: Dictionary in main.lanes.outposts:
+			var kind := String(o["kind"])
+			if kind != "station" and kind != "waystation":
+				continue
+			var p := _to_screen(o["pos"])
+			if not _on_screen(p, 30.0 * _k):
+				continue
+			var h := (9.0 if kind == "station" else 6.0) * _k
+			var col := Color(0.3, 0.95, 0.85, ci)
+			draw_colored_polygon(PackedVector2Array([p + Vector2(0, -h), p + Vector2(h, 0), p + Vector2(0, h), p + Vector2(-h, 0)]), col)
+			if kind == "station":
+				var mk := int(o["market"])
+				var nm := Data.planet_name(mk) if mk >= 0 else ""
+				_hits.append([p, h + 6.0 * _k, {"kind": "station", "i": mk, "pos": o["pos"], "name": nm,
+					"col": col, "planet": -1, "goal": o["pos"]}])
+
+
+func _traffic() -> void:
+	if main.lanes == null:
+		return
+	var ship := main.ship.position
+	for g: Dictionary in main.lanes.groups:
+		var at: Vector3 = main.lanes._group_frame(g)[0]
+		if at.distance_to(ship) > 2600.0:
+			continue
+		var c := CRUISE_COL
+		match String(g["kind"]):
+			"patrol":
+				c = INK
+			"convoy":
+				c = Color(1.0, 0.92, 0.78)
+			"spice":
+				c = Data.good_color(Data.SPICE)
+		var p := _to_screen(at)
+		draw_circle(p, 6.0 * _k, Color(c, 0.25), true, -1.0, true)
+		draw_circle(p, 3.0 * _k, c, true, -1.0, true)
+	for pr in main.pirates:
+		var p := _to_screen(pr.position)
+		draw_circle(p, 4.0 * _k, DANGER, true, -1.0, true)
+
+
+func _ship() -> void:
+	var p := _to_screen(main.ship.position)
+	var f3 := main.ship.forward()
+	var f := Vector2(f3.x, f3.z)
+	f = f.normalized() if f.length() > 0.01 else Vector2.UP
 	var side := Vector2(-f.y, f.x)
-	draw_colored_polygon(PackedVector2Array([shp + f * 18.0, shp - f * 10.0 + side * 10.0, shp - f * 10.0 - side * 10.0]), Color(0.5, 1.0, 0.9))
+	var s := 18.0 * _k
+	_dashed(p, p + f * 90.0 * _k, Color(INK, 0.6), 2.0 * _k, 8.0 * _k)
+	draw_circle(p, s * 1.6, Color(INK, 0.12 + 0.08 * sin(_t * 4.0)), true, -1.0, true)
+	draw_colored_polygon(PackedVector2Array([p + f * s, p - f * s * 0.6 + side * s * 0.65, p - f * s * 0.25, p - f * s * 0.6 - side * s * 0.65]), Color.WHITE)
+
+
+func _picked(s: Dictionary) -> bool:
+	return not sel.is_empty() and sel["kind"] == s["kind"] and sel["i"] == s["i"]
+
+
+func _selection() -> void:
+	if sel.is_empty():
+		return
+	var p := _to_screen(sel["pos"])
+	var r := (34.0 + 4.0 * sin(_t * 4.0)) * _k
+	var c := GOLD
+	for k in 4: # brackets
+		var a := TAU * k / 4.0 + PI * 0.25
+		draw_arc(p, r, a - 0.35, a + 0.35, 10, c, 4.0 * _k, true)
+
+
+## Scanlines and a sheen, as on the console's glass.
+func _scan() -> void:
+	var y := 0.0
+	var step := 4.0 * _k
+	while y < size.y:
+		draw_line(Vector2(0, y), Vector2(size.x, y), Color(0, 0, 0, 0.14), 1.0)
+		y += step
+	draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x * 0.4, 0), Vector2(0, size.y * 0.45)]), Color(INK, 0.03))
+
+
+# ---------------------------------------------------------------- glyphs
+
+## The pick's symbol on any canvas item (the card uses it too).
+func _glyph_on(ci: CanvasItem, s: Dictionary, at: Vector2, r: float) -> void:
+	var c: Color = s["col"]
+	match String(s["kind"]):
+		"system":
+			ci.draw_circle(at, r, Color(0.0, 0.04, 0.05, 0.85), true, -1.0, true)
+			ci.draw_arc(at, r, 0.0, TAU, 40, c, r * 0.12, true)
+			_crest_on(ci, Data.system_name(int(s["i"])), at, r * 0.72, c.lightened(0.2))
+		"planet":
+			ci.draw_circle(at, r * 0.8, c, true, -1.0, true)
+			ci.draw_arc(at, r, 0.0, TAU, 40, Color(INK, 0.6), r * 0.08, true)
+		"station":
+			ci.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)]), c)
+		"wonder":
+			var k := int(s["i"])
+			var kind := String(Wonders.LIST[k]["kind"])
+			match kind:
+				"black_hole":
+					_ell_on(ci, at, Vector2(r * 1.3, 0), Vector2(0, r * 0.45), Color(1.0, 0.6, 0.25), r * 0.18)
+					ci.draw_circle(at, r * 0.55, Color(0, 0, 0), true, -1.0, true)
+					ci.draw_arc(at, r * 0.62, 0.0, TAU, 32, Color(1.0, 0.85, 0.6), r * 0.1, true)
+				"pulsar":
+					var d := Vector2.from_angle(_t * 2.0)
+					ci.draw_line(at - d * r * 1.3, at + d * r * 1.3, Color(c, 0.8), r * 0.16, true)
+					ci.draw_circle(at, r * 0.35, Color.WHITE, true, -1.0, true)
+				"nebula":
+					for q in [[-0.4, -0.1, 0.6], [0.35, -0.25, 0.5], [0.1, 0.3, 0.55], [-0.15, 0.1, 0.7]]:
+						ci.draw_circle(at + Vector2(q[0], q[1]) * r, r * q[2], Color(c, 0.35), true, -1.0, true)
+					ci.draw_circle(at, r * 0.12, Color.WHITE, true, -1.0, true)
+				"dying_star":
+					ci.draw_arc(at, r, 0.0, TAU, 32, Color(c, 0.8), r * 0.1, true)
+					_ell_on(ci, at, Vector2(r * 0.7, 0), Vector2(0, r * 0.45), Color(c, 0.9), r * 0.1)
+					ci.draw_circle(at, r * 0.18, Color.WHITE, true, -1.0, true)
+				"comet":
+					var sun := Data.sun_pos()
+					var away := (Vector2(s["pos"].x, s["pos"].z) - Vector2(sun.x, sun.z)).normalized()
+					var side := away.orthogonal()
+					ci.draw_colored_polygon(PackedVector2Array([at + side * r * 0.3, at + away * r * 1.8, at - side * r * 0.3]), Color(c, 0.5))
+					ci.draw_circle(at, r * 0.3, Color.WHITE, true, -1.0, true)
+				_:
+					ci.draw_circle(at, r * 0.5, c, true, -1.0, true)
+
+
+func _ell_on(ci: CanvasItem, c: Vector2, a: Vector2, b: Vector2, col: Color, w: float) -> void:
+	var pts := PackedVector2Array()
+	for k in 33:
+		var t := TAU * k / 32.0
+		pts.append(c + a * cos(t) + b * sin(t))
+	ci.draw_polyline(pts, col, w, true)
+
+
+## The spice vial: a small glowing flask (the fuel symbol).
+func _vial(at: Vector2, r: float, a: float) -> void:
+	var sp := Data.good_color(Data.SPICE)
+	draw_circle(at, r * 1.15, Color(sp, 0.2 * a), true, -1.0, true)
+	var pts := PackedVector2Array([at + Vector2(-0.2, -1.0) * r, at + Vector2(0.2, -1.0) * r, at + Vector2(0.2, -0.45) * r,
+		at + Vector2(0.6, 0.1) * r, at + Vector2(0.6, 0.85) * r, at + Vector2(-0.6, 0.85) * r, at + Vector2(-0.6, 0.1) * r,
+		at + Vector2(-0.2, -0.45) * r])
+	draw_colored_polygon(pts, Color(sp.darkened(0.5), a))
+	draw_colored_polygon(PackedVector2Array([at + Vector2(-0.5, 0.2) * r, at + Vector2(0.5, 0.2) * r, at + Vector2(0.5, 0.75) * r,
+		at + Vector2(-0.5, 0.75) * r]), Color(sp.lightened(0.2), a))
+
+
+func _crest(house: String, at: Vector2, r: float, c: Color) -> void:
+	_crest_on(self, house, at, r, c)
+
+
+## Each house's emblem (DESIGN.md "Houses"), as a few strokes in its colour. Sol: the sun's old sign.
+func _crest_on(ci: CanvasItem, house: String, at: Vector2, r: float, c: Color) -> void:
+	var w := maxf(1.5, r * 0.16)
+	var P := func(x: float, y: float) -> Vector2: return at + Vector2(x, y) * r
+	match house:
+		"Vael": # a drop inside a ring
+			ci.draw_arc(at, r, 0.0, TAU, 32, c, w, true)
+			ci.draw_colored_polygon(PackedVector2Array([P.call(0, -0.6), P.call(0.32, 0.05), P.call(0.25, 0.32), P.call(0, 0.45), P.call(-0.25, 0.32), P.call(-0.32, 0.05)]), c)
+		"Ossuren": # a rib arch over a star
+			ci.draw_arc(P.call(0, 0.35), r * 0.75, PI, TAU, 20, c, w, true)
+			ci.draw_arc(P.call(0, 0.35), r * 0.45, PI, TAU, 16, c, w, true)
+			ci.draw_circle(P.call(0, 0.2), r * 0.14, c, true, -1.0, true)
+		"Aurelline": # a sunburst crown
+			ci.draw_colored_polygon(PackedVector2Array([P.call(-0.7, 0.5), P.call(-0.7, -0.2), P.call(-0.35, 0.1), P.call(0, -0.6), P.call(0.35, 0.1), P.call(0.7, -0.2), P.call(0.7, 0.5)]), c)
+		"Karst": # a square anvil
+			ci.draw_colored_polygon(PackedVector2Array([P.call(-0.8, -0.45), P.call(0.6, -0.45), P.call(0.8, -0.2), P.call(0.25, -0.05), P.call(0.25, 0.3), P.call(0.55, 0.55), P.call(-0.55, 0.55), P.call(-0.25, 0.3), P.call(-0.25, -0.05), P.call(-0.8, -0.2)]), c)
+		"Verdane": # a sprouting seed in a circle
+			ci.draw_arc(at, r, 0.0, TAU, 32, c, w, true)
+			ci.draw_circle(P.call(0, 0.3), r * 0.25, c, true, -1.0, true)
+			ci.draw_line(P.call(0, 0.1), P.call(0, -0.5), c, w, true)
+			ci.draw_line(P.call(0, -0.25), P.call(0.35, -0.5), c, w, true)
+			ci.draw_line(P.call(0, -0.15), P.call(-0.32, -0.4), c, w, true)
+		"Sable": # a closed eye
+			ci.draw_arc(P.call(0, -0.5), r * 0.85, PI * 0.2, PI * 0.8, 20, c, w, true)
+			for x in [-0.45, 0.0, 0.45]:
+				ci.draw_line(P.call(x, 0.32 - absf(x) * 0.2), P.call(x * 1.2, 0.62 - absf(x) * 0.2), c, w * 0.8, true)
+		"Rhime": # a six-pointed frost star
+			for k in 3:
+				var d := Vector2.from_angle(PI * k / 3.0 + PI * 0.5) * r
+				ci.draw_line(at - d, at + d, c, w, true)
+		"Solenne": # a sun disc with long rays
+			ci.draw_circle(at, r * 0.38, c, true, -1.0, true)
+			for k in 8:
+				var d := Vector2.from_angle(TAU * k / 8.0)
+				ci.draw_line(at + d * r * 0.55, at + d * r * (1.05 if k % 2 == 0 else 0.8), c, w * 0.8, true)
+		"Rusk": # a broken chain
+			_ell_on(ci, P.call(-0.38, 0.12), Vector2(r * 0.36, 0), Vector2(0, r * 0.22), c, w)
+			ci.draw_arc(P.call(0.38, -0.12), r * 0.3, -PI * 0.6, PI * 0.9, 16, c, w, true)
+		"Lirr": # a faceted crystal
+			ci.draw_colored_polygon(PackedVector2Array([P.call(0, -0.95), P.call(0.45, -0.3), P.call(0.3, 0.8), P.call(-0.3, 0.8), P.call(-0.45, -0.3)]), c)
+			ci.draw_line(P.call(0, -0.95), P.call(0, 0.8), Color(0, 0, 0, 0.5), w * 0.6, true)
+		"Nacre": # a spiral shell
+			var pts := PackedVector2Array()
+			for k in 40:
+				var t := k / 39.0
+				pts.append(at + Vector2.from_angle(t * TAU * 2.2) * r * (0.1 + 0.85 * t))
+			ci.draw_polyline(pts, c, w, true)
+		"Astrel": # an astrolabe ring
+			ci.draw_arc(at, r, 0.0, TAU, 32, c, w, true)
+			_ell_on(ci, at, Vector2(r, 0), Vector2(0, r * 0.35), c, w * 0.8)
+			ci.draw_line(P.call(-0.7, 0.7), P.call(0.7, -0.7), c, w * 0.8, true)
+		"Corith": # a crowned eight-pointed star
+			var star := PackedVector2Array()
+			for k in 16:
+				star.append(P.call(0, 0.15) + Vector2.from_angle(TAU * k / 16.0 - PI * 0.5) * r * (0.75 if k % 2 == 0 else 0.32))
+			ci.draw_colored_polygon(star, c)
+			ci.draw_colored_polygon(PackedVector2Array([P.call(-0.4, -0.65), P.call(-0.2, -0.85), P.call(0, -0.7), P.call(0.2, -0.85), P.call(0.4, -0.65)]), GOLD)
+		"Sol": # the sun's old sign
+			ci.draw_arc(at, r * 0.85, 0.0, TAU, 32, c, w, true)
+			ci.draw_circle(at, r * 0.2, c, true, -1.0, true)
+		_:
+			ci.draw_circle(at, r * 0.4, c, true, -1.0, true)

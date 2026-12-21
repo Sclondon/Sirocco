@@ -393,6 +393,23 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   replaced the shipyard list: the port's wrench tab opens it (the list page code is still in `port_ui.gd`, unused).
   In flight it pauses the tree while open (it runs with `PROCESS_MODE_ALWAYS`). Opened in flight from a ship button
   on the top bar until the console gets its own key ("View", the console agent's). Claude's picks throughout.
+- **The star chart** (the user, 2026-12-21: "The map UI needs to be redone and should show the galaxy and trade
+  routes etc and your route if you select a place"): `scripts/ui/map_ui.gd` (`MapUI`), opened by the console's chart
+  key. A holo table in the console screen's ink over the Milky Way itself: `assets/galaxy/map.png`, baked once by
+  `tools/bake_map.gd` (`-s`, then `--import`; imported lossy) from the game's own stars (`Galaxy.build`) and haze,
+  `MapUI.MAP_SIZE` across round `MAP_MID`, so systems sit on it exactly. On it: systems in their house colour with
+  the house emblem (`_crest_on`, DESIGN.md's emblems as strokes; the throne and Sol ringed in gold), spice worlds
+  with the vial, the lanes (`Lanes.routes`), gate pairs as linked portals, the destinations, danger as a red tint
+  (`Data.system_danger`), traffic within 2600 of you, your ship and heading. Drag pans, pinch or wheel zooms
+  (`SPAN_MAX` 9000 to `SPAN_MIN` 260 across); closing in fades to the system chart (orbits, planets, moons,
+  stations). Tap picks a system, planet, station or destination (tap a picked system again to zoom to it); `plan()`
+  finds the fewest days, straight or through one or two gate pairs (each costs `Gates.gate_days`), legs fold where
+  the ship has the drive except the last 220 (cruise, dashed), and sums the spice (`Data.burn`) against the tank
+  (a warning when short). Set course calls `Main.set_route(planet, goal, via)`: `Main.course` stays the planet
+  (-1 for a place that is not one, then `course_goal`), `course_via` the gate passages; everything that steers or
+  points uses `Main.course_point()` / `has_course()` (fold drive, markers, the console screen), which drops a
+  passage once the ship is through. The console is hidden while the chart is open (it reads touches before any
+  button). Routes are straight lines (the fold drops out short of any star in the way). Claude's picks throughout.
 - **The flight console** (the user, 2026-12-20: "The controls need to be an interactive spaceship controls kinda like
   the gulp mobile controls"; v2, 2026-12-21: "The control ui needs to look more futuristic and needs a screen so
   characters can hail you and other info and things can be shown there like a scanner maybe. You should only move

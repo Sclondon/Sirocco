@@ -87,7 +87,10 @@ func _draw() -> void:
 				best_pos = wp + Vector3(0, 60.0 * main.wonders.scales[k] + 10.0, 0)
 				best_col = main.wonders.color(k).lightened(0.3)
 
-	if main.course >= 0:
+	if main.has_course() and (main.course < 0 or not main.course_via.is_empty()):
+		# a gate mouth on the way, or a place that is not a planet (a destination, a station)
+		_mark(cam, main.course_point(), Color(1.0, 0.85, 0.45), 9.0, true)
+	elif main.course >= 0:
 		var k := main.planet_scale(main.course)
 		_mark(cam, main.planets[main.course].position + Vector3(0, Data.planet_radius(main.course) * k * 1.1, 0), Color(1.0, 0.85, 0.45), 9.0, true)
 	for p in main.pirates:

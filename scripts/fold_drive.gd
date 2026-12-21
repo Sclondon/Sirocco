@@ -89,8 +89,8 @@ func _engage() -> void:
 	mode = F.CHARGE
 	_t = 0.0
 	_aim = false
-	if main.course >= 0:
-		var to := Data.planet_pos(main.course) - main.ship.position
+	if main.has_course():
+		var to := main.course_point() - main.ship.position
 		_aim = main.ship.forward().angle_to(to) < deg_to_rad(100.0)
 
 
@@ -160,8 +160,8 @@ func step(delta: float) -> void:
 	# the player's own steering always wins; with none, a course roughly ahead steers the ship
 	if absf(s.steer) > 0.1:
 		_aim = false
-	if _aim and main.course >= 0:
-		var to := Data.planet_pos(main.course) - s.position
+	if _aim and main.has_course():
+		var to := main.course_point() - s.position
 		var diff := wrapf(atan2(-to.x, -to.z) - s.heading, -PI, PI)
 		s.steer = clampf(-diff * 2.5, -1.0, 1.0)
 	if mode == F.CHARGE:
@@ -175,10 +175,11 @@ func step(delta: float) -> void:
 	s.glow_extra = 0.0
 	# how far the ship runs before it can slow: a little lead so it stops short, not inside
 	var lead := 40.0 + s.speed * 0.35
-	# arrived at the course planet
-	if main.course >= 0:
-		var pc := Data.planet_pos(main.course)
-		if s.position.distance_to(pc) < Data.planet_radius(main.course) + 60.0 + lead:
+	# arrived at the course planet or place (not a gate mouth on the way: gates drop it out below)
+	if main.has_course() and main.course_via.is_empty():
+		var pc := main.course_point()
+		var pr := Data.planet_radius(main.course) if main.course >= 0 else 60.0
+		if pc != Vector3.INF and s.position.distance_to(pc) < pr + 60.0 + lead:
 			_drop()
 			return
 	# a planet or star straight ahead: drop out just short of it

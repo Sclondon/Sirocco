@@ -90,6 +90,11 @@ var derelicts: Array[Node3D] = []
 var docked_at := -1
 var near_planet := -1
 var course := -1
+## The route the star chart set (MapUI): gate passages to make first, each {entry, mid, exit}, and, when the place is
+## not a planet (a destination, a station), its point as course_goal (course is then -1). course_point() says where
+## to steer now; it drops a passage once the ship is through and the goal once it is reached.
+var course_via: Array[Dictionary] = []
+var course_goal := Vector3.INF
 var next_encounter := 0.0 # unused since encounters are met in the world (Traffic); kept for old tools
 var rng := RandomNumberGenerator.new()
 var bot := false
@@ -437,6 +442,8 @@ func start_run() -> void:
 	_clear_space()
 	run = RunState.new()
 	course = -1
+	course_via.clear()
+	course_goal = Vector3.INF
 	refit_ship()
 	ship.show()
 	ship.speed = 0.0
@@ -508,6 +515,7 @@ func _dock(i: int, pass_day: bool) -> void:
 	docked_at = i
 	if course == i:
 		course = -1
+		course_via.clear()
 	run.visited[i] = true
 	if pass_day:
 		run.advance(1.0)
@@ -824,7 +832,41 @@ func close_map() -> void:
 
 func set_course(i: int) -> void:
 	course = i
+	course_via.clear()
+	course_goal = Vector3.INF
 	close_map()
+
+
+## The star chart's "set course": a planet (i >= 0) or a point (goal), through the gate passages in via.
+func set_route(i: int, goal: Vector3, via: Array[Dictionary]) -> void:
+	course = i
+	course_goal = Vector3.INF if i >= 0 else goal
+	course_via = via
+	close_map()
+
+
+func has_course() -> bool:
+	return course_point() != Vector3.INF
+
+
+## Where the course leads now: the next gate mouth to fly into (then down its tube), else the course planet or point;
+## Vector3.INF with no course.
+func course_point() -> Vector3:
+	var p := ship.position
+	while course_via.size() > 0:
+		var v: Dictionary = course_via[0]
+		if p.distance_to(v["exit"]) < 700.0 and p.distance_to(v["entry"]) > 1000.0:
+			course_via.remove_at(0) # through: the portal moved the ship to the far end
+			continue
+		var entry: Vector3 = v["entry"]
+		var mid: Vector3 = v["mid"]
+		# at the mouth: on down the tube to the portal and past it
+		return mid + (mid - entry) if p.distance_to(mid) < entry.distance_to(mid) + 30.0 else entry
+	if course >= 0:
+		return Data.planet_pos(course)
+	if course_goal != Vector3.INF and p.distance_to(course_goal) < 160.0:
+		course_goal = Vector3.INF # arrived
+	return course_goal
 
 
 func end_run() -> void:
