@@ -84,9 +84,9 @@ func _ready() -> void:
 	_slider("sun swell steepness", 0.0, 12.0, 5.0,
 		"How sudden the sun's growth is as you approach it.\n1: it grows evenly with distance. 5: it stays small across the system, then swells fast over the last stretch. 10 and up: it jumps up only at the very end.\nDefault 5. Kept above 0.1.",
 		func() -> float: return main.star_pow, func(v: float) -> void: main.star_pow = v)
-	_slider("orbit drop time", 0.0, 5.0, 0.4,
-		"How long, in seconds, the drop into a planet's orbit takes: the ship and camera turning so the planet is below, the camera moving to its low view, and the ship settling to orbit height. Leaving turns back over twice this.\n0.05: nearly a cut. 0.4: a quick swoop (default). 2 and up: a slow, floaty glide. Kept above 0.01.",
-		func() -> float: return main.orbit_blend_time, func(v: float) -> void: main.orbit_blend_time = maxf(v, 0.01))
+	_slider("orbit swoop time", 0.0, 5.0, 0.9,
+		"How long, in seconds, the swoop into a planet's orbit takes, and the same swoop out (one curve, played either way): the ship arcing between the flight plane and its low height over the planet, the ship and camera turning so the planet is below, the camera moving to its low view.\n0.1: nearly a cut. 0.9: a quick swoop (default). 3 and up: a slow glide. Kept above 0.01.",
+		func() -> float: return main.orbit_transit_time, func(v: float) -> void: main.orbit_transit_time = maxf(v, 0.01))
 	_slider("galaxy depth", 0.0, 3000.0, 25.0,
 		"How far below the flight plane the TOP of the galaxy lies, in world units. Its stars reach down about 2000 below that (deepest under the core), with haze at 40, 280 and 750 under the top.\nNear 0: the top stars brush the ships. 25 (default): a short way under the ships, the planets' lower halves sit in the top layer of stars. 100 and up: clear of every planet, but the near stars slide by more slowly. 1000+: a far picture.",
 		func() -> float: return main.galaxy_depth, func(v: float) -> void: main.set_galaxy(v, main.galaxy_bright))
