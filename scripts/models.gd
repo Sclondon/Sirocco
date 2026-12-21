@@ -163,7 +163,9 @@ static func star(s: int) -> Node3D:
 	var disc := _part(root, sm, m, Vector3.ZERO)
 	disc.name = "Disc"
 	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_glow_quad(root, "res://assets/stars/corona.png", radius * 6.0, col * 1.2)
+	var corona := _glow_quad(root, "res://assets/stars/corona.png", radius * 6.0, col * 1.2)
+	corona.name = "Corona" # Main dims it as the camera comes down over the star (it whited out the sky in orbit)
+	corona.set_meta("glow", col * 1.2)
 	# a wider soft glow so the star reads from across the system; Main fades it out as the camera nears the star
 	# (it tinted the whole view warm up close) and keeps its colour in metadata "glow"
 	var glow := _glow_quad(root, "res://assets/galaxy/star_glow.png", radius * 8.0, col * 0.3)

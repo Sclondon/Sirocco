@@ -84,9 +84,24 @@ func _ready() -> void:
 	_slider("sun swell steepness", 0.0, 12.0, 5.0,
 		"How sudden the sun's growth is as you approach it.\n1: it grows evenly with distance. 5: it stays small across the system, then swells fast over the last stretch. 10 and up: it jumps up only at the very end.\nDefault 5. Kept above 0.1.",
 		func() -> float: return main.star_pow, func(v: float) -> void: main.star_pow = v)
-	_slider("orbit swoop time", 0.0, 5.0, 0.9,
-		"How long, in seconds, the swoop into a planet's orbit takes, and the same swoop out (one curve, played either way): the ship arcing between the flight plane and its low height over the planet, the ship and camera turning so the planet is below, the camera moving to its low view.\n0.1: nearly a cut. 0.9: a quick swoop (default). 3 and up: a slow glide. Kept above 0.01.",
+	_slider("orbit flydown time", 0.0, 8.0, 1.7,
+		"How long, in seconds, the flydown into a planet's or sun's orbit takes, and the same swoop out (one curve, eased in and out, played either way): the ship gliding from where the orbit caught it down to its low height and up over the body's top, the ship and camera tilting so the surface is below, the camera easing to its orbit view.\n0.1: nearly a cut. 1.7: a smooth glide (default). 4 and up: slow and floaty. Kept above 0.01. Type a bigger number to go past 8.",
 		func() -> float: return main.orbit_transit_time, func(v: float) -> void: main.orbit_transit_time = maxf(v, 0.01))
+	_slider("orbit catch distance", 0.0, 300.0, 28.0,
+		"How close to a planet's surface (world units) the ship must fly before its orbit catches it and the flydown starts. Also the highest the ship can climb in orbit before it leaves, and the dock key's reach. Suns catch from further out, by their size (this times the sun's radius / 60).\nLow: you nearly touch the planet first. 28 (default): the planet fills much of the screen. 70: the old, far-out catch. Planets are 48-72 in radius.",
+		func() -> float: return main.orbit_reach, func(v: float) -> void: main.orbit_reach = maxf(v, 1.0))
+	_slider("orbit arrival latitude", 0.0, 89.0, 45.0,
+		"How far up over the body's top (degrees of latitude) the flydown carries the ship. The ship arrives on the flight plane at the equator, where 'down' to the planet is sideways; flying up over the top turns the ship and camera less.\n0: settles on the equator, the view turning a full quarter turn. 45 (default): an eighth of a turn. 80: nearly over the pole, the view barely turns but the ship climbs a long way round. Kept below 89.",
+		func() -> float: return main.orbit_entry_lat, func(v: float) -> void: main.orbit_entry_lat = clampf(v, 0.0, 89.0))
+	_slider("orbit camera back", 0.0, 80.0, 16.0,
+		"In orbit, how far behind the ship the camera sits (world units, times the hull's size; on a wide screen 1.3 times this). The cruise camera is 20 back.\nLow: right on the ship's tail, the ship big on screen. 16 (default): close to the cruise view, so arriving barely moves it. 40 and up: far back, the ship small over a wide stretch of surface.",
+		func() -> float: return main.orbit_cam_back, func(v: float) -> void: main.orbit_cam_back = maxf(v, 0.0))
+	_slider("orbit camera up", 0.0, 80.0, 15.0,
+		"In orbit, how high over the ship the camera sits, along the body's radius (world units, times the hull's size; on a wide screen 0.6 times this). The cruise camera is 19 up.\nLow: level with the ship, skimming the surface, the horizon high. 15 (default): a little above, the surface filling the screen over the console. 40 and up: high over the ship, looking down at more of the curve.",
+		func() -> float: return main.orbit_cam_up, func(v: float) -> void: main.orbit_cam_up = maxf(v, 0.0))
+	_slider("orbit camera pitch", -30.0, 90.0, 30.0,
+		"In orbit, how far the camera looks down, in degrees (on a wide screen 10 less). The cruise camera looks about 23 down.\n0: straight ahead along the surface, the horizon across the middle. 30 (default): a little steeper than cruising, the surface below the ship. 60 to 90: down at the ground, the horizon gone. Below 0 it looks up into space.",
+		func() -> float: return main.orbit_cam_pitch, func(v: float) -> void: main.orbit_cam_pitch = v)
 	_slider("galaxy depth", 0.0, 3000.0, 25.0,
 		"How far below the flight plane the TOP of the galaxy lies, in world units. Its stars reach down about 2000 below that (deepest under the core), with haze at 40, 280 and 750 under the top.\nNear 0: the top stars brush the ships. 25 (default): a short way under the ships, the planets' lower halves sit in the top layer of stars. 100 and up: clear of every planet, but the near stars slide by more slowly. 1000+: a far picture.",
 		func() -> float: return main.galaxy_depth, func(v: float) -> void: main.set_galaxy(v, main.galaxy_bright))

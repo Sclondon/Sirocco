@@ -126,8 +126,7 @@ func _can_dock() -> bool:
 
 func _can_leave() -> bool:
 	# (the same test as Main.leave_orbit, so the key is never lit when pressing it would do nothing)
-	return main != null and main.orbit_planet >= 0 and main.orbit_planet != main._leaving and main.state == Main.S.FLY \
-		and main.ship.sphere
+	return main != null and main.can_leave()
 
 
 func _input(event: InputEvent) -> void:

@@ -118,20 +118,35 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
 - **Orbit: flying over the whole planet** (the user, 2026-12-20: "Once you get into the orbit of the of a planet you
   should be able to fly around it", "And then you can leave the planet to return to the interstellar medium", then
   "The orbit movement doesnt work, you should be able to fly over all points north pole south pole etc."; that
-  REPLACES Claude's first pick, an equator-only circle on the plane). Within `orbit_reach` (70) of a planet's
-  surface the ship rides the planet as a sphere (`Ship.sphere`, `dir`, `up`; `Main._orbit`): the stick turns the nose
+  REPLACES Claude's first pick, an equator-only circle on the plane). Within `orbit_reach` (28, was 70; the user: "The
+  transition zone to orbit is too far out") of a planet's surface the ship rides the planet as a sphere (`Ship.sphere`, `dir`, `up`; `Main._orbit`): the stick turns the nose
   about the planet's radius and the throttle carries it along the surface, so great circles reach the poles and the
   far side. The stick's up/down climbs and dives (`orbit_climb` 22/s, between `orbit_floor` (1.4 + 1.2 x hull size, level
   flight, so lower than `ship_pad`) and `orbit_reach`), the height is held when let go; on arrival and after undocking
   it settles `orbit_alt` (1.2 x hull size) over the cloud tops, ~3.5-4 over the ground (the user: "You orbit too far off
   the planet you cant even see it behind the ui"; it was ~13). Entering and leaving are one swoop played either way (the user: "The transition to orbit needs to be way faster",
-  then "The orbit entrance needs to be just like the exit"): `_orbit_t` runs 0..1 over `orbit_transit_time` (0.9 s, dev
-  panel "orbit swoop time") on a smoothstep (`orbit_ease`), and that one value sets the height (from the orbit's edge,
-  70, to the held height and back), the ship's and camera's up (world up to the radius), the camera's move to its orbit
-  frame, the nose (in: from its heading in to along the surface; out: to the leave heading) and, leaving, the latitude
-  (eased to 0 so it ends on the plane). In orbit, the camera rides close behind and high over the ship with that up, pitched down (`orbit_cam_back` 8,
-  `orbit_cam_up` 11, `orbit_cam_pitch` 48 degrees; landscape 1.3x back, 0.6x up, 10 degrees less), so the surface fills
-  the play area above the console with the horizon at ~40% from the top.
+  then "The orbit entrance needs to be just like the exit", then "the ship needs a smooth flydown animarion it feels too
+  abrupt and changes the camera angle too much"): `_orbit_t` runs 0..1 over `orbit_transit_time` (1.7 s, dev
+  panel "orbit flydown time") on a smoothstep (`orbit_ease`), and that one value sets the height (from where the orbit
+  caught the ship to the held height and back), the latitude (in: from the plane up over the body's northern face to
+  `orbit_entry_lat`, 45 degrees; out: from wherever the ship is back to 0), the ship's and camera's up (world up to the
+  radius) and the camera's move to its orbit frame. The nose is kept level in the ship's turning frame (`_along(dir, up)`),
+  so ship, nose and camera tilt together by only as much as the up turns; the flydown starts exactly where the ship is.
+  Why 45 degrees (Claude's pick): the ship arrives on the plane at the equator, where "down" to the planet is
+  sideways, so settling there turned the view a quarter turn; over the top it turns an eighth, and reads as flying
+  down onto the ball. Measured: at most ~1 degree of camera turn a frame (was 2.3 with the old nose turn, which swung
+  the view up at the sky mid-swoop). In orbit, the camera sits close to the cruise camera's place with that up
+  (`orbit_cam_back` 16, `orbit_cam_up` 15, `orbit_cam_pitch` 30 degrees, vs cruise 20 / 19 / ~23; landscape 1.3x back,
+  0.6x up, 10 degrees less), so arriving barely moves the view; the horizon sits about mid-screen. All four (and the
+  catch distance and arrival latitude) are on the dev panel.
+  **Suns can be orbited too** (the user: "you should be able to orbit suns"): bodies are numbered planets first, then
+  stars (`orbit_body`, `body_pos`, `body_radius`, `body_reach`; `orbit_planet` / `orbit_star` split it). A star's
+  surface for orbiting is `star_ride_radius` (where its growing drawn surface meets the ship, `_star_stop(s, 0)`), and
+  while ridden the star is drawn held at that size (blended in by the flydown), so it is a fixed sphere; its catch is
+  `orbit_reach` x radius / 60. `_push_out` keeps the ship `orbit_floor` over it; there is no heat damage, so nothing
+  burns. Over a sun: no dock or trade (docking is planets only), no clouds or air, pirates break off as over planets,
+  leaving noses straight out from it. The star shader's `close` uniform (set by Main while riding) dims the face and
+  adds a finer grain, and the corona drops to 15%, so the view below the ship doesn't white out.
   This follows the usual spherical-gravity setup (local up = from the centre, the body's basis rebuilt from up and a
   forward kept along the surface each frame, no Euler angles, so nothing locks at the poles). Leaving: the rocket
   button, or climbing out past the top: the swoop out, ending on the plane at the orbit's edge, heading on the way the ship was going but always nosed out from the planet by at least ~17-30 degrees (a heading
@@ -141,7 +156,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   plane again). Docking works from anywhere over the planet (the ship waits there; undocking resumes from there).
   While over a planet: pirates break off (it is safe space, Claude's pick), encounters wait (as before), and pressing the fold
   drive swoops out first (~0.9 s) and then folds, as one action (`FoldDrive.waiting`; the user's "no rules"). The bot stays on the plane. `_push_out` leaves the ship's y alone while
-  `ship.sphere`. Numbers Claude's (no dev sliders yet).
+  `ship.sphere`. Numbers Claude's (dev panel "orbit ..." sliders).
 - **Decision: clouds are a floating layer** (the user, 2026-12-20: "the atmosphere needs to be a physical floating
   layer kinda like the storms on our earth in the travel planner project", i.e. Atlas). Each planet with clouds gets
   two thin shells hugging its surface, the deck at `Models.CLOUD_LOW` (0.025 of the radius) and thinner tops at

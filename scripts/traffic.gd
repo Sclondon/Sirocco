@@ -71,7 +71,7 @@ func step(delta: float) -> void:
 
 ## Can a meeting start now?
 func _free() -> bool:
-	return main.state == Main.S.FLY and not main.fold.busy() and main.near_planet < 0 and main.orbit_planet < 0 \
+	return main.state == Main.S.FLY and not main.fold.busy() and main.near_planet < 0 and main.orbit_body < 0 \
 		and main.pirates.is_empty()
 
 
@@ -204,7 +204,7 @@ func _step_groups(delta: float) -> void:
 			continue
 		g["calm"] = maxf(0.0, float(g["calm"]) - delta)
 		Pirate.separate(ships, 14.0)
-		var orbiting := main.orbit_planet >= 0 or main.near_planet >= 0
+		var orbiting := main.orbit_body >= 0 or main.near_planet >= 0
 		if not g["hunting"]:
 			if enabled and dist < notice and float(g["calm"]) <= 0.0 and not main.fold.busy() and not orbiting \
 					and main.state == Main.S.FLY:
@@ -217,11 +217,11 @@ func _step_groups(delta: float) -> void:
 			var target := s.position
 			if orbiting:
 				# hold off outside the orbit and wait
-				var i: int = main.orbit_planet if main.orbit_planet >= 0 else main.near_planet
-				var c := Data.planet_pos(i)
+				var i: int = main.orbit_body if main.orbit_body >= 0 else main.near_planet
+				var c := main.body_pos(i)
 				var out := lead.position - c
 				out.y = 0.0
-				target = c + out.normalized() * (Data.planet_radius(i) + main.orbit_reach + 90.0)
+				target = c + out.normalized() * (main.body_radius(i) + main.body_reach(i) + 90.0)
 			for p in ships:
 				if orbiting:
 					p.cruise(delta, target + p.slot, 0.6)
