@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/ennedi_surface.png-a8b8d1d67dd0830b6f6e9e49e2
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.8

@@ -164,10 +164,13 @@ func _planet(nm: String, look: Dictionary) -> void:
 				# the sea, blended into the land over a narrow band of height so coasts are smooth, not a staircase
 				# of texels (they showed as pixel steps at docking range)
 				if level >= 0.0:
-					var cb := smoothstep(level + COAST, level - COAST, h)
+					# glass gets a wider, softer edge: its thin bright rim against dark rock came out in 2x2 blocks (lossy
+					# WebP keeps colour at half resolution), so no edge colour may change within a texel or two
+					var cw := COAST * (2.0 if liquid == "glass" else 1.0)
+					var cb := smoothstep(level + cw, level - cw, h)
 					if cb > 0.0:
 						var depth := maxf(level - h, 0.0) / maxf(level, 0.01)
-						var sc := shallow.lerp(deep, smoothstep(0.0, 0.25 if liquid == "lava" else 0.45, depth))
+						var sc := shallow.lerp(deep, smoothstep(0.0, 0.25 if liquid == "lava" else (0.7 if liquid == "glass" else 0.45), depth))
 						col = col.lerp(sc, cb)
 						a = maxf(a, cb)
 			if a < 0.5:
