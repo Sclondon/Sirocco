@@ -75,8 +75,6 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
-	if ResourceLoader.exists(MAP_TEX):
-		_tex = load(MAP_TEX)
 	_theme = _make_theme()
 	theme = _theme
 	_body = Control.new()
@@ -96,6 +94,11 @@ func _ready() -> void:
 	resized.connect(_fit)
 	# the console under the chart takes its touches in _input, before any button here: off while the chart is open
 	visibility_changed.connect(func() -> void:
+		# the 2048 px galaxy picture (~21 MB on the GPU) is held only while the chart is open (phone memory)
+		if visible and _tex == null and ResourceLoader.exists(MAP_TEX):
+			_tex = load(MAP_TEX)
+		elif not visible:
+			_tex = null
 		if main != null and main.hud != null and main.hud.console != null:
 			main.hud.console.visible = not visible)
 	hide()
