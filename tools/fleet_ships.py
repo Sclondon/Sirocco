@@ -42,7 +42,7 @@ SHIPS = {
     # size stays the sheet ring's 13 m across; see "stretch" and "lining" in build_ship_from_sheet.py.
     "spacing_guild":        dict(sheet="08_spacing_guild.png", upright=False, size=13.0, tris=15000, hole_frac=0.05,
                                  tex=2048,
-                                 stretch=dict(a=-0.6, b=1.2, mod=(0.315, 0.665), n=5),
+                                 stretch=dict(a=-0.6, b=1.2, mod=(0.315, 0.665), n=19),
                                  lining=dict(col=(0.6, 0.45, 1.0), ring_w=0.3)),
 }
 ROLES = ("front", "left", "top", "right", "back")

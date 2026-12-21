@@ -143,7 +143,7 @@ const HULLS := [
 			"nozzles": [Vector3(0.0, -0.05, 7.05), Vector3(0.0, -0.7, 7.05)]}},
 	{"name": "Wheel", "model": "spacing_guild", "size": 13.0, "hold": 90, "hull": 150, "speed": 32, "guns": 10, "price": 8500,
 		"engine": {"style": "ring", "col": Color(0.6, 0.45, 1.0), "core": Color(0.92, 0.88, 1.0), "size": 0.45, "len": 7.0,
-			"ring": 4.8, "nozzles": [Vector3(0.0, 0.0, 12.2)]}},
+			"ring": 4.8, "nozzles": [Vector3(0.0, 0.0, 35.0)]}},
 	{"name": "Veil", "model": "bene_gesserit", "size": 6.5, "hold": 22, "hull": 180, "speed": 58, "guns": 14, "price": 9000,
 		"engine": {"style": "jet", "col": Color(0.3, 0.55, 1.0), "core": Color(0.9, 0.95, 1.0), "size": 0.2, "len": 6.0,
 			"nozzles": [Vector3(0.0, -0.1, 3.15)]}},
