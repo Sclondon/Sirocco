@@ -59,11 +59,10 @@ var orbit_climb := 22.0 # world units a second at full stick up or down
 var orbit_transit_time := 1.7 # seconds for the flydown into orbit and the same swoop out (one curve, played either way:
 # the user, "The transition to orbit needs to be way faster", "The orbit entrance needs to be just like the exit",
 # then "the ship needs a smooth flydown animarion it feels too abrupt")
-var orbit_entry_lat := 45.0 # degrees: the flydown carries the ship up over the body's northern face to this latitude,
-# so its up (and the camera's) turns 45 degrees, not the 90 of settling on the equator (Claude's pick)
+var orbit_entry_lat := 30.0 # degrees: over the flydown a soft drift (added to the player's own flying, not a set path)
+# carries the ship this far up over the body's northern face, so its up turns less than settling on the equator would
+# (Claude's pick; was a forced 45 until the user's "You shouldn't lose control of the ship when transitioning")
 var _edge_alt := 0.0 # the height the swoop runs between orbit and the plane: where the ship met the orbit / leaves it
-var _leave_goal := Vector3.FORWARD # leaving: the heading the swoop out ends on, along the plane
-var _swoop_elev := 0.0 # leaving: the ship's latitude over the body when it set off (the swoop brings it to 0)
 var orbit_cam_back := 16.0 # the orbit camera: how far behind the ship (portrait; times the hull's size)
 var orbit_cam_up := 15.0 # how far over it, along the body's radius
 var orbit_cam_pitch := 30.0 # how far it looks down, degrees (landscape: 10 less, lower and further back). Close to the
@@ -372,17 +371,23 @@ func star_ride_radius(s: int) -> float:
 
 ## Where orbitable body b is (planets first, then stars: see orbit_body).
 func body_pos(b: int) -> Vector3:
+	if b >= planets.size() + stars.size(): # a destination between the systems (scripts/wonders.gd)
+		return wonders.body_pos(b - planets.size() - stars.size())
 	return Data.planet_pos(b) if b < planets.size() else Data.system_pos(b - planets.size())
 
 
 ## The surface the ship orbits body b over: a planet's radius, a star's drawn radius where the ship meets it.
 func body_radius(b: int) -> float:
+	if b >= planets.size() + stars.size():
+		return wonders.body_radius(b - planets.size() - stars.size())
 	return Data.planet_radius(b) if b < planets.size() else star_ride_radius(b - planets.size())
 
 
 ## How far over body b's surface its orbit catches the ship (and the most it climbs to): orbit_reach for planets,
 ## more for the big suns.
 func body_reach(b: int) -> float:
+	if b >= planets.size() + stars.size():
+		return wonders.body_reach(b - planets.size() - stars.size())
 	return orbit_reach * maxf(1.0, body_radius(b) / 60.0)
 
 
@@ -564,39 +569,9 @@ func leave_orbit() -> void:
 		return
 	_leaving = _ride
 	hud.lever.set_lever(maxf(hud.lever.lever, 0.9))
-	var c := body_pos(_leaving)
-	var n := (ship.position - c).normalized()
-	var el := asin(clampf(n.y, -1.0, 1.0))
-	if _orbit_t < 1.0:
-		# still flying down: turn back from where the flydown has got to, so nothing jumps
-		_hold = _hold_goal
-		_swoop_elev = clampf(el / maxf(orbit_ease(), 0.05), -PI * 0.5, PI * 0.5)
-	else:
-		_hold = ship.position.distance_to(c) - body_radius(_leaving)
-		_swoop_elev = el
-	var is_star := _leaving >= planets.size()
-	# carry on the way the ship is heading, as it came in, but always nosed out from the body (a heading along the
-	# surface flattened onto the plane can point back at it, and the ship would sit pressed against it), and never
-	# toward the star (the user's check): then the way out on the side away from it. Over a star: out from it.
-	var flat := Vector3(n.x, 0.0, n.z)
-	var from_star := flat.normalized() if flat.length() > 0.05 else Vector3(ship.dir.x, 0.0, ship.dir.z).normalized()
-	if from_star.length() < 0.5:
-		from_star = Vector3.FORWARD
-	if not is_star:
-		from_star = _away(_leaving)
-	flat = flat.normalized() if flat.length() > 0.05 else from_star
-	_leave_goal = Vector3(ship.dir.x, 0.0, ship.dir.z)
-	if _leave_goal.length() < 0.3:
-		_leave_goal = _leave_dir(_leaving, flat)
-	else:
-		var g := _leave_goal.normalized()
-		_leave_goal = (g - flat * g.dot(flat)) + flat * maxf(g.dot(flat), 0.6) # along it, and out by at least ~30 degrees
-		if _leave_goal.normalized().dot(from_star) < -0.3:
-			_leave_goal = _leave_dir(_leaving, flat)
-	_leave_goal = _leave_goal.normalized()
-	if _leave_goal.dot(flat) < 0.3: # (the way out from a planet's sun side runs along it): still nose out a little
-		_leave_goal += flat * (0.3 - _leave_goal.dot(flat))
-	_leave_goal = _leave_goal.normalized()
+	# the swoop out starts from wherever the ship is (mid-flydown too: _orbit_t just runs back down from there); the
+	# heading stays the player's (the user, 2026-12-21: no losing control; the old auto-heading out is gone)
+	_hold = ship.position.distance_to(body_pos(_leaving)) - body_radius(_leaving)
 	_edge_alt = body_reach(_leaving)
 
 
@@ -643,7 +618,9 @@ func _orbit(delta: float) -> void:
 	if not fold.busy():
 		# the nearest body whose orbit has caught the ship (a moon inside its planet's reach, a planet by its star)
 		var best := INF
-		for b in planets.size() + stars.size():
+		for b in planets.size() + stars.size() + wonders.count():
+			if b >= planets.size() + stars.size() and not wonders.orbitable(b - planets.size() - stars.size()):
+				continue # (only the black hole and the pulsar can be ridden)
 			var over := ship.position.distance_to(body_pos(b)) - body_radius(b)
 			if over < body_reach(b) and over < best:
 				best = over
@@ -656,7 +633,7 @@ func _orbit(delta: float) -> void:
 		elif orbit_body == _just_left:
 			orbit_body = -1
 	orbit_planet = orbit_body if orbit_body >= 0 and orbit_body < planets.size() else -1
-	orbit_star = orbit_body - planets.size() if orbit_body >= planets.size() else -1
+	orbit_star = orbit_body - planets.size() if orbit_body >= planets.size() and orbit_body < planets.size() + stars.size() else -1
 	if bot:
 		return
 	if _leaving >= 0:
@@ -676,30 +653,31 @@ func _orbit(delta: float) -> void:
 	var r := body_radius(_ride)
 	var n := (ship.position - c).normalized()
 	if _orbit_t < 1.0:
-		# the flydown: the leaving swoop played backwards (same curve, same time), from where the orbit caught the ship
-		# down to the held height and up over the body's northern face to orbit_entry_lat, so the ship's up (and the
-		# camera's) turns by less than settling on the equator would; the nose easing from its heading in to along
-		# the surface. Starts exactly where the ship is (e = 0), so nothing jumps.
+		# the flydown is a blend, not a takeover (the user, 2026-12-21: "You shouldn't lose control of the ship when
+		# transitioning from orbit"): Ship.step has already turned and moved the ship by the stick and throttle; here
+		# only the ship's up (and so the camera's) eases from the world's to the radius over orbit_transit_time, a
+		# gentle pull draws the height toward the orbit's, and a soft drift (added, never a set path) carries it a
+		# little up over the body's northern face (orbit_entry_lat), so the up turns by less than settling on the
+		# equator would. The nose stays level in the ship's own turning frame.
+		var e0 := orbit_ease()
 		_orbit_t = move_toward(_orbit_t, 1.0, delta / maxf(orbit_transit_time, 0.01))
 		var e := orbit_ease()
-		_hold = lerpf(_edge_alt, _hold_goal, e)
-		var flat := Vector3(n.x, 0.0, n.z)
-		flat = flat.normalized() if flat.length() > 0.05 else Vector3(-ship.dir.x, 0.0, -ship.dir.z).normalized()
-		var el := deg_to_rad(clampf(orbit_entry_lat, 0.0, 89.0)) * e
-		var m := flat * cos(el) + Vector3.UP * sin(el)
-		ship.position = c + m * (r + _hold)
-		# the nose stays level in the ship's own (turning) frame, so ship, nose and camera tilt together as one,
-		# by no more than the up turns (a nose turned straight to the surface first swung the camera up at the sky)
-		var u := _ride_up(m)
+		_climb_input(delta)
+		var drift := deg_to_rad(clampf(orbit_entry_lat, 0.0, 89.0)) * (e - e0)
+		var side := n.cross(Vector3.UP)
+		if drift > 0.0 and side.length() > 0.05 and n.y < 0.95:
+			n = n.rotated(side.normalized(), -drift).normalized() # (toward the north pole)
+		var alt := ship.position.distance_to(c) - r
+		alt = lerpf(alt, lerpf(_edge_alt, _hold_goal, e), 1.0 - exp(-delta * 6.0))
+		_hold = clampf(alt, orbit_floor(), body_reach(_ride) + 2.0)
+		ship.position = c + n * (r + _hold)
+		var u := _ride_up(n)
 		ship.dir = _along(ship.dir, u)
 		ship.up = _along(u, ship.dir)
 		return
 	# the stick's up/down climbs and dives; let go, the height stays
-	var climb := -hud.stick.value.y
-	if absf(climb) > 0.3:
-		_hold += signf(climb) * (absf(climb) - 0.3) / 0.7 * orbit_climb * delta
-		_hold_goal = _hold
-	else:
+	var climb := _climb_input(delta)
+	if absf(climb) <= 0.3:
 		_hold = lerpf(_hold, _hold_goal, 1.0 - exp(-delta * 8.0))
 	_hold = clampf(_hold, orbit_floor(), body_reach(_ride))
 	if climb > 0.3 and _hold > body_reach(_ride) - 2.0: # climbed out: leave
@@ -709,6 +687,16 @@ func _orbit(delta: float) -> void:
 	ship.position = c + n * lerpf(at, r + _hold, 1.0 - exp(-delta * 10.0))
 	ship.dir = _along(ship.dir, n)
 	ship.up = _along(_ride_up(n), ship.dir)
+
+
+## The stick's up/down over a body: climbs or dives the held height (also during the flydown). Returns it.
+func _climb_input(delta: float) -> float:
+	var climb := -hud.stick.value.y
+	if absf(climb) > 0.3:
+		_hold_goal = clampf((_hold if _orbit_t >= 1.0 else _hold_goal) + signf(climb) * (absf(climb) - 0.3) / 0.7 * orbit_climb * delta, orbit_floor(), body_reach(_ride))
+		if _orbit_t >= 1.0:
+			_hold = _hold_goal
+	return climb
 
 
 ## The unit direction a turned t of the way to b. Nearly there it snaps: Vector3.slerp between almost equal
@@ -734,57 +722,34 @@ func _ride_up(n: Vector3) -> Vector3:
 	return _turn(Vector3.UP, n, t)
 
 
-## Leaving planet _leaving: the swoop in played forwards (same curve, same time): up from the held height to the
-## edge of the orbit, down from the ship's latitude onto the plane, the nose turning to head away from the star and
-## the up back to the world's; then ordinary flight.
+## Leaving body _leaving: the flydown's blend run back (same ease, same time), then ordinary flight.
 func _leave_step(delta: float) -> void:
+	# a blend, as the flydown (the user, 2026-12-21: no losing control): the stick keeps turning the ship, the
+	# throttle keeps its speed, and nothing picks the heading (steer back at the body and it goes there; _just_left
+	# stops it catching the ship again at once). Only the up eases back to the world's, and gentle pulls draw the
+	# ship's latitude down onto the plane (scaled with the ease, so it is there exactly when the swoop ends) and its
+	# height out toward the orbit's edge.
 	var i := _leaving
 	var c := body_pos(i)
 	var r := body_radius(i)
 	var n := (ship.position - c).normalized()
-	var flat := Vector3(n.x, 0.0, n.z)
-	flat = flat.normalized() if flat.length() > 0.05 else _leave_goal
-	var goal := _leave_goal
+	var e0 := orbit_ease()
 	_orbit_t = move_toward(_orbit_t, 0.0, delta / maxf(orbit_transit_time, 0.01))
 	var e := orbit_ease()
-	var el := _swoop_elev * e
-	var m := flat * cos(el) + Vector3.UP * sin(el)
-	ship.position = c + m * (r + lerpf(_edge_alt, _hold, e))
-	var u := _ride_up(m)
-	ship.dir = _along(_turn(ship.dir, goal, 1.0 - e), u)
+	var el := asin(clampf(n.y, -1.0, 1.0))
+	var flat := Vector3(n.x, 0.0, n.z)
+	if flat.length() > 0.05:
+		flat = flat.normalized()
+		var el2 := el * (e / e0) if e0 > 0.0001 else 0.0
+		n = flat * cos(el2) + Vector3.UP * sin(el2)
+	var alt := ship.position.distance_to(c) - r
+	alt = lerpf(alt, maxf(alt, lerpf(_edge_alt, _hold, e)), 1.0 - exp(-delta * 6.0))
+	ship.position = c + n * (r + maxf(alt, orbit_floor()))
+	var u := _ride_up(n)
+	ship.dir = _along(ship.dir, u)
 	ship.up = _along(u, ship.dir)
 	if _orbit_t <= 0.0:
 		_exit_sphere()
-
-
-## On the plane, out from what planet i circles: its star, or for a moon its planet (so leaving a moon never
-## carries the ship straight into its planet's orbit).
-func _away(i: int) -> Vector3:
-	var p := Data.planet_parent(i)
-	var d := Data.planet_pos(i) - (Data.planet_pos(p) if p >= 0 else Data.system_pos(Data.planet_system(i)))
-	d.y = 0.0
-	return d.normalized()
-
-
-## The way out when leaving planet i's orbit (out: from the planet to the ship, on the plane, or zero over a
-## pole): along the orbit, on the side heading away from the star, tilted outward from the planet and from the
-## star. Never toward the star: straight outward from a planet on its sun side pointed at the sun (the user's
-## live check, 2026-12-20).
-func _leave_dir(i: int, out: Vector3) -> Vector3:
-	if i >= planets.size(): # a star: straight out from it
-		return out if out.length() > 0.5 else Vector3(ship.dir.x, 0.0, ship.dir.z).normalized()
-	var from_star := _away(i)
-	if out.length() < 0.5:
-		return from_star
-	var tan := Vector3(-out.z, 0.0, out.x)
-	var side := tan.dot(from_star)
-	if absf(side) < 0.05:
-		side = tan.dot(ship.forward())
-	if side < 0.0:
-		tan = -tan
-	var d := tan + out * 0.6 + from_star * 0.6
-	d.y = 0.0
-	return d.normalized()
 
 
 ## How close the ship's centre may come to a planet's surface: grows with the hull, so no hull clips the sphere.

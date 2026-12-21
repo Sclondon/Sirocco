@@ -167,14 +167,17 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   then "The orbit entrance needs to be just like the exit", then "the ship needs a smooth flydown animarion it feels too
   abrupt and changes the camera angle too much"): `_orbit_t` runs 0..1 over `orbit_transit_time` (1.7 s, dev
   panel "orbit flydown time") on a smoothstep (`orbit_ease`), and that one value sets the height (from where the orbit
-  caught the ship to the held height and back), the latitude (in: from the plane up over the body's northern face to
-  `orbit_entry_lat`, 45 degrees; out: from wherever the ship is back to 0), the ship's and camera's up (world up to the
-  radius) and the camera's move to its orbit frame. The nose is kept level in the ship's turning frame (`_along(dir, up)`),
+  caught the ship to the held height and back), the latitude (in: a soft drift up over the body's northern face,
+  `orbit_entry_lat` 30 degrees; out: scaled down to 0 with the ease), the ship's and camera's up (world up to the
+  radius) and the camera's move to its orbit frame. **The swoops are blends, not takeovers** (the user, 2026-12-21:
+  "You shouldn't lose control of the ship when transitioning from orbit"): the stick turns the ship, the throttle sets
+  its speed, guns fire and the stick's up/down climbs the whole way; height and latitude are pulls and drifts layered
+  on that (`Main._orbit` / `_leave_step`), and nothing steers for the player. Measured at 390x844, steering hard both
+  ways and changing throttle mid-swoop: the nose turns at the full turn rate at once, no position jumps, at most ~2.5
+  degrees of camera turn a frame (the up turning plus the player's own steering). The nose is kept level in the ship's turning frame (`_along(dir, up)`),
   so ship, nose and camera tilt together by only as much as the up turns; the flydown starts exactly where the ship is.
-  Why 45 degrees (Claude's pick): the ship arrives on the plane at the equator, where "down" to the planet is
-  sideways, so settling there turned the view a quarter turn; over the top it turns an eighth, and reads as flying
-  down onto the ball. Measured: at most ~1 degree of camera turn a frame (was 2.3 with the old nose turn, which swung
-  the view up at the sky mid-swoop). In orbit, the camera sits close to the cruise camera's place with that up
+  Why a drift north (Claude's pick): the ship arrives on the plane at the equator, where "down" to the planet is
+  sideways, so settling there turned the view a quarter turn; drifting up over the top turns it less. In orbit, the camera sits close to the cruise camera's place with that up
   (`orbit_cam_back` 16, `orbit_cam_up` 15, `orbit_cam_pitch` 30 degrees, vs cruise 20 / 19 / ~23; landscape 1.3x back,
   0.6x up, 10 degrees less), so arriving barely moves the view; the horizon sits about mid-screen. All four (and the
   catch distance and arrival latitude) are on the dev panel.
@@ -184,14 +187,12 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   while ridden the star is drawn held at that size (blended in by the flydown), so it is a fixed sphere; its catch is
   `orbit_reach` x radius / 60. `_push_out` keeps the ship `orbit_floor` over it; there is no heat damage, so nothing
   burns. Over a sun: no dock or trade (docking is planets only), no clouds or air, pirates break off as over planets,
-  leaving noses straight out from it. The star shader's `close` uniform (set by Main while riding) dims the face and
+  leaving as from a planet. The star shader's `close` uniform (set by Main while riding) dims the face and
   adds a finer grain, and the corona drops to 15%, so the view below the ship doesn't white out.
   This follows the usual spherical-gravity setup (local up = from the centre, the body's basis rebuilt from up and a
   forward kept along the surface each frame, no Euler angles, so nothing locks at the poles). Leaving: the rocket
-  button, or climbing out past the top: the swoop out, ending on the plane at the orbit's edge, heading on the way the ship was going but always nosed out from the planet by at least ~17-30 degrees (a heading
-  flattened onto the plane could point back at it, and the ship sat pressed against it: live build 4968584), or, if
-  that is toward the star, the way out on the side away from it (never toward the sun, the user's check;
-  `_leave_goal`); the throttle goes to cruise (0.9) when the leave starts and again at the exit; `_just_left` keeps that orbit from catching the ship again until it is out of reach; then ordinary flight (pirates, markers, chart, fold all on the
+  button, or climbing out past the top: the swoop out, ending on the plane, heading wherever the player steers (the old
+  auto-heading out, nosed away from the body and the star, is gone since the user's no-losing-control call); the throttle goes to cruise (0.9) when the leave starts and again at the exit; `_just_left` keeps that orbit from catching the ship again until it is out of reach; then ordinary flight (pirates, markers, chart, fold all on the
   plane again). Docking works from anywhere over the planet (the ship waits there; undocking resumes from there).
   While over a planet: pirates break off (it is safe space, Claude's pick), encounters wait (as before), and pressing the fold
   drive swoops out first (~0.9 s) and then folds, as one action (`FoldDrive.waiting`; the user's "no rules"). The bot stays on the plane. `_push_out` leaves the ship's y alone while
