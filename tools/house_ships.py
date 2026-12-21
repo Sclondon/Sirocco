@@ -24,6 +24,26 @@ HOUSE_SHIPS = {
                glow=[(0.66, 0.85, 0.12, 0.6)]),
     "nacre":   dict(sheet="11_nacre.png", box=(105, 205, 2445, 1320), size=15.0, tris=6000, tex=1024, turn=(0, 0, 90),
                glow=[(0.83, 1.0, 0.12, 0.4)]),
+    # Second round (the user approved v3 2, 9, 12, 13; Aurelline and Verdane are being redrawn). Rusk: the near ship
+    # runs off the picture, so the whole far copy is used. Astrel and Corith are rings round open middles, which the
+    # generator fills, so their shapes are scripted (tools/build_house_scripted.py writes their _gen_raw.glb in the game
+    # frame; "scripted" skips the smoothing meant for generator meshes); the painting still gives the colour.
+    # Ossuren flies horns first, lying flat: a claw, not a boat (Claude's pick).
+    "ossuren": dict(sheet="v3/02_ossuren.png", box=(333, 125, 2465, 1238), size=15.0, tris=6000, tex=1024,
+                    turn=(0, 0, 0), lay_flat=True, glow=[(0.11, 0.17, 0.45, 0.45)]),
+    "rusk":    dict(sheet="v3/09_rusk.png", box=(1820, 590, 2480, 1105), match=(0, 70, 1625, 1290), size=15.0, tris=6000,
+                    tex=1024, turn=(0, 0, 0), glow=[(0.02, 0.09, 0.6, 0.55)]),
+    "astrel":  dict(sheet="v3/12_astrel.png", box=(265, 94, 1747, 1227), size=13.0, tris=6000, tex=1024,
+                    turn=(0, 0, 0), holes=True, scripted=True, core=dict(radius=3.3, hue=(0.58, 0.75)),
+                    glow=[(0.66, 0.76, 0.45, 0.35)]),
+    "corith":  dict(sheet="v3/13_corith.png", box=(177, 374, 1903, 1290), size=14.0, tris=6000, tex=1024,
+                    turn=(0, 0, 0), holes=True, scripted=True, rot=10),
+    # Third round (v4, the user approved 2026-12-21): Aurelline (a swept wing, mirrored across its middle by the
+    # build like every ship here) and Verdane (its garden under glass ribs is painted into the colour, no glass).
+    "aurelline": dict(sheet="v4/03_aurelline.png", box=(239, 510, 2558, 1342), size=15.0, tris=6000, tex=1024,
+                      turn=(0, 0, 0), mirror="+x", glow=[(0.06, 0.16, 0.2, 0.85)]),
+    "verdane": dict(sheet="v4/05_verdane.png", box=(255, 432, 2356, 1305), size=15.0, tris=6000, tex=1024,
+                    turn=(0, 0, -90), glow=[(0.36, 0.5, 0.15, 0.62)]),
 }
 for _row in HOUSE_SHIPS.values():
     _row.setdefault("min_facing", 0.2)  # (see tools/build_fighter.py for these keys)

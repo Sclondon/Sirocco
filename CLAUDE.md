@@ -279,7 +279,12 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   out, and snaps take the ship's heading at once. Numbers Claude's picks.
 - **House ships** (bb634a2): one model per approved v2 house sheet, flown by that house's patrols and escorts; glbs in
   `assets/models/houses/`, the house-to-model table `Data.HOUSE_SHIPS` (others fall back to `NAVY_FALLBACK`), loaded
-  by `Models.house_ship(name)`; pipeline settings in `tools/house_ships.py`.
+  by `Models.house_ship(name)`; pipeline settings in `tools/house_ships.py`. All 13 houses have one: the seven v2
+  sheets, Ossuren, Rusk, Astrel and Corith from v3 and Aurelline and Verdane from v4. Row options: `lay_flat`
+  (Ossuren's crescent, horns first), `mirror` (Aurelline: the drawn wing kept and mirrored), `match` (Rusk: the hazy far
+  copy's colours matched to the cut-off near one), `scripted` (Astrel's rings and Corith's ring of towers are built by
+  `tools/build_house_scripted.py`, gaps open, then textured from the painting; `core` colours Astrel's sphere).
+  Textures capped from the start in each `.import` (colour 512, normal and glow 256, lossy 0.8).
 - **Fighters** (`scripts/wing.gd`, `Main.wing`): hulls with a `bay` in `Data.HULLS` (Mantle 3, Regent 4, Barge 6;
   Claude's picks) launch them from the console's Launch key (right housing, top middle, a delta-fighter symbol; L
   on keys). They drop out under the carrier one by one, take places either side, go for pirates within 280 of the

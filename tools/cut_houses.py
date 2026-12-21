@@ -20,7 +20,8 @@ session = new_session()
 
 def cut(name):
     cfg = HOUSE_SHIPS[name]
-    im = Image.open(os.path.join(ROOT, "art", "concept", "houses", "v2", cfg["sheet"])).convert("RGB")
+    sheet = cfg["sheet"] if "/" in cfg["sheet"] else "v2/" + cfg["sheet"]  # (v3: the second round)
+    im = Image.open(os.path.join(ROOT, "art", "concept", "houses", sheet)).convert("RGB")
     im = im.crop(cfg["box"])
     rgba = np.asarray(remove(im, session=session)).copy()
     a = rgba[..., 3] > 128
@@ -28,8 +29,18 @@ def cut(name):
     if n > 1:
         sizes = ndimage.sum(a, lab, range(1, n + 1))
         a = lab == 1 + int(np.argmax(sizes))
-    a = ndimage.binary_fill_holes(a)
+    if not cfg.get("holes"):  # (rings keep the sky seen through them)
+        a = ndimage.binary_fill_holes(a)
     rgba[..., 3] = np.where(a, rgba[..., 3], 0)
+    if cfg.get("match"):
+        # a far copy seen through dust: its colours matched channel by channel to the near ship's (cut out the same way)
+        ref = np.asarray(remove(Image.open(os.path.join(ROOT, "art", "concept", "houses", sheet)).convert("RGB")
+                                .crop(cfg["match"]), session=session))
+        rc = ref[..., :3][ref[..., 3] > 128]
+        for ch in range(3):
+            src = rgba[..., ch][a]
+            q = np.linspace(0, 100, 101)
+            rgba[..., ch][a] = np.interp(src, np.percentile(src, q), np.percentile(rc[:, ch], q)).astype(np.uint8)
     ys, xs = np.where(a)
     rgba = rgba[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     h, w = rgba.shape[:2]

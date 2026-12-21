@@ -62,6 +62,20 @@ co = co.reshape(-1, 3)
 lo_b, hi_b = co.min(0), co.max(0)
 co -= (lo_b + hi_b) / 2
 co *= SIZE / (hi_b - lo_b).max()
+if CFG.get("lay_flat"):
+    # a curved shape (Ossuren's crescent) laid in the plane, horns first: the flattest axis up, the horn-to-horn axis
+    # across, and the open side of the curve forward (the bulk of a crescent sits toward its belly, behind)
+    w, v = np.linalg.eigh(np.cov(co.T))
+    Z, X = v[:, 0], v[:, 2]
+    Y = np.cross(Z, X)
+    co = co @ np.stack([X, Y, Z], 1)
+    mid = (co.min(0) + co.max(0)) / 2
+    if co[:, 1].mean() > mid[1]:
+        co[:, 1] *= -1
+        co[:, 0] *= -1
+    lo_b, hi_b = co.min(0), co.max(0)
+    co -= (lo_b + hi_b) / 2
+    co *= SIZE / (hi_b - lo_b).max()
 
 
 def sharpen(V, F, normal_iters=20, sigma_r=0.35, vert_iters=20):
@@ -106,9 +120,34 @@ def sharpen(V, F, normal_iters=20, sigma_r=0.35, vert_iters=20):
 
 FF = np.zeros(len(me.polygons) * 3, np.int64)
 me.polygons.foreach_get("vertices", FF)
-co = sharpen(co, FF.reshape(-1, 3))
+if not CFG.get("scripted"):  # (scripted shapes, tools/build_house_scripted.py, are already clean)
+    co = sharpen(co, FF.reshape(-1, 3))
 me.vertices.foreach_set("co", co.ravel())
 me.update()
+if CFG.get("mirror"):
+    # a symmetric ship whose far side the painting hides (Aurelline's far wing): the drawn half ("+x" or "-x") kept
+    # and mirrored across the body's middle (the median x of the top tenth: the spine), seam welded
+    top = co[co[:, 2] > np.percentile(co[:, 2], 90)]
+    mx = float(np.median(top[:, 0]))
+    sgn = 1.0 if CFG["mirror"] == "+x" else -1.0
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    for v in bm.verts:
+        v.co.x -= mx
+    geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+    bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, 0, 0), plane_no=(-sgn, 0, 0), clear_outer=True)
+    bmesh.ops.mirror(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], axis="X", merge_dist=2e-3)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    co = np.zeros(len(me.vertices) * 3)
+    me.vertices.foreach_get("co", co)
+    co = co.reshape(-1, 3)
+    co -= (co.min(0) + co.max(0)) / 2
+    co *= SIZE / (co.max(0) - co.min(0)).max()
+    me.vertices.foreach_set("co", co.ravel())
+    me.update()
+    print("MIRRORED about x = %.3f, kept %s" % (mx, CFG["mirror"]))
 hi.name = "ShipRaw"
 d = co.max(0) - co.min(0)
 print("RAW tris %d  extent x %.2f y %.2f z %.2f" % (len(me.polygons), *d))
@@ -143,6 +182,16 @@ def to_image(pts, right, up, ext):
 
 
 sub = co[np.random.default_rng(1).choice(len(co), min(len(co), 80000), replace=False)]
+if CFG.get("scripted"):
+    # a scripted shape has few, large faces: splat points spread over its surface, not its corners
+    _F = FF.reshape(-1, 3)
+    _A = np.linalg.norm(np.cross(co[_F[:, 1]] - co[_F[:, 0]], co[_F[:, 2]] - co[_F[:, 0]]), axis=1)
+    _rng = np.random.default_rng(1)
+    _t = _rng.choice(len(_F), 80000, p=_A / _A.sum())
+    _u, _v = _rng.random(80000), _rng.random(80000)
+    _flip = _u + _v > 1
+    _u[_flip], _v[_flip] = 1 - _u[_flip], 1 - _v[_flip]
+    sub = co[_F[_t, 0]] + (co[_F[_t, 1]] - co[_F[_t, 0]]) * _u[:, None] + (co[_F[_t, 2]] - co[_F[_t, 0]]) * _v[:, None]
 A_small = np.zeros((G, G), bool)
 A_small[(ys_ * G // VH), (xs_ * G // VW)] = True
 
@@ -405,6 +454,23 @@ if DOME:
     col = col * (1 - eye[..., None]) + np.array([1.0, 0.55, 0.15]) * eye[..., None]
     print("DOME texels %d, eye texels %d" % (int((dome > 0.5).sum()), int((eye > 0.5).sum())))
 
+CORE = CFG.get("core")
+if CORE:
+    # a scripted core the painting can't be lined up on (Astrel's sphere, behind rings that cross differently): the
+    # drawing's own colour for it (the median of its pixels in the hue range), shaded by the projected light and dark
+    vc = VIEW[A][:, :3]
+    vmx, vmn = vc.max(1), vc.min(1)
+    vdl = np.maximum(vmx - vmn, 1e-6)
+    vh = np.where(vmx == vc[:, 0], ((vc[:, 1] - vc[:, 2]) / vdl) % 6,
+                  np.where(vmx == vc[:, 1], (vc[:, 2] - vc[:, 0]) / vdl + 2, (vc[:, 0] - vc[:, 1]) / vdl + 4)) / 6
+    pick = (vh >= CORE["hue"][0]) & (vh <= CORE["hue"][1]) & ((vmx - vmn) / np.maximum(vmx, 1e-6) > 0.25)
+    lit = vc[pick][vc[pick].mean(1) >= np.median(vc[pick].mean(1))]  # (the lit half: the shading comes from the model)
+    cc = np.median(lit, axis=0)
+    inner = valid & (np.linalg.norm(P - (bb_lo + bb_hi) / 2, axis=2) < CORE["radius"])
+    lum = col.mean(2)
+    shade = np.clip(lum / max(float(lum[inner].mean()), 1e-3), 0.6, 1.4)
+    col[inner] = cc * shade[inner][:, None]
+    print("CORE colour %s on %d texels" % (np.round(cc, 2), int(inner.sum())))
 EMIT = None
 if CFG.get("glow"):
     mx, mn = col.max(2), col.min(2)

@@ -774,6 +774,19 @@ const HOUSE_SHIPS := {
 		"nozzles": [Vector3(-0.5, 0.1, 7.4), Vector3(0.5, 0.1, 7.4), Vector3(0.0, -0.5, 7.4)]}},
 	"Nacre": {"model": "nacre", "engine": {"style": "pulse", "size": 0.4, "len": 3.0,
 		"nozzles": [Vector3(-1.8, -0.2, 7.35), Vector3(1.8, -0.2, 7.35), Vector3(0.0, -0.4, 7.4)]}},
+	# v3 and v4 sheets (the user approved them 2026-12-21); Ossuren flies horns first, so its engines sit on the belly
+	"Ossuren": {"model": "ossuren", "engine": {"style": "pulse", "size": 0.35, "len": 2.5,
+		"nozzles": [Vector3(-1.0, -0.2, 3.4), Vector3(1.0, -0.2, 3.4), Vector3(0.0, -0.2, 3.45)]}},
+	"Rusk": {"model": "rusk", "engine": {"style": "flare", "size": 0.45, "len": 4.0,
+		"nozzles": [Vector3(-1.0, 0.0, 7.4), Vector3(1.0, 0.0, 7.4), Vector3(0.0, 1.2, 7.4), Vector3(0.0, -1.2, 7.4)]}},
+	"Astrel": {"model": "astrel", "engine": {"style": "pulse", "size": 0.5, "len": 2.0, "nozzles": [Vector3(0.0, 0.0, 3.2)]}},
+	"Corith": {"model": "corith", "engine": {"style": "pulse", "size": 0.4, "len": 2.5,
+		"nozzles": [Vector3(-1.8, -1.3, 6.7), Vector3(1.8, -1.3, 6.7)]}},
+	"Aurelline": {"model": "aurelline", "engine": {"style": "jet", "size": 0.25, "len": 3.5,
+		"nozzles": [Vector3(-1.7, 0.3, 7.1), Vector3(-1.02, 0.3, 7.25), Vector3(-0.34, 0.3, 7.4),
+			Vector3(0.34, 0.3, 7.4), Vector3(1.02, 0.3, 7.25), Vector3(1.7, 0.3, 7.1)]}},
+	"Verdane": {"model": "verdane", "engine": {"style": "jet", "size": 0.35, "len": 3.5,
+		"nozzles": [Vector3(-0.6, 0.55, 7.45), Vector3(0.6, 0.55, 7.45), Vector3(-0.6, -0.55, 7.45), Vector3(0.6, -0.55, 7.45)]}},
 }
 
 
