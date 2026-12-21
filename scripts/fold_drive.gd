@@ -279,7 +279,7 @@ func step(delta: float) -> void:
 			_drop()
 			return
 	for i in Data.SYSTEMS.size():
-		if _ahead(s, Data.system_pos(i), Data.star_radius(i), lead):
+		if _ahead(s, Data.system_pos(i), Data.star_radius(i) * maxf(main.star_big, 1.0), lead):
 			_drop()
 			return
 	if s.position.length() > Data.WORLD_EDGE - 40.0:

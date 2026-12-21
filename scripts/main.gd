@@ -33,12 +33,16 @@ var system_points: Array[MeshInstance3D] = []
 var body_near := 80.0 # at or inside this, a planet is true size (docking is within 70 of the surface)
 var body_far := 450.0 # at or beyond this, it is drawn at body_min
 var body_min := 0.15
-# Stars have their own, tighter curve (the user, 2026-12-20: "the sun's shouldnt look so close and huge unless
-# its a very close planet"): modest from a planet's orbit, big only when flying close to the star itself.
-var star_near := 60.0 # at or inside this (ship to the star's surface), a star is true size
-var star_far := 330.0 # at or beyond this, it is drawn at star_min
-var star_min := 0.15
-var star_max := 0.55 # the largest a star is ever drawn, even up close (the user: suns should not look close and huge)
+# Stars have their own, steepest curve (the user, 2026-12-20: "the sun's shouldnt look so close and huge unless
+# its a very close planet", then "The stars need to get extremely big as you approach, so they need the strongest
+# scaling fake"): small from every planet, swelling past true size as you fly at the star itself. The drawn size is
+# star_min + (star_big - star_min) x (1 - t)^star_pow, t going 0..1 from star_near to star_far (ship to the star's
+# TRUE surface, so the curve never feeds on itself). Ships stop at the drawn surface (_star_stop).
+var star_near := 20.0 # at or inside this, a star is drawn at star_big
+var star_far := 420.0 # at or beyond this, it is drawn at star_min
+var star_min := 0.12
+var star_big := 1.8 # the largest a star is drawn, times its true size (inner planets keep clear of it)
+var star_pow := 5.0 # how steep: higher keeps it small longer, then swells it later and faster
 # Orbit (the user, 2026-12-20: "Once you get into the orbit of the of a planet you should be able to fly around
 # it", then "And then you can leave the planet to return to the interstellar medium"). Within orbit_reach of a
 # planet's surface the ship is in its orbit: a gentle pull holds it at orbit_alt, the nose follows the circle
@@ -263,7 +267,7 @@ func _scale_systems() -> void:
 		var k := lerpf(clampf(shrink_min, 0.001, 1.0), 1.0, t)
 		sys_scale[s] = k
 		var whole := d < point_far
-		star_k[s] = k * star_max * _shrink(d - Data.star_radius(s) * k * star_max, star_near, star_far, star_min / maxf(star_max, 0.001))
+		star_k[s] = k * star_curve(s, d)
 		stars[s].scale = Vector3.ONE * star_k[s]
 		# the star's wide soft glow: gone within 4 radii of the camera, full from 9 radii out
 		var glow := stars[s].get_node("Glow") as MeshInstance3D
@@ -287,6 +291,27 @@ func _scale_systems() -> void:
 		planets[i].position = at
 		planet_k[i] = sys_scale[s] * _shrink(from.distance_to(at) - Data.planet_radius(i) * sys_scale[s], body_near, body_far, body_min)
 		planets[i].scale = Vector3.ONE * planet_k[i]
+
+
+## How big star s is drawn (times its true size, inside its system) with the ship d from its centre.
+func star_curve(s: int, d: float) -> float:
+	var t := clampf((d - Data.star_radius(s) - star_near) / maxf(star_far - star_near, 1.0), 0.0, 1.0)
+	return lerpf(clampf(star_min, 0.001, 50.0), maxf(star_big, 0.001), pow(1.0 - t, maxf(star_pow, 0.1)))
+
+
+## How close to star s's centre a ship with the given pad may come: the drawn surface, which grows as it comes
+## nearer, so this finds where the two meet (the gap to the drawn surface grows with distance, so halving works).
+func _star_stop(s: int, pad: float) -> float:
+	var r := Data.star_radius(s)
+	var lo := pad
+	var hi := r * maxf(maxf(star_big, star_min), 0.001) + pad
+	for _n in 20:
+		var mid := (lo + hi) * 0.5
+		if mid - r * star_curve(s, mid) - pad < 0.0:
+			lo = mid
+		else:
+			hi = mid
+	return hi
 
 
 ## A body's own shrink by its distance d (to its surface) from the ship: 1 within near, smallest beyond far,
@@ -687,7 +712,9 @@ func _push_out(n: Node3D, pad: float) -> void:
 			n.position = Data.planet_pos(i) + d.normalized() * m
 	for s in Data.SYSTEMS.size():
 		var ds := n.position - Data.system_pos(s)
-		var ms := Data.star_radius(s) * star_max + pad + 10.0 # the star as drawn up close
+		var ms := Data.star_radius(s) * maxf(star_big, star_min) + pad + 10.0
+		if ds.length() < ms:
+			ms = _star_stop(s, pad + 10.0) # the star as drawn there
 		if ds.length() < ms:
 			n.position = Data.system_pos(s) + ds.normalized() * ms
 	if n.position.length() > Data.WORLD_EDGE:
@@ -1025,7 +1052,7 @@ func _bot_fly() -> Vector2:
 	# go round stars
 	for s in Data.SYSTEMS.size():
 		var off := ship.position - Data.system_pos(s)
-		if off.length() < Data.star_radius(s) + 120.0:
+		if off.length() < _star_stop(s, ship_pad() + 10.0) + 100.0: # its drawn surface where the ship would meet it
 			to += off.normalized() * 200.0
 	var want := atan2(-to.x, -to.z)
 	var diff := wrapf(want - ship.heading, -PI, PI)

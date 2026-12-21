@@ -69,15 +69,21 @@ func _ready() -> void:
 	_slider("planets smallest size", 0.0, 1.0, 0.15,
 		"Inside a system: how small a far planet is drawn, as a share of its true size. Each shrinks about its own centre; places do not move.\n0: far planets become specks. 1: no shrinking. Default 0.15. Kept above 0.001. This comes on top of the whole-system shrinking above.",
 		func() -> float: return main.body_min, func(v: float) -> void: main.body_min = v)
-	_slider("sun full size within", 0.0, 3000.0, 60.0,
-		"Inside a system: how close (world units, from the ship to its surface) the sun must be to be drawn at true size. Its corona and glow shrink with it.\nLow: the sun only looks big when you skim it. High: it looks big and close from every planet.\nDefault 60.",
+	_slider("sun biggest within", 0.0, 3000.0, 20.0,
+		"How close (world units, from the ship to the sun's true surface) you must fly for the sun to be drawn at its biggest. Its corona and glow grow with it.\nLow: it reaches full size only as you skim it. High: it is huge from further out, and from the inner planets.\nDefault 20. Only the drawing changes; ships stop at the drawn surface.",
 		func() -> float: return main.star_near, func(v: float) -> void: main.star_near = v)
-	_slider("sun smallest beyond", 0.0, 8000.0, 330.0,
-		"Inside a system: the distance (world units, ship to the sun's surface) at and beyond which the sun is drawn at its smallest.\nLow: it shrinks quickly as you leave it. High: it stays big out to the outer planets.\nDefault 330: from the inner planets (about 220 from the sun's surface) it is about half size, from the outer ones (300-370) near its smallest.",
+	_slider("sun smallest beyond", 0.0, 8000.0, 420.0,
+		"The distance (world units, ship to the sun's true surface) at and beyond which the sun is drawn at its smallest. Between this and 'sun biggest within' it swells along the steepness curve.\nLow: it stays small until close. High: it grows from further out.\nDefault 420: past the outer planets it is at its smallest, from the inner planets about 0.2 to 0.4 of true size.",
 		func() -> float: return main.star_far, func(v: float) -> void: main.star_far = v)
-	_slider("sun smallest size", 0.0, 1.0, 0.15,
-		"Inside a system: how small the sun is drawn from far off, as a share of its true size (corona and glow included).\n0: a speck. 1: no shrinking. Default 0.15. Kept above 0.001. On top of the whole-system shrinking above.",
+	_slider("sun smallest size", 0.0, 1.0, 0.12,
+		"How small the sun is drawn from far off, as a share of its true size (corona and glow included).\n0: a speck. 1: true size from everywhere. Default 0.12. Kept above 0.001. On top of the whole-system shrinking above.",
 		func() -> float: return main.star_min, func(v: float) -> void: main.star_min = v)
+	_slider("sun biggest size", 0.0, 6.0, 1.8,
+		"How big the sun is drawn when you fly right up to it, as times its true size.\n1: true size. 1.8: bigger than real, filling the view. Above about 2.3 the nearest suns reach their inner planets. Default 1.8. Ships stop at the drawn surface, and the fold drive drops out short of it.",
+		func() -> float: return main.star_big, func(v: float) -> void: main.star_big = v)
+	_slider("sun swell steepness", 0.0, 12.0, 5.0,
+		"How sudden the sun's growth is as you approach it.\n1: it grows evenly with distance. 5: it stays small across the system, then swells fast over the last stretch. 10 and up: it jumps up only at the very end.\nDefault 5. Kept above 0.1.",
+		func() -> float: return main.star_pow, func(v: float) -> void: main.star_pow = v)
 	_slider("galaxy depth", 0.0, 4000.0, 220.0,
 		"How far below the flight plane the middle of the galaxy's disc lies, in world units. No star sits more than 90 above or below the middle (the core is a flat lens, not a ball).\nUnder 170: the galaxy's stars rise among the planets' and suns' lower halves; under 90 they come up through the plane. High (1000+): it barely moves and looks far away, a flat picture.\nDefault 220: the disc's top is 130 under the plane, clear of the biggest planet and sun, and the nearest stars slide by fast as you fly.",
 		func() -> float: return main.galaxy_depth, func(v: float) -> void: main.set_galaxy(v, main.galaxy_bright))

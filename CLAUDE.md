@@ -47,16 +47,20 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   and also needs to be constructed like the spore galaxy"). `scripts/galaxy.gd` (`Galaxy`, built by `Main._build_galaxy`):
   80,000 stars from a seeded generator (same every run) over a disc 11,000 in radius (the map reaches ~2000): a
   yellow-white/orange bulge flattened to a lens (9k), five logarithmic arms (Spore's galaxy has five; pitch 0.4) of
-  mostly blue-white stars warming toward the core (56k), and a thin field between the arms (15k). Every star is
-  clamped within `Galaxy.HALF` (90) of the mid-plane, so the disc has real thickness for parallax but never pokes
-  through the flight plane at the default depth. Drawn as ONE
+  mostly blue-white stars warming toward the core (56k), and a thin field between the arms (15k). Since "galaxy needs to be just
+  below the movement plane and look more 3D" (the user) the node's origin is the galaxy's TOP and every star lies
+  below it, down to `DEPTH_MAX` (2200): arms ~90-470 deep (deeper toward the core), a bulge that hangs down from a
+  flat top, a deep thin field, and 40 nebula clumps of 10 big faint puffs each (220-800 down, never wider than their
+  depth). Stars near the top are drawn small (fine dust seen from close by), deeper ones full size. Stars and puffs:
+  ONE
   MultiMesh of billboard quads with ONE StandardMaterial3D (built-in billboard, keep scale = star size), one baked
-  64 px glow (`assets/galaxy/star_glow.png`), colour per instance; plus one flat quad through the disc with the baked
-  core glow and violet/blue haze, pink and teal knots along the arms (`assets/galaxy/haze.png`, 1024 px). Both
+  64 px glow (`assets/galaxy/star_glow.png`), colour per instance; plus the baked
+  core glow and violet/blue haze, pink and teal knots along the arms (`assets/galaxy/haze.png`, 1024 px) drawn at three depths (40, 280, 750 under the top, each
+  turned and scaled a little) as a second MultiMesh of flat quads: two draw batches in all, 80,400 instances. Both
   additive, unlit, no depth write, mipmaps on in their .import. Bake: `tools/bake_galaxy.gd` (`-s`, then `--import`);
-  it shares `Galaxy.arm_point` so the haze lies on the stars. Mid-plane 220 below the flight plane (2400, then 650;
-  the user: "The galaxy is still too low, and needs to be bigger"), so the disc's top is 130 under the plane, below
-  the biggest planet (radius 72) and star (90). Brightness 1. Both on the dev panel. Building the stars takes ~120 ms
+  it shares `Galaxy.arm_point` so the haze lies on the stars. Top 25 below the flight plane (before: mid-plane 2400, 650,
+  220; the user: "still too low", then "just below the movement plane"): under the ships, with the planets' lower
+  halves sitting in the top layer of stars (Claude's pick over keeping 90+ clear, which left the near stars too slow). Brightness 1. Both on the dev panel. Building the stars takes ~120 ms
   on the desktop at start. Why: the user's ask; one MultiMesh + one material + baked textures is the
   usual cheap way to draw a star field on phones and WebGL (one draw call, one shader program, colour in data).
   Alternatives: GPU particles (not in Compatibility/WebGL), one picture (what it replaced, flat). Look and numbers
