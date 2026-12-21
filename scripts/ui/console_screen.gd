@@ -36,6 +36,7 @@ var _hail := {} # icon, color, lines, options
 var _plates: Array = [] # [Rect2, option]
 var _mods: Array = [] # ShipModules rows shown as buttons
 var _mod_rects: Array[Rect2] = []
+var _mod_icons: Array[Control] = [] # their symbols, dimmed each frame while the control can't be used
 var _held := {} # touch index -> module id (held buttons)
 var _pressed := {} # module id -> 0..1 (a flash when pressed)
 var _built := ""
@@ -157,6 +158,7 @@ func _lay_out() -> void:
 	_icons.clear()
 	_plates.clear()
 	_mod_rects.clear()
+	_mod_icons.clear()
 	if hailing:
 		var lines: Array = _hail["lines"]
 		for k in lines.size():
@@ -192,6 +194,7 @@ func _lay_out() -> void:
 		var r := Rect2(348.0 + (k % 2) * 82.0, 232.0 + (k / 2) * 76.0, 74.0, 146.0 if tall else 68.0)
 		_mod_rects.append(r)
 		_icon(String(_mods[k]["icon"]), r.get_center() - Vector2(26, 26), 52, INK)
+		_mod_icons.append(_icons.back())
 
 
 # ---------------------------------------------------------------- drawing
@@ -247,8 +250,11 @@ func _draw_scan() -> void:
 		var id := String(_mods[k]["id"])
 		var hk: Dictionary = ShipModules.hooks.get(id, {})
 		var live: bool = not hk.is_empty() and (hk["can"] as Callable).call()
-		face.draw_rect(r, Color(INK, 0.12 + 0.3 * float(_pressed.get(id, 0.0))))
-		face.draw_rect(r, Color(INK, 0.8 if live else 0.25), false, 3.0)
+		# can't be used now (a layer switch in orbit, say): plate, rim and symbol all go dim
+		face.draw_rect(r, Color(INK, (0.12 if live else 0.03) + 0.3 * float(_pressed.get(id, 0.0))))
+		face.draw_rect(r, Color(INK, 0.8 if live else 0.18), false, 3.0)
+		if k < _mod_icons.size() and is_instance_valid(_mod_icons[k]):
+			_mod_icons[k].modulate.a = 1.0 if live else 0.22
 	_scanner(Vector2(172, 226), 148.0)
 
 
