@@ -99,14 +99,19 @@ void fragment() {
 	if (mode == 2) {
 		float ax = abs(UV.x * 2.0 - 1.0); // 0 down the middle, 1 at the outer edge
 		float back = UV.y;
-		float arm = exp(-pow((ax - 0.78) / 0.07, 2.0)) * (0.65 + 0.35 * sin(back * 0.22 - TIME * 7.0 + ax * 9.0));
-		float inner = exp(-pow((ax - 0.6) / 0.05, 2.0)) * 0.35 * (0.5 + 0.5 * sin(back * 0.3 - TIME * 5.0));
-		float churn_w = 0.1 + 0.25 * clamp(back / 260.0, 0.0, 1.0);
-		float churn = exp(-pow(ax / churn_w, 2.0)) * exp(-back / 320.0) * (0.7 + 0.3 * sin(back * 0.6 - TIME * 14.0));
-		float start = smoothstep(0.0, 6.0, back); // from just behind the engines
-		float edge = 1.0 - smoothstep(0.92, 1.0, ax);
+		vec2 w = UV2; // world place: the churn's pattern stays where it was left, as foam does
+		// turbulence: a few drifting waves in the world, no pattern tied to the strip (that drew kinked chevrons)
+		float n = sin(w.x * 0.045 + TIME * 1.7) * sin(w.y * 0.052 - TIME * 1.3)
+			+ 0.6 * sin(w.x * 0.11 - w.y * 0.09 + TIME * 2.9) + 0.4 * sin(w.y * 0.17 + w.x * 0.05 - TIME * 3.7);
+		n = n * 0.25 + 0.5; // about 0..1
+		float arm = exp(-pow((ax - 0.74) / 0.12, 2.0)) * (0.75 + 0.5 * n);
+		float churn_w = 0.22 + 0.3 * clamp(back / 300.0, 0.0, 1.0);
+		float churn = exp(-pow(ax / churn_w, 2.0)) * (0.35 + 0.65 * exp(-back / 450.0)) * (0.45 + 0.9 * n);
+		float wash = (1.0 - smoothstep(0.0, 0.8, ax)) * 0.18 * n; // a faint stirred sheen between the arms
+		float start = smoothstep(0.0, 8.0, back); // from just behind the engines
+		float edge = 1.0 - smoothstep(0.88, 1.0, ax);
 		float a = COLOR.a * start * edge * ribbon_strength;
-		ALBEDO = (tint * (arm * 0.55 + inner * 0.6 + churn * 0.6) + vec3(0.9, 0.97, 1.0) * churn * 0.2) * a;
+		ALBEDO = (tint * (arm * 0.8 + churn * 0.6 + wash) + vec3(0.9, 0.97, 1.0) * churn * 0.18) * a;
 	} else {
 		vec3 g = texture(tex, UV).rgb;
 		vec3 c = COLOR.rgb * g;

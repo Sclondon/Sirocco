@@ -57,10 +57,11 @@ var _last_t := 0.0
 ## The wake as the play camera sees it, coming off the ship (the user: "its just a glow on the bottom of the screen,
 ## should be coming off the ship"): a strip along the trail from just under the engines down into the soup, rebuilt
 ## each frame (scripts/fx/wake.gdshader, mode 2). Claude's numbers.
-const RIBBON_LEN := 900.0 # how far back along the path it reaches
+const RIBBON_LEN := 1300.0 # how far back along the path it reaches
+const RIBBON_STEP := 12.0 # resampled every this far, so it bends smoothly
 const RIBBON_SPREAD := 0.36 # half-width grows this much per unit behind (about the Kelvin angle)
-const RIBBON_WIDE := 150.0 # and stops growing here
-const RIBBON_FADE := 3.0 # seconds for a stretch of it to fade to a third
+const RIBBON_WIDE := 230.0 # and stops growing here
+const RIBBON_FADE := 5.5 # seconds for a stretch of it to fade to a third
 const RIBBON_SINK := 250.0 # over this far behind, it sinks from just under the ship into the top of the soup
 var _ribbon: MeshInstance3D
 var _ribbon_mesh: ImmediateMesh
@@ -240,62 +241,91 @@ func stir(pos: Vector3, speed: float, delta: float, fwd := Vector3.ZERO) -> void
 		m.set_shader_parameter("top_y", global_position.y)
 
 
-## The ribbon: from the ship's stern back along the trail, newest first; each point's width, height and fade.
+## The ribbon: from the ship's stern back along the trail. The trail's places are uneven (one every 26 units or
+## 0.4 s, per frame on a slow phone), so the path is resampled at an even RIBBON_STEP and its direction taken over
+## several samples, so the strip runs smooth instead of kinking at each place (the user, of a phone at 30 fps: "its
+## glitchy").
 func _build_ribbon(pos: Vector3, fwd: Vector3, now_w: float) -> void:
 	_ribbon_mesh.clear_surfaces()
 	_ribbon_mat.set_shader_parameter("ribbon_strength", 1.0)
-	var pts: Array[Vector3] = []
-	var alpha: Array[float] = []
-	var back: Array[float] = []
-	var top := global_position.y
-	pts.append(pos - fwd * 3.0)
-	alpha.append(_ribbon_alpha(now_w, 0.0))
-	back.append(0.0)
-	var run := 0.0
+	# the raw path, newest first: the stern, then the trail's places
+	var raw: Array[Vector3] = [Vector3(pos.x, 0.0, pos.z) - Vector3(fwd.x, 0.0, fwd.z) * 3.0]
+	var raw_a: Array[float] = [_ribbon_alpha(now_w, 0.0)]
+	var total := 0.0
 	for k in range(_trail.size() - 1, -1, -1):
 		var t := _trail[k]
 		var p := Vector3(t.x, 0.0, t.y)
-		var prev := pts[pts.size() - 1]
-		var step := Vector2(p.x - prev.x, p.z - prev.z).length()
-		if step < 1.0:
+		var d := p.distance_to(raw[raw.size() - 1])
+		if d < 1.0:
 			continue
-		if step > 120.0: # a jump in the trail (a tow): stop there
+		if d > 160.0: # a jump in the trail (a tow): stop there
 			break
-		run += step
-		if run > RIBBON_LEN:
+		raw.append(p)
+		raw_a.append(_ribbon_alpha(t.w, _clock - t.z))
+		total += d
+		if total > RIBBON_LEN:
 			break
-		pts.append(p)
-		alpha.append(_ribbon_alpha(t.w, _clock - t.z))
-		back.append(run)
-	if pts.size() < 2:
+	if raw.size() < 2 or total < RIBBON_STEP * 2.0:
+		_ribbon.hide()
+		return
+	# even samples along it
+	var pts: Array[Vector3] = []
+	var alpha: Array[float] = []
+	var back: Array[float] = []
+	var seg := 0
+	var seg_start := 0.0
+	var dist := 0.0
+	while dist <= minf(total, RIBBON_LEN) and seg < raw.size() - 1:
+		var seg_len := raw[seg].distance_to(raw[seg + 1])
+		if dist > seg_start + seg_len:
+			seg_start += seg_len
+			seg += 1
+			continue
+		var u := (dist - seg_start) / maxf(seg_len, 0.001)
+		pts.append(raw[seg].lerp(raw[seg + 1], u))
+		alpha.append(lerpf(raw_a[seg], raw_a[seg + 1], u))
+		back.append(dist)
+		dist += RIBBON_STEP
+	var n := pts.size()
+	if n < 3:
 		_ribbon.hide()
 		return
 	var any := false
-	for a in alpha:
-		any = any or a > 0.01
+	for v in alpha:
+		any = any or v > 0.01
 	if not any:
 		_ribbon.hide()
 		return
 	_ribbon.show()
-	# lift each point: just under the ship at the stern, sinking into the soup behind
-	for k in pts.size():
+	# the way across at each sample, from the path over a few samples either side (smooth through bends)
+	var sides: Array[Vector3] = []
+	for k in n:
+		var i0 := maxi(k - 3, 0)
+		var i1 := mini(k + 3, n - 1)
+		var along := pts[i1] - pts[i0]
+		along.y = 0.0
+		if along.length() < 0.01:
+			along = -Vector3(fwd.x, 0.0, fwd.z)
+		along = along.normalized()
+		sides.append(Vector3(-along.z, 0.0, along.x))
+	var top := global_position.y
+	for k in n:
+		# just under the ship at the stern, sinking into the soup behind
 		pts[k].y = lerpf(pos.y - 2.5, top - 8.0, smoothstep(0.0, RIBBON_SINK, back[k]))
 	_ribbon_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _ribbon_mat)
-	for k in pts.size() - 1:
-		var a := pts[k]
-		var b := pts[k + 1]
-		var along := Vector3(b.x - a.x, 0.0, b.z - a.z).normalized()
-		var side := Vector3(-along.z, 0.0, along.x)
-		var wa := 5.0 + minf(back[k] * RIBBON_SPREAD, RIBBON_WIDE)
-		var wb := 5.0 + minf(back[k + 1] * RIBBON_SPREAD, RIBBON_WIDE)
-		var quad := [[a - side * wa, 0.0, back[k], alpha[k]], [a + side * wa, 1.0, back[k], alpha[k]],
-			[b + side * wb, 1.0, back[k + 1], alpha[k + 1]], [b - side * wb, 0.0, back[k + 1], alpha[k + 1]]]
+	for k in n - 1:
+		var wa := 8.0 + minf(back[k] * RIBBON_SPREAD, RIBBON_WIDE)
+		var wb := 8.0 + minf(back[k + 1] * RIBBON_SPREAD, RIBBON_WIDE)
+		var quad := [[pts[k] - sides[k] * wa, 0.0, back[k], alpha[k]], [pts[k] + sides[k] * wa, 1.0, back[k], alpha[k]],
+			[pts[k + 1] + sides[k + 1] * wb, 1.0, back[k + 1], alpha[k + 1]], [pts[k + 1] - sides[k + 1] * wb, 0.0, back[k + 1], alpha[k + 1]]]
 		# both windings, so it shows from above and below
 		for idx in [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]:
 			var v: Array = quad[idx]
+			var at: Vector3 = v[0]
 			_ribbon_mesh.surface_set_uv(Vector2(v[1], v[2]))
+			_ribbon_mesh.surface_set_uv2(Vector2(at.x, at.z)) # world place, for the churn's pattern
 			_ribbon_mesh.surface_set_color(Color(1, 1, 1, v[3]))
-			_ribbon_mesh.surface_add_vertex(v[0])
+			_ribbon_mesh.surface_add_vertex(at)
 	_ribbon_mesh.surface_end()
 
 
