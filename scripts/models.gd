@@ -45,6 +45,14 @@ static func fleet(model_name: String) -> Node3D:
 	return root
 
 
+## A great house's own warship (Data.HOUSE_SHIPS, e.g. "vael"), from assets/models/houses/ (tools/house_ships.py).
+## Real size, nose -Z, like fleet(): the glb is child 0 so lanes can hang the engine glow on it.
+static func house_ship(model_name: String) -> Node3D:
+	var root := Node3D.new()
+	root.add_child((load("res://assets/models/houses/%s.glb" % model_name) as PackedScene).instantiate())
+	return root
+
+
 ## Hull h as the player flies it: a carrier, its model drawn Data.CARRIER_SCALE times its size. The root is scaled,
 ## so the engine glow (a child, placed and sized in model metres) grows with it. (Ship previews reframe it anyway.)
 static func hull_ship(h: int) -> Node3D:

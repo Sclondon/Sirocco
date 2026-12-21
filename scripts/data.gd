@@ -753,8 +753,41 @@ static func wing_kind(h: int, k: int) -> String:
 	return String(w[k % w.size()])
 
 
-## The engine glow row for a fleet model: its hull's row, or the pirates' (scripts/fx/engine_glow.gd).
+## The great houses' own warships (the user, 2026-12-21: the house ships "all unified in a jodorowsky and villenueve
+## dune aesthetic, a more brutalist, otherworldly vibe", sheets 1, 4, 6, 7, 8, 10, 11 of art/concept/houses/v2/ picked).
+## By house (system) name: the model in assets/models/houses/ (tools/house_ships.py) and its engine row (the colour
+## is the house's, set by Lanes). Houses without a row fly NAVY_FALLBACK. Lane patrols and convoy escorts use them.
+## Engine places read off each model's stern; Sable and Solenne fly standing up, so theirs sit low on the back.
+const NAVY_FALLBACK := "twin_hull_gunship"
+const HOUSE_SHIPS := {
+	"Vael": {"model": "vael", "engine": {"style": "pulse", "size": 0.4, "len": 3.0, "nozzles": [Vector3(0.0, 0.0, 6.9)]}},
+	"Karst": {"model": "karst", "engine": {"style": "flare", "size": 0.4, "len": 4.0,
+		"nozzles": [Vector3(-0.55, -0.1, 7.4), Vector3(0.55, -0.1, 7.4)]}},
+	"Sable": {"model": "sable", "engine": {"style": "pulse", "size": 0.35, "len": 2.5,
+		"nozzles": [Vector3(-0.8, -6.0, 1.55), Vector3(0.8, -6.0, 1.55)]}},
+	"Rhime": {"model": "rhime", "engine": {"style": "jet", "size": 0.35, "len": 4.0,
+		"nozzles": [Vector3(-0.6, 0.3, 7.4), Vector3(0.6, 0.3, 7.4)]}},
+	"Solenne": {"model": "solenne", "engine": {"style": "pulse", "size": 0.35, "len": 2.5,
+		"nozzles": [Vector3(-0.9, 0.1, 5.55), Vector3(0.9, 0.1, 5.55)]}},
+	"Lirr": {"model": "lirr", "engine": {"style": "flare", "size": 0.35, "len": 3.5,
+		"nozzles": [Vector3(-0.5, 0.1, 7.4), Vector3(0.5, 0.1, 7.4), Vector3(0.0, -0.5, 7.4)]}},
+	"Nacre": {"model": "nacre", "engine": {"style": "pulse", "size": 0.4, "len": 3.0,
+		"nozzles": [Vector3(-1.8, -0.2, 7.35), Vector3(1.8, -0.2, 7.35), Vector3(0.0, -0.4, 7.4)]}},
+}
+
+
+## The warship model house (system) `house` flies on the lanes: "house:<model>" for its own, else the gunship.
+static func navy_model(house: String) -> String:
+	return "house:" + String(HOUSE_SHIPS[house]["model"]) if HOUSE_SHIPS.has(house) else NAVY_FALLBACK
+
+
+## The engine glow row for a fleet model: its hull's row, or the pirates' (scripts/fx/engine_glow.gd); "house:<model>"
+## takes its house ship's row.
 static func engine_for(model: String) -> Dictionary:
+	if model.begins_with("house:"):
+		for k in HOUSE_SHIPS:
+			if HOUSE_SHIPS[k]["model"] == model.substr(6):
+				return HOUSE_SHIPS[k]["engine"]
 	if model == PIRATE_MODEL:
 		return PIRATE_ENGINE
 	for h in HULLS:

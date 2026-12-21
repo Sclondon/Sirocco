@@ -17,13 +17,16 @@ from mathutils.bvhtree import BVHTree
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, TOOLS)
 from fighters import FIGHTERS
+from house_ships import HOUSE_SHIPS
 
 ROOT = os.path.dirname(TOOLS)
-NAME = sys.argv[sys.argv.index("--") + 1]
-CFG = FIGHTERS[NAME]
-DIR = os.path.join(ROOT, "art", "ship", "fighters", NAME)
+ARGS = sys.argv[sys.argv.index("--") + 1:]
+NAME = ARGS[0]
+SET = ARGS[1] if len(ARGS) > 1 else "fighters"  # "houses": the great houses' ships (tools/house_ships.py)
+CFG = (HOUSE_SHIPS if SET == "houses" else FIGHTERS)[NAME]
+DIR = os.path.join(ROOT, "art", "ship", SET, NAME)
 RAW = os.path.join(DIR, NAME + "_gen_raw.glb")
-OUT_GLB = os.path.join(ROOT, "assets", "models", "fighters", NAME + ".glb")
+OUT_GLB = os.path.join(ROOT, "assets", "models", SET, NAME + ".glb")
 os.makedirs(os.path.dirname(OUT_GLB), exist_ok=True)
 SIZE, TRIS, TEX = CFG["size"], CFG["tris"], CFG.get("tex", 1024)
 SHARP_DEG = 30.0
@@ -326,6 +329,12 @@ iy, ix = np.where(valid)
 HULL = np.median(VIEW[A][:, :3], axis=0)
 DARK = HULL * 0.5
 dv = Vector(DV)
+# House ships (painted scenes, bigger unseen sides) take three extras; fighters keep the defaults, so rebuild the same:
+#   min_facing: texels the drawing sees more edge-on than this are left to the fills (grazing smears came out patchy)
+#   rot: n-fold symmetry about the up axis (a tower, a crown of petals): unseen texels take a turned twin's colour
+#   fill "near": still-unseen texels take the colour of the nearest seen texel, a little darker facing down
+#   glow: [(hue lo, hue hi, min saturation, min value)]: those colours of the drawing also glow (an emission map)
+MIN_FACING = CFG.get("min_facing", 0.03)
 
 
 def look(Pts, Nrm):
@@ -336,7 +345,7 @@ def look(Pts, Nrm):
     yi = np.clip(np.round(y).astype(int), 0, VH - 1)
     s = VIEW[yi, xi]
     w = np.zeros(len(Pts))
-    for k in np.where((facing > 0.03) & (s[:, 3] > 0.5))[0]:
+    for k in np.where((facing > MIN_FACING) & (s[:, 3] > 0.5))[0]:
         if tree.ray_cast(Vector(Pts[k] + Nrm[k] * 0.004 * K), dv)[0] is None:
             w[k] = facing[k] ** 1.5
     return s[:, :3], w
@@ -347,7 +356,28 @@ c1, w1 = look(Pv, Nv)
 mir = np.array([-1.0, 1, 1])
 c2, w2 = look(Pv * mir, Nv * mir)
 ws = w1 + w2
-cols = np.where(ws[:, None] > 1e-4, (c1 * w1[:, None] + c2 * w2[:, None]) / np.maximum(ws, 1e-4)[:, None], DARK)
+acc = c1 * w1[:, None] + c2 * w2[:, None]
+ROT = CFG.get("rot", 0)
+for k in range(1, ROT):
+    a = 2 * math.pi * k / ROT
+    Rz = np.array([[math.cos(a), -math.sin(a), 0], [math.sin(a), math.cos(a), 0], [0, 0, 1.0]])
+    for M in (Rz, Rz * mir):
+        todo = np.where(ws <= 1e-4)[0]
+        if len(todo):
+            cc, ww = look(Pv[todo] @ M.T, Nv[todo] @ M.T)
+            acc[todo] += cc * ww[:, None]
+            ws[todo] += ww
+cols = np.where(ws[:, None] > 1e-4, acc / np.maximum(ws, 1e-4)[:, None], DARK)
+if CFG.get("fill") == "near" and (ws > 1e-4).any():
+    from mathutils.kdtree import KDTree
+    seen = np.where(ws > 1e-4)[0]
+    pick = seen[::max(1, len(seen) // 60000)]
+    kd = KDTree(len(pick))
+    for j, q in enumerate(Pv[pick]):
+        kd.insert(q, j)
+    kd.balance()
+    for q in np.where(ws <= 1e-4)[0]:
+        cols[q] = cols[pick[kd.find(Pv[q])[1]]] * (1 - 0.35 * max(0.0, -Nv[q][2]))
 print("COLOUR texels %d: seen %d, from the mirror only %d, unseen %d" % (
     len(ws), int((w1 > 0).sum()), int(((w1 == 0) & (w2 > 0)).sum()), int((ws == 0).sum())))
 col = np.zeros(P.shape)
@@ -375,6 +405,20 @@ if DOME:
     col = col * (1 - eye[..., None]) + np.array([1.0, 0.55, 0.15]) * eye[..., None]
     print("DOME texels %d, eye texels %d" % (int((dome > 0.5).sum()), int((eye > 0.5).sum())))
 
+EMIT = None
+if CFG.get("glow"):
+    mx, mn = col.max(2), col.min(2)
+    dl = np.maximum(mx - mn, 1e-6)
+    r_, g_, b_ = col[..., 0], col[..., 1], col[..., 2]
+    hue = np.where(mx == r_, ((g_ - b_) / dl) % 6, np.where(mx == g_, (b_ - r_) / dl + 2, (r_ - g_) / dl + 4)) / 6
+    sat = (mx - mn) / np.maximum(mx, 1e-6)
+    gm = np.zeros(mx.shape)
+    for h0, h1, s0, v0 in CFG["glow"]:
+        inh = ((hue >= h0) & (hue <= h1)) if h0 < h1 else ((hue >= h0) | (hue <= h1))
+        gm = np.maximum(gm, inh * np.clip((sat - s0) / 0.1 + 0.5, 0, 1) * np.clip((mx - v0) / 0.1 + 0.5, 0, 1))
+    gm *= valid
+    EMIT = np.clip(col * gm[..., None] * 2.4, 0, 1)
+    print("GLOW texels %d" % int((gm > 0.5).sum()))
 seam = np.clip((SEAMV - 0.75) / 0.2, 0, 1)
 col *= (1 - SEAM) + SEAM * seam[..., None]
 color_img = bpy.data.images.new(NAME + "_color", TEX, TEX, alpha=False)
@@ -432,6 +476,18 @@ nmap = ft.nodes.new("ShaderNodeNormalMap")
 ft.links.new(ct.outputs[0], bsdf.inputs["Base Color"])
 ft.links.new(nt_.outputs[0], nmap.inputs["Color"])
 ft.links.new(nmap.outputs[0], bsdf.inputs["Normal"])
+if EMIT is not None:
+    emit_img = bpy.data.images.new(NAME + "_emit", TEX, TEX, alpha=False)
+    pe = np.ones((TEX, TEX, 4))
+    pe[..., :3] = EMIT
+    emit_img.pixels[:] = pe[::-1].ravel()
+    emit_img.filepath_raw = os.path.join(DIR, NAME + "_emit.png")
+    emit_img.file_format = "PNG"
+    emit_img.save()
+    et = ft.nodes.new("ShaderNodeTexImage")
+    et.image = emit_img
+    ft.links.new(et.outputs[0], bsdf.inputs["Emission Color"])
+    bsdf.inputs["Emission Strength"].default_value = 1.0
 bsdf.inputs["Roughness"].default_value = 0.85
 bsdf.inputs["Metallic"].default_value = 0.1
 lo.data.materials.append(fm)

@@ -295,6 +295,7 @@ func _house_col(s: int) -> Color:
 func _add_group(kind: String, ri: int, d: float, house_sys := -1) -> void:
 	var r: Dictionary = routes[ri]
 	var house := _house_col(r["sys"] if house_sys < 0 else house_sys)
+	var navy := Data.navy_model(Data.system_name(r["sys"] if house_sys < 0 else house_sys)) # the house's own ship, else the gunship
 	var members: Array = []
 	var speed := 34.0
 	match kind:
@@ -305,20 +306,20 @@ func _add_group(kind: String, ri: int, d: float, house_sys := -1) -> void:
 			speed = 26.0
 			for j in 3:
 				members.append({"model": FREIGHT_MODEL, "col": FREIGHT_COL, "slot": Vector2(0.0, j * 34.0)})
-			members.append({"model": NAVY_MODEL, "col": house, "slot": Vector2(-22.0, 10.0)})
-			members.append({"model": NAVY_MODEL, "col": house, "slot": Vector2(22.0, 58.0)})
+			members.append({"model": navy, "col": house, "slot": Vector2(-22.0, 10.0)})
+			members.append({"model": navy, "col": house, "slot": Vector2(22.0, 58.0)})
 		"spice":
 			speed = 24.0
 			for j in 2:
 				members.append({"model": FREIGHT_MODEL, "col": SPICE_COL, "slot": Vector2(0.0, j * 34.0)})
-			members.append({"model": NAVY_MODEL, "col": house, "slot": Vector2(0.0, -26.0)})
-			members.append({"model": NAVY_MODEL, "col": house, "slot": Vector2(-22.0, 20.0)})
-			members.append({"model": NAVY_MODEL, "col": house, "slot": Vector2(22.0, 46.0)})
+			members.append({"model": navy, "col": house, "slot": Vector2(0.0, -26.0)})
+			members.append({"model": navy, "col": house, "slot": Vector2(-22.0, 20.0)})
+			members.append({"model": navy, "col": house, "slot": Vector2(22.0, 46.0)})
 		"patrol":
 			speed = 42.0
-			members.append({"model": NAVY_MODEL, "col": house, "slot": Vector2.ZERO})
-			members.append({"model": NAVY_MODEL, "col": house, "slot": Vector2(-16.0, 14.0)})
-			members.append({"model": NAVY_MODEL, "col": house, "slot": Vector2(16.0, 14.0)})
+			members.append({"model": navy, "col": house, "slot": Vector2.ZERO})
+			members.append({"model": navy, "col": house, "slot": Vector2(-16.0, 14.0)})
+			members.append({"model": navy, "col": house, "slot": Vector2(16.0, 14.0)})
 	for m in members:
 		m["node"] = null
 		m["pos"] = Vector3.ZERO
@@ -462,7 +463,7 @@ func _patrols(delta: float) -> void:
 func _shoot(g: Dictionary, target: Pirate) -> void:
 	var guns: Array = []
 	for m in g["members"]:
-		if m["model"] == NAVY_MODEL:
+		if m["model"] == NAVY_MODEL or String(m["model"]).begins_with("house:"):
 			guns.append(m)
 	if guns.is_empty():
 		return
@@ -689,7 +690,7 @@ func _take(model: String, c: Color) -> Node3D:
 		var n: Node3D = list.pop_back()
 		n.show()
 		return n
-	var t := Models.fleet(model)
+	var t := Models.house_ship(model.substr(6)) if model.begins_with("house:") else Models.fleet(model)
 	var e := Data.engine_for(model).duplicate(true)
 	e["col"] = c
 	e["core"] = c.lerp(Color.WHITE, 0.6)

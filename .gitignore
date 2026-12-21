@@ -9,3 +9,4 @@
 __pycache__/
 /art/ship/fleet/*/views_gen/
 /art/ship/fighters/*/*_gen_raw*.glb
+/art/ship/houses/*/*_gen_raw*.glb
