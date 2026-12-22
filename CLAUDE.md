@@ -288,9 +288,26 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   Same resolutions and import settings, so memory is unchanged; the maps compress smaller (the eight samples:
   0.94 -> 0.58 MB as WebP). Samples so far: Nefta, Kesh, Ochre, Tamar, Dakhla, Pale (a new ringed ice giant),
   Europa, Sleet.
-  Not yet used: real NASA/USGS maps for Sol's bodies and the real moons. They are public domain but need a
-  download, which waits on the user's yes.
+  **Real maps for Sol** (the user, 2026-12-22: "Yes the planet style looks good and download the maps"): Mercury,
+  Venus, Earth, Mars, Jupiter, the Moon, Io, Europa, Ganymede, Callisto and Titan are baked from NASA/USGS global maps
+  (gen type `real`). The originals are kept in `art/nasa_maps/` (not exported: `art/` has a `.gdignore`), with
+  `SOURCES.md` listing each file's source, layer and credit. Terms: NASA content is not under copyright in the US
+  (credit NASA, no logos, no implied endorsement); USGS data is public domain (credit "U.S. Geological Survey").
+  Credit line: "Planet maps: NASA, USGS Astrogeology, NASA Earth Observatory (Blue Marble), NASA SVS CGI Moon Kit."
+  The maps run -180..180 with north up and are resampled straight across. Earth was checked on the sphere and is not
+  mirrored. Fixes while baking:
+  - Mercury: detail patched from the grey map, ragged edges trimmed.
+  - The mosaics: polar gaps filled, tile brightness evened.
+  - Grey maps tinted by brightness: Europa cream with rust lineae, Titan orange.
+  - Europa: contrast evened between tiles, softened, poles painted by the moon generator.
+  - Venus calmed, the Moon's contrast lifted, Jupiter's red spot boosted, Mars's dark areas warmed.
+  Saturn, Uranus and Neptune have no usable map and are painted as giants.
+  `--res=2048 --outdir=<dir> --suffix=_2k` writes copies at another size elsewhere (used for the Guild Archive video).
+  All 68 worlds have a `gen` table since 2026-12-22.
   Method, looks and numbers are Claude's picks.
+- **Known, not fixed: the hourly TIME rollover.** `clouds.gdshader` and the planet's cloud shadows drift by Godot's
+  `TIME`, which wraps every 3600 s (`rendering/limits/time/time_rollover_secs`), so cloud cover and storms jump once
+  an hour. Left as is (the coordinator's call, 2026-12-22). The fix would be a drift uniform fed from script.
 - Ennedi's surface map imports **lossless**, the one exception to lossy planet maps: its thin teal glass edges
   against orange rock are a colour change, and lossy WebP keeps colour at half resolution, so they came out in 2x2
   blocks (~0.7 MB more in the pck). If Nefta or Siwa coasts look blocky up close, do the same.

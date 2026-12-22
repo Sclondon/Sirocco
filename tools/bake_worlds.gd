@@ -131,12 +131,18 @@ func _real(look: Dictionary, g: Dictionary) -> Image:
 	while img.get_width() >= W * 2:
 		img.resize(img.get_width() / 2, img.get_height() / 2, Image.INTERPOLATE_CUBIC)
 	img.resize(W, H, Image.INTERPOLATE_LANCZOS)
+	# g.flip ("h", "v", "hv") and g.shift (a share of a turn): a real moon's map reused for one of ours, so it is
+	# after that moon without being a copy of it
+	var flip := String(g.get("flip", ""))
+	var shift := int(float(g.get("shift", 0.0)) * W)
 	var cols := PackedColorArray()
 	cols.resize(W * H)
 	for y in H:
+		var sy := H - 1 - y if flip.contains("v") else y
 		for x in W:
-			cols[y * W + x] = img.get_pixel(x, y)
-	if g.has("patch"):
+			var sx := posmod((W - 1 - x if flip.contains("h") else x) + shift, W)
+			cols[y * W + x] = img.get_pixel(sx, sy)
+	if g.has("patch") and flip == "" and shift == 0:
 		var gr := Image.load_from_file(ProjectSettings.globalize_path(base + String(g["patch"])))
 		gr.convert(Image.FORMAT_RGB8)
 		gr.resize(W, H, Image.INTERPOLATE_LANCZOS)
@@ -222,6 +228,7 @@ func _real(look: Dictionary, g: Dictionary) -> Image:
 	var water := bool(g.get("water", false))
 	var liq := PackedFloat32Array()
 	liq.resize(W * H)
+	var ntt := _noise(91, 2.5, 4) # the two-tone border, ragged
 	var mean_l := 0.0
 	for j in range(0, W * H, 5):
 		mean_l += cols[j].get_luminance()
@@ -243,6 +250,11 @@ func _real(look: Dictionary, g: Dictionary) -> Image:
 			c = gl.lerp(c, 1.0 + red * rr)
 		var gl2 := Color(l, l, l)
 		c = gl2.lerp(c, sat)
+		if g.has("two_tone"): # Iapetus: one hemisphere dark, a soft border
+			var tt: Array = g["two_tone"]
+			var dp := _dir(j % W, j / W, W, H)
+			var k2 := smoothstep(-0.25, 0.3, dp.dot(Vector3(1, 0, 0)) + 0.1 * dp.y + 0.25 * ntt.get_noise_3dv(dp))
+			c = c.lerp(_c(tt[1]) * (0.7 + 0.6 * l), float(tt[0]) * k2)
 		c = Color(mean_l, mean_l, mean_l).lerp(c, con) * gain
 		cols[j] = Color(clampf(c.r, 0, 1), clampf(c.g, 0, 1), clampf(c.b, 0, 1))
 	# polar caps painted by the moon generator (no good imaging there: mirrored rows read as streaks)
@@ -630,8 +642,8 @@ func _terra(look: Dictionary, g: Dictionary) -> Image:
 	var nmw := _noise(sd + 21, 1.4, 3)
 	var nt := _noise(sd + 22, 3.0, 4)
 	var nf := _noise(sd + 23, 14.0, 3)
-	var deep := _c(look.get("sea_deep", Color(0.02, 0.08, 0.2)))
-	var shallow := _c(look.get("sea_shallow", Color(0.1, 0.45, 0.55)))
+	var deep := _c(g.get("sea_deep", look.get("sea_deep", Color(0.02, 0.08, 0.2))))
+	var shallow := _c(g.get("sea_shallow", look.get("sea_shallow", Color(0.1, 0.45, 0.55))))
 	var shelf := _c(g.get("shelf", shallow.lightened(0.25)))
 	var warm := float(g.get("warm", 0.0)) # whole-world temperature shift
 	var wet := float(g.get("wet", 0.0))
@@ -983,7 +995,7 @@ func _desert(look: Dictionary, g: Dictionary) -> Image:
 	# massifs and pans from a smoothed height: on the raw one every hilltop crossed the line, in wormy patches
 	var hsm := _blur_field(hs, 3)
 	var massif_lv := _level(hsm, float(g.get("massif_at", 0.84)))
-	lo_pan = _level(hsm, 0.03)
+	lo_pan = _level(hsm, float(g.get("pans", 0.03)))
 	# v4 (2026-12-22, the coordinator's review: "camouflage blobs", "corduroy" dunes): massif edges eroded by valleys
 	# and noise, ergs with tongues blown along the wind, crests bent by a slow wind field and forking, fans of gravel
 	# below the massifs, fine grain everywhere
