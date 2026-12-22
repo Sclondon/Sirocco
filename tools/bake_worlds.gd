@@ -1471,6 +1471,9 @@ func _craters_v2(shade: PackedFloat32Array, bright: PackedFloat32Array, count: i
 func _clouds(key: String, sd: int, g: Dictionary) -> void:
 	var cw := 1024
 	var ch := 512
+	if g.has("deck"):
+		_deck(key, sd, String(g["deck"]))
+		return
 	var nb := _noise(sd + 80, 2.4, 5, 0.55)
 	var nw := _noise(sd + 81, 1.3, 3)
 	var nst := _noise(sd + 82, 5.0, 3)
@@ -1514,6 +1517,37 @@ func _clouds(key: String, sd: int, g: Dictionary) -> void:
 	Image.create_from_data(cw, ch, false, Image.FORMAT_L8, bytes).save_png("res://assets/planets/%s_clouds.png" % key)
 
 
+## A smooth overcast deck (Venus, Titan): density held in the band where the cloud shader shades bodies (about
+## 0.3-0.65), so it stays opaque and the pattern shows only as soft light and dark. venus: sideways-V streaks
+## pointing west from the equator (the Y feature), banded; titan: nearly even, a little thinner toward the north.
+func _deck(key: String, sd: int, kind: String) -> void:
+	var cw := 1024
+	var ch := 512
+	var nw := _noise(sd + 85, 1.1, 3)
+	var ns := _noise(sd + 86, 2.0, 3)
+	var bytes := PackedByteArray()
+	bytes.resize(cw * ch)
+	for y in ch:
+		for x in cw:
+			var p := _dir(x, y, cw, ch)
+			var la := asin(p.y)
+			var lon := atan2(p.x, p.z)
+			var v := 0.5
+			if kind == "venus":
+				var q := _warp(p, nw, 0.12)
+				var ql := asin(clampf(q.normalized().y, -1.0, 1.0))
+				var qo := atan2(q.x, q.z)
+				# chevrons: phase along the longitude bent back by latitude on both sides of the equator
+				var ph := qo * 3.0 + absf(ql) * 5.0
+				var chev := 0.5 + 0.5 * sin(ph)
+				var band := 0.5 + 0.5 * sin(ql * 9.0 + 0.6 * nw.get_noise_3dv(p * 2.0))
+				v = 0.46 + 0.1 * (chev - 0.5) * smoothstep(1.2, 0.2, absf(la)) + 0.05 * (band - 0.5) + 0.025 * ns.get_noise_3dv(q) 						+ 0.08 * smoothstep(1.0, 1.4, absf(la))
+			else:
+				v = 0.52 + 0.015 * ns.get_noise_3dv(p) - 0.09 * smoothstep(0.3, 1.3, la) + 0.02 * sin(la * 4.0)
+			bytes[y * cw + x] = int(clampf(v, 0.0, 1.0) * 255.0)
+	Image.create_from_data(cw, ch, false, Image.FORMAT_L8, bytes).save_png("res://assets/planets/%s_clouds.png" % key)
+
+
 # ---------------------------------------------------------------- rings
 
 ## A ring's profile, inner edge (left) to outer (right), 512x4 greyscale (additive: dark is see-through).
@@ -1523,7 +1557,7 @@ func _ring(key: String, spec: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(spec.get("seed", 7))
 	var n := _noise(int(spec.get("seed", 7)), 30.0, 3)
-	var img := Image.create(w, 4, false, Image.FORMAT_L8)
+	var img := Image.create(w, 4, false, Image.FORMAT_LA8)
 	var kind := String(spec.get("kind", "broad"))
 	var lets := []
 	if kind == "narrow":
@@ -1545,6 +1579,7 @@ func _ring(key: String, spec: Dictionary) -> void:
 				var gt := 0.3 + 0.6 * (k + 0.5) / maxf(float(spec.get("gaps", 2)), 1.0)
 				v *= 1.0 - 0.85 * exp(-pow((t - gt) / 0.01, 2.0))
 		v = clampf(v, 0.0, 1.0)
+		var l := 0.8 + 0.2 * v
 		for y in 4:
-			img.set_pixel(x, y, Color(v, v, v))
+			img.set_pixel(x, y, Color(l, l, l, minf(v * 1.15, 1.0)))
 	img.save_png("res://assets/planets/%s_ring.png" % key)

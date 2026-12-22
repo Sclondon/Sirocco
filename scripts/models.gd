@@ -129,6 +129,7 @@ static func planet(i: int) -> Node3D:
 			cm.set_shader_parameter("storm", STORM_TEX)
 			cm.set_shader_parameter("detail", CLOUD_DETAIL)
 			cm.set_shader_parameter("cover", cover)
+			cm.set_shader_parameter("grain", float(look.get("cloud_grain", 1.0)))
 			cm.set_shader_parameter("layer", float(layer))
 			cm.set_shader_parameter("color", look.get("cloud_col", Color.WHITE))
 			cm.set_shader_parameter("speed", 0.008 if look["kind"] == "gas" else 0.004)
@@ -191,9 +192,11 @@ static func planet(i: int) -> Node3D:
 	if ring.size() == 3:
 		var rm := StandardMaterial3D.new()
 		rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		rm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		# blended, not added (2026-12-22): added light washed the front of the ring over the globe, as if see-through;
+		# the ring maps carry their density in alpha. One more StandardMaterial variant (unshaded, alpha).
+		rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		rm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-		rm.albedo_color = (look["dot"] as Color).lerp(Color.WHITE, 0.3) * 0.55
+		rm.albedo_color = (look["dot"] as Color).lerp(Color.WHITE, 0.35)
 		rm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		rm.disable_fog = true
 		rm.disable_receive_shadows = true

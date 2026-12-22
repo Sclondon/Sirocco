@@ -11,6 +11,7 @@ uniform sampler2D clouds : hint_default_black, filter_linear_mipmap, repeat_enab
 uniform sampler2D storm : hint_default_black, filter_linear_mipmap; // one storm from above; the middle is the eye
 uniform sampler2D detail : hint_default_white, filter_linear_mipmap, repeat_enable; // small tiling wisps, shared
 uniform float detail_scale = 28.0; // how many times the wisps repeat round the planet
+uniform float grain = 1.0; // how much the wisps break the cover up (low for smooth decks: Venus, Titan)
 uniform float softness = 0.34; // how gradual the cloud edges are (wider = softer, more see-through)
 uniform float cover = 0.3; // 0 clear .. 1 overcast
 uniform float layer = 0.0; // 0 the deck .. 1 the tops (only the thickest cloud reaches up there)
@@ -65,6 +66,7 @@ void fragment() {
 		float wp = texture(detail, dir.xz * detail_scale * 0.16 + 0.5).r;
 		w = mix(w, wp, polar);
 	}
+	w = mix(0.5, w, grain);
 	float lo = 1.0 - cover + layer * 0.18;
 	float f = base + (w - 0.5) * 0.45;
 	// centred on the old hard edge, so softening keeps the same amount of cloud

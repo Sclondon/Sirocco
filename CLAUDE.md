@@ -300,7 +300,13 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   - The mosaics: polar gaps filled, tile brightness evened.
   - Grey maps tinted by brightness: Europa cream with rust lineae, Titan orange.
   - Europa: contrast evened between tiles, softened, poles painted by the moon generator.
-  - Venus calmed, the Moon's contrast lifted, Jupiter's red spot boosted, Mars's dark areas warmed.
+  - Venus calmed, the Moon's contrast lifted, Jupiter's red spot boosted.
+  - Touch-up (2026-12-22, the coordinator's review): Mars, Mercury and Callisto brighter with more contrast (Mars no
+    longer warmed: that made it a flat brown ball). Venus and Titan get smooth overcast decks, not the circulation
+    clouds: gen `deck` ("venus": soft sideways-V streaks; "titan": nearly even, thinner to the north), and the look's
+    `cloud_grain` (clouds shader `grain`, 0..1, default 1) turns down the shared wisp texture that speckled them.
+  - Rings are alpha-blended (unshaded StandardMaterial, `TRANSPARENCY_ALPHA`), not added: added light washed the
+    ring's front over the globe as if the planet were see-through. Ring maps are LA8, density in alpha.
   Saturn, Uranus and Neptune have no usable map and are painted as giants.
   `--res=2048 --outdir=<dir> --suffix=_2k` writes copies at another size elsewhere (used for the Guild Archive video).
   All 68 worlds have a `gen` table since 2026-12-22.
