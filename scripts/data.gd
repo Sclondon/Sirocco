@@ -157,7 +157,7 @@ const PLANETS := [
 			"atmo": Color(0.62, 0.48, 1.0), "atmo_k": 0.45, "atmo_thick": 0.05}},
 	# 2-4 Vael (NGC 3603): water and silk
 	{"name": "Kesh", "system": 1, "angle": 190.0, "orbit": 280.0, "radius": 48.0, "cheap": [0], "dear": [2],
-		"look": {"gen": {"type": "ice", "plates": 12, "cont": 0.5, "mountains": 0.4, "hills": 0.22, "relief": 0.05, "crags": 0.02, "leads": 0.012, "open_at": 0.3, "blue_ice": Color(0.42, 0.66, 0.86), "rock": Color(0.28, 0.3, 0.34)},
+		"look": {"gen": {"type": "ice", "plates": 12, "cont": 0.5, "mountains": 0.4, "hills": 0.22, "relief": 0.05, "crags": 0.02, "leads": 0.012, "open_at": 0.3, "snow_blue": 0.22, "blue_ice": Color(0.42, 0.66, 0.86), "rock": Color(0.28, 0.3, 0.34)},
 			"kind": "ice", "seed": 31, "dot": Color(0.82, 0.92, 1.0),
 			"land": [Color(0.52, 0.66, 0.8), Color(0.74, 0.85, 0.94), Color(0.93, 0.96, 1.0), Color(1.0, 1.0, 1.0)],
 			"sea": 0.07, "sea_deep": Color(0.04, 0.1, 0.24), "sea_shallow": Color(0.16, 0.36, 0.55), "liquid": "water",
@@ -226,7 +226,7 @@ const PLANETS := [
 			"atmo": Color(0, 0, 0), "atmo_k": 0.0, "atmo_thick": 0.0}},
 	# 11-13 Rusk (Omega Centauri, round one of its red giants; the layer above): spice and ore
 	{"name": "Ochre", "system": 5, "angle": 120.0, "orbit": 400.0, "radius": 62.0, "capital": true, "spice": true, "cheap": [1, 2], "dear": [0, 3],
-		"look": {"gen": {"type": "desert", "plates": 12, "cont": 0.45, "mountains": 0.25, "hills": 0.2, "relief": 0.08, "crags": 0.03, "dune_k": 0.22, "slip_k": 0.24, "tone": 0.62, "tone_k": 0.2, "crescents": 0.0, "rock": Color(0.46, 0.19, 0.08), "salt": Color(0.98, 0.85, 0.66)},
+		"look": {"gen": {"type": "desert", "plates": 12, "cont": 0.45, "mountains": 0.25, "hills": 0.2, "relief": 0.08, "crags": 0.03, "dune_k": 0.4, "slip_k": 0.25, "reg": 0.56, "tone": 0.62, "tone_k": 0.2, "crescents": 0.0, "rock": Color(0.46, 0.19, 0.08), "salt": Color(0.98, 0.85, 0.66)},
 			"kind": "desert", "seed": 113, "dot": Color(1.0, 0.5, 0.1), "dunes": 1.0,
 			"land": [Color(0.5, 0.14, 0.02), Color(0.86, 0.36, 0.04), Color(1.0, 0.56, 0.12), Color(1.0, 0.76, 0.36)],
 			"dust": Color(0.62, 0.2, 0.04),
@@ -442,7 +442,8 @@ const PLANETS := [
 			"glow": Color(1.0, 0.45, 0.1), "caps": 0.0, "craters": 0, "clouds": 0.0,
 			"atmo": Color(0, 0, 0), "atmo_k": 0.0, "atmo_thick": 0.0}},
 	{"name": "Europa", "system": 13, "parent": 36, "angle": 260.0, "orbit": 215.0, "radius": 8.0, "cheap": [0], "dear": [6],
-		"look": {"gen": {"type": "real", "src": "europa.png", "fill_poles": true, "eq": 0.6,
+		"look": {"gen": {"type": "real", "src": "europa.png", "fill_poles": true, "eq": 0.8, "eq_con": 0.5, "soften": 0.4, "contrast": 0.75,
+				"poles_at": 62.0, "poles_gen": {"type": "moon", "base": 0.72, "mottle": 0.1, "lineae": 40, "chaos": 0.0, "linea_col": Color(0.62, 0.42, 0.3), "craters": 2, "rays": 0},
 				"tint": [Color(0.48, 0.3, 0.2), Color(0.76, 0.62, 0.5), Color(0.92, 0.87, 0.79), Color(0.99, 0.97, 0.93)]},
 			"kind": "ice", "seed": 293, "dot": Color(0.92, 0.88, 0.8), "res": 512,
 			"land": [Color(0.72, 0.66, 0.58), Color(0.84, 0.8, 0.74), Color(0.92, 0.9, 0.86), Color(0.98, 0.97, 0.95)],
@@ -578,8 +579,8 @@ const PLANETS := [
 	# 62-63 Ilis (M54), the layer below the plane
 	{"name": "Rook", "system": 22, "angle": 300.0, "orbit": 270.0, "radius": 54.0, "cheap": [6, 2], "dear": [0, 4],
 		"look": {"gen": {"type": "desert", "plates": 14, "cont": 0.55, "mountains": 0.35, "hills": 0.25, "relief": 0.1, "crags": 0.04, "erg": -0.25,
-				"massif_at": 0.55, "canyon_at": 0.9, "frost": 0.85, "rock": Color(0.42, 0.16, 0.08), "salt": Color(0.95, 0.88, 0.8),
-				"dune_k": 0.2, "slip_k": 0.2, "tone": 0.55, "tone_k": 0.15, "crescents": 0.0},
+				"massif_at": 0.6, "canyon_at": 0.92, "frost": 0.85, "rift": [80.0, 40.0, 0.06], "terraces": 9.0, "draa_n": 18, "bend": 0.14, "rock": Color(0.42, 0.16, 0.08), "salt": Color(0.95, 0.88, 0.8),
+				"dune_k": 0.35, "slip_k": 0.22, "reg": 0.5, "tone": 0.58, "tone_k": 0.15, "crescents": 0.0},
 			"kind": "desert", "seed": 497, "dot": Color(0.88, 0.56, 0.3),
 			"land": [Color(0.46, 0.18, 0.1), Color(0.72, 0.34, 0.16), Color(0.88, 0.56, 0.3), Color(0.98, 0.8, 0.58)],
 			"sea": 0.0, "caps": 0.04, "craters": 0,

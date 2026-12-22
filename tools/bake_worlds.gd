@@ -162,12 +162,46 @@ func _real(look: Dictionary, g: Dictionary) -> Image:
 				lum.set_pixel(x, y, Color(l, 0, 0))
 				mean += l
 		mean /= W * H
-		lum.resize(48, 24, Image.INTERPOLATE_BILINEAR)
+		var eg := int(g.get("eq_grid", 48)) # finer: steps between mosaic tiles matched closer to the seam
+		lum.resize(eg, eg / 2, Image.INTERPOLATE_BILINEAR)
 		lum.resize(W, H, Image.INTERPOLATE_BILINEAR)
 		for j in W * H:
 			var lo := maxf(lum.get_pixel(j % W, j / W).r, 0.03)
 			var c := cols[j]
 			cols[j] = c.lerp(c * (mean / lo), eq)
+	# mosaic tiles of different contrast: each texel's brightness rescaled by the local spread (contrast evened out)
+	var eqc := float(g.get("eq_con", 0.0))
+	if eqc > 0.0:
+		var mu := Image.create(W, H, false, Image.FORMAT_RGF)
+		var gm := 0.0
+		for y in H:
+			for x in W:
+				var l := cols[y * W + x].get_luminance()
+				mu.set_pixel(x, y, Color(l, l * l, 0))
+				gm += l
+		gm /= W * H
+		var gv := 0.0
+		for j in range(0, W * H, 3):
+			gv += pow(cols[j].get_luminance() - gm, 2.0)
+		var gs := sqrt(gv / float((W * H + 2) / 3))
+		mu.resize(int(g.get("eq_grid", 48)) / 2, int(g.get("eq_grid", 48)) / 4, Image.INTERPOLATE_BILINEAR)
+		mu.resize(W, H, Image.INTERPOLATE_BILINEAR)
+		for j in W * H:
+			var m := mu.get_pixel(j % W, j / W)
+			var sdv := sqrt(maxf(m.g - m.r * m.r, 1e-5))
+			var l := cols[j].get_luminance()
+			var nl := gm + (l - m.r) * clampf(gs / sdv, 0.6, 1.6)
+			var c := cols[j]
+			cols[j] = c.lerp(c * (nl / maxf(l, 0.02)), eqc)
+	if float(g.get("soften", 0.0)) > 0.0: # a light blur: hairline seams and over-sharp tiles
+		var im := Image.create(W, H, false, Image.FORMAT_RGBF)
+		for j in W * H:
+			im.set_pixel(j % W, j / W, cols[j])
+		var sm := im.duplicate() as Image
+		sm.resize(W / 2, H / 2, Image.INTERPOLATE_BILINEAR)
+		sm.resize(W, H, Image.INTERPOLATE_BILINEAR)
+		for j in W * H:
+			cols[j] = cols[j].lerp(sm.get_pixel(j % W, j / W), float(g["soften"]))
 	# grey maps: brightness normalised (2nd..98th percentile) and mapped onto a natural ramp
 	if g.has("tint"):
 		var ls := PackedFloat32Array()
@@ -211,6 +245,42 @@ func _real(look: Dictionary, g: Dictionary) -> Image:
 		c = gl2.lerp(c, sat)
 		c = Color(mean_l, mean_l, mean_l).lerp(c, con) * gain
 		cols[j] = Color(clampf(c.r, 0, 1), clampf(c.g, 0, 1), clampf(c.b, 0, 1))
+	# polar caps painted by the moon generator (no good imaging there: mirrored rows read as streaks)
+	if g.has("poles_gen"):
+		var pg: Dictionary = g["poles_gen"]
+		var cap := _moon(look, pg)
+		var at := deg_to_rad(float(g.get("poles_at", 66.0)))
+		var npn := _noise(int(look.get("seed", 1)) + 90, 3.0, 3)
+		# match the cap's mean colour to the map's just equatorward of it
+		var sm := Color(0, 0, 0)
+		var sc := Color(0, 0, 0)
+		for y in H:
+			var la := absf(PI * 0.5 - (y + 0.5) / H * PI)
+			if la > at - 0.25 and la < at - 0.1:
+				for x in range(0, W, 4):
+					sm += cols[y * W + x]
+					var c2 := cap.get_pixel(x, y)
+					sc += Color(c2.r, c2.g, c2.b)
+		var ratio := Color(sm.r / maxf(sc.r, 1e-3), sm.g / maxf(sc.g, 1e-3), sm.b / maxf(sc.b, 1e-3))
+		# the same generator's fine detail laid over the whole map, so tiles of different sharpness and the painted caps
+		# share one grain (g.detail: strength)
+		var dk := float(g.get("detail", 0.0))
+		if dk > 0.0:
+			var ml := 0.0
+			for j in range(0, W * H, 5):
+				ml += cap.get_pixel(j % W, j / W).get_luminance()
+			ml /= float((W * H + 4) / 5)
+			for j in W * H:
+				var dl := cap.get_pixel(j % W, j / W).get_luminance() / maxf(ml, 0.01)
+				cols[j] = cols[j].lerp(cols[j] * dl, dk)
+		for y in H:
+			var la := absf(PI * 0.5 - (y + 0.5) / H * PI)
+			for x in W:
+				var j := y * W + x
+				var k := smoothstep(at - 0.2, at + 0.1, la + 0.06 * npn.get_noise_3dv(_dir(x, y, W, H)))
+				if k > 0.0:
+					var pc := cap.get_pixel(x, y)
+					cols[j] = cols[j].lerp(Color(pc.r * ratio.r, pc.g * ratio.g, pc.b * ratio.b), k)
 	return _pack(cols, liq)
 
 
@@ -638,6 +708,9 @@ func _ice(look: Dictionary, g: Dictionary) -> Image:
 	var nbw := _noise(sd + 31, 1.2, 3)
 	var nf := _noise(sd + 32, 11.0, 3)
 	var nfl := _noise(sd + 33, 26.0, 2)
+	var nlc := _noise(sd + 35, 1.8, 1) # leads: a crack network from ridged noise at two scales
+	var nlc2 := _noise(sd + 36, 4.5, 1)
+	var nlw := _noise(sd + 37, 1.4, 2) # their width and where they fade
 	var cols := PackedColorArray()
 	cols.resize(W * H)
 	var liq := PackedFloat32Array()
@@ -668,6 +741,8 @@ func _ice(look: Dictionary, g: Dictionary) -> Image:
 			var gl := smoothstep(0.08, 0.3, mf[j]) * smoothstep(0.75, 0.4, mf[j])
 			var flow := 1.0 - absf(ngl.get_noise_3dv(_warp(p, nbw, 0.15) * Vector3(1.0, 1.0, 1.0)))
 			col = col.lerp(blue.lightened(0.1), gl * smoothstep(0.75, 0.95, flow) * 0.7)
+			# blue shading in the snow: broad wind-packed tones
+			col = col.lerp(blue.lightened(0.25), float(g.get("snow_blue", 0.0)) * smoothstep(-0.25, 0.45, nb.get_noise_3dv(p * 0.7 + Vector3(3, 0, 8))))
 			col = col * _hill(hs, x, y, float(g.get("relief", 0.0)))
 			var a := 0.0
 			if level >= 0.0:
@@ -676,10 +751,19 @@ func _ice(look: Dictionary, g: Dictionary) -> Image:
 				# leads: long open water along parting plate edges, broken along their length
 				var lw := float(g.get("leads", 0.0))
 				var lead_v := 0.0
-				if lw > 0.0 and cv[j] < -0.08:
-					var lead := exp(-es[j] / lw) * smoothstep(-0.08, -0.3, cv[j]) * smoothstep(-0.15, 0.2, nfl.get_noise_3dv(p * 1.2))
-					lead_v = lead
-					cb = maxf(cb, smoothstep(0.35, 0.65, lead))
+				if lw > 0.0:
+					# continuous cracks that branch (ridged noise), widening and narrowing, fading out; thin ones off the
+					# big ones; not over the ranges (an evenly broken plate-edge line read as a dashed map border)
+					var qw := _warp(p, nbw, 0.05)
+					var wv := smoothstep(-0.5, 0.6, nlw.get_noise_3dv(p))
+					var fade := smoothstep(-0.35, 0.05, nlw.get_noise_3dv(p * 1.7 + Vector3(6, 2, 1)))
+					var r1 := 1.0 - absf(nlc.get_noise_3dv(qw))
+					var r2 := 1.0 - absf(nlc2.get_noise_3dv(qw + Vector3(1, 7, 2)))
+					var w1 := lw * 6.0 * (0.25 + wv)
+					var big := smoothstep(1.0 - w1, 1.0 - w1 * 0.3, r1) * fade
+					var small := smoothstep(1.0 - w1 * 0.45, 1.0 - w1 * 0.05, r2) * smoothstep(0.75, 0.95, r1) * 0.8
+					lead_v = maxf(big, small) * (1.0 - range_k) * smoothstep(0.5, 0.15, hl)
+					cb = maxf(cb, smoothstep(0.2, 0.6, lead_v))
 				if cb > 0.0:
 					var depth := maxf(level - h, 0.0) / maxf(level, 0.01)
 					depth = maxf(depth, 0.3 * smoothstep(0.4, 0.8, lead_v)) # leads are open water, not shore ice
@@ -695,6 +779,8 @@ func _ice(look: Dictionary, g: Dictionary) -> Image:
 					# along the leads (dark round basins read as blobs)
 					var open := maxf(smoothstep(float(g.get("open_at", 0.5)), 0.85, depth), smoothstep(0.4, 0.8, lead_v))
 					var sea_ice := blue.lerp(Color(0.86, 0.9, 0.95), 0.55) * (0.97 + 0.03 * nf.get_noise_3dv(p * 0.8))
+					# leads skin over: dark grey-blue new ice in the narrow parts, open water only where they are wide
+					sc = sc.lerp(Color(0.3, 0.4, 0.5), smoothstep(0.2, 0.6, lead_v) * (0.75 - 0.35 * smoothstep(-0.2, 0.5, nlw.get_noise_3dv(p * 3.0))))
 					sc = sea_ice.lerp(sc, open)
 					floe = maxf(floe, 1.0 - open)
 					col = col.lerp(sc, cb)
@@ -840,6 +926,34 @@ func _desert(look: Dictionary, g: Dictionary) -> Image:
 	var hsm := _blur_field(hs, 3)
 	var massif_lv := _level(hsm, float(g.get("massif_at", 0.84)))
 	lo_pan = _level(hsm, 0.03)
+	# v4 (2026-12-22, the coordinator's review: "camouflage blobs", "corduroy" dunes): massif edges eroded by valleys
+	# and noise, ergs with tongues blown along the wind, crests bent by a slow wind field and forking, fans of gravel
+	# below the massifs, fine grain everywhere
+	var nmas := _noise(sd + 60, 9.0, 4)
+	var ntong := _noise(sd + 61, 2.4, 5)
+	var nwind := _noise(sd + 62, 0.9, 2)
+	var nsp := _noise(sd + 63, 1.8, 3)
+	var ngr := _noise(sd + 64, 40.0, 3)
+	var hsl := _blur_field(hs, 1)
+	var mas := PackedFloat32Array()
+	mas.resize(W * H)
+	var erode := float(g.get("erode", 0.6))
+	for y in H:
+		for x in W:
+			var j := y * W + x
+			var p := _dir(x, y, W, H)
+			var e := 0.02 * nmas.get_noise_3dv(p) + erode * (hs[j] - hsl[j])
+			mas[j] = smoothstep(massif_lv - 0.004, massif_lv + 0.01, hsm[j] + e)
+	var fan := _blur_field(mas, 3)
+	var rift: Array = g.get("rift", [])
+	var rax := Vector3.ZERO
+	var rmid := Vector3.ZERO
+	if not rift.is_empty():
+		var la := deg_to_rad(float(rift[0]))
+		var lo := deg_to_rad(float(rift[1]))
+		rax = Vector3(cos(la) * sin(lo), sin(la), cos(la) * cos(lo))
+		rmid = rax.cross(Vector3.UP).normalized()
+	var terr := float(g.get("terraces", 0.0))
 	for y in H:
 		for x in W:
 			var j := y * W + x
@@ -847,61 +961,75 @@ func _desert(look: Dictionary, g: Dictionary) -> Image:
 			var h := hs[j]
 			var pw := _warp(p, new_, 0.4)
 			var lat := asin(p.y)
-			# regions
-			# ergs fill the big basins: a smooth large-scale field only (following the hills drew wormy outlines)
-			var erg := smoothstep(-0.03, 0.05, nerg.get_noise_3dv(p + (pw - p) * 0.25) + float(g.get("erg", 0.15)))
-			var massif := smoothstep(massif_lv - 0.01, massif_lv + 0.03, hsm[j])
-			erg *= 1.0 - massif
-			# Each erg has its own kind of dunes and its own tone, as dune seas look from orbit (the Namib, the Rub' al
-			# Khali, the Great Sand Seas): long linear ridges with dark corridors between, ending and forking; fields of
-			# star dunes, bright peaks scattered like dots; or crescent fields of short arcs. No fine waves at map scale:
-			# a whole planet of them read as wood grain.
-			var lon := atan2(p.x, p.z)
+			var massif := mas[j]
+			# ergs: a fractal outline stretched along the wind, so the edges run out in tongues and streamers
+			var pt := Vector3(p.x, p.y * 2.6, p.z)
+			var ev := nerg.get_noise_3dv(p + (pw - p) * 0.25) + 0.3 * ntong.get_noise_3dv(pt) + float(g.get("erg", 0.15)) \
+					+ 0.08 * nf.get_noise_3dv(Vector3(p.x, p.y * 5.0, p.z) * 0.5)
+			var erg := smoothstep(-0.12, 0.08, ev) * (1.0 - massif)
+			var deep := smoothstep(0.0, 0.3, ev) * (1.0 - massif)
 			var dune_k := smoothstep(1.15, 0.9, absf(lat))
-			erg *= smoothstep(1.2, 0.95, absf(lat)) * 0.5 + 0.5
+			# crests: lines of latitude bent by a slow wind field, spacing varying, two offset sets that fork into each
+			# other, fading out toward the sea's edge
+			var q := _warp(p, nwind, float(g.get("bend", 0.09))).normalized()
+			var n_l := float(g.get("draa_n", 26))
+			var ph := n_l * 2.0 * asin(clampf(q.y, -1.0, 1.0)) + 4.0 * nsp.get_noise_3dv(p)
+			var ra := 0.5 + 0.5 * sin(ph)
+			var rb := 0.5 + 0.5 * sin(ph + PI + 2.5 * nd.get_noise_3dv(p * 1.5))
+			# long ridges: ends and forks change over hundreds of km, not every few crests
+			var ends := smoothstep(-0.35, 0.1, nd.get_noise_3dv(Vector3(p.x, p.y * 0.4, p.z) * 0.8 + Vector3(5, 1, 0)))
+			var fork := smoothstep(0.05, 0.35, nd.get_noise_3dv(Vector3(p.x, p.y * 0.4, p.z) * 0.7 + Vector3(4, 0, 1)))
+			var strength := smoothstep(0.0, 0.6, deep) * dune_k * (0.45 + 0.55 * smoothstep(-0.4, 0.4, nsp.get_noise_3dv(p * 2.0 + Vector3(9, 9, 0))))
+			var crest := maxf(pow(ra, 3.5) * ends, pow(rb, 3.5) * fork * (1.0 - 0.6 * ends))
+			var lit := 0.5 + 0.5 * cos(ph) # the side facing the sun
+			var corridor := smoothstep(0.55, 0.0, ra) * (0.5 + 0.5 * ends) * (1.0 - fork * 0.6)
+			# star dunes only deep in the sea, small and soft
 			var kind := nkind.get_noise_3dv(p)
-			var star_k := smoothstep(-0.12, -0.3, kind)
-			var cres_k := smoothstep(0.3, 0.45, kind) * float(g.get("crescents", 1.0)) # (their lattice can read as a checker)
-			var lin_k := clampf(1.0 - star_k - cres_k, 0.0, 1.0)
-			var wind_ang := (0.18 if absf(lat) < 0.5 else -0.25) + 0.25 * nerg.get_noise_3dv(p * 1.3 + Vector3(0, 3, 0))
-			# linear: ridges along the wind (east-west in the trade belts), so the phase runs with latitude; the
-			# longitude term is a whole number of waves round, so it stays seamless
-			var n_l := float(g.get("draa_n", 26)) * float(W) / 1024.0
-			# one whole-number tilt for the whole world: a rounded tilt that varied over the map jumped in steps (a checker)
-			var ph := n_l * 2.0 * lat + roundf(n_l * 0.12) * lon + 1.4 * nerg.get_noise_3dv(p * 2.2) + 0.8 * wind_ang * n_l * 0.3
-			var rr := 0.5 + 0.5 * sin(ph)
-			var ends := smoothstep(-0.25, 0.15, nd.get_noise_3dv(p * 2.6 + Vector3(5, 1, 0))) # ridges end and fork
-			var crest := smoothstep(0.45, 0.95, rr) * (0.4 + 0.6 * ends)
-			var corridor := smoothstep(0.3, 0.02, rr)
-			# stars: peaks lit on the sun side (north-west), shaded on the other
+			var star_k := smoothstep(-0.12, -0.3, kind) * smoothstep(0.4, 0.8, deep)
 			var sv := nstar.get_noise_3dv(_warp(p, nd, 0.01))
-			var sv2 := nstar.get_noise_3dv(_warp(p, nd, 0.01) + Vector3(0.0035, -0.0035, 0.0035))
-			var peak := smoothstep(-0.45, -0.9, sv)
-			var peak_sh := clampf(smoothstep(-0.45, -0.9, sv2) - peak, 0.0, 1.0)
-			# crescents: short arcs across the wind, broken hard into pieces
-			var phc := roundf(float(g.get("cres_n", 70)) * float(W) / 1024.0) * lon + n_l * 3.0 * tan(wind_ang) * lat + 1.5 * nd.get_noise_3dv(p * 1.4)
-			var saw := fposmod(phc / TAU, 1.0)
-			var arcs := smoothstep(0.0, 0.7, saw) * smoothstep(1.0, 0.8, saw) * smoothstep(0.0, 0.35, nd.get_noise_3dv(_warp(p, nd, 0.02) * 3.4 + Vector3(2, 2, 9)))
-			var dune := (lin_k * crest + star_k * peak * 0.55 + cres_k * arcs) * dune_k
-			var dark := (lin_k * corridor * (0.5 + 0.5 * ends) + star_k * peak_sh * 0.8) * dune_k
-			var tone := float(g.get("tone", 0.6)) + float(g.get("tone_k", 0.18)) * ntone.get_noise_3dv(p)
+			var peak := smoothstep(-0.6, -0.95, sv) * star_k
+			var dune := (crest * (0.6 + 0.4 * lit) * (1.0 - star_k) + peak * 0.5) * strength
+			var dark := corridor * (1.0 - star_k) * strength
+			var tone := float(g.get("tone", 0.6)) + float(g.get("tone_k", 0.18)) * ntone.get_noise_3dv(p) \
+					+ 0.03 * nd.get_noise_3dv(p * 1.5) + 0.02 * ngr.get_noise_3dv(p)
 			var sand := _ramp(land, clampf(tone + float(g.get("dune_k", 0.2)) * dune - float(g.get("slip_k", 0.2)) * dark, 0.0, 1.0))
-			# gravel plains between ergs
-			# gravel plains (reg): the same sand family a few shades down, so ergs and plains read as one desert
-			var reg := _ramp(land, 0.48).lerp(dust, 0.2) * (0.96 + 0.05 * nd.get_noise_3dv(p * 0.8))
+			# gravel plains (reg): the same sand family a few shades down, with fine grain and broad mottling
+			var reg := _ramp(land, float(g.get("reg", 0.5)) + 0.06 * ntone.get_noise_3dv(p * 2.0 + Vector3(1, 7, 3))).lerp(dust, 0.2) \
+					* (0.94 + 0.05 * nd.get_noise_3dv(p * 0.8) + 0.04 * ngr.get_noise_3dv(p) + 0.03 * nf.get_noise_3dv(p))
+			# alluvial fans: darker gravel spreading out from the massifs' feet, streaked
+			var fr := clampf(fan[j] * 1.8 - massif, 0.0, 1.0) * (0.6 + 0.4 * absf(nf.get_noise_3dv(p * 0.7)))
+			reg = reg.lerp(rockc.lerp(reg, 0.55), fr * 0.7)
 			var col := reg.lerp(sand, clampf(erg * 1.2, 0.0, 1.0))
 			# massifs: dark layered rock, canyons cutting through them (branching from warped ridged noise, only here)
 			if massif > 0.0:
 				var rk := rockc.lerp(dust, 0.2 + 0.2 * ne.get_noise_3dv(pw * 2.0)) * (0.92 + 0.1 * nf.get_noise_3dv(pw * 0.6))
+				if terr > 0.0:
+					# layered plateaus: strata as contour bands, a bright cap rock on each step
+					var band := fposmod(h * terr + 0.3 * ne.get_noise_3dv(p * 3.0), 1.0)
+					rk *= 0.86 + 0.2 * smoothstep(0.0, 0.12, band) * smoothstep(0.5, 0.2, band)
 				var cp := _warp(p, ncw, 0.25)
 				var cr := 1.0 - absf(ncan.get_noise_3dv(cp))
 				var ca := float(g.get("canyon_at", 0.95))
 				var canyon := smoothstep(ca, ca + 0.04, cr) * smoothstep(0.1, 0.35, ncw.get_noise_3dv(p * 1.2))
 				rk = rk * _hill(hs, x, y, float(g.get("relief", 0.0)))
-				rk = rk.lerp(sand.darkened(0.45), canyon)
+				rk = rk.lerp(sand.darkened(0.3), canyon)
 				col = col.lerp(rk, massif)
+			# a great rift (a signature canyon system, after Valles Marineris): a warped arc of a great circle, varying
+			# width, a dark floor with sand, bright rims, side canyons branching off
+			if rax != Vector3.ZERO:
+				var wq := _warp(p, ncw, 0.04)
+				var d := absf(wq.dot(rax))
+				var along := smoothstep(0.1, 0.45, wq.dot(rmid))
+				var w := float(rift[2]) * (0.5 + 0.8 * smoothstep(-0.3, 0.5, nsp.get_noise_3dv(p * 1.3)))
+				var side := smoothstep(0.9, 0.97, 1.0 - absf(ncan.get_noise_3dv(_warp(p, ncw, 0.3) * 1.6))) * smoothstep(w * 5.0, w, d)
+				var rf := maxf(smoothstep(w, w * 0.4, d), side * 0.8) * along
+				var rim := smoothstep(w * 1.8, w * 1.05, d) * (1.0 - smoothstep(w * 1.05, w * 0.8, d)) * along
+				col = col * (1.0 + 0.18 * rim)
+				var floor_c := rockc.darkened(0.35).lerp(sand.darkened(0.15), 0.35 * smoothstep(0.0, 0.4, nd.get_noise_3dv(p * 6.0)))
+				col = col.lerp(floor_c * _hill(hs, x, y, float(g.get("relief", 0.0)) * 1.5), rf)
 			# salt pans in the lowest hollows
-			col = col.lerp(salt * (0.95 + 0.05 * nf.get_noise_3dv(p * 2.0)), smoothstep(lo_pan + 0.008, lo_pan - 0.008, hsm[j]) * 0.85)
+			var pan_h := hsm[j] + 0.012 * nmas.get_noise_3dv(p * 0.7) + 0.5 * (hs[j] - hsl[j])
+			col = col.lerp(salt * (0.93 + 0.07 * nf.get_noise_3dv(p * 2.0)), smoothstep(lo_pan + 0.006, lo_pan - 0.006, pan_h) * 0.6)
 			# polar frost (a thin seasonal cap)
 			var frost := float(g.get("frost", 0.0))
 			if frost > 0.0:
@@ -968,6 +1096,7 @@ func _giant(look: Dictionary, g: Dictionary) -> Image:
 	var nv := _noise(sd + 63, 6.0, 3)
 	var ovals: Array = (g.get("ovals", []) as Array).duplicate()
 	var nt3 := _noise(sd + 64, 7.0, 3)
+	var nts := _noise(sd + 60, 1.0, 2) # nt without its fine octaves, for moving edges
 	# a string of small white ovals along some zone edges, as on Jupiter (count from the look)
 	for k in int(g.get("pearls", 0)):
 		var b := rng.randi_range(2, n_bands - 3)
@@ -977,6 +1106,22 @@ func _giant(look: Dictionary, g: Dictionary) -> Image:
 	cols.resize(W * H)
 	var liq := PackedFloat32Array()
 	liq.resize(W * H)
+	# each band edge its own character (one jagged edge on every band read as torn paper): soft and blended, sharp
+	# and calm, or rolling with eddies
+	var erng := RandomNumberGenerator.new()
+	erng.seed = sd * 31 + 7
+	var e_m := PackedFloat32Array()
+	var e_t := PackedFloat32Array()
+	var e_c := PackedFloat32Array()
+	var m0 := float(g.get("edge", 0.12))
+	for q in n_bands + 1:
+		var kind := erng.randf()
+		if kind < 0.4: # soft
+			e_m.append(m0 * 2.5); e_t.append(0.45); e_c.append(0.2)
+		elif kind < 0.65: # sharp
+			e_m.append(m0 * 0.6); e_t.append(0.3); e_c.append(0.0)
+		else: # eddies
+			e_m.append(m0); e_t.append(1.0); e_c.append(1.6)
 	for y in H:
 		for x in W:
 			var j := y * W + x
@@ -989,17 +1134,29 @@ func _giant(look: Dictionary, g: Dictionary) -> Image:
 			var w2 := nt2.get_noise_3dv(sp * 2.2 + Vector3(w1, 0.0, -w1) * 1.6)
 			var bk := clampi(int((lat + PI * 0.5) / PI * n_bands), 0, n_bands - 1)
 			var w3 := nt3.get_noise_3dv(Vector3(p.x, p.y * 4.0, p.z) * 1.0 + Vector3(w2, 0.0, w1) * 0.5)
-			var la := lat + (0.05 * w1 + 0.03 * w2 + 0.012 * w3) * turb + 0.025 * turb * sin(lon * float(3 + bk % 6) + float(bk) * 1.7)
-			# curls along the band edges: waves rolling over (Kelvin-Helmholtz), the edge pushed out and back in
-			var ed := 1e9
-			for q in [bk, bk + 1]:
-				if q > 0 and q < n_bands:
-					ed = minf(ed, absf(lat - edges[q]))
-			var curl := exp(-ed / 0.045) * float(g.get("curls", 0.0)) * turb
-			if curl > 0.01:
-				var kk := float(18 + (bk * 7) % 17)
-				var ph := lon * kk + w1 * 3.0
-				la += curl * 0.04 * sin(ph + 0.9 * sin(ph)) # rounded rolls; a harder cusp drew jagged teeth
+			# each edge moves by its own character; a point between two edges blends the two by where it sits, so the
+			# shift is continuous everywhere (picking one edge, or fixed latitude bins, made steps: a torn-paper look)
+			var c := 0
+			while c < n_bands - 1 and lat > edges[c + 1]:
+				c += 1
+			var fr := smoothstep(0.0, 1.0, clampf((lat - edges[c]) / maxf(edges[c + 1] - edges[c], 1e-4), 0.0, 1.0))
+			var w2l := nt2.get_noise_3dv(Vector3(p.x * 0.9, p.y * 10.0, p.z * 0.9) + Vector3(w1, 0.0, -w1) * 1.2)
+			var w1s := nts.get_noise_3dv(sp * 1.4)
+			var la := lat + 0.05 * w1s * turb
+			var ed := minf(absf(lat - edges[c]), absf(lat - edges[c + 1]))
+			var eq := c if fr < 0.5 else c + 1
+			var et := lerpf(e_t[c], e_t[c + 1], fr)
+			for k in 2:
+				var q := c + k
+				var wq := fr if k == 1 else 1.0 - fr
+				var tq := e_t[q]
+				var sh := (0.03 * w2l + 0.002 * w2) * tq * turb + 0.025 * turb * tq * sin(lon * float(3 + q % 6) + float(q) * 1.7)
+				# curls along the band edges: waves rolling over (Kelvin-Helmholtz), the edge pushed out and back in
+				var curl := exp(-absf(lat - edges[q]) / 0.045) * float(g.get("curls", 0.0)) * turb * e_c[q]
+				if curl > 0.01:
+					var ph := lon * float(7 + (q * 5) % 9) + w1 * 1.5 # a few big rolls round the planet, not a row of teeth
+					sh += curl * 0.035 * sin(ph + 0.9 * sin(ph))
+				la += sh * wq
 			# band
 			var b := 0
 			while b < n_bands - 1 and la > edges[b + 1]:
@@ -1009,12 +1166,12 @@ func _giant(look: Dictionary, g: Dictionary) -> Image:
 			var f := (la - e0) / (e1 - e0)
 			var col := bcol[b]
 			# soft edges: blend toward the neighbours over a turbulent margin
-			var m := float(g.get("edge", 0.12))
+			var m := minf(e_m[b] if f < 0.5 else e_m[b + 1], 0.45)
 			# thin bands inside the wide ones
 			var wfrac := (e1 - e0) / avg
 			if wfrac > 1.2:
 				var ksub := floorf(wfrac * 2.5)
-				var sub := smoothstep(0.55, 0.85, 0.5 + 0.5 * sin(f * TAU * ksub + w2 * 1.5))
+				var sub := smoothstep(0.55, 0.85, 0.5 + 0.5 * sin(f * TAU * ksub + w2l * 1.5))
 				col = col.lerp(col.darkened(0.18) if b % 2 == 0 else col.lightened(0.12), sub * 0.55 * contrast)
 			if f < m and b > 0:
 				col = bcol[b - 1].lerp(col, 0.5 + 0.5 * f / m)
@@ -1023,6 +1180,8 @@ func _giant(look: Dictionary, g: Dictionary) -> Image:
 			# streaks inside the band
 			var st := ns.get_noise_3dv(Vector3(p.x, p.y * 30.0, p.z) * 1.6 + Vector3(w2, 0, w1) * 0.8)
 			col = col * (1.0 + float(g.get("streak", 0.2)) * st * contrast)
+			# small eddies and mottling inside the bands
+			col = col * (1.0 + 0.06 * contrast * nv.get_noise_3dv(_warp(Vector3(p.x, p.y * 3.0, p.z), nt2, 0.2) * 4.0))
 			# festoons: dark plumes trailing off belt edges into the zone beside, in chains along the edge
 			if fest > 0.0 and b > 0:
 				var dark_side := bcol[b - 1].get_luminance() < col.get_luminance()
