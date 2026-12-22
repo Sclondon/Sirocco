@@ -49,8 +49,8 @@ void fragment() {
 	SPECULAR = mix(0.2, 0.6, wet);
 	// the sun's glint on seas and glass, and lava glowing through the clouds
 	vec3 H = normalize(L + V);
-	float glint = pow(max(dot(NORMAL, H), 0.0), 90.0) * step(0.0, ndl);
-	EMISSION = sun_color * glint * wet * liquid_shine * 1.6;
+	float glint = pow(max(dot(NORMAL, H), 0.0), 260.0) * step(0.0, ndl); // a small sharp sun glint
+	EMISSION = sun_color * glint * wet * liquid_shine * 2.2;
 	EMISSION += liquid_glow * glow_power * liquid * (1.0 - 0.5 * shadow);
 	// the air: a haze toward the limb on the lit side
 	EMISSION += atmo_color * atmo_strength * rim * mix(night_air, 1.0, day);

@@ -271,6 +271,20 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   storm tracks with comma cyclones and polar haze. A `ring` table bakes `<key>_ring.png` (512x4), used by
   `Models.planet` through the row's `ring_tex`.
   Giants no longer get a cloud shell (`clouds` 0): their bands and ovals are the map.
+  Second pass (2026-12-22): every rocky world gets gentle baked relief shading (`_hill`, light from the north-west as
+  on relief maps; `relief`, `crags` and `fine` in `gen`). Further additions:
+  - Lava seas are a cooled crust torn into warped plates (cellular noise), bright only in broken cracks and at
+    shores, graded through `_heat_col` (white-yellow, orange, deep red, crust). Black volcano flanks with narrow
+    flows. A regular Voronoi net read as honeycomb, which the user dislikes.
+  - Giants get curls rolling along band edges, thin bands inside wide ones, extra `hues`, `pearls` (small white
+    ovals) and turbulent wakes behind big ovals.
+  - Ice seas follow a smoothed height, with pressure ridges and glacier tongues.
+  - Dunes have lit windward slopes, short slip faces and crests broken into fields.
+  - Moons can have fractures in their own colour. Grooves drew a wormy "brain" pattern on Sleet, so it has none.
+  The shared planet shader's sun glint is smaller and sharper (power 260, was 90).
+  **Map resolution** stays 1024x512. 2048x1024 would cost about +8.4 MB of GPU memory for each world in the loaded
+  system (RGBA8 with mipmaps, 11.2 MB against 2.8 MB), so 40-50 MB for a busy system. The download would grow by
+  roughly 3-4x per map, about +10-15 MB for all 68. Not done.
   Same resolutions and import settings, so memory is unchanged; the maps compress smaller (the eight samples:
   0.94 -> 0.58 MB as WebP). Samples so far: Nefta, Kesh, Ochre, Tamar, Dakhla, Pale (a new ringed ice giant),
   Europa, Sleet.
