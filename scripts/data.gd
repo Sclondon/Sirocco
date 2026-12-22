@@ -157,7 +157,7 @@ const PLANETS := [
 			"atmo": Color(0.62, 0.48, 1.0), "atmo_k": 0.45, "atmo_thick": 0.05}},
 	# 2-4 Vael (NGC 3603): water and silk
 	{"name": "Kesh", "system": 1, "angle": 190.0, "orbit": 280.0, "radius": 48.0, "cheap": [0], "dear": [2],
-		"look": {"gen": {"type": "ice", "plates": 12, "cont": 0.5, "mountains": 0.4, "hills": 0.22, "relief": 0.05, "crags": 0.02, "leads": 0.012, "open_at": 0.3, "snow_blue": 0.22, "blue_ice": Color(0.42, 0.66, 0.86), "rock": Color(0.28, 0.3, 0.34)},
+		"look": {"gen": {"type": "ice", "plates": 12, "cont": 0.5, "mountains": 0.4, "hills": 0.22, "relief": 0.05, "crags": 0.02, "leads_n": 8, "lead_w": 0.007, "leads_open": 0.25, "plains": 1.0, "open_at": 0.75, "snow_blue": 0.22, "blue_ice": Color(0.42, 0.66, 0.86), "rock": Color(0.28, 0.3, 0.34)},
 			"kind": "ice", "seed": 31, "dot": Color(0.82, 0.92, 1.0),
 			"land": [Color(0.52, 0.66, 0.8), Color(0.74, 0.85, 0.94), Color(0.93, 0.96, 1.0), Color(1.0, 1.0, 1.0)],
 			"sea": 0.07, "sea_deep": Color(0.04, 0.1, 0.24), "sea_shallow": Color(0.16, 0.36, 0.55), "liquid": "water",

@@ -711,6 +711,8 @@ func _ice(look: Dictionary, g: Dictionary) -> Image:
 	var nlc := _noise(sd + 35, 1.8, 1) # leads: a crack network from ridged noise at two scales
 	var nlc2 := _noise(sd + 36, 4.5, 1)
 	var nlw := _noise(sd + 37, 1.4, 2) # their width and where they fade
+	var fracs: Array = _fracture_set(sd, int(g.get("leads_n", 0)), float(g.get("lead_w", 0.008)), float(g.get("leads_open", 0.25)))
+	var px := PI / H
 	var cols := PackedColorArray()
 	cols.resize(W * H)
 	var liq := PackedFloat32Array()
@@ -743,7 +745,10 @@ func _ice(look: Dictionary, g: Dictionary) -> Image:
 			col = col.lerp(blue.lightened(0.1), gl * smoothstep(0.75, 0.95, flow) * 0.7)
 			# blue shading in the snow: broad wind-packed tones
 			col = col.lerp(blue.lightened(0.25), float(g.get("snow_blue", 0.0)) * smoothstep(-0.25, 0.45, nb.get_noise_3dv(p * 0.7 + Vector3(3, 0, 8))))
-			col = col * _hill(hs, x, y, float(g.get("relief", 0.0)))
+			# smooth ice plains: wide areas where the relief and grain are laid flat by snow (all-over wrinkling read as one texture)
+			var plain := float(g.get("plains", 0.0)) * smoothstep(-0.05, 0.3, nb.get_noise_3dv(p * 0.9 + Vector3(7, 3, 1))) * (1.0 - range_k)
+			col = col.lerp(Color(0.9, 0.93, 0.97).lerp(blue, 0.12), plain * 0.45)
+			col = col * _hill(hs, x, y, float(g.get("relief", 0.0)) * (1.0 - 0.85 * plain))
 			var a := 0.0
 			if level >= 0.0:
 				h = hc[j]
@@ -751,19 +756,6 @@ func _ice(look: Dictionary, g: Dictionary) -> Image:
 				# leads: long open water along parting plate edges, broken along their length
 				var lw := float(g.get("leads", 0.0))
 				var lead_v := 0.0
-				if lw > 0.0:
-					# continuous cracks that branch (ridged noise), widening and narrowing, fading out; thin ones off the
-					# big ones; not over the ranges (an evenly broken plate-edge line read as a dashed map border)
-					var qw := _warp(p, nbw, 0.05)
-					var wv := smoothstep(-0.5, 0.6, nlw.get_noise_3dv(p))
-					var fade := smoothstep(-0.35, 0.05, nlw.get_noise_3dv(p * 1.7 + Vector3(6, 2, 1)))
-					var r1 := 1.0 - absf(nlc.get_noise_3dv(qw))
-					var r2 := 1.0 - absf(nlc2.get_noise_3dv(qw + Vector3(1, 7, 2)))
-					var w1 := lw * 6.0 * (0.25 + wv)
-					var big := smoothstep(1.0 - w1, 1.0 - w1 * 0.3, r1) * fade
-					var small := smoothstep(1.0 - w1 * 0.45, 1.0 - w1 * 0.05, r2) * smoothstep(0.75, 0.95, r1) * 0.8
-					lead_v = maxf(big, small) * (1.0 - range_k) * smoothstep(0.5, 0.15, hl)
-					cb = maxf(cb, smoothstep(0.2, 0.6, lead_v))
 				if cb > 0.0:
 					var depth := maxf(level - h, 0.0) / maxf(level, 0.01)
 					depth = maxf(depth, 0.3 * smoothstep(0.4, 0.8, lead_v)) # leads are open water, not shore ice
@@ -785,9 +777,75 @@ func _ice(look: Dictionary, g: Dictionary) -> Image:
 					floe = maxf(floe, 1.0 - open)
 					col = col.lerp(sc, cb)
 					a = cb * (1.0 - floe)
+			if not fracs.is_empty():
+				var fv := _fractures(fracs, p, px)
+				if fv.x > 0.0:
+					# new ice: blue-grey, low contrast; near-black only in the open middles of a few
+					var lc := col.lerp(Color(0.42, 0.52, 0.62), 0.75).lerp(deep, fv.y)
+					col = col.lerp(lc, fv.x)
+					a = maxf(a, fv.x * fv.y)
 			cols[j] = col
 			liq[j] = a
 	return _pack(cols, liq)
+
+
+## Fractures as arcs of great circles (as Europa's lineae and Arctic leads run): a few long main ones crossing the
+## globe with shorter side cracks off them; each tapers from its widest middle to hairlines at both ends, with a
+## slight zigzag (angular, not curly). Angular distance, so nothing pinches at the poles. Each arc:
+## [n, a, b, start, length, width, zig_amp, zig_freq, zig_phase, open].
+func _fracture_set(sd: int, n_main: int, w_main: float, open_share: float) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = sd * 53 + 19
+	var out := []
+	for i in n_main:
+		var n := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized()
+		var arc := _arc(n, rng.randf() * TAU, rng.randf_range(1.4, 2.8), w_main * rng.randf_range(0.6, 1.0), rng, rng.randf() < open_share)
+		out.append(arc)
+		for k in rng.randi_range(3, 6):
+			# a side crack from a point on the main one, leaving at 35-80 degrees
+			var th := float(arc[3]) + float(arc[4]) * rng.randf_range(0.1, 0.9)
+			var q: Vector3 = (arc[1] as Vector3) * cos(th) + (arc[2] as Vector3) * sin(th)
+			var tang: Vector3 = -(arc[1] as Vector3) * sin(th) + (arc[2] as Vector3) * cos(th)
+			var turn := deg_to_rad(rng.randf_range(35.0, 80.0)) * (1.0 if rng.randf() < 0.5 else -1.0)
+			var d := tang.rotated(q, turn)
+			var cn := q.cross(d).normalized()
+			# its plane basis starts at q, so the crack runs out from the parent
+			var ca := q
+			var cbv := cn.cross(ca).normalized()
+			if cbv.dot(d) < 0.0:
+				cbv = -cbv
+			var len := rng.randf_range(0.2, 0.7)
+			out.append([cn, ca, cbv, -len * 0.08, len, w_main * rng.randf_range(0.25, 0.45), 0.003, rng.randf_range(8.0, 16.0), rng.randf(), false])
+	return out
+
+
+func _arc(n: Vector3, start: float, length: float, w: float, rng: RandomNumberGenerator, open: bool) -> Array:
+	var a := n.cross(Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT).normalized()
+	var b := n.cross(a).normalized()
+	return [n, a, b, start, length, w, rng.randf_range(0.002, 0.005), rng.randf_range(5.0, 11.0), rng.randf(), open]
+
+
+## Coverage (x) and openness (y) of the fractures at p; px is one texel's angle.
+func _fractures(fr: Array, p: Vector3, px: float) -> Vector2:
+	var cov := 0.0
+	var opn := 0.0
+	for f in fr:
+		var dn: float = p.dot(f[0])
+		if absf(dn) > 0.02:
+			continue
+		var th := atan2(p.dot(f[2]), p.dot(f[1]))
+		var tt := wrapf(th - float(f[3]), -PI, PI) / float(f[4])
+		if tt < 0.0 or tt > 1.0:
+			continue
+		# zigzag: a triangle wave across the line
+		var zz := absf(fposmod(tt * float(f[4]) * float(f[7]) + float(f[8]), 1.0) * 2.0 - 1.0) * 2.0 - 1.0
+		var d := absf(dn - float(f[6]) * zz)
+		var w := float(f[5]) * pow(sin(PI * tt), 0.8)
+		var c := clampf((w + px * 0.6 - d) / px, 0.0, 1.0) * clampf(2.0 * w / px + 0.15, 0.0, 1.0)
+		if c > cov:
+			cov = c
+			opn = smoothstep(0.5, 0.9, w / float(f[5])) * c if bool(f[9]) else 0.0
+	return Vector2(cov, opn)
 
 
 # ---------------------------------------------------------------- lava worlds
