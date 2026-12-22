@@ -13,8 +13,8 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
 
 ## Whose calls
 - The user's: Trade Winds-style trading between planets you fly up to; encounters like pirates; ships are spaceships,
-  not boats; build the game first, visuals later; travel between solar systems, not one star; no rings on planets;
-  no dust storms (2026-12-20); distant systems shrink and grow to true size as you approach, and a galaxy under the
+  not boats; build the game first, visuals later; travel between solar systems, not one star; no rings on planets
+  (replaced 2026-12-21: "we need more ringed planets and some ice giants like uranus and neptune"); no dust storms (2026-12-20); distant systems shrink and grow to true size as you approach, and a galaxy under the
   play plane for depth (2026-12-20; the curve, distances and galaxy look are Claude's picks); then, the same day,
   the galaxy closer and built like Spore's, the shrinking "more pronounced, they should just look like a star point
   from a distance", and names "only labeled when looking at them not a bunch of arrows everywhere". Also that day:
@@ -245,6 +245,38 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   Alternatives: clouds painted on the ground map (flat, what it replaced), raymarched volumes (too slow for phones).
   Look and numbers Claude's. Desert dust swirls are weather on the planet, not the "dust storms" encounter the user
   had removed.
+- **Decision: world maps v2, baked from a planet model, not noise** (the user, 2026-12-21: "Too many of the planets
+  have this very obvious noise pattern ... different regions of the planets ... ice on the poles, large oceans,
+  desert, lush rocky etc. the jupiter like planets need more complex in the layering too, and we need more ringed
+  planets and some ice giants like uranus and neptune, and moons should be based on moons throughout our solar
+  system"). `tools/bake_worlds.gd` bakes only looks with a `gen` table (`-s ... -- --only=A,B`, then `--import`);
+  the rest still come from `bake_planets.gd`. Before overwriting, it copies the old map to
+  `assets/planets/retired_v1/` (`.gdignore`d: retired, not deleted). Method, after the usual procedural-planet
+  practice:
+  - warped Voronoi plates, continental or oceanic, with mountain belts where plates meet, rifts where they part;
+  - domain-warped fbm on top;
+  - sea level by area share;
+  - temperature (latitude, height) and moisture (distance to the sea) pick the biome colour.
+  Per type:
+  - **terra:** shelves, lush, dry and polar belts.
+  - **ice:** blue ice fields and dark leads.
+  - **lava:** dark crust, glowing rifts, lava seas and volcanoes.
+  - **desert:** dune seas, gravel plains, massifs, canyons and salt pans. The dunes are seamless waves wrapped round
+    the longitude; a sharp slip face drew wood-grain lines, so they are soft.
+  - **giant:** many uneven bands with turbulent wavy edges, festoons, ovals of set sizes and colours, polar regions
+    and a hood.
+  - **moon** (after NASA pictures): lineae arcs and chaos (Europa), tiger stripes (Enceladus), grooves, maria and
+    rayed craters.
+  Worlds with weather also get a new `_clouds.png` laid out by circulation: an equatorial band, clear subtropics,
+  storm tracks with comma cyclones and polar haze. A `ring` table bakes `<key>_ring.png` (512x4), used by
+  `Models.planet` through the row's `ring_tex`.
+  Giants no longer get a cloud shell (`clouds` 0): their bands and ovals are the map.
+  Same resolutions and import settings, so memory is unchanged; the maps compress smaller (the eight samples:
+  0.94 -> 0.58 MB as WebP). Samples so far: Nefta, Kesh, Ochre, Tamar, Dakhla, Pale (a new ringed ice giant),
+  Europa, Sleet.
+  Not yet used: real NASA/USGS maps for Sol's bodies and the real moons. They are public domain but need a
+  download, which waits on the user's yes.
+  Method, looks and numbers are Claude's picks.
 - Ennedi's surface map imports **lossless**, the one exception to lossy planet maps: its thin teal glass edges
   against orange rock are a colour change, and lossy WebP keeps colour at half resolution, so they came out in 2x2
   blocks (~0.7 MB more in the pck). If Nefta or Siwa coasts look blocky up close, do the same.

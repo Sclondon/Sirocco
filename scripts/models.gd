@@ -72,7 +72,8 @@ static func fighter(kind: String = "interceptor") -> Node3D:
 
 ## Planet i as its look in Data.PLANETS says: a sphere with the shared planet shader and its own baked maps
 ## (tools/bake_planets.gd), and, if it has air, a slightly bigger shell with the shared atmosphere shader.
-## Its node is named "Body" (turned slowly by Main). No rings round planets (the user, 2026-12-20).
+## Its node is named "Body" (turned slowly by Main). Rings where the row has "ring" (the user's early "no rings" was
+## replaced 2026-12-21: "we need more ringed planets and some ice giants like uranus and neptune").
 static func planet(i: int) -> Node3D:
 	var look := Data.planet_look(i)
 	var radius := Data.planet_radius(i)
@@ -197,7 +198,9 @@ static func planet(i: int) -> Node3D:
 		rm.disable_fog = true
 		rm.disable_receive_shadows = true
 		rm.render_priority = 1
-		root.set_meta("maps", (root.get_meta("maps", []) as Array) + [[rm, "", "res://assets/planets/ring.png"]])
+		# each ringed world may have its own profile (tools/bake_worlds.gd: <ring_tex>_ring.png), else Saturn's
+		var rtex := "res://assets/planets/%s_ring.png" % String(Data.PLANETS[i]["ring_tex"]) if Data.PLANETS[i].has("ring_tex") else "res://assets/planets/ring.png"
+		root.set_meta("maps", (root.get_meta("maps", []) as Array) + [[rm, "", rtex]])
 		var band := _part(root, _annulus(radius * float(ring[0]), radius * float(ring[1]), 96), rm, Vector3.ZERO, Vector3(float(ring[2]), 0.0, 0.0))
 		band.name = "Ring"
 		band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
