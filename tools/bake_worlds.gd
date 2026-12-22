@@ -1563,7 +1563,7 @@ func _ring(key: String, spec: Dictionary) -> void:
 	if kind == "narrow":
 		# Uranus-like: a handful of thin, sharp ringlets, the outermost brightest, faint dust between
 		for k in int(spec.get("count", 9)):
-			lets.append([rng.randf_range(0.05, 0.92), rng.randf_range(0.015, 0.04), rng.randf_range(0.12, 0.3)])
+			lets.append([rng.randf_range(0.05, 0.92), rng.randf_range(0.022, 0.045), rng.randf_range(0.12, 0.3)])
 		lets.append([0.95, 0.035, 0.45])
 	for x in w:
 		var t := (x + 0.5) / w
@@ -1572,14 +1572,24 @@ func _ring(key: String, spec: Dictionary) -> void:
 			v = 0.12 * smoothstep(0.0, 0.3, t) * smoothstep(1.0, 0.75, t)
 			for l in lets:
 				v += float(l[2]) * exp(-pow((t - float(l[0])) / float(l[1]), 2.0))
+		elif kind == "saturn":
+			# C ring faint, B ring dense, one clear wide Cassini Division, A ring medium with a soft Encke dip:
+			# soft density changes, no hairlines (hairline gaps alias into dotted lines at a distance)
+			var c_ring := 0.22 * smoothstep(0.0, 0.06, t)
+			var b_ring := 0.75 * smoothstep(0.24, 0.34, t) * smoothstep(0.62, 0.6, t)
+			var a_ring := 0.55 * smoothstep(0.66, 0.69, t) * smoothstep(1.0, 0.95, t)
+			v = maxf(c_ring * smoothstep(0.62, 0.6, t), b_ring) + a_ring
+			v *= 0.85 + 0.15 * (0.5 + 0.5 * n.get_noise_1d(t * 5.0))
+			v *= 1.0 - 0.35 * exp(-pow((t - 0.88) / 0.012, 2.0))
 		else:
 			v = (0.3 + 0.6 * smoothstep(0.1, 0.4, t)) * smoothstep(0.0, 0.05, t) * smoothstep(1.0, 0.93, t)
-			v *= 0.75 + 0.25 * (0.5 + 0.5 * n.get_noise_1d(t * 8.0))
+			v *= 0.8 + 0.2 * (0.5 + 0.5 * n.get_noise_1d(t * 5.0))
+			# gaps wide and soft (about 3% of the ring each), so they stay clear lines from afar
 			for k in int(spec.get("gaps", 2)):
 				var gt := 0.3 + 0.6 * (k + 0.5) / maxf(float(spec.get("gaps", 2)), 1.0)
-				v *= 1.0 - 0.85 * exp(-pow((t - gt) / 0.01, 2.0))
+				v *= 1.0 - 0.8 * exp(-pow((t - gt) / 0.025, 2.0))
 		v = clampf(v, 0.0, 1.0)
-		var l := 0.8 + 0.2 * v
+		var l := 0.7 + 0.3 * v
 		for y in 4:
 			img.set_pixel(x, y, Color(l, l, l, minf(v * 1.15, 1.0)))
 	img.save_png("res://assets/planets/%s_ring.png" % key)

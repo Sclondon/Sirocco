@@ -196,8 +196,9 @@ static func planet(i: int) -> Node3D:
 		# the ring maps carry their density in alpha. One more StandardMaterial variant (unshaded, alpha).
 		rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		rm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-		rm.albedo_color = (look["dot"] as Color).lerp(Color.WHITE, 0.35)
-		rm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		rm.albedo_color = (look["dot"] as Color).lerp(Color.WHITE, 0.15) * 0.8 # unshaded beside a lit globe: dimmer, warmer
+		rm.albedo_color.a = 1.0
+		rm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		rm.disable_fog = true
 		rm.disable_receive_shadows = true
 		rm.render_priority = 1

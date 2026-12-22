@@ -28,10 +28,12 @@ uniform float storm_spin = 0.15; // how fast the storms turn, radians a second
 
 varying vec3 dir; // from the planet's centre, in its own space
 varying vec3 world_n;
+varying vec3 wpos;
 
 void vertex() {
 	dir = normalize(VERTEX);
 	world_n = normalize((MODEL_MATRIX * vec4(VERTEX, 0.0)).xyz);
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 // x: the storm's cloud here, y: how far its clear ring reaches here (1 inside .. 0 beyond it)
@@ -53,6 +55,10 @@ vec2 storm_at(vec3 p, vec4 s, float i) {
 }
 
 void fragment() {
+	// from outside the shell, its far side (the underside, unlit) only showed as a dark rim past the planet's limb
+	if (!FRONT_FACING && length(CAMERA_POSITION_WORLD - NODE_POSITION_WORLD) > length(wpos - NODE_POSITION_WORLD)) {
+		discard;
+	}
 	float t = TIME * speed;
 	float d1 = texture(clouds, UV + vec2(t, 0.0)).r;
 	float d2 = texture(clouds, UV + vec2(-t * 0.6 + 0.37, 0.0)).r;
@@ -67,7 +73,7 @@ void fragment() {
 		w = mix(w, wp, polar);
 	}
 	w = mix(0.5, w, grain);
-	float lo = 1.0 - cover + layer * 0.18;
+	float lo = 1.0 - cover + layer * 0.18 * grain;
 	float f = base + (w - 0.5) * 0.45;
 	// centred on the old hard edge, so softening keeps the same amount of cloud
 	float c = smoothstep(lo - softness * 0.5, lo + softness * 0.5, f);

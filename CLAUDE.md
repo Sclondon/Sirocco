@@ -306,7 +306,13 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
     clouds: gen `deck` ("venus": soft sideways-V streaks; "titan": nearly even, thinner to the north), and the look's
     `cloud_grain` (clouds shader `grain`, 0..1, default 1) turns down the shared wisp texture that speckled them.
   - Rings are alpha-blended (unshaded StandardMaterial, `TRANSPARENCY_ALPHA`), not added: added light washed the
-    ring's front over the globe as if the planet were see-through. Ring maps are LA8, density in alpha.
+    ring's front over the globe as if the planet were see-through. Ring maps are LA8, density in alpha, imported
+    with mipmaps and drawn with anisotropic filtering; the ring colour is the look's `dot`, dimmed (unshaded beside a
+    lit globe, full brightness glared). No hairline gaps: they broke into dotted lines at a distance. Saturn's ring
+    is its own kind (`"saturn"`: faint C ring, dense B ring, one wide Cassini Division, A ring with a soft dip);
+    other broad rings' gaps are ~3% wide and soft, narrow ringlets at least ~2%.
+  - The cloud shells drop their far side (back faces) when the camera is outside them: drawn without depth, the
+    unlit underside showed as a thin dark arc past the planet's limb (Venus and Titan showed it most).
   Saturn, Uranus and Neptune have no usable map and are painted as giants.
   `--res=2048 --outdir=<dir> --suffix=_2k` writes copies at another size elsewhere (used for the Guild Archive video).
   All 68 worlds have a `gen` table since 2026-12-22.
