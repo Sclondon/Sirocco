@@ -669,6 +669,18 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   not placed yet. Why: one draw call and one material per model, colour in textures
   (the user's rule), 14 looks for the price of 28 small PNGs instead of 14 glbs per model. Shapes, sizes, palettes and
   the role scheme are Claude's picks.
+  **Capital station v2** (the user, 2026-12-22: "the space stations also need to be smaller, and have better proper
+  models redone"): `tools/build_capital_station.py` (Blender, ~1 min with the bake) -> `station.glb` (~5,800 triangles,
+  44 m across, 22.1 m footprint radius, -16..27 m tall; the basin opens toward -Z). A harbour: a battered crescent
+  wall with a recessed window gallery and ten hangar slots round a docking basin, a leaning monolith with a square
+  void through it, two pylons at the horns, a floating hub on bridges. Colour in two layers: UV1 samples ONE texel of
+  each role's swatch of the house palette (so `Lanes._house_mat` works unchanged), UV2 carries
+  `station_detail.png` (1024 px greyscale: AO, plate seams, sand streaks, worn edges, baked from the model), multiplied
+  in by the detail layer of `station_mat.tres`, set as the glb's external material in `station.glb.import`. Its
+  (0,0) corner is white, so a model without UV2 that is given this material is not darkened. Cost: one more shader
+  variant (StandardMaterial with a detail layer). Picture checks: `tools/look_station.py` (Blender, six sides and a
+  close view), `tools/station_shots.gd` (in game, three houses). v1 (`station()` in build_stations.py, now built only
+  as `--only station_v1`) is retired in `art/stations/retired_v1/`. Shape and numbers are Claude's picks.
 - **Retired, unused (2026-12-20)**: the flat flight controls. `scripts/ui/touch_controls.gd` (`TouchPad`) and
   `Hud._build_flat_controls` (stick, lever, fire, dock, leave and chart buttons) are kept, not called; FoldDrive
   still builds its flat spiral button, and `Console` hides it each frame (so `fold_drive.gd` needed no edit).

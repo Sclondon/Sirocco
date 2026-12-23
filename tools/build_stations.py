@@ -677,7 +677,9 @@ def city_corith():
         box("trim", (x, y, 0.6), (0.3, 0.3, 0.12))
 
 
-MODELS = {"station": (station, "st"), "sat_comms": (sat_comms, "st"), "sat_beacon": (sat_beacon, "st"),
+# station() is v1, retired (art/stations/retired_v1/): the capital station is built by tools/build_capital_station.py.
+# Build v1 again only by name (--only station_v1); it writes station_v1.glb, never over the live station.glb.
+MODELS = {"station_v1": (station, "st"), "sat_comms": (sat_comms, "st"), "sat_beacon": (sat_beacon, "st"),
           "sat_survey": (sat_survey, "st")}
 for _h in HOUSES:
     MODELS["city_" + _h] = (globals()["city_" + _h], _h)
@@ -831,7 +833,7 @@ def build(name, paths, look_dir):
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     look_dir = argv[argv.index("--look") + 1] if "--look" in argv else ""
-    only = argv[argv.index("--only") + 1].split(",") if "--only" in argv else list(MODELS)
+    only = argv[argv.index("--only") + 1].split(",") if "--only" in argv else [m for m in MODELS if m != "station_v1"]
     reset()
     paths = paint_palettes()
     bad = 0
