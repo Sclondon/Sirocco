@@ -423,6 +423,16 @@ func symbol_at(k: String) -> Vector2:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
 		_relay()
+	elif what == NOTIFICATION_VISIBILITY_CHANGED and not _views.is_empty():
+		# hidden (in flight): the views' pictures are let go (2x2); shown again, laid out and drawn afresh
+		if not is_visible_in_tree():
+			for nm in _views:
+				var vp: SubViewport = _views[nm][0]
+				vp.size = Vector2i(2, 2)
+				vp.msaa_3d = Viewport.MSAA_DISABLED
+		else:
+			_relay()
+			_redraw()
 
 
 func _width() -> float:
@@ -589,12 +599,24 @@ func _light_keys() -> void:
 	_redraw()
 
 
+var _drawn_at := -1 # (Engine frames drawn) when the views were last asked to draw, -1 once their MSAA is let go
+
+
+## Draws every view once, with 4x MSAA only for that draw: the multisampled buffers (~30 bytes a pixel, ~5.5 MB at
+## 390x844) are let go once it is drawn (_process); the drawn picture is kept, it is the render target's own texture.
 func _redraw() -> void:
 	for nm in _views:
-		(_views[nm][0] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
+		var vp: SubViewport = _views[nm][0]
+		vp.msaa_3d = Viewport.MSAA_4X
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_drawn_at = Engine.get_frames_drawn()
 
 
 func _process(delta: float) -> void:
+	if _drawn_at >= 0 and Engine.get_frames_drawn() > _drawn_at + 1: # (drawn: the multisampled buffers go, the picture stays;
+		_drawn_at = -1 # the node's update mode still reads ONCE after the draw, so it is counted in frames)
+		for nm in _views:
+			(_views[nm][0] as SubViewport).msaa_3d = Viewport.MSAA_DISABLED
 	if main == null or bubble == null or _xf.is_empty():
 		return
 	var g: Array = layout["globe"]

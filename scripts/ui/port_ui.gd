@@ -45,7 +45,7 @@ var _header_set := Vector2.INF # where the entrance last put the header (it slid
 var _header_home := Vector2.ZERO
 var _fill_l: Label
 var _readouts: Array[Control] = [] # the header's money, hold and tank rows: HoldView reads them out on the trade page
-var _holdv: HoldView # your ship over the port, its hold open with the cargo cards in it (the trade page, held upright)
+var _holdv # (a HoldView, untyped and loaded by path only when HOLD_SCENE: so hold_view.gd is not loaded with it off) your ship over the port, its hold open with the cargo cards in it (the trade page, held upright)
 var _holdv_area := Rect2()
 const HOLD_STRIP := 0.0 # (the ship's own strip of readouts sits over it: the header keeps no room)
 const COUNT_TIME := 0.6 # s: the money counting to what a deal left
@@ -834,7 +834,7 @@ func _holdv_on() -> bool:
 func _step_holdv() -> void:
 	var on := _holdv_on()
 	if on and _holdv == null:
-		_holdv = HoldView.new()
+		_holdv = load("res://scripts/ui/hold_view.gd").new()
 		_holdv.setup(main)
 		main.hud.add_child(_holdv.overlay)
 		_holdv.visible = false
@@ -933,7 +933,7 @@ func _set_slim(on: bool) -> void:
 
 
 func _step_tray() -> void:
-	var on := visible and tab == 0 and not landscape and planet >= 0 and _exchange.is_visible_in_tree() \
+	var on: bool = visible and tab == 0 and not landscape and planet >= 0 and _exchange.is_visible_in_tree() \
 			and not Skins.use_v1 and (_holdv == null or not _holdv.visible)
 	if _header.position != _header_set:
 		_header_home = _header.position # (laid out afresh by its box)
