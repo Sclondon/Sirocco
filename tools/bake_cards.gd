@@ -57,6 +57,10 @@ func _run() -> void:
 		var r := GoodsCard.scene_rect(slot)
 		atlas.blit_rect(sc, Rect2i(Vector2i.ZERO, r.size), r.position)
 		print("SCENE ", slot)
+	for k in GoodsCard.SUIT_COUNT:
+		var em: Image = await _render(GoodsCard.EMBLEM_SIZE, GoodsCard.EMBLEM_SIZE, _emblem.bind(k))
+		var r := GoodsCard.emblem_rect(k)
+		atlas.blit_rect(em, Rect2i(Vector2i.ZERO, r.size), r.position)
 	atlas.save_png(OUT)
 	print("CARDS done ", OUT)
 	quit()
@@ -332,6 +336,7 @@ func _scene(p: Painter, slot: int) -> void:
 		6: _relics(p)
 		7: _spice(p, 2)
 		8: _spice(p, 3)
+		GoodsCard.JOKER: _joker(p)
 		_: _crate(p)
 
 
@@ -610,6 +615,104 @@ func _relics(p: Painter) -> void:
 			p.draw_line(Vector2(x, palm.y - 6.0), tip, E, 3.2, true)
 		p.draw_line(palm + Vector2(-sx * 6.0, 2.0), palm + Vector2(-sx * 15.0, -7.0), E, 3.2, true)
 		p.draw_line(palm + Vector2(0, 9.0), palm + Vector2(sx * 3.0, 34.0), E, 4.0, true)
+
+
+const CRIMSON := Color(1.0, 0.24, 0.3)
+
+
+## The joker (contraband): a hooded smuggler behind a mask, eyes lit, the cloak falling either side, stolen sparks.
+func _joker(p: Painter) -> void:
+	_sky_stars(p, 14)
+	var c := Vector2(92, 58)
+	# the hood: a pointed arch, dark inside
+	var hood := PackedVector2Array()
+	for i in 25:
+		var t := float(i) / 24.0
+		var a := lerpf(PI, TAU, t)
+		var r := 34.0 + 10.0 * (1.0 - absf(t - 0.5) * 2.0) # pointed at the top
+		hood.append(c + Vector2(cos(a) * 30.0, sin(a) * r))
+	hood.append(c + Vector2(30, 26))
+	hood.append(c + Vector2(-30, 26))
+	hood.append(hood[0])
+	p.draw_colored_polygon(hood, Color(0.02, 0.02, 0.05))
+	p.draw_polyline(hood, E, 2.6, true)
+	# the mask: two joined lenses, the eyes lit
+	for sx in [-1.0, 1.0]:
+		var e := c + Vector2(sx * 11.0, 4.0)
+		var lens := PackedVector2Array()
+		for i in 21:
+			var a := TAU * i / 20.0
+			lens.append(e + Vector2(cos(a) * 10.0, sin(a) * 6.5))
+		p.draw_polyline(lens, E, 2.0, true)
+		p.draw_circle(e, 3.2, CRIMSON, true, -1.0, true)
+	# the cloak: long folds down both sides, open in the middle where the model stands
+	for sx in [-1.0, 1.0]:
+		for k in 3:
+			var pts := PackedVector2Array()
+			for i in 13:
+				var t := float(i) / 12.0
+				pts.append(Vector2(92 + sx * (30.0 + k * 9.0 + t * (26.0 + k * 10.0)) + sin(t * 6.0 + k) * 2.5, 82.0 + t * 146.0))
+			p.draw_polyline(pts, E if k != 1 else CRIMSON, 2.2 if k == 0 else 1.6, true)
+	# a crescent smile of a moon over the hood, and stolen sparks
+	p.draw_arc(Vector2(92, 6), 14.0, PI * 0.2, PI * 0.8, 14, E, 2.2, true)
+	var r2 := RandomNumberGenerator.new()
+	r2.seed = 913
+	for i in 9:
+		var q := Vector2(r2.randf_range(8, 176), r2.randf_range(96, 220))
+		if absf(q.x - 92.0) > 40.0:
+			_star4(p, q, r2.randf_range(3.0, 5.5), CRIMSON)
+
+
+## A suit's emblem (48 x 48, in colour; drawn under the rank): Spice a sun, Elements a drop, Crafts a cog, Relics an
+## eye, the joker a mask.
+func _emblem(p: Painter, k: int) -> void:
+	var c := Vector2(24, 24)
+	var ink := E
+	match k:
+		GoodsCard.SUIT_SPICE:
+			for i in 12:
+				var a := TAU * i / 12.0
+				p.draw_line(c + Vector2(cos(a), sin(a)) * 11.0, c + Vector2(cos(a), sin(a)) * (21.0 if i % 2 == 0 else 16.0), ORANGE if i % 2 == 0 else ink, 2.6, true)
+			p.draw_circle(c, 9.0, ORANGE, true, -1.0, true)
+			p.draw_circle(c, 9.0, ink, false, 2.0, true)
+		GoodsCard.SUIT_ELEMENTS:
+			# a drop: a point at the top, the round of a circle below
+			var outline := PackedVector2Array([Vector2(24, 3)])
+			for i in 25:
+				var a := -PI * 0.2 + (PI * 1.4) * i / 24.0
+				outline.append(Vector2(24, 29) + Vector2(cos(a), sin(a)) * 12.0)
+			outline.append(Vector2(24, 3))
+			p.draw_colored_polygon(outline, Color(0.3, 0.62, 1.0))
+			p.draw_polyline(outline, ink, 2.2, true)
+			p.draw_arc(Vector2(24, 29), 6.5, PI * 0.15, PI * 0.85, 10, Color(0.75, 0.92, 1.0), 2.0, true)
+		GoodsCard.SUIT_CRAFTS:
+			_cog(p, c, 20.0, 15.0, 9, ink, 2.4)
+			p.draw_circle(c, 8.0, Color(0.55, 0.9, 0.62), true, -1.0, true)
+			p.draw_circle(c, 3.0, Color(0.02, 0.03, 0.06), true, -1.0, true)
+		GoodsCard.SUIT_RELICS:
+			var eye := PackedVector2Array()
+			for i in 25:
+				var t := float(i) / 24.0
+				eye.append(Vector2(3.0 + 42.0 * t, 24.0 - sin(t * PI) * 13.0))
+			for i in 25:
+				var t := 1.0 - float(i) / 24.0
+				eye.append(Vector2(3.0 + 42.0 * t, 24.0 + sin(t * PI) * 13.0))
+			p.draw_colored_polygon(eye, Color(0.02, 0.025, 0.06))
+			p.draw_polyline(eye, ink, 2.4, true)
+			p.draw_circle(c, 8.0, Color(0.98, 0.82, 0.35), true, -1.0, true)
+			p.draw_circle(c, 3.4, Color(0.02, 0.025, 0.06), true, -1.0, true)
+		GoodsCard.SUIT_JOKER:
+			for sx in [-1.0, 1.0]:
+				var e := c + Vector2(sx * 10.0, 0)
+				var lens := PackedVector2Array()
+				for i in 21:
+					var a := TAU * i / 20.0
+					lens.append(e + Vector2(cos(a) * 11.0, sin(a) * 8.0))
+				p.draw_colored_polygon(lens, CRIMSON)
+				p.draw_polyline(lens, ink, 2.0, true)
+				p.draw_circle(e, 3.2, Color(0.02, 0.02, 0.05), true, -1.0, true)
+			p.draw_line(Vector2(1, 20), Vector2(4, 22), ink, 2.0, true)
+			p.draw_line(Vector2(47, 20), Vector2(44, 22), ink, 2.0, true)
 
 
 func _crate(p: Painter) -> void:

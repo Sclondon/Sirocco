@@ -20,8 +20,16 @@ const GROUND := Rect2i(216, 0, 216, 360) # the dark card itself
 const GLOW := Rect2i(432, 0, 108, 180) # the frame's lines blurred, covering GLOW_K x the card
 const GLOW_K := 1.2
 const SCENE := Vector2i(184, 228) # one good's scene, stretched over the window
-const SLOTS := 12 # scenes: Data.GOODS 0-8, then the crate (any other good)
+const SLOTS := 12 # scenes: Data.GOODS 0-8, then the crate (any other good), the joker
 const CRATE := 9
+const JOKER := 10
+## Playing-card suits (the trading card game, 2026-12-23): an emblem each, baked in colour at EMBLEM_AT
+enum { SUIT_SPICE, SUIT_ELEMENTS, SUIT_CRAFTS, SUIT_RELICS, SUIT_JOKER }
+const SUIT_COUNT := 5
+const EMBLEM_SIZE := 48
+const EMBLEM_AT := Vector2i(924, 360) # a column, one every 52 texels down
+const RANKS := ["", "", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"] # by rank 2-14
+const RANK_AT := Rect2(0.03, 0.02, 0.24, 0.24) # top left: the rank, its suit's emblem under it
 ## Where things sit, as fractions of the card (agreed with the trade screen)
 const WIN := Rect2(0.08, 0.07, 0.84, 0.63) # the picture window (an arch)
 const PLATE := Rect2(0.09, 0.72, 0.82, 0.14) # the name plate
@@ -58,6 +66,20 @@ var count := 0:
 var moved := 0:
 	set(v):
 		moved = v
+		queue_redraw()
+## As a playing card: rank 2-14 (11 J, 12 Q, 13 K, 14 A; 0 = not a playing card, the count badge instead) and suit
+## (SUIT_*; SUIT_JOKER draws the joker's scene and the name `title`).
+var rank := 0:
+	set(v):
+		rank = v
+		queue_redraw()
+var suit := -1:
+	set(v):
+		suit = v
+		queue_redraw()
+var title := "": # a name in place of the good's (the joker's "Contraband")
+	set(v):
+		title = v
 		queue_redraw()
 
 static var _tex: Texture2D
@@ -155,7 +177,7 @@ func _draw() -> void:
 	if lit:
 		sc = sc * 1.2
 	sc.a = 1.0
-	draw_texture_rect_region(tex, window_rect(), scene_rect(slot_for(good)), sc)
+	draw_texture_rect_region(tex, window_rect(), scene_rect(JOKER if suit == SUIT_JOKER else slot_for(good)), sc)
 	var lc := metal * dim * (1.45 if lit else 1.0)
 	lc.a = 1.0
 	draw_texture_rect_region(tex, Rect2(Vector2.ZERO, s), LINES, lc)
@@ -165,8 +187,8 @@ func _draw() -> void:
 func _text(s: Vector2, dim: Color) -> void:
 	var row: Dictionary = Data.GOODS[good] if good >= 0 and good < Data.GOODS.size() else {"name": "Cargo"}
 	var fs := maxi(12, roundi(s.y * 0.1))
-	var name := String(row.name)
-	var grade := int(row.get("grade", 0))
+	var name := title if title != "" else String(row.name)
+	var grade := 0 if title != "" else int(row.get("grade", 0))
 	var ink := metal.lightened(0.6) * dim
 	ink.a = 1.0
 	var shade := Color(0.01, 0.015, 0.04, 0.85)
@@ -204,10 +226,39 @@ func _text(s: Vector2, dim: Color) -> void:
 	var pb := py + (FONT.get_ascent(pf) - FONT.get_descent(pf)) * 0.5 - pf * 0.06
 	draw_string_outline(FONT, Vector2(px + r * 2.6, pb), pt, HORIZONTAL_ALIGNMENT_LEFT, -1, pf, maxi(2, pf / 8), shade)
 	draw_string(FONT, Vector2(px + r * 2.6, pb), pt, HORIZONTAL_ALIGNMENT_LEFT, -1, pf, pc)
-	if count > 0:
+	if rank > 0 or suit == SUIT_JOKER:
+		_rank(s, ink, shade, dim)
+	elif count > 0:
 		_badge_at(Rect2(s * COUNT.position, s * COUNT.size), str(count), ink, fs)
 	if moved != 0:
 		_badge_at(Rect2(s * MOVED.position, s * MOVED.size), ("+%d" if moved > 0 else "%d") % moved, TEAL, fs)
+
+
+## The rank top left, as on a playing card, its suit's emblem under it, on a soft dark pool so both read over the
+## frame's corner work. A joker has no rank: its emblem alone.
+func _rank(s: Vector2, ink: Color, shade: Color, dim: Color) -> void:
+	var r := Rect2(s * RANK_AT.position, Vector2(s.x * RANK_AT.size.x, s.y * RANK_AT.size.y))
+	var cx := r.get_center().x
+	var pool := Color(0.01, 0.012, 0.03, 0.8)
+	draw_circle(Vector2(cx, r.position.y + r.size.y * 0.5), r.size.x * 0.62, Color(pool, 0.35), true, -1.0, true)
+	draw_circle(Vector2(cx, r.position.y + r.size.y * 0.5), r.size.x * 0.5, Color(pool, 0.55), true, -1.0, true)
+	var t: String = RANKS[rank] if rank >= 2 and rank < RANKS.size() else ""
+	var fs := maxi(11, roundi(s.y * (0.135 if t.length() < 2 else 0.115)))
+	var base := r.position.y + FONT.get_ascent(fs) * 0.92
+	if t != "":
+		var w := FONT.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_string_outline(FONT, Vector2(cx - w * 0.5, base), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(2, fs / 7), shade)
+		draw_string(FONT, Vector2(cx - w * 0.5, base), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+	if suit >= 0 and suit < SUIT_COUNT:
+		var e := s.y * 0.125
+		var top := base + fs * 0.12 if t != "" else r.position.y + r.size.y * 0.25
+		var col := Color.WHITE * dim
+		col.a = 1.0
+		draw_texture_rect_region(atlas(), Rect2(cx - e * 0.5, top, e, e), emblem_rect(suit), col)
+
+
+static func emblem_rect(k: int) -> Rect2i:
+	return Rect2i(EMBLEM_AT + Vector2i(0, k * (EMBLEM_SIZE + 4)), Vector2i(EMBLEM_SIZE, EMBLEM_SIZE))
 
 
 func _badge_at(r: Rect2, t: String, col: Color, fs: int) -> void:

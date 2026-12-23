@@ -45,6 +45,57 @@ func _build() -> void:
 	root.add_child(layer)
 	var cards: Array = []
 	var names: Array = []
+	if "--deck" in OS.get_cmdline_user_args():
+		_deck(layer, cards)
+	else:
+		_goods(layer, cards)
+	var stage := HoloStage.new()
+	layer.add_child(stage)
+	stage.position = Vector2.ZERO
+	stage.size = Vector2(root.size)
+	for c: GoodsCard in cards:
+		names.append(Data.GOODS[c.good].name if c.good >= 0 else "crate")
+	stage.set_goods(names, Color(1.0, 0.75, 0.4))
+	for i in cards.size():
+		var c: GoodsCard = cards[i]
+		var spot := c.model_spot(c.good)
+		stage.place(i, c.position + spot[0], spot[1])
+
+
+## --deck: playing cards, one of each good across the suits, then a joker; large and at true phone size.
+func _deck(layer: CanvasLayer, cards: Array) -> void:
+	# [suit, rank, good]
+	var deck := [[GoodsCard.SUIT_SPICE, 2, 1], [GoodsCard.SUIT_SPICE, 10, 7], [GoodsCard.SUIT_SPICE, 12, 8],
+			[GoodsCard.SUIT_ELEMENTS, 3, 0], [GoodsCard.SUIT_ELEMENTS, 8, 2], [GoodsCard.SUIT_ELEMENTS, 13, 5],
+			[GoodsCard.SUIT_CRAFTS, 5, 3], [GoodsCard.SUIT_CRAFTS, 11, 4], [GoodsCard.SUIT_RELICS, 14, 6],
+			[GoodsCard.SUIT_JOKER, 0, -1]]
+	for row in 2:
+		var sz := Vector2(160, 267) if row == 0 else SMALL
+		for i in deck.size():
+			var d: Array = deck[i]
+			var at := Vector2(20 + i * 176, 20) if row == 0 else Vector2(20 + i * 124, 330)
+			var c := _card(layer, maxi(d[2], 0), at, sz)
+			c.good = d[2]
+			c.count = 0
+			c.suit = d[0]
+			c.rank = d[1]
+			if d[0] == GoodsCard.SUIT_JOKER:
+				c.title = "Contraband"
+				c.price = 300
+			cards.append(c)
+	# states on one card
+	var x := 20.0
+	for st in [GoodsCard.NORMAL, GoodsCard.PENDING, GoodsCard.DRAGGED, GoodsCard.SHORT]:
+		var c := _card(layer, 7, Vector2(x, 540), SMALL)
+		c.suit = GoodsCard.SUIT_SPICE
+		c.rank = 9
+		c.state = st
+		c.moved = 1 if st == GoodsCard.PENDING else 0
+		cards.append(c)
+		x += 124
+
+
+func _goods(layer: CanvasLayer, cards: Array) -> void:
 	for i in GOODS.size():
 		cards.append(_card(layer, GOODS[i], Vector2(20 + i * 196, 20), BIG))
 	for i in GOODS.size():
@@ -63,17 +114,6 @@ func _build() -> void:
 		c.metal = m
 		cards.append(c)
 		x += 124
-	var stage := HoloStage.new()
-	layer.add_child(stage)
-	stage.position = Vector2.ZERO
-	stage.size = Vector2(root.size)
-	for c: GoodsCard in cards:
-		names.append(Data.GOODS[c.good].name)
-	stage.set_goods(names, Color(1.0, 0.75, 0.4))
-	for i in cards.size():
-		var c: GoodsCard = cards[i]
-		var spot := c.model_spot(c.good)
-		stage.place(i, c.position + spot[0], spot[1])
 
 
 func _card(layer: CanvasLayer, g: int, at: Vector2, sz: Vector2) -> GoodsCard:
