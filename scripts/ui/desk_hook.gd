@@ -140,7 +140,7 @@ func _lay() -> void:
 	var lv := port._leave_b
 	var sig: Array = [vsz, trading, inv, ex._hold.get_global_rect(), ex._tray.get_global_rect(), ex._strip_row.get_global_rect(), port._header.get_global_rect(),
 		port._tabs.get_global_rect(), ex._clear_b.get_global_rect(), ex._ok_b.get_global_rect(), lv.get_global_rect() if lv != null else Rect2(),
-		lv != null and lv.is_visible_in_tree(), port._body.scale, ex._feet, ex.feet_lift, ex.flip()]
+		lv != null and lv.is_visible_in_tree(), port._body.scale, ex._feet, ex.feet_lift, ex.flip(), _yard().keys_at() if _yard() != null else []]
 	if sig == _sig and (_lift_k == 0 or _lift_k >= 8): # (settled, or given up settling)
 		return
 	_sig = sig
@@ -168,6 +168,9 @@ func _lay() -> void:
 	if trading:
 		desk.place(inv * ex._clear_b.get_global_rect().get_center(), inv * ex._ok_b.get_global_rect().get_center(), u)
 		_stand_hand()
+	elif _yard() != null: # (the shipyard and ships pages: leave and accept at their deal line's ends)
+		var ka: Array = _yard().keys_at()
+		desk.place(inv * (ka[0] as Vector2), inv * (ka[1] as Vector2), u)
 	else:
 		desk.place(inv * lv.get_global_rect().get_center() if lv != null and lv.is_visible_in_tree() else Vector2.INF,
 			Vector2.INF, u)
@@ -226,6 +229,14 @@ func _input(e: InputEvent) -> void:
 
 
 ## Docked at a station's market (only trading there: afd3's rules).
+## The shipyard or ships page shown (YardDesk), or null.
+func _yard() -> YardDesk:
+	if port.tab < 1 or port._yards.size() < port.tab:
+		return null
+	var y: YardDesk = port._yards[port.tab - 1]
+	return y if y.visible and y.built() else null
+
+
 func _station() -> bool:
 	return port.planet >= 0 and Data.is_station(port.planet)
 
@@ -239,7 +250,9 @@ func _on_globe(at: Vector2) -> bool:
 func _live(k: String) -> bool:
 	match k:
 		"KeyAccept":
-			return port.tab == 0 and not ex._ok_b.disabled
+			if port.tab != 0:
+				return _yard() != null and _yard().can_accept()
+			return not ex._ok_b.disabled
 		"KeySets", "KeySort":
 			return port.tab == 0
 		"KeyLeave":
@@ -257,10 +270,15 @@ func _act(k: String) -> void:
 		"KeyLeave":
 			if port.tab == 0:
 				ex._clear_b.pressed.emit()
+			elif _yard() != null and _yard().leave():
+				pass # (a pick dropped first)
 			elif port._leave_b != null:
 				port._leave_b.pressed.emit()
 		"KeyAccept":
-			ex._ok_b.pressed.emit()
+			if port.tab != 0 and _yard() != null:
+				_yard().accept()
+			else:
+				ex._ok_b.pressed.emit()
 		"KeySets":
 			ex.show_sets(true)
 		"KeySort":
