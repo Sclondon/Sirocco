@@ -264,6 +264,7 @@ static func star(s: int) -> Node3D:
 	m.set_shader_parameter("hot", d["hot"])
 	m.set_shader_parameter("cool", d["cool"])
 	m.set_shader_parameter("flow", float(d["flow"]))
+	m.set_shader_parameter("seed", fmod(s * 0.618034 + 0.13, 1.0)) # its own turn and mirror of the shared map
 	var disc := _part(root, sm, m, Vector3.ZERO)
 	disc.name = "Disc"
 	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -295,6 +296,7 @@ static func star(s: int) -> Node3D:
 		pm.set_shader_parameter("hot", pr["hot"])
 		pm.set_shader_parameter("cool", pr["cool"])
 		pm.set_shader_parameter("flow", float(d["flow"]) * 1.3)
+		pm.set_shader_parameter("seed", fmod(s * 0.618034 + 0.61, 1.0))
 		var pd := _part(pair, ps, pm, Vector3.ZERO)
 		pd.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_glow_quad(pair, "res://assets/stars/corona.png", float(pr["r"]) * 6.0, (pr["col"] as Color) * 1.1)

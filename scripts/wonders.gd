@@ -201,6 +201,7 @@ func _hot_star(root: Node3D, r: float, hot: Color, cool: Color) -> MeshInstance3
 	m.set_shader_parameter("hot", hot)
 	m.set_shader_parameter("cool", cool)
 	m.set_shader_parameter("flow", 3.0)
+	m.set_shader_parameter("seed", fmod(r * 0.377, 1.0))
 	m.set_shader_parameter("bright", 1.6)
 	var mi := MeshInstance3D.new()
 	mi.mesh = _sphere(r, 24)

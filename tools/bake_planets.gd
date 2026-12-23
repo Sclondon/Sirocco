@@ -383,45 +383,56 @@ func _plasma() -> void:
 ## Fine granules for the stars, tiling: Worley cells on a wrapped 12 x 12 grid, soft bright middles, faint lanes,
 ## each cell its own brightness. Read three ways on the sphere up close.
 func _granules() -> void:
+	# two sizes of soft cells (Worley on wrapped grids of 7 and 17), mixed by a slow regional mask, so the tile has big
+	# cells here, small ones there and smooth patches between: one even net of outlined cells read as honeycomb on the
+	# red star (the coordinator, 2026-12-22; the user dislikes an obvious noise pattern)
 	var n := 256
-	var g := 12
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 12
-	var pts: Array[Vector2] = []
-	var lit := PackedFloat32Array()
-	for k in g * g:
-		pts.append(Vector2(rng.randf(), rng.randf()))
-		lit.append(rng.randf_range(0.6, 1.0))
+	var big := _cells(n, 7, 12)
+	var small := _cells(n, 17, 13)
+	var region := _noise(14, 0.012, 2).get_seamless_image(n, n, false, false, 0.25, true)
+	var mix_k := _noise(15, 0.016, 2).get_seamless_image(n, n, false, false, 0.25, true)
 	var bytes := PackedByteArray()
 	bytes.resize(n * n)
+	for y in n:
+		for x in n:
+			var i := y * n + x
+			var m := smoothstep(0.35, 0.65, mix_k.get_pixel(x, y).r)
+			var cell := lerpf(big[i], small[i], m)
+			# where the region is low the cells fade into a smooth mottle
+			var r := smoothstep(0.3, 0.7, region.get_pixel(x, y).r)
+			var v := lerpf(0.62, cell, lerpf(0.25, 1.0, r))
+			bytes[i] = int(clampf(v, 0.0, 1.0) * 255.0)
+	Image.create_from_data(n, n, false, Image.FORMAT_L8, bytes).save_png("res://assets/stars/granules.png")
+	print("baked granules")
+
+
+## Soft round cells on a wrapped g x g grid (tiles seamlessly): one soft bump per cell, each its own size and
+## brightness, added up, so there are no polygon edges or outlined lanes (a Voronoi net drew facets and honeycomb).
+func _cells(n: int, g: int, seed_: int) -> PackedFloat32Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_
+	var pts: Array[Vector2] = []
+	var lit := PackedFloat32Array()
+	var size := PackedFloat32Array()
+	for k in g * g:
+		pts.append(Vector2(rng.randf(), rng.randf()))
+		lit.append(rng.randf_range(0.35, 1.0))
+		size.append(rng.randf_range(0.28, 0.6))
+	var out := PackedFloat32Array()
+	out.resize(n * n)
 	for y in n:
 		for x in n:
 			var q := Vector2(x + 0.5, y + 0.5) / n * g
 			var cx := int(q.x)
 			var cy := int(q.y)
-			var f1 := 9.0
-			var f2 := 9.0
-			var best := 0
-			for oy in range(-1, 2):
-				for ox in range(-1, 2):
-					var ix := posmod(cx + ox, g)
-					var iy := posmod(cy + oy, g)
-					var c := Vector2(cx + ox, cy + oy) + pts[iy * g + ix]
-					var d := q.distance_to(c)
-					if d < f1:
-						f2 = f1
-						f1 = d
-						best = iy * g + ix
-					elif d < f2:
-						f2 = d
-			# soft round blobs, a bright middle fading out, and only a faint lane between: a hard net read as
-			# crazy paving (and honeycomb, which the user dislikes)
-			var blob := 1.0 - smoothstep(0.0, 0.8, f1)
-			var lane := smoothstep(0.0, 0.3, f2 - f1)
-			var v := (0.25 + 0.75 * blob) * lerpf(1.0, lane, 0.35) * lit[best]
-			bytes[y * n + x] = int(clampf(v, 0.0, 1.0) * 255.0)
-	Image.create_from_data(n, n, false, Image.FORMAT_L8, bytes).save_png("res://assets/stars/granules.png")
-	print("baked granules")
+			var v := 0.0
+			for oy in range(-2, 3):
+				for ox in range(-2, 3):
+					var k := posmod(cy + oy, g) * g + posmod(cx + ox, g)
+					var c := Vector2(cx + ox, cy + oy) + pts[k]
+					v += lit[k] * exp(-q.distance_squared_to(c) / (size[k] * size[k]))
+			out[y * n + x] = clampf(0.25 + 0.75 * v, 0.0, 1.0)
+	return out
 
 
 ## Small tiling wisps shared by every cloud layer: the shader reads them many times over the sphere to fray the
