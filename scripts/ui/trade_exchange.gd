@@ -92,7 +92,8 @@ const TEAL := Color(0.45, 0.97, 0.87)
 const WANT_GOLD := Color(1.0, 0.8, 0.35)
 const PART_COL := Color(0.95, 0.62, 0.3) # a fitted part's step (bronze), its plate on the rim lights with it
 
-static var _sets_shown := false # the sets list opens by itself once, on the first port
+static var _sets_shown := false # the sets list opens by itself once ever (kept in user://settings.cfg [help] sets)
+const SETS_WAIT := 1.2 # s after the entrance before the list opens by itself (the cards and banners in first)
 
 var port: PortUI
 var stacked := true
@@ -520,6 +521,15 @@ func _build_sets() -> Control:
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 2)
 	panel.add_child(_ign(list))
+	# a clear close key at the top right (a tap anywhere else closes it too)
+	var top := HBoxContainer.new()
+	top.alignment = BoxContainer.ALIGNMENT_END
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var x := Icon.button("cross", Vector2(96, 96))
+	x.name = "Close"
+	x.pressed.connect(func() -> void: show_sets(false))
+	top.add_child(x)
+	list.add_child(top)
 	var rows := [["pair", [7, 7]], ["two_pair", [5, 5, 9, 9]], ["three", [8, 8, 8]], ["run3", [4, 5, 6]],
 		["flush4", [2, 6, 9, 12]], ["run4", [4, 5, 6, 7]], ["flush5", [2, 5, 7, 9, 12]], ["full_house", [3, 3, 3, 8, 8]],
 		["run5", [5, 6, 7, 8, 9]], ["four", [10, 10, 10, 10]], ["court", [11, 12, 13, 14]]]
@@ -582,8 +592,22 @@ func show_sets(on: bool) -> void:
 	if on and port != null:
 		_sets_panel.theme = Skins.theme(port.skin if port.skin != "" else "desert")
 	_sets_panel.visible = on
-	if on:
+	if on and not _sets_seen():
 		_sets_shown = true
+		var cfg := ConfigFile.new()
+		cfg.load("user://settings.cfg")
+		cfg.set_value("help", "sets", true)
+		cfg.save("user://settings.cfg")
+
+
+## Has the list of sets been shown (by itself or by its key) on this device?
+static func _sets_seen() -> bool:
+	if _sets_shown:
+		return true
+	var cfg := ConfigFile.new()
+	if cfg.load("user://settings.cfg") == OK and bool(cfg.get_value("help", "sets", false)):
+		_sets_shown = true
+	return _sets_shown
 
 
 # ---------------------------------------------------------------- layout
@@ -2213,9 +2237,16 @@ func enter(len := ENTER_TIME) -> void:
 			c.face_down = false
 	_u_then = Callable()
 	_cued.clear()
+	if _sets_panel != null and _sets_panel.visible:
+		show_sets(false) # (left open at the last port, it showed over this one before its entrance)
 	_anim()
-	if not _sets_shown and len >= ENTER_TIME:
-		_u_then = func() -> void: show_sets(true) # (the list of sets opens by itself once, on the first port)
+	if not _sets_seen() and len >= ENTER_TIME:
+		# (the list of sets opens by itself once ever, a little after the entrance, so the cards and the banners are in
+		# first; the coordinator, 2026-12-23: it covered the screen before the entrance had played)
+		_u_then = func() -> void:
+			get_tree().create_timer(SETS_WAIT).timeout.connect(func() -> void:
+				if is_visible_in_tree() and _u_rate == 0.0 and _u >= 1.0 and not _sets_seen():
+					show_sets(true))
 
 
 func leave(then: Callable, len := LEAVE_TIME) -> void:
