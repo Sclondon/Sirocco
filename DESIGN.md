@@ -602,7 +602,34 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   `Data.system_faction` is live everywhere; `RunState.news` lines are shown as toasts by `Main._take_news`, which also
   calls `Lanes.refresh_factions`. `tools/territory_sim.gd` (no player, 20 runs, before layers were removed): changes
   median 10 (7-18), biggest holder 6, free share at least 0.37, fixed systems never moved. With bots (12 runs each):
-  ~11-12 changes a run.
+  ~11-12 changes a run. On the one-plane map (2026-12-23, 40 runs): median 12 changes (6-21), 3 by day 20. Each
+  faction's pull is scaled by `FAC_K` [0.68, 1.06, 0.8, 1.46] (tuned with `territory_sim.gd --tune`, damped steps):
+  left alone the throne goes Ossuren 7, Vael 13, Karst 14, Nacre 6 of 40 (aim 10 each; close enough to play, not tuned
+  further). Fronts: any system within `FRONT_DIST` (2,200) of one your side holds (2-5 at the start);
+  `best_fronts(n)` ranks them for the chart.
+- **Your side** (the user: "Yes backing a faction sounds fun", then "I think you should just pick a faction at the
+  beginning"; traits and numbers Claude's): you start docked at the side's seat (Ossuren Zahra, Vael Nefta, Karst
+  Siwa, Nacre Corvel) with the gentle two-card hand (its match at the nearest port of the seat's system, else the
+  nearest port: Corvel has no second port). Traits: Ossuren "haul" (singles and pairs x1.15; tried against +1 hold:
+  same money, more thrones, so haul), Vael spice burns 25% slower, Karst hull x1.2 and parts 20% cheaper, Nacre wants
+  x2.5. Sets sold push territory for the port's holder, more for your own side, double where contested, and on a
+  front for your side. On the last day the faction holding most systems takes the throne. Score: gold x1 if your side
+  lost; if it won, x(1 + 0.25 / its share of thrones when left alone), 2 to 3 (`ALONE_WIN`, measured without the
+  player, so hanging back can't steer it).
+- **Reputation** (the user: "We need a reputation screen for the factions then probably"; steps and numbers Claude's):
+  -100..100 per faction, five steps Hostile, Cold, Neutral, Friendly, Sworn. Card prices x1.2 / 1.08 / 1 / 0.96 / 0.92;
+  tables 2 and 1 cards smaller at Hostile and Cold; patrols attack / stop / ignore / help / help; Hostile won't sell
+  parts or take orders. Moved by sets sold in its suit, wants met, orders met (+12), fighting its patrols (-15),
+  contraband (-10), refused inspections (-8), and rests toward its start (your side 40, others -20). `rep_view(f)`.
+- **Bribes** (the user: "Maybe they can try to bribe you to switch sides mid game via event"): at most 2 envoys a run,
+  12 days apart: switch (gold, cards, a part or a system), refuse (+300 and thanks), or play along (a smaller sum, 40%
+  risk of being found out, shown only as "Risky"). A turncoat's win bonus is x 0.75 x (1 - switch day / run length).
+- **Bot checks** (`card_sim.gd`, captain, 12 runs a side, 2026-12-23, hull prices Mantle 5,500, Lancer 4,500, Veil
+  11,000, Regent 22,000, Barge 16,000): first upgrade median day 8-31 by side, Mantle day 45-93, Barge in 4-8 of 12
+  runs (median day 93-139). A captain that values its own side's push (`--bias=2.5`) wins the throne Ossuren 8,
+  Vael 8, Karst 3, Nacre 9 of 12; Karst lags. Holds 7-9 (base) beat smaller and larger tables on money for three sides
+  of four, so kept. Bribes always taken: score medians within ~5% of never (money up, win bonus down). 110 days: thrones
+  5-7 of 12 a side (closer but the captain matters less); 150 kept.
 
 ### Houses (the user's ask; names, traits and looks Claude's picks)
 The user (2026-12-21): "We should make up some of the great houses and have concept art so they can have unique

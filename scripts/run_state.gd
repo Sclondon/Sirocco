@@ -774,6 +774,23 @@ func front_open(s: int) -> bool:
 	return false
 
 
+## The n fronts most worth pushing, best first: your side's pull and push there, spice worlds and systems your side
+## already presses counting more. For the chart's front marks.
+func best_fronts(n: int) -> Array:
+	var l: Array = []
+	for s: int in territory:
+		if not front_open(s):
+			continue
+		var t: Dictionary = territory[s]
+		var v := float(t.pull[side]) + float(t.push[side]) * 2.0
+		v *= 1.6 if _has_spice(s) else 1.0
+		v *= 1.4 if int(t.rival) == side else 1.0
+		v *= 0.7 if int(t.f) >= 0 else 1.0 # (a free system is easier to take)
+		l.append([v, s])
+	l.sort_custom(func(a, b) -> bool: return float(a[0]) > float(b[0]))
+	return l.slice(0, n).map(func(x): return int(x[1]))
+
+
 ## Who a sale at port p of these melds helps, and how much: {"f": faction (-1 nobody), "amount": push}. Shown on the
 ## deal (quote().sway) as a symbol.
 func _sway_of(p: int, melds: Array) -> Dictionary:
@@ -1239,9 +1256,11 @@ func _along_done() -> void:
 func _start_hand(home: int) -> void:
 	var near := -1
 	for p in Data.markets():
-		if p == home or Data.planet_system(p) != Data.planet_system(home):
+		if p == home:
 			continue
-		if near < 0 or Data.planet_pos(p).distance_to(Data.planet_pos(home)) < Data.planet_pos(near).distance_to(Data.planet_pos(home)):
+		var same := Data.planet_system(p) == Data.planet_system(home) # (a port of the home system first; else the nearest, as for Corvel)
+		var d := Data.planet_pos(p).distance_to(Data.planet_pos(home)) - (100000.0 if same else 0.0)
+		if near < 0 or d < Data.planet_pos(near).distance_to(Data.planet_pos(home)) - (100000.0 if Data.planet_system(near) == Data.planet_system(home) else 0.0):
 			near = p
 	if near < 0:
 		return

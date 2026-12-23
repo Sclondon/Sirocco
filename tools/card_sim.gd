@@ -368,6 +368,8 @@ func _event(ev: Dictionary, got: Dictionary, k: String, day: float) -> void:
 ## Where next: each port in reach by what the hand would fetch there (sets, its want), what its table held when last
 ## seen (or an average table if never), less the spice to get there, per day of the trip.
 func _next(st: String, run: RunState, p: int, seen: Dictionary, rng: RandomNumberGenerator) -> int:
+	if st != "clumsy" and run.first_port >= 0 and run.first_port != p: # (the game sets this course at the start)
+		return run.first_port
 	var cands := _near_ports(p).duplicate()
 	if st == "captain" and not run.demands.is_empty(): # a demand it holds a set for: its ports on this layer too
 		var l := 0
