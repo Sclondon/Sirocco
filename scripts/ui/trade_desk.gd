@@ -490,8 +490,11 @@ func _relay() -> void:
 	var g: Array = layout["globe"]
 	var d: Array = layout["dome"]
 	var front_w := Rect2(float(d[0]) - float(d[2]) - 0.3, -0.06, (float(d[2]) + 0.3) * 2.0, float(g[1]) + float(g[2]) + 0.25)
-	var a := to_canvas(Vector2(front_w.position.x, front_w.end.y))
-	var b := to_canvas(Vector2(front_w.end.x, front_w.position.y))
+	# (through the foot's view even above SPLIT: sideways the tray's view is elsewhere, and the hump went with it)
+	var fx: Array = _xf["foot"]
+	var fk := (fx[1] as Rect2).size.x / (fx[0] as Rect2).size.x
+	var a := (fx[1] as Rect2).position + Vector2(front_w.position.x - (fx[0] as Rect2).position.x, (fx[0] as Rect2).end.y - front_w.end.y) * fk
+	var b := a + front_w.size * fk
 	_set_view("front", front_w, Rect2(a, b - a))
 	for k in ROUND:
 		var r: Array = layout["round"][k]
