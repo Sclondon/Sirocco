@@ -1,0 +1,56 @@
+// The speaker over the event box as a hologram (the user, 2026-12-23: "We need character models in instead of just
+// simple sillouhettes"). The bust's vertex colours carry how light each surface is (ambient occlusion baked in, R)
+// and where it glows (visors, lenses, A); here it is lit in the speaker's colour by a fixed key from the upper left
+// and a faint fill, with the goods holograms' look on top: scanlines, a soft flicker, a rising sweep, a bright rim.
+// The cut at the foot dissolves into light; `open` raises the figure out of the box's top edge (0 hidden, 1 whole).
+// Drawn opaque (so the figure hides its own back, which a blended mesh can't: its faces aren't sorted), with the
+// thinning at the foot and the rise dithered away; the see-through is the whole view's, BustView's modulate.
+shader_type spatial;
+render_mode unshaded, cull_back;
+
+uniform vec4 col : source_color = vec4(1.0, 0.3, 0.25, 1.0);
+uniform float open = 1.0;
+uniform float fade_lo = -0.2;  // model metres: nothing under this (the view's foot, on the box's edge, cuts higher)
+uniform float fade_hi = -0.1;  // whole from here up
+uniform float top = 0.66;      // the figure's height (for the rise and the sweep)
+const float BAYER[16] = float[](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+
+varying vec3 lpos;
+
+void vertex() {
+	lpos = VERTEX;
+}
+
+float hash(float n) {
+	return fract(sin(n) * 43758.5453);
+}
+
+void fragment() {
+	float v = COLOR.r;
+	float glow = COLOR.a;
+	vec3 key = normalize(vec3(-0.55, 0.65, 0.55));
+	vec3 fill = normalize(vec3(0.8, -0.1, 0.4));
+	float ndl = clamp(dot(NORMAL, key), 0.0, 1.0);
+	// strong contrast between the lit and the shadowed side, so the form reads at a glance; a bright rim all round
+	float lit = 0.05 + 1.5 * pow(ndl, 1.3) + 0.12 * clamp(dot(NORMAL, fill), 0.0, 1.0);
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	vec3 hi = mix(col.rgb, vec3(1.0), 0.6);
+	vec3 c = col.rgb * v * lit * 1.45 + hi * fres * 0.9 + hi * glow * 1.8;
+	float flick = 1.0 - 0.1 * step(0.92, hash(floor(TIME * 12.0)));
+	float scan = 0.82 + 0.18 * sin(FRAGCOORD.y * 1.9 - TIME * 10.0);
+	float sweep = smoothstep(0.035, 0.0, abs(fract(lpos.y / top * 0.8 - TIME * 0.32) - 0.5));
+	c = c * scan * flick + hi * sweep * 0.18;
+	// the foot: fades into light, a bright seam where it thins
+	float foot = smoothstep(fade_lo, fade_hi, lpos.y);
+	c += hi * (1.0 - foot) * foot * 1.6;
+	// rising out of the box: shown up to a line that climbs with `open`, bright at that line
+	float line = mix(-0.05, top + 0.05, open);
+	float shown = smoothstep(line + 0.004, line - 0.004, lpos.y);
+	c += hi * smoothstep(0.03, 0.0, abs(lpos.y - line)) * (1.0 - step(0.999, open)) * 1.5;
+	ALBEDO = c;
+	ivec2 q = ivec2(FRAGCOORD.xy) % 4;
+	float th = (BAYER[q.y * 4 + q.x] + 0.5) / 16.0;
+	if (foot * shown < th) {
+		discard;
+	}
+}
