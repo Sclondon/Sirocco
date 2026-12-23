@@ -769,6 +769,13 @@ regeneration (`git checkout -- <file>`, then `--import`).
   - **Hooks** read the game without editing other agents' files: signals from Piracy, TalkBox, TradeExchange and
     CardTow; each frame's Main state and bullets, the fold drive, and the console's keys, lever, fire dome and notice
     projector. Every button is a tap. One line in `Main._blast` calls `Sound.blast`.
+  - **Memory** (web debug build, 2026-12-23): ~2.5-3 MB of Godot's own count (music 1.5-1.9 MB: flying, battle and
+    the stings stay, a shop's tune is let go once faded; effects ~1 MB) plus the browser's decoded effect samples
+    outside the game heap. A page address with `?snd=off|nomusic|nofx` leaves those parts out, and
+    `window.__gmem` holds Godot's count and peak (debug builds only; release builds report 0).
+  - **Derelicts**: sparks (every one, so a trap's even 1.5 s beat is heard), a creak and far-fire loop by the
+    nearest wreck (60-420 m), `card_pick` when its card is taken, `trap_sprung` with the battle in from 0.6 s;
+    hooked by the signals' names. The radar glass turning a page plays the key's tick, higher and softer.
   - `tools/voice_check.gd` (0 fails); `tools/sound_tour.gd` is about a minute of play with each sound printed, and
     can be recorded with `--write-movie` to hear the mix.
   - Picks and numbers are Claude's.
