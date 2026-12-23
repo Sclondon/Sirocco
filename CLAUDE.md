@@ -932,6 +932,20 @@ regeneration (`git checkout -- <file>`, then `--import`).
   the loser); a fight left standing 75 s, or left behind by the player, breaks off with no winner; survivors
   `Traffic.depart`. Out of sight nothing is fought (the territory tick is the war). Check `tools/skirmish_check.gd`
   (fails 0; `--clip`): ~1500 frames a fight, static memory +4 MB while one runs (the house models). Numbers and the design mix Claude's picks.
+- **The notice projector** (the user, 2026-12-23: "The only thing up top should be a little projector model, and it
+  projects little hologram popup notifications, for any of the world notifications"): `scripts/ui/notice_projector.gd`
+  (`NoticeProjector`, made by `FlightOverlay._pj()` in `hud.flight`). A small ceramic and bronze device hung from the
+  top edge (`tools/build_projector.py`: `assets/models/projector.glb`, a 256 px atlas, `art/console/projector.blend`;
+  about 55x27 px on any screen, under the notch on phones), drawn like the console (own world, console shader,
+  redrawn only when its lens light changes). A notice lights the lens, a beam opens and a card unfolds downward
+  (a785's `holo_screen.gdshader`, no new program; the beam drawn in slices so both edges fade alike). Rules (the
+  coordinator's): one card at a time; urgent first, Shield down cuts in for 1.2 s; money and goods summed into one card
+  that counts up; money losses show no card (the money panel flashes them); at most 3 waiting, the least important
+  dropped, stale ones skipped; waits while a box is open, folds when flight is hidden. Every in-flight `Hud.toast` and
+  FlightOverlay note goes there, in a few words beside its emblem or icon ("Vael took Sennet"), except a trader's
+  spoken plea (the call line). Markers moves the look-at label off an open card. Held sideways the card is scaled so a
+  unit is at least 0.5 px. Checks `tools/projector_check.gd` (burst, box, dock; `--clip` with `--fixed-fps 30`),
+  stills `tools/projector_shots.gd`. Timings and words Claude's picks.
 - **Decision: towed hands are one MultiMesh of camera-facing cards** (the user, relayed 2026-12-23: "The npc traders
   should be real traders, and should haul their hands behind them", "Your hand should be towed in a line behind
   you", "The cards following you should beangled slighly left right left etc"). `scripts/card_tow.gd` (`CardTow`,
