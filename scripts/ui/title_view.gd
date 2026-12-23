@@ -257,7 +257,15 @@ var _to_fov := 62.0
 var _from_fov := 42.0
 var _ship_from: Transform3D
 var _ship_to: Transform3D
-var _night0 := {} # each of the home world's materials: [its night uniform, its own value]
+var _night0 := {} # each of the home world's materials: [its night uniform, its value, its own setting (null if unset)]
+var _night_read := false
+
+
+func _exit_tree() -> void:
+	# (leaving early, mid-title or mid-glide: the home world's shared materials and spheres back as they were)
+	if not _night0.is_empty():
+		_set_night(1.0)
+	_fine_sphere(false)
 var _spheres := {} # the home world's sphere meshes on the title: [their own radial_segments, rings]
 
 
@@ -283,7 +291,8 @@ func _fine_sphere(on: bool) -> void:
 ## The title darkens the home world's night side, ground (planet.gdshader night_fill) and clouds (clouds.gdshader
 ## night), by k times their own; eased back on the glide into play.
 func _set_night(k: float) -> void:
-	if _night0.is_empty():
+	if not _night_read: # (read once: a material whose value can't be read, e.g. headless, is left alone)
+		_night_read = true
 		for mi: MeshInstance3D in main.planets[0].find_children("*", "MeshInstance3D", true, false):
 			for sm in [mi.material_override, mi.get_active_material(0)]:
 				if not (sm is ShaderMaterial) or sm.shader == null:
@@ -292,12 +301,17 @@ func _set_night(k: float) -> void:
 						else ("night" if sm.shader.resource_path.ends_with("clouds.gdshader") else "")
 				if u == "" or _night0.has(sm):
 					continue
-				var v0: Variant = sm.get_shader_parameter(u)
+				var own: Variant = sm.get_shader_parameter(u) # (null: the shader's default is used)
+				var v0: Variant = own
 				if v0 == null:
 					v0 = RenderingServer.shader_get_parameter_default(sm.shader.get_rid(), u)
-				_night0[sm] = [u, float(v0)]
+				if not (v0 is float or v0 is int):
+					continue
+				_night0[sm] = [u, float(v0), own]
 	for sm: ShaderMaterial in _night0:
-		sm.set_shader_parameter(_night0[sm][0], _night0[sm][1] * k)
+		var row: Array = _night0[sm]
+		# k 1 puts back exactly what the material had, unset included
+		sm.set_shader_parameter(row[0], row[2] if k == 1.0 else row[1] * k)
 
 
 func _on_play() -> void:
