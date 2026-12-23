@@ -28,6 +28,10 @@ func _frames(n: int) -> void:
 
 
 func _shot(name: String) -> void:
+	if main != null and main.hud.port._exchange.entering() or not main.hud.port._exchange._fly.is_empty():
+		main.hud.port._exchange.finish() # (stills of the screen at rest: the entrance and a deal's flight ended)
+		for i in 3:
+			await process_frame
 	await RenderingServer.frame_post_draw
 	var img := root.get_texture().get_image()
 	var s := DisplayServer.window_get_size()

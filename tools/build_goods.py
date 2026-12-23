@@ -13,6 +13,10 @@
 #   glass  pale crystal shards held in a dark metal clamp
 #   relics a monumental elongated stone head on a block plinth
 #   crate  (any good without a model) a sealed ceramic cargo block
+#   salt   rough pale slabs stacked on an iron pallet, strapped, a cluster of salt cubes on top
+#   grain  an open ribbed ceramic vat on three legs, heaped with golden grain
+#   medicine three tall ampoules of glowing green tonic standing in a dark iron rack
+#   gold   ingots cross-stacked in a small pyramid on a dark stepped plinth with a gold line
 # One family: about 1 m, standing on the origin, front toward -Y in Blender (+Z in Godot: the market camera's side),
 # readable from every side as it turns, 500-3,000 triangles.
 # Colour: each part has its own Blender material (colour, metal, roughness, a little noise, painted pictures for the
@@ -35,7 +39,8 @@ ART = os.path.join(ROOT, "art", "goods")
 PALETTE = os.path.join(OUT, "goods_palette.png")
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 LOOK = ARGS[ARGS.index("--look") + 1] if "--look" in ARGS else None
-ORDER = ["water", "spice", "rose", "azure", "ore", "silk", "parts", "glass", "relics", "crate"]
+ORDER = ["water", "spice", "rose", "azure", "ore", "silk", "parts", "glass", "relics", "crate",
+         "salt", "grain", "medicine", "gold"]  # (the last four added 2026-12-23 for the deck: ranks 3, 5, 9, 10)
 ONLY = ARGS[ARGS.index("--only") + 1].split(",") if "--only" in ARGS else ORDER
 SAMPLES = int(ARGS[ARGS.index("--samples") + 1]) if "--samples" in ARGS else 96
 TEX = 1024
@@ -273,6 +278,11 @@ def make_mats():
     MATS["crystal"] = node_mat("crystal", (0.62, 0.92, 0.9), rough=0.08, emit=(0.3, 0.8, 0.78), emit_k=0.8, coat=1.0)
     MATS["stone"] = node_mat("stone", (0.6, 0.56, 0.5), rough=0.8, noise_k=0.12, noise_scale=9)
     MATS["face"] = node_mat("face", (0.6, 0.56, 0.5), rough=0.8, image=face_image(), proj=(0.0, 0.92, 0.27, 0.5))
+    MATS["salt"] = node_mat("salt", (0.86, 0.78, 0.78), rough=0.75, noise_k=0.12, noise_scale=16)
+    MATS["salt_c"] = node_mat("salt_c", (0.95, 0.8, 0.84), rough=0.15, coat=0.8, emit=(0.6, 0.45, 0.5), emit_k=0.15)
+    MATS["grain_g"] = grain_mat("grain_g", [(0.62, 0.42, 0.1), (0.5, 0.32, 0.06), (0.74, 0.54, 0.16), (0.42, 0.27, 0.05),
+                                            (0.68, 0.48, 0.12)], scale=48.0)
+    MATS["tonic"] = node_mat("tonic", (0.2, 0.9, 0.5), rough=0.05, emit=(0.15, 0.95, 0.45), emit_k=1.4, coat=1.0)
 
 
 # ---------------------------------------------------------------- geometry
@@ -707,8 +717,101 @@ def crate():
     return bm
 
 
+def salt():
+    """Rough pale salt slabs stacked on an iron pallet, two iron straps round them, a cluster of salt cubes on top."""
+    bm = new_bm()
+    box(bm, (0, 0, 0.04), (0.78, 0.48, 0.08), "iron", taper=0.96)
+    for sx in (-1, 1):  # the pallet's runners
+        box(bm, (sx * 0.3, 0, 0.1), (0.08, 0.46, 0.04), "iron")
+    z = 0.12
+    for k, (w, d, h, a) in enumerate(((0.72, 0.42, 0.19, 0.0), (0.66, 0.4, 0.18, 0.05), (0.58, 0.36, 0.17, -0.04))):
+        box(bm, (0, 0, z + h / 2), (w, d, h), "salt", Matrix.Rotation(a, 4, "Z"), taper=0.97)
+        z += h
+    for x in (-0.2, 0.2):  # straps: a band round the stack, over its top and under the pallet
+        box(bm, (x, 0, z / 2 + 0.03), (0.045, 0.45, z + 0.02), "iron")
+        box(bm, (x, -0.226, z * 0.55), (0.06, 0.012, 0.05), "steel")  # buckle
+    rnd = random.Random(5)
+    for (cx, cy, s, a) in ((-0.08, 0.02, 0.13, 0.3), (0.07, -0.04, 0.1, -0.4), (0.0, 0.08, 0.08, 0.8), (0.14, 0.07, 0.06, 0.2)):
+        tilt = Matrix.Rotation(rnd.uniform(-0.3, 0.3), 4, "X") @ Matrix.Rotation(rnd.uniform(-0.3, 0.3), 4, "Y")
+        box(bm, (0, 0, 0), (s, s, s), "salt_c", Matrix.Translation((cx, cy, z + s * 0.42)) @ Matrix.Rotation(a, 4, "Z") @ tilt)
+    box(bm, (0.24, -0.215, 0.06), (0.06, 0.012, 0.025), "glow_a")
+    return bm
+
+
+def grain():
+    """An open ribbed ceramic vat on three short legs, heaped with golden grain, two dark bands, a tally lamp."""
+    bm = new_bm()
+    R = 0.34
+    revolve(bm, [(0, 0.1, "ceramic"), (R * 0.82, 0.1, "ceramic"), (R, 0.2, "ceramic"), (R * 1.04, 0.5, "ceramic"),
+                 (R * 1.1, 0.54, "ceramic"), (R * 1.1, 0.57, "ceramic"), (R * 1.0, 0.57, "ceramic"),
+                 (R * 0.95, 0.5, "ceramic"), (0, 0.5, "ceramic")], 28)
+    for zb in (0.22, 0.42):
+        rr = R * (1.0 + 0.04 * (zb - 0.2) / 0.3) + 0.014
+        revolve(bm, [(0, zb - 0.025, "iron"), (rr, zb - 0.025, "iron"), (rr, zb + 0.025, "iron"), (0, zb + 0.025, "iron")], 28)
+    for j in range(12):  # ribs between the bands
+        a = j * math.pi / 6
+        box(bm, (0, 0, 0.32), (0.03, 0.03, 0.16), "ceramic_d",
+            Matrix.Translation((R * 1.02 * math.cos(a), R * 1.02 * math.sin(a), 0)) @ Matrix.Rotation(a, 4, "Z"))
+    for j in range(3):  # legs
+        a = math.pi / 2 + j * 2 * math.pi / 3
+        box(bm, (0.24 * math.cos(a), 0.24 * math.sin(a), 0.06), (0.1, 0.1, 0.12), "iron")
+    prof = [(0, 0.48, "grain_g"), (R * 0.98, 0.48, "grain_g")]
+    for k in range(1, 9):
+        t = k / 8
+        prof.append((R * 0.98 * (1 - t), 0.5 + 0.2 * (1 - (1 - t) ** 2) ** 0.8, "grain_g"))
+    prof[-1] = (0, 0.72, "grain_g")
+    revolve(bm, prof, 28, jitter=0.03, seed=11)
+    box(bm, (0.0, -R * 1.05, 0.15), (0.07, 0.02, 0.03), "glow_a")
+    return bm
+
+
+def medicine():
+    """Three tall ampoules of glowing green tonic, steel caps, standing in a dark iron rack: a base, end posts, a band."""
+    bm = new_bm()
+    box(bm, (0, 0, 0.05), (0.66, 0.28, 0.1), "iron", taper=0.94)
+    box(bm, (0, 0, 0.115), (0.56, 0.2, 0.03), "steel")
+    for sx in (-1, 1):
+        box(bm, (sx * 0.31, 0, 0.36), (0.05, 0.16, 0.52), "iron")
+        box(bm, (sx * 0.31, -0.085, 0.5), (0.03, 0.012, 0.08), "glow_t")
+    box(bm, (0, 0, 0.42), (0.6, 0.15, 0.04), "iron")  # the band the ampoules stand through
+    for x, h in ((-0.17, 0.66), (0.0, 0.78), (0.17, 0.6)):
+        r = 0.075
+        prof = [(0, 0.13, "tonic")]
+        for k in range(1, 5):
+            a = math.pi / 2 * k / 4
+            prof.append((r * math.sin(a), 0.13 + r * (1 - math.cos(a)), "tonic"))
+        prof += [(r, 0.13 + h * 0.7, "tonic"), (r * 0.45, 0.13 + h * 0.8, "tonic"), (r * 0.42, 0.13 + h * 0.88, "steel"),
+                 (r * 0.62, 0.13 + h * 0.9, "steel"), (r * 0.62, 0.13 + h, "steel"), (0, 0.13 + h, "steel")]
+        revolve(bm, prof, 16, Matrix.Translation((x, 0, 0)))
+        revolve(bm, [(0, 0.2, "steel"), (r + 0.012, 0.2, "steel"), (r + 0.012, 0.23, "steel"), (0, 0.23, "steel")], 16,
+                Matrix.Translation((x, 0, 0)))
+    return bm
+
+
+def gold():
+    """Gold ingots cross-stacked in a small pyramid on a dark stepped plinth with one gold line."""
+    bm = new_bm()
+    q = math.pi / 4
+    k = 1 / math.cos(q)
+    revolve(bm, [(0, 0.0, "obsidian"), (0.36 * k, 0.0, "obsidian"), (0.36 * k, 0.07, "obsidian"), (0.32 * k, 0.09, "obsidian"),
+                 (0.32 * k, 0.1, "gold"), (0.31 * k, 0.11, "obsidian"), (0.29 * k, 0.16, "obsidian"), (0, 0.16, "obsidian")],
+            4, phase=q)
+    L, W, H = 0.3, 0.13, 0.085
+    z = 0.16 + H / 2
+    for n, along_x in ((3, True), (3, False), (2, True), (1, False)):
+        for i in range(n):
+            off = (i - (n - 1) / 2) * (W + 0.025)
+            if along_x:
+                box(bm, (0, off, z), (L, W, H), "gold", taper=0.8)
+            else:
+                box(bm, (off, 0, z), (W, L, H), "gold", taper=0.8)
+        z += H
+    return bm
+
+
 GOODS = {"water": water, "spice": spice, "rose": rose, "azure": azure, "ore": ore, "silk": silk, "parts": parts,
-         "glass": glass, "relics": relics, "crate": crate}
+         "glass": glass, "relics": relics, "crate": crate, "salt": salt, "grain": grain, "medicine": medicine,
+         "gold": gold}
 
 
 # ---------------------------------------------------------------- build, unwrap, bake, export

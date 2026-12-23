@@ -42,8 +42,12 @@ var _fill_l: Label
 var _readouts: Array[Control] = [] # the header's money, hold and tank rows: HoldView reads them out on the trade page
 var _holdv: HoldView # your ship over the port, its hold open with the cargo cards in it (the trade page, held upright)
 var _holdv_area := Rect2()
-const HOLD_STRIP := 100.0
-const HOLD_SCENE := false # the ship-and-hold scene over the cargo (HoldView): off until its new version is agreed
+const HOLD_STRIP := 0.0 # (the ship's own strip of readouts sits over it: the header keeps no room)
+const COUNT_TIME := 0.6 # s: the money counting to what a deal left
+var _count: Array = [] # [from, to, t] while the money counts
+var _tabs_set := Vector2.INF # where the entrance last put the tabs (so a re-sort of the box is seen as their new home)
+var _tabs_home := Vector2.ZERO
+const HOLD_SCENE := true # the ship-and-hold scene over the cargo (HoldView v2, agreed 2026-12-23); false: the plain header
 var _tabs: HBoxContainer
 var _tab_buttons: Array[Button] = []
 var _launch: Button
@@ -115,6 +119,9 @@ func _ready() -> void:
 	_exchange.name = "Exchange"
 	_exchange.port = self
 	_exchange.changed.connect(_refresh_header)
+	_exchange.paid.connect(func(a: int, b: int) -> void:
+		if _holdv != null and _holdv.visible:
+			_count = [a, b, 0.0]) # (the ship's strip shows the money now; the plain header already showed the after)
 	_pages.add_child(_exchange)
 	_build_yard()
 	_build_ships()
@@ -242,7 +249,12 @@ func _build_tabs() -> void:
 	_launch = Icon.button("leave", Vector2(150, 100)) # (the flight's leave symbol, so leaving always looks the same)
 	_launch.name = "Launch"
 	_launch.theme_type_variation = "BuyButton"
-	_launch.pressed.connect(func() -> void: main.undock())
+	_launch.pressed.connect(func() -> void:
+		if tab == 0 and _exchange.is_visible_in_tree():
+			if not _exchange.entering() or _exchange.phase(0.0, 1.0) >= 1.0:
+				_exchange.leave(func() -> void: main.undock()) # (the entrance played backwards, then up and away)
+		else:
+			main.undock())
 	_tabs.add_child(_launch)
 
 
@@ -594,6 +606,7 @@ func _arrange(wide: bool, force := false) -> void:
 
 func _process(delta: float) -> void:
 	_step_holdv()
+	_step_entrance(delta)
 	if not visible:
 		return
 	if _market.visible:
@@ -634,6 +647,8 @@ func open(p: int) -> void:
 	show()
 	_fit()
 	show_tab(tab)
+	if tab == 0:
+		_exchange.enter(TradeExchange.ENTER_TIME)
 
 
 func set_skin(s: String) -> void:
@@ -665,6 +680,8 @@ func show_tab(t: int) -> void:
 			_tab_buttons[i].set_pressed_no_signal(i == tab)
 		main.hud.open_viewer()
 		return
+	if t == 0 and tab != 0 and visible:
+		_exchange.enter(TradeExchange.ENTER_TAB) # (a short version coming back from another tab)
 	tab = t
 	for i in _tab_buttons.size():
 		_tab_buttons[i].set_pressed_no_signal(i == t)
@@ -733,7 +750,7 @@ func _refresh_header() -> void:
 	_fuel.value = run.fuel
 	_fuel.modulate = Data.good_color(Data.SPICE).lightened(0.2) if run.fuel > run.fuel_max() * 0.25 else Color(1, 0.45, 0.4)
 	_fuel_l.text = "%d/%d" % [floori(run.fuel + 0.001), int(run.fuel_max())]
-	if _holdv != null and _holdv.visible:
+	if _holdv != null and _holdv.visible and _count.is_empty():
 		var now := 0
 		for n in run.cargo:
 			now += int(n)
@@ -780,6 +797,37 @@ func _step_holdv() -> void:
 		_holdv_area = area
 		_holdv.layout(area)
 		_exchange.set_bay(_holdv.card_rect())
+	_holdv.set_hangers(_exchange.hanger_xs())
+
+
+## The port's part of the entrance (TradeExchange plays the rest and keeps the time): the ship gliding in with its
+## doors opening (0-0.45) and the tabs rising last (0.8-1); and the money counting after a deal.
+func _step_entrance(delta: float) -> void:
+	var k := _exchange.phase(0.8, 1.0) if tab == 0 else 1.0
+	if _tabs.position != _tabs_set:
+		_tabs_home = _tabs.position # (laid out afresh by its box)
+	var e := 1.0 - pow(1.0 - k, 3.0)
+	_tabs.position = _tabs_home + Vector2(0, (1.0 - e) * 160.0)
+	_tabs.modulate.a = k
+	_tabs_set = _tabs.position
+	if k > 0.0 and k < 1.0 and _exchange.entering():
+		_exchange._cue("tabs")
+	if _holdv != null and _holdv.visible:
+		var g := _exchange.phase(0.0, 0.4)
+		_holdv.position = Vector3(0, (1.0 - (1.0 - pow(1.0 - g, 3.0))) * 14.0, 0)
+		_holdv.set_open(_exchange.phase(0.15, 0.45))
+		if g > 0.0 and _exchange.entering():
+			_exchange._cue("doors")
+	if not _count.is_empty():
+		_count[2] = float(_count[2]) + delta / COUNT_TIME
+		var t := clampf(_count[2], 0.0, 1.0)
+		var v := roundi(lerpf(float(_count[0]), float(_count[1]), 1.0 - pow(1.0 - t, 2.0)))
+		var r := main.run
+		var used := r.capacity() - r.space()
+		_holdv.set_readouts(v, v, true, used, used, r.capacity(), r.fuel, r.fuel_max())
+		if t >= 1.0:
+			_count.clear()
+			_refresh_header()
 
 
 static func _canvas_rect(c: Control) -> Rect2:

@@ -29,6 +29,10 @@ extends VBoxContainer
 ## Claude's picks.
 
 signal changed # anything pending or traded changed (PortUI refreshes its header)
+signal paid(before: int, after: int) # a deal went through: the money before and after (PortUI counts it)
+## Places for sound, one per beat of the entrance and the deal: "doors", "line", "lock", "name", "card" (each
+## shop card), "berth" (each cargo card), "tabs", "leave", "cross" (a traded card over the line), "land".
+signal cue(what: String)
 
 const HOLD_TOP := true # the hold above the shop (the user's call); false swaps them
 const DRAG_START := 16.0 # UI units toward the other half before a good is picked up
@@ -45,6 +49,11 @@ const STRIP_W := 130.0 # (side by side: its width, standing upright between the 
 const NAME_H := 64.0 # the planet's name under the deal row
 const KEY := 96.0 # deny and accept (thumb-sized: 52 px on a 390-wide phone)
 const AMOUNT_KEY := 88.0 # the amount keys under the deal row
+const ENTER_TIME := 1.2 # s: the entrance's length, the one number for its speed (every beat is a share of it)
+const LEAVE_TIME := 0.6 # leaving plays it backwards in this
+const ENTER_TAB := 0.25 # coming back from another tab
+const RISE := 90.0 # UI units a shop card rises from the planet
+const CROSS_TIME := 0.45 # s: a traded card flying over the line
 const METAL := {"desert": GoodsCard.GOLD, "glass": Color(0.8, 0.9, 1.0), "iron": Color(0.78, 0.8, 0.84)} # the cards' frames by skin
 
 var port: PortUI
@@ -79,6 +88,13 @@ var _scrolling := false
 var _scroll_from := 0
 var _shown: Array = [[], []] # [side] the goods whose tiles are laid out, in order
 var _holder: Control
+var _u := 1.0 # where the entrance stands: 0 nothing shown, 1 all in
+var _u_rate := 0.0 # its speed (+ in, - out, 0 still)
+var _u_then := Callable() # run when leaving has played out
+var _cued := {}
+var _fx: _Fx # sparks and glints over the cards
+var _fly: Array = [] # traded cards crossing the line: {card, from (canvas rect), side, g, t, crossed}
+var _pay_count: Array = [] # [value, t] while the accepted deal's value counts down on the line
 var _bay := Rect2() # where the hold's cards stand when the ship-and-hold scene shows (HoldView.card_rect, canvas units)
 var _lift: GoodsCard # the carried good's card, lifted over the finger (its model stands in it); the one at home fades
 
@@ -117,6 +133,10 @@ func _init() -> void:
 	_lift.visible = false
 	_holder.add_child(_lift) # (under the models: the carried good's model stands in it)
 	_holder.add_child(_stage)
+	_fx = _Fx.new()
+	_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_holder.add_child(_fx)
 	resized.connect(_fit)
 
 
@@ -301,12 +321,23 @@ func _build_strip() -> void:
 class _Line extends Control:
 	var col := Color(1.0, 0.85, 0.6, 0.75)
 	var across := true
+	var reveal := 1.0 # how much is drawn, from the end at the value outward (the entrance)
+	var from_end := false # drawn from its far end (the piece before the value)
+
+	func _ends() -> Array:
+		var a := Vector2(0, size.y * 0.5) if across else Vector2(size.x * 0.5, 0)
+		var b := Vector2(size.x, size.y * 0.5) if across else Vector2(size.x * 0.5, size.y)
+		return [b, a] if from_end else [a, b]
+
+	func tip_global() -> Vector2:
+		var e := _ends()
+		return get_global_transform() * (e[0] as Vector2).lerp(e[1], reveal)
 
 	func _draw() -> void:
-		if across:
-			draw_line(Vector2(0, size.y * 0.5), Vector2(size.x, size.y * 0.5), col, 3.0, true)
-		else:
-			draw_line(Vector2(size.x * 0.5, 0), Vector2(size.x * 0.5, size.y), col, 3.0, true)
+		if reveal <= 0.0:
+			return
+		var e := _ends()
+		draw_line(e[0], (e[0] as Vector2).lerp(e[1], reveal), col, 3.0, true)
 
 
 # ---------------------------------------------------------------- layout
@@ -392,19 +423,16 @@ func _lay(side: int) -> void:
 		th = tw / CARD_W
 		per_row = across
 		rows = ceili(float(n) / per_row)
-	# in the ship's open hold (HoldView): the cards fitted into its bay, centred there
+	# hung under the ship's rail (HoldView): its card row and card size, centred along it, scrolling past it
 	var room := Rect2(0, 0, w, h)
 	if side == 0 and stacked and _bay.has_area():
 		var inv := sc.get_global_transform_with_canvas().affine_inverse()
-		var b := Rect2(inv * _bay.position, inv.basis_xform(_bay.size)).intersection(room)
+		var b := Rect2(inv * _bay.position, inv.basis_xform(_bay.size))
 		if b.size.y > 40.0 and b.size.x > 40.0:
 			room = b
-			th = minf(b.size.y * 0.94, CARD_H_MAX * 1.2)
+			th = b.size.y
 			tw = th * CARD_W
-			if tw * ACROSS + GAP * (ACROSS - 1) > b.size.x * 0.96:
-				tw = (b.size.x * 0.96 - GAP * (ACROSS - 1)) / ACROSS
-				th = tw / CARD_W
-	var y0 := room.get_center().y - th * 0.5 if room.size.y < h else 0.0
+	var y0 := room.get_center().y - th * 0.5 if room.size.y < h or room.position.y != 0.0 else 0.0
 	var row_w := mini(n, per_row) * (tw + GAP) - GAP
 	for g in Data.GOODS.size():
 		(_rows[side][g]["panel"] as Control).visible = false
@@ -415,6 +443,8 @@ func _lay(side: int) -> void:
 		var in_row := mini(per_row, n - (k / per_row) * per_row)
 		var x0 := maxf(0.0, room.position.x + (room.size.x - (in_row * (tw + GAP) - GAP)) * 0.5)
 		t.position = Vector2(x0 + (k % per_row) * (tw + GAP), y0 + (k / per_row) * (th + GAP))
+		t.set_meta("home", t.position)
+		t.set_meta("order", k)
 		t.size = Vector2(tw, th)
 	if n == 0:
 		list.custom_minimum_size = Vector2.ZERO
@@ -430,7 +460,26 @@ func hold_area() -> Control:
 	return _cols[0]["scroll"] as Control
 
 
-## The ship's open hold to stand the cargo cards in (canvas units), or an empty rect for the plain row.
+## The row under the ship's rail to hang the cargo cards in (HoldView.card_rect, canvas units; its height is a
+## card's), or an empty rect for the plain row.
+## The hold's visible cards' centres across (canvas units), for the ship's clamps (HoldView.set_hangers).
+func hanger_xs() -> PackedFloat32Array:
+	var xs := PackedFloat32Array()
+	var clip := _canvas_of(_cols[0]["scroll"] as Control)
+	for g in Data.GOODS.size():
+		var c := _rows[0][g]["panel"] as Control
+		if c.visible and c.modulate.a > 0.5:
+			var r := _canvas_of(c)
+			if clip.grow(4.0).has_point(r.get_center()):
+				xs.append(r.get_center().x)
+	return xs
+
+
+func _canvas_of(c: Control) -> Rect2:
+	var t := c.get_global_transform_with_canvas()
+	return Rect2(t * Vector2.ZERO, t.basis_xform(c.size))
+
+
 func set_bay(r: Rect2) -> void:
 	if r.is_equal_approx(_bay):
 		return
@@ -458,9 +507,21 @@ func quote() -> Dictionary:
 
 ## Does the whole exchange, or nothing (RunState.trade_deal).
 func approve() -> bool:
+	var gold0 := _run().gold
+	var moving: Array = [] # [from side, good, its card's rect] for the payoff
+	for g in pending.size():
+		if pending[g] != 0:
+			var from := 1 if pending[g] > 0 else 0
+			var c := _rows[from][g]["panel"] as Control
+			if c.is_visible_in_tree():
+				moving.append([from, g, _canvas(c)])
 	if not _run().trade_deal(port.planet, pending):
 		return false
 	clear()
+	for m in moving:
+		_launch_flyer(m[0], m[1], m[2])
+	paid.emit(gold0, _run().gold)
+	_pay_count = [gold0 - _run().gold, 0.0] # (the deal's value counts to nothing on the line as the cards cross)
 	return true
 
 
@@ -581,6 +642,11 @@ func _ui_px() -> float:
 
 
 func _input(e: InputEvent) -> void:
+	if (_u_rate != 0.0 or not _fly.is_empty()) and is_visible_in_tree() and (e is InputEventMouseButton or e is InputEventScreenTouch) and e.is_pressed():
+		if _u_rate < 0.0:
+			get_viewport().set_input_as_handled() # (leaving: nothing more to press)
+			return
+		finish() # a tap or drag during the entrance ends it at once and counts as the press it is
 	# a carried good keeps following the finger even outside its own tile
 	if _carrying and e is InputEventMouseMotion:
 		_finger = (e as InputEventMouseMotion).position
@@ -709,6 +775,22 @@ func _lit(r: Dictionary, on: bool, n: int, _pal: Dictionary) -> void:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree() or _stage == null:
 		return
+	_step_entrance(delta)
+	_step_flyers(delta)
+	if not _pay_count.is_empty():
+		_pay_count[1] = float(_pay_count[1]) + delta / (CROSS_TIME + 0.25)
+		var t := clampf(_pay_count[1], 0.0, 1.0)
+		var v := roundi(float(_pay_count[0]) * (1.0 - t) * (1.0 - t))
+		var any := pending.any(func(n: int) -> bool: return n != 0)
+		if any or t >= 1.0:
+			_pay_count.clear()
+			refresh()
+		else:
+			var pal := Skins.pal(port.skin)
+			_pay_l.text = ("-%d" % v) if v > 0 else (("+%d" % -v) if v < 0 else "0")
+			_pay_l.modulate = pal["dear"] if _pay_count[0] > 0 else pal["cheap"]
+			_pay_l.modulate.a = 1.0 - t * t
+			_pay_icon.visible = true
 	var inv := _stage.get_global_transform().affine_inverse()
 	for side in 2:
 		var clip := (_cols[side]["scroll"] as Control).get_global_rect()
@@ -724,12 +806,18 @@ func _process(delta: float) -> void:
 				var ls: Array = _lift.model_spot(g)
 				_stage.place(i, inv * (lx * (ls[0] as Vector2)), float(ls[1]) * lx.get_scale().y / _ui_px())
 				continue
+			var fl := _flyer(side, g)
+			if fl != null: # a traded card in flight carries its model
+				var fx := fl.get_global_transform()
+				var fs: Array = fl.model_spot(g)
+				_stage.place(i, inv * (fx * (fs[0] as Vector2)), float(fs[1]) * fx.get_scale().y / _ui_px())
+				continue
 			# the model stands in the card's arch where the card says, fitted by its size (GoodsCard.model_spot)
 			var xf := card.get_global_transform()
 			var spot: Array = card.model_spot(g)
 			var at: Vector2 = xf * (spot[0] as Vector2)
 			var on := card.is_visible_in_tree() and clip.size.x > 8.0 and clip.size.y > 8.0 and clip.grow(-4).has_point(at)
-			_stage.place(i, inv * at, float(spot[1]) * xf.get_scale().y / _ui_px() if on else 0.0)
+			_stage.place(i, inv * at, float(spot[1]) * xf.get_scale().y / _ui_px() * _holo_k(card) if on else 0.0)
 	if not _carrying and _lift.visible:
 		_lift.visible = false
 	_stage.pick(_down_side * Data.GOODS.size() + _down_g if _carrying else -1)
@@ -744,7 +832,9 @@ func _process(delta: float) -> void:
 		for g in Data.GOODS.size():
 			var t := _rows[side][g]["panel"] as Control
 			if t.visible:
+				var a := t.modulate.a # (the entrance and the payoff own the fade)
 				t.modulate = t.modulate.lerp(want, minf(1.0, delta * 14.0))
+				t.modulate.a = a
 	var line_want := Color(glow.r * 1.6, glow.g * 1.6, glow.b * 1.6) if over else (Color(1.2, 1.15, 1.0) if _carrying else Color.WHITE)
 	for ln in _lines:
 		(ln as Control).modulate = (ln as Control).modulate.lerp(line_want, minf(1.0, delta * 14.0))
@@ -784,3 +874,285 @@ func _carry_card(home: GoodsCard, delta: float) -> void:
 func set_glow(c: Color) -> void:
 	_stage.set_glow(c)
 
+
+
+# ---------------------------------------------------------------- the entrance and the deal's payoff
+# Movement, scaling, fading and the glow sprite only (no layout work, no new shader). Beats, as shares of ENTER_TIME:
+# the ship and its doors (PortUI, 0-0.4), the deal line drawing out from the middle with a glint (0.15-0.45), deny and
+# accept locking in at its ends (0.42-0.58), the name (0.4-0.6), the cargo cards sliding out of the hold into their
+# berths (from 0.3, 0.04 apart), the shop's cards rising from the planet (from 0.45, 0.05 = 60 ms apart) turning to
+# face with an overshoot, dust in the world's colour, the engraving lit and the model flickering in, the tabs (PortUI,
+# 0.8-1).
+
+## Plays the entrance in over `len` seconds (from nothing).
+func enter(len := ENTER_TIME) -> void:
+	_u = 0.0
+	_u_rate = 1.0 / maxf(len, 0.01)
+	_u_then = Callable()
+	_cued.clear()
+	_anim()
+
+
+## Plays it backwards over `len`, then calls then.
+func leave(then: Callable, len := LEAVE_TIME) -> void:
+	_u_rate = -1.0 / maxf(len, 0.01)
+	_u_then = then
+	_cued.clear()
+	_cue("leave")
+
+
+## Ends the entrance and any traded cards in flight at once.
+func finish() -> void:
+	if _u_rate > 0.0:
+		_u = 1.0
+		_u_rate = 0.0
+		_anim()
+	for f in _fly:
+		(f["card"] as Control).queue_free()
+		var c := _rows[f["side"]][f["g"]]["panel"] as GoodsCard
+		c.modulate.a = 1.0
+	_fly.clear()
+
+
+func entering() -> bool:
+	return _u_rate != 0.0
+
+
+## How far beat [a, b] (shares of the entrance) has come, 0 to 1.
+func phase(a: float, b: float) -> float:
+	return clampf((_u - a) / maxf(b - a, 0.001), 0.0, 1.0)
+
+
+func _cue(what: String, once := "") -> void:
+	var key := once if once != "" else what
+	if _cued.has(key):
+		return
+	_cued[key] = true
+	cue.emit(what)
+
+
+static func _out(e: float) -> float: # ease out
+	return 1.0 - pow(1.0 - e, 3.0)
+
+
+static func _back(e: float) -> float: # ease out past the end and back (the overshoot)
+	var c := 1.9
+	return 1.0 + (c + 1.0) * pow(e - 1.0, 3.0) + c * pow(e - 1.0, 2.0)
+
+
+## The shop card's beat by its place in the rows; the cargo's by its place along the hold.
+func _card_beat(side: int, card: Control) -> Vector2:
+	var k := int(card.get_meta("order", 0))
+	if side == 1:
+		return Vector2(0.45 + 0.05 * k, 0.45 + 0.05 * k + 0.28)
+	var a := 0.3 + 0.04 * mini(k, 6)
+	return Vector2(a, a + 0.25)
+
+
+## The hologram's size while its card comes in: a short flicker, then whole.
+func _holo_k(card: Control) -> float:
+	if _u >= 1.0:
+		return 1.0
+	var side := 1 if card.get_parent() == _cols[1]["list"] else 0
+	var b := _card_beat(side, card)
+	var e := phase(b.x, b.y)
+	if e <= 0.0:
+		return 0.0
+	if e < 0.6:
+		return 0.0 if int(Time.get_ticks_msec() / 45) % 3 == 0 else e / 0.6
+	return 1.0
+
+
+func _step_entrance(delta: float) -> void:
+	if _u_rate == 0.0:
+		return
+	_u = clampf(_u + _u_rate * delta, 0.0, 1.0)
+	var done := (_u_rate > 0.0 and _u >= 1.0) or (_u_rate < 0.0 and _u <= 0.0)
+	_anim()
+	if done:
+		_u_rate = 0.0
+		if _u_then.is_valid():
+			var t := _u_then
+			_u_then = Callable()
+			t.call()
+
+
+## Sets every part where the entrance stands (_u). At 1 everything is at home, as laid out.
+func _anim() -> void:
+	var dust: Color = Skins.pal(port.skin)["glow"] if port != null and port.skin != "" else Color(1.0, 0.8, 0.5)
+	if port != null and port.planet >= 0:
+		var look := Data.planet_look(port.planet)
+		dust = (look.get("dot", look.get("chart", dust)) as Color).lerp(Color.WHITE, 0.3)
+	# the line, out from the middle, then the keys at its ends
+	var lr := phase(0.15, 0.45)
+	for ln in _lines:
+		(ln as _Line).reveal = lr
+		(ln as _Line).from_end = ln == _lines[0]
+		(ln as Control).queue_redraw()
+	if lr > 0.0 and _u_rate > 0.0:
+		_cue("line")
+	_pay_l.get_parent().modulate.a = lr
+	var kk := phase(0.42, 0.58)
+	for b in [_clear_b, _ok_b]:
+		var bc := b as Control
+		bc.pivot_offset = bc.size * 0.5
+		bc.scale = Vector2.ONE * maxf(0.001, _back(kk))
+		bc.modulate.a = minf(1.0, kk * 3.0)
+	if kk > 0.0 and _u_rate > 0.0:
+		_cue("lock")
+	_amount.modulate.a = kk
+	var nk := phase(0.4, 0.6)
+	_place_l.modulate.a = nk
+	if nk > 0.0 and _u_rate > 0.0:
+		_cue("name")
+	# the cards
+	for side in 2:
+		for g in Data.GOODS.size():
+			var c := _rows[side][g]["panel"] as GoodsCard
+			if not c.visible or not c.has_meta("home"):
+				continue
+			var home: Vector2 = c.get_meta("home")
+			var b := _card_beat(side, c)
+			var e := phase(b.x, b.y)
+			c.pivot_offset = c.size * 0.5
+			if _u >= 1.0:
+				c.position = home
+				c.scale = Vector2.ONE
+				c.rotation = 0.0
+				c.modulate.a = 1.0
+				c.self_modulate = Color(1, 1, 1, c.self_modulate.a)
+				continue
+			if side == 1: # up out of the planet, turning to face, a little past and back; the engraving lit as it comes
+				var flip := _out(clampf(e / 0.6, 0.0, 1.0))
+				c.position = home + Vector2(0, (1.0 - _out(e)) * RISE)
+				c.scale = Vector2(maxf(0.02, flip), 0.85 + 0.15 * _back(e))
+				c.modulate.a = clampf(e * 3.0, 0.0, 1.0)
+				var lit := 1.0 + 0.9 * sin(PI * clampf(e * 1.2, 0.0, 1.0))
+				c.self_modulate = Color(lit, lit, lit * 0.95, c.self_modulate.a)
+				if e > 0.0 and _u_rate > 0.0 and not _cued.has("card%d" % g):
+					_cue("card", "card%d" % g)
+					_fx.burst(_fx_at(c, Vector2(0.5, 1.0)), dust, 12, 260.0)
+			else: # out of the hold's back into the berth
+				c.position = home + Vector2(0, -(1.0 - _out(e)) * 40.0)
+				c.scale = Vector2.ONE * (0.7 + 0.3 * _back(e))
+				c.modulate.a = clampf(e * 2.5, 0.0, 1.0)
+				if e > 0.0 and _u_rate > 0.0:
+					_cue("berth", "berth%d" % g)
+	if lr > 0.0 and lr < 1.0:
+		for ln in _lines: # the glint on each drawing tip
+			_fx.glint((ln as _Line).tip_global(), dust.lerp(Color.WHITE, 0.6))
+
+
+## A point of card c (fractions of its size) in the effects layer's space.
+func _fx_at(c: Control, f: Vector2) -> Vector2:
+	return _fx.get_global_transform().affine_inverse() * (c.get_global_transform() * (c.size * f))
+
+
+func _canvas(c: Control) -> Rect2:
+	var t := c.get_global_transform()
+	return Rect2(t * Vector2.ZERO, t.basis_xform(c.size))
+
+
+## A traded card flies from where it was over the line to its card on the other half (which waits faded).
+func _launch_flyer(from_side: int, g: int, from: Rect2) -> void:
+	var f := GoodsCard.new()
+	f.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var src := _rows[from_side][g]["panel"] as GoodsCard
+	f.good = g
+	f.metal = src.metal
+	f.price = src.price
+	f.price_color = src.price_color
+	f.state = GoodsCard.PENDING
+	_holder.add_child(f)
+	_holder.move_child(f, _stage.get_index()) # (under the models)
+	var hinv := _holder.get_global_transform().affine_inverse()
+	f.position = hinv * from.position
+	f.size = hinv.basis_xform(from.size)
+	_fly.append({"card": f, "from": from, "side": 1 - from_side, "g": g, "t": 0.0, "crossed": false})
+
+
+func _flyer(side: int, g: int) -> GoodsCard:
+	for f in _fly:
+		if f["side"] == side and f["g"] == g:
+			return f["card"] as GoodsCard
+	return null
+
+
+func _step_flyers(delta: float) -> void:
+	if _fly.is_empty():
+		return
+	var hinv := _holder.get_global_transform().affine_inverse()
+	var glow: Color = Skins.pal(port.skin)["glow"]
+	for f in _fly.duplicate():
+		f["t"] = float(f["t"]) + delta / CROSS_TIME
+		var t := clampf(f["t"], 0.0, 1.0)
+		var to_card := _rows[f["side"]][f["g"]]["panel"] as GoodsCard
+		var to := _canvas(to_card) if to_card.is_visible_in_tree() else (f["from"] as Rect2)
+		to_card.modulate.a = 0.0 if t < 1.0 else 1.0
+		var from: Rect2 = f["from"]
+		var e := t * t * (3.0 - 2.0 * t)
+		var pos := from.position.lerp(to.position, e) + Vector2(-sin(PI * t) * 30.0 * _ui_px(), 0)
+		var sz := from.size.lerp(to.size, e) * (1.0 + 0.12 * sin(PI * t))
+		var card := f["card"] as GoodsCard
+		card.position = hinv * pos
+		card.size = hinv.basis_xform(sz)
+		card.rotation = sin(PI * t) * -0.12
+		if t >= 0.5 and not f["crossed"]:
+			f["crossed"] = true
+			_cue("cross", "cross%d" % _fly.find(f))
+			_fx.burst(hinv * (pos + sz * 0.5), glow.lerp(Color.WHITE, 0.4), 16, 340.0)
+		if t >= 1.0:
+			_cue("land", "land%d" % f["g"])
+			card.queue_free()
+			_fly.erase(f)
+	if _fly.is_empty():
+		_cued.clear()
+
+
+## Sparks and glints: the glow sprite (assets/fx/glow.png), added, moved and faded on the CPU.
+class _Fx extends Control:
+	var _tex: Texture2D = preload("res://assets/fx/glow.png")
+	var _p: Array = [] # [pos, vel, life, max life, colour, size]
+	var _glints: Array = [] # [pos, colour] for this frame
+
+	func _ready() -> void:
+		var m := CanvasItemMaterial.new()
+		m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		material = m
+
+	func burst(at: Vector2, col: Color, n: int, speed: float) -> void:
+		for i in n:
+			var a := randf_range(PI * 1.05, PI * 1.95) # (mostly up and out)
+			var v := Vector2(cos(a), sin(a)) * speed * randf_range(0.35, 1.0)
+			var life := randf_range(0.35, 0.7)
+			_p.append([at, v, life, life, col, randf_range(14.0, 30.0)])
+		if _p.size() > 160:
+			_p = _p.slice(_p.size() - 160)
+
+	func glint(at: Vector2, col: Color) -> void:
+		_glints.append([get_global_transform().affine_inverse() * at, col])
+
+	func _process(delta: float) -> void:
+		if _p.is_empty() and _glints.is_empty():
+			if visible:
+				queue_redraw()
+			return
+		for q in _p:
+			q[0] += q[1] * delta
+			q[1] = (q[1] as Vector2) * (1.0 - 2.5 * delta) + Vector2(0, 220.0 * delta)
+			q[2] -= delta
+		_p = _p.filter(func(q: Array) -> bool: return q[2] > 0.0)
+		queue_redraw()
+
+	func _draw() -> void:
+		for q in _p:
+			var k: float = q[2] / q[3]
+			var c: Color = q[4]
+			c.a = k
+			var r: float = q[5] * (0.5 + 0.5 * k)
+			draw_texture_rect(_tex, Rect2(q[0] - Vector2(r, r), Vector2(r, r) * 2.0), false, c)
+		for g in _glints:
+			var c: Color = g[1]
+			draw_texture_rect(_tex, Rect2(g[0] - Vector2(34, 34), Vector2(68, 68)), false, c)
+			draw_texture_rect(_tex, Rect2(g[0] - Vector2(70, 8), Vector2(140, 16)), false, c * Color(1, 1, 1, 0.7))
+		_glints.clear()

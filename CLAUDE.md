@@ -863,7 +863,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
 - **Decision: goods cards are space tarot cards** (the user, 2026-12-22: "The item cards need to look more like
   space tarot cards"; approved 2026-12-23: "The cards looks great", so the style is locked: change it only on their
   word). `scripts/ui/goods_card.gd` (`GoodsCard`, a Control, 3:5) draws a card from ONE baked atlas,
-  `assets/ui/cards/cards.png` (1024x816, imported as an Image, mipmapped in code; ~4.5 MB GPU): the dark card, an
+  `assets/ui/cards/cards.png` (1024x1176, imported as an Image, mipmapped in code; ~4.5 MB GPU): the dark card, an
   engraved frame in white tinted by the world's metal (`metal`: gold desert, pale blue glass, steel iron), its
   blurred glow when lit, and one engraved scene per good in the arch window (sun and rising grains by spice grade,
   moon over waves, copper sun and veined mountain, threads to a star, cogs in an orbit, a prism's rays, the eye over
@@ -874,7 +874,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   models stand lower and the scene's crown (eye, sun, star) stays seen. Each scene keeps its emblem in the top
   third for that reason. Bake: `tools/bake_cards.gd` (needs a window), then `--import`; sheet: `tools/card_sheet.gd`
   (all nine, true phone size, states, metals; `art/cards/card_sheet_v2.png`). Hook-up into the trade screen is
-  the trade screen's owner's (`TradeExchange._build_tile` / `_lit`). Art, scenes and numbers are Claude's picks.
+  the trade screen's owner's (`TradeExchange._build_tile` / `_lit`). Art, scenes and numbers are Claude's picks. **As a playing deck** (the user, 2026-12-23: "the spice should be like, a fave card you know? A 2 is a low value common commodity, higher are rarer like gold or relics", then "The suit should instead be the faction, maybe lets make only 4 factions", the four approved): `deal(suit, rank)`; each rank is a good (`RANK_GOODS`: 2 Water, 3 Salt, 4 Ore, 5 Grain, 6 Glass, 7 Parts, 8 Silk, 9 Medicine, 10 Gold, J Spice, Q Rose, K Azure, A Relics; the joker is Contraband), the suit a house (`GoodsCard.SUITS`: Ossuren, Vael, Karst, Nacre; THE one table of name, frame metal and jewel accent, with the emblems in `bake_cards.gd` `_emblem` by the same index), so a flush is one colour. Rank and emblem sit in the left 30% (what a fanned hand shows). Frames step up: plain 2-9, inner border and beads at 10, courts with a pointed canopy, pillars and a crown over the top edge (J spire, Q crescent, K five points, A halo), the Ace rays and fans. Salt, Grain, Medicine and Gold have scenes and goods v3 models (cells 10-13 of the palette) but no `Data.GOODS` rows yet. Atlas now 1024x1176. Sheet `tools/card_sheet.gd --deck` (`art/cards/deck_sheet_v2.png`). Mapping, looks and numbers Claude's.
 - UI is built in code in `scripts/ui/`. Use `set_anchors_and_offsets_preset`, not `set_anchors_preset`, on fresh
   controls (the latter keeps their zero size: the port list came out empty).
 - **Decision: the trade screens are a local bazaar with goods holograms** (the user, 2026-12-21: "The trading ui needs
@@ -940,6 +940,33 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   drag, full hold) plus a fake-touch run (buy, sell, mixed, drag back, the amount keys, deny and accept, a drag ending
   on launch, the shelves, a full hold, scroll, short of money, split vs whole, each spice grade). The amount control,
   rules and look are Claude's picks.
+  **The entrance** (the coordinator's brief, 2026-12-23, after the user's "when you land we need to have the shop ui
+  animate in slickly with effects"): `TradeExchange.enter()` plays when the port opens on the trade page, over
+  `ENTER_TIME` (1.2 s, the one number for its speed: every beat is a share of it). Beats: the ship glides in and its
+  doors open (PortUI, 0-0.45, only while the HoldView scene is on); the deal line draws out from the middle with a
+  glint on each tip (0.15-0.45); deny and accept lock in at its ends with an overshoot (0.42-0.58); the name fades
+  up (0.4-0.6); the cargo cards slide out of the hold into their places (from 0.3, 0.04 apart); the shop's cards rise
+  from the planet 60 ms apart (from 0.45), turning to face with an overshoot, the engraving lit as they come, dust in
+  the world's colour, the model flickering in (`_holo_k`); the tabs rise last (PortUI, 0.8-1). A tap or drag during
+  it ends it at once and counts as the press it is (`_input` calls `finish()` before the GUI picks the control).
+  Launch on the trade page plays it backwards over `LEAVE_TIME` (0.6 s) and then undocks; coming back from another
+  tab plays it in `ENTER_TAB` (0.25 s). The deal's payoff (`approve`): each traded card flies over the line
+  (`CROSS_TIME` 0.45 s, a copy carrying its model; the card it lands on waits faded), sparks where it crosses, and
+  the value on the line counts to nothing; with the HoldView scene on, the money on its strip counts from before to
+  after (`paid`). Only movement, scale, fade and the baked glow sprite (`assets/fx/glow.png`, added, on one
+  `_Fx` Control): no shader, no full-screen effect, no layout work (cards move from their `home`, set by `_lay`).
+  `cue(what)` marks each beat for sound (doors, line, lock, name, card, berth, tabs, leave, cross, land).
+  `tools/entrance_shots.gd`: stills frozen part way (default), `--time` (worst frame through entrance, deal, tab and
+  leave at 60, 30 and uncapped: 2026-12-23 at 390x844 on the desktop, 60 fps one 34 ms frame at the start, else
+  17 ms; 30 fps at most 35.5 ms; uncapped at most 7.5 ms entrance, 8.3 deal, 13.3 leave with the lift-off), `--clip`
+  (frames of a landing, a deal and leaving; run with `--fixed-fps 30`). Beats and numbers Claude's.
+  **The ship and hold over the cargo** (`HoldView` v2, the hold agent's, agreed 2026-12-23) is on
+  (`PortUI.HOLD_SCENE`; false brings back the plain header): on the trade page held upright, the header's frame and
+  readout rows hide (its strip reads money, hold and tank; the fill key stays), `layout(area)` gets the header and
+  the cargo half (everything above the deal line), the cargo cards hang in its `card_rect()` at its card height
+  (`TradeExchange.set_bay`; past the row's width they scroll as before), and each frame
+  `set_hangers(TradeExchange.hanger_xs())` puts a clamp over each card shown. Its doors open with the entrance
+  (`set_open`), and the money on its strip counts after a deal.
   **Decision: a port sells one to six kinds** (the user, 2026-12-23: "each planet should only be able to sell 6
   different item types max", then "Some should have less than 6, 6 should just be the max, depends on the
   development and resources of the planet"). `Data.stock(p)` / `Data.sells(p, g)`, from two numbers in each port's
