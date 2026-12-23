@@ -1,27 +1,28 @@
 class_name Prominences
-extends RefCounted
+extends MeshInstance3D
 ## Prominences and flares on a star (the user, 2026-12-22: "stars need flares and arcs"). One ribbon mesh shared by
-## every star (SLOTS bundles of STRANDS strands, SEGS segments each), drawn by shaders/prominence.gdshader, which
-## moves all of it from TIME. Models.star hangs one on each star's root, so it grows and shrinks with the star and is
-## hidden with it when the system is only a point. Per star, `tune` sets the look by its kind (from its colour and
-## size): red dwarfs flare often and hard, giants have huge slow loops, blue-white stars fewer, thinner ones.
+## every star (slots of STRANDS strands, SEGS segments each), drawn by shaders/prominence.gdshader, which moves all of
+## it from TIME. Models.star hangs one on each star's root, so it grows and shrinks with the star and is hidden with
+## it when the system is only a point. Per star, `tune` sets the look by its kind (from its colour and size): red
+## dwarfs flare often and hard, giants have huge slow loops, blue-white stars fewer, thinner ones. When the star comes
+## into view it notes where the camera is (`view`), so most new loops come up at the edge seen from there.
 
 const SHADER := preload("res://shaders/prominence.gdshader")
 const TEX := "res://assets/stars/prominence.png"
-const LOOP_SLOTS := 11 # (as in the shader)
+const LOOP_SLOTS := 11 # 5 big and 6 small (as in the shader)
 const FLARE_SLOTS := 3
-const STRANDS := 6
+const STRANDS := 10
 const SEGS := 40
 
 static var _mesh: ArrayMesh
 
 
 static func make(s: int) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
+	var mi := Prominences.new()
 	mi.name = "Prominences"
 	mi.mesh = _shared_mesh()
 	var r := Data.star_radius(s)
-	mi.custom_aabb = AABB(-Vector3.ONE * r * 2.5, Vector3.ONE * r * 5.0) # (the shader moves every vertex)
+	mi.custom_aabb = AABB(-Vector3.ONE * r * 2.0, Vector3.ONE * r * 4.0) # (the shader moves every vertex)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
@@ -29,6 +30,45 @@ static func make(s: int) -> MeshInstance3D:
 	tune(m, s)
 	mi.material_override = m
 	return mi
+
+
+var _view := Vector3.ZERO
+var _clock := 0.0
+
+
+func _ready() -> void:
+	_clock = fmod(Time.get_ticks_msec() / 1000.0, 3600.0)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED:
+		set_process(is_visible_in_tree())
+
+
+## Feeds the clock, and notes the camera's place whenever it has moved far round the star or much nearer or farther
+## (arrival, the flydown to ride it): loops that begin after that come up at the edge seen from the new place, and
+## the ones already up keep where they stand, so nothing jumps.
+func _process(delta: float) -> void:
+	var m := material_override as ShaderMaterial
+	var was := _clock
+	_clock = fmod(_clock + delta, 3600.0)
+	if _clock < was: # (the hour wrapped: every cycle starts again, all by the newest place)
+		m.set_shader_parameter("view_old", _view)
+		m.set_shader_parameter("view_at", -1.0e9)
+	m.set_shader_parameter("clock", _clock)
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var at := to_local(cam.global_position)
+	var moved := _view == Vector3.ZERO
+	if not moved:
+		var ratio := at.length() / maxf(_view.length(), 0.001)
+		moved = at.angle_to(_view) > 0.45 or ratio > 1.6 or ratio < 0.6
+	if moved:
+		m.set_shader_parameter("view_old", _view if _view != Vector3.ZERO else at)
+		m.set_shader_parameter("view", at)
+		m.set_shader_parameter("view_at", _clock)
+		_view = at
 
 
 ## The star's kind sets the numbers; its seed (the star shader's) sets where everything is.
@@ -48,11 +88,12 @@ static func tune(m: ShaderMaterial, s: int) -> void:
 	m.set_shader_parameter("turn", maxf(1.0, floorf(float(d["flow"]) * 5.0 + 0.5)))
 	m.set_shader_parameter("hot", hot.lerp(Color.WHITE, 0.15))
 	m.set_shader_parameter("cool", cool)
-	m.set_shader_parameter("loops", clampf(roundf(8.0 + 2.0 * red - 3.0 * blue + odd), 5.0, 11.0))
+	m.set_shader_parameter("loops", clampf(roundf(4.6 + red - 2.4 * blue + odd * 0.6), 2.0, 5.0))
+	m.set_shader_parameter("small", clampf(roundf(4.0 + 2.0 * red - 3.5 * blue), 1.0, 6.0))
 	m.set_shader_parameter("span", lerpf(1.0, 1.5, big) * lerpf(1.0, 0.8, blue))
 	m.set_shader_parameter("tall", lerpf(1.0, 1.3, big) * lerpf(1.0, 0.85, blue))
 	m.set_shader_parameter("life", lerpf(60.0, 110.0, big) * lerpf(1.0, 0.8, red * (1.0 - big)))
-	m.set_shader_parameter("width", lerpf(0.016, 0.01, blue) * lerpf(1.0, 1.2, red))
+	m.set_shader_parameter("width", lerpf(0.0055, 0.0035, blue) * lerpf(1.0, 1.15, red))
 	m.set_shader_parameter("flare_every", lerpf(lerpf(60.0, 24.0, red), 150.0, blue) * lerpf(1.0, 1.6, big))
 	m.set_shader_parameter("flare_hard", lerpf(lerpf(1.0, 1.6, red), 0.7, blue))
 

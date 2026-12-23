@@ -313,20 +313,27 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   after a landing plays the lift-off backwards with the engines bright. The bot docks straight away. Dev sliders
   "ship size in orbit", "ship size landed", "landing time". Numbers Claude's.
 - **Decision: prominences and flares are one shared ribbon mesh moved by one shader** (the user, 2026-12-22: "stars
-  need flares and arcs"). `scripts/fx/prominences.gd` (`Prominences.make(s)`, hung on each star's root by
+  need flares and arcs"). `scripts/fx/prominences.gd` (`Prominences`, a MeshInstance3D hung on each star's root by
   `Models.star`, so it scales and hides with the star and only the active system's is drawn): one static ArrayMesh
-  shared by every star, 11 loop slots and 3 flare slots, each a bundle of 6 strands (strand 0 a wide faint body), 40
-  segments; `shaders/prominence.gdshader` (the one new program; unshaded, alpha blend, no depth write) moves it all
-  from TIME: each slot picks feet, span, height, lean and twist per cycle from the star's `seed`, rises, writhes,
-  then sinks back or blows out at the top, and comes up elsewhere; flares are short bright tongues. Seen over the
-  bright face a loop is a darker filament (as on the real sun), against space a glowing one. A painted strip
-  (`assets/stars/prominence.png`, baked by `tools/bake_prominence.gd`: R threads and knots, G hot core) flows down
-  the legs. By kind (`Prominences.tune`, from `hot` and the radius): red stars more loops and frequent hard flares,
-  giants wider, taller, slower loops, blue-white fewer and thinner ones. Faded within `near_fade` (40) of the camera
-  and while the star is under ~4% of the screen. Every rate is a whole number of times an hour. Note: in this
-  renderer `PROJECTION_MATRIX[1][1]` can be negative (the y flip into a viewport), so the shader uses its abs. Cost:
-  ~7k vertices, one draw; measured ~0.5-1 ms a frame on the desktop at 390x844 (noisy). Alternatives: particles (not
-  in Compatibility), a rim effect in the star shader (what it had: faint, flat). Looks and numbers Claude's.
+  shared by every star, 5 big loop slots, 6 small ones that crowd round a big one and 3 flare slots, each a loose sheet
+  of 10 thin strands (strand 0 a faint soft glow), 40 segments; `shaders/prominence.gdshader` (the one new program;
+  unshaded, alpha blend, no depth write) moves it all: each slot picks feet, span, height (at most half the radius;
+  flares a little more, tapering to nothing), lean and twist per cycle from the star's `seed`, rises, sways, then
+  sinks back or blows out (bends aside, spreads, the top breaks first), and comes up elsewhere. Strands are soft to
+  nothing across, fade where a ribbon is seen end on, are brightest at the feet and broken over the top; a painted
+  strip (`assets/stars/prominence.png`, baked by `tools/bake_prominence.gd`) runs down the legs. **Most loops come up
+  at the edge as seen**: the node notes the camera's place when it moves far round the star or much nearer (arrival,
+  riding it) and loops that begin after that stand just past that edge with their feet along it, so they show
+  against space and from orbit on the horizon; loops already up keep their places (`view`, `view_old`, `view_at`),
+  so nothing jumps. That needs a clock the script can read, so the node feeds `clock` each frame (wrapping hourly;
+  every rate is a whole number of times an hour). By kind (`Prominences.tune`): red stars more loops and frequent
+  hard flares, giants wider, taller, slower loops, blue-white fewer and thinner ones (often lost in their bright
+  corona). Over the bright face a loop is a thin faint darker filament. Faded within `near_fade` (40) or half the
+  star's drawn radius of the camera, kept low when standing right by the camera (riding the sun), and faded while
+  the star is under ~4% of the screen. The hash is sine-free (the sine one put neighbouring slots in clumps).
+  `PROJECTION_MATRIX[1][1]` is negative here: the shader uses its abs (GOTCHAS). Cost: ~11k vertices, one draw, one
+  uniform a frame; frame time at 390x844 on the desktop within noise of without (+-1 ms). Alternatives: particles
+  (not in Compatibility), a rim effect in the star shader (what it had: faint, flat). Looks and numbers Claude's.
 - **Decision: clouds are a floating layer** (the user, 2026-12-20: "the atmosphere needs to be a physical floating
   layer kinda like the storms on our earth in the travel planner project", i.e. Atlas). Each planet with clouds gets
   two thin shells hugging its surface, the deck at `Models.CLOUD_LOW` (0.025 of the radius) and thinner tops at
