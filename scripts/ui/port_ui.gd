@@ -47,7 +47,7 @@ const COUNT_TIME := 0.6 # s: the money counting to what a deal left
 var _count: Array = [] # [from, to, t] while the money counts
 var _tabs_set := Vector2.INF # where the entrance last put the tabs (so a re-sort of the box is seen as their new home)
 var _tabs_home := Vector2.ZERO
-const HOLD_SCENE := true # the ship-and-hold scene over the cargo (HoldView v2, agreed 2026-12-23); false: the plain header
+const HOLD_SCENE := false # the ship-and-hold scene over the cargo (HoldView v2); off since the user, 2026-12-23: "Havjng your ship up here doesnt make sense after you land"
 var _tabs: HBoxContainer
 var _tab_buttons: Array[Button] = []
 var _launch: Button
@@ -120,8 +120,8 @@ func _ready() -> void:
 	_exchange.port = self
 	_exchange.changed.connect(_refresh_header)
 	_exchange.paid.connect(func(a: int, b: int) -> void:
-		if _holdv != null and _holdv.visible:
-			_count = [a, b, 0.0]) # (the ship's strip shows the money now; the plain header already showed the after)
+		_gold.text = str(a) # (approve refreshed the header to the new sum first)
+		_count = [a, b, 0.0]) # (the money counts from before to after; while a deal is pending it shows what you have now)
 	_pages.add_child(_exchange)
 	_build_yard()
 	_build_ships()
@@ -730,7 +730,10 @@ func _refresh_header() -> void:
 	if tab == 0 and _exchange != null and _exchange.pending.any(func(n: int) -> bool: return n != 0):
 		# what the money and the hold will be if the deal is accepted; the short one in red
 		var q := _exchange.quote()
-		gold = q["gold"]
+		if _holdv == null or not _holdv.visible:
+			gold = run.gold # (the deal line shows the change; the money counts to the new sum after accept)
+		else:
+			gold = q["gold"]
 		gold_ok = q["gold_ok"]
 		space_ok = q["space_ok"]
 		cargo = []
@@ -824,7 +827,10 @@ func _step_entrance(delta: float) -> void:
 		var v := roundi(lerpf(float(_count[0]), float(_count[1]), 1.0 - pow(1.0 - t, 2.0)))
 		var r := main.run
 		var used := r.capacity() - r.space()
-		_holdv.set_readouts(v, v, true, used, used, r.capacity(), r.fuel, r.fuel_max())
+		if _holdv != null and _holdv.visible:
+			_holdv.set_readouts(v, v, true, used, used, r.capacity(), r.fuel, r.fuel_max())
+		else:
+			_gold.text = str(v)
 		if t >= 1.0:
 			_count.clear()
 			_refresh_header()
