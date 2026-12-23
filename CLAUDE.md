@@ -1011,6 +1011,28 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   bronze rail on two arms spanning the hand, a smaller idle engine glow, a slow drift), `tools/build_hold.py`,
   `assets/models/hold/hold.glb`, `art/hold/hold.blend`, `tools/hold_shots.gd`. `PortUI.HOLD_SCENE = false` turns
   it off (the port's owner's switch). v1 (a bay box over a hidden hull) was rejected before it.
+  **The card trade screen** (2026-12-23; the goods exchange above is retired in
+  `scripts/ui/retired/trade_exchange_goods_v2.gd.txt`): `TradeExchange` deals your hand (`RunState.hand`, 7-12 by
+  hull, `capacity()`) and the planet's table (at most six, rows of three under the line). Held upright the hand is
+  one overlapping row in a tray whose upper rim is PortUI's slim header (`set_rim(rect, row_end)`); the sets and
+  sort keys stand in the rim's band under money, hold and tank, beside your side's emblem (`run.side`) and the
+  fitted parts' roundels (lit while their step adds to the deal). Held sideways the hold is a narrow column: up to
+  four rows, whichever gives the biggest card, keys at the tray's top. A tap or pull moves a card across; cards
+  going out drop under the lip, the sets they make are named under them, and the value builds step by step on the
+  line (each multiplier a chip flying in), the side a sale helps on the map shown as its emblem with a rising
+  chevron (`quote().sway`, no number). Only the top card of an overlap carries its hologram (a card going out
+  whose right neighbour stays in counts as on top). Goods names come from the data (`Cards.name_of`; the
+  holograms from `Cards.good` of each rank, so retired goods never load). **Orders**: `DemandLetter`s by the
+  planet's name open a `DemandCard` (also the chart's): who asks, the set's name ("Pair of Silk"), the set as
+  small goods cards (blank faces with a mark or emblem where any card will do, the ones your hand holds lit in
+  teal), "Any <faction> port" (Corith for the throne), days left, the prize, and a key that sets course to the
+  nearest port that takes it (hidden when docked at one). **Parts page** (`PartsPage`, tab 1): your slots
+  (sell "+n" in green, two taps), then the port's offers (the price from `run.part_price`, red when short; dim with
+  no free slot), or "won't sell you parts" when its faction dislikes you; rows grow to fill the page (128-176) and
+  leave a gap where PortUI's leave key stands (on tabs 1 and 2 at the deny key's place upright, above the tabs
+  sideways). Check: `tools/card_trade_shots.gd` (`--hands=7,12`, `--time`, `--build`, `--touch` a fake-finger
+  run over every control, "TOUCH fails 0" at 390x844, 360x640 and 844x390 on 2026-12-23; frame time with 12 cards
+  sideways mean 7.1 ms, worst 12 ms on the desktop). Layout, words and numbers Claude's.
   **Decision: a port sells one to six kinds** (the user, 2026-12-23: "each planet should only be able to sell 6
   different item types max", then "Some should have less than 6, 6 should just be the max, depends on the
   development and resources of the planet"). `Data.stock(p)` / `Data.sells(p, g)`, from two numbers in each port's

@@ -1,12 +1,16 @@
 extends SceneTree
 ## The card trade screen: stills of hands of several sizes in the cargo tray, a set lit up, the hint marks, and a clip of
 ## the deal's value building (frames into <out>/build/).
-## "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tools/card_trade_shots.gd -- --out=<dir> [--hands=2,8,18] [--build] [--time]
+## "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tools/card_trade_shots.gd -- --out=<dir> [--hands=7,9] [--build] [--time] [--touch]
+## --touch: a fake-finger run over every control (take, deal, pull, deny, sort, sets, a letter, accept, the parts page's
+## sell, the leave key); prints TOUCH lines and "TOUCH fails N".
 
 var out := "user://card_trade_shots"
 var hands := [8]
 var build := false
 var timing := false
+var touch := false
+var fails := 0
 var main: Main
 var port: PortUI
 var ex: TradeExchange
@@ -22,8 +26,139 @@ func _initialize() -> void:
 			build = true
 		elif a == "--time":
 			timing = true
+		elif a == "--touch":
+			touch = true
 	DirAccess.make_dir_recursive_absolute(out + "/build")
 	_run()
+
+
+func _touch(at: Vector2, pressed: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = 0
+	e.position = root.get_final_transform() * at
+	e.pressed = pressed
+	Input.parse_input_event(e)
+
+
+func _drag(at: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = 0
+	e.position = root.get_final_transform() * at
+	Input.parse_input_event(e)
+
+
+func _tap(a: Vector2) -> void:
+	_touch(a, true)
+	await _frames(2)
+	_touch(a, false)
+	await _frames(4)
+
+
+func _pull(a: Vector2, b: Vector2, steps := 10) -> void:
+	_touch(a, true)
+	await _frames(2)
+	for k in steps:
+		_drag(a.lerp(b, (k + 1.0) / steps))
+		await _frames(1)
+	_touch(b, false)
+	await _frames(4)
+
+
+func _mid(c: Control) -> Vector2:
+	return c.get_global_rect().get_center()
+
+
+## What the GUI would hand a touch at a to (for a failed check).
+func _under(a: Vector2) -> String:
+	var m := InputEventMouseMotion.new()
+	m.position = root.get_final_transform() * a
+	Input.parse_input_event(m)
+	await _frames(2)
+	var c := root.gui_get_hovered_control()
+	return str(c.get_path()) if c != null else "nothing"
+
+
+func _check(what: String, ok: bool, more := "") -> void:
+	print("TOUCH %s %s %s" % ["ok  " if ok else "FAIL", what, more])
+	if not ok:
+		fails += 1
+
+
+func _touch_run() -> void:
+	var run := main.run
+	_set_hand(7)
+	ex.enter(TradeExchange.ENTER_TIME)
+	await _wait(TradeExchange.ENTER_TIME + 0.4)
+	ex.finish()
+	await _frames(6)
+	# take a planet card by a tap
+	await _tap(_mid(ex._tcards[0]))
+	await _wait(0.5)
+	_check("tap a planet card takes it", ex.take.has(0), str(ex.take))
+	# deny clears
+	await _wait(TradeExchange.KEY_LOCK + 0.1)
+	await _tap(_mid(ex._clear_b))
+	await _frames(4)
+	_check("deny clears the deal", not ex.any())
+	# a hand card pulled down past the line goes out
+	var last := ex._hcards[ex._order.size() - 1]
+	var a := _mid(last)
+	var line := ex._clear_b.get_global_rect().get_center()
+	await _pull(a, Vector2(a.x, line.y + 120.0) if ex.stacked else Vector2(line.x + 120.0, a.y))
+	await _wait(0.5)
+	_check("pull a hand card down deals it", not ex.give.is_empty(), str(ex.give))
+	await _wait(TradeExchange.KEY_LOCK + 0.1)
+	await _tap(_mid(ex._clear_b))
+	await _frames(4)
+	# sort and sets keys (in the rim's band)
+	var was: bool = ex.sort_by_suit
+	await _tap(_mid(ex._sort_b))
+	_check("sort key toggles", ex.sort_by_suit != was, "" if ex.sort_by_suit != was else await _under(_mid(ex._sort_b)))
+	await _tap(_mid(ex._sets_b))
+	_check("sets key opens the sets", ex._sets_panel.visible, "" if ex._sets_panel.visible else await _under(_mid(ex._sets_b)))
+	ex.show_sets(false)
+	await _frames(4)
+	# a letter opens its card, a tap closes it
+	if ex._letters.get_child_count() > 0:
+		await _tap(_mid(ex._letters.get_child(0) as Control))
+		await _frames(6)
+		_check("a letter opens", ex._demand_card.visible)
+		await _tap(Vector2(20, 20))
+		await _frames(4)
+		_check("a tap closes the letter", not ex._demand_card.visible)
+	# take and accept
+	var before := run.hand.size()
+	await _tap(_mid(ex._tcards[0]))
+	await _wait(0.6)
+	ex._finish_build()
+	await _frames(4)
+	if bool(ex._q.get("ok", false)):
+		await _tap(_mid(ex._ok_b))
+		await _wait(1.2)
+		_check("accept buys", run.hand.size() == before + 1, "%d -> %d" % [before, run.hand.size()])
+	else:
+		print("TOUCH skip accept: ", ex._q.get("why", ""))
+	# parts page: sell a part with two taps
+	run.parts.clear()
+	run.parts.append("feeder")
+	port.show_tab(1)
+	await _frames(10)
+	var g0 := run.gold
+	var key: Control = port._parts.find_child("Sell_feeder", true, false)
+	_check("sell key there", key != null)
+	if key != null:
+		await _tap(_mid(key))
+		key = port._parts.find_child("Sell_feeder", true, false)
+		await _tap(_mid(key))
+		await _frames(4)
+		var sold := not run.parts.has("feeder") and run.gold > g0
+		_check("two taps sell a part", sold, "%d -> %d %s" % [g0, run.gold, "" if sold else await _under(_mid(key))])
+	# the leave key leaves
+	await _wait(0.3)
+	await _tap(_mid(port._leave_b))
+	await _wait(1.5)
+	_check("leave key undocks", main.state != Main.S.PORT, "state %d" % main.state)
+	print("TOUCH fails ", fails)
 
 
 func _wait(sec: float) -> void:
@@ -81,6 +216,11 @@ func _run() -> void:
 	ex.show_sets(false)
 	var size := DisplayServer.window_get_size()
 	var tag := "%dx%d" % [size.x, size.y]
+	if touch:
+		await _touch_run()
+		print("DONE")
+		quit()
+		return
 	for n in hands:
 		_set_hand(n)
 		ex.enter(TradeExchange.ENTER_TIME)
@@ -121,7 +261,7 @@ func _run() -> void:
 	# parts on the rim, a demand letter by the name, the letter opened, the parts page
 	var run := main.run
 	run.parts.clear()
-	for id in ["broker", "fence"]:
+	for id in ["feeder", "broker"]:
 		if run.parts.size() < run.part_slots():
 			run.parts.append(id)
 	var p := port.planet
@@ -138,14 +278,41 @@ func _run() -> void:
 	await _shot("%s_letters" % tag)
 	print("LETTERS ", ex._letters.get_child_count(), " faction ", f)
 	if ex._letters.get_child_count() > 0:
-		ex._demand_card.open(run, run.demands.size() - 1, port.skin)
+		ex._demand_card.open(run, run.demands.size() - 1, port.skin, p)
 		await _frames(12)
 		await _shot("%s_demand" % tag)
 		ex._demand_card.visible = false
+		# another house's flush, asked elsewhere: its course key sets the course there
+		var g2 := (f + 1) % 4 if f >= 0 else 2
+		run.demands.append({"faction": g2, "port": RunState.seat_port(g2), "need": "flush", "rank": 0, "by": run.day + 2.0, "prize": 1600})
+		ex._demand_card.open(run, run.demands.size() - 1, port.skin, p)
+		await _frames(12)
+		await _shot("%s_demand_flush" % tag)
+		var to: int = ex._demand_card._to
+		ex._demand_card._go.pressed.emit()
+		await _frames(2)
+		print("COURSE key to ", to, " (", Data.planet_name(to) if to >= 0 else "-", ") main.course ", main.course, " takes ", RunState.takes(g2, to) if to >= 0 else false)
+		main.course = -1
+		run.demands.pop_back()
+		await _wait(0.6)
 	port.show_tab(1)
 	await _frames(8)
 	await _shot("%s_parts" % tag)
-	print("OFFERS ", run.offers(p), " slots ", run.part_slots())
+	print("OFFERS ", run.offers(p), " slots ", run.part_slots(), " leave key ", port._leave_b.visible, " ", port._leave_b.get_global_rect())
+	# the leave key's gap: no plate's roundel under it
+	var lr: Rect2 = port._leave_b.get_global_rect()
+	var hit := 0
+	for pl in port._parts.find_children("*", "PartPlate", true, false):
+		var g := (pl as Control).get_global_rect()
+		var rr := Rect2(g.position, Vector2(g.size.y, g.size.y)) # (the roundel's square at the plate's left)
+		if (pl as Control).is_visible_in_tree() and rr.intersects(lr):
+			hit += 1
+	print("PARTS under the leave key: ", hit)
+	# the ships page with the leave key
+	port.show_tab(2)
+	await _frames(10)
+	await _shot("%s_ships" % tag)
+	print("SHIPS leave key ", port._leave_b.visible, " ", port._leave_b.get_global_rect())
 	port.show_tab(0)
 	ex.finish()
 	await _frames(4)
@@ -168,7 +335,7 @@ func _run() -> void:
 		await _frames(2)
 		print("BUILD frames ", st[0])
 	if timing:
-		_set_hand(19)
+		_set_hand(12)
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		Engine.max_fps = 0
 		await _wait(0.5)

@@ -915,8 +915,9 @@ func _step_tray() -> void:
 		_header.self_modulate.a = 0.0
 		_header.modulate.a = minf(1.0, k * 2.0)
 		var r := _header.get_global_rect()
-		r.position.y -= (_header.position.y - _header_home.y) * _body.scale.y
-		_exchange.set_rim(r)
+		var lift := (_header.position.y - _header_home.y) * _body.scale.y
+		r.position.y -= lift
+		_exchange.set_rim(r, _r2.get_global_rect().end.y - lift)
 	else:
 		_header_dy = 0.0
 		_header.self_modulate.a = 1.0
@@ -929,7 +930,11 @@ func _step_tray() -> void:
 		_leave_b.visible = show
 		if show:
 			var r := _exchange.leave_key_rect()
-			if r.size.x < 8.0:
+			if landscape: # (sideways the deny key stands mid-screen, over the ship's view: here above the tabs instead)
+				var tr := _tabs.get_global_rect()
+				var sz := Vector2(96, 96) * _body.scale
+				r = Rect2(Vector2(tr.position.x, tr.position.y - sz.y - 12.0 * _body.scale.y), sz)
+			elif r.size.x < 8.0:
 				r = Rect2(Vector2(20, _tabs.get_global_rect().position.y - 120.0), Vector2(96, 96) * _body.scale)
 			_leave_b.position = r.position
 			_leave_b.size = r.size
