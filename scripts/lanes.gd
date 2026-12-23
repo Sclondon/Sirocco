@@ -58,6 +58,13 @@ const HOUSE_GLOW := {
 }
 const THRONE := "Corith" # the one house outside the four factions that keeps warships, at home only
 const THRONE_COL := Color(0.85, 0.9, 1.0) # its fleet's light: pale silver, apart from the four sides' colours
+## Warships' hulls are multiplied this far toward their side's hue (the coordinator, 2026-12-23: "a multiply on the
+## shared material, 20 to 30 percent"): one copy of each of the design's materials per colour, cached (_tinted).
+const HULL_TINT := 0.28
+## A side's lights where its card metal will not do as a glow: Karst's maroon (0.78, 0.3, 0.33) read as rose beside the
+## pirates' red, so its engines, banners and far lights burn a brighter crimson toward maroon, no orange (the coordinator).
+const FLEET_LIGHT := {"Karst": Color(0.86, 0.12, 0.3)}
+const BANNER_K := 0.45 # a banner light's size against the warship's widest (was 0.3; "half as big again")
 
 # outposts shrink with the ship's distance like planets do, only harder (the user, 2026-12-22: "the space stations
 # should not be big from far away"): true size within outpost_near of the rim, outpost_min beyond outpost_far, the
@@ -91,6 +98,7 @@ var rng := RandomNumberGenerator.new()
 var _ends := {} # place key -> [[route, at_end], ...]
 var _buckets := {} # colour key -> {mm, mi}
 var _pool := {} # model|colour -> Array[Node3D]
+var _tints := {} # material instance id|colour -> its tinted copy (warship hulls)
 var _house_mats := {} # house -> its outposts' one material
 var _near_count := 0
 var _reach := 1.0 # how far specks show, times FarSize's (longer at fold speed)
@@ -384,7 +392,7 @@ func fleet_for(s: int) -> Array:
 		for n in fr["systems"]:
 			if String(n) != lead:
 				designs.append(Data.navy_model(String(n)))
-		return [fr["col"] as Color, designs, f]
+		return [FLEET_LIGHT.get(fr["name"], fr["col"]) as Color, designs, f]
 	if s >= 0 and Data.system_name(s) == THRONE:
 		return [THRONE_COL, [Data.navy_model(THRONE)], -1]
 	return []
@@ -1225,6 +1233,8 @@ func _take(model: String, c: Color) -> Node3D:
 		n.show()
 		return n
 	var t := Models.house_ship(model.substr(6)) if model.begins_with("house:") else Models.fleet(model)
+	if model.begins_with("house:"):
+		_tint_hull(t, c) # before the engine glow joins it
 	var e := Data.engine_for(model).duplicate(true)
 	e["col"] = c
 	e["core"] = c.lerp(Color.WHITE, 0.6)
@@ -1234,13 +1244,33 @@ func _take(model: String, c: Color) -> Node3D:
 	tg.power = 0.8
 	if model.begins_with("house:"): # a warship flies its side's light over its spine (the hull keeps its own texture)
 		var box := Main._model_box(t)
-		var bl := Fx.sprite("glow", c * 1.5, maxf(maxf(box.size.x, box.size.z) * 0.3, 2.0))
+		var bl := Fx.sprite("glow", c * 1.5, maxf(maxf(box.size.x, box.size.z) * BANNER_K, 3.0))
 		bl.name = "Banner"
 		bl.position = Vector3(box.get_center().x, box.end.y + 0.4, box.get_center().z)
 		t.add_child(bl)
 	t.set_meta("pool", key)
 	add_child(t)
 	return t
+
+
+## Multiplies a warship's hull gently toward its side's hue (HULL_TINT): its texture kept, the albedo colour of a
+## copy of each material, one copy per material and colour for every ship of that design and side. A pale colour
+## (the throne's silver) keeps its paleness; others are taken at full saturation so the tint reads at that strength.
+func _tint_hull(t: Node3D, c: Color) -> void:
+	var hue := Color.from_hsv(c.h, c.s if c.s < 0.3 else 0.9, 1.0)
+	var mul := Color.WHITE.lerp(hue, HULL_TINT)
+	for n in t.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		for k in mi.mesh.get_surface_count():
+			var src := mi.get_active_material(k) as BaseMaterial3D
+			if src == null:
+				continue
+			var key := "%d|%s" % [src.get_instance_id(), c.to_html()]
+			if not _tints.has(key):
+				var cp := src.duplicate() as BaseMaterial3D
+				cp.albedo_color = src.albedo_color * mul
+				_tints[key] = cp
+			mi.set_surface_override_material(k, _tints[key])
 
 
 func _release(m: Dictionary) -> void:

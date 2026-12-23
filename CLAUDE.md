@@ -770,7 +770,15 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   (`Data.HOUSE_SHIPS`, hull textures kept) with the design of the house whose system the group is from in the lead,
   so all twelve house designs fly (patrols lead plus two wings, spice escorts all three, convoy escorts the lead and
   one other); engines, a banner light over each warship's spine (Fx glow sprite, made once per pooled model) and the
-  far lights and scanner marks (the console screen reads the lead's colour) in the faction's `col`. Corith flies its
+  far lights and scanner marks (the console screen reads the lead's colour) in the faction's `col`, the cards' `metal`
+  (the user, 2026-12-23: "The blue should be deeper, and the pink more purple, the red more maroon", for everything
+  of the factions). Karst's lights are `Lanes.FLEET_LIGHT` crimson (0.86, 0.12, 0.3), maroon brightened to glow: its
+  card metal read rose beside the pirates, whose engines moved toward orange for it (`Data.PIRATE_ENGINE` 1.0, 0.26,
+  0.04, was 1.0, 0.16, 0.08). Hulls are multiplied `HULL_TINT` (28%) toward their side's hue (`_tint_hull`: one
+  copy of each design's materials per colour, textures kept, no new texture); banners are `BANNER_K` 0.45 of the
+  widest (was 0.3). The four seats' station palettes (`build_stations.py` PALETTES, `--only palettes` repaints
+  only the PNGs) carry the deep colour on panels, trim and special and the light metal on accents and glow, body
+  kept (sand, or Karst's steel; no orange). Corith flies its
   own at home in pale silver (`THRONE_COL`). Sol and unclaimed space keep no warships: a patrol from there stands down
   as a plain trader (its `duty` stays patrol) and convoys hire plain gunships in traders' colours. Capital stations
   wear their faction's palette (the four seats' own palette files), Corith its own, others neutral (`_palette`).

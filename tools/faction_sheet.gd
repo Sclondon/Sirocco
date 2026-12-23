@@ -99,6 +99,22 @@ func _run() -> void:
 		l.modulate = fleet[0]
 		l.position = cam.unproject_position(t * Vector3(-55.0, (2 - row) * 15.0 + 3.0, -110.0)) - Vector2(80, 16)
 		layer.add_child(l)
+	# pirates under the four sides, in their own engines, so Karst's maroon can be told from the pirates' red
+	var prow := seats.size()
+	for j in 3:
+		var pm := Models.fleet(Data.PIRATE_MODEL)
+		var pg := EngineGlow.new()
+		pm.get_child(0).add_child(pg)
+		pg.setup(Data.PIRATE_ENGINE)
+		pg.power = 0.8
+		main.add_child(pm)
+		placed.append([pm, Vector3((j - 1) * 30.0, (2 - prow) * 15.0 + 3.0, -110.0)])
+	var pl := Label.new()
+	pl.text = "Pirates"
+	pl.add_theme_font_size_override("font_size", 26)
+	pl.modulate = Data.PIRATE_ENGINE["col"]
+	pl.position = cam.unproject_position(t * Vector3(-55.0, (2 - prow) * 15.0 + 3.0, -110.0)) - Vector2(80, 16)
+	layer.add_child(pl)
 	for i in 20:
 		await process_frame
 		t = cam.global_transform
