@@ -513,30 +513,48 @@ static func _plates(sd: int, n: int, cont: float) -> Dictionary:
 	return {"c": cs, "base": base, "cont": is_cont, "conv": conv}
 
 
-## The two nearest plates to p and how far p is from their edge (0 on the edge).
+## exp(-e / k) with its point at e = 0 rounded off (same value there, no kink): a ridge, trench or rift along a plate
+## edge peaked in a one-texel line on the edge, which drew as a dotted, stair-stepped line once a world was large.
+static func _soft_exp(e: float, k: float) -> float:
+	var r := 1.0 * k
+	return exp(-(sqrt(e * e + r * r) - r) / k)
+
+
+## The two nearest plates to p, how far p is from their edge (0 on the edge), and how far the second is from being
+## overtaken by a third (0 where three plates meet: what the edge between the first two is changes there).
 static func _plate_at(pl: Dictionary, p: Vector3) -> Array:
 	var cs: Array[Vector3] = pl["c"]
 	var b1 := -2.0
 	var b2 := -2.0
+	var b3 := -2.0
 	var i1 := 0
 	var i2 := 0
+	var i3 := 0
 	for k in cs.size():
 		var d := p.dot(cs[k])
 		if d > b1:
+			b3 = b2
+			i3 = i2
 			b2 = b1
 			i2 = i1
 			b1 = d
 			i1 = k
 		elif d > b2:
+			b3 = b2
+			i3 = i2
 			b2 = d
 			i2 = k
-	return [i1, i2, b1 - b2]
+		elif d > b3:
+			b3 = d
+			i3 = k
+	return [i1, i2, b1 - b2, b2 - b3, i3]
 
 
 ## Heights for a rocky world from its plates. Returns [heights, plate edge distance, convergence at the edge].
 func _plate_heights(sd: int, g: Dictionary) -> Array:
 	var pl := _plates(sd, int(g.get("plates", 14)), float(g.get("cont", 0.4)))
 	var nwp := _noise(sd + 1, 1.1, 3)
+	var nwp2 := _noise(sd + 7, 4.5, 2)
 	var nh := _noise(sd + 2, 2.2, 6, 0.52)
 	var nhw := _noise(sd + 3, 1.6, 3)
 	var nr := _noise(sd + 4, 2.0, 4, 0.5)
@@ -554,33 +572,49 @@ func _plate_heights(sd: int, g: Dictionary) -> Array:
 	var ms := PackedFloat32Array()
 	ms.resize(W * H)
 	var base: PackedFloat32Array = pl["base"]
+	var cs: Array[Vector3] = pl["c"]
 	for y in H:
 		for x in W:
 			var p := _dir(x, y, W, H)
-			var pw := _warp(p, nwp, 0.22) # the plates' edges wander
+			var pw := _warp(_warp(p, nwp, 0.22), nwp2, 0.035) # the plates' edges wander (the finer warp keeps them from running dead straight)
 			var q := _plate_at(pl, pw.normalized())
 			var i1: int = q[0]
 			var i2: int = q[1]
 			var e: float = q[2]
+			# Everything below must be continuous across a plate edge (e = 0, where i1 and i2 swap) and where a third
+			# plate takes over as i2 (q[3] = 0): a value that jumps there is cut per texel in the map, a straight
+			# stair-stepped cliff or colour edge once a world is drawn large (Corvel on the title, 2026-12-23).
+			var jn := smoothstep(0.0, 0.04, float(q[3])) # (edge features fade out where three plates meet)
 			var b1 := base[i1]
 			var b2 := base[i2]
-			var h := lerpf((b1 + b2) * 0.5, b1, smoothstep(0.0, 0.16, e)) # shelves and slopes where plates meet
+			# shelves and slopes where plates meet: toward a soft mean of the plates by nearness (every plate weighted
+			# exp(dot / 0.03), so no swap of nearest, second or third plate makes it jump)
+			var pn := pw.normalized()
+			var ws := 0.0
+			var wb := 0.0
+			for k in cs.size():
+				var wk := exp((pn.dot(cs[k]) - 1.0) / 0.03)
+				ws += wk
+				wb += wk * base[k]
+			var h := lerpf(wb / maxf(ws, 1e-30), b1, smoothstep(0.0, 0.16, e))
 			var c: float = pl["conv"][mini(i1, i2) * 64 + maxi(i1, i2)]
 			# hills: warped fbm, stronger on land plates
 			var ph := _warp(p, nhw, 0.35)
-			h += nh.get_noise_3dv(ph) * hills * (1.0 if pl["cont"][i1] else 0.6)
+			var hk := lerpf((float(pl["cont"][i1]) + float(pl["cont"][i2])) * 0.2 + 0.6, 1.0 if pl["cont"][i1] else 0.6, smoothstep(0.0, 0.1, e))
+			h += nh.get_noise_3dv(ph) * hills * hk
 			# mountain belts along converging edges (ridged, broken up along their length), rifts along parting ones
-			var belt := exp(-e / 0.05)
+			var belt := _soft_exp(e, 0.05) * jn
 			if c > 0.1:
 				var r := 1.0 - absf(nr.get_noise_3dv(ph * 1.3))
 				var along := 0.55 + 0.45 * nh.get_noise_3dv(p * 2.7 + Vector3(3, 1, 2))
 				var mt := mtn * c * belt * (0.6 + 0.4 * r * r) * along
 				h += mt
 				ms[y * W + x] = mt / maxf(mtn, 0.01)
-				if pl["cont"][i1] != pl["cont"][i2] and not pl["cont"][i1]:
-					h -= 0.12 * c * exp(-e / 0.015) # trench on the oceanic side
+				if pl["cont"][i1] != pl["cont"][i2]: # trench on the oceanic side (half of it at the edge itself, from both sides)
+					var side := smoothstep(0.0, 0.03, e) * (1.0 if not pl["cont"][i1] else -1.0)
+					h -= 0.12 * c * _soft_exp(e, 0.015) * (0.5 + 0.5 * side) * jn
 			elif c < -0.1:
-				h -= 0.08 * -c * exp(-e / 0.02)
+				h -= 0.08 * -c * _soft_exp(e, 0.02) * jn
 			h += nd.get_noise_3dv(ph * 1.7) * float(g.get("fine", 0.012)) # fine relief
 			h += (1.0 - absf(nd.get_noise_3dv(ph * 3.1 + Vector3(2, 0, 5)))) * float(g.get("crags", 0.0)) * (0.3 + belt) # crags, most in the ranges
 			h += ncont.get_noise_3dv(ph) * contk # continent-scale shapes not tied to the plates
@@ -904,9 +938,9 @@ func _lava(look: Dictionary, g: Dictionary) -> Image:
 			# rifts: parting edges glow along a thin, wandering line, with a cooling halo
 			if cv[j] < -0.05:
 				var w := 0.006 + 0.012 * (0.5 + 0.5 * nfl.get_noise_3dv(p * 2.0))
-				heat = maxf(heat, exp(-es[j] / w) * smoothstep(-0.05, -0.35, cv[j]))
+				heat = maxf(heat, _soft_exp(es[j], w) * smoothstep(-0.05, -0.35, cv[j]))
 			elif cv[j] > 0.3:
-				heat = maxf(heat, 0.45 * exp(-es[j] / 0.01) * smoothstep(0.0, 0.4, nfl.get_noise_3dv(p * 3.0)))
+				heat = maxf(heat, 0.45 * _soft_exp(es[j], 0.01) * smoothstep(0.0, 0.4, nfl.get_noise_3dv(p * 3.0)))
 			# volcanoes: caldera glow and radial flows
 			for v in vols:
 				var c: Vector3 = v[0]

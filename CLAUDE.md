@@ -408,6 +408,14 @@ regeneration (`git checkout -- <file>`, then `--import`).
   - The cloud shells drop their far side (back faces) when the camera is outside them: drawn without depth, the
     unlit underside showed as a thin dark arc past the planet's limb (Venus and Titan showed it most).
   Saturn, Uranus and Neptune have no usable map and are painted as giants.
+  **Plate edges are smooth** (2026-12-23, the coordinator, after Corvel showed stair-stepped cliffs and dotted lines
+  on the title, where its map is ~13 px a texel): every term of `_plate_heights` is continuous where the nearest
+  plates swap (the shelf height is a soft mean of all plates by nearness, ridges, trenches and rifts use `_soft_exp`
+  and fade where three plates meet, the hills' land or sea strength blends across the edge) and the edges get a
+  second, finer warp, so they no longer run dead straight. The 39 plate worlds (terra, ice, lava, desert) were
+  rebaked; their maps before are in `assets/planets/retired_v2/` (.gdignore'd). Still to look at (seen on one
+  sheet of all 68): tile seams in some NASA-based moon mosaics (Callisto, Titan, Tolt, Gorse) and mirrored streaks
+  in Mercury's south polar fill.
   `--res=2048 --outdir=<dir> --suffix=_2k` writes copies at another size elsewhere (used for the Guild Archive video).
   All 68 worlds have a `gen` table since 2026-12-22.
   Method, looks and numbers are Claude's picks.
