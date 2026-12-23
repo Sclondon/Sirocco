@@ -268,7 +268,7 @@ static func planet(i: int) -> Node3D:
 		ms.rings = 12
 		var mm := ShaderMaterial.new()
 		mm.shader = PLANET_SHADER
-		_map(root, mm, "surface", "res://assets/planets/%s_surface.png" % String(sc[4]))
+		_map(root, mm, "surface", "res://assets/planets/%s_surface.png" % String(sc[4]), false) # (tiny always: the small map)
 		mm.set_shader_parameter("liquid_shine", 0.0)
 		mm.set_shader_parameter("land_rough", 0.95)
 		mm.set_shader_parameter("atmo_strength", 0.0)
@@ -326,18 +326,76 @@ static func _annulus(r0: float, r1: float, seg: int) -> ArrayMesh:
 
 ## Notes a map to load later: planet maps are loaded only while their system is near (Main.set_system_maps), so
 ## the 46 bodies' textures are never all in memory at once on a phone.
-static func _map(root: Node3D, m: Material, param: String, path: String) -> void:
-	root.set_meta("maps", (root.get_meta("maps", []) as Array) + [[m, param, path]])
+## `detail` false keeps it at the small map even up close (scenery moons). Tiers: MAP_TIERS below.
+static func _map(root: Node3D, m: Material, param: String, path: String, detail := true) -> void:
+	root.set_meta("maps", (root.get_meta("maps", []) as Array) + [[m, param, path, detail]])
 
 
-## Loads (on) or lets go of (off) every map a planet node noted with _map.
-static func set_maps(root: Node3D, on: bool) -> void:
+## Decision: planet maps by drawn size (the coordinator, 2026-12-23: "a small version for the far bodies of the
+## active system, the full map only for the one or two you're near, eased in before it's noticeable"; no lower
+## resolution up close). Each surface and cloud map has copies at 256x128 (assets/planets/small/) and 512x256
+## (mid/), made by tools/bake_small_maps.gd. A body draws the smallest that still gives at least a texel a pixel
+## across its disc (Main._map_detail picks the tier, loads the next one in the background and puts it on here), so at
+## each switch the bigger map's mip level is the smaller map's size and nothing changes on screen; the full 1024x512
+## map only for the one or two you're near. Memory a map (RGBA8 with mips): 0.17 MB small, 0.67 mid, 2.8 full.
+## Mipmapping and on-demand loading of a lower level is the usual texture streaming; Godot 4 has none built in.
+const MAP_TIERS := ["small", "mid", ""] # 0, 1, 2 = full
+
+
+## The map at tier t (0 small, 1 mid, 2 full) for a full map's path, or the full path when there is no copy.
+static func tier_path(path: String, t: int) -> String:
+	if t >= 2:
+		return path
+	var s := path.get_base_dir() + "/" + String(MAP_TIERS[t]) + "/" + path.get_file()
+	return s if ResourceLoader.exists(s) else path
+
+
+static func small_path(path: String) -> String:
+	return tier_path(path, 0)
+
+
+## The maps of a planet node at tier t that set_detail would load (only those with smaller copies).
+static func tier_paths(root: Node3D, t: int) -> PackedStringArray:
+	var out := PackedStringArray()
 	for e: Array in root.get_meta("maps", []):
-		var tex: Texture2D = load(String(e[2])) if on else null
-		if e[0] is ShaderMaterial:
-			(e[0] as ShaderMaterial).set_shader_parameter(String(e[1]), tex)
-		else:
-			(e[0] as StandardMaterial3D).albedo_texture = tex
+		if _tiered(e) and not out.has(tier_path(String(e[2]), t)):
+			out.append(tier_path(String(e[2]), t))
+	return out
+
+
+static func _tiered(e: Array) -> bool:
+	return e.size() > 3 and bool(e[3]) and small_path(String(e[2])) != String(e[2])
+
+
+## The tier a planet node draws now (0 until Main raises it).
+static func tier(root: Node3D) -> int:
+	return int(root.get_meta("tier", 0))
+
+
+## Loads (on) or lets go of (off) every map a planet node noted with _map, at its tier (set_detail).
+static func set_maps(root: Node3D, on: bool) -> void:
+	if not on:
+		root.set_meta("tier", 0) # (back on, it starts small and Main decides again)
+	var t := tier(root)
+	for e: Array in root.get_meta("maps", []):
+		_put(e, load(tier_path(String(e[2]), t if _tiered(e) else 0)) if on else null)
+
+
+## Puts a planet's maps at tier t (only on a planet whose maps are on: its system is drawn).
+static func set_detail(root: Node3D, t: int) -> void:
+	if tier(root) == t:
+		return
+	root.set_meta("tier", t)
+	for e: Array in root.get_meta("maps", []):
+		if _tiered(e):
+			_put(e, load(tier_path(String(e[2]), t)))
+
+
+static func _put(e: Array, tex: Texture2D) -> void:
+	if e[0] is ShaderMaterial:
+		(e[0] as ShaderMaterial).set_shader_parameter(String(e[1]), tex)
+	else:
+		(e[0] as StandardMaterial3D).albedo_texture = tex
 
 
 ## Star s: its disc with the shared star shader (Data.SYSTEMS colours), a corona and a wide soft glow, both

@@ -48,6 +48,12 @@ var _prefetch := {} # path -> the loaded texture, held
 var _prefetch_old := {} # the last target's, held one frame more: when it opens this frame its maps are put on after this runs
 var _prefetch_queue: Array[String] = []
 var _prefetch_from := Vector3.INF # where the ship was last frame (how fast it closes decides how many load a frame)
+# planet maps by drawn size (Models.set_detail): a map W texels wide gives W / PI texels across a disc's middle, so
+# a tier holds a texel a pixel up to W / PI pixels across (small 81, mid 163); a body asks for the next tier in the
+# background from detail_up of that and puts it on when loaded, and steps back under detail_down of it
+var detail_up := 0.8
+var detail_down := 0.55
+var _detail_wait := {} # planet -> [tier, its map paths still loading]
 var point_far := 1500.0 # at or beyond this, a system is only a glowing point
 var point_size := 0.06 # the point's width as a share of its distance from the camera (a steady size on screen)
 var system_points: Array[MeshInstance3D] = []
@@ -452,6 +458,48 @@ func _scale_systems() -> void:
 		planets[i].position = at
 		planet_k[i] = sys_scale[s] * _shrink((gates.seen(from, at) if gates != null else from.distance_to(at)) - Data.planet_radius(i) * sys_scale[s], body_near, body_far, body_min)
 		planets[i].scale = Vector3.ONE * planet_k[i]
+	_map_detail()
+
+
+## Full or small maps for each drawn body by how big it is on screen (Models.small_path, set_detail).
+func _map_detail() -> void:
+	var px := get_viewport().get_visible_rect().size.y / (2.0 * tan(deg_to_rad(cam.fov) * 0.5))
+	for i in planets.size():
+		var p := planets[i]
+		if not p.visible or not bool(stars[Data.planet_system(i)].get_meta("maps_on", false)):
+			_detail_wait.erase(i)
+			continue
+		var r := Data.planet_radius(i) * p.scale.x
+		var d := maxf(cam.global_position.distance_to(p.global_position) - r, 0.01)
+		var across := 2.0 * r / d * px
+		var t := Models.tier(p)
+		var want := t
+		while want < 2 and across > 256.0 * (1 << want) / PI * detail_up: # (the tier's map is 256 << tier wide)
+			want += 1
+		while want > 0 and across < 256.0 * (1 << (want - 1)) / PI * detail_down:
+			want -= 1
+		if want < t: # stepping down: at once (the smaller map is in memory or quick)
+			Models.set_detail(p, want)
+			_detail_wait.erase(i)
+			continue
+		if want == t:
+			_detail_wait.erase(i)
+			continue
+		if not _detail_wait.has(i) or int(_detail_wait[i][0]) != want:
+			var paths := Models.tier_paths(p, want)
+			for path in paths:
+				ResourceLoader.load_threaded_request(path)
+			_detail_wait[i] = [want, paths]
+		var ready := true
+		for path: String in _detail_wait[i][1]:
+			if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				ready = false
+		if ready:
+			for path: String in _detail_wait[i][1]:
+				if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_LOADED:
+					ResourceLoader.load_threaded_get(path) # (now in the cache, so set_detail's load() is instant)
+			Models.set_detail(p, want)
+			_detail_wait.erase(i)
 
 
 ## Each system's zone radius: its share of the gap to each neighbour (split by their reaches), less
@@ -553,7 +601,7 @@ func _prefetch_step(from: Vector3) -> void:
 			for i in planets.size():
 				if Data.planet_system(i) == want:
 					for e: Array in planets[i].get_meta("maps", []):
-						_prefetch_queue.append(String(e[2]))
+						_prefetch_queue.append(Models.small_path(String(e[2]))) # (the small maps: a body loads its full ones when near)
 	# enough a frame to finish before it opens at the speed the ship is closing (at least one; all at once if no time)
 	var step := from.distance_to(_prefetch_from) if _prefetch_from != Vector3.INF else 0.0
 	_prefetch_from = from
