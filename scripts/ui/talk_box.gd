@@ -730,31 +730,55 @@ class _Beam extends Control:
 		var base := Vector2(c.x, r.position.y + r.size.y * 0.12)
 		if base.y - foot_y < 12.0: # (the screen stands beside the radar, not over it: no beam)
 			return
-		# one straight cone in SLICES across: a trapezoid drawn as one polygon is two triangles, each stretching UV.x
-		# its own way, so the soft sides came out unlike (a8452's finding on the notice projector's beam)
-		var col := PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE])
-		var n := SLICES
-		for i in n:
-			var t0 := float(i) / n
-			var t1 := float(i + 1) / n # (UV.y runs 0 at the screen's foot to 1 at the radar)
-			var y0 := lerpf(foot_y, base.y, t0)
-			var y1 := lerpf(foot_y, base.y, t1)
-			var x0 := lerpf(cx, c.x, t0)
-			var x1 := lerpf(cx, c.x, t1)
-			var h0 := lerpf(w * 0.5, half, t0)
-			var h1 := lerpf(w * 0.5, half, t1)
-			draw_polygon(PackedVector2Array([Vector2(x0 - h0, y0), Vector2(x0 + h0, y0), Vector2(x1 + h1, y1),
-					Vector2(x1 - h1, y1)]), col,
-				PackedVector2Array([Vector2(0, t0), Vector2(1, t0), Vector2(1, t1), Vector2(0, t1)]), _white())
+		TalkBox.draw_cone(self, base, half, Vector2(cx, foot_y), w * 0.5, SLICES)
 
-	# (a polygon drawn without a texture gets no UVs in the shader: a 1 px white one carries them)
-	static var _w: ImageTexture
-	static func _white() -> ImageTexture:
-		if _w == null:
-			var im := Image.create(1, 1, false, Image.FORMAT_RGBA8)
-			im.fill(Color.WHITE)
-			_w = ImageTexture.create_from_image(im)
-		return _w
+
+## One cone of projected light drawn on `ci` (inside its _draw), for holo_screen.gdshader's mode 1 (the caller sets
+## that ShaderMaterial on `ci`: mode 1, col, open, and tint / ray_lo / side to taste): from the source `from_c` (half
+## width `from_half`) to the far edge `to_c` (half width `to_half`), its ends square to the line between them, so it
+## may point any way. UV.y runs 0 at the `to` end to 1 at the source, UV.x 0..1 across. Drawn as a grid of `slices`
+## along by `cols` across in one triangle list: a trapezoid drawn as one polygon is two triangles, each stretching
+## UV.x its own way, so the soft sides came out unlike (a8452's finding on the notice projector's beam), and slices
+## alone still left the rays saw-toothed; small cells keep the error under a pixel. Shared by the event box's beam
+## and the robbed trader's plea (fight.gd).
+static func draw_cone(ci: CanvasItem, from_c: Vector2, from_half: float, to_c: Vector2, to_half: float, slices := 14,
+		cols := 12) -> void:
+	var along := from_c - to_c
+	if along.length() < 0.5:
+		return
+	var across := Vector2(along.y, -along.x).normalized() # (UV.x 0 on the left, looking from the source)
+	var n := maxi(slices, 1)
+	var m := maxi(cols, 1)
+	var pts := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	var cs := PackedColorArray()
+	for i in n + 1:
+		var t := float(i) / n
+		var p := to_c.lerp(from_c, t)
+		var h := lerpf(to_half, from_half, t)
+		for j in m + 1:
+			var u := float(j) / m
+			pts.append(p + across * h * (u * 2.0 - 1.0))
+			uvs.append(Vector2(u, t))
+			cs.append(Color.WHITE)
+	var idx := PackedInt32Array()
+	for i in n:
+		for j in m:
+			var a := i * (m + 1) + j
+			var b := a + m + 1
+			idx.append_array([a, a + 1, b + 1, a, b + 1, b])
+	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), idx, pts, cs, uvs, PackedInt32Array(),
+		PackedFloat32Array(), _white().get_rid())
+
+
+# (a polygon drawn without a texture gets no UVs in the shader: a 1 px white one carries them)
+static var _w: ImageTexture
+static func _white() -> ImageTexture:
+	if _w == null:
+		var im := Image.create(1, 1, false, Image.FORMAT_RGBA8)
+		im.fill(Color.WHITE)
+		_w = ImageTexture.create_from_image(im)
+	return _w
 
 
 ## The stand-in for the speaker's model: head and shoulders in the screen's light rising out of the box's top edge,
