@@ -579,6 +579,19 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   nearby: median 3.6x, tenth best 5x, best 6.8x (Shroud to Corvel, with sets and a want); selling back where you
   bought is blocked, so it is a route, not a loop. The targets are the coordinator's (2x by day 20, Mantle day 35-45,
   Barge day 80-100).
+- **The big hands** (the coordinator, 2026-12-23: "the best hands in the game are hardly ever seen ... make them
+  reachable with a plan"). Counted as four of a kind, full house, the four spices, run of 5 and flush of 5
+  (`tools/card_sim.gd` BIG line; the earlier "0.1 a run" counted only fours and the four spices). The captain sells
+  1.1-1.7 a run (in 70-90% of runs), mostly flushes of 5 and full houses; about half of all its sets are pairs. A
+  "planner" bot (a captain that keeps its pairs and threes and buys toward the big hands, selling small sets only late
+  or when broke) sells 2.4-3.6 a run in every run, about 1.5-2 of them full houses, 0.2-1 fours, and ends about as rich
+  (day 150 within -33% to +42% of the captain by side, noisy at 10 runs): with no rule change, a plan already gets
+  one in most good runs, and pairs stay the captain's bread (50-65 sold in 10 runs against the planner's 5-21). The
+  four spices are the exception: 1 in 160 runs. Each spice is dealt mostly at its own spice world, one per side and
+  far apart, and Solferine (the Ace) has about 3 copies a suit. Tried in the sim, no gain: a part that lays a card of a
+  rank you hold two of on each table (`--lever=seek`, 3.4 against 3.3 a run) and spice worlds dealing the other three
+  spices as freely as their own (`--lever=spices`, still 0-1). Not built; the ways proposed are in the coordinator's
+  report (2026-12-23).
 - **Milestone 2** (the coordinator's brief, 2026-12-23: a gentle first trip, then parts and the great houses' demands
   as late-game sinks; all names, effects and numbers Claude's picks, tuned with `tools/card_sim.gd`):
   - **The first hand** (`RunState._start_hand`): two cards, one whose match lies on the table of the nearest market
@@ -685,6 +698,21 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   hands back and forth (Tamsin four times in 40 days in the film); holding a new conquest from its loser (`CAMP_HOLD`)
   8 or 15 days tipped the throne to Vael (35 and 54 of 60), so it is off. Film: `art/territory/war_timelapse_v2.mp4`
   (seed 7, the chart with no fronts or letters, the war's events beside it).
+  **The ground, evened** (the coordinator, 2026-12-23: "look at the ground first ... rather than more weights";
+  `tools/ground_probe.gd` prints it). Within `FRONT_DIST` Karst bordered five systems, Vael three, Ossuren and Nacre
+  two (both of Nacre's pressed by Vael too) and Sedge nobody, so it never changed hands; Karst's seat world (Siwa)
+  trades among Vael's systems and Nacre's (Corvel) in a corner by Sol. Now every side's aims are its systems within
+  `FRONT_DIST` plus, at least, the `REACH_N` (3) nearest to what it holds (`RunState.reach_set`; Ossuren and Nacre
+  gain Sedge), for its campaigns, the player's fronts and the traders alike. With that the drives come out near 1
+  (`CAMP_K` [0.85, 1.1, 1.18, 0.97], against 0.38-1.75) and the player's push needs no weight (`SIDE_PUSH_K` 1).
+  A strong captain over all twelve starts (15 runs each) takes the throne 57/55/44/46% by side (Ossuren, Vael,
+  Karst, Nacre), against 64/55/48/33% before; alone 16/32/31/21% (`ALONE_WIN`). A taken system resists its last
+  owner for `CAMP_HOLD` 6 days: take-backs within 20 days fell from 7.1 a run to 2.7, changes 20 to 18. Tried and
+  dropped: counting only the nearest three, not the distance (the war swung to whoever was ahead: one side 70-100%),
+  an unclaimed system (Tamsin) held by Nacre from the start (no gain for a Nacre player), sending a sale's push in an
+  unpressed home system to the side's war (`WAR_CHEST_K`, off: every side rose alike). Still: ends are more lopsided
+  (often 7/6/2/1, a side down to its seat). Film v3: `art/territory/war_timelapse_v3.mp4` (seed 7, the ship's mark
+  parked off the chart).
 - **The Emperor** (the user, 2026-12-23: "Sol should have its own territory as the emperor"; the rest is the
   coordinator's reading): a fifth holder, `Data.EMPEROR` (4), `EMPEROR_ROW`, holding Sol (the seat) and Corith (a
   distant holding by the core, its art kept). Not a card suit, not a side, not in the race for the throne, so

@@ -6,7 +6,11 @@ extends SceneTree
 ##   "$G" --headless --path . --audio-driver Dummy -s res://tools/card_sim.gd -- [--runs=12] [--days=150] [--log=<seed, from 1000>]
 ## Styles: "clumsy" (buys at random, sells everything anywhere, flies anywhere near), "hauler" (buys what sells for
 ## more nearby, sells singles), "captain" (the sensible player the numbers are tuned for: keeps what it saw on each
-## table, buys toward sets, weighs each port's want, what its hand fetches there, its table and the spice to get there).
+## table, buys toward sets, weighs each port's want, what its hand fetches there, its table and the spice to get there),
+## "planner" (a captain that keeps its pairs and threes and buys toward fours, full houses and the four spices, selling
+## small sets only late or when broke: _project), "pirate" (a captain that robs lane traders). BIG counts the big hands.
+## --lever=seek tries a part that lays a card of a rank you hold two of on each table (no gain: 3.4 big hands a run
+## against 3.3; not built).
 
 var STYLES := ["clumsy", "hauler", "captain"]
 const SIDE_GOLD := 2500.0 # the captain values a unit of push for its side at this much gold
@@ -20,6 +24,9 @@ var days := 150
 var by_start := false # --start=all|<planet>: sides are start planets (the user's pick of a start)
 var hull_k := -1 # --hull=<name>: the starting ship
 var _near := {}
+var planning := false # the "planner" style: a captain that keeps pairs and threes toward the big hands
+const BIG := ["four", "full_house", "court", "run5", "flush5"]
+var lever := "" # --lever=<name>: a way to make the big hands reachable, tried in the sim (see _lever)
 
 
 func _init() -> void:
@@ -48,6 +55,25 @@ func _init() -> void:
 			hull_k = -2 if a.substr(7) == "house" else Data.hull_index(a.substr(7)) # house: each start's own house ship
 		elif a.begins_with("--table="):
 			RunState.TABLE_MAX = int(a.substr(8))
+		elif a.begins_with("--reach="): # the war's rules, as tools/territory_sim.gd takes them
+			RunState.REACH_N = int(a.substr(8))
+		elif a.begins_with("--camp_k="):
+			RunState.CAMP_K = Array(a.substr(9).split(",")).map(func(x): return float(x))
+		elif a.begins_with("--drive="):
+			RunState.CAMP_DRIVE = float(a.substr(8))
+		elif a.begins_with("--chest="):
+			RunState.WAR_CHEST_K = float(a.substr(8))
+		elif a.begins_with("--hold="):
+			RunState.CAMP_HOLD = float(a.substr(7))
+		elif a.begins_with("--side_push="):
+			RunState.SIDE_PUSH_K = Array(a.substr(12).split(",")).map(func(x): return float(x))
+		elif a.begins_with("--give="):
+			for kv in a.substr(7).split(","):
+				RunState.START_HELD[kv.get_slice(":", 0)] = int(kv.get_slice(":", 1))
+		elif a.begins_with("--lever="):
+			lever = a.substr(8)
+			if lever == "spices":
+				RunState.SPICE_OTHER_K = 1.0 # (spice worlds deal the other three spices as often as their own suit allows)
 		elif a.begins_with("--bias="):
 			side_bias = float(a.substr(7))
 		elif a.begins_with("--holds="):
@@ -147,6 +173,7 @@ func _style(st: String, sd: int) -> void:
 	if int(ev.get("kills", 0)) > 0:
 		print("  PIRATE kills %.1f a run, cards destroyed %.1f a run" % [float(ev.kills) / runs, float(ev.get("burnt", 0)) / runs])
 	print("  THRONE side won %d of %d; score median %d best %d; switched %d" % [int(ev.get("won", 0)), runs, sc[sc.size() / 2] if not sc.is_empty() else 0, sc[-1] if not sc.is_empty() else 0, int(ev.get("switched", 0))])
+	print("  THRONE taken by (Ossuren, Vael, Karst, Nacre): ", ev.get("wins_by", []))
 	var pc := {}
 	for id in ev.parts:
 		pc[id] = int(pc.get(id, 0)) + 1
@@ -168,6 +195,7 @@ func _style(st: String, sd: int) -> void:
 			n_big += int(sets[k][0])
 	var gp: Array = sets.get("~gap", [0, 0])
 	print("  TABLE max %d: stops offering a card that makes a set %d%%, stops buying nothing %d%%; sets sold %.1f a run (pairs %d%%), fours and courts %.2f a run; days between set sales %.1f" % [RunState.TABLE_MAX, roundi(100.0 * float(sets.get("~any_mark", [0, 0])[1]) / lands), roundi(100.0 * float(sets.get("~no_buy", [0, 0])[0]) / lands), float(n_sets) / runs, roundi(100.0 * n_pairs / maxf(1.0, n_sets)), float(n_big) / runs, float(gp[1]) / maxf(1.0, float(gp[0]))])
+	print("  BIG hands (four, full house, four spices, run or flush of 5): %.2f a run, in %d of %d runs" % [float(ev.get("big_n", 0)) / runs, int(ev.get("big_runs", 0)), runs])
 	var t := "  sold (count, gold):"
 	for k in ks:
 		t += " %s %d/%d" % [k, sets[k][0], sets[k][1]]
@@ -178,6 +206,9 @@ func _style(st: String, sd: int) -> void:
 func _play(st: String, seed_: int, sets: Dictionary, ev: Dictionary, sd := 0) -> Dictionary:
 	var pirate := st == "pirate" # (a pirate captain: trades like the captain and robs lane traders on the way, _rob)
 	if pirate:
+		st = "captain"
+	planning = st == "planner" # (a captain who builds toward the big hands: _project)
+	if planning:
 		st = "captain"
 	var hk := Data.house_hull(sd) if hull_k == -2 else hull_k
 	var run := RunState.new(seed_, 0, sd, hk) if by_start else RunState.new(seed_, sd, -1, hk)
@@ -207,6 +238,7 @@ func _play(st: String, seed_: int, sets: Dictionary, ev: Dictionary, sd := 0) ->
 		for dd: Dictionary in run.demands:
 			if run.toward(dd) >= 1.0:
 				sets["~ready"] = [int(sets.get("~ready", [0, 0])[0]) + 1, int(sets.get("~ready", [0, 0])[1]) + (1 if RunState.takes(int(dd.faction), p) else 0)]
+		_lever(run, p)
 		_sell(st, run, p, sets, rng)
 		_spend(st, run, p, ev, got)
 		var h0 := run.hand.duplicate()
@@ -253,16 +285,69 @@ func _play(st: String, seed_: int, sets: Dictionary, ev: Dictionary, sd := 0) ->
 		out[mark] = run.net_worth()
 		mark += 1
 	ev.erase("~broke_this")
+	ev["big_runs"] = int(ev.get("big_runs", 0)) + (1 if int(run.get_meta("big", 0)) > 0 else 0)
+	ev["big_n"] = int(ev.get("big_n", 0)) + int(run.get_meta("big", 0))
 	ev["burnt"] = int(ev.get("burnt", 0)) + run.destroyed - run.spice_used
 	ev["spice"] = int(ev.get("spice", 0)) + run.spice_used
 	var fs := run.final_score()
 	ev["won"] = int(ev.get("won", 0)) + (1 if fs.won else 0)
+	var wb: Array = ev.get("wins_by", [0, 0, 0, 0])
+	wb[run.throne()] += 1
+	ev["wins_by"] = wb
 	if not ev.has("score"):
 		ev["score"] = []
 	ev["score"].append(int(fs.score))
 	sets["~posted"] = [int(sets.get("~posted", [0, 0])[0]) + run.posted, 0]
 	sets["~changes"] = [int(sets.get("~changes", [0, 0])[0]) + run.changes, 0]
 	return out
+
+
+## The planner's projects: {rank: true} for the (at most two) ranks it holds two or more of, the commonest first, and
+## the four spice ranks when it holds two or more different ones (building the four spices).
+func _project(run: RunState) -> Dictionary:
+	var n := {}
+	var spice := {}
+	for c in run.hand:
+		if Cards.is_joker(c):
+			continue
+		n[Cards.rank(c)] = int(n.get(Cards.rank(c), 0)) + 1
+		if Cards.rank(c) >= Cards.FACE_RANK:
+			spice[Cards.rank(c)] = true
+	var rs: Array = n.keys().filter(func(r): return int(n[r]) >= 2)
+	rs.sort_custom(func(a, b) -> bool: return int(n[a]) > int(n[b]) or (int(n[a]) == int(n[b]) and int(a) < int(b)))
+	var out := {}
+	for r in rs.slice(0, 2):
+		out[int(r)] = true
+	if spice.size() >= 2 and run.day > 15:
+		for r in range(Cards.FACE_RANK, 15):
+			out[r] = true
+	return out
+
+
+## A lever tried for the big hands, on landing at p (the planner and captain alike see it):
+## "seek": the Seeker part (one card on the table is one of a rank you hold two or more of, if the port has one in
+## its back room); "hint": nothing here (the planner reads the next table: _next_table); "" none.
+func _lever(run: RunState, p: int) -> void:
+	if lever != "seek" or not planning:
+		return
+	var n := {}
+	for c in run.hand:
+		if not Cards.is_joker(c):
+			n[Cards.rank(c)] = int(n.get(Cards.rank(c), 0)) + 1
+	var t: Array = run.tables[p]
+	var st: Array = run.stocks[p]
+	for r in n:
+		if int(n[r]) < 2 or t.any(func(c: int) -> bool: return not Cards.is_joker(c) and Cards.rank(c) == int(r)):
+			continue
+		for j in st.size():
+			if not Cards.is_joker(int(st[j])) and Cards.rank(int(st[j])) == int(r):
+				var c: int = st[j]
+				st.remove_at(j)
+				if t.size() >= RunState.table_size(p) and not t.is_empty():
+					st.append(t.pop_at(0))
+				t.append(c)
+				return
+	return
 
 
 func _hand_text(run: RunState) -> String:
@@ -319,6 +404,8 @@ func _eat_spice(run: RunState, p: int, below: float) -> bool:
 	var best := -1
 	for i in run.burnable():
 		var paired := run.hand.filter(func(c: int) -> bool: return Cards.rank(c) == Cards.rank(run.hand[i])).size() > 1
+		if planning and _project(run).has(Cards.rank(run.hand[i])):
+			continue
 		if run.spice_fill(i) > 0.0 and not paired and (best < 0 or run.card_sell(p, run.hand[i]) < run.card_sell(p, run.hand[best])):
 			best = i
 	return best >= 0 and run.consume_spice(best) > 0.0
@@ -353,9 +440,13 @@ func _sell(st: String, run: RunState, p: int, sets: Dictionary, rng: RandomNumbe
 		var q := run.quote(p, [], can)
 		if int(q.prize) > 0:
 			give = can.duplicate()
+		var proj := _project(run) if planning else {}
 		for m: Dictionary in q.melds:
 			if int(q.prize) > 0:
 				break
+			if planning and not late and not BIG.has(String(m.kind)) and run.gold >= 300 \
+					and m.cards.any(func(k: int) -> bool: return proj.has(Cards.rank(run.hand[k]))):
+				continue # (kept toward a big hand)
 			var paid := 0
 			var near := 0
 			for i in m.cards:
@@ -390,6 +481,8 @@ func _sell(st: String, run: RunState, p: int, sets: Dictionary, rng: RandomNumbe
 		if String(m.kind) != "single" and not run.has_meta("first_set"):
 			run.set_meta("first_set", run.day)
 			sets["~first_set_day"] = [int(sets.get("~first_set_day", [0, 0])[0]) + 1, int(sets.get("~first_set_day", [0, 0])[1]) + int(run.day)]
+		if BIG.has(String(m.kind)):
+			run.set_meta("big", int(run.get_meta("big", 0)) + 1)
 		if not sets.has(k):
 			sets[k] = [0, 0]
 		sets[k][0] += 1
@@ -400,6 +493,7 @@ func _sell(st: String, run: RunState, p: int, sets: Dictionary, rng: RandomNumbe
 # ---------------------------------------------------------------- buying
 
 const HINT_GAIN := {"three": 1.0, "run": 0.8, "flush": 0.5, "pair": 0.45, "any": 0.6, "": 0.0}
+const PLAN_GAIN := 2.0 # the planner values a card toward a big hand at this much more than its price nearby
 
 
 func _buy(st: String, run: RunState, p: int, rng: RandomNumberGenerator) -> void:
@@ -428,6 +522,7 @@ func _buy(st: String, run: RunState, p: int, rng: RandomNumberGenerator) -> void
 			break
 	while run.space() > 0:
 		var t: Array = run.table(p)
+		var proj := _project(run) if planning else {}
 		var best := -1
 		var best_v := 0.0
 		for i in t.size():
@@ -444,6 +539,10 @@ func _buy(st: String, run: RunState, p: int, rng: RandomNumberGenerator) -> void
 				"captain":
 					var h := Cards.completes(run.hand, c)
 					v = _best_near(run, p, c) * (1.0 + float(HINT_GAIN[h])) - price * 1.15
+					if planning and not Cards.is_joker(c) and proj.has(Cards.rank(c)):
+						var held := run.hand.filter(func(x: int) -> bool: return not Cards.is_joker(x) and Cards.rank(x) == Cards.rank(c)).size()
+						if Cards.rank(c) < Cards.FACE_RANK or held == 0 or held >= 2:
+							v += _best_near(run, p, c) * PLAN_GAIN # (toward a four, a full house or the four spices)
 					for d: Dictionary in run.demands:
 						var up := run.toward(d, c) - run.toward(d)
 						if up > 0.0:
