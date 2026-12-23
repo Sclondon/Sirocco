@@ -177,6 +177,7 @@ func _build_header() -> void:
 	# money, hold and day on one row (the trade page hides the name row: the name stands on the planet's crest there,
 	# TradeExchange; the cards get the height). While goods are pending the money and the hold show what they will be.
 	var r2 := HBoxContainer.new()
+	_r2 = r2
 	r2.add_theme_constant_override("separation", 8)
 	col.add_child(r2)
 	_coin = Icon.make("coin", 44)
@@ -199,6 +200,7 @@ func _build_header() -> void:
 	r2.add_child(_day)
 	# the tank (spice is fuel): its level and one tap to fill it, hold spice first, then bought here
 	var r3 := HBoxContainer.new()
+	_r3 = r3
 	r3.add_theme_constant_override("separation", 8)
 	col.add_child(r3)
 	r3.alignment = BoxContainer.ALIGNMENT_END
@@ -870,6 +872,31 @@ func _step_entrance(delta: float) -> void:
 ## own frame hides, the tray is drawn round it, and in the entrance it slides down with the tray. On the other pages
 ## the leave key stands where the trade page's deny/leave key is.
 var _header_dy := 0.0
+var _r2: HBoxContainer # money, hold and day
+var _r3: HBoxContainer # the tank
+var _slim := false
+
+
+## On the trade page the header is the tray's rim: one slim line (money, hold count, day, tank), no hold bar (the
+## lamps on the tray's lip count the places), so the cards get the height. Elsewhere the two rows as before.
+func _set_slim(on: bool) -> void:
+	if on == _slim or _r2 == null:
+		return
+	_slim = on
+	var from := _r3 if on else _r2
+	var to := _r2 if on else _r3
+	var moving: Array = []
+	for c in from.get_children():
+		if not on and c.get_index() < _r2.get_children().find(_day) + 1:
+			continue
+		moving.append(c)
+	for c: Node in moving:
+		from.remove_child(c)
+		to.add_child(c)
+	_r3.visible = not on
+	_hold.visible = not on
+	_fuel.custom_minimum_size.x = 70.0 if on else 120.0
+	_fill.custom_minimum_size.x = 150.0 if on else 190.0
 
 
 func _step_tray() -> void:
@@ -878,6 +905,7 @@ func _step_tray() -> void:
 	if _header.position != _header_set:
 		_header_home = _header.position # (laid out afresh by its box)
 		_header_dy = 0.0
+	_set_slim(on)
 	if on:
 		var k := _exchange.tray_k()
 		_header_dy = -(1.0 - k) * 900.0

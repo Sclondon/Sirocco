@@ -37,19 +37,23 @@ signal paid(before: int, after: int) # a deal went through: the money before and
 ## Places for sound: "tray", "line", "lock", "name", "card" (each table card), "berth" (each hand card), "tabs",
 ## "leave", "cross" (a traded card over the line), "land", "base", "mult" (a multiplier dropping in), "total", "burn".
 signal cue(what: String)
+signal part_lit(id: String) # a fitted part's step dropped into the deal's value (PortUI lights its plate on the rim)
 
 const HOLD_TOP := true # the hand above the planet's cards (the user's call)
 const DRAG_START := 16.0 # UI units before a press becomes a pull
 const CARD_W := 0.6 # cards are 3:5
-const CARD_H_MAX := 300.0
+const CARD_H_MAX := 420.0
 const MIN_STEP := 0.3 # overlapped cards keep at least this share of their width showing
 const RAISE := 0.16 # a raised card stands this share of its height up (over the rim)
 const DROP := 0.24 # a card being sold lifts out over the lip this share toward the line
 const TAKE := 0.14 # a table card being bought rises this share toward the line
 const LABEL_H := 44.0 # room under the cards going out for a set's name
-const KEY_BAND := 64.0 # room over the hand for the sort key (raised cards rise into it)
+const KEY_BAND := 20.0 # room over the hand (raised cards rise past it, over the rim)
+const STAGGER := 0.4 # two rows: the back row stands this share of a card higher (its ranks show over the front row)
+const LIP_KEY := 96.0 # the sort and sets keys at the lip's ends
 const LIP_H := 30.0 # the tray's front lip
-const TRAY_PAD := 14.0 # the tray's sides
+const TRAY_PAD := 26.0 # the tray's sides (clear of the frame's posts)
+const HAND_MIN := 240.0 # the hand's cards never get shorter than this: past it the hand scrolls sideways
 const GAP := 10.0
 const STRIP_H := 112.0
 const STRIP_W := 130.0
@@ -69,6 +73,7 @@ const MODEL_NAMES := ["Water", "Salt", "Ore", "Grain", "Glass", "Parts", "Silk",
 		"Azure", "Relics", "Crate"]
 const TEAL := Color(0.45, 0.97, 0.87)
 const WANT_GOLD := Color(1.0, 0.8, 0.35)
+const PART_COL := Color(0.95, 0.62, 0.3) # a fitted part's step (bronze), its plate on the rim lights with it
 
 static var _sets_shown := false # the sets list opens by itself once, on the first port
 
@@ -87,6 +92,10 @@ var _hcards: Array[GoodsCard] = [] # tile k shows hand index _order[k]
 var _tcards: Array[GoodsCard] = [] # tile i shows table index i
 var _hand_ch := 100.0
 var _table_ch := 100.0
+var _hscroll := 0.0 # the hand scrolled sideways (when even two rows would make the cards smaller than HAND_MIN)
+var _hscroll_max := 0.0
+var _scrolling := false
+var _scroll_from := 0.0
 var _overlap := false # the hand's cards overlap (only the last shows its model)
 var _feet := 0.0 # the hand's cards' feet (hold units): the lip stands here
 var _rim := Rect2() # PortUI's header (canvas), the tray's upper rim; empty: the tray holds only the hand
@@ -114,7 +123,7 @@ var _stage: HoloStage
 var _slots := {} # model name -> [stage slot indices]
 var _pay_icon: Icon
 var _pay_l: Label
-var _chips: HBoxContainer
+var _chips: Control
 var _clear_b: Button
 var _clear_face := "cross"
 var _key_lock := 0 # msec: the deny/leave key waits till then
@@ -128,6 +137,7 @@ var _fly: Array = []
 var _pay_count: Array = []
 var _bld := {}
 var _melds_were := {}
+var _prize_was := -1 # the demand whose prize is already counted in
 
 var _down_kind := ""
 var _down_k := -1
@@ -220,13 +230,14 @@ func _build_hold() -> void:
 	_hold.add_child(_ign(_glows))
 	_lip = _Lip.new()
 	_lip.ex = self
+	_lip.z_index = 1 # (over the front row's feet)
 	_hold.add_child(_ign(_lip))
 	_sort_b = Button.new()
 	_sort_b.name = "Sort"
-	_sort_b.flat = true
+	_sort_b.theme_type_variation = "RoundButton"
 	_sort_b.focus_mode = Control.FOCUS_NONE
-	_sort_b.custom_minimum_size = Vector2(KEY * 1.3, KEY_BAND)
-	_sort_b.size = Vector2(KEY * 1.3, KEY_BAND)
+	_sort_b.custom_minimum_size = Vector2(LIP_KEY, LIP_KEY)
+	_sort_b.size = Vector2(LIP_KEY, LIP_KEY)
 	_sort_b.tooltip_text = "Sort"
 	_sort_mark = _SortMark.new()
 	_sort_mark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -237,6 +248,7 @@ func _build_hold() -> void:
 		_sort_mark.queue_redraw()
 		_sort_hand()
 		refresh())
+	_sort_b.z_index = 1
 	_hold.add_child(_sort_b)
 	_burn_panel = PanelContainer.new()
 	_burn_panel.name = "Burn"
@@ -290,7 +302,7 @@ func _build_shop() -> void:
 	_shop.add_child(_name_row)
 	_want = _WantMark.new()
 	_want.name = "Want"
-	_want.custom_minimum_size = Vector2(60, 60)
+	_want.custom_minimum_size = Vector2(70, 92)
 	_want.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_want.mouse_filter = Control.MOUSE_FILTER_PASS
 	_name_row.add_child(_want)
@@ -312,7 +324,10 @@ func _build_shop() -> void:
 	sm.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_sets_b.add_child(_ign(sm))
 	_sets_b.pressed.connect(func() -> void: show_sets(true))
-	_name_row.add_child(_sets_b)
+	_sets_b.custom_minimum_size = Vector2(LIP_KEY, LIP_KEY)
+	_sets_b.size = Vector2(LIP_KEY, LIP_KEY)
+	_sets_b.z_index = 1
+	_hold.add_child(_sets_b) # (at the lip's left end; the name row keeps only the want and the name)
 	_marks = _Marks.new()
 	_marks.ex = self
 	_marks.z_index = 15
@@ -362,10 +377,11 @@ func _build_strip() -> void:
 			_pay_l.add_theme_constant_override("outline_size", 14)
 			_pay_l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 			_mid.add_child(_pay_l)
-			_chips = HBoxContainer.new()
-			_chips.add_theme_constant_override("separation", 4)
-			_chips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			_mid.add_child(_ign(_chips))
+			# the multipliers drop in over the number and fly into it (they never crowd the keys)
+			_chips = Control.new()
+			_chips.top_level = true
+			_chips.z_index = 25
+			_strip.add_child(_ign(_chips))
 	_ok_b = Button.new()
 	_ok_b.name = "Approve"
 	_ok_b.theme_type_variation = "Seal"
@@ -485,7 +501,6 @@ func _place_parts() -> void:
 	_strip_row.vertical = not stacked
 	_strip_row.custom_minimum_size = Vector2(0, STRIP_H) if stacked else Vector2(STRIP_W, 0)
 	_strip.alignment = BoxContainer.ALIGNMENT_BEGIN if stacked else BoxContainer.ALIGNMENT_CENTER
-	_chips.visible = stacked
 	for ln in _lines:
 		(ln as _Line).across = stacked
 		(ln as Control).queue_redraw()
@@ -493,29 +508,40 @@ func _place_parts() -> void:
 	_shop.size_flags_stretch_ratio = 1.0
 
 
-## The hand in its tray, along one row, as big as the height allows, overlapping when it must, each card keeping at
-## least MIN_STEP of its width showing, smaller past that. Under the cards the lip, then room for the cards going out.
+## The hand in its tray: one row, overlapping when it must, each card keeping at least MIN_STEP of its width showing;
+## or, when that would make the cards smaller, two staggered rows (the back row higher, its ranks over the front row's
+## tops). Whichever gives the bigger card. Under the cards the lip, then room for the cards going out.
 func _lay_hand() -> void:
 	var w := _hold.size.x
 	var h := _hold.size.y
 	if w < 10.0 or h < 10.0:
 		return
 	var inner := w - TRAY_PAD * 2.0
-	_sort_b.position = Vector2(w - _sort_b.size.x - TRAY_PAD, 0)
 	var n := _order.size()
-	var ch := minf((h - LABEL_H - KEY_BAND) / (1.0 + DROP), CARD_H_MAX)
-	var cw := ch * CARD_W
-	var step := cw + GAP
-	if n > 1:
-		step = minf(cw + GAP, (inner - cw) / (n - 1))
-		if step < MIN_STEP * cw:
-			cw = inner / (1.0 + (n - 1) * MIN_STEP)
-			ch = cw / CARD_W
-			step = MIN_STEP * cw
+	var room := h - LABEL_H - KEY_BAND
+	var one := _row_fit(n, minf(room / (1.0 + DROP), CARD_H_MAX), inner)
+	var nb := n / 2 # (the back row: the first, lower-ranked half)
+	var two := [0.0, 0.0]
+	if n >= 10: # (the back row sits half a step right: fitted in what that leaves)
+		var ch2 := minf(room / (1.0 + STAGGER + DROP), CARD_H_MAX)
+		two = _row_fit(n - nb, ch2, inner)
+		two = _row_fit(n - nb, ch2, inner - float(two[1]) * 0.5)
+	var rows2 := float(two[0]) > float(one[0])
+	var fit: Array = two if rows2 else one
+	var cw: float = fit[0]
+	var step: float = fit[1]
+	var ch := cw / CARD_W
+	_hscroll_max = 0.0
+	if ch < HAND_MIN and n > 1: # too small either way: one row at a readable size, scrolled sideways
+		rows2 = false
+		ch = minf(HAND_MIN, room / (1.0 + DROP))
+		cw = ch * CARD_W
+		step = cw * 0.34
+		_hscroll_max = maxf(0.0, cw + (n - 1) * step - inner)
+	_hscroll = clampf(_hscroll, 0.0, _hscroll_max)
 	_hand_ch = ch
 	_overlap = n > 1 and step < cw * 0.9
-	var x0 := TRAY_PAD + (inner - (cw + (n - 1) * step)) * 0.5
-	var y0 := KEY_BAND + ((h - LABEL_H - KEY_BAND) - ch * (1.0 + DROP)) # (anchored to the foot, the lip just under)
+	var y0 := KEY_BAND + room - ch * (1.0 + DROP) # (the front row's top, anchored to the foot, the lip just under)
 	_feet = y0 + ch
 	var shown := _joins_shown()
 	for k in _hcards.size():
@@ -524,21 +550,33 @@ func _lay_hand() -> void:
 		if k >= n:
 			continue
 		var i := _order[k]
-		var y := y0
+		var back := rows2 and k < nb
+		var kk := k if not rows2 or back else k - nb
+		var cnt := (nb if back else n - nb) if rows2 else n
+		var x0 := TRAY_PAD + (inner - (cw + (n - nb - 1 + (0.5 if rows2 else 0.0)) * step if rows2 else cw + (cnt - 1) * step)) * 0.5 + (step * 0.5 if back else 0.0)
+		if _hscroll_max > 0.0:
+			x0 = TRAY_PAD - _hscroll
+		var y := y0 - (STAGGER * ch if back else 0.0)
 		if give.has(i):
-			y += DROP * ch
+			y = y0 + DROP * ch
 		elif raised.has(i):
 			y -= RAISE * ch
 		elif shown.has(i):
 			y -= RAISE * ch * 0.5
 		t.size = Vector2(cw, ch)
 		t.pivot_offset = t.size * 0.5
-		t.set_meta("home", Vector2(x0 + k * step, y))
+		t.set_meta("home", Vector2(x0 + kk * step, y))
+		# scrolled past the tray's sides: faded out toward the edge
+		var hx := x0 + kk * step
+		var out := maxf(TRAY_PAD - hx, hx + cw - (w - TRAY_PAD))
+		t.self_modulate.a = 1.0 if _hscroll_max <= 0.0 else clampf(1.0 - out / (cw * 0.6), 0.0, 1.0)
 		t.set_meta("order", k)
+		var last := kk == cnt - 1
 		# the cards going out stand over the lip; overlapped cards show the small emblem under the rank (GoodsCard)
 		if not _group.has(k) or _down_kind != "hand":
-			t.z_index = 1 if give.has(i) else 0
-		t.covered = k < n - 1 and _overlap and not raised.has(i)
+			t.z_index = 2 if give.has(i) else (0 if back else 1)
+		t.covered = not raised.has(i) and (back or (_overlap and not last))
+		t.set_meta("whole", not _overlap or (last and not back) or give.has(i))
 		if not t.has_meta("placed"):
 			t.position = t.get_meta("home")
 			t.set_meta("placed", true)
@@ -547,11 +585,26 @@ func _lay_hand() -> void:
 	_tray.fit()
 	_lip.position = Vector2(0, _feet - LIP_H * 0.4)
 	_lip.size = Vector2(w, LIP_H)
+	var ky := _feet + LIP_H * 0.1 - LIP_KEY * 0.5
+	_sets_b.position = Vector2(TRAY_PAD * 0.5, ky)
+	_sort_b.position = Vector2(w - TRAY_PAD * 0.5 - LIP_KEY, ky)
 	_burn_panel.reset_size()
 	_burn_panel.position = Vector2((w - _burn_panel.size.x) * 0.5, maxf(0.0, y0 - _burn_panel.size.y - 8.0))
 
 
-## The planet's cards: one row up to four, two past that, each row centred, from the line down, room over them to rise
+## [card width, step] for count cards in a row of width inner, cards at most ch high.
+static func _row_fit(count: int, ch: float, inner: float) -> Array:
+	var cw := ch * CARD_W
+	var step := cw + GAP
+	if count > 1:
+		step = minf(cw + GAP, (inner - cw) / (count - 1))
+		if step < MIN_STEP * cw:
+			cw = inner / (1.0 + (count - 1) * MIN_STEP)
+			step = MIN_STEP * cw
+	return [cw, step]
+
+
+## The planet's cards: rows of three, each row centred, from the line down, room over them to rise
 ## when taken.
 func _lay_table() -> void:
 	var w := _table.size.x
@@ -559,8 +612,8 @@ func _lay_table() -> void:
 	if w < 10.0 or h < 10.0:
 		return
 	var n := _table_sig.size()
-	var rows := 1 if n <= 4 else 2
-	var per := maxi(1, ceili(float(n) / rows))
+	var per := mini(maxi(n, 1), 3) # (rows of three: a planet lays out at most six, the user's rule)
+	var rows := maxi(1, ceili(float(n) / per))
 	var ch := minf((h - GAP * (rows - 1)) / (rows + TAKE), CARD_H_MAX)
 	var cw := ch * CARD_W
 	if per * cw + (per - 1) * GAP > w:
@@ -690,6 +743,7 @@ func approve() -> bool:
 	paid.emit(gold0, run.gold)
 	_pay_count = [gold0 - run.gold, 0.0]
 	_melds_were = {}
+	_prize_was = -1
 	changed.emit()
 	return true
 
@@ -718,6 +772,7 @@ func clear() -> void:
 	_end_finger()
 	_finish_build()
 	_melds_were = {}
+	_prize_was = -1
 	if port != null and port.planet >= 0 and port.main != null:
 		_requote(false)
 	changed.emit()
@@ -766,6 +821,7 @@ func _requote(build: bool) -> void:
 	else:
 		_finish_build()
 	_melds_were = now
+	_prize_was = int(_q.get("demand", -1)) if any() else -1
 	changed.emit()
 	refresh()
 
@@ -781,50 +837,64 @@ static func _meld_key(m: Dictionary) -> String:
 # multiplier drops in beside it one by one (the set's, then the port's want), quick, and the final number lands bigger,
 # green when you earn, red when it costs. The next touch skips to the end.
 
+## Segments [value after it, chip text, chip colour, part id ("" or the fitted part that adds it), big]: the new sets'
+## base, then each step of their multipliers in order (the set's own, a part's, the port's want), then a demand's
+## prize last and biggest. Cards.meld's steps: "=" sets the multiplier, "x" multiplies it, "+" adds to it.
 func _start_build(old: int, now: Dictionary) -> void:
 	var fresh: Array = []
 	for k: String in now:
 		if not _melds_were.has(k):
 			fresh.append(now[k])
 	var net := int(_q.net)
+	var prize := int(_q.get("prize", 0)) if int(_q.get("demand", -1)) != _prize_was else 0
 	var segs: Array = []
-	var v := net
+	var v := net - prize
 	for m: Dictionary in fresh:
 		v -= int(m.gold)
-	if fresh.is_empty():
-		segs.append([net, "", Color.WHITE])
+	if fresh.is_empty() and prize == 0:
+		segs.append([net, "", Color.WHITE, "", false])
 	else:
-		var base_all := 0
-		for m: Dictionary in fresh:
-			base_all += int(m.base)
-		var run_v := v + base_all
-		segs.append([run_v, "", Color.WHITE])
+		var run_v := v
+		if not fresh.is_empty():
+			for m: Dictionary in fresh:
+				run_v += int(m.base)
+			segs.append([run_v, "", Color.WHITE, "", false])
 		for m: Dictionary in fresh:
 			var mult := 1.0
 			for st: Array in m.steps:
 				var op := String(st[1])
 				var amt := float(st[2])
 				var before := roundi(int(m.base) * mult)
-				var chip := ""
-				var col := TEAL
+				var pid := _part_id(String(st[0]))
+				var col := TEAL if pid == "" else PART_COL
+				var chip := "x" + _num(amt)
 				if op == "=":
 					mult = amt
-					chip = "x" + _num(amt)
 				elif op == "x":
 					mult *= amt
-					chip = "x" + _num(amt)
-					col = WANT_GOLD
+					if pid == "":
+						col = WANT_GOLD
 				else:
-					run_v += roundi(amt)
-					chip = "+" + str(roundi(amt))
-				if op != "+":
-					run_v += roundi(int(m.base) * mult) - before
+					mult += amt
+					chip = "+" + _num(amt)
+				run_v += roundi(int(m.base) * mult) - before
 				if chip != "x1":
-					segs.append([run_v, chip, col])
+					segs.append([run_v, chip, col, pid, false])
+		if prize > 0:
+			segs.append([run_v + prize, "+" + str(prize), WANT_GOLD, "", true])
 		segs[-1][0] = net # (the sum is the quote's, whatever the rounding)
+	_prize_was = int(_q.get("demand", -1))
 	for c in _chips.get_children():
 		c.queue_free()
 	_bld = {"segs": segs, "k": -1, "t": 0.0, "final": net, "from": old}
+
+
+## The fitted part a meld step names (Cards.part_name), or "".
+static func _part_id(label: String) -> String:
+	for id: String in Cards.PARTS:
+		if String(Cards.PARTS[id].name) == label:
+			return id
+	return ""
 
 
 func _finish_build() -> void:
@@ -850,8 +920,10 @@ func _step_build(delta: float) -> void:
 		k += 1
 		var s: Array = segs[k]
 		if String(s[1]) != "":
-			_drop_chip(String(s[1]), s[2])
-			_cue("mult")
+			_drop_chip(String(s[1]), s[2], bool(s[4]))
+			_cue("prize" if bool(s[4]) else "mult")
+			if String(s[3]) != "":
+				part_lit.emit(String(s[3]))
 		elif k == 0:
 			_cue("base")
 	_bld.k = k
@@ -883,19 +955,32 @@ func _step_build(delta: float) -> void:
 					c.queue_free())
 
 
-func _drop_chip(t: String, col: Color) -> void:
-	var l := _label(44)
+## A multiplier (or a part's step, or a demand's prize) drops in over the deal's value, big, settles, then flies into the
+## number and is gone.
+func _drop_chip(t: String, col: Color, big := false) -> void:
+	var l := _label(64 if big else 46)
 	l.text = t
 	l.add_theme_color_override("font_color", col)
 	l.add_theme_constant_override("outline_size", 10)
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	_chips.add_child(l)
+	l.reset_size()
+	var px := _chips.get_global_transform().affine_inverse()
+	var vr := _pay_l.get_global_rect()
+	var into := px * vr.get_center() - l.size * 0.5
+	var at := into + Vector2(0, -(vr.size.y * 0.5 + l.size.y * 0.5 + 14.0) / _chips.get_global_transform().get_scale().y)
+	l.position = at + Vector2(0, -30)
+	l.pivot_offset = l.size * 0.5
 	l.modulate.a = 0.0
-	l.pivot_offset = Vector2(24, 24)
 	l.scale = Vector2.ONE * 1.8
 	var tw := create_tween()
-	tw.tween_property(l, "modulate:a", 1.0, 0.06)
-	tw.parallel().tween_property(l, "scale", Vector2.ONE, SEG_TIME * 0.9).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "modulate:a", 1.0, 0.05)
+	tw.parallel().tween_property(l, "scale", Vector2.ONE, SEG_TIME * 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(l, "position", at, SEG_TIME * 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "position", into, SEG_TIME * 0.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN).set_delay(0.05 if not big else 0.25)
+	tw.parallel().tween_property(l, "scale", Vector2.ONE * 0.4, SEG_TIME * 0.4).set_delay(0.05 if not big else 0.25)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, SEG_TIME * 0.4).set_delay(0.05 if not big else 0.25)
+	tw.tween_callback(l.queue_free)
 
 
 ## The deal's value on the line: + and green when it earns, - and red when it costs.
@@ -984,6 +1069,7 @@ func _sync(force := false) -> void:
 		_hold.move_child(_marks, -1)
 	_hold.move_child(_lip, -1)
 	_hold.move_child(_sort_b, -1)
+	_hold.move_child(_sets_b, -1)
 	_hold.move_child(_burn_panel, -1)
 
 
@@ -1186,6 +1272,15 @@ func _move(at: Vector2) -> void:
 	if _burning or _down_k < 0:
 		return
 	var d: Vector2 = (at - _down_at) / _ui_px()
+	if _scrolling:
+		_hscroll = clampf(_scroll_from - d.x, 0.0, _hscroll_max)
+		_lay_hand()
+		return
+	if not _pulling and d.length() > DRAG_START and _down_kind == "hand" and _hscroll_max > 0.0 \
+			and absf(d.x) > absf(d.y) * 1.3:
+		_scrolling = true # (a sideways pull on an overflowing hand scrolls it)
+		_scroll_from = _hscroll
+		return
 	if not _pulling and d.length() > DRAG_START:
 		_pulling = true
 		_group = [_down_k]
@@ -1205,8 +1300,9 @@ func _release(at: Vector2) -> void:
 	var k := _down_k
 	var d: Vector2 = (at - _down_at) / _ui_px()
 	var pulled := _pulling
+	var scrolled := _scrolling
 	_end_finger()
-	if k < 0:
+	if k < 0 or scrolled:
 		return
 	if kind == "hand":
 		if k >= _order.size():
@@ -1253,6 +1349,7 @@ func _release(at: Vector2) -> void:
 
 
 func _end_finger() -> void:
+	_scrolling = false
 	_group.clear()
 	_pulling = false
 	_down_kind = ""
@@ -1366,7 +1463,7 @@ func _place_models() -> void:
 			want.append(_tcards[i])
 	var n := _order.size()
 	for k in n: # (every hand card seen whole: all of them when they don't overlap, else the last and raised ones)
-		if k == n - 1 or not _overlap:
+		if bool(_hcards[k].get_meta("whole", true)):
 			want.append(_hcards[k])
 	if _pulling and _down_kind == "hand":
 		for g in _group:
@@ -1444,7 +1541,7 @@ func phase(a: float, b: float) -> float:
 
 
 func _cue(what: String, once := "") -> void:
-	if what in ["base", "mult", "total", "burn"]:
+	if what in ["base", "mult", "prize", "total", "burn"]:
 		cue.emit(what)
 		return
 	var key := once if once != "" else what
@@ -1530,6 +1627,7 @@ func _anim() -> void:
 	var nk := phase(0.4, 0.6)
 	_name_row.modulate.a = nk
 	_sort_b.modulate.a = nk
+	_sets_b.modulate.a = nk
 	if nk > 0.0 and _u_rate > 0.0:
 		_cue("name")
 	for side in 2:
@@ -1546,7 +1644,8 @@ func _anim() -> void:
 				c.scale = Vector2.ONE
 				c.rotation = 0.0
 				c.modulate.a = 1.0
-				c.self_modulate = Color.WHITE
+				if side == 1:
+					c.self_modulate = Color.WHITE
 				continue
 			if side == 1:
 				var flip := _out(clampf(e / 0.6, 0.0, 1.0))
@@ -1874,11 +1973,21 @@ class _WantMark extends Control:
 
 	func _draw() -> void:
 		var s := size
-		var col := Color(1.0, 0.86, 0.55) if not spent else Color(0.55, 0.52, 0.5, 0.6)
-		var c := s * 0.5
-		var r := minf(s.x, s.y) * 0.5
-		draw_circle(c, r, Color(0.02, 0.02, 0.05, 0.55), true, -1.0, true)
-		draw_arc(c, r - 1.5, 0.0, TAU, 40, Color(col, 0.8 if not spent else 0.4), 2.0, true)
+		var col := Color(1.0, 0.9, 0.62) if not spent else Color(0.55, 0.52, 0.5, 0.6)
+		# a banner hanging from a bronze rod, notched at the foot: what this port wants
+		var cloth := Color(0.42, 0.08, 0.1) if not spent else Color(0.18, 0.16, 0.16)
+		var edge := Color(0.95, 0.72, 0.36) if not spent else Color(0.4, 0.38, 0.36)
+		var bw := s.x * 0.86
+		var x0 := (s.x - bw) * 0.5
+		var pts := PackedVector2Array([Vector2(x0, 6), Vector2(x0 + bw, 6), Vector2(x0 + bw, s.y - 2),
+			Vector2(s.x * 0.5, s.y - 18), Vector2(x0, s.y - 2)])
+		draw_colored_polygon(pts, cloth)
+		var loop := pts.duplicate()
+		loop.append(pts[0])
+		draw_polyline(loop, edge, 2.5, true)
+		draw_line(Vector2(0, 5), Vector2(s.x, 5), edge, 5.0, true)
+		var c := Vector2(s.x * 0.5, (s.y - 12) * 0.5 + 3)
+		var r := bw * 0.5
 		var tex := GoodsCard.atlas()
 		match String(w.get("kind", "")):
 			"suit":
@@ -1914,23 +2023,20 @@ class _SortMark extends Control:
 	var by_suit := false
 
 	func _draw() -> void:
-		var s := size
-		var h := minf(s.y * 0.8, 52.0)
-		var c := s * 0.5
+		var h := minf(size.y, size.x) * 0.52
+		var c := size * 0.5
 		var on := Color(1.0, 0.86, 0.55)
-		var off := Color(0.6, 0.55, 0.48, 0.55)
-		var a := c + Vector2(-h * 0.6, 0)
-		for k in 3:
-			var bh := h * (0.35 + 0.25 * k)
-			draw_rect(Rect2(a + Vector2(-h * 0.45 + k * h * 0.32, h * 0.45 - bh), Vector2(h * 0.22, bh)), off if by_suit else on)
-		var tex := GoodsCard.atlas()
-		var b := c + Vector2(h * 0.6, 0)
+		if not by_suit: # by rank: three rising steps
+			for k in 3:
+				var bh := h * (0.4 + 0.3 * k)
+				draw_rect(Rect2(c + Vector2(-h * 0.5 + k * h * 0.36, h * 0.5 - bh), Vector2(h * 0.26, bh)), on)
+			return
+		var tex := GoodsCard.atlas() # by faction: the four emblems
 		if tex != null:
-			var e := h * 0.48
+			var e := h * 0.62
 			for k in 4:
-				var p := b + Vector2((k % 2) * e - e, (k / 2) * e - e)
-				draw_texture_rect_region(tex, Rect2(p, Vector2(e, e)), GoodsCard.emblem_rect(k), Color.WHITE if by_suit else Color(0.5, 0.5, 0.5, 0.55))
-		draw_line(c + Vector2(0, -h * 0.45), c + Vector2(0, h * 0.45), Color(off, 0.4), 2.0)
+				var p := c + Vector2((k % 2) * e - e, (k / 2) * e - e)
+				draw_texture_rect_region(tex, Rect2(p, Vector2(e, e)), GoodsCard.emblem_rect(k), Color.WHITE)
 
 
 ## The sets key's symbol: three small cards fanned.
