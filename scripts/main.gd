@@ -2056,6 +2056,11 @@ func _step_derelicts(delta: float) -> void:
 ## The ship has flown up to a trader (Traffic): its captain speaks in their house's voice (TalkBox, EncounterLines),
 ## buying what you carry or selling a good cheap.
 func meet_trader(t: Node3D) -> void:
+	if run.traders != null: # (since 2026-12-23 every trader is a real one with a hand: the made-up offers below are unused)
+		var i := int(t.get_meta("trader")) if t != null and is_instance_valid(t) and t.has_meta("trader") \
+				else (t.get_instance_id() if t != null else 0) % run.traders.list.size()
+		meet_lane_trader(i, _trader_voice(t))
+		return
 	var held: Array[int] = []
 	for g in Data.GOODS.size():
 		if run.cargo[g] > 0:
@@ -2095,6 +2100,52 @@ func meet_trader(t: Node3D) -> void:
 			{"text": EncounterLines.choice("no"), "reply": _say("trader_no", v), "do": _resume},
 		]
 	_talk().open(spec)
+
+
+## A lane trader (RunState.traders, LaneTraders) shows its real hand (the user, 2026-12-23: "The npc traders should be
+## real traders, and should haul their hands behind them"): buy one of its cards (it asks more for one its own set
+## needs) or sell it one of yours (it pays gladly for one that completes its set); up to two deals, then Done.
+func meet_lane_trader(i: int, v := "trader", deals := 0) -> void:
+	var lt: LaneTraders = run.traders
+	var t: Dictionary = lt.list[i]
+	if int(t.side) >= 0:
+		v = String(Data.FACTIONS[int(t.side)].name)
+	state = S.POPUP
+	_bot_wait = 0.5
+	var want := "cheap cards"
+	match String(t.goal.kind):
+		"suit":
+			want = "%s cards" % String(Data.FACTIONS[int(t.goal.v)].name)
+		"rank":
+			want = String(Data.GOODS[Cards.RANK_GOOD[int(t.goal.v) - 2]].name)
+		"run":
+			want = "a run"
+	var choices: Array = []
+	if deals < 2:
+		var off := lt.offer(i)
+		for j in off.size():
+			var o: Dictionary = off[j]
+			choices.append({"text": EncounterLines.choice("lane_buy", {"card": "%s %s" % [String(Data.FACTIONS[Cards.suit(int(o.card))].name), Cards.name_of(int(o.card))]}), "note": "-%d" % int(o.ask),
+				"note_color": Icon.GOLD, "enabled": run.gold >= int(o.ask) and run.space() > 0,
+				"reason": EncounterLines.REASONS["gold" if run.space() > 0 else "hold"],
+				"reply": _say("trader_deal", v), "do": func() -> void:
+					lt.player_buy(i, j)
+					meet_lane_trader(i, v, deals + 1)})
+		var bids: Array = []
+		for k in run.hand.size():
+			var b := lt.bid(i, run.hand[k])
+			if int(b.gold) > 0:
+				bids.append([float(b.gold) * (2.0 if b.need else 1.0), k, b])
+		bids.sort_custom(func(a, b) -> bool: return float(a[0]) > float(b[0]))
+		for x in bids.slice(0, 2):
+			var k: int = x[1]
+			choices.append({"text": EncounterLines.choice("lane_sell", {"card": "%s %s" % [String(Data.FACTIONS[Cards.suit(run.hand[k])].name) if not Cards.is_joker(run.hand[k]) else "", Cards.name_of(run.hand[k])]}), "note": "+%d" % int(x[2].gold),
+				"note_color": Icon.GOLD, "reply": _say("trader_deal", v), "do": func() -> void:
+					lt.player_sell(i, k)
+					meet_lane_trader(i, v, deals + 1)})
+	choices.append({"text": EncounterLines.choice("done" if deals > 0 else "no"), "reply": _say("trader_no", v), "do": _resume})
+	_talk().open({"bust": "trader", "color": _voice_color(v), "name": EncounterLines.name_for(v, rng), "who": v if v != "trader" else "Free trader",
+		"text": _say("lane_offer", v, {"want": want}), "choices": choices})
 
 
 ## Whose voice a trader speaks in: the faction that holds the system it flies in (Data.FACTIONS), the throne at

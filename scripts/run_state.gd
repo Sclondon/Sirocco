@@ -13,7 +13,7 @@ const MOOD_PULL := 0.03 # ... pulled back toward 1 by this share a day (so it wa
 const BUY_K := 1.05 # a card costs its sale value at that port x this (the goods market had no spread)
 const POOL_K := 2.2 # cards in the galaxy per card laid out on the ports' tables
 const RESTOCK_DAYS := 3 # a port lays out a fresh table this often
-const DRIFT := 0.35 # chance a day that a port passes a hidden card to another port that deals in its good
+const DRIFT := 0.2 # (was 0.35 before the traders carried cards about) chance a day that a port passes a hidden card to another port that deals in its good
 const OWN_SUIT := 1.0 # where a card is dealt: ports of its own suit (its faction) ...
 const OTHER_SUIT := 0.12 # ... and now and then another's
 const NOBODY_SUIT := 0.3 # ... and at nobody's ports (throne, Sol, unclaimed) any suit alike: the places to match pairs
@@ -61,6 +61,7 @@ var met: Array = [] # demands met: {faction, day, prize}
 var posted := 0 # demands posted this run
 var _next_demand := 2.0
 var first_port := -1 # where the first hand's match waits (_start_hand); the game sets the first course there
+var traders: LaneTraders # the galaxy's traders, real hands of cards (LaneTraders)
 const FIRST_HOLD_DAYS := 15.0 # ... held there this long at most
 var rng := RandomNumberGenerator.new()
 var _whole := 1
@@ -98,6 +99,7 @@ func _init(seed_ := 0, side_ := 0) -> void:
 	home = home_port(side)
 	_init_rep()
 	_start_hand(home)
+	traders = LaneTraders.new(self, seed_ if seed_ != 0 else rng.randi())
 
 
 func capacity() -> int:
@@ -854,6 +856,31 @@ func _sway(p: int, q: Dictionary) -> void:
 		_along_f = -1 # the hand sold in the briber's space: played along
 		_along_done()
 
+
+## A trader's set sold at port p pushes territory like the player's, weaker (LaneTraders.INF_SHARE): for its own side
+## where that side holds the system or borders it (a front), else for the holder.
+func trader_sway(p: int, f: int, k: float) -> void:
+	var s := Data.planet_system(p)
+	if not territory.has(s):
+		return
+	var t: Dictionary = territory[s]
+	var to := int(t.f)
+	if f >= 0 and (f == to or _borders(s, f)):
+		to = f
+	if to < 0:
+		return
+	var a := INF_K * k * (INF_CONTESTED if contested_by(s) >= 0 else 1.0)
+	if to == int(t.f):
+		t.gain = float(t.gain) - a
+	else:
+		t.push[to] = float(t.push[to]) + a
+
+
+func _borders(s: int, f: int) -> bool:
+	for u in Data.SYSTEMS.size():
+		if u != s and Data.system_faction(u) == f and Data.system_pos(s).distance_to(Data.system_pos(u)) <= FRONT_DIST:
+			return true
+	return false
 
 func _order_met(p: int, f: int) -> void:
 	var s := Data.planet_system(p)
@@ -1699,6 +1726,8 @@ func advance(days: float) -> void:
 		_whole += 1
 		_tick_markets()
 		_restock()
+		if traders != null:
+			traders.tick()
 		_tick_demands()
 		_tick_territory()
 		_tick_rep()

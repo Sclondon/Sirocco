@@ -127,6 +127,15 @@ const LINES := {
 		"Astrel": ["{q} {good}, catalogued. {total}.", "Spare {good}, {q} units. {total}. The stars say it's fair. Roughly."],
 		"Corith": ["Imperial surplus. {q} {good}, {total}.", "{q} {good} at {total}, by leave of the Throne."],
 	},
+	# ---- a lane trader shows its real hand (Main.meet_lane_trader); {want} what it is collecting
+	"lane_offer": {
+		"trader": ["This is what I carry. I'm after {want}.", "Have a look. Anything with {want}, I pay well.",
+			"Cards for cards, gold for cards. I'm collecting {want}."],
+		"Ossuren": ["Kin, see what the road gave me. I'm after {want}.", "We carry far. I'm gathering {want}."],
+		"Vael": ["Calmly now: my hand. I seek {want}.", "Look, then choose. What I need is {want}."],
+		"Karst": ["Hand's open. I want {want}.", "Buy or sell. I collect {want}."],
+		"Nacre": ["A small collection, darling. I adore {want}.", "Do look. I'm gathering {want}."],
+	},
 	"trader_deal": {
 		"trader": ["Good trade.", "Pleasure."],
 		"Vael": ["Done. Go quietly."], "Ossuren": ["The road remembers."], "Aurelline": ["Lovely. Mind the gold leaf."],
@@ -195,6 +204,7 @@ const CHOICES := {
 	"board": "Board the wreck", "leave": "Leave it",
 	"tow": "Tow to {port}", "crawl": "Crawl on", "go_on": "Go on",
 	"toll_pay": "Pay {toll}", "turn_away": "Turn away",
+	"lane_buy": "{card}", "lane_sell": "Sell {card}", "done": "Done",
 	"switch": "Join {f}", "refuse": "Refuse", "along": "One hand for them",
 	"submit": "Open the hold", "refuse_inspection": "Refuse",
 }
