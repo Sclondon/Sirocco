@@ -190,9 +190,10 @@ func _build_phase(i: int, until: int) -> bool:
 			elif j == rounds.size() + 3:
 				_finish()
 			else:
-				if not _size_q.is_empty(): # (the views' pictures sized one a step: ~1 ms each)
+				if not _size_q.is_empty(): # (the views' pictures sized one a step: ~1 ms each; hidden, they wait for the show)
 					var nm: String = _size_q.keys()[0]
-					(_views[nm][0] as SubViewport).size = _size_q[nm]
+					if is_visible_in_tree():
+						(_views[nm][0] as SubViewport).size = _size_q[nm]
 					_size_q.erase(nm)
 					return false
 				_laying = false
@@ -282,6 +283,7 @@ func _finish() -> void:
 
 func _view(nm: String, layer: int) -> void:
 	var vp := SubViewport.new()
+	vp.size = Vector2i(2, 2) # (its picture's real size only while shown: _set_view, _notification)
 	vp.world_3d = _world
 	vp.transparent_bg = true
 	vp.msaa_3d = Viewport.MSAA_4X
@@ -670,6 +672,8 @@ func _set_view(nm: String, wr: Rect2, cr: Rect2) -> void:
 	tr.position = cr.position
 	tr.size = cr.size
 	var px := Vector2i(maxi(4, roundi(cr.size.x * _ppu())), maxi(4, roundi(cr.size.y * _ppu())))
+	if not is_visible_in_tree(): # (hidden: the picture stays 2x2, so a port built in flight holds no desk pictures)
+		px = Vector2i(2, 2)
 	if _laying:
 		_size_q[nm] = px
 	elif vp.size != px:
