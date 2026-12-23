@@ -687,7 +687,8 @@ class _Over extends Control:
 				var sp: Vector2 = spots[mini(run.parts.size(), spots.size() - 1)] if not spots.is_empty() else Vector2.ZERO
 				_beam(sp, p._view.get_rect().get_center(), p.slot_r())
 			elif p._sel == "":
-				words = "Slots for parts"
+				var sold := p._plates.any(func(q: Control) -> bool: return q.visible)
+				words = "Slots for parts" if sold else "No parts sold here" # (your own still sell: tap a slot)
 			elif p._sel.begins_with("sell:"):
 				var sid := p._sel.substr(5)
 				words = String(Cards.PARTS[sid].say)
