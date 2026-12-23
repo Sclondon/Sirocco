@@ -18,7 +18,7 @@ const GOLD := Color(0.95, 0.77, 0.42)
 const GOLD_HI := Color(1.0, 0.93, 0.72)
 const GOLD_LO := Color(0.36, 0.22, 0.07)
 const MARK := "res://art/cards/backs_v1/mark_1.png" # Gust
-const MARK_PX := 300 # the mark's height over the word
+const MARK_PX := 380 # the mark's height over the word
 const GAP := 40 # px between mark and word
 const PAD := 40 # px round everything (the halo)
 const MARK_OUT := "res://assets/ui/title/mark.png" # (written straight away: the mark is the approved logo)
@@ -49,7 +49,7 @@ func _initialize() -> void:
 	var ff := FontFile.new()
 	ff.load_dynamic_font(ProjectSettings.globalize_path("res://art/fonts/Cinzel.ttf"))
 	cinzel.base_font = ff
-	cinzel.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 700}
+	cinzel.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 820}
 	cinzel.spacing_glyph = TRACK
 	_run.call_deferred()
 
@@ -161,7 +161,7 @@ func _carve(mask: Image) -> Image:
 			var ink := 0.0
 			if a[i] <= 0.98:
 				var od := o[i]
-				ink = clampf(clampf(3.5 - od, 0.0, 1.0) * 0.95 + clampf(1.0 - od / 26.0, 0.0, 1.0) * 0.45, 0.0, 0.95)
+				ink = clampf(clampf(3.5 - od, 0.0, 1.0) * 0.95 + clampf(1.0 - od / 40.0, 0.0, 1.0) * 0.72, 0.0, 0.95)
 			out.set_pixel(x, y, Color(0.02, 0.02, 0.05, ink).blend(col))
 	return out
 

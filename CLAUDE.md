@@ -868,6 +868,10 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   they lift off and land like lane ships), hidden while in port; a new leg may hail again. Their hand is the tow's.
   The node carries `meta("trader", i)` when it hails (`Main.meet_trader`); other trader groups are plain lights that
   never hail. `Lanes._rt(g)` is a group's route (its leg or its lane): use it, not `routes[g.route]`.
+- **Imperial patrols** (the user, 2026-12-23: "Sol should have its own territory as the emperor"; afd3's Data.EMPEROR):
+  `Lanes.fleet_for` gives Sol and Corith (`Data.imperial_system`) Corith's design in `EMPEROR_ROW.col`; their
+  stations wear Corith's palette (the double wheel waits on the wheel's look). They keep the peace: they go after
+  pirates near you whatever your standing, never a side's warship fighting you (`meta("kill")`), no skirmishes.
 - **Spice is fuel** (the user, 2026-12-21; DESIGN.md "Spice is fuel"): `RunState.fuel` / `fuel_max()` / `dry()` /
   `burn()` / `fill(p)` / `fill_cost(p)` / `tow_cost(d)`, `Data.burn`, `Data.SPICE`, `Data.spice_worlds()`,
   `Data.spice_markup(p)`, `Data.system_danger(s)`; Main burns it each flying frame (`_burn_fuel`) and offers the tow
@@ -1172,7 +1176,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `flip(down, secs)` (narrows to an edge, swaps faces there) and `showing_back()` (hide the hologram while true).
   The logo (`tools/bake_title.gd`): Gust carved in the cards' gold, `assets/ui/title/mark.png`, is the loading
   picture (on night), the web icon (`assets/ui/icon.png`, on a night tile) and small atop the faction screen. The
-  title v2 (Gust over SIROCCO set in Cinzel and carved) is in `art/title_v2/` for review; the game still shows v1.
+  title (Gust over SIROCCO set in Cinzel 820 and carved; the user: "The new looks good") is baked to `art/title_v2/title.png` and copied to `assets/ui/title/title.png`; v1 (`build_title.py`) is kept as `art/title_v2/retired_v1_title.png`.
   **The Emperor's emblem** (the user: "Sol should have its own territory as the emperor"; a holder, no cards): a
   rayed sun crown in white-gold, `tools/bake_throne.gd` -> `assets/ui/cards/throne.png` (`GoodsCard.throne_tex()`,
   `THRONE_BIG` engraved, `THRONE_SMALL` bold, the sizes of the faction emblems). Looks Claude's.
@@ -1261,6 +1265,14 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   asks (Corith for the throne), clear of the flask and the name, glowing while your hand holds the set; a tap opens
   the `DemandCard`, whose key sets course to the port that takes it nearest the ship (legend "Order").
   Spice flasks follow `Data.spice_worlds()`. Look Claude's.
+  **The Emperor's ground** (the user, 2026-12-23: "Sol should have its own territory as the emperor"; afd3's
+  `Data.EMPEROR` 4, `EMPEROR_ROW`, `system_holder`): Sol (his seat, drawn as a seat) and Corith are his provinces,
+  never contested (`MapUI._holder` returns 4 for them), in white-gold on near-black (`_faction_col` / `_faction_deep`
+  for 4; lighter than any side in grey), his sun crown (`GoodsCard.throne_tex`, `THRONE_SMALL`) as their emblem; legend
+  row "Emperor" (hides his ground, no page). Curtains, crossing note and horizon tint in flight read the same
+  (`FlightOverlay._metal` / `_deep`). The throne's orders are at Sol (`_seat_system(-1)`, the order card says
+  "Emperor" and "Sol", the letter's seal is his crown). The reputation race has his crown over a dashed line at the
+  top, the goal the four columns climb toward. Look Claude's.
   **The flight overlay** (the user, 2026-12-23: "There should be a way to toggle on a trade route and territory
   overlay while you fly around"): `scripts/fx/flight_overlay.gd` (`FlightOverlay`, `Hud.overlay`). The console's
   View key (under the radar) and O step it: off, trade routes, territory, both; kept in `user://settings.cfg`. The

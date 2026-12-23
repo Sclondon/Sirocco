@@ -128,7 +128,7 @@ func _layout() -> void:
 	var aspect := float(TITLE_ART.get_width()) / TITLE_ART.get_height()
 	var w := vp.x * (0.9 if portrait else 0.42)
 	var h := w / aspect
-	_art.position = Vector2((vp.x - w) * 0.5, vp.y * (0.1 if portrait else 0.06))
+	_art.position = Vector2((vp.x - w) * 0.5, vp.y * (0.1 if portrait else 0.035))
 	_art.size = Vector2(w, h)
 	var s := clampf(minf(vp.x, vp.y) / 720.0, 0.55, 1.2) # (the UI's 720-unit phone width)
 	var b := 176.0 * s
