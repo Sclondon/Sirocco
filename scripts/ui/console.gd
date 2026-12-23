@@ -11,7 +11,11 @@ extends Control
 ##   thrust, which way is the turn); let go and it coasts to a stop. A touch anywhere on the helm takes it. Over it the
 ##   red hull lamp, the chart key and the ship-viewer key.
 ## - The centre, always there: the screen (scanner, course, readouts, hails: ConsoleScreen; its touches go there), and
-##   under it the dock and leave-orbit keys, lit when they can be used.
+##   under it the layer keys (the user, 2026-12-23: "the current land and take off buttons change to the layer
+##   switching buttons"): the model's "Dock" key (left) goes down a layer, its "Leave" key (right) up one, each lit
+##   when that switch can be made, its symbol the chart's stack of plates with the one flown filled
+##   (FlightGlyphs.layers, drawn over the key; the model's arrow symbols are hidden). Landing and leaving orbit are
+##   FlightPops: buttons that pop up over the screen and the stick only when they can be used.
 ## - The rack (right): one socket per kind of module (ShipModules.SOCKETS); what the ship has fitted fills them
 ##   (ShipModules.fit), blank covers the rest, and what doesn't fit becomes a button on the screen. Today: the fire
 ##   button (guns), the fold lever (the fold drive: flip it up to charge and engage, bring it back down to drop out; a
@@ -37,6 +41,10 @@ var _screen_touches := {}
 var _lever_from := Vector2.ZERO
 var _stick_from := Vector2.ZERO
 var _press := {"Dock": 0.0, "Leave": 0.0, "Chart": 0.0, "View": 0.0, "Launch": 0.0}
+## The model's two keys under the screen and the layer each switch goes (their node names are from when they docked
+## and left orbit; a new console model is being designed).
+const LAYER_KEYS := {"Dock": -1, "Leave": 1}
+var pops: FlightPops
 
 
 func _ready() -> void:
@@ -48,13 +56,15 @@ func _ready() -> void:
 	screen.main = main
 	add_child(screen)
 	model.set_screen(screen.get_texture())
+	for k: String in LAYER_KEYS:
+		model.hide_signs(k)
+	pops = FlightPops.new()
+	add_child(pops)
 	ShipModules.hook("guns", func() -> bool: return main.state == Main.S.FLY,
 		func() -> void: fire.held = true, func() -> void: fire.held = false)
 	ShipModules.hook("fold", func() -> bool: return main.fold != null and (_engaged() or main.fold.available()),
 		func() -> void: _throw(not _engaged()))
 	ShipModules.hook("launch", _can_launch, func() -> void: main.wing.toggle())
-	ShipModules.hook("layer_up", func() -> bool: return main.can_switch_layer(1), func() -> void: main.switch_layer(1))
-	ShipModules.hook("layer_down", func() -> bool: return main.can_switch_layer(-1), func() -> void: main.switch_layer(-1))
 
 
 ## Is this a phone or tablet (thumbs, not a mouse)? `-- --phone` forces it for pictures.
@@ -82,9 +92,13 @@ func strip() -> Rect2:
 	return Rect2(0.0, size.y - tall, size.x, tall)
 
 
-## How far up from the bottom the console reaches (pixels), for what must stay clear of it.
+## How far up from the bottom the console reaches (pixels), for what must stay clear of it: in flight, the pop-up
+## buttons over it too (so the chase camera keeps the ship above them).
 func top() -> float:
-	return strip().position.y
+	var y := strip().position.y
+	if pops != null and main != null and main.state == Main.S.FLY:
+		y = minf(y, pops.top())
+	return y
 
 
 func _fit() -> void:
@@ -186,12 +200,19 @@ func _process(delta: float) -> void:
 		hull_low = main.run.hull < main.run.max_hull() * 0.3
 	model.show_state(stick.value, fold_pos, fire.held, charging, charge,
 		fold != null and fold.mode == FoldDrive.F.FOLD, hull_low, {
-		"Dock": [_can_dock(), _press["Dock"]],
-		"Leave": [_can_leave(), _press["Leave"]],
+		"Dock": [_can_layer(-1), _press["Dock"]],
+		"Leave": [_can_layer(1), _press["Leave"]],
 		"Chart": [true, _press["Chart"]],
 		"View": [true, _press["View"]],
 		"Launch": [_can_launch(), _press["Launch"]],
 	}, delta)
+	var u := unit()
+	var flying := main != null and main.state == Main.S.FLY
+	var at_station := main != null and main.orbit_planet < 0
+	var glass := housing("Centre")
+	var helm := housing("Helm")
+	pops.step(delta, flying and _can_dock(), FlightGlyphs.DOCK if at_station else FlightGlyphs.LAND, not at_station,
+		Vector2(glass.get_center().x, glass.position.y), flying and _can_leave(), Vector2(helm.get_center().x, helm.position.y), u)
 	screen.step(delta)
 	queue_redraw()
 
@@ -201,6 +222,10 @@ func _can_dock() -> bool:
 	# _leaving when not leaving: comparing the two alone kept the key dark at every station)
 	return main != null and main.near_planet >= 0 and main.state == Main.S.FLY \
 		and not (main._leaving >= 0 and main.orbit_planet == main._leaving)
+
+
+func _can_layer(dir: int) -> bool:
+	return main != null and main.state == Main.S.FLY and _comps.contains("layers") and main.can_switch_layer(dir)
 
 
 func _can_launch() -> bool:
@@ -219,7 +244,15 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
 		if t.pressed:
-			if t.position.y < top() - 0.2 * px:
+			var pop := pops.hit(t.position)
+			if pop != "":
+				if pop == "land" and _can_dock():
+					main.dock_near()
+				elif pop == "leave" and _can_leave():
+					main.leave_orbit()
+				get_viewport().set_input_as_handled()
+				return
+			if t.position.y < strip().position.y - 0.2 * px:
 				return
 			if _touch(t.index, t.position, px):
 				get_viewport().set_input_as_handled()
@@ -257,12 +290,9 @@ func _touch(index: int, at: Vector2, px: float) -> bool:
 				"View":
 					if main.state == Main.S.FLY and main.hud.has_method("open_viewer"):
 						main.hud.call("open_viewer")
-				"Dock":
-					if _can_dock():
-						main.dock_near()
-				"Leave":
-					if _can_leave():
-						main.leave_orbit()
+				"Dock", "Leave":
+					if _can_layer(LAYER_KEYS[k]):
+						main.switch_layer(LAYER_KEYS[k])
 				"Launch":
 					if _can_launch():
 						main.wing.toggle()
@@ -310,3 +340,13 @@ func _pull(at: Vector2) -> void:
 
 func _draw() -> void:
 	draw_texture_rect(model.get_texture(), strip(), false)
+	# the layer keys' symbols, over the model's keys (sunk a little while pressed)
+	var px := model.px_per_metre()
+	for k: String in LAYER_KEYS:
+		var lit := _can_layer(LAYER_KEYS[k])
+		var at := point(k) + Vector2(0.0, 0.03 * px * float(_press[k]))
+		var half := 0.17 * px
+		# (the model's arrow is baked into the cap's paint too: a plate of the cap's grey covers it)
+		draw_rect(Rect2(at - Vector2(0.185, 0.185) * px, Vector2(0.37, 0.37) * px), Color(0.3, 0.32, 0.35))
+		var col := Color(0.35, 1.0, 0.9) if lit else Color(0.5, 0.55, 0.58)
+		FlightGlyphs.layers(self, Rect2(at - Vector2(half, half), Vector2(half, half) * 2.0), LAYER_KEYS[k], Data.current_layer, col)

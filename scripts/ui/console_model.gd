@@ -155,6 +155,15 @@ func set_screen(tex: Texture2D) -> void:
 	_screen.set_surface_override_material(0, m)
 
 
+## Hides a key's built-in symbol (its "<key>Sign<n>" strokes), for a key whose symbol Console draws over it.
+func hide_signs(key: String) -> void:
+	var k := _model.find_child(key) as Node3D
+	if k == null:
+		return
+	for n: Node in k.find_children(key + "Sign*", "", true, false):
+		(n as Node3D).visible = false
+
+
 ## Is there a 3D part of this name (a module ShipModules can fit)?
 func has_part(named: String) -> bool:
 	return _model.find_child(named) != null

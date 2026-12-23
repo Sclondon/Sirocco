@@ -1055,8 +1055,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   and it "needs to be modular for the components you have installed on your ship (or otherwise on the ship's screen
   HUD)"): a 3D cockpit console along the bottom of the screen, after Gulp's panel (`Gulp/docs/notes/panel-title-ui.md`).
   Three housings: the helm (left: the stick, which leans; a red hull lamp that flashes under 30% hull; the chart and
-  ship-viewer keys), the centre (the screen, and under it the dock and leave-orbit keys, their teal symbols lit when
-  usable, dark when not), the rack (right: one socket per module kind). Look v2 (Claude's picks): dark glossy shells,
+  ship-viewer keys), the centre (the screen, and under it the two layer keys), the rack (right: one socket per module kind). Look v2 (Claude's picks): dark glossy shells,
   near-black face plates, bevels catching a gunmetal rim, amber strips along the tops and teal along the feet, glowing
   teal symbols on dark keys, sand inlays on the cheeks. v1 (sand paint and brass) is retired in `art/console/retired_v1/`.
   **Flight by the stick** (`Main._fly`): thrust = how far it is pushed (past a 0.12 dead zone), turn = its angle from
@@ -1072,8 +1071,22 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   arrow), the course and days or the world to dock at, hull / fuel / speed bars, and buttons for modules that found no
   socket. **Hails** (`ConsoleScreen.hail`, `PopupUI.hail`) are kept but unused since the encounter box (above) took
   over pirates, traders, wrecks and the tow; the end-of-run card stays on `PopupUI`.
+  **Layer keys and pop-ups** (the user, 2026-12-23: "The land button should be context only button that pops up above
+  the radar ... And the leave button should pop up over the joystick", then "the current land and take off buttons
+  change to the layer switching buttons"). The two keys under the screen switch layers: left (the model's `Dock`)
+  down, right (`Leave`) up (`Console.LAYER_KEYS`), each lit when `Main.can_switch_layer` allows it, dim otherwise.
+  Their symbol is the chart's stack of three plates with the layer flown filled and a chevron, drawn in 2D over the
+  key (`FlightGlyphs.layers`); the model's own arrows are hidden (`ConsoleModel.hide_signs`) and painted over, and
+  the node names stay until the new console model. The screen's up/down pair is gone. `FlightPops`
+  (`scripts/ui/flight_pops.gd`, a child of Console, drawn in 2D, not part of the model): Land, a teal main-action
+  plate centred just over the screen housing, only while `_can_dock` (in orbit over a port: our ship coming down on
+  a world's curve with a stall's awning; at a station: the ship nosing into a clamp), pulses once when it comes up;
+  Leave, a bronze plate over the stick, only while `Main.can_leave`. Each springs in (overshoot) and shrinks out;
+  touches go to them first. `Console.top()` includes them in flight, so the chase camera and the encounter box stay
+  clear. Symbols in `scripts/ui/flight_glyphs.gd` (`FlightGlyphs`, three candidates each kept for the sheet).
+  E or Enter still docks; R past the top still climbs out of orbit. Look and symbols Claude's picks.
   **Modules** (`scripts/ship_modules.gd`, `ShipModules`): `components(run)` is the one list of what is fitted ("fold",
-  "guns", "bay", and "layers" on every ship, which puts the layer switch (`Main.switch_layer`) on the screen as up and down buttons, full height while they are the only two, the buttons' whole corner of the glass answering; a hull row may say `"fold": false` / `"guns": false`); the ship viewer reads the same list. `LIST` maps
+  "guns", "bay", and "layers" on every ship, which lights the two layer keys; a hull row may say `"fold": false` / `"guns": false`); the ship viewer reads the same list. `LIST` maps
   component -> control (socket kind, 3D part name in the glb, icon, rank, hold); `fit` fills `SOCKETS` by rank and
   sends the rest to the screen; `hook(id, can, use, up)` wires a control. Console refits itself whenever the list
   changes (a hull bought). To add a component: a row (or `register`), a hook, and a part at a socket in
