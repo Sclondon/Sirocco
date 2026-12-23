@@ -115,6 +115,8 @@ var land_time := 2.5 # seconds for the drop from orbit to the city, and for the 
 var _land := -1 # the planet being landed on or lifted off from, -1 when neither
 var _land_dir := 0 # 1 landing, -1 lifting off
 var _land_t := 0.0
+var _land_from := Vector3.ZERO # landing: the way up over the spot the drop began from (unit)
+var _land_to := Vector3.ZERO # landing: the way up over the ground the docked view looks at, the crest overhead (PortView)
 var _landed := false # docked on a planet's surface (drawn at the curve's ground end)
 var _land_fx: MeshInstance3D # heat glow on the way through the air, or a dust puff on an airless world
 var _land_trail: Node3D # with air, a heat trail streaming up behind the falling ship (bright engines on the way up)
@@ -938,6 +940,7 @@ func _start_land(i: int, dir: int) -> void:
 	_land = i
 	_land_dir = dir
 	_land_t = 0.0
+	_land_to = Vector3.ZERO
 	ship.speed = 0.0
 	var look: Dictionary = Data.PLANETS[i]["look"]
 	var air := float(look.get("atmo_k", 0.0)) > 0.0
@@ -983,6 +986,21 @@ func _land_step(delta: float) -> void:
 	var r := Data.planet_radius(_land)
 	var up := ship.position - c
 	up = up.normalized() if up.length() > 0.01 else Vector3.UP
+	if _land_dir > 0:
+		# down on a gentle curve to the middle of the ground the docked view looks at, so the eye can follow the
+		# ship all the way to touchdown (the coordinator, 2026-12-23: it drifted off to the side and was gone)
+		if _land_to == Vector3.ZERO:
+			_land_from = up
+			var pv: PortView = hud.port.get_node_or_null("PortView") if hud != null and hud.port != null else null
+			_land_to = pv.land_target(self, _land, up) if pv != null else up
+		var was := up
+		up = _land_from.slerp(_land_to, smoothstep(0.0, 1.0, e)) if _land_from.angle_to(_land_to) > 0.001 else _land_from
+		if ship.sphere and was.angle_to(up) > 1e-6:
+			# (the ship's frame carried along with it, so it lands level and the lift-off's camera matches flight's)
+			ship.dir = (Quaternion(was, up) * ship.dir).normalized()
+			ship.up = up
+			if absf(ship.dir.dot(up)) < 0.999:
+				ship.basis = Basis.looking_at(ship.dir, up)
 	var giant: bool = _land_fx != null and bool(_land_fx.get_meta("giant"))
 	ship.position = c + up * (r + lerpf(_hold, r * Models.CLOUD_HIGH * 0.5 if giant else 0.25, e))
 	ship.speed = 0.0

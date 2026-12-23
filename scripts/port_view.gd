@@ -52,6 +52,7 @@ var _roll_from := 0.0 # the roll when the docked view started (a skipped landing
 var _line := 0.383 # the deal row's last place (share of height), for the pose solved while landing
 var _rel: Transform3D # the camera in the ship's frame when a landing or lift-off began (it rides with the ship)
 var _have_rel := false
+var _pose_up := Vector3.ZERO # landing to docked to lift-off: the docked view's spot is set from where the drop began
 var _model_scale := Vector3.ONE
 
 
@@ -148,6 +149,8 @@ func _process(delta: float) -> void:
 ## instead of falling away up the screen, and over the last of it the camera settles into the docked view. The
 ## lift-off is the same backwards. Main's land_roll and _land_down set the timing; read only here.
 func _land_roll(m: Main) -> void:
+	if m._land < 0 and m.state != Main.S.PORT:
+		_pose_up = Vector3.ZERO
 	if not FLIP or m._land < 0 or m.bot:
 		_have_rel = false
 		if m._land < 0:
@@ -175,6 +178,28 @@ func _land_roll(m: Main) -> void:
 	var b := smoothstep(0.45, 1.0, down) # (near the ground: into the docked view; leaving, out of it)
 	_last = _blend(m, f, _rolled(pose(m, m._land), PI), b) if b > 0.0 else f
 	m.cam.global_transform = _last
+
+
+## Where the landing ship comes down: the way up over the ground at the middle of the horizon's crest in the docked
+## view (the planet's lower edge overhead once rolled), as a unit direction from the centre. The docked view's spot is
+## fixed from `from_up`, the drop's start, until the lift-off ends, so the ship moving does not move the view.
+func land_target(m: Main, i: int, from_up: Vector3) -> Vector3:
+	_pose_up = from_up
+	var t := pose(m, i)
+	var c := m.planets[i].global_position
+	var r := Data.planet_radius(i) * m.planet_scale(i)
+	var pc := t.origin - c
+	var dist := pc.length()
+	if dist <= r:
+		return from_up
+	var u := pc / dist
+	var f := -t.basis.z
+	var w := f - f.dot(u) * u
+	if w.length() < 1e-4:
+		return u
+	w = w.normalized()
+	var ct := r / dist
+	return (u * ct + w * sqrt(1.0 - ct * ct)).normalized()
 
 
 ## A camera turned by a about its own view axis.
@@ -229,7 +254,7 @@ func pose(m: Main, i: int) -> Transform3D:
 	var r := Data.planet_radius(i) * m.planet_scale(i)
 	var sun := Data.system_pos(Data.planet_system(i)) - c
 	var s := sun.normalized() if sun.length() > 1.0 else Vector3.UP
-	var up := m.ship.position - c
+	var up := m.ship.position - c if _pose_up == Vector3.ZERO else _pose_up
 	up = up.normalized() if up.length() > 0.01 else s
 	# the camera's spot: over the ship, moved round toward the sun until within SUN_NEAR of the sun-facing point
 	var d := up
