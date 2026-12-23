@@ -49,6 +49,8 @@ var hail_planet_clear := 250.0
 var hail_aim := deg_to_rad(25.0)
 var hail_slow := 0.5
 var pirate_pause := 20.0
+var takeoff_clear := 6.0 # seconds of flight after leaving a port before any meeting but pirates (an envoy came on the first frame)
+var _since_port := 0.0
 var _met_day := -1000.0 # the game day of the last encounter of any kind
 var _flown := 0.0 # seconds flown since then (step runs only in flight)
 var groups: Array[Dictionary] = [] # {ships: Array[Pirate], posts: Array[Vector3], post: int, hunting: bool, calm: float}
@@ -69,6 +71,8 @@ func _process(_delta: float) -> void:
 	if main != null and main.run != null and main.state == Main.S.POPUP:
 		_met_day = main.run.day
 		_flown = 0.0
+	if main != null and main.state == Main.S.PORT:
+		_since_port = 0.0
 
 
 ## Can ship or group at pos hail the player now (the rules above)? Lanes and traders both ask.
@@ -85,9 +89,13 @@ func may_hail(pos: Vector3) -> bool:
 
 
 ## The shared part of every meeting that comes to you or that you fly up to: free, the pause after the last encounter
-## run out, clear of planets.
+## run out, clear of planets. Envoys ask this as it is (Main._take_news).
+func may_meet() -> bool:
+	return _may_meet()
+
+
 func _may_meet() -> bool:
-	if not enabled or not _free() or _flown < hail_wait or main.run.day - _met_day < hail_days:
+	if not enabled or not _free() or _flown < hail_wait or main.run.day - _met_day < hail_days or _since_port < takeoff_clear:
 		return false
 	var s: Ship = main.ship
 	for i in Data.PLANETS.size():
@@ -96,17 +104,12 @@ func _may_meet() -> bool:
 	return true
 
 
-## Can a faction patrol stop or attack the player now (Lanes, by run.patrol_mood)? Free, clear of planets and the
-## pirates' short pause after another encounter; how often is Lanes' (inspection_gap, in days). The patrol comes to
+## Can a faction patrol stop or attack the player now (Lanes, by run.patrol_mood)? The hails' shared pause and
+## planet clearance (the coordinator, 2026-12-23: two inspections and an envoy came on one flight to Earth, the last
+## 31 m over it; only pirates may come sooner); how often is Lanes' (inspection_gap, in days). The patrol comes to
 ## you, so no "on purpose".
 func may_stop() -> bool:
-	if not enabled or not _pirates_free():
-		return false
-	var s: Ship = main.ship
-	for i in Data.PLANETS.size():
-		if s.position.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + hail_planet_clear:
-			return false
-	return true
+	return _may_meet()
 
 
 ## A meeting with pirates: their own rule, after the shared short pause.
@@ -119,6 +122,7 @@ func step(delta: float) -> void:
 	if main.run == null:
 		return
 	_flown += delta
+	_since_port += delta
 	_step_groups(delta)
 	_step_traders(delta)
 	_step_going(delta)
