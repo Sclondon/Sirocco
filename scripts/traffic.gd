@@ -73,18 +73,33 @@ func _process(_delta: float) -> void:
 
 ## Can ship or group at pos hail the player now (the rules above)? Lanes and traders both ask.
 func may_hail(pos: Vector3) -> bool:
-	if not enabled or not _free() or _flown < hail_wait or main.run.day - _met_day < hail_days:
+	if not _may_meet():
 		return false
 	var s: Ship = main.ship
 	var to := pos - s.position
 	to.y = 0.0
 	if to.length() > hail * _reach_k():
 		return false
+	var aimed := to.length() < 1.0 or s.forward().dot(to.normalized()) > cos(hail_aim)
+	return aimed or s.speed < hail_slow * maxf(s.max_speed, 1.0)
+
+
+## The shared part of every meeting that comes to you or that you fly up to: free, the pause after the last encounter
+## run out, clear of planets.
+func _may_meet() -> bool:
+	if not enabled or not _free() or _flown < hail_wait or main.run.day - _met_day < hail_days:
+		return false
+	var s: Ship = main.ship
 	for i in Data.PLANETS.size():
 		if s.position.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + hail_planet_clear:
 			return false
-	var aimed := to.length() < 1.0 or s.forward().dot(to.normalized()) > cos(hail_aim)
-	return aimed or s.speed < hail_slow * maxf(s.max_speed, 1.0)
+	return true
+
+
+## Can a faction patrol stop or attack the player now (Lanes, by run.patrol_mood)? The hails' shared pause and planet
+## clearance; the patrol comes to you, so no "on purpose".
+func may_stop() -> bool:
+	return _may_meet()
 
 
 ## A meeting with pirates: their own rule, after the shared short pause.

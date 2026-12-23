@@ -66,6 +66,13 @@ const HULL_TINT := 0.28
 ## no blue, darker and redder than the pirates' orange, its engine core the same red brightened, not white (a white
 ## core washes red to pink; the coordinator, 2026-12-23).
 const FLEET_LIGHT := {"Karst": Color(0.7, 0.06, 0.08)}
+## Faction patrols toward the player follow run.patrol_mood(f) (afd3's reputation steps): "help" go after the pirates
+## fighting you (as before), "ignore" leave your fights alone, "stop" close in and inspect you (Main.meet_patrol),
+## "attack" turn on you: their warships become hostile ships for the fight (turn_hostile) and the group is hidden
+## until it is out of sight. Each group stops or attacks you once a run; meetings share Traffic's pause (may_stop).
+const STOP_REACH := 220.0
+const ATTACK_REACH := 320.0
+const PATROL_HP := 45.0 # a warship turned on you (a pirate has 30)
 const BANNER_K := 0.45 # a banner light's size against the warship's widest (was 0.3; "half as big again")
 
 # outposts shrink with the ship's distance like planets do, only harder (the user, 2026-12-22: "the space stations
@@ -812,18 +819,70 @@ func _patrols(delta: float) -> void:
 			continue
 		var fr := _group_frame(g)
 		var p: Vector3 = fr[0]
-		if p.distance_to(main.ship.position) > FarSize.GONE: # (only fights that can be seen)
+		var to_me := p.distance_to(main.ship.position)
+		if g.get("away", false):
+			# turned on you: hidden until out of sight, then back on its route whole
+			if to_me > FarSize.GONE + 200.0:
+				g["away"] = false
+			continue
+		if to_me > FarSize.GONE: # (only fights that can be seen)
+			continue
+		var mood := patrol_mood(g)
+		if mood in ["stop", "attack"] and not g.get("stopped", false) \
+				and to_me < (STOP_REACH if mood == "stop" else ATTACK_REACH) and main.traffic != null and main.traffic.may_stop():
+			g["stopped"] = true
+			main.meet_patrol(g, mood)
 			continue
 		var target: Pirate = g["chase"] if g["chase"] != null and is_instance_valid(g["chase"]) else null
 		if target == null:
 			g["chase"] = null
 			target = _pirates_near(p, 650.0)
+			if target != null and mood != "help" and main.pirates.has(target):
+				target = null # (your fight: only a side that likes you joins it)
 			if target != null:
 				g["chase"] = target
 				g["free"] = p
 				g["free_dir"] = fr[1]
 		if target != null and fire and target.position.distance_to(p) < 190.0:
 			_shoot(g, target)
+
+
+## What group g's side does about the player (run.patrol_mood; "help" before the reputation step existed).
+func patrol_mood(g: Dictionary) -> String:
+	if main.run == null or not main.run.has_method("patrol_mood"):
+		return "help"
+	return String(main.run.patrol_mood(int(g.get("fac", -1))))
+
+
+## Group g turns on the player: each warship becomes a hostile ship (Pirate) where it is drawn, in its own design and
+## engine colour, and the group is hidden (away) until it is out of sight. Returns the ships for Main's fight.
+func turn_hostile(g: Dictionary) -> Array:
+	var out: Array = []
+	for m in g["members"]:
+		var model := String(m["model"])
+		if not (model == NAVY_MODEL or model.begins_with("house:")):
+			continue
+		var t := Models.house_ship(model.substr(6)) if model.begins_with("house:") else Models.fleet(model)
+		if model.begins_with("house:"):
+			_tint_hull(t, m["col"])
+		var e := Data.engine_for(model).duplicate(true)
+		e["col"] = m["col"]
+		e["core"] = (m["col"] as Color).lerp(Color.WHITE, 0.6) if (m["col"] as Color).v > 0.75 else (m["col"] as Color) * 1.4
+		var pr := Pirate.new()
+		pr.setup(t, e)
+		pr.hp = PATROL_HP
+		var at: Vector3 = m["dp"] if m.has("dp") else m["pos"]
+		at.y = 0.0
+		pr.position = at
+		var to := main.ship.position - at
+		pr.heading = atan2(-to.x, -to.z)
+		pr.rotation.y = pr.heading
+		main.add_child(pr)
+		out.append(pr)
+		if m["node"] != null:
+			_release(m)
+	g["away"] = true
+	return out
 
 
 ## One shot from one of group g's warships at a pirate: a bullet of yours in your fight, else a hit on the spot.
@@ -897,11 +956,13 @@ func _process(delta: float) -> void:
 		if (gi + _frame) % 15 == 0 or not g.has("sys"):
 			g["sys"] = _sys_at(g["p"]) # (re-checked every 15 frames, a few at a time)
 		_group_view(g)
+		if g.get("away", false):
+			g["ke"] = 0.0 # (turned on you: its lights hidden too)
 	# every ship of a near group: its drawn place, distance, and shares as a model and as a speck
 	var near: Array = []
 	var pick := FarSize.SPECK + FarSize.MODEL_FADE # (no model past this: it has shrunk to nothing)
 	for g in groups:
-		if not g["near"]:
+		if not g["near"] or g.get("away", false):
 			continue
 		var live := main.state == Main.S.FLY
 		for m in g["members"]:

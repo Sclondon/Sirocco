@@ -19,12 +19,13 @@ var glow: EngineGlow
 var _bank := 0.0
 
 
-func setup(m: Node3D) -> void:
+## engine: its glow's row (Data.PIRATE_ENGINE unless given: a faction patrol turned on you keeps its own colours).
+func setup(m: Node3D, engine := {}) -> void:
 	model = m
 	add_child(m)
 	glow = EngineGlow.new()
 	m.add_child(glow)
-	glow.setup(Data.PIRATE_ENGINE)
+	glow.setup(Data.PIRATE_ENGINE if engine.is_empty() else engine)
 
 
 func forward() -> Vector3:

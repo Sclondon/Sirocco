@@ -34,6 +34,35 @@ const LINES := {
 		"Karst": ["One hand in our space. Then we're square.", "Sell a set for us. Then forget us."],
 		"Nacre": ["Just one little set for Nacre. Our secret.", "Sell one hand our way, darling. Hush."],
 	},
+	# ---- a faction patrol (Main.meet_patrol, by run.patrol_mood): an inspection, or an attack
+	"patrol_stop": {
+		"Ossuren": ["Hold there, carrier. Open your hold to the road's wardens.", "Ossuren patrol. Cut your drive and show us what you carry."],
+		"Vael": ["Vael patrol. Drift and open your hold. This won't take long.", "Still your engines. We look, then you go."],
+		"Karst": ["Karst patrol. Stop. Open the hold.", "Inspection. Comply."],
+		"Nacre": ["Darling, a little look in your hold. Indulge us.", "Nacre patrol. Open up, and we'll be quick."],
+	},
+	"patrol_clean": {
+		"Ossuren": ["Clean. Ride on.", "Nothing. The road is yours."], "Vael": ["Clear water. Go.", "Nothing here. Calm seas."],
+		"Karst": ["Clean. Move.", "Nothing. Go."], "Nacre": ["Spotless. How dull.", "Nothing at all. Off you go."],
+	},
+	"patrol_found": {
+		"Ossuren": ["Contraband. We keep it, and we remember you.", "Smuggling on our road. It's ours now."],
+		"Vael": ["That sinks here. We'll note your name.", "Contraband. Taken, and written down."],
+		"Karst": ["Contraband. Seized. Logged.", "Confiscated. Don't do it again."],
+		"Nacre": ["Naughty. We'll keep that.", "Contraband, darling. Ours now, and we'll talk about you."],
+	},
+	"patrol_refused": {
+		"Ossuren": ["The road remembers who wouldn't open.", "Go, then. We won't forget."],
+		"Vael": ["As you like. The current carries word.", "Noted. Fly on."],
+		"Karst": ["Refusal logged.", "Noted. Leave."], "Nacre": ["How rude. We'll remember.", "Pity. Everyone will hear."],
+	},
+	"patrol_attack": {
+		"Ossuren": ["You've no friends on this road. Weapons free.", "Ossuren patrol. You're done flying here."],
+		"Vael": ["You're not welcome in Vael's water. Open fire.", "Vael patrol. Drown them."],
+		"Karst": ["Target confirmed. Fire.", "Karst patrol. Engage."],
+		"Nacre": ["We did warn you, darling. Fire.", "Nacre patrol. Make it pretty."],
+	},
+	"patrol_fight": {"narrator": ["Their guns come round.", "They break formation to attack."]},
 	# ---- the start: a word from your side (Main.start_run)
 	"oath": {
 		"Ossuren": ["Kin carries kin. Fly far.", "The road is yours. Bring it home."],
@@ -159,6 +188,7 @@ const CHOICES := {
 	"tow": "Tow to {port}", "crawl": "Crawl on", "go_on": "Go on",
 	"toll_pay": "Pay {toll}", "turn_away": "Turn away",
 	"switch": "Join {f}", "refuse": "Refuse", "along": "One hand for them",
+	"submit": "Open the hold", "refuse_inspection": "Refuse",
 }
 ## Why a choice can't be taken (shown beside it, dimmed).
 const REASONS := {

@@ -818,7 +818,16 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   ships is drawn as a model then, so nothing swaps in view; lights re-slot once (`_reslot`). `Lanes.refresh_factions()`
   repaints the stations: the territory game calls it when a system changes hands. Checks: `tools/faction_sheet.gd`
   (one patrol of each side in a row, every group's side, all 13 designs in use, station palettes, a forced re-dress;
-  fails 0), pop_check 0 pops, solid_check 0 entries flying and 1 in the 400 s sweep (was 0-2). **Skirmishes, not built**
+  fails 0), pop_check 0 pops, solid_check 0 entries flying and 1 in the 400 s sweep (was 0-2).
+  **Patrols by your standing** (`run.patrol_mood(f)`, the reputation rules' owner's): "help" and "ignore" fly on
+  (only helping patrols go after pirates near you); "stop" pulls you over within `Lanes.STOP_REACH` (220) and
+  "attack" within `ATTACK_REACH` (320), each group once (`g["stopped"]`), through `Traffic.may_stop()` (the hails'
+  pause and planet clearance, not their aim rule: they come to you). `Main.meet_patrol`: an inspection (open the
+  hold: every joker taken, `rep_event(f, "contraband")` if any; refuse: `"refused_inspection"`) or an attack: the
+  group's warships turn into `Pirate` nodes at once (`Lanes.turn_hostile`: same house models, hull tint and engine
+  colour, `PATROL_HP` 45; the group hides, `g["away"]`, until you are GONE + 200 off), fight (`"fight_patrol"`) or
+  fold away. Lines in `EncounterLines` (patrol_*). Check `tools/patrol_check.gd` (fails 0). Rules and numbers
+  Claude's. **Skirmishes, not built**
   (waiting on the territory rules): patrols already chase and shoot pirates within reach of the player
   (`_patrols`, `_shoot`, `_step_free`); patrol against patrol needs a hostility rule (which sides are at war, from
   the territory game), a target that is a group rather than a `Pirate` node (hit points per member, and losses

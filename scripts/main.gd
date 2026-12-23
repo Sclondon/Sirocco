@@ -1897,6 +1897,57 @@ func meet_pirates(group: Array) -> void:
 	]})
 
 
+## A faction patrol meets you (Lanes._patrols, by run.patrol_mood): "stop" an inspection (open the hold: contraband,
+## the jokers, is taken; or refuse), "attack" a fight: its warships turn on you as hostile ships (Lanes.turn_hostile).
+## Reputation moves by run.rep_event. Words in EncounterLines (patrol_*); look and rules Claude's.
+func meet_patrol(g: Dictionary, mood: String) -> void:
+	var f := int(g.get("fac", -1))
+	var v := String(Data.FACTIONS[f].name) if f >= 0 else "Corith"
+	state = S.POPUP
+	_bot_wait = 0.5
+	var spec := {"bust": "trader", "color": _voice_color(v), "name": EncounterLines.name_for(v, rng), "who": "%s patrol" % v}
+	if mood == "attack":
+		for p in lanes.turn_hostile(g):
+			pirates.append(p)
+		var can_fold := ShipModules.components(run).has("fold")
+		spec["text"] = _say("patrol_attack", v)
+		spec["choices"] = [
+			{"text": EncounterLines.choice("fight"), "note": "Hull at risk", "note_color": Color(1.0, 0.45, 0.35),
+				"reply": _say("patrol_fight", "narrator"), "do": func() -> void:
+					if f >= 0:
+						run.rep_event(f, "fight_patrol")
+					_resume()},
+			{"text": EncounterLines.choice("fold"), "note": "Spice", "note_color": Color(1.0, 0.6, 0.2),
+				"enabled": can_fold and not run.dry(), "reason": EncounterLines.REASONS["no_fold" if not can_fold else "dry"],
+				"reply": _say("pirate_fold", "pirate"), "do": _fold_away},
+		]
+	else:
+		var found := 0
+		for c in run.hand:
+			found += 1 if Cards.is_joker(c) else 0
+		spec["text"] = _say("patrol_stop", v)
+		spec["choices"] = [
+			{"text": EncounterLines.choice("submit"), "note": "Contraband taken" if found > 0 else "",
+				"note_color": Color(1.0, 0.45, 0.35),
+				"reply": _say("patrol_found" if found > 0 else "patrol_clean", v), "do": func() -> void:
+					if found > 0:
+						for i in range(run.hand.size() - 1, -1, -1):
+							if Cards.is_joker(run.hand[i]):
+								run.hand.remove_at(i)
+								run.hand_from.remove_at(i)
+						run._sync()
+						if f >= 0:
+							run.rep_event(f, "contraband")
+					_resume()},
+			{"text": EncounterLines.choice("refuse_inspection"), "note": "Reputation", "note_color": Color(1.0, 0.6, 0.2),
+				"reply": _say("patrol_refused", v), "do": func() -> void:
+					if f >= 0:
+						run.rep_event(f, "refused_inspection")
+					_resume()},
+		]
+	_talk().open(spec)
+
+
 ## The encounter box (built on first use, over the HUD).
 func _talk() -> TalkBox:
 	if talk == null:
