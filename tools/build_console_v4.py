@@ -81,13 +81,23 @@ RADAR = (0.0, 0.74)
 RADAR_R = 1.0         # the glass's radius (0.92 before: it shows more now, and its names were small)
 RADAR_UP = 0.62       # how high the glass's middle stands over the desk
 RADAR_TILT = 32.0     # degrees the glass leans back from facing the camera square (it faces up-and-toward)
-FIRE = (2.4, -0.9)  # large and alone at the front
+# The rack (the user, 2026-12-23, drawing on the desk: "The panel needs to surround the fire button not just have it
+# hanging over the edge, and the elements above it need some buffer space between each other and the panel edges"):
+# the fire button in a tongue of the desk that comes forward round it (RACK_PLAN), ~0.2 m of flat ceramic and the
+# bevel round its ring on every side; above it, left to right, the lever's channel, its lamps beside it (~0.13) and
+# the launch socket, ~0.15-0.2 m apart and from the edges and the fire's ring, the channel ending ~0.14 m short of
+# the gauges' plinth (the thrown lever ~0.2 short of it). The lever stands at the inner side because its tall grip
+# must stay clear of the screen's edge, which the flat socket can go near; the launch socket and the lever's channel
+# side by side don't fit the piece any other way. The lever's travel is 1.18 m (1.4 before) to make that room.
+# As the camera sees it, the thrown lever's grip stands in front of the gauge panel's lower half (it did before too,
+# at the panel's right end): a tall lever just in front of the panel always does.
+FIRE = (2.45, -0.95)  # large and alone at the front
 FIRE_R = 0.5         # the fire button's radius
-LEVER_X = 3.0        # at the outer edge
-LEVER_LO = 0.05
-LEVER_HI = 1.45
-LAMP_X = 2.62  # the lamps on the lever's inner side
-LAUNCH = (1.98, 0.75)
+LEVER_X = 2.08       # at the inner side
+LEVER_LO = 0.2
+LEVER_HI = 1.38
+LAMP_X = 2.54  # the lamps on the lever's outer side
+LAUNCH = (3.25, 0.8)
 KEY = 0.62
 BOWL = 0.64
 
@@ -98,6 +108,11 @@ SLOPE = 0.1
 SLAB = 0.34           # the cast top's thickness; under it the dark drop
 HELM_PLAN = [(-14.0, -1.35), (-13.2, -1.62), (-1.52, -1.62), (-1.58, 0.2), (-1.58, 2.4), (-14.0, 2.4)]
 MID_PLAN = [(-1.28, -1.68), (1.28, -1.68), (1.44, -0.4), (1.48, 2.4), (-1.48, 2.4), (-1.44, -0.4)]
+# the rack is the helm mirrored, but for a tongue that comes forward round the fire button and an inner edge that
+# follows the centre's taper (a seam ~0.08 wide all down it)
+RACK_PLAN = [(14.0, -1.35), (13.2, -1.62), (9.0, -1.62), (4.6, -1.62), (4.0, -1.66), (3.6, -1.97), (1.75, -1.97), (1.45, -1.85),
+             (1.38, -1.6), (1.52, -0.4),
+             (1.58, 0.2), (1.58, 2.4), (14.0, 2.4)]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -510,7 +525,11 @@ def slab(bm, poly, top, bottom, key):
     n = len(poly)
     caps = [bm.faces.new(list(reversed(a))), bm.faces.new(b)]
     sides = [bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i])) for i in range(n)]
-    res = bmesh.ops.triangulate(bm, faces=caps, quad_method="BEAUTY", ngon_method="EAR_CLIP")
+    # (concave outlines, the rack's tongue: split into convex pieces first; ear clipping a long concave outline laid a
+    # triangle across the outside)
+    res = bmesh.ops.connect_verts_concave(bm, faces=caps)
+    res = bmesh.ops.triangulate(bm, faces=list({f for f in list(res["faces"]) + caps if f.is_valid}),
+                                quad_method="BEAUTY", ngon_method="EAR_CLIP")
     fs = list(res["faces"]) + sides
     tag(fs, key)
     outward(bm, fs)
@@ -534,7 +553,7 @@ def grid_cut(bm, fs):
 
 
 SECTIONS = []  # (name, plan, x range): the cast tops, each with its dark drop under it
-for nm, plan in (("Helm", HELM_PLAN), ("Mid", MID_PLAN), ("Rack", [(-x, y) for x, y in HELM_PLAN])):
+for nm, plan in (("Helm", HELM_PLAN), ("Mid", MID_PLAN), ("Rack", RACK_PLAN)):
     plan = _ccw(_round(_ccw(plan), 3))
     h = TOP_MID if nm == "Mid" else TOP_SIDE
     top = (lambda x, y, h=h: h + SLOPE * y)
@@ -1011,7 +1030,8 @@ blank = empty("BlankFireSocket", F_FIRE, desk_root)
 b = make("BlankFireCap", lambda bm: prism(bm, F_FIRE, blob(0, 0, FIRE_R, FIRE_R, 2.0, 32), -0.2, 0.06, "ceramic", 0.9), blank)
 bevel(b, 0.04, 1)
 blank = empty("BlankLeverSocket", F_LEVER, desk_root)
-b = make("BlankLeverSlab", lambda bm: prism(bm, F_LEVER, blob(-(LEVER_X - LAMP_X) / 2, 0, 0.27, LLEN / 2 + 0.22, 5.0, 24),
+b = make("BlankLeverSlab", lambda bm: prism(bm, F_LEVER, blob(-(LEVER_X - LAMP_X) / 2, 0, 0.27 + (abs(LEVER_X - LAMP_X) - 0.38) / 2,
+                                                                       LLEN / 2 + 0.22, 5.0, 24),
                                             -0.1, 0.05, "ceramic", 0.95), blank)
 bevel(b, 0.03, 1)
 blank = empty("BlankKeySocket1", F_LAUNCH, desk_root)
