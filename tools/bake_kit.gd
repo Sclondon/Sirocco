@@ -170,19 +170,29 @@ func _p_frame(u: float, v: float, w: float, h: float) -> Color:
 	var d := -sd
 	var g := _grad(sdf, p)
 	var c: Color
+	# outside in: the ceramic band (rounded, soft light), a step down onto a narrower ceramic ledge, then a bronze lip
+	# in two tiers, then the glass with its amber line
 	if d < 1.5:
 		c = OUTLINE
-	elif d < 28.0:
-		c = _band(_ceramic(u, v), d, 1.5, 28.0, g, 4.5)
-	elif d < 29.0:
+	elif d < 23.0:
+		c = _band(_ceramic(u, v), d, 1.5, 23.0, g, 9.0, 0.3)
+	elif d < 23.8:
+		c = _sh(_ceramic(u, v), -0.55)
+	elif d < 28.5:
+		c = _sh(_ceramic(u, v), -0.12 - g.dot(LIGHT) * 0.22 * (1.0 - (d - 23.8) / 4.7))
+	elif d < 29.3:
 		c = OUTLINE
-	elif d < 36.0:
-		c = _band(_bronze(u, v), d, 29.0, 36.0, g, 2.2, 0.5)
+	elif d < 33.0:
+		c = _band(_bronze(u, v), d, 29.3, 33.0, g, 1.6, 0.45)
+	elif d < 33.6:
+		c = Color(0.1, 0.075, 0.05)
+	elif d < 37.0:
+		c = _band(_bronze(u, v, Color(0.3, 0.23, 0.15)), d, 33.6, 37.0, g, 1.2, 0.4)
 	else:
 		c = _glass(u, v, h)
-		if d < 38.0:
+		if d < 39.0:
 			c = _sh(c, -0.4)
-		elif d < 39.6:
+		elif d < 40.4:
 			c = _over(c, AMBER, 0.85)
 	c = _bracket(c, u, v, w, h, p, sd, 58.0, 34.0)
 	c.a = _alpha(sd)
@@ -193,8 +203,8 @@ func _p_frame(u: float, v: float, w: float, h: float) -> Color:
 func _bracket(c: Color, u: float, v: float, w: float, h: float, p: Vector2, frame_sd: float, l: float, t: float) -> Color:
 	var bsd := func(q: Vector2) -> float:
 		var f := Vector2(minf(q.x + w * 0.5, w * 0.5 - q.x), minf(q.y + h * 0.5, h * 0.5 - q.y))
-		var a := _chamf(f - Vector2(l * 0.5, t * 0.5), Vector2(l * 0.5, t * 0.5), 5.0)
-		var b := _chamf(f - Vector2(t * 0.5, l * 0.5), Vector2(t * 0.5, l * 0.5), 5.0)
+		var a := _chamf(f - Vector2(l * 0.5, t * 0.5), Vector2(l * 0.5, t * 0.5), 12.0) # (arm ends cut at an angle)
+		var b := _chamf(f - Vector2(t * 0.5, l * 0.5), Vector2(t * 0.5, l * 0.5), 12.0)
 		return maxf(minf(a, b), _chamf(q, Vector2(w * 0.5 - 0.5, h * 0.5 - 0.5), 16.0))
 	var sd: float = bsd.call(p)
 	if sd > 0.5:
@@ -206,7 +216,7 @@ func _bracket(c: Color, u: float, v: float, w: float, h: float, p: Vector2, fram
 	var d := -sd
 	var g := _grad(bsd, p)
 	var f := Vector2(minf(u, w - u), minf(v, h - v))
-	var b := _band(_bronze(u, v, Color(0.35, 0.265, 0.17)), d, 0.0, 99.0, g, 3.0, 0.6)
+	var b := _band(_bronze(u, v, Color(0.35, 0.265, 0.17)), d, 0.0, 99.0, g, 4.0, 0.4)
 	if d < 0.9:
 		b = OUTLINE
 	# the groove: an L 9 units in from the outer edges
@@ -316,13 +326,20 @@ func _btn(u: float, v: float, w: float, h: float, kind: int) -> Color:
 				if d < 6.6:
 					c = _over(c, TEAL, 0.9)
 			2:
-				c = _sh(_bronze(u, v, Color(0.27, 0.2, 0.13)), -0.1 * (1.0 - t))
+				c = _sh(_bronze(u, v, Color(0.14, 0.105, 0.07)), -0.1 * (1.0 - t))
+				if d < 7.0 and d > 5.8:
+					c = _over(c, AMBER, 0.45)
 			3:
 				c = Color(0.19, 0.17, 0.15).lerp(Color(0.15, 0.135, 0.12), t)
+			4:
+				c = _sh(_bronze(u, v, Color(0.33, 0.25, 0.165)), 0.06 * (1.0 - t) - 0.04 * t)
+				if d < 7.0 and d > 5.8:
+					c = _over(c, AMBER, 1.0)
 			_:
-				c = _sh(_bronze(u, v, Color(0.45, 0.35, 0.235)), 0.07 * (1.0 - t) - 0.04 * t)
-				if kind == 4 and d < 6.8 and d > 5.6:
-					c = _over(c, AMBER, 0.95)
+				# dark bronze, like the concept's glass buttons, with a thin amber edge
+				c = _sh(_bronze(u, v, Color(0.2, 0.15, 0.1)).darkened(0.5), 0.05 * (1.0 - t) - 0.03 * t)
+				if d < 7.6 and d > 5.6:
+					c = _over(c, AMBER, 0.85)
 	c.a = _alpha(sd)
 	return c
 

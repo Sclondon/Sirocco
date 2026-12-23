@@ -111,6 +111,13 @@ func _build_col(side: int) -> Control:
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# the well's backdrop shows faintly behind the rows (the empty part of a column is not a void)
+	var back := TextureRect.new()
+	back.texture = Kit.back()
+	back.stretch_mode = TextureRect.STRETCH_TILE
+	back.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	back.modulate = Color(1.4, 1.3, 1.2, 0.5)
+	panel.add_child(_ign(back))
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
 	panel.add_child(_ign(col))
