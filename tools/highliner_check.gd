@@ -42,24 +42,32 @@ func _run() -> void:
 	root.add_child(main)
 	for i in 5:
 		await process_frame
+	for part in ["--log", "--wait", "--replan", "--cross", "--chart"]:
+		if not part in args:
+			continue
+		await _fresh() # (each part on a new run: one leaves the ship and the schedule where the next can't use them)
+		match part:
+			"--log": _log()
+			"--wait": await _wait()
+			"--replan": await _replan()
+			"--cross": await _cross()
+			"--chart": await _chart()
+	print("HIGHLINERCHECK done, %d failed" % fails)
+	quit()
+
+
+func _fresh() -> void:
+	if main.state == main.S.MAP:
+		main.close_map()
+		for i in 90:
+			await process_frame
+	main.gates.reset()
 	main.start_run()
 	main.undock()
 	main.traffic.enabled = false
 	main.traffic.clear()
 	for i in 3:
 		await process_frame
-	if "--log" in args:
-		_log()
-	if "--wait" in args:
-		await _wait()
-	if "--replan" in args:
-		await _replan()
-	if "--cross" in args:
-		await _cross()
-	if "--chart" in args:
-		await _chart()
-	print("HIGHLINERCHECK done, %d failed" % fails)
-	quit()
 
 
 ## Runs the schedule alone (no flying) by days: the ship far off so nothing waits for it.
