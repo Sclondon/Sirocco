@@ -143,6 +143,10 @@ var _mid: HBoxContainer
 var _sway_m: _SwayMark # who the sale helps (quote().sway): its emblem and a rising chevron, no number
 var _place_l: Label
 var _want: _WantMark
+var _want_cards: Array[int] = [] # hand indices that would earn the port's want sold together here (they glow)
+var _want_tip: Control # the want in plain words, in the ornate hologram frame, under the name (a tap opens it)
+var _flank_l: HBoxContainer # (the name row's two sides, equal, so the name stands centred on the screen)
+var _flank_r: HBoxContainer
 var _sets_b: Button
 var _sort_b: Button
 var _sort_mark: _SortMark
@@ -250,6 +254,7 @@ func _ready() -> void:
 	get_parent().add_child.call_deferred(_holder)
 	get_parent().add_child.call_deferred(_sets_panel)
 	get_parent().add_child.call_deferred(_demand_card)
+	add_child.call_deferred(_want_tip) # (top level: over the screen's own parts)
 
 
 func _label(fs: int, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
@@ -364,8 +369,21 @@ func _build_shop() -> void:
 	_want.name = "Want"
 	_want.custom_minimum_size = Vector2(70, 92)
 	_want.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_want.mouse_filter = Control.MOUSE_FILTER_PASS
-	_name_row.add_child(_want)
+	_want.mouse_filter = Control.MOUSE_FILTER_STOP
+	_want.gui_input.connect(func(e: InputEvent) -> void:
+		if (e is InputEventMouseButton or e is InputEventScreenTouch) and e.is_pressed():
+			_show_want_tip(not _want_tip.visible)
+			get_viewport().set_input_as_handled())
+	_flank_l = HBoxContainer.new()
+	_flank_r = HBoxContainer.new()
+	for fl: HBoxContainer in [_flank_l, _flank_r]:
+		fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fl.add_theme_constant_override("separation", 6)
+	_flank_l.alignment = BoxContainer.ALIGNMENT_END
+	_flank_r.alignment = BoxContainer.ALIGNMENT_BEGIN
+	_name_row.add_child(_flank_l)
+	_flank_l.add_child(_want)
 	_place_l = _label(54, HORIZONTAL_ALIGNMENT_CENTER)
 	_place_l.name = "Place"
 	_place_l.add_theme_constant_override("outline_size", 14)
@@ -373,14 +391,16 @@ func _build_shop() -> void:
 	_place_l.add_theme_constant_override("shadow_outline_size", 22)
 	_place_l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.35))
 	_name_row.add_child(_place_l)
+	_name_row.add_child(_flank_r)
 	_letters = HBoxContainer.new()
 	_letters.add_theme_constant_override("separation", 0)
 	_letters.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_name_row.add_child(_letters)
+	_flank_r.add_child(_letters)
 	_fines = HBoxContainer.new()
 	_fines.add_theme_constant_override("separation", 6)
 	_fines.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_name_row.add_child(_fines)
+	_flank_r.add_child(_fines)
+	_want_tip = _build_want_tip()
 	_demand_card = DemandCard.new()
 	_demand_card.course = func(p: int) -> void: # (the chart's planner, gates and all: MapUI.course_to)
 		if port != null and port.main != null and port.main.hud != null and port.main.hud.map != null:
@@ -1605,8 +1625,14 @@ func refresh() -> void:
 	_refresh_fines(run, p)
 	_want.w = Cards.want(p)
 	_want.spent = not run.want_ready(p)
+	_want.days = maxi(0, ceili(float(run.sated_until[p]) - run.day)) if _want.spent else 0
+	_want.mult = float(run.mods().get("patron", Cards.WANT_K))
 	_want.tooltip_text = Cards.want_text(_want.w)
+	_want_cards = _want_cards_of(run, p)
+	_want.lit = not _want_cards.is_empty()
 	_want.queue_redraw()
+	if _want_tip.visible:
+		_show_want_tip(true)
 	_lay_hand()
 	_lay_table()
 	if _bld.is_empty() and _pay_count.is_empty():
@@ -1909,6 +1935,121 @@ func _past_line(at: Vector2, from_hand: bool) -> bool:
 	return at.x > r.get_center().x if from_hand == _hand_first() else at.x < r.get_center().x
 
 
+## Where a press is, in the canvas (the same space as get_global_rect here).
+func _press_at(e: InputEvent) -> Vector2:
+	var at := Vector2.ZERO
+	if e is InputEventMouseButton:
+		at = (e as InputEventMouseButton).position
+	elif e is InputEventScreenTouch:
+		at = (e as InputEventScreenTouch).position
+	return get_viewport().get_canvas_transform().affine_inverse() * at
+
+
+## The hand cards that would earn the port's want if sold together here now (none while it is sated), for the glow.
+func _want_cards_of(run: RunState, p: int) -> Array[int]:
+	var out: Array[int] = []
+	if not run.want_ready(p):
+		return out
+	var idx: Array = []
+	var cs: Array = []
+	var vals: Array = []
+	for i in run.hand.size():
+		if run.can_sell_here(p, i):
+			idx.append(i)
+			cs.append(run.hand[i])
+			vals.append(run.sell_value(p, i))
+	if cs.is_empty():
+		return out
+	var part := Cards.partition(cs, vals, Cards.want(p), run.mods())
+	for m: Dictionary in part.get("melds", []):
+		if bool(m.get("wanted", false)) and String(m.get("kind", "")) != "single":
+			for q: int in m.cards:
+				out.append(int(idx[q]))
+	return out
+
+
+## What a port wants, in plain words (the user, 2026-12-23: they couldn't tell what the number by the name meant):
+## "Sell a set of Relics here for double, once", or while sated "Wants again in 3 days". Shared with the chart.
+static func want_line(w: Dictionary, mult := Cards.WANT_K, days := 0) -> String:
+	if days > 0:
+		return "Wants again in %d day%s" % [days, "" if days == 1 else "s"]
+	var what := ""
+	match String(w.get("kind", "")):
+		"suit":
+			what = "a set of %s cards" % Cards.SUITS[int(w.suit)]
+		"rank":
+			what = "a set of %s" % String(Data.GOODS[Cards.RANK_GOOD[int(w.rank) - 2]]["name"])
+		"runs":
+			what = "a run"
+		"sets":
+			what = "a pair or more"
+		"faces":
+			what = "spices together"
+		_:
+			return ""
+	var pay := "double" if is_equal_approx(mult, 2.0) else "x" + _num(mult)
+	return "Sell %s here for %s, once" % [what, pay]
+
+
+## The want's line in the ornate hologram frame (holo_screen.gdshader, the event box's small form), under the name.
+func _build_want_tip() -> Control:
+	var tip := Control.new()
+	tip.name = "WantTip"
+	tip.visible = false
+	tip.z_index = 40
+	tip.top_level = true # (the screen is a VBoxContainer: kept out of its layout, placed by hand)
+	tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var glass := ColorRect.new()
+	glass.name = "Glass"
+	glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var m := ShaderMaterial.new()
+	m.shader = TalkBox.SHADER
+	m.set_shader_parameter("mode", 0.0)
+	m.set_shader_parameter("shape", 2.0)
+	m.set_shader_parameter("arch_w", 0.18)
+	m.set_shader_parameter("glass", 0.78)
+	m.set_shader_parameter("col", WANT_GOLD)
+	glass.material = m
+	tip.add_child(glass)
+	var l := _label(38, HORIZONTAL_ALIGNMENT_CENTER)
+	l.name = "Line"
+	l.add_theme_color_override("font_color", Color(1.0, 0.94, 0.8))
+	tip.add_child(l)
+	return tip
+
+
+func _show_want_tip(on: bool) -> void:
+	_want_tip.visible = on and port != null and port.planet >= 0
+	if not _want_tip.visible:
+		return
+	var run := _run()
+	var p := port.planet
+	var l: Label = _want_tip.get_node("Line")
+	l.text = want_line(Cards.want(p), float(run.mods().get("patron", Cards.WANT_K)), _want.days)
+	l.reset_size()
+	var pad := 8.0 # (px of halo, as the notice cards)
+	var arch := 12.0
+	var notch := 12.8
+	var sz := l.size + Vector2(44.0 + notch * 2.0, 36.0)
+	# (through the transforms: get_global_rect mixes a scaled place with an unscaled size)
+	var foot := _name_row.get_global_transform() * Vector2(0.0, _name_row.size.y)
+	var top := get_global_transform().affine_inverse() * foot + Vector2(0.0, arch + 10.0)
+	_want_tip.size = sz
+	_want_tip.scale = get_global_transform().get_scale()
+	_want_tip.global_position = get_global_transform() * Vector2((size.x - sz.x) * 0.5, top.y)
+	l.position = Vector2((sz.x - l.size.x) * 0.5, arch * 0.5 + (sz.y - l.size.y) * 0.5)
+	var z := (_want_tip.get_global_transform_with_canvas()).get_scale().x
+	var g: ColorRect = _want_tip.get_node("Glass")
+	g.position = Vector2(-pad, -pad - arch) / z
+	g.size = sz + Vector2(pad * 2.0, pad * 2.0 + arch) / z
+	var m := g.material as ShaderMaterial
+	m.set_shader_parameter("px", g.size * z)
+	m.set_shader_parameter("pad", pad)
+	m.set_shader_parameter("arch", arch * z)
+	m.set_shader_parameter("notch", notch * z)
+	m.set_shader_parameter("open", 1.0)
+
+
 func _ui_px() -> float:
 	return get_global_transform().get_scale().x
 
@@ -1924,6 +2065,8 @@ func _input(e: InputEvent) -> void:
 		finish()
 	if press and not _bld.is_empty():
 		_finish_build() # (the next touch skips the building number, and counts as the press it is)
+	if press and _want_tip.visible and not _want.get_global_rect().has_point(_press_at(e)):
+		_want_tip.visible = false # (gone at the next tap; the tap counts as usual)
 	if _down_kind != "" and e is InputEventMouseMotion:
 		_move((e as InputEventMouseMotion).position)
 	elif _down_kind != "" and e is InputEventMouseButton and not e.pressed and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
@@ -1992,8 +2135,10 @@ func _process(delta: float) -> void:
 				t.rotation = lerpf(t.rotation, float(t.get_meta("tilt", 0.0)), ease_k)
 				t.scale = t.scale.lerp(Vector2.ONE, ease_k)
 	_place_models()
-	if not _bld.is_empty() or _touch_hint >= 0 or not _q.get("melds", []).is_empty():
+	if not _bld.is_empty() or _touch_hint >= 0 or not _q.get("melds", []).is_empty() or not _want_cards.is_empty():
 		_glows.queue_redraw()
+	if not _want_cards.is_empty():
+		_want.queue_redraw()
 	_marks.queue_redraw()
 	if (_pulling and _down_kind == "table") or not _lit_parts.is_empty():
 		_tray.queue_redraw()
@@ -2524,6 +2669,12 @@ class _Glows extends Control:
 				col.a = 0.6 * pulse
 				for i: int in m.cards:
 					_glow_card(ex._order.find(i), inv, col)
+		# the cards in your hand that would earn the port's want, gold and breathing, until they are in the deal
+		var wc := WANT_GOLD
+		wc.a = 0.45 * pulse
+		for i: int in ex._want_cards:
+			if not ex.give.has(i):
+				_glow_card(ex._order.find(i), inv, wc)
 		if ex._touch_hint >= 0:
 			var c := TEAL
 			c.a = 0.75
@@ -2782,6 +2933,9 @@ class _SwayMark extends Control:
 class _WantMark extends Control:
 	var w := {}
 	var spent := false
+	var days := 0 # (sated) days until it wants again
+	var mult := 2.0
+	var lit := false # cards in your hand would earn it: it glows with them
 	const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
 
 	func _draw() -> void:
@@ -2837,6 +2991,16 @@ class _WantMark extends Control:
 					draw_texture_rect_region(tex, Rect2(c - e * 0.5, e), GoodsCard.crown_rect(2), col)
 		if spent:
 			draw_line(c + Vector2(-r * 0.7, r * 0.7), c + Vector2(r * 0.7, -r * 0.7), Color(0.75, 0.3, 0.25, 0.8), 3.0, true)
+		if lit and not spent: # (breathing gold round it while your hand could earn it)
+			var a := 0.45 + 0.3 * sin(Time.get_ticks_msec() / 260.0)
+			var g := loop.duplicate()
+			draw_polyline(g, Color(WANT_GOLD, a), 6.0, true)
+		# what it pays (or, sated, the days until it wants again) under the banner's point
+		var tag := ("%dd" % days) if spent and days > 0 else ("x" + TradeExchange._num(mult))
+		var fs2 := 26
+		var tw2 := FONT.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2).x
+		draw_string_outline(FONT, Vector2((s.x - tw2) * 0.5, s.y + fs2 * 0.85), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, 6, Color(0, 0, 0, 0.7))
+		draw_string(FONT, Vector2((s.x - tw2) * 0.5, s.y + fs2 * 0.85), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, col)
 
 
 ## The sort key: ascending steps (by rank) and the four emblems (by faction), the one in use lit.

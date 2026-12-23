@@ -14,6 +14,7 @@ var touch := false
 var fails := 0
 var clip := false # --clip: 5 s of fake thumbs (three sold, two bought, one sent back, sealed), frames into <out>/clip at 30 fps (run with --fixed-fps 30)
 var quick := false # --quick: only the hand stills (and a HEIGHTS line per still)
+var want := false # --want: a Nacre port wanting a rank and one wanting a faction's cards, a hand that earns it, the line open
 var pending := false # --pending: stills of cards lying across the line (1, 3, 5 sold; 2 bought; 5 sold and 2 bought)
 var main: Main
 var port: PortUI
@@ -38,6 +39,9 @@ func _initialize() -> void:
 			clip = true
 		elif a == "--quick":
 			quick = true
+		elif a == "--want":
+			want = true
+			quick = false
 		elif a == "--pending":
 			pending = true
 	DirAccess.make_dir_recursive_absolute(out + "/build")
@@ -451,6 +455,11 @@ func _run() -> void:
 		print("DONE")
 		quit()
 		return
+	if want:
+		await _want_run(tag)
+		print("DONE")
+		quit()
+		return
 	var full: Array = (main.run.tables[port.planet] as Array).duplicate()
 	for n in hands:
 		for tn: int in tables:
@@ -598,6 +607,61 @@ func _run() -> void:
 		print("TIME full hand idle: worst %.1f ms mean %.2f ms (%d frames)" % [worst, sum / cnt, cnt])
 	print("DONE")
 	quit()
+
+
+## The port's want explained: for a Nacre port wanting a rank and any port wanting a faction's cards, dock there with
+## a hand holding a pair that earns it (they and the want glow), open the want's line, take a still; then sated.
+func _want_run(tag: String) -> void:
+	var picks := {}
+	for p in Data.PLANETS.size():
+		if not Data.is_market(p):
+			continue
+		var w := Cards.want(p)
+		if String(w.kind) == "rank" and Data.planet_faction(p) == 3 and not picks.has("rank"):
+			picks["rank"] = p
+		elif String(w.kind) == "suit" and not picks.has("suit"):
+			picks["suit"] = p
+	for kind: String in ["rank", "suit"]:
+		if not picks.has(kind):
+			print("WANT none of kind ", kind)
+			continue
+		var p: int = picks[kind]
+		if main.state == Main.S.PORT:
+			main.undock()
+			await _wait(0.3)
+		var c := Data.planet_pos(p)
+		main.ship.position = c + Vector3(1, 0, 0.3).normalized() * (Data.planet_radius(p) + 30.0)
+		main._dock(p, false)
+		port.show_tab(0)
+		await _wait(0.6)
+		var w := Cards.want(p)
+		var h: Array[int] = _hand(5)
+		if kind == "rank":
+			h[0] = Cards.make(0, int(w.rank))
+			h[1] = Cards.make(2, int(w.rank))
+		else:
+			h[0] = Cards.make(int(w.suit), 4) # (a pair of one faction)
+			h[1] = Cards.make(int(w.suit), 4)
+		main.run.hand = h
+		main.run.hand_from = []
+		for k in h.size():
+			main.run.hand_from.append([-1, -10.0, 0])
+		main.run.sated_until[p] = 0.0
+		main.run._sync()
+		ex.clear()
+		port.refresh()
+		ex.finish()
+		await _frames(4)
+		ex._show_want_tip(true)
+		await _frames(3)
+		print("WANT %s at %s: %s | lit cards %s" % [kind, Data.planet_name(p), (ex._want_tip.get_node("Line") as Label).text, ex._want_cards])
+		await _shot("%s_want_%s" % [tag, kind])
+		main.run.sated_until[p] = main.run.day + 3.0
+		port.refresh()
+		await _frames(3)
+		print("WANT sated: ", (ex._want_tip.get_node("Line") as Label).text)
+		await _shot("%s_want_%s_sated" % [tag, kind])
+		ex._show_want_tip(false)
 
 
 ## Points of height of each part, top to bottom (the window's pixels: a phone's points at 390 wide).
