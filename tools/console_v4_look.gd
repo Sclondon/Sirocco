@@ -10,7 +10,7 @@ extends SceneTree
 const V4 := "res://assets/models/console_v4.glb"
 const ATLAS := "res://assets/console/console_v4_atlas.png"
 const SHINE := {"ceramic": 0.12, "bronze": 0.6}
-const ASPECT := 390.0 / 205.0 # the strip's width over its height (CAM_ASPECT in the builder)
+const ASPECT := 390.0 / 219.0 # the strip's width over its height (CAM_ASPECT in the builder)
 
 var out := "user://console_v4_look"
 var main
@@ -88,12 +88,17 @@ func _run() -> void:
 	var w := win.x
 	# upright: the strip is the screen's width at the camera's aspect; held sideways, a third of the height, the desk's
 	# ends filling the width (the camera keeps its height)
-	var h := roundf(w / ASPECT) if win.y > win.x else roundf(win.y * 0.36)
+	var wide := win.x > win.y
+	# held sideways: the split. The upright view is drawn at 30% of the height and cut at the two seams: the helm goes
+	# to the left corner, the rack to the right, the radar's shelf to the middle, and between them the view stays open.
+	# Cutting one view (not moving the parts) keeps each part's perspective as it is upright.
+	var h := roundf(w / ASPECT) if not wide else roundf(win.y * 0.3)
 	view = SubViewport.new()
 	view.own_world_3d = true
 	view.transparent_bg = true
 	view.msaa_3d = Viewport.MSAA_4X
-	view.size = Vector2i(int(px.x * 2), int(px.x * 2 * h / w))
+	var vw := w if not wide else h * ASPECT # the view's width in canvas units
+	view.size = Vector2i(int(px.x * 2 * vw / w), int(px.x * 2 * h / w))
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(view)
 	v4 = (load(V4) as PackedScene).instantiate()
@@ -102,6 +107,7 @@ func _run() -> void:
 	cam.keep_aspect = Camera3D.KEEP_HEIGHT # glTF carries the vertical field of view
 	cam.current = true
 	_paint(v4)
+	_glow("FireGlow", Color(0.55, 0.07, 0.02))
 	# the round glass: a stand-in for ConsoleScreen's round layout (tools/console_v4_glass.gd)
 	var gv := SubViewport.new()
 	gv.size = Vector2i(512, 512)
@@ -120,14 +126,35 @@ func _run() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 5
 	root.add_child(layer)
-	rect = TextureRect.new()
+	rect = TextureRect.new() # the strip as drawn upright (held sideways: not shown, its place for the sums)
 	rect.texture = view.get_texture()
 	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	rect.stretch_mode = TextureRect.STRETCH_SCALE
 	rect.position = Vector2(0, win.y - h)
-	rect.size = Vector2(w, h)
+	rect.size = Vector2(vw, h)
 	rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	layer.add_child(rect)
+	if wide:
+		rect.visible = false
+		await _frames(2)
+		# the seams' places in the view (Godot: x, up, -y of Blender), at mid depth
+		var k := Vector2(vw / view.size.x, h / view.size.y)
+		cut_l = cam.unproject_position(Vector3(-1.5, 0.3, -0.3)).x * k.x
+		cut_r = cam.unproject_position(Vector3(1.5, 0.3, -0.3)).x * k.x
+		for piece in [[0.0, cut_l, 0.0], [cut_l, cut_r, w / 2 - (cut_r - cut_l) / 2], [cut_r, vw, w - (vw - cut_r)]]:
+			var at := AtlasTexture.new()
+			at.atlas = view.get_texture()
+			at.region = Rect2(piece[0] / k.x, 0, (piece[1] - piece[0]) / k.x, view.size.y)
+			var tr := TextureRect.new()
+			tr.texture = at
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_SCALE
+			tr.position = Vector2(piece[2], win.y - h)
+			tr.size = Vector2(piece[1] - piece[0], h)
+			tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			layer.add_child(tr)
+		split_w = w
+		print("SPLIT cuts %.0f %.0f of %.0f" % [cut_l, cut_r, vw])
 	c.self_modulate = Color(1, 1, 1, 0)
 	c.pops.visible = false
 	print("STRIP %dx%d = %.1f%% of the screen's height" % [w, h, 100.0 * h / win.y])
@@ -143,22 +170,21 @@ func _run() -> void:
 	over.queue_free()
 	# in use
 	_node("Stick").rotation = Vector3(-0.3, 0.0, -0.35)
-	_node("Fire").rotation.x = -0.18
+	_node("Fire").translate_object_local(Vector3(0, -0.07, 0)) # pressed in
 	_node("FoldLever").position = _node("FoldHi").position
 	_node("LayerUp").rotation.x = 0.25
 	glass.set("sweep", 2.4)
 	glass.queue_redraw()
-	_glow("FireGlow", Color(1.0, 0.2, 0.05) * 1.2)
+	_glow("FireGlow", Color(1.0, 0.25, 0.06) * 1.3)
 	for k in 5:
 		_glow("FoldLamp%dGlow" % (k + 1), Color(0.55, 0.35, 1.0) * 1.4)
-	for g in [["Hull", 3, Color(1.0, 0.6, 0.18)], ["Fuel", 2, Color(1.0, 0.6, 0.18)], ["Fold", 4, Color(0.55, 0.35, 1.0)]]:
+	for g in [["Hull", 3, Color(1.0, 0.55, 0.15)], ["Fuel", 2, Color(1.0, 0.9, 0.6)], ["Fold", 4, Color(0.55, 0.35, 1.0)]]:
 		for k in g[1]:
 			_glow("Gauge%s%d" % [g[0], k + 1], g[2] * 1.3)
 		_glow("Gauge%sSign" % g[0], g[2] * 0.6)
-	_glow("HullLampGlow", Color(1.0, 0.12, 0.05) * 1.5)
-	for n in ["LayerUpPlate1", "LayerUpSign", "LayerDownSign", "ChartGlow", "ViewGlow", "LaunchGlow"]:
+	for n in ["LayerDownSign", "ChartGlow", "ViewGlow", "LaunchGlow"]:
 		_glow(n, Color(0.1, 0.45, 0.42))
-	_glow("LayerUpPlate0", Color(0.2, 0.9, 0.84))
+	_glow("LayerUpSign", Color(0.2, 0.9, 0.84))
 	await _frames(6)
 	await _shot("v4_use")
 	# a hail on the glass
@@ -175,8 +201,19 @@ var cam: Camera3D
 var glass: Node2D
 
 
+var cut_l := 0.0
+var cut_r := 0.0
+var split_w := 0.0 # the screen's width when split, else 0
+
+
 func _proj(p: Vector3) -> Vector2:
-	return cam.unproject_position(p) * (rect.size / Vector2(view.size)) + rect.position
+	var q := cam.unproject_position(p) * (rect.size / Vector2(view.size))
+	if split_w > 0.0:
+		if q.x > cut_r:
+			q.x = split_w - (rect.size.x - q.x)
+		elif q.x > cut_l:
+			q.x += split_w / 2 - (cut_r + cut_l) / 2
+	return q + rect.position
 
 
 ## The present console's touch areas (console.gd _touch): keys are circles of 0.36 px-per-metre, the stick takes the
@@ -200,8 +237,8 @@ func _present_zones(c: Console) -> Dictionary:
 ## v4's: keys and rockers circles of R_KEY metres on the desk round their pivots; the stick everything left of the
 ## rockers; the lever a band R_LEVER either side of its line from the grip at rest to the grip thrown; fire the rack
 ## between the seam and the lever band; the glass its circle.
-const R_KEY := 0.5
-const R_LEVER := 0.45
+const R_KEY := 0.45
+const R_LEVER := 0.5
 
 
 func _v4_zones() -> Dictionary:
@@ -212,20 +249,26 @@ func _v4_zones() -> Dictionary:
 		z[k] = ["circle", _proj(p), _proj(p + right * R_KEY).distance_to(_proj(p))]
 	var top := rect.position.y
 	var bottom := rect.position.y + rect.size.y
-	var edge := _proj(Vector3(-1.6, 0.25, 0.85)).x # the helm's seam (the rockers' circles are taken first)
+	var edge := _proj(Vector3(-1.55, 0.25, 0.85)).x # the helm's seam (the rockers' circles are taken first)
+	if split_w > 0.0:
+		edge = cut_l
 	z["Stick"] = ["rect", Rect2(rect.position.x, top - 20, edge - rect.position.x, bottom - top + 20)]
 	var lo := _proj(_node("FoldLo").global_position)
 	var grip := _grip_top()
 	var half := _proj(_node("FoldLo").global_position + right * R_LEVER).x - lo.x
-	z["Lever"] = ["rect", Rect2(lo.x - half, grip.y - 0.25 * half, half * 2, lo.y - grip.y + 0.75 * half)]
-	var seam := _proj(Vector3(1.6, 0.25, 0.85)).x
+	z["Lever"] = ["rect", Rect2(lo.x - half, grip.y - 0.55 * half, half * 2, lo.y - grip.y + 1.05 * half)]
+	var seam := _proj(Vector3(1.55, 0.25, 0.85)).x
 	# fire: the whole rack but the lever's band and the launch key (both taken first)
-	z["Fire"] = ["rect", Rect2(seam, top - 20, rect.position.x + rect.size.x - seam, bottom - top + 20)]
+	var right_end := rect.position.x + rect.size.x
+	if split_w > 0.0:
+		seam = split_w - (rect.size.x - cut_r)
+		right_end = split_w
+	z["Fire"] = ["rect", Rect2(seam, top - 20, right_end - seam, bottom - top + 20)]
 	var sn := _node("Screen") as MeshInstance3D
 	var g := sn.get_aabb()
 	var sc := _proj(sn.global_transform * g.get_center())
 	# the glass and its collar (taps on the collar go to the glass)
-	z["Screen"] = ["circle", sc, 1.38 * _proj(sn.global_transform * (g.get_center() + Vector3(g.size.x * 0.5, 0, 0))).distance_to(sc)]
+	z["Screen"] = ["circle", sc, 1.55 * _proj(sn.global_transform * (g.get_center() + Vector3(g.size.x * 0.5, 0, 0))).distance_to(sc)]
 	return z
 
 
