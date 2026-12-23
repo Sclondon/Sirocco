@@ -9,6 +9,7 @@ var out := "user://console_check"
 var main
 var c: Console
 var clip := false
+var stolen_mark := false # --stolen: stills of the thieves' mark on the scanner
 var timing := false # --time: the fuel bubble's frame cost (shown against hidden)
 var fails := 0
 
@@ -21,6 +22,8 @@ func _initialize() -> void:
 			clip = true
 		if a == "--time":
 			timing = true
+		if a == "--stolen":
+			stolen_mark = true
 	DirAccess.make_dir_recursive_absolute(out)
 	_run()
 
@@ -76,6 +79,23 @@ func _run() -> void:
 	await _frames(150)
 	c = main.hud.console
 	await _shot("flight")
+	if stolen_mark:
+		# the thieves' mark on the scanner: one band ahead in range, then one far off (on the rim)
+		var pz: Piracy = main.lanes.piracy
+		var back: Vector3 = main.ship.position
+		main.ship.position = (Data.system_pos(0) + Data.system_pos(1)) * 0.5  # (open space: the scanner shows)
+		await _frames(30)
+		pz.process_mode = Node.PROCESS_MODE_DISABLED  # (a made-up book: Piracy would close it at once)
+		var s0: Vector3 = main.ship.position
+		for far in [false, true]:
+			var to: Vector3 = s0 + main.ship.forward() * (260.0 if not far else 5000.0) + main.ship.right() * 120.0
+			pz.stolen = {"book": -1, "from": to, "to": to + Vector3(1, 0, 0), "port": 0, "day": main.run.day, "until": main.run.day + 4, "ship": null}
+			await _frames(20)
+			await _shot("stolen_far" if far else "stolen_near")
+		pz.stolen = {}
+		pz.process_mode = Node.PROCESS_MODE_INHERIT
+		main.ship.position = back
+		await _frames(30)
 	# frames drawn while nothing moves (a frame is asked for by UPDATE_ONCE)
 	var d0 := c.model.draws
 	await _frames(60)
