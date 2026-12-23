@@ -193,8 +193,8 @@ func tap() -> bool:
 		_taps = 0
 		page = DAYS
 		_swap = SWAP
-		if main != null and main.hud != null and main.hud.dev != null:
-			main.hud.dev.toggle()
+		if main != null and main.hud != null:
+			main.hud.toggle_dev()
 		return true
 	page = (page + 1) % PAGES
 	_swap = SWAP

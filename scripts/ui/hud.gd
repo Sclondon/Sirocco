@@ -148,9 +148,28 @@ func setup(m: Main) -> void:
 	flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	flash_rect.color = Color(1.0, 0.25, 0.1, 0.0)
 	root.add_child(flash_rect)
+	if DevPanel.on_at_start():
+		_build_dev()
+
+
+## The dev panel is built the first time it is asked for (2026-12-23, for memory: its sliders held about 3 MB),
+## or at start when it shows from the start (the editor, --dev).
+func _build_dev() -> void:
 	dev = DevPanel.new()
-	dev.main = m
+	dev.main = main
 	root.add_child(dev)
+
+
+func toggle_dev() -> void:
+	if dev == null:
+		_build_dev()
+	dev.toggle()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if dev == null and event.is_action_pressed("dev"): # (once built, the panel takes its own key)
+		toggle_dev()
+		get_viewport().set_input_as_handled()
 
 
 ## The galactic market, built if it isn't open (it frees itself when closed), where it always stood among the screens:
@@ -415,7 +434,7 @@ func _on_day_input(event: InputEvent) -> void:
 		_taps += 1
 		if _taps >= 5:
 			_taps = 0
-			dev.toggle()
+			toggle_dev()
 
 
 ## Opens the ship viewer: at port it sells upgrades in the market's skin; in flight it pauses the game.

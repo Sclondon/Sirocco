@@ -103,11 +103,11 @@ func _run() -> void:
 	# five quick taps from DAYS: the dev panel
 	c.screen.page = ConsoleScreen.DAYS
 	await _frames(45)
-	var was: bool = main.hud.dev.visible
+	var was: bool = main.hud.dev != null and main.hud.dev.visible
 	for i in 5:
 		await _tap(g, 2)
 	await _frames(5)
-	_check("five taps: dev", main.hud.dev.visible != was and c.screen.page == ConsoleScreen.DAYS)
+	_check("five taps: dev", main.hud.dev != null and main.hud.dev.visible != was and c.screen.page == ConsoleScreen.DAYS)
 	main.hud.dev.toggle()
 	await _frames(45)
 	# a box holds the game: no turn
