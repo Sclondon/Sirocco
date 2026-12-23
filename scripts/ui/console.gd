@@ -103,6 +103,10 @@ func top() -> float:
 	return y
 
 
+var _seen_draws := -1
+var _fresh := 0
+
+
 func _fit() -> void:
 	var s := strip()
 	var k := get_viewport().get_final_transform().get_scale().x if is_inside_tree() else 1.0
@@ -112,6 +116,7 @@ func _fit() -> void:
 	_laid = key
 	model.lay_out(s.size, k, wide())
 	_glass = model.glass()
+	_fresh = 3
 	queue_redraw()
 
 
@@ -205,6 +210,13 @@ func _process(delta: float) -> void:
 	screen.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_fit()
 	_refit()
+	# Draw the strip again once the desk has drawn a frame (and its first frames after a lay-out): drawn before the
+	# desk's and the glass's pictures first exist, the strip showed nothing but the overlay key until something else
+	# asked for a redraw (2026-12-23, seen in every flight still).
+	if model.draws != _seen_draws or _fresh > 0:
+		_seen_draws = model.draws
+		_fresh -= 1
+		queue_redraw()
 	if main != null and main.hud != null and main.hud.popup != null and main.hud.popup.screen == null:
 		main.hud.popup.screen = screen # (hails open on this screen: PopupUI.hail)
 	for k: String in _press:
