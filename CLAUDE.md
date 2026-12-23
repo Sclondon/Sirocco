@@ -1238,13 +1238,16 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `INSIDE` (5) within its edge, so two stand back to back on a frontier; the faction's metal, brightest at the foot,
   gone by 60-120 up (`H_MIN`, `H_MAX`), the top swaying, rays drifting along (a texture made in code, scrolled); left
   out between one side's provinces, broken and slowly flickering where contested; only within `REACH` (1500) of the
-  ship, your own side's at `OWN_K` (0.35); gone close to the camera, so flying through is a brief shimmer (brighter
-  for a second on crossing). One ImmediateMesh rebuilt each frame from the near provinces (~110-180 quads). Inside a
+  ship, your own side's at `OWN_K` (0.35). No hard edges (the coordinator's review): the outline is smoothed and
+  subdivided on a curve (`SUB`), every end fades out along the curtain over `END_FADE` (160), the foot runs down into
+  the haze (`ROOT`) with a glow lying on the plane either side (`SKIRT`), and near the camera panes dissolve by a
+  dithered distance fade (15-230), so flying through is a brief shimmer (brighter for a second on crossing). One
+  indexed ArrayMesh built from packed arrays each frame from the near provinces (~550-900 quads). Inside a
   side's land the horizon is tinted its colour (one quad under the ship, clear near it). Fades out in orbit,
   landing, by a tube, docked, on the chart and in encounters. Crossing into a side's ground gives a passing note
   (emblem and name), overlay on or off (Claude's pick): one at a time, none again for the same frontier within 20 s.
-  Measured (390x844 desktop, two curtains filling the view): frame 8.5-9.0 ms against 8.4-8.7 off, GPU 0.4 ms either
-  way, video memory unchanged (126.8 MB). The flat lines are in d388a93. Look and numbers Claude's.
+  Measured (390x844 desktop, two curtains filling the view, a busy machine): frame 11.8-12.7 ms against
+  10.8-11.6 off, GPU 0.4 ms either way, video memory unchanged. The flat lines are in d388a93. Look and numbers Claude's.
   **The reputation screen** (the user, 2026-12-23: "We need a reputation screen for the factions then probably"):
   `scripts/ui/reputation_panel.gd` (`ReputationPanel`, `Hud.open_rep(f)`), from the chart's reputation key or a
   faction's legend row, over the chart (dimmed, the chart faded to 12%). First view: the days left; the race, a

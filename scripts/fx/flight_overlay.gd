@@ -16,7 +16,7 @@ extends Node3D
 ##     through is a brief shimmer. While inside a side's land the horizon is tinted toward its colour (`_tint`).
 ## Crossing into another side's ground gives a passing note (its emblem and name) whether the overlay is on or not:
 ## one at a time (a new one replaces the last), never again for the same frontier within `NOTE_AGAIN` seconds.
-## Cost: routes and course as before (built once; a strip); the curtains one ImmediateMesh rebuilt each frame from
+## Cost: routes and course as before (built once; a strip); the curtains one ArrayMesh rebuilt each frame from
 ## the provinces near the ship (a few hundred quads), the tint one quad; all StandardMaterial3D, unshaded, added, no
 ## depth write, textures made in code: no new shader, no full-screen pass.
 ## Look and numbers Claude's picks.
@@ -26,8 +26,13 @@ const Y := -3.0 # just under the ships' plane
 const ROUTE_W := 3.5 # half width of a route's line
 const PERIOD := 70.0 # a dot every this far along a route
 const DOT_SPEED := 45.0 # how fast the dots run (units a second)
-const H_MIN := 60.0 # a curtain's height: rises and falls between these along it and over time
-const H_MAX := 120.0
+const H_MIN := 45.0 # a curtain's height: rises and falls between these along it and over time
+const H_MAX := 140.0
+const SUB := 2 # the outline is subdivided this many times a step along a curve (no corners)
+const DASH := 4 # a contested curtain is broken into pieces this many outline steps long
+const END_FADE := 160.0 # every end of a curtain fades out along it over this
+const ROOT := 22.0 # a curtain's foot runs softly down this far into the haze
+const SKIRT := 30.0 # the glow on the plane either side of a curtain's foot
 const SWAY := 9.0 # how far a curtain's top ripples to and fro
 const INSIDE := 5.0 # each province's curtain stands this far inside its edge (two back to back on a frontier)
 const REACH := 1500.0 # curtains are seen within this of the ship, fading from half of it
@@ -67,9 +72,9 @@ func _ready() -> void:
 		mode = int(cf.get_value("overlay", "mode", OFF)) if cf.load(SAVE) == OK else OFF
 	_route_mat = _material(_strip_texture(), true)
 	_curtain_mat = _material(_ray_texture(), false)
-	_curtain_mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA # thin, then gone, close to the camera
-	_curtain_mat.distance_fade_min_distance = 12.0
-	_curtain_mat.distance_fade_max_distance = 150.0
+	_curtain_mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER # close to the camera it dissolves
+	_curtain_mat.distance_fade_min_distance = 15.0
+	_curtain_mat.distance_fade_max_distance = 230.0
 	_tint_mat = _material(_disc_texture(), false)
 	_tint_mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA # none near the ship, toward the horizon
 	_tint_mat.distance_fade_min_distance = 250.0
@@ -78,7 +83,7 @@ func _ready() -> void:
 	_course_mat = _material(null, false)
 	_routes = MeshInstance3D.new()
 	_curtains = MeshInstance3D.new()
-	_curtains.mesh = ImmediateMesh.new()
+	_curtains.mesh = ArrayMesh.new()
 	_curtains.material_override = _curtain_mat
 	_tint = MeshInstance3D.new()
 	var q := QuadMesh.new()
@@ -278,7 +283,10 @@ static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector
 
 
 ## The curtains' feet, from the chart's provinces in world places: each held province's outline a little inside its
-## edge, which steps are drawn (not between provinces of one side), contested or not, distance along for the rays.
+## edge, its radii smoothed and the outline subdivided along a Catmull-Rom curve (`SUB` a step, so no corners show);
+## which steps are drawn (not between provinces of one side, gaps where contested), how far each point is from the
+## nearest end of its run (`edge`, so every end fades out along the curtain), the contested pieces, distance along
+## for the rays.
 func _lay_walls(map: MapUI) -> void:
 	_sig = map._shape_sig
 	_walls.clear()
@@ -289,91 +297,157 @@ func _lay_walls(map: MapUI) -> void:
 		if f < 0:
 			continue
 		var c: Vector2 = p["c"]
+		var dash := bool(p["dash"])
+		var r := PackedFloat32Array()
+		for n in N:
+			r.append(maxf(float(p["r"][n]) - INSIDE, 0.0))
+		for pass_i in 2: # soften the outline's little waves
+			var sm := PackedFloat32Array()
+			for n in N:
+				sm.append((r[(n + N - 1) % N] + 2.0 * r[n] + r[(n + 1) % N]) * 0.25)
+			r = sm
+		var corner := PackedVector2Array()
+		for n in N:
+			corner.append(c + Vector2.from_angle(TAU * n / N) * r[n])
+		var keep_n := PackedByteArray()
+		for n in N:
+			var by := int(p["own"][n])
+			var same := by >= 0 and map._prov.has(by) and int(map._prov[by]["f"]) == f
+			keep_n.append(0 if same or (dash and (n / DASH) % 2 == 1) else 1)
+		var M := N * SUB
 		var pts := PackedVector2Array()
 		var keep := PackedByteArray()
+		var piece := PackedInt32Array()
+		for i in M + 1:
+			var n := (i / SUB) % N
+			var t := float(i % SUB) / SUB
+			pts.append(_catmull(corner[(n + N - 1) % N], corner[n], corner[(n + 1) % N], corner[(n + 2) % N], t))
+			if i < M:
+				keep.append(keep_n[n])
+				piece.append(n / DASH)
 		var u := PackedFloat32Array()
 		var r_max := 0.0
-		for n in N + 1:
-			var a := TAU * (n % N) / N
-			var r := maxf(float(p["r"][n % N]) - INSIDE, 0.0)
-			r_max = maxf(r_max, r)
-			pts.append(c + Vector2(cos(a), sin(a)) * r)
-			u.append(0.0 if n == 0 else u[n - 1] + pts[n].distance_to(pts[n - 1]) / RAY)
-			if n < N:
-				var by := int(p["own"][n])
-				keep.append(0 if by >= 0 and map._prov.has(by) and int(map._prov[by]["f"]) == f else 1)
-		_walls.append({"f": f, "c": c, "pts": pts, "keep": keep, "u": u, "r_max": r_max, "dash": bool(p["dash"]),
-			"kk": float(map._terr[s]["k"]) if map._terr.has(s) else 1.0})
+		for i in M + 1:
+			u.append(0.0 if i == 0 else u[i - 1] + pts[i].distance_to(pts[i - 1]) / RAY)
+			r_max = maxf(r_max, pts[i].distance_to(c))
+		# each point's distance along the outline to the nearest end of its run (two passes round, each way)
+		var edge := PackedFloat32Array()
+		edge.resize(M)
+		edge.fill(INF)
+		for i in M:
+			if keep[i] == 0 or keep[(i + M - 1) % M] == 0:
+				edge[i] = 0.0
+		for dir: int in [1, -1]:
+			for k in 2 * M:
+				var i := posmod(k * dir, M)
+				var j := posmod(i - dir, M)
+				var step := pts[i].distance_to(pts[j]) if dir > 0 else pts[i].distance_to(pts[i + 1])
+				edge[i] = minf(edge[i], edge[j] + step)
+		edge.append(edge[0])
+		_walls.append({"f": f, "c": c, "pts": pts, "keep": keep, "u": u, "r_max": r_max, "dash": dash,
+			"edge": edge, "piece": piece, "kk": float(map._terr[s]["k"]) if map._terr.has(s) else 1.0})
 
 
-## The curtains near the ship, rebuilt each frame (they ripple): three rows a step (foot, a third up, top), the top
-## swaying and rising and falling along the curtain and over time; brightest at the foot, nothing at the top.
+static func _catmull(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, t: float) -> Vector2:
+	var t2 := t * t
+	var t3 := t2 * t
+	return 0.5 * ((2.0 * p1) + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t3)
+
+
+## The curtains near the ship, rebuilt each frame (they ripple) as one indexed ArrayMesh from packed arrays (cheap
+## in script: each outline point is worked out once). Each point gives six vertices: a soft root sunk into the haze,
+## the foot, a third up, the top (swaying, rising and falling along the curtain and over time), and a glow on the
+## plane either side of the foot; brightest at the foot, nothing at the top. Every end fades out along the curtain
+## over `END_FADE` (`edge`), contested pieces each flicker slowly, and the camera's near fade (dithered in the
+## material) dissolves panes close by instead of cutting them.
 func _draw_curtains() -> void:
-	var im: ImmediateMesh = _curtains.mesh
-	im.clear_surfaces()
+	var mesh: ArrayMesh = _curtains.mesh
+	mesh.clear_surfaces()
 	quads = 0
 	var at := Vector2(main.ship.position.x, main.ship.position.z)
 	var t := _clock
-	var began := false
+	var reach2 := REACH * REACH
+	var vx := PackedVector3Array()
+	var cl := PackedColorArray()
+	var uv := PackedVector2Array()
+	var ix := PackedInt32Array()
 	for w: Dictionary in _walls:
 		var c: Vector2 = w["c"]
 		if at.distance_to(c) - float(w["r_max"]) > REACH:
 			continue
 		var f := int(w["f"])
-		var col: Color = GoodsCard.SUITS[f]["metal"]
-		col = col.lerp(Color.WHITE, 0.15)
+		var col: Color = (GoodsCard.SUITS[f]["metal"] as Color).lerp(Color.WHITE, 0.15)
 		var k := float(w["kk"]) * (OWN_K if f == main.run.side else 1.0)
 		var pts: PackedVector2Array = w["pts"]
 		var keep: PackedByteArray = w["keep"]
 		var us: PackedFloat32Array = w["u"]
+		var edge: PackedFloat32Array = w["edge"]
+		var piece: PackedInt32Array = w["piece"]
 		var dash := bool(w["dash"])
-		for n in keep.size():
-			if keep[n] == 0 or (dash and (n / 3) % 2 == 1):
+		var end_fade := END_FADE * (0.55 if dash else 1.0)
+		var vb := PackedInt32Array()
+		vb.resize(pts.size())
+		vb.fill(-1)
+		for i in keep.size():
+			if keep[i] == 0:
 				continue
-			var a := pts[n]
-			var b := pts[n + 1]
-			var d := at.distance_to((a + b) * 0.5)
-			if d > REACH:
-				continue
-			var fade := 1.0 - smoothstep(REACH * 0.5, REACH, d)
 			var fl := 1.0
 			if dash: # contested: each broken piece flickers slowly on its own clock
-				fl = 0.45 + 0.55 * (0.5 + 0.5 * sin(t * 1.3 + float(n / 3) * 2.1))
-			var g := k * fade * fl
-			if g < 0.01:
-				continue
-			if not began:
-				im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-				began = true
-			var ends: Array = []
-			for e: Array in [[a, us[n]], [b, us[n + 1]]]:
-				var q: Vector2 = e[0]
+				fl = 0.45 + 0.55 * (0.5 + 0.5 * sin(t * 1.3 + float(piece[i]) * 2.1))
+			var ok := true
+			for j in [i, i + 1]:
+				if vb[j] >= 0:
+					continue
+				var q := pts[j]
+				var d2 := at.distance_squared_to(q)
+				if d2 > reach2:
+					ok = false
+					break
+				var g := k * fl * (1.0 - smoothstep(REACH * 0.5, REACH, sqrt(d2))) * smoothstep(0.0, end_fade, edge[j])
 				var out := (q - c).normalized()
-				var h := lerpf(H_MIN, H_MAX, 0.5 + 0.5 * sin(q.x * 0.011 + t * 0.45) * cos(q.y * 0.009 - t * 0.31))
-				var sway := out * SWAY * sin(q.x * 0.021 + q.y * 0.017 + t * 0.8)
-				var foot := Vector3(q.x, Y, q.y)
-				ends.append([foot, foot + Vector3(sway.x * 0.35, h * 0.3, sway.y * 0.35),
-					foot + Vector3(sway.x, h, sway.y), float(e[1])])
-			var rows := [[0, 1.0 * g, 1.0], [1, 0.55 * g, 0.7], [2, 0.0, 0.0]]
-			for r in 2:
-				var lo: Array = rows[r]
-				var hi: Array = rows[r + 1]
-				var c_lo := Color(col, lo[1])
-				var c_hi := Color(col, hi[1])
-				var a0: Vector3 = ends[0][lo[0]]
-				var a1: Vector3 = ends[0][hi[0]]
-				var b0: Vector3 = ends[1][lo[0]]
-				var b1: Vector3 = ends[1][hi[0]]
-				var ua: float = ends[0][3]
-				var ub: float = ends[1][3]
-				for v: Array in [[a0, c_lo, Vector2(ua, lo[2])], [b0, c_lo, Vector2(ub, lo[2])], [b1, c_hi, Vector2(ub, hi[2])],
-						[a0, c_lo, Vector2(ua, lo[2])], [b1, c_hi, Vector2(ub, hi[2])], [a1, c_hi, Vector2(ua, hi[2])]]:
-					im.surface_set_color(v[1])
-					im.surface_set_uv(v[2])
-					im.surface_add_vertex(v[0])
-			quads += 2
-	if began:
-		im.surface_end()
+				var wave := 0.5 + 0.3 * sin(q.x * 0.011 + t * 0.45) * cos(q.y * 0.009 - t * 0.31) \
+					+ 0.2 * sin(q.x * 0.027 - q.y * 0.023 + t * 0.7)
+				var h := lerpf(H_MIN, H_MAX, clampf(wave, 0.0, 1.0))
+				var sw := SWAY * sin(q.x * 0.021 + q.y * 0.017 + t * 0.8)
+				var u := us[j]
+				vb[j] = vx.size()
+				vx.append(Vector3(q.x, Y - ROOT, q.y)) # +0 root
+				vx.append(Vector3(q.x, Y, q.y)) # +1 foot
+				vx.append(Vector3(q.x + out.x * sw * 0.35, Y + h * 0.3, q.y + out.y * sw * 0.35)) # +2
+				vx.append(Vector3(q.x + out.x * sw, Y + h, q.y + out.y * sw)) # +3 top
+				vx.append(Vector3(q.x + out.x * SKIRT, Y, q.y + out.y * SKIRT)) # +4 glow outside
+				vx.append(Vector3(q.x - out.x * SKIRT, Y, q.y - out.y * SKIRT)) # +5 glow inside
+				cl.append(Color(col, 0.0))
+				cl.append(Color(col, g))
+				cl.append(Color(col, 0.55 * g))
+				cl.append(Color(col, 0.0))
+				cl.append(Color(col, 0.0))
+				cl.append(Color(col, 0.0))
+				uv.append(Vector2(u, 1.0))
+				uv.append(Vector2(u, 1.0))
+				uv.append(Vector2(u, 0.7))
+				uv.append(Vector2(u, 0.0))
+				uv.append(Vector2(u, 1.0))
+				uv.append(Vector2(u, 1.0))
+			if not ok:
+				continue
+			var a := vb[i]
+			var b := vb[i + 1]
+			for r in [[0, 1], [1, 2], [2, 3], [1, 4], [1, 5]]: # three bands up, the glow either side
+				var lo: int = r[0]
+				var hi: int = r[1]
+				ix.append_array([a + lo, b + lo, b + hi, a + lo, b + hi, a + hi])
+			quads += 5
+	if ix.is_empty():
+		return
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = vx
+	arr[Mesh.ARRAY_COLOR] = cl
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_INDEX] = ix
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	mesh.surface_set_material(0, _curtain_mat)
 
 
 ## Your course: a gold line from the ship to the next point of it (a tube's mouth, else the goal).
