@@ -41,27 +41,35 @@ func _ready() -> void:
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_panel.gui_input.connect(_on_tap)
 	_body.add_child(_panel)
+	# (a margin inside the frame, so text never touches its edges)
+	var pad := MarginContainer.new()
+	for side in ["left", "right"]:
+		pad.add_theme_constant_override("margin_" + side, 22)
+	for side in ["top", "bottom"]:
+		pad.add_theme_constant_override("margin_" + side, 8)
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel.add_child(pad)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 14)
-	_panel.add_child(col)
+	col.add_theme_constant_override("separation", 10)
+	pad.add_child(col)
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 18)
+	head.add_theme_constant_override("separation", 28)
 	col.add_child(head)
 	_portrait = Control.new()
-	_portrait.custom_minimum_size = Vector2(120, 140)
+	_portrait.custom_minimum_size = Vector2(96, 112)
 	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_portrait.draw.connect(_draw_bust)
 	head.add_child(_portrait)
-	_icon = Icon.make("crate", 110)
+	_icon = Icon.make("crate", 90)
 	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_icon.position = Vector2(5, 15)
+	_icon.position = Vector2(3, 11)
 	_portrait.add_child(_icon)
 	var names := VBoxContainer.new()
 	names.alignment = BoxContainer.ALIGNMENT_CENTER
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(names)
 	_name = Label.new()
-	_name.add_theme_font_size_override("font_size", 44)
+	_name.add_theme_font_size_override("font_size", 40)
 	names.add_child(_name)
 	_who = Label.new()
 	_who.add_theme_font_size_override("font_size", 34)
@@ -70,10 +78,9 @@ func _ready() -> void:
 	_text = Label.new()
 	_text.add_theme_font_size_override("font_size", 38)
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_text.custom_minimum_size = Vector2(0, 100)
 	col.add_child(_text)
 	_choices = VBoxContainer.new()
-	_choices.add_theme_constant_override("separation", 10)
+	_choices.add_theme_constant_override("separation", 8)
 	col.add_child(_choices)
 	resized.connect(_fit)
 	hide()
@@ -142,7 +149,7 @@ func choose(i: int, instant := false) -> void:
 func _choice_button(o: Dictionary) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 100)
+	b.custom_minimum_size = Vector2(0, 96) # (the smallest tap: 96 units)
 	var on := bool(o.get("enabled", true))
 	b.disabled = not on
 	var row := HBoxContainer.new()

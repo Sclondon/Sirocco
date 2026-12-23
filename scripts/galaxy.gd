@@ -110,6 +110,7 @@ var _rib_t := PackedFloat32Array()
 var _rib_v := PackedFloat32Array()
 var _rib_w := PackedFloat32Array()
 var _ribbon_mesh: ArrayMesh
+var lens: WakeLens # the wake's lens over the finished picture (scripts/fx/wake_lens.gd)
 var _ribbon_mat: ShaderMaterial
 var _haze_mat: ShaderMaterial
 
@@ -377,6 +378,10 @@ func build() -> void:
 	_ribbon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_ribbon)
 	_ribbon.global_transform = Transform3D.IDENTITY
+	# the lens: the same mesh drawn as a slope picture, then the finished picture shifted by it (WakeLens)
+	lens = WakeLens.new()
+	add_child(lens)
+	lens.setup(self, _ribbon_mesh, 8.0, RIBBON_SPREAD, RIBBON_WIDE)
 
 	# the haze: one flat picture drawn at three depths in one batch
 	var hm := MultiMesh.new()

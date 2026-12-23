@@ -61,6 +61,8 @@ uniform float ribbon_strength = 1.0; // the ribbon's brightness (the dev panel's
 uniform float foam = 0.025;           // how bright the churned lane and the crests glow in the haze
 uniform vec2 near_fade = vec2(30.0, 160.0); // bulge stars above the galaxy top closer to the camera than x are gone, full past y (they rise round the ships)
 
+#include "res://scripts/fx/wake_field.gdshaderinc"
+
 varying float v_stir;
 varying vec3 v_world;
 varying float v_tw; // stars: this frame's twinkle (a brightness factor near 1)
@@ -174,52 +176,39 @@ void vertex() {
 
 void fragment() {
 	if (mode == 2) {
-		float x = UV.x * 2.0 - 1.0; // -1 .. 1 across, + toward COLOR.gb's side
+		// the bending itself is the lens pass over the finished picture (scripts/fx/wake_lens.gd); here only what must
+		// be there to bend over black space: fine threads of the medium's dust drawn along the flow, and a faint lens
+		// edge on each crest so the V always reads
+		vec2 w = v_world.xz; // world place: the medium stays where it is; the wake only drags it
+		vec2 side;
+		vec2 along;
+		float slope;
+		float ridge;
+		float amp;
+		float hw;
+		float ax;
+		float crest;
+		float rw;
+		wake_wave(UV, COLOR, ribbon_base, ribbon_spread, ribbon_wide, ribbon_strength, TIME * 1.2566, side, along, slope,
+			ridge, amp, hw, ax, crest, rw);
 		float back = UV.y;
-		vec2 w = v_world.xz; // world place: the medium stays where it is; the wake only bends it
-		vec2 side = normalize(COLOR.gb * 2.0 - 1.0 + vec2(0.0001));
-		vec2 along = vec2(side.y, -side.x); // the ship's heading where this section was laid
-		// widths in world units, growing behind (Galaxy._build_ribbon's own sum)
-		float hw = ribbon_base + ribbon_wide * (1.0 - exp(-back / ribbon_spread));
-		float ax = abs(x) * hw;
-		float crest = 0.74 * hw;
-		// the bow wave's height and its slope across (per world unit): a ridge on each crest, a trough down the middle,
-		// and feathered ripples between that run back at an angle, as behind a boat
-		float rw = 3.0 + back * 0.06;
-		float q = (ax - crest) / rw;
-		float ridge = exp(-q * q);
-		float d_ridge = -2.0 * q / rw * ridge;
-		float tw = 0.3 * hw + 3.0;
-		float tq = ax / tw;
-		float d_trough = 0.5 * 2.0 * tq / tw * exp(-tq * tq);
-		float kr = 6.2832 / (7.0 + back * 0.05);
-		float env = smoothstep(0.1 * crest, 0.45 * crest, ax) * (1.0 - smoothstep(crest - 2.0 * rw, crest - 0.5 * rw, ax));
-		float d_rip = -0.45 * kr * cos(kr * (crest - ax) - back * 0.09) * env;
-		float slope = (d_ridge + d_trough + d_rip) * sign(x);
-		float start = smoothstep(0.0, 10.0, back); // from just behind the engines
-		float edge = smoothstep(0.0, 1.0, COLOR.r); // fades to where the side really ends (Galaxy: 0 there, 1 well inside)
-		float a = COLOR.a * start * edge * ribbon_strength;
-		float amp = a * (0.35 + 0.65 * exp(-back / 350.0)); // strongest by the ship, settling back to flat behind
-		// the medium seen through it: read from where the wave pushed it from (across by the slope, and dragged back
-		// a little along the ridges)
+		// read from where the wave pushed it from (across by the slope, dragged back along the ridges)
 		vec2 shift = side * slope * lens * amp + along * ridge * amp * 4.0;
 		vec2 pw = w - shift;
 		float px = max(length(fwidth(w)) * 0.7, 0.0001);
-		float st = clamp(abs(slope) * lens * amp * 0.7, 0.0, 4.0); // stretched across where it bends hardest
-		float dst = dust(pw, 2.6, 0.1, 0.85, side, st, px) + 0.8 * dust(pw + vec2(31.0, 17.0), 6.0, 0.2, 0.6, side, st, px)
-			+ 0.6 * dust(pw + vec2(-13.0, 57.0), 15.0, 0.38, 0.6, side, st, px);
-		// (contour filaments of the wisp texture were tried here: they read as cracked ice, so the dust carries it)
-		// seen most where space is strained: along the ridges and where the slope is steep; past the crests space is
-		// barely disturbed, so it fades out softly toward the ribbon's outer edge (no rim where the dust stops)
-		float strain = 0.45 + 2.0 * ridge + min(abs(slope) * lens * 0.5, 1.6);
+		float st = 5.0 + clamp(abs(slope) * lens * amp * 2.0, 0.0, 6.0); // drawn out along the flow into threads
+		float dst = dust(pw, 2.0, 0.07, 0.9, along, st, px) + 0.8 * dust(pw + vec2(31.0, 17.0), 4.5, 0.12, 0.8, along, st, px)
+			+ 0.6 * dust(pw + vec2(-13.0, 57.0), 11.0, 0.25, 0.7, along, st, px);
+		// seen most where space is strained (the ridges, steep slopes); fading softly out past the crests
+		float strain = 0.35 + 1.6 * ridge + min(abs(slope) * lens * 0.5, 1.2);
 		float outer = 1.0 - smoothstep(crest - rw, mix(crest, hw, 0.8), ax);
-		vec3 medium = dust_col * min(dst * strain, 1.6) * 0.65 * outer * amp * dust_gain;
-		// the crests' glint: thin (at least about a pixel), broken, split blue inside and warm outside
+		vec3 medium = dust_col * min(dst * strain, 1.2) * 0.4 * outer * amp * dust_gain;
+		// the lens edge: a thin broken line on each crest, blue on its inner side and warm on its outer
 		float th = max(0.35 + back * 0.01, px * 1.3);
 		float gb = exp(-pow((ax - (crest - th * 0.9)) / th, 2.0));
 		float gw = exp(-pow((ax - (crest + th * 0.9)) / th, 2.0));
 		float brk = smoothstep(0.25, 0.7, texture(tex, w * 0.035).r);
-		float gl = 0.6 * amp * glint_gain * brk / (1.0 + back * 0.004);
+		float gl = 0.45 * amp * glint_gain * (0.4 + 0.6 * brk) / (1.0 + back * 0.004);
 		ALBEDO = medium + (vec3(0.3, 0.5, 1.0) * gb + vec3(1.0, 0.62, 0.32) * gw) * gl;
 	} else {
 		vec2 uv = UV;

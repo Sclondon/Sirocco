@@ -125,6 +125,9 @@ func _twinkle(main) -> void:
 ## place, no frame cap or hitches. Prints the two averages in ms.
 func _time(main) -> void:
 	Engine.max_fps = 0
+	if "--nolens" in OS.get_cmdline_user_args() and main.galaxy.lens != null:
+		main.galaxy.lens.queue_free() # the baseline: the wake without its lens pass
+		main.galaxy.lens = null
 	var vp := root.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(vp, true)
 	for phase in ["cruise", "fold"]:
@@ -134,9 +137,19 @@ func _time(main) -> void:
 				await process_frame
 		var gpu := 0.0
 		var cpu := 0.0
+		var lens_gpu := 0.0
+		var lvp := RID()
+		if main.galaxy.lens != null:
+			lvp = main.galaxy.lens._vp.get_viewport_rid()
+			RenderingServer.viewport_set_measure_render_time(lvp, true)
+		var t0 := Time.get_ticks_usec()
 		for i in 240:
 			await process_frame
 			gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
 			cpu += RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu()
-		print("TIME %s gpu %.3f ms cpu %.3f ms" % [phase, gpu / 240.0, cpu / 240.0])
+			if lvp.is_valid():
+				lens_gpu += RenderingServer.viewport_get_measured_render_time_gpu(lvp)
+		var wall := (Time.get_ticks_usec() - t0) / 240000.0
+		print("TIME %s gpu %.3f ms (lens picture %.3f) cpu %.3f ms, frame %.2f ms, ribbon %s" % [phase, gpu / 240.0,
+			lens_gpu / 240.0, cpu / 240.0, wall, main.galaxy._ribbon.visible])
 	quit()

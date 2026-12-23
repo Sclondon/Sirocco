@@ -1980,7 +1980,7 @@ func meet_pirates(group: Array) -> void:
 	var vars := {"demand": demand}
 	var can_fold := ShipModules.components(run).has("fold")
 	_talk().open({"bust": "pirate", "color": Color(1.0, 0.4, 0.3), "name": EncounterLines.name_for("pirate", rng),
-		"who": "Pirates, %d %s" % [n, "ship" if n == 1 else "ships"], "text": _say("pirate_meet", "pirate", vars), "choices": [
+		"who": "Pirates" if n < 1 else "Pirates, %d %s" % [n, "ship" if n == 1 else "ships"], "text": _say("pirate_meet", "pirate", vars), "choices": [
 		{"text": EncounterLines.choice("pay", vars), "note": "-%d" % demand, "note_color": Icon.GOLD,
 			"enabled": run.gold >= demand, "reason": EncounterLines.REASONS["gold"],
 			"reply": _say("pirate_paid", "pirate"), "do": func() -> void: _pay_pirates(demand)},

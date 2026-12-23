@@ -536,18 +536,31 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   and from the chart). Look and numbers are Claude's.
   **Decision: the wake bends space, it gives no light** (the user, 2026-12-22: "the wake needs to look more like a
   distortion in space time rather than white stuff"; the bright foam is retired in
-  `scripts/fx/retired/wake_foam_v1.gdshader.txt`). The ribbon keeps its shape; in the shader it is a bow wave's
-  height field (trough down the middle, a ridge on each crest, feathered ripples between), and its slope shifts what
-  it draws: dust of the medium laid in the world (three hashed layers, at least 1.5 px a speck, streaked across where
-  it bends, brightest on the ridges, fading out past the crests) plus a thin broken glint on each crest, blue on its
-  inner side and warm on its outer. `COLOR.gb` carries each section's across direction. The galaxy bends too: stirred
-  stars are stretched into short streaks along their push (`stretch_k`) and barely brightened, and the haze picture
-  is read displaced by the same push (`haze_bend`, `haze_size`), with no glow and no thinning. Why not a screen
-  read: Godot copies the screen before transparent things are drawn and the whole galaxy is additive, so a screen
-  read would bend only the sky, blank the haze under the wake and cost a full-screen copy a frame. Measured at
-  390x844 on the desktop GPU: 0.27 -> 0.30 ms cruising against folding over dark space, 0.31 -> 0.32 over haze.
-  Not done: planets' light seen through the wake is not bent (only what this shader draws is). Contour filaments
-  of the wisp texture were tried and dropped (they read as cracked ice). Look and numbers Claude's.
+  `scripts/fx/retired/wake_foam_v1.gdshader.txt`). The ribbon is a bow wave's height field (trough down the middle,
+  a ridge on each crest, feathered ripples between that run outward and settle), one function shared by both users,
+  `scripts/fx/wake_field.gdshaderinc`. **The bending is a distortion buffer** (the coordinator's brief after v1, which
+  bent only the galaxy's own stars and haze in their shader and read as "scattered dashes of dust"): `WakeLens`
+  (`scripts/fx/wake_lens.gd`, built by `Galaxy.build`, `galaxy.lens`) draws the ribbon's mesh (shared, not copied)
+  with `wake_lens.gdshader` into a SubViewport at a quarter of the screen, from a camera copying the play camera,
+  each pixel holding the screen shift there (rg = 0.5 + shift / `range` / 2 with alpha 1, cleared to 0 alpha, so
+  filtering at the outline blends to no shift); then `lens_composite.gdshader` on a ColorRect in a CanvasLayer at
+  layer 0 (under the HUD's 1) reads the finished 3D picture (`hint_screen_texture`) shifted by it, red a little
+  further and blue nearer (`chroma`), brighter where the shift spreads (`squeeze`). So stars, haze, planets, suns and
+  nebulae behind the wake all bend. The player's ship, pirates and fighters are up to 8 screen circles with no shift
+  on or from them (crisp, never smeared). The SubViewport has its own World3D, so portal and other cameras never see
+  it. Off (viewport not updated, rect hidden: no copy, no cost) whenever the ribbon is hidden; both shaders are drawn
+  for the first 3 frames so the first fold doesn't stall. The slope picture is read back once (40th ribbon frame) to
+  learn whether the renderer writes it through sRGB (`linear_out`); desktop and WebGL both store it raw.
+  Over black space the ribbon itself (galaxy shader mode 2) draws soft fine threads of dust along the flow and a
+  faint broken lens edge on each crest (blue inside, warm outside), so the V reads when there is nothing to bend.
+  The galaxy's own bend (stirred stars stretched, haze read displaced: `stretch_k`, `haze_bend`) stays.
+  Cost (390x844): desktop GPU +0.1-0.2 ms in the main pass and 0.25-0.38 ms for the slope picture, CPU +~0.1 ms;
+  in Chromium (WebGL2, frame rate unlocked, desktop GPU) folding over haze 10.2 ms a frame with the lens against
+  10.9 without (noise), no hitch in the first 20 frames of the first fold. Two more shader programs (slope, composite).
+  Why: the usual way to do screen-space distortion (a distortion buffer of offsets, one composite pass); one 2D
+  screen copy under the UI catches the transparent galaxy, which a 3D screen read (taken before transparents) would
+  not. Alternatives: bending in each shader (v1: only what that shader draws bends), a 3D screen read. Look and
+  numbers Claude's.
   **The galaxy's stars twinkle** (the user, 2026-12-22: "the ambient stars that make up the milky way should sublty
   twinkle"): in the star shader's vertex step, each star breathes about 7% (plus 4% at twice the rate) on its own
   clock and speed from a hash of its place (240-840 cycles an hour, whole numbers, so the hourly TIME wrap is clean);
