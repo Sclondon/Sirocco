@@ -12,6 +12,8 @@ var run: RunState
 var ship: Ship
 var cam: Camera3D
 var hud: Hud
+var talk: TalkBox # the encounter box (scripts/ui/talk_box.gd), made on first use
+var _talk_lift := 0.0 # 0..1: how far the chase camera has tipped to keep the ship above the open encounter box
 var planets: Array[Node3D] = [] # what is drawn: shrunk toward its star when far (see _scale_systems)
 var stars: Array[Node3D] = []
 var star_lights: Array[OmniLight3D] = []
@@ -1478,6 +1480,8 @@ func _process(delta: float) -> void:
 						talk.choose(1 if pirates.size() > 0 else 0, true)
 					else:
 						hud.popup.choose(1 if pirates.size() > 0 else 0)
+			if talk != null and talk.is_open() and _land < 0:
+				_follow_cam(delta, false) # (keeps the ship drawn above the encounter box: _clear_console)
 		_:
 			pass
 	_scale_systems()
@@ -1643,6 +1647,10 @@ func _clear_console() -> void:
 		return
 	var vp := get_viewport().get_visible_rect().size
 	var limit := hud.console.top() / maxf(hud.console.size.y, 1.0) - 0.035 # (a share of the screen's height)
+	# while the encounter box is open, above the box instead, eased in and out so the view doesn't jump
+	_talk_lift = move_toward(_talk_lift, 1.0 if talk != null and talk.is_open() else 0.0, get_process_delta_time() * 2.5)
+	if _talk_lift > 0.0 and talk != null:
+		limit = lerpf(limit, minf(limit, talk.top_share() - 0.04), smoothstep(0.0, 1.0, _talk_lift))
 	var f := ship.forward()
 	var u := ship.up if ship.sphere else Vector3.UP
 	var low := 0.0
@@ -1845,9 +1853,11 @@ func _wrecked() -> void:
 	state = S.POPUP
 	_bot_wait = 0.5
 	hud.flight.hide()
-	hud.popup.open("pirate", Color(1.0, 0.4, 0.3), [["crate", "0"], ["day", "+5"]], [
-		{"icon": "dock", "text": Data.planet_name(nearest), "do": func() -> void: _dock(nearest, false)},
-	])
+	var vars := {"port": Data.planet_name(nearest), "days": 5}
+	_talk().open({"bust": "", "icon": "pirate", "color": Color(1.0, 0.4, 0.3), "text": _say("wrecked", "narrator", vars), "choices": [
+		{"text": EncounterLines.choice("go_on"), "note": "+5 days", "note_color": Icon.AMBER,
+			"reply": _say("wrecked_ok", "narrator", vars), "do": func() -> void: _dock(nearest, false)},
+	]})
 
 
 func _blast(pos: Vector3, size: float, c: Color) -> void:
@@ -1893,7 +1903,8 @@ func dev_warp() -> void:
 	_follow_cam(1.0, true)
 
 
-## A pirate group has reached the ship (Traffic): they join the fight list and the card asks pay or fight.
+## A pirate group has reached the ship (Traffic): they join the fight list and their leader speaks (TalkBox): pay,
+## fight, or fold away (new: engages the fold drive once the box closes, so they are outrun as any chase is).
 func meet_pirates(group: Array) -> void:
 	var n := group.size()
 	for p in group:
@@ -1901,10 +1912,40 @@ func meet_pirates(group: Array) -> void:
 	var demand := maxi(60, int(run.net_worth() * 0.12))
 	state = S.POPUP
 	_bot_wait = 0.5
-	hud.popup.hail("pirate", Color(1.0, 0.4, 0.3), [["pirate", "x%d" % n, Color(1.0, 0.4, 0.3)]], [
-		{"icon": "coin", "text": str(demand), "enabled": run.gold >= demand, "do": func() -> void: _pay_pirates(demand)},
-		{"icon": "fire", "do": func() -> void: _resume()},
-	])
+	var vars := {"demand": demand}
+	var can_fold := ShipModules.components(run).has("fold")
+	_talk().open({"bust": "pirate", "color": Color(1.0, 0.4, 0.3), "name": EncounterLines.name_for("pirate", rng),
+		"who": "Pirates, %d %s" % [n, "ship" if n == 1 else "ships"], "text": _say("pirate_meet", "pirate", vars), "choices": [
+		{"text": EncounterLines.choice("pay", vars), "note": "-%d" % demand, "note_color": Icon.GOLD,
+			"enabled": run.gold >= demand, "reason": EncounterLines.REASONS["gold"],
+			"reply": _say("pirate_paid", "pirate"), "do": func() -> void: _pay_pirates(demand)},
+		{"text": EncounterLines.choice("fight"), "note": "Hull at risk", "note_color": Color(1.0, 0.45, 0.35),
+			"reply": _say("pirate_fight", "pirate"), "do": _resume},
+		{"text": EncounterLines.choice("fold"), "note": "Spice", "note_color": Color(1.0, 0.6, 0.2),
+			"enabled": can_fold and not run.dry(), "reason": EncounterLines.REASONS["no_fold" if not can_fold else "dry"],
+			"reply": _say("pirate_fold", "pirate"), "do": _fold_away},
+	]})
+
+
+## The encounter box (built on first use, over the HUD).
+func _talk() -> TalkBox:
+	if talk == null:
+		talk = TalkBox.new()
+		talk.main = self
+		hud.add_child(talk)
+	return talk
+
+
+## A line of kind in voice v (EncounterLines, a random variant).
+func _say(kind: String, v: String, vars := {}) -> String:
+	return EncounterLines.line(kind, v, rng, vars)
+
+
+## Pirates: fold away instead of paying or fighting.
+func _fold_away() -> void:
+	_resume()
+	if fold != null and not fold.busy():
+		fold.toggle()
 
 
 func _pay_pirates(demand: int) -> void:
@@ -1947,11 +1988,13 @@ func _offer_tow() -> void:
 	var port := nearest_port()
 	var cost := run.tow_cost(ship.position.distance_to(Data.planet_pos(port)))
 	state = S.POPUP
-	hud.flight.hide()
-	hud.popup.open("fuel", Icon.AMBER, [["fuel", "0", Color(1.0, 0.6, 0.2)]], [
-		{"icon": "dock", "text": "%s  %d" % [Data.planet_name(port), cost], "enabled": run.gold >= cost, "do": func() -> void: _tow(port, cost)},
-		{"icon": "cross", "do": _resume},
-	])
+	var vars := {"port": Data.planet_name(port), "days": 3}
+	_talk().open({"bust": "", "icon": "fuel", "color": Color(1.0, 0.6, 0.2), "text": _say("dry", "narrator"), "choices": [
+		{"text": EncounterLines.choice("tow", vars), "note": "-%d  +3 days" % cost, "note_color": Icon.GOLD,
+			"enabled": run.gold >= cost, "reason": EncounterLines.REASONS["gold"],
+			"reply": _say("tow_yes", "narrator", vars), "do": func() -> void: _tow(port, cost)},
+		{"text": EncounterLines.choice("crawl"), "reply": _say("tow_no", "narrator"), "do": _resume},
+	]})
 
 
 func _tow(port: int, cost: int) -> void:
@@ -1972,48 +2015,111 @@ func _step_derelicts(delta: float) -> void:
 		d.rotate_y(delta * 0.4)
 		d.rotate_x(delta * 0.15)
 		var dist := d.position.distance_to(ship.position)
-		if dist < 10.0:
-			var g := rng.randi_range(0, Data.GOODS.size() - 1)
-			var got := run.add_cargo(g, rng.randi_range(2, 6), 0)
-			var gold := rng.randi_range(20, 90)
-			run.gold += gold
-			if got > 0:
-				hud.toast("good", "+%d %s" % [got, String(Data.GOODS[g]["name"])], Data.good_color(g))
-			hud.toast("coin", "+%d" % gold, Icon.GOLD)
-			d.queue_free()
-			derelicts.remove_at(i)
+		if dist < 10.0 and not d.has_meta("left"):
+			# met it: the narrator describes it, board or leave (a left wreck stays where it is, never asked again)
+			if state == S.FLY and not fold.busy():
+				_meet_wreck(d)
+				return
 		elif dist > 900.0:
 			d.queue_free()
 			derelicts.remove_at(i)
 
 
-## The ship has flown up to a trader (Traffic): it hails, buying what you carry or selling a good cheap.
-func meet_trader(_t: Node3D) -> void:
+## The ship has flown up to a trader (Traffic): its captain speaks in their house's voice (TalkBox, EncounterLines),
+## buying what you carry or selling a good cheap.
+func meet_trader(t: Node3D) -> void:
 	var held: Array[int] = []
 	for g in Data.GOODS.size():
 		if run.cargo[g] > 0:
 			held.append(g)
 	state = S.POPUP
 	_bot_wait = 0.5
+	var v := _trader_voice(t)
+	var who := "House %s" % v if v != "trader" else "Free trader"
+	if v == "Corith":
+		who = "The Throne"
+	var spec := {"bust": "trader", "color": _voice_color(v), "name": EncounterLines.name_for(v, rng), "who": who}
 	if held.size() > 0 and rng.randf() < 0.5:
 		# buys what you carry at a premium
 		var g: int = held[rng.randi_range(0, held.size() - 1)]
 		var q := run.cargo[g]
 		var each := roundi(Data.good_base(g) * rng.randf_range(1.3, 1.6))
-		hud.popup.hail("trader", Icon.AMBER, [["good", "x%d" % q, Data.good_color(g)], ["coin", "+%d" % (q * each), Icon.GOLD]], [
-			{"icon": "check", "do": _trader_buys.bind(g, q, each)},
-			{"icon": "cross", "do": _resume},
-		])
+		var vars := {"q": q, "good": String(Data.GOODS[g]["name"]), "total": q * each}
+		spec["text"] = _say("trader_buys", v, vars)
+		spec["choices"] = [
+			{"text": EncounterLines.choice("sell", vars), "note": "+%d" % (q * each), "note_color": Icon.GOLD,
+				"reply": _say("trader_deal", v), "do": _trader_buys.bind(g, q, each)},
+			{"text": EncounterLines.choice("keep"), "reply": _say("trader_no", v), "do": _resume},
+		]
 	else:
 		# sells a good cheap
 		var g := rng.randi_range(0, Data.GOODS.size() - 1)
 		var q := mini(rng.randi_range(4, 10), run.space())
 		var each := roundi(Data.good_base(g) * rng.randf_range(0.45, 0.7))
-		var cost := q * each
-		hud.popup.hail("trader", Icon.AMBER, [["good", "x%d" % q, Data.good_color(g)], ["coin", "-%d" % cost, Icon.GOLD]], [
-			{"icon": "check", "enabled": q > 0 and run.gold >= cost, "do": _trader_sells.bind(g, q, each)},
-			{"icon": "cross", "do": _resume},
-		])
+		var shown := maxi(q, 4) # (with a full hold it still names a lot, dimmed)
+		var cost := shown * each
+		var vars := {"q": shown, "good": String(Data.GOODS[g]["name"]), "total": cost}
+		spec["text"] = _say("trader_sells", v, vars)
+		spec["choices"] = [
+			{"text": EncounterLines.choice("buy", vars), "note": "-%d" % cost, "note_color": Icon.GOLD,
+				"enabled": q > 0 and run.gold >= cost, "reason": EncounterLines.REASONS["hold" if q <= 0 else "gold"],
+				"reply": _say("trader_deal", v), "do": _trader_sells.bind(g, q, each)},
+			{"text": EncounterLines.choice("no"), "reply": _say("trader_no", v), "do": _resume},
+		]
+	_talk().open(spec)
+
+
+## Whose voice a trader speaks in: the house that holds the system it flies in, else a free trader.
+func _trader_voice(t: Node3D) -> String:
+	var p := t.position if t != null and is_instance_valid(t) else ship.position
+	var s := Data.system_at(p)
+	if s < 0:
+		return "trader"
+	var n := Data.system_name(s)
+	return n if EncounterLines.NAMES.has(n) else "trader"
+
+
+func _voice_color(v: String) -> Color:
+	return Lanes.HOUSE_GLOW.get(v, Icon.AMBER)
+
+
+## The ship has flown into a wreck: the narrator describes it; board it (the old pickup) or leave it.
+func _meet_wreck(d: Node3D) -> void:
+	state = S.POPUP
+	_bot_wait = 0.5
+	var g := rng.randi_range(0, Data.GOODS.size() - 1)
+	var q := rng.randi_range(2, 6)
+	var gold := rng.randi_range(20, 90)
+	var fits := mini(q, run.space())
+	var got := "%d gold" % gold if fits <= 0 else "%d %s and %d gold" % [fits, String(Data.GOODS[g]["name"]), gold]
+	_talk().open({"bust": "", "icon": "crate", "color": Color(0.75, 0.8, 0.85), "text": _say("wreck", "narrator"), "choices": [
+		{"text": EncounterLines.choice("board"), "note": "Unknown", "note_color": Color(0.75, 0.8, 0.85),
+			"reply": _say("wreck_take", "narrator", {"got": got}), "do": func() -> void: _board_wreck(d, g, q, gold)},
+		{"text": EncounterLines.choice("leave"), "reply": _say("wreck_leave", "narrator"), "do": _leave_wreck.bind(d)},
+	]})
+
+
+func _leave_wreck(d: Node3D) -> void:
+	if is_instance_valid(d):
+		d.set_meta("left", true)
+	_resume()
+
+
+func _board_wreck(d: Node3D, g: int, q: int, gold: int) -> void:
+	var got := run.add_cargo(g, q, 0)
+	run.gold += gold
+	if got > 0:
+		hud.toast("good", "+%d %s" % [got, String(Data.GOODS[g]["name"])], Data.good_color(g))
+	hud.toast("coin", "+%d" % gold, Icon.GOLD)
+	var i := derelicts.find(d)
+	if i >= 0:
+		derelicts.remove_at(i)
+	if is_instance_valid(d):
+		if traffic.has_method("vanish"):
+			traffic.call("vanish", d, 0.35) # (shrinks to nothing as it is taken aboard)
+		else:
+			d.queue_free()
+	_resume()
 
 
 func _step_traders(delta: float) -> void:
