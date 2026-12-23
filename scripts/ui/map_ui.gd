@@ -527,7 +527,7 @@ func plan(goal: Vector3, layer := Data.current_layer) -> Dictionary:
 		var d := (goal - start)
 		d.y = 0.0
 		d = d.normalized() if d.length() > 1.0 else Vector3.FORWARD
-		from = _clear_point(start, d)
+		from = _clear_point(start, d, Data.current_layer + signi(layer - Data.current_layer))
 		sw = {"pos": from, "dir": signi(layer - Data.current_layer)}
 	var speed := maxf(run.max_speed(), 1.0)
 	var per_day := speed * Main.DAY_SECONDS
@@ -585,15 +585,11 @@ func plan(goal: Vector3, layer := Data.current_layer) -> Dictionary:
 
 ## The first point from p along d clear of every system of the layer flown (its reach plus a margin): where a layer
 ## switch can happen.
-func _clear_point(p: Vector3, d: Vector3) -> Vector3:
+func _clear_point(p: Vector3, d: Vector3, to_layer: int) -> Vector3:
+	# clear of every system zone on both the layer flown and the one switched to, as Main.can_switch_layer asks
 	var q := p
-	for n in 120:
-		var inside := false
-		for s in Data.SYSTEMS.size():
-			if Data.on_layer(s) and q.distance_to(Data.system_pos(s)) < Data.system_reach(s) + 120.0:
-				inside = true
-				break
-		if not inside:
+	for n in 200:
+		if main.system_zone_at(q, Data.current_layer) < 0 and main.system_zone_at(q, to_layer) < 0:
 			return q
 		q += d * 40.0
 	return q
