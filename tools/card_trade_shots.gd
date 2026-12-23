@@ -118,6 +118,37 @@ func _run() -> void:
 	ex._finish_build()
 	await _frames(4)
 	await _shot("%s_take" % tag)
+	# parts on the rim, a demand letter by the name, the letter opened, the parts page
+	var run := main.run
+	run.parts.clear()
+	for id in ["broker", "fence"]:
+		if run.parts.size() < run.part_slots():
+			run.parts.append(id)
+	var p := port.planet
+	var f := -2
+	for g in [0, 1, 2, 3, -1]:
+		if RunState.takes(g, p):
+			f = g
+			break
+	if f > -2:
+		run.demands.append({"faction": f, "port": p, "need": "pair_of", "rank": 7, "by": run.day + 18.0, "prize": 1500, "rank_": 0})
+	ex.clear()
+	port.refresh()
+	await _frames(4)
+	await _shot("%s_letters" % tag)
+	print("LETTERS ", ex._letters.get_child_count(), " faction ", f)
+	if ex._letters.get_child_count() > 0:
+		ex._demand_card.open(run, run.demands.size() - 1, port.skin)
+		await _frames(12)
+		await _shot("%s_demand" % tag)
+		ex._demand_card.visible = false
+	port.show_tab(1)
+	await _frames(8)
+	await _shot("%s_parts" % tag)
+	print("OFFERS ", run.offers(p), " slots ", run.part_slots())
+	port.show_tab(0)
+	ex.finish()
+	await _frames(4)
 	ex.clear()
 	if build:
 		await _frames(4)

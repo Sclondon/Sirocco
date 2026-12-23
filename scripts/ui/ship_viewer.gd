@@ -129,6 +129,7 @@ func _ready() -> void:
 	_body.add_child(_close)
 	resized.connect(_fit)
 	hide()
+	_release()
 
 
 func _build_panel() -> void:
@@ -232,6 +233,7 @@ func open(at_port: bool, s: String) -> void:
 	_want_dist = _home_dist()
 	_want_yaw = 0.7
 	_want_pitch = -0.35
+	_view.stretch = true # (its picture at full size again: see close)
 	show()
 	_fit()
 	if not docked and not get_tree().paused:
@@ -257,11 +259,24 @@ static func fitted(run: RunState) -> Array:
 
 func close() -> void:
 	hide()
+	_release()
 	if _paused_game:
 		get_tree().paused = false
 		_paused_game = false
 	if docked and main.hud.port.visible:
 		main.hud.port.refresh()
+
+
+## While closed the view holds no picture and no hull (memory on phones, the coordinator's memory work, 2026-12-23):
+## a SubViewport keeps its colour and depth allocated until its size changes, so it drops to 2x2; the hull model (and
+## any full-size maps it carries) is freed and loaded again on open.
+func _release() -> void:
+	_view.stretch = false
+	_vp.size = Vector2i(2, 2)
+	if _model != null:
+		_model.queue_free()
+		_model = null
+	_kind = -1
 
 
 func _load_ship(h: int) -> void:

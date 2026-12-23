@@ -19,6 +19,8 @@ var _viewer_b: Button
 var _armed := ""
 var _armed_at := 0
 var _flash := ""
+var band := Rect2() # (canvas) where PortUI's leave key stands on this page: no row is laid across it
+var _y := 0.0
 
 
 func _init() -> void:
@@ -57,14 +59,15 @@ func refresh() -> void:
 		if port.main.hud != null and port.main.hud.viewer != null:
 			port.main.hud.open_viewer())
 	top.add_child(_viewer_b)
-	_col.add_child(top)
+	_y = 0.0
+	_add(top, 96.0)
 	# your slots
 	for k in run.part_slots():
 		var id := run.parts[k] if k < run.parts.size() else ""
 		var key: Control = null
 		if id != "":
 			key = _sell_key(id, pal)
-		_col.add_child(_row(id, skin, key, id != "" and id == _flash))
+		_add(_row(id, skin, key, id != "" and id == _flash), ROW_H)
 	# what this port offers
 	var offers: Array = []
 	for id: String in run.offers(port.planet):
@@ -73,10 +76,28 @@ func refresh() -> void:
 	if not offers.is_empty():
 		var div := HSeparator.new()
 		div.custom_minimum_size = Vector2(0, 24)
-		_col.add_child(div)
+		_add(div, 24.0)
 		for id: String in offers:
-			_col.add_child(_row(id, skin, _buy_key(id, pal), false))
+			_add(_row(id, skin, _buy_key(id, pal), false), ROW_H)
 	_flash = ""
+
+
+## Adds a row h high to the list, first a gap if it would cross the leave key's band.
+func _add(c: Control, h: float) -> void:
+	var sep := float(_col.get_theme_constant("separation"))
+	if band.has_area():
+		var gx := _col.get_global_transform()
+		var sc := gx.get_scale().y
+		var b0 := (band.position.y - gx.origin.y) / sc - 8.0
+		var b1 := (band.end.y - gx.origin.y) / sc + 8.0
+		if _y < b1 and _y + h > b0:
+			var gap := Control.new()
+			gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			gap.custom_minimum_size = Vector2(0, maxf(0.0, b1 - _y - sep))
+			_col.add_child(gap)
+			_y += gap.custom_minimum_size.y + sep
+	_col.add_child(c)
+	_y += h + sep
 
 
 func _row(id: String, skin: String, key: Control, flash: bool) -> HBoxContainer:

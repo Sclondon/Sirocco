@@ -70,6 +70,7 @@ var _buy_b: Button
 var _sell_l: Label
 var _buy_l: Label
 var _yard: ScrollContainer
+var _parts: PartsPage # the upgrades tab: ship parts (the card game's; the ship viewer opens from its ship key)
 var _ups: Dictionary = {}
 var _repair: Dictionary = {}
 var _ships: VBoxContainer
@@ -128,6 +129,12 @@ func _ready() -> void:
 		_count = [a, b, 0.0]) # (the money counts from before to after; while a deal is pending it shows what you have now)
 	_pages.add_child(_exchange)
 	_build_yard()
+	_parts = PartsPage.new()
+	_parts.name = "Parts"
+	_parts.port = self
+	_parts.visible = false
+	_parts.changed.connect(refresh)
+	_pages.add_child(_parts)
 	_build_ships()
 	_build_dock()
 	_side = VBoxContainer.new()
@@ -708,12 +715,6 @@ func set_skin(s: String) -> void:
 
 func show_tab(t: int) -> void:
 	_stop_hold()
-	if t == 1 and main != null and main.hud != null and main.hud.viewer != null:
-		# the shipyard is the ship viewer now (it sells each component's next level); the list page is retired
-		for i in _tab_buttons.size():
-			_tab_buttons[i].set_pressed_no_signal(i == tab)
-		main.hud.open_viewer()
-		return
 	if t == 0 and tab != 0 and visible:
 		_exchange.enter(TradeExchange.ENTER_TAB) # (a short version coming back from another tab)
 	tab = t
@@ -722,7 +723,8 @@ func show_tab(t: int) -> void:
 	_market.visible = false # (retired: the exchange below)
 	_dock.visible = false
 	_exchange.visible = t == 0
-	_yard.visible = t == 1
+	_yard.visible = false # (retired: the parts page; component levels are in the ship viewer, from its ship key)
+	_parts.visible = t == 1
 	_ships.visible = t == 2
 	if t == 0:
 		_pick(clampi(picked, 0, Data.GOODS.size() - 1))
@@ -743,7 +745,8 @@ func refresh() -> void:
 	if tab == 0:
 		_exchange.refresh()
 	elif tab == 1:
-		_refresh_yard(run, pal)
+		_parts.band = _exchange.leave_key_rect()
+		_parts.refresh()
 	else:
 		_refresh_ships(run, pal)
 

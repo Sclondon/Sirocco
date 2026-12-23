@@ -42,7 +42,7 @@ signal part_lit(id: String) # a fitted part's step dropped into the deal's value
 const HOLD_TOP := true # the hand above the planet's cards (the user's call)
 const DRAG_START := 16.0 # UI units before a press becomes a pull
 const CARD_W := 0.6 # cards are 3:5
-const CARD_H_MAX := 420.0
+const CARD_H_MAX := 360.0
 const MIN_STEP := 0.3 # overlapped cards keep at least this share of their width showing
 const RAISE := 0.16 # a raised card stands this share of its height up (over the rim)
 const DROP := 0.24 # a card being sold lifts out over the lip this share toward the line
@@ -53,7 +53,8 @@ const STAGGER := 0.4 # two rows: the back row stands this share of a card higher
 const LIP_KEY := 96.0 # the sort and sets keys at the lip's ends
 const LIP_H := 30.0 # the tray's front lip
 const TRAY_PAD := 26.0 # the tray's sides (clear of the frame's posts)
-const HAND_MIN := 240.0 # the hand's cards never get shorter than this: past it the hand scrolls sideways
+const HAND_MAX := 0.4 # the tray never takes more than this share of the page's free height (the planet's cards keep the rest)
+const HAND_STEP := 0.36 # the tray is sized so a full hold's cards stand this share of a card apart
 const GAP := 10.0
 const STRIP_H := 112.0
 const STRIP_W := 130.0
@@ -67,7 +68,6 @@ const RISE := 90.0
 const CROSS_TIME := 0.45
 const SEG_TIME := 0.2 # s per beat of the value building (the base, each multiplier)
 const LAND_TIME := 0.32
-const HAND_SHARE := 0.44 # stacked: the hand's share of the page's free height
 const COPIES := 3 # holograms per good in the one stage
 const MODEL_NAMES := ["Water", "Salt", "Ore", "Grain", "Glass", "Parts", "Silk", "Medicine", "Gold", "Spice", "Rose",
 		"Azure", "Relics", "Crate"]
@@ -137,7 +137,10 @@ var _fly: Array = []
 var _pay_count: Array = []
 var _bld := {}
 var _melds_were := {}
-var _prize_was := -1 # the demand whose prize is already counted in
+var _prize_was := -1
+var _lit_parts := {} # fitted part id -> msec it last added to the deal's value (its roundel on the rim lights)
+var _letters: HBoxContainer # the great houses' demands this port takes, as sealed letters by its name
+var _demand_card: DemandCard # the demand whose prize is already counted in
 
 var _down_kind := ""
 var _down_k := -1
@@ -195,6 +198,7 @@ func _init() -> void:
 func _ready() -> void:
 	get_parent().add_child.call_deferred(_holder)
 	get_parent().add_child.call_deferred(_sets_panel)
+	get_parent().add_child.call_deferred(_demand_card)
 
 
 func _label(fs: int, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
@@ -313,6 +317,11 @@ func _build_shop() -> void:
 	_place_l.add_theme_constant_override("shadow_outline_size", 22)
 	_place_l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.35))
 	_name_row.add_child(_place_l)
+	_letters = HBoxContainer.new()
+	_letters.add_theme_constant_override("separation", 0)
+	_letters.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_name_row.add_child(_letters)
+	_demand_card = DemandCard.new()
 	_sets_b = Button.new()
 	_sets_b.name = "Sets"
 	_sets_b.theme_type_variation = "RoundButton"
@@ -484,10 +493,16 @@ func _fit() -> void:
 		_share()
 
 
+## Stacked: the tray takes the height its cards need, cards sized so the hold's places (RunState.capacity, 7 to 12)
+## fit in one row at HAND_STEP of a card apart; the planet's cards get the rest.
 func _share() -> void:
-	var room := size.y - STRIP_H - get_theme_constant("separation")
-	_hold.size_flags_stretch_ratio = room * HAND_SHARE
-	_shop.size_flags_stretch_ratio = room * (1.0 - HAND_SHARE)
+	var room := size.y - STRIP_H - get_theme_constant("separation") * 2.0
+	var places := maxi(_order.size(), _run().capacity() if port != null and port.main != null and port.main.run != null else 8)
+	var inner := size.x - TRAY_PAD * 2.0
+	var cw := minf(CARD_H_MAX * CARD_W, inner / (1.0 + (maxi(places, 1) - 1) * HAND_STEP))
+	var need := minf(KEY_BAND + cw / CARD_W * (1.0 + DROP) + LABEL_H, room * HAND_MAX)
+	_hold.size_flags_stretch_ratio = need
+	_shop.size_flags_stretch_ratio = room - need
 
 
 func _place_parts() -> void:
@@ -519,26 +534,16 @@ func _lay_hand() -> void:
 	var inner := w - TRAY_PAD * 2.0
 	var n := _order.size()
 	var room := h - LABEL_H - KEY_BAND
-	var one := _row_fit(n, minf(room / (1.0 + DROP), CARD_H_MAX), inner)
-	var nb := n / 2 # (the back row: the first, lower-ranked half)
-	var two := [0.0, 0.0]
-	if n >= 10: # (the back row sits half a step right: fitted in what that leaves)
-		var ch2 := minf(room / (1.0 + STAGGER + DROP), CARD_H_MAX)
-		two = _row_fit(n - nb, ch2, inner)
-		two = _row_fit(n - nb, ch2, inner - float(two[1]) * 0.5)
-	var rows2 := float(two[0]) > float(one[0])
-	var fit: Array = two if rows2 else one
+	# one overlapping row (the user: "Definitely cut it to 12 or ever lower": a hold is 7 to 12 cards); the two rows
+	# and the sideways scroll for big hands are gone
+	var fit := _row_fit(n, minf(room / (1.0 + DROP), CARD_H_MAX), inner)
+	var nb := 0
+	var rows2 := false
 	var cw: float = fit[0]
 	var step: float = fit[1]
 	var ch := cw / CARD_W
 	_hscroll_max = 0.0
-	if ch < HAND_MIN and n > 1: # too small either way: one row at a readable size, scrolled sideways
-		rows2 = false
-		ch = minf(HAND_MIN, room / (1.0 + DROP))
-		cw = ch * CARD_W
-		step = cw * 0.34
-		_hscroll_max = maxf(0.0, cw + (n - 1) * step - inner)
-	_hscroll = clampf(_hscroll, 0.0, _hscroll_max)
+	_hscroll = 0.0
 	_hand_ch = ch
 	_overlap = n > 1 and step < cw * 0.9
 	var y0 := KEY_BAND + room - ch * (1.0 + DROP) # (the front row's top, anchored to the foot, the lip just under)
@@ -585,7 +590,7 @@ func _lay_hand() -> void:
 	_tray.fit()
 	_lip.position = Vector2(0, _feet - LIP_H * 0.4)
 	_lip.size = Vector2(w, LIP_H)
-	var ky := _feet + LIP_H * 0.1 - LIP_KEY * 0.5
+	var ky := _feet + LIP_H * 0.45 # (seated under the lip's ends, clear of the cards)
 	_sets_b.position = Vector2(TRAY_PAD * 0.5, ky)
 	_sort_b.position = Vector2(w - TRAY_PAD * 0.5 - LIP_KEY, ky)
 	_burn_panel.reset_size()
@@ -923,6 +928,7 @@ func _step_build(delta: float) -> void:
 			_drop_chip(String(s[1]), s[2], bool(s[4]))
 			_cue("prize" if bool(s[4]) else "mult")
 			if String(s[3]) != "":
+				_lit_parts[String(s[3])] = Time.get_ticks_msec()
 				part_lit.emit(String(s[3]))
 		elif k == 0:
 			_cue("base")
@@ -1064,6 +1070,8 @@ func _sync(force := false) -> void:
 		while _tcards.size() < tb.size():
 			_tcards.append(_new_tile("table", _tcards.size(), _table))
 		_sort_hand()
+		if stacked:
+			_share()
 		_lay_table()
 	if _marks.get_parent() == _hold:
 		_hold.move_child(_marks, -1)
@@ -1148,6 +1156,7 @@ func refresh() -> void:
 		t.state = GoodsCard.PENDING if take.has(i) else (GoodsCard.SHORT if _burning else GoodsCard.NORMAL)
 		t.set_meta("hint", String(hints[i]) if i < hints.size() else "")
 	_place_l.text = port.place_name()
+	_refresh_letters(run, p)
 	_want.w = Cards.want(p)
 	_want.spent = not run.want_ready(p)
 	_want.tooltip_text = Cards.want_text(_want.w)
@@ -1190,6 +1199,32 @@ func _set_deny_face(k: String) -> void:
 	tw.tween_property(_clear_b, "scale:x", 0.05, 0.07)
 	tw.tween_callback(func() -> void: ic.set_kind(k, Icon.AMBER))
 	tw.tween_property(_clear_b, "scale:x", 1.0, 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## The demands this port takes (RunState.takes), one sealed letter each in the poster's colour, glowing when your
+## hand already holds the set; a tap opens it (DemandCard).
+func _refresh_letters(run: RunState, p: int) -> void:
+	var want: Array = []
+	for i in run.demands.size():
+		var d: Dictionary = run.demands[i]
+		if RunState.takes(int(d.faction), p):
+			want.append(i)
+	while _letters.get_child_count() > want.size():
+		var c := _letters.get_child(_letters.get_child_count() - 1)
+		_letters.remove_child(c)
+		c.queue_free()
+	while _letters.get_child_count() < want.size():
+		var l := DemandLetter.new()
+		l.custom_minimum_size = Vector2(84, 96)
+		l.opened.connect(func(i: int) -> void: _demand_card.open(_run(), i, port.skin))
+		_letters.add_child(l)
+	for k in want.size():
+		var l := _letters.get_child(k) as DemandLetter
+		var d: Dictionary = run.demands[want[k]]
+		l.index = want[k]
+		l.faction = int(d.faction)
+		l.near = run.toward(d) >= 1.0
+		l.queue_redraw()
 
 
 func set_glow(c: Color) -> void:
@@ -1441,8 +1476,11 @@ func _process(delta: float) -> void:
 	if not _bld.is_empty() or _touch_hint >= 0 or not _q.get("melds", []).is_empty():
 		_glows.queue_redraw()
 	_marks.queue_redraw()
-	if _pulling and _down_kind == "table":
+	if (_pulling and _down_kind == "table") or not _lit_parts.is_empty():
 		_tray.queue_redraw()
+		for id: String in _lit_parts.keys():
+			if Time.get_ticks_msec() - int(_lit_parts[id]) > 1000:
+				_lit_parts.erase(id)
 
 
 func _flying_to(t: Control) -> bool:
@@ -1816,8 +1854,21 @@ class _Tray extends Control:
 		_well.size = well.size / K
 
 	func _draw() -> void:
+		if ex == null or _well == null:
+			return
+		# the fitted parts, small on the rim's lower edge at the right, lit while they add to the deal's value
+		if ex.port != null and ex.port.main != null and ex.port.main.run != null:
+			var parts: Array = ex.port.main.run.parts
+			var now := Time.get_ticks_msec()
+			var y := _well.position.y + 2.0 # (on the rim's lower edge, under the header line)
+			for k in parts.size():
+				var id := String(parts[k])
+				var lit := 0.0
+				if ex._lit_parts.has(id):
+					lit = clampf(1.0 - float(now - int(ex._lit_parts[id])) / 900.0, 0.0, 1.0)
+				PartPlate.draw_roundel(self, id, Vector2(size.x - 52.0 - k * 64.0, y), 27.0, 1.0, lit)
 		# lit on its inside edge while a card of the planet's is pulled toward it
-		if ex == null or _well == null or not (ex._pulling and ex._down_kind == "table"):
+		if not (ex._pulling and ex._down_kind == "table"):
 			return
 		var c := TEAL
 		c.a = 0.55 + 0.25 * sin(Time.get_ticks_msec() / 120.0)
@@ -1975,8 +2026,16 @@ class _WantMark extends Control:
 		var s := size
 		var col := Color(1.0, 0.9, 0.62) if not spent else Color(0.55, 0.52, 0.5, 0.6)
 		# a banner hanging from a bronze rod, notched at the foot: what this port wants
-		var cloth := Color(0.42, 0.08, 0.1) if not spent else Color(0.18, 0.16, 0.16)
-		var edge := Color(0.95, 0.72, 0.36) if not spent else Color(0.4, 0.38, 0.36)
+		# dark with a gold edge, or the asked faction's own colours when it wants a faction's cards
+		var cloth := Color(0.07, 0.06, 0.09)
+		var edge := Color(0.95, 0.72, 0.36)
+		if String(w.get("kind", "")) == "suit":
+			var row: Dictionary = GoodsCard.SUITS[int(w.suit)]
+			cloth = (row.deep as Color).darkened(0.25)
+			edge = row.metal
+		if spent:
+			cloth = Color(0.14, 0.13, 0.14)
+			edge = Color(0.4, 0.38, 0.36)
 		var bw := s.x * 0.86
 		var x0 := (s.x - bw) * 0.5
 		var pts := PackedVector2Array([Vector2(x0, 6), Vector2(x0 + bw, 6), Vector2(x0 + bw, s.y - 2),

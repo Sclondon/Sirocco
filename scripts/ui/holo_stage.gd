@@ -38,6 +38,17 @@ func _init() -> void:
 	resized.connect(_layout)
 
 
+## Hidden, the view holds no picture (memory on phones): a SubViewport keeps its colour and depth allocated until its
+## size changes, so it drops to 2x2 and stretches back to full size when shown again, before it draws.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and vp != null:
+		if is_visible_in_tree():
+			stretch = true
+		else:
+			stretch = false
+			vp.size = Vector2i(2, 2)
+
+
 ## The goods holograms: one per entry of `names` (Data.GOODS names); a missing model shows as a crate.
 func set_goods(names: Array, glow: Color) -> void:
 	_clear()
