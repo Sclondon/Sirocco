@@ -69,6 +69,7 @@ func _process(_delta: float) -> void:
 	desk.set_page(port.tab)
 	desk.set_money(run.gold)
 	desk.set_hold(run.hand.size(), run.capacity())
+	desk.accept_lit(_live("KeyAccept")) # (lit whenever a deal can be made)
 	_lay()
 
 
@@ -124,7 +125,7 @@ func _input(e: InputEvent) -> void:
 	var at := desk.get_global_transform_with_canvas().affine_inverse() * t.position
 	if t.pressed:
 		var k := desk.key_at(at)
-		if k == "" and port.tab == 0 and _on_globe(at):
+		if (k == "" or k == "KeyTrade") and port.tab == 0 and _on_globe(at): # (the globe stands on the trade key's hump)
 			ex.burn_mode(true)
 			desk.get_viewport().set_input_as_handled()
 			return

@@ -124,6 +124,8 @@ var _overlap := false # the hand's cards overlap (only the last shows its model)
 var _feet := 0.0 # the hand's cards' feet (hold units): the lip stands here
 var feet_lift := 0.0 # hold units the hand stands higher upright (DeskHook: its feet on the 3D desk's lip)
 var drop_globe: Control # where a spice card is dropped to burn it, if not PortUI's bubble (DeskHook: the desk's globe)
+var _globe_aim := false # a spice card that the tank can take is held: the desk's globe glows as the target
+var _globe_t := 0.0
 var _tray_y := 0.0 # the tray's home top (hold units; the entrance moves it from there)
 var _tray_at := -1e9
 var _row_end := -1.0 # (set_rim) the foot of the rim's readouts, canvas y; < 0: none
@@ -1493,7 +1495,12 @@ func _burn_confirm() -> void:
 		return
 	var k := _order.find(_burn_pick)
 	var at := _canvas(_hcards[k]).get_center() if k >= 0 else Vector2.ZERO
+	var card: int = _run().hand[_burn_pick] if _burn_pick < _run().hand.size() else -1
 	var add := _run().burn_card(_burn_pick)
+	if add > 0.0 and drop_globe != null and drop_globe.has_method("drank") and card >= 0:
+		drop_globe.call("drank", card)
+	elif add <= 0.0 and drop_globe != null and drop_globe.has_method("shake"):
+		drop_globe.call("shake")
 	if add > 0.0:
 		_cue("burn")
 		_fx.burst(_fx_canvas(at), Data.good_color(Data.SPICE), 26, 380.0)
@@ -1519,10 +1526,15 @@ func _on_bubble(at: Vector2) -> bool:
 func _dissolve(i: int) -> void:
 	var k := _order.find(i)
 	var at := _canvas(_hcards[k]).get_center() if k >= 0 else Vector2.ZERO
+	var card: int = _run().hand[i] if i >= 0 and i < _run().hand.size() else -1
 	var add := _run().consume_spice(i)
 	if add <= 0.0:
+		if drop_globe != null and drop_globe.has_method("shake"):
+			drop_globe.call("shake") # (full, or no spice: it shakes; the card stays in the hand)
 		refresh()
 		return
+	if drop_globe != null and drop_globe.has_method("drank") and card >= 0:
+		drop_globe.call("drank", card)
 	var g2: Array[int] = []
 	for x in give:
 		if x != i:
@@ -1889,6 +1901,9 @@ func _move(at: Vector2) -> void:
 		_group = [_down_k]
 		if _down_kind == "hand" and port.bubble != null and _down_k < _order.size(): # a spice card held: the bubble swells
 			port.bubble.preview = _run().spice_fill(_order[_down_k]) / maxf(1.0, _run().fuel_max())
+			if drop_globe != null and "preview" in drop_globe: # (the desk's globe: swells, and glows as the target)
+				drop_globe.set("preview", port.bubble.preview)
+				_globe_aim = port.bubble.preview > 0.0
 		if _down_kind == "hand":
 			var i := _order[_down_k]
 			if not give.has(i):
@@ -1959,6 +1974,9 @@ func _release(at: Vector2) -> void:
 func _end_finger() -> void:
 	if port != null and port.bubble != null:
 		port.bubble.preview = 0.0
+	if drop_globe != null and "preview" in drop_globe:
+		drop_globe.set("preview", 0.0)
+	_globe_aim = false
 	_scrolling = false
 	_group.clear()
 	_pulling = false
@@ -2138,6 +2156,10 @@ func _process(delta: float) -> void:
 	_step_entrance(delta)
 	_step_flyers(delta)
 	_place_banners()
+	if drop_globe != null:
+		_globe_t = move_toward(_globe_t, 1.0 if _globe_aim else 0.0, delta * 6.0)
+		var gk := _globe_t * (0.3 + 0.12 * sin(Time.get_ticks_msec() * 0.008))
+		drop_globe.modulate = Color(1.0 + gk, 1.0 + gk * 0.85, 1.0 + gk * 0.6)
 	_step_build(delta)
 	if not _pay_count.is_empty():
 		_pay_count[1] = float(_pay_count[1]) + delta / (CROSS_TIME + 0.25)
