@@ -1452,7 +1452,7 @@ func _process(delta: float) -> void:
 						talk.choose(1 if pirates.size() > 0 else 0, true)
 					else:
 						hud.popup.choose(1 if pirates.size() > 0 else 0)
-			if talk != null and talk.is_open() and _land < 0:
+			if ((talk != null and talk.is_open()) or SwapView.is_up(self)) and _land < 0:
 				_follow_cam(delta, false) # (keeps the ship drawn above the encounter box: _clear_console)
 		_:
 			pass
@@ -1628,9 +1628,11 @@ func _clear_console() -> void:
 	var vp := get_viewport().get_visible_rect().size
 	var limit := hud.console.top() / maxf(hud.console.size.y, 1.0) - 0.035 # (a share of the screen's height)
 	# while the encounter box is open, above the box instead, eased in and out so the view doesn't jump
-	_talk_lift = move_toward(_talk_lift, 1.0 if talk != null and talk.is_open() else 0.0, get_process_delta_time() * 2.5)
-	if _talk_lift > 0.0 and talk != null:
-		limit = lerpf(limit, minf(limit, talk.top_share() - 0.04), smoothstep(0.0, 1.0, _talk_lift))
+	var box_open := (talk != null and talk.is_open()) or SwapView.is_up(self) # (the trader's swap view too)
+	_talk_lift = move_toward(_talk_lift, 1.0 if box_open else 0.0, get_process_delta_time() * 2.5)
+	if _talk_lift > 0.0 and (talk != null or SwapView.is_up(self)):
+		var box_top := minf(talk.top_share() if talk != null and talk.is_open() else 1.0, SwapView.top_of(self))
+		limit = lerpf(limit, minf(limit, box_top - 0.04), smoothstep(0.0, 1.0, _talk_lift))
 	var f := ship.forward()
 	var u := ship.up if ship.sphere else Vector3.UP
 	var low := 0.0
@@ -2151,7 +2153,10 @@ func meet_lane_trader(i: int, v := "trader", deals := 0) -> void:
 		"run":
 			want = "a run"
 	var choices: Array = []
-	if deals < 2:
+	if deals < 2 and not bot and SwapView.ON:
+		# its cards above, your hand below, the deal between (scripts/ui/swap_view.gd); the bot keeps the choices
+		choices.append({"text": EncounterLines.choice("swap"), "do": func() -> void: SwapView.open_for(self, i, v, deals)})
+	elif deals < 2:
 		var off := lt.offer(i)
 		for j in off.size():
 			var o: Dictionary = off[j]

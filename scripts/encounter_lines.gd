@@ -204,7 +204,7 @@ const CHOICES := {
 	"board": "Board the wreck", "leave": "Leave it",
 	"tow": "Tow to {port}", "crawl": "Crawl on", "go_on": "Go on",
 	"toll_pay": "Pay {toll}", "turn_away": "Turn away",
-	"lane_buy": "{card}", "lane_sell": "Sell {card}", "done": "Done",
+	"lane_buy": "{card}", "lane_sell": "Sell {card}", "done": "Done", "swap": "Trade cards",
 	"switch": "Join {f}", "refuse": "Refuse", "along": "One hand for them",
 	"submit": "Open the hold", "refuse_inspection": "Refuse",
 }
