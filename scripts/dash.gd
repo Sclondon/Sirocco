@@ -160,7 +160,7 @@ func stop() -> void:
 
 
 func _engine_col() -> Color:
-	var row: Dictionary = Data.HULLS[main.run.kind].get("engine", {}) if main.run != null else {}
+	var row: Dictionary = Models.hull_engine(main.run.kind) if main.run != null else {}
 	var c = row.get("color", row.get("col", Color(0.5, 0.8, 1.0)))
 	return c if c is Color else Color(0.5, 0.8, 1.0)
 

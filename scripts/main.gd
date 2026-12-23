@@ -291,7 +291,7 @@ func _build_world() -> void:
 		planet_k.append(1.0)
 
 	ship = Ship.new()
-	ship.setup(Models.hull_ship(0), Data.engine_for(String(Data.HULLS[0]["model"])))
+	ship.setup(Models.hull_ship(0), Models.hull_engine(0))
 	add_child(ship)
 	ship.hide()
 
@@ -728,7 +728,7 @@ func start_run() -> void:
 func refit_ship() -> void:
 	if _ship_kind != run.kind:
 		_ship_kind = run.kind
-		ship.setup(Models.hull_ship(run.kind), Data.engine_for(String(Data.HULLS[run.kind]["model"])))
+		ship.setup(Models.hull_ship(run.kind), Models.hull_engine(run.kind))
 	# a carrier is heavy: the bigger the hull, the slower it turns, gathers speed and banks (Claude's numbers)
 	var ss := ship_size()
 	ship.turn_rate = 1.7 / pow(ss, 0.35)

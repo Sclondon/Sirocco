@@ -1510,7 +1510,7 @@ func _ghost_step() -> void:
 	var s := main.ship
 	if main.run != null and _ghost_kind != main.run.kind:
 		_ghost_kind = main.run.kind
-		_ghost.setup(Models.hull_ship(main.run.kind), Data.engine_for(String(Data.HULLS[main.run.kind]["model"])))
+		_ghost.setup(Models.hull_ship(main.run.kind), Models.hull_engine(main.run.kind))
 	var reach := 8.0 * main.ship_size()
 	for i in gates.size():
 		if not here(i):

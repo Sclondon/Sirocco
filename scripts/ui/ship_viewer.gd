@@ -291,7 +291,7 @@ func _load_ship(h: int) -> void:
 	_pivot.add_child(_model)
 	_box = _aabb(_model)
 	var c := _box.get_center()
-	var noz: Array = Data.HULLS[h]["engine"]["nozzles"]
+	var noz: Array = Models.hull_engine(h).get("nozzles", [])
 	var e := Vector3.ZERO
 	for n: Vector3 in noz:
 		e += n

@@ -460,6 +460,17 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `tools/dash_check.gd` (fake fingers with the stick held, taps, slow drags, stick flicks, charges, keys, folding, a
   planet edge; `--clip`): fails 0 at 390x844, 360x640, 844x390; a dodge 23.24 across at 15, 30 and 60 fps.
   Numbers Claude's.
+- **House designs as your hull** (the user, 2026-12-23: "You should also be able ro use your planers ship as an option,
+  ans unlock it if you win with jt"; the rows are afd3's, `"class": "house"`, `"model": "house:<model>"`):
+  `Models.hull_ship(h)` loads the house glb and scales its own children by `Models.hull_fit(h)` (the row's `size` over
+  the model's largest dimension, measured once), so Main's box, muzzles, bay, orbit floor, console clearance, the
+  tow's start, the shield ring and the gates' ghost read it like any hull; `Models.hull_engine(h)` is every caller's
+  engine row for the player's hull (the house's nozzles from `Data.HOUSE_SHIPS`, fitted, in `Models.PLAYER_ENGINE`
+  pale cyan-white). Your ship is never tinted and has no banner light, so a side's patrol (tinted, banner, the side's
+  engines) is told from you at a glance. Textures stay at the traffic's 512: they hold at the viewer's framing, soften
+  when pinched in (copies in `assets/models/houses/full/` would switch on `Models.full_maps` for them, ~5.6 MB GPU while
+  shown, ~2.7 MB more download for all 13). `tools/house_hull_check.gd` (fit, drawn size, nozzles on the stern, stills
+  beside a patrol of the same house and in the viewer; fails 0). Fit, colour and check Claude's.
 - **House ships** (bb634a2): one model per approved v2 house sheet, flown by that house's patrols and escorts; glbs in
   `assets/models/houses/`, the house-to-model table `Data.HOUSE_SHIPS` (others fall back to `NAVY_FALLBACK`), loaded
   by `Models.house_ship(name)`; pipeline settings in `tools/house_ships.py`. All 13 houses have one: the seven v2
