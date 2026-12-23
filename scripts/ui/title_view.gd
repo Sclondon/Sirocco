@@ -33,6 +33,8 @@ var drift := 1.0 # the slow camera drift's size
 var sun_energy := 1.4 # a title-only light along the star's rays (the omni light alone left the day side dim), faded out on the glide
 
 var main: Main
+var home := 0 # the world the title stands over (the choosing screen moves it to each side's home world)
+var pick: FactionPick
 var best_label: Label
 var _art: TextureRect
 var _play: Button
@@ -60,8 +62,13 @@ func setup(m: Main) -> void:
 	_play.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS # (the panel kit's art is 2x, mipmapped)
 	_play.name = "Play"
 	style_button(_play)
-	_play.pressed.connect(_on_play)
+	_play.pressed.connect(_open_pick)
 	add_child(_play)
+	pick = FactionPick.new()
+	add_child(pick)
+	pick.setup(self)
+	pick.back.connect(_close_pick)
+	pick.sworn.connect(_on_sworn)
 	_best_row = HBoxContainer.new()
 	_best_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_best_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -73,7 +80,7 @@ func setup(m: Main) -> void:
 	add_child(_best_row)
 	_sun = DirectionalLight3D.new()
 	_sun.light_cull_mask = 3 # (ships and planets)
-	_sun.light_color = (Data.SYSTEMS[Data.planet_system(0)]["col"] as Color).lerp(Color.WHITE, 0.45)
+	_sun.light_color = (Data.SYSTEMS[Data.planet_system(home)]["col"] as Color).lerp(Color.WHITE, 0.45)
 	add_child(_sun)
 	resized.connect(_layout)
 	visibility_changed.connect(func() -> void:
@@ -136,10 +143,10 @@ func _layout() -> void:
 
 ## Where the run starts: beside the home world, out along its orbit, nose away from it (as Main.start_run docks).
 func _start_place() -> Array:
-	var c := Data.planet_pos(0)
-	var home := c - Data.system_pos(Data.planet_system(0))
-	var out := Vector3(-home.z, 0.0, home.x).normalized()
-	return [c + out * (Data.planet_radius(0) + 30.0), out, -home.normalized()]
+	var c := Data.planet_pos(home)
+	var rel := c - Data.system_pos(Data.planet_system(home))
+	var out := Vector3(-rel.z, 0.0, rel.x).normalized()
+	return [c + out * (Data.planet_radius(home) + 30.0), out, -rel.normalized()]
 
 
 ## Shows the ship over the title spot and the camera on it.
@@ -156,8 +163,8 @@ func open() -> void:
 
 ## The title's ship and camera at time t: [ship transform (scaled by ship_k), camera transform].
 func _title_pose(t: float) -> Array:
-	var c := Data.planet_pos(0)
-	var r := Data.planet_radius(0)
+	var c := Data.planet_pos(home)
+	var r := Data.planet_radius(home)
 	var to_star: Vector3 = _start_place()[2]
 	var u := (Vector3.UP * cos(deg_to_rad(spot_lean)) + to_star * sin(deg_to_rad(spot_lean))).normalized()
 	var core := Vector3(-c.x, 0.0, -c.z).normalized() # (Sagittarius A* is the map's origin)
@@ -181,7 +188,7 @@ func _title_pose(t: float) -> Array:
 func _process(_delta: float) -> void:
 	if main == null or main.lanes == null or not (main.state == Main.S.TITLE or _glide >= 0.0):
 		return
-	var c := Data.planet_pos(0)
+	var c := Data.planet_pos(home)
 	for o in main.lanes.outposts:
 		var n: Node3D = o.get("node")
 		if n != null and String(o.get("kind", "")) not in ["station", "waystation"] and (o["pos"] as Vector3).distance_to(c) < 400.0:
@@ -190,7 +197,7 @@ func _process(_delta: float) -> void:
 
 ## A point between a and b about the home world's centre (so a path between two places over it never cuts it).
 func _round(a: Vector3, b: Vector3, e: float) -> Vector3:
-	var c := Data.planet_pos(0)
+	var c := Data.planet_pos(home)
 	var da := a - c
 	var db := b - c
 	var axis := da.cross(db)
@@ -272,7 +279,7 @@ var _spheres := {} # the home world's sphere meshes on the title: [their own rad
 ## The home world drawn with a finer sphere on the title (a smooth limb), its own put back once play starts.
 func _fine_sphere(on: bool) -> void:
 	if on and _spheres.is_empty():
-		for mi: MeshInstance3D in main.planets[0].find_children("*", "MeshInstance3D", true, false):
+		for mi: MeshInstance3D in main.planets[home].find_children("*", "MeshInstance3D", true, false):
 			var sm := mi.mesh as SphereMesh
 			if sm == null or _spheres.has(sm):
 				continue
@@ -293,7 +300,7 @@ func _fine_sphere(on: bool) -> void:
 func _set_night(k: float) -> void:
 	if not _night_read: # (read once: a material whose value can't be read, e.g. headless, is left alone)
 		_night_read = true
-		for mi: MeshInstance3D in main.planets[0].find_children("*", "MeshInstance3D", true, false):
+		for mi: MeshInstance3D in main.planets[home].find_children("*", "MeshInstance3D", true, false):
 			for sm in [mi.material_override, mi.get_active_material(0)]:
 				if not (sm is ShaderMaterial) or sm.shader == null:
 					continue
@@ -312,6 +319,43 @@ func _set_night(k: float) -> void:
 		var row: Array = _night0[sm]
 		# k 1 puts back exactly what the material had, unset included
 		sm.set_shader_parameter(row[0], row[2] if k == 1.0 else row[1] * k)
+
+
+## Play opens the choosing screen over the title.
+func _open_pick() -> void:
+	_art.hide()
+	_play.hide()
+	_best_row.hide()
+	pick.open()
+
+
+func _close_pick() -> void:
+	pick.close()
+	set_home(0)
+	_art.show()
+	_play.show()
+	_best_row.show()
+
+
+## Sworn to side f. (Until the flow is built the run still starts at Zahra: the title comes back to it first.)
+func _on_sworn(f: int) -> void:
+	FactionPick.save_side(f)
+	_close_pick()
+	_on_play()
+
+
+## Stands the title over world i instead: the old world's night and sphere put back, the light and layer moved.
+func set_home(i: int) -> void:
+	if i == home:
+		return
+	if not _night0.is_empty():
+		_set_night(1.0)
+	_fine_sphere(false)
+	_night0.clear()
+	_night_read = false
+	home = i
+	_sun.light_color = (Data.SYSTEMS[Data.planet_system(home)]["col"] as Color).lerp(Color.WHITE, 0.45)
+	open()
 
 
 func _on_play() -> void:
