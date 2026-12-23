@@ -147,8 +147,7 @@ func _real(look: Dictionary, g: Dictionary) -> Image:
 		gr.convert(Image.FORMAT_RGB8)
 		gr.resize(W, H, Image.INTERPOLATE_LANCZOS)
 		var hue := img.duplicate() as Image # the colour map's broad hues only
-		hue.resize(64, 32, Image.INTERPOLATE_BILINEAR)
-		hue.resize(W, H, Image.INTERPOLATE_BILINEAR)
+		hue = _wrap_blur(hue, 64, 32)
 		for y in H:
 			for x in W:
 				var hc := hue.get_pixel(x, y)
@@ -169,8 +168,7 @@ func _real(look: Dictionary, g: Dictionary) -> Image:
 				mean += l
 		mean /= W * H
 		var eg := int(g.get("eq_grid", 48)) # finer: steps between mosaic tiles matched closer to the seam
-		lum.resize(eg, eg / 2, Image.INTERPOLATE_BILINEAR)
-		lum.resize(W, H, Image.INTERPOLATE_BILINEAR)
+		lum = _wrap_blur(lum, eg, eg / 2)
 		for j in W * H:
 			var lo := maxf(lum.get_pixel(j % W, j / W).r, 0.03)
 			var c := cols[j]
@@ -190,8 +188,7 @@ func _real(look: Dictionary, g: Dictionary) -> Image:
 		for j in range(0, W * H, 3):
 			gv += pow(cols[j].get_luminance() - gm, 2.0)
 		var gs := sqrt(gv / float((W * H + 2) / 3))
-		mu.resize(int(g.get("eq_grid", 48)) / 2, int(g.get("eq_grid", 48)) / 4, Image.INTERPOLATE_BILINEAR)
-		mu.resize(W, H, Image.INTERPOLATE_BILINEAR)
+		mu = _wrap_blur(mu, int(g.get("eq_grid", 48)) / 2, int(g.get("eq_grid", 48)) / 4)
 		for j in W * H:
 			var m := mu.get_pixel(j % W, j / W)
 			var sdv := sqrt(maxf(m.g - m.r * m.r, 1e-5))
@@ -203,9 +200,7 @@ func _real(look: Dictionary, g: Dictionary) -> Image:
 		var im := Image.create(W, H, false, Image.FORMAT_RGBF)
 		for j in W * H:
 			im.set_pixel(j % W, j / W, cols[j])
-		var sm := im.duplicate() as Image
-		sm.resize(W / 2, H / 2, Image.INTERPOLATE_BILINEAR)
-		sm.resize(W, H, Image.INTERPOLATE_BILINEAR)
+		var sm := _wrap_blur(im, W / 2, H / 2)
 		for j in W * H:
 			cols[j] = cols[j].lerp(sm.get_pixel(j % W, j / W), float(g["soften"]))
 	# grey maps: brightness normalised (2nd..98th percentile) and mapped onto a natural ramp
@@ -263,6 +258,7 @@ func _real(look: Dictionary, g: Dictionary) -> Image:
 		var cap := _moon(look, pg)
 		var at := deg_to_rad(float(g.get("poles_at", 66.0)))
 		var npn := _noise(int(look.get("seed", 1)) + 90, 3.0, 3)
+		var ps := String(g.get("poles_side", "both")) # "south" / "north": a cap on one pole only (the other has real imaging)
 		# match the cap's mean colour to the map's just equatorward of it
 		var sm := Color(0, 0, 0)
 		var sc := Color(0, 0, 0)
@@ -274,6 +270,29 @@ func _real(look: Dictionary, g: Dictionary) -> Image:
 					var c2 := cap.get_pixel(x, y)
 					sc += Color(c2.r, c2.g, c2.b)
 		var ratio := Color(sm.r / maxf(sc.r, 1e-3), sm.g / maxf(sc.g, 1e-3), sm.b / maxf(sc.b, 1e-3))
+		# and its spread of brightness (a bare cap next to a contrasty mosaic read as a pale smooth lid)
+		var ml_m := 0.0
+		var ml_c := 0.0
+		var sq_m := 0.0
+		var sq_c := 0.0
+		var nb := 0
+		for y in H:
+			var la := absf(PI * 0.5 - (y + 0.5) / H * PI)
+			if la > at - 0.25 and la < at - 0.1:
+				for x in range(0, W, 4):
+					var l1 := cols[y * W + x].get_luminance()
+					var l2 := cap.get_pixel(x, y).get_luminance() * (sm.get_luminance() / maxf(sc.get_luminance(), 1e-3))
+					ml_m += l1
+					sq_m += l1 * l1
+					ml_c += l2
+					sq_c += l2 * l2
+					nb += 1
+		ml_m /= maxf(nb, 1)
+		ml_c /= maxf(nb, 1)
+		if not pg.has("spread"): # off unless asked (pg.spread: 1 = the same spread as the map)
+			ml_m = 0.0
+			ml_c = 0.0
+		var spread := 1.0 if not pg.has("spread") else clampf(float(pg["spread"]) * sqrt(maxf(sq_m / maxf(nb, 1) - ml_m * ml_m, 1e-6)) / sqrt(maxf(sq_c / maxf(nb, 1) - ml_c * ml_c, 1e-6)), 0.5, 6.0)
 		# the same generator's fine detail laid over the whole map, so tiles of different sharpness and the painted caps
 		# share one grain (g.detail: strength)
 		var dk := float(g.get("detail", 0.0))
@@ -290,9 +309,14 @@ func _real(look: Dictionary, g: Dictionary) -> Image:
 			for x in W:
 				var j := y * W + x
 				var k := smoothstep(at - 0.2, at + 0.1, la + 0.06 * npn.get_noise_3dv(_dir(x, y, W, H)))
+				if (ps == "south" and y < H / 2) or (ps == "north" and y >= H / 2):
+					k = 0.0
 				if k > 0.0:
 					var pc := cap.get_pixel(x, y)
-					cols[j] = cols[j].lerp(Color(pc.r * ratio.r, pc.g * ratio.g, pc.b * ratio.b), k)
+					var pcm := Color(pc.r * ratio.r, pc.g * ratio.g, pc.b * ratio.b)
+					var pl := pcm.get_luminance()
+					pcm *= clampf(ml_m + (pl - ml_c) * spread, 0.0, 1.0) / maxf(pl, 1e-3)
+					cols[j] = cols[j].lerp(Color(clampf(pcm.r, 0, 1), clampf(pcm.g, 0, 1), clampf(pcm.b, 0, 1)), k)
 	return _pack(cols, liq)
 
 
@@ -324,6 +348,21 @@ func _fill_poles(cols: PackedColorArray, trim_top := 0, trim_bottom := 0, gaps :
 
 
 # ---------------------------------------------------------------- helpers
+
+## A blur by shrinking to cw x ch and back that wraps round the longitude: Image.resize clamps at the edges, so the
+## two sides of x = 0 were evened toward different means and the map showed a seam down the 0 meridian.
+static func _wrap_blur(im: Image, cw: int, ch: int) -> Image:
+	var w := im.get_width()
+	var h := im.get_height()
+	var pad := w / 8
+	var p := Image.create(w + 2 * pad, h, false, im.get_format())
+	p.blit_rect(im, Rect2i(w - pad, 0, pad, h), Vector2i(0, 0))
+	p.blit_rect(im, Rect2i(0, 0, w, h), Vector2i(pad, 0))
+	p.blit_rect(im, Rect2i(0, 0, pad, h), Vector2i(pad + w, 0))
+	p.resize(maxi(1, roundi(cw * float(w + 2 * pad) / w)), ch, Image.INTERPOLATE_BILINEAR)
+	p.resize(w + 2 * pad, h, Image.INTERPOLATE_BILINEAR)
+	return p.get_region(Rect2i(pad, 0, w, h))
+
 
 static func _dir(x: int, y: int, w: int, h: int) -> Vector3:
 	var lon := (x + 0.5) / w * TAU
@@ -1396,6 +1435,8 @@ func _moon(look: Dictionary, g: Dictionary) -> Image:
 	var nm := _noise(sd + 70, 1.5, 5)
 	var nmw := _noise(sd + 71, 1.2, 3)
 	var nf := _noise(sd + 72, 10.0, 4)
+	var fine := float(g.get("fine", 0.0)) # speckle at a few texels (caps matched to a grainy mosaic)
+	var nfi := _noise(sd + 73, float(g.get("fine_f", 40.0)), 2) if fine > 0.0 else null
 	var cols := PackedColorArray()
 	cols.resize(W * H)
 	var shade := PackedFloat32Array()
@@ -1430,6 +1471,8 @@ func _moon(look: Dictionary, g: Dictionary) -> Image:
 			var p := _dir(x, y, W, H)
 			var pw := _warp(p, nmw, 0.35)
 			var t := float(g.get("base", 0.6)) + float(g.get("mottle", 0.15)) * nm.get_noise_3dv(pw) + 0.04 * nf.get_noise_3dv(pw)
+			if fine > 0.0:
+				t += fine * nfi.get_noise_3dv(p)
 			var col := _ramp(land, t)
 			# maria: dark smooth lava plains filling big basins (the Moon)
 			if maria > 0.0:

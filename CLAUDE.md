@@ -413,9 +413,14 @@ regeneration (`git checkout -- <file>`, then `--import`).
   plates swap (the shelf height is a soft mean of all plates by nearness, ridges, trenches and rifts use `_soft_exp`
   and fade where three plates meet, the hills' land or sea strength blends across the edge) and the edges get a
   second, finer warp, so they no longer run dead straight. The 39 plate worlds (terra, ice, lava, desert) were
-  rebaked; their maps before are in `assets/planets/retired_v2/` (.gdignore'd). Still to look at (seen on one
-  sheet of all 68): tile seams in some NASA-based moon mosaics (Callisto, Titan, Tolt, Gorse) and mirrored streaks
-  in Mercury's south polar fill.
+  rebaked; their maps before are in `assets/planets/retired_v2/` (.gdignore'd).
+  **Mosaic moons** (same day): the real maps' evening blurs (`eq`, `eq_con`, `soften`, Mercury's hue) go through
+  `_wrap_blur`, which wraps round the longitude (`Image.resize` clamps at the edges, so every evened map had a seam
+  down the 0 meridian). Mirrored polar fill pinched into pinwheels on the sphere, so Callisto, Titan, Tolt, Gorse and
+  Mercury get caps painted by the moon generator like Europa's (`poles_gen`; new: `fine`/`fine_f` speckle at a few
+  texels, `spread` matching the cap's brightness spread to the map's, `poles_side` for one pole only) and finer
+  evening (`eq_grid` 96). Europa, Sennet and Ganymede were rebaked for the meridian fix; old maps in `retired_v2/`.
+  Left: soft steps where source tiles of different sharpness meet (Callisto, Gorse, Titan's coverage outlines).
   `--res=2048 --outdir=<dir> --suffix=_2k` writes copies at another size elsewhere (used for the Guild Archive video).
   All 68 worlds have a `gen` table since 2026-12-22.
   Method, looks and numbers are Claude's picks.
