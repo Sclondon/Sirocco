@@ -133,8 +133,10 @@ func _masks(c: Camera3D, sz: Vector2) -> void:
 				fit.call(p, Vector3(4.0, 2.0, 5.0))
 		var wing = main.get("wing")
 		if wing != null and wing.get("out") is Array:
-			for f in wing.out:
-				fit.call(f, Vector3(2.0, 1.0, 2.5))
+			for f in wing.out: # (entries are dictionaries: the fighter is their "node", freed ones skipped)
+				var fn = f.get("node") if f is Dictionary else f
+				if is_instance_valid(fn) and fn is Node3D:
+					fit.call(fn, Vector3(2.0, 1.0, 2.5))
 	var arr := PackedVector4Array()
 	arr.resize(MAX_MASKS)
 	for i in list.size():
