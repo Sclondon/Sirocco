@@ -758,11 +758,18 @@ func _pose() -> void:
 	var r := radar()
 	_beam.visible = visible and r.has_area() and beam_k > 0.0
 	_project(beam_k if visible else 0.0)
-	_glow.visible = _beam.visible and not _has_projector()
+	_glow.visible = _beam.visible
 	if r.has_area():
 		var c := r.get_center()
 		var pulse := (1.0 - smoothstep(0.0, 0.5, _k)) * 0.6 # (a flash as it starts)
 		var g := minf(r.size.x, r.size.y) * (1.05 + pulse * 0.4)
+		var con := _console()
+		if con != null and con.has_method("glass_centre"):
+			# a small round lamp behind the lens at the beam's root, the rays fanning out of it (the coordinator: no
+			# straight edge where it starts)
+			var gr: float = con.call("glass_radius")
+			c = con.call("glass_centre") + Vector2(0.0, gr * 0.4)
+			g = gr * (1.1 + pulse * 0.4)
 		_glow.size = Vector2(g, g)
 		_glow.position = c - _glow.size * 0.5
 		_glow.modulate = Color(_holo, (0.75 + pulse) * beam_k)

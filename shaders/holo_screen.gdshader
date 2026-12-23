@@ -101,7 +101,8 @@ void fragment() {
 		float y = UV.y;
 		float x = abs(UV.x - 0.5) * 2.0;
 		// soft sides fading out, no hard edge; brightest at the glass, thinning upward
-		float fill = (1.0 - smoothstep(side, 1.0, x)) * (0.55 + 0.45 * y + 0.5 * smoothstep(0.8, 1.0, y)); // (a bright root)
+		// (a bright root, then the very end fades into the lamp behind it: no straight edge where it starts)
+		float fill = (1.0 - smoothstep(side, 1.0, x)) * (0.55 + 0.45 * y + 0.5 * smoothstep(0.7, 0.88, y)) * (1.0 - smoothstep(0.86, 1.0, y));
 		// rays: a few broad ones of slowly changing strength, finer ones over them, light running up
 		float u = UV.x * 9.0;
 		float ray = 0.5 + 0.5 * sin(u * 2.3 + 1.7 * sin(TIME * 0.6 + u * 0.8));
