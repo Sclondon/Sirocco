@@ -684,13 +684,21 @@ func member_at(g: Dictionary, m: Dictionary, p: Vector3, f: Vector3) -> Vector3:
 		if r["kind"] == "gate": # (its end is the gate's middle)
 			sq = smoothstep(Gates.HALF + 30.0, Gates.HALF + 260.0, float(r["len"]) - float(g["d"]))
 	var right := (float(g.get("kr", KEEP_RIGHT)) + float(g.get("pass", 0.0))) * sq
-	return p + side * (sl.x * lerpf(0.15, 1.0, sq) + right) - f * sl.y
+	return p + side * (sl.x * lerpf(0.15, 1.0, sq) + right) - f * sl.y + (g.get("dodge", Vector3.ZERO) as Vector3)
 
 
 ## Overtaking, near the player only: a group closing on a slower one ahead on its way swings out, and back after.
 func _overtake(delta: float) -> void:
 	for g in groups:
 		g["kr"] = move_toward(float(g.get("kr", KEEP_RIGHT)), KEEP_RIGHT if g["free"] == Vector3.INF else 0.0, 15.0 * delta) # (off its route it flies on its own line)
+		# a highliner on its way: the whole formation eases aside (Gates.nudge) and drifts back onto its lane after
+		var dg: Vector3 = g.get("dodge", Vector3.ZERO)
+		var dn := main.gates.nudge((g["p"] as Vector3) + dg, 30.0, delta) if g["near"] and main.gates != null else Vector3.ZERO
+		dg = dg + dn if dn != Vector3.ZERO else dg.move_toward(Vector3.ZERO, 15.0 * delta)
+		if dg == Vector3.ZERO:
+			g.erase("dodge")
+		else:
+			g["dodge"] = dg
 		if not g["near"] or g["free"] != Vector3.INF:
 			if g.has("pass"):
 				g["pass"] = 0.0

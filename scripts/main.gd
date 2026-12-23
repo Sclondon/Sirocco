@@ -1858,8 +1858,7 @@ func hits_ship(p: Vector3) -> bool:
 ## without shields thats it"): Piracy.absorb takes it from the shield or downs you.
 func damage_player(d: float, by := "pirate") -> void:
 	if lanes != null and lanes.piracy != null:
-		lanes.piracy.absorb(d, by)
-		hud.flash()
+		lanes.piracy.absorb(d, by) # (its own looks: no red wash over the screen)
 		return
 	run.hull -= d
 	shake = 0.35

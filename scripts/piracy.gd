@@ -38,6 +38,15 @@ const BUMP_K := 0.3 # share of a bump's force the shield takes (a bump never dow
 const WRECK_LIFE := 60.0
 const WRECK_LEAVE := 1200.0
 const HUNT_GAP := 90.0
+const DOWN_TIME := 1.2 # the hand seen leaving before the box: reeled in by the pirates, or burning card by card
+const STOLEN_DAYS := 4.0 # the band that took your hand can be caught this long
+const STOLEN_SPEED := 120.0 # ... flying on toward a lawless port at this many units a game day
+const STOLEN_MEET := 900.0 # it is put back in the world when you come this near where it is
+const SKILL_FROM := 0.15 # share of pirates that dodge on day 0 ...
+const SKILL_TO := 0.6 # ... and by day 150
+const DODGE_TELL := 0.35 # a skilled pirate's engines flare this long before it dodges
+const DODGE_TIME := 0.35
+const DODGE_WIDE := 22.0
 
 ## For the desk's gauges: run.shield now, run.shield_max(); these say when it changes.
 signal shield_hit(amount: float) # a hit the shield took (it jolts)
@@ -56,6 +65,10 @@ var _shield_hit := -100.0
 var _now := 0.0
 var _hunt_t := HUNT_GAP
 var _grace_until := -100.0
+var _broken := false # the shield broke and is not full again: the red edges show (fading as it refills)
+var _down := {} # the hand leaving: {by, t, cards, thief, pts, h, next}
+var stolen := {} # the band with your hand: {book, from, to, port, day, until, ship}; empty when none
+var _dodge := {} # Pirate -> {tell, t, dir, done}
 var _run: RunState
 var _eye: _Eye
 
@@ -90,7 +103,7 @@ func ships() -> Array:
 ## a hit ends the flight (player_downed). Nothing hits within GRACE of the shield breaking.
 func absorb(d: float, by := "") -> void:
 	var run := main.run
-	if _now < _grace_until:
+	if _now < _grace_until or not _down.is_empty():
 		return
 	if by == "": # a bump: a little shield, never the end
 		run.shield = maxf(0.0, run.shield - d * BUMP_K)
@@ -111,34 +124,67 @@ func absorb(d: float, by := "") -> void:
 		_shield_down()
 
 
-## Hit with your shield down: the end of this flight. The hand flies to the nearest pirate (by "pirate") or burns;
-## then Main._wrecked(by) has RunState.downed settle it (the pirates' book, the tow, or the run's end).
+## Hit with your shield down: the end of this flight. The hand is seen leaving first (DOWN_TIME): pirates (by
+## "pirate") reel the line in card by card toward the nearest band, which makes off with it; anyone else burns it
+## card by card. Then Main._wrecked(by) has RunState.downed settle it (the pirates' book, the tow, or the run's end).
 func player_downed(by: String) -> void:
+	if not _down.is_empty():
+		return
 	var run := main.run
-	var cards: Array = run.hand.duplicate()
 	var line: Dictionary = lanes.tow.line_of(-1)
-	var pts: Array = line.get("pts", [])
 	var thief: Pirate = null
 	if by == "pirate":
 		for pr: Pirate in main.pirates:
 			if not pr.has_meta("kill") and (thief == null \
 					or pr.position.distance_to(main.ship.position) < thief.position.distance_to(main.ship.position)):
 				thief = pr
-	for k in mini(cards.size(), pts.size()):
-		if thief != null:
-			lanes.tow.fly(int(cards[k]), pts[k], thief.position, 0.5 + k * 0.05, float(line.h))
-		else:
-			lanes.tow.burn(int(cards[k]), pts[k], float(line.h))
-	Fx.burst(main, main.ship.position, "flash", Color(1.0, 0.5, 0.3) * 2.0, main.ship_size() * 12.0, 0.5, 0.4, 1.4)
+	_down = {"by": by, "t": 0.0, "cards": run.hand.duplicate(), "thief": thief, "pts": (line.get("pts", []) as Array).duplicate(),
+		"h": float(line.get("h", 2.0)), "next": 0}
+	Fx.burst(main, main.ship.position, "flash", Color(1.0, 0.5, 0.3) * 2.0, main.ship_size() * 10.0, 0.5, 0.4, 1.4)
+	main.shake = 0.6
 	downed.emit(by)
+
+
+func _downing(delta: float) -> void:
+	var d := _down
+	d.t = float(d.t) + delta
+	main.ship.speed = move_toward(main.ship.speed, 0.0, main.ship.max_speed * delta) # (dead in space)
+	var cards: Array = d.cards
+	var n := cards.size()
+	var thief: Pirate = d.thief if is_instance_valid(d.thief) else null
+	# one card a step, from the tail (nearest the camera) in
+	var due := int(ceil(clampf(float(d.t) / (DOWN_TIME * 0.85), 0.0, 1.0) * n))
+	while int(d.next) < due:
+		var k: int = n - 1 - int(d.next)
+		var pts: Array = d.pts
+		var at: Vector3 = pts[k] if k < pts.size() else main.ship.position
+		if thief != null:
+			lanes.tow.fly(int(cards[k]), at, thief.position, 0.35, float(d.h))
+		else:
+			lanes.tow.burn(int(cards[k]), at, float(d.h))
+		d.next = int(d.next) + 1
+	lanes.tow.cut_tail = int(d.next)
+	if float(d.t) < DOWN_TIME:
+		return
+	lanes.tow.cut_tail = 0
+	var by: String = d.by
+	var from: Vector3 = thief.position if thief != null else main.ship.position
+	_down = {}
+	_broken = false
+	var books0: Array = main.run.books.keys()
 	main._wrecked(by)
+	if by == "pirate" and not main.run.over():
+		for id in main.run.books.keys():
+			if not books0.has(id):
+				_stolen_begin(int(id), from)
 
 
 func _shield_down() -> void:
-	# the warning: a red ring round the ship, the screen's flash and a note
-	Fx.burst(main, main.ship.position, "ring", Color(1.0, 0.25, 0.15) * 2.0, main.ship_size() * 14.0, 0.6, 0.5, 1.3)
-	Fx.burst(main, main.ship.position, "glow", Color(1.0, 0.3, 0.2) * 1.2, main.ship_size() * 10.0, 0.5, 0.6, 1.2)
-	main.hud.flash()
+	_broken = true
+	# the warning: the shield bursting white-blue round the ship, then red at the screen's edges until it is back
+	# (_Eye); never a wash over the desk or the words
+	Fx.burst(main, main.ship.position, "flash", Color(0.75, 0.9, 1.0) * 2.4, main.ship_size() * 12.0, 0.3, 0.5, 1.6)
+	Fx.burst(main, main.ship.position, "ring", Color(0.6, 0.85, 1.0) * 2.0, main.ship_size() * 16.0, 0.45, 0.4, 1.4)
 	main.hud.toast("warn", "Shield down", Color(1.0, 0.35, 0.25))
 	shield_broke.emit()
 
@@ -382,10 +428,27 @@ func _process(delta: float) -> void:
 		_run = main.run
 	var flying := main.state == Main.S.FLY
 	_eye.target = Vector2.INF
+	_eye.edge = 0.0
 	if not flying:
+		_eye.queue_redraw()
 		return
 	_now += delta
 	var run := main.run
+	# shield down: red at the screen's edges, pulsing gently, between the top bar and the desk
+	if _broken or run.shield <= 0.0 or not _down.is_empty():
+		var top := 0.0
+		if main.hud != null and main.hud.top_bar != null:
+			top = main.hud.top_bar.get_global_rect().end.y
+		var bottom: float = main.hud.console.top() if main.hud != null and main.hud.console != null else _eye.size.y
+		var left := 1.0 if not _down.is_empty() else 1.0 - 0.7 * clampf(run.shield / maxf(run.shield_max(), 1.0), 0.0, 1.0)
+		_eye.edge = (0.55 + 0.25 * sin(_now * 4.0)) * left
+		_eye.band = Vector2(top, bottom)
+	if not _down.is_empty():
+		_downing(delta)
+		_eye.queue_redraw()
+		return
+	_dodges(delta)
+	_stolen_step()
 	# your shield comes back after a rest (RunState's numbers)
 	if _now - _shield_hit > RunState.SHIELD_WAIT:
 		if run.shield < run.shield_max():
@@ -394,7 +457,10 @@ func _process(delta: float) -> void:
 			run.shield = minf(run.shield_max(), run.shield + run.shield_regen() * delta)
 			if run.shield >= run.shield_max():
 				recharge_since = -1.0
+				_broken = false
 				shield_full.emit()
+	if run.shield >= run.shield_max():
+		_broken = false # (filled some other way: a port, the tow)
 	_victims(delta)
 	_pirates(delta)
 	_scoop(delta)
@@ -409,6 +475,10 @@ func _reset() -> void:
 			(v.node as Node).queue_free()
 	victims.clear()
 	_watch.clear()
+	_down = {}
+	_broken = false
+	stolen = {}
+	_dodge.clear()
 	_wrecks.clear()
 	_shield_hit = -100.0
 
@@ -645,8 +715,25 @@ func _lined_up() -> void:
 
 class _Eye extends Control:
 	var target := Vector2.INF
+	var edge := 0.0 # red at the screen's edges (your shield down), 0..1
+	var band := Vector2.ZERO # the screen rows it may use: under the top bar, over the desk
 
 	func _draw() -> void:
+		if edge > 0.0 and band.y > band.x:
+			var w := size.x * 0.11
+			var r := Color(1.0, 0.18, 0.12, 0.42 * edge)
+			var clear := Color(1.0, 0.18, 0.12, 0.0)
+			var y0 := band.x
+			var y1 := band.y
+			var hy := (y1 - y0) * 0.08
+			draw_polygon(PackedVector2Array([Vector2(0, y0), Vector2(w, y0), Vector2(w, y1), Vector2(0, y1)]),
+				PackedColorArray([r, clear, clear, r]))
+			draw_polygon(PackedVector2Array([Vector2(size.x - w, y0), Vector2(size.x, y0), Vector2(size.x, y1), Vector2(size.x - w, y1)]),
+				PackedColorArray([clear, r, r, clear]))
+			draw_polygon(PackedVector2Array([Vector2(0, y0), Vector2(size.x, y0), Vector2(size.x, y0 + hy), Vector2(0, y0 + hy)]),
+				PackedColorArray([r, r, clear, clear]))
+			draw_polygon(PackedVector2Array([Vector2(0, y1 - hy), Vector2(size.x, y1 - hy), Vector2(size.x, y1), Vector2(0, y1)]),
+				PackedColorArray([clear, clear, r, r]))
 		if target == Vector2.INF:
 			return
 		var c := Color(1.0, 0.82, 0.45, 0.95)
@@ -660,3 +747,105 @@ class _Eye extends Control:
 			pts.append(target + Vector2(lerpf(w, -w, t), sin(t * PI) * 7.0))
 		draw_polyline(pts, c, 2.0, true)
 		draw_circle(target, 3.6, c)
+
+
+# ---------------------------------------------------------------- skilled pirates dodge
+
+## Pirates (not lane warships) you are lined up on within 200 may dodge sideways like your dash: skilled ones
+## (SKILL_FROM on day 0 to SKILL_TO by day 150, decided once per ship), never without a tell: their engines flare
+## and a glow sparks on the side they will go DODGE_TELL before the move; then 3 s before the next.
+func _dodges(delta: float) -> void:
+	var me := main.ship.position
+	var f := main.ship.forward()
+	var day_k := clampf(main.run.day / 150.0, 0.0, 1.0)
+	for p: Pirate in main.pirates:
+		if p.has_meta("kill") or p.leaving:
+			continue
+		if not p.has_meta("skilled"):
+			p.set_meta("skilled", main.rng.randf() < lerpf(SKILL_FROM, SKILL_TO, day_k))
+		if not bool(p.get_meta("skilled")):
+			continue
+		var d: Dictionary = _dodge.get(p, {})
+		if d.is_empty():
+			var to := p.position - me
+			to.y = 0.0
+			if to.length() < 200.0 and f.angle_to(to) < 0.12 and float(p.get_meta("dodge_cd", -100.0)) < _now \
+					and main.rng.randf() < delta * 0.9:
+				var side := Vector3(-to.z, 0.0, to.x).normalized() * (1.0 if main.rng.randf() < 0.5 else -1.0)
+				_dodge[p] = {"tell": DODGE_TELL, "t": 0.0, "dir": side, "done": 0.0}
+				Fx.burst(main, p.position + side * 4.0, "glow", Color(1.0, 0.55, 0.2) * 2.0, 10.0, DODGE_TELL, 0.4, 1.2)
+				Fx.burst(main, p.position - p.forward() * 3.0, "flash", Color(1.0, 0.6, 0.3) * 1.8, 7.0, 0.25, 0.4, 1.3)
+			continue
+		if float(d.tell) > 0.0:
+			d.tell = float(d.tell) - delta
+			continue
+		d.t = float(d.t) + delta
+		var u := clampf(float(d.t) / DODGE_TIME, 0.0, 1.0)
+		var e := u * u * (3.0 - 2.0 * u)
+		p.position += (d.dir as Vector3) * DODGE_WIDE * (e - float(d.done))
+		d.done = e
+		if u >= 1.0:
+			_dodge.erase(p)
+			p.set_meta("dodge_cd", _now + 3.0)
+	for p in _dodge.keys():
+		if not is_instance_valid(p):
+			_dodge.erase(p)
+
+
+# ---------------------------------------------------------------- the band with your hand
+
+## The band that downed you flies on with your cards toward a lawless port, at STOLEN_SPEED a game day, for
+## STOLEN_DAYS; come within STOLEN_MEET of where it is and it is back in the world (one skilled pirate towing them,
+## met 400 off and turning to fight): kill it and they drift free. Otherwise the book is sold there when the days run out (book_close).
+func _stolen_begin(id: int, at: Vector3) -> void:
+	var port := RunState.lawless_port(at)
+	var to: Vector3 = Data.planet_pos(port) if port >= 0 else at + Vector3.FORWARD * 1000.0
+	stolen = {"book": id, "from": Vector3(at.x, 0.0, at.z), "to": to, "port": port, "day": main.run.day,
+		"until": main.run.day + STOLEN_DAYS, "ship": null}
+	main.hud.toast("warn", Data.planet_name(port) if port >= 0 else "", Color(1.0, 0.4, 0.3))
+
+
+## Where the band with your hand is now (Vector3.INF when there is none); the port it makes for is stolen.port.
+func stolen_at() -> Vector3:
+	if stolen.is_empty():
+		return Vector3.INF
+	var from: Vector3 = stolen.from
+	var to: Vector3 = stolen.to
+	var gone := (main.run.day - float(stolen.day)) * STOLEN_SPEED
+	return from + (to - from).normalized() * minf(gone, from.distance_to(to))
+
+
+func _stolen_step() -> void:
+	if stolen.is_empty():
+		return
+	var run := main.run
+	var id := int(stolen.book)
+	if not run.books.has(id) or run.book_cards(id).is_empty():
+		stolen = {}
+		return
+	var had: bool = stolen.ship != null
+	var ship: Pirate = stolen.ship if had and is_instance_valid(stolen.ship) else null
+	if had and ship == null:
+		stolen = {} # (its end: killed, the cards drifting, or got away and sold: _ended)
+		return
+	if ship == null and run.day > float(stolen.until):
+		if int(stolen.port) >= 0:
+			run.book_close(id, int(stolen.port))
+		stolen = {}
+		return
+	if ship == null and stolen_at().distance_to(main.ship.position) < STOLEN_MEET:
+		var at := stolen_at()
+		var me := main.ship.position
+		if at.distance_to(me) > 400.0: # (met inside Main's fight reach, 450, or it would break off at once)
+			at = me + (at - me).normalized() * 400.0
+		var pr := Pirate.new()
+		pr.setup(Models.fleet(Data.PIRATE_MODEL), Data.PIRATE_ENGINE)
+		pr.position = at
+		pr.hp = 25.0 + run.day * 0.35
+		pr.damage = 5.0 + run.day / 25.0
+		pr.set_meta("skilled", true)
+		main.add_child(pr)
+		main.pirates.append(pr)
+		_watch[pr] = {"pos": at, "hp": pr.hp, "fac": -1, "book": id, "kill": false}
+		lanes.tow.attached["p%d" % id] = {"node": pr, "hand": run.books[id].cards, "model": Data.PIRATE_MODEL}
+		stolen.ship = pr

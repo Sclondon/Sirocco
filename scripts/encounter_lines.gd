@@ -164,6 +164,7 @@ const LINES := {
 	"dry": {"narrator": [
 		"The spice tank is empty. The engines cough and go quiet.",
 		"Dry. Reserve thrust only, and there isn't much of it.",
+		"Dry. No spice in the hand to burn. Reserve thrust only.",
 	]},
 	"tow_yes": {"narrator": ["A tug answers. {days} days later you are at {port}.", "Towed in to {port}, slowly. {days} days."]},
 	"tow_no": {"narrator": ["You crawl on, on reserve thrust.", "Slow, but moving."]},

@@ -889,11 +889,24 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   about protecting the cards, if you get hit without shields thats it"). `scripts/piracy.gd` (`Piracy`,
   `Lanes.piracy`); the rules side (standing, wanted, books, `shield_max`, `downed`) is afd3's RunState.
   **Your shield** is `run.shield`, the one gauge (no hull). It takes every hit, `SHOT_K` (0.55) of a shot's damage
-  (a day-one band of three pirates takes a Drifter's 50 in 7.6-10.6 s on a still ship, measured), and refills after
-  `RunState.SHIELD_WAIT` at `run.shield_regen()`. Its break: red rings, the flash, "Shield down", then `GRACE` (1 s)
-  in which nothing hits. Down, any hit on the ship or its towed hand is the last: `player_downed(by)` flies the hand
-  to the nearest pirate (by "pirate") or burns it, then `Main._wrecked(by)` calls `run.downed` (the pirates' book or
-  the burn, the tow, the run's end if `RunState.END_ON_DOWN`). Enemy bullets carry `by` ("pirate", "patrol").
+  (a day-one band of three pirates takes a Drifter's 50 in 6.8-10.6 s on a still ship, measured), and refills after
+  `RunState.SHIELD_WAIT` at `run.shield_regen()`. Its break (the coordinator: no full-screen wash, it drowned the
+  controls just when the player must act): a short white-blue burst of the shield round the ship, "Shield down", then
+  `GRACE` (1 s) in which nothing hits; red only at the screen's edges, between the top bar and the console's top
+  (`_Eye.edge`, never over the desk or words), pulsing gently and fading as the shield refills, gone when it is full.
+  Down, any hit on the ship or its towed hand is the last: `player_downed(by)` plays the hand leaving first
+  (`DOWN_TIME` 1.2 s, nothing else hits, the ship slows to a stop): card by card from the tail (`CardTow.cut_tail`)
+  each flies to the nearest pirate (by "pirate") or burns; then `Main._wrecked(by)` calls `run.downed` (the pirates'
+  book or the burn, the tow, the run's end if `RunState.END_ON_DOWN`) and the box. Enemy bullets carry `by`
+  ("pirate", "patrol"). **The thieves can be hunted**: the new book is `Piracy.stolen`, the band flying on at
+  `STOLEN_SPEED` (120) a game day toward `lawless_port` (a toast names it; `stolen_at()` where it is now) for
+  `STOLEN_DAYS` (4); come within `STOLEN_MEET` (900) and it is back 400 off, one skilled pirate towing your cards:
+  kill it and they drift free. Past the days it is sold there (`book_close`). **Skilled pirates dodge**
+  (`_dodges`): a share of pirate ships (`SKILL_FROM` 15% on day 0 to `SKILL_TO` 60% by day 150; the stolen band
+  always), when you are lined up within 200, now and then slip `DODGE_WIDE` (22) sideways over `DODGE_TIME` (0.35 s)
+  on a smoothstep like the dash, always after a tell `DODGE_TELL` (0.35 s) before: an orange glow on the side it
+  will go and an engine flare; 3 s before the next. Lane groups ease out of a moving highliner's way (`g.dodge` from
+  `Gates.nudge`, eased back at 15/s, added in `Lanes.member_at`; a190's proposal).
   For the console's gauge: signals `shield_hit`, `shield_broke`, `shield_full`, `downed`, counters, `recharging()`.
   **Other ships**: a lane ship is peaceful until hit (aim never picks it). The first hit turns its group (`_engage`):
   warships into Main's hostile ships (meta "kill", "fac"), traders and freighters into fleeing victims here, each
@@ -910,7 +923,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   the ship you are lined up on, only while firing there would be seen. Bounty hunters (two, "kill") every
   `HUNT_GAP` (90 s) of free flight while `run.bounty >= 1`. No pirate bands within 2500 of home in the first 5 days
   (`Traffic.SAFE_DAYS`, `SAFE_REACH`, the coordinator's call). Touch controls unchanged. Check `tools/piracy_check.gd`
-  (a trader shot down, its plea and call, scooping; the shield, the grace, a band of three to downed; fails 0).
+  (a trader shot down, its plea and call, scooping; the shield, the grace, a band of three to downed; fails 0; `--clip` films the robbery from the first shot to the scoop and being downed).
   Numbers Claude's.
 - **Spice is fuel** (the user, 2026-12-21; DESIGN.md "Spice is fuel"): `RunState.fuel` / `fuel_max()` / `dry()` /
   `burn()` / `fill(p)` / `fill_cost(p)` / `tow_cost(d)`, `Data.burn`, `Data.SPICE`, `Data.spice_worlds()`,

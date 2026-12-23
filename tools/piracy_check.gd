@@ -6,12 +6,17 @@ extends SceneTree
 
 var out := "user://piracy_check"
 var fails := 0
+var clip := false # --clip: frames of the robbery (first shot to the scoop) and of being downed, every 3rd frame
+var _cf := 0
+var _cn := 0
 
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			out = a.substr(6)
+		if a == "--clip":
+			clip = true
 	DirAccess.make_dir_recursive_absolute(out)
 	_run()
 
@@ -19,6 +24,16 @@ func _initialize() -> void:
 func _shot(name: String) -> void:
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("%s/%s.png" % [out, name])
+
+
+## One frame of the clip (every 3rd call, at most 900 in all).
+func _frame(tag: String) -> void:
+	_cf += 1
+	if not clip or _cf % 3 != 0 or _cn >= 900:
+		return
+	DirAccess.make_dir_recursive_absolute("%s/%s" % [out, tag])
+	root.get_texture().get_image().save_png("%s/%s/f%04d.png" % [out, tag, _cn])
+	_cn += 1
 
 
 func _fail(t: String) -> void:
@@ -107,7 +122,11 @@ func _run() -> void:
 					# keep up with it
 					var off: Vector3 = main.ship.position - target
 					off.y = 0.0
-					if off.length() > 70.0:
+					if v.node is Pirate: # (from its side, ahead of its towed cards, so the shots meet the ship)
+						var vf: Vector3 = (v.node as Pirate).forward()
+						off = (Vector3(-vf.z, 0.0, vf.x) + vf * 0.6).normalized() * 60.0
+						main.ship.position = main.ship.position.lerp(target + off, 0.2)
+					elif off.length() > 70.0:
 						main.ship.position = target + off.normalized() * 70.0
 			elif engaged:
 				break
@@ -128,9 +147,12 @@ func _run() -> void:
 				shots += 1
 			if shots == 6:
 				await _shot("trader_shield")
+			if shots > 0:
+				_frame("rob")
 			await process_frame
 		print("SHOTS %d, plea %s, call %s, books %s" % [shots, plead, called, run.books.keys()])
 		for i in 20:
+			_frame("rob")
 			await process_frame
 		var loose: Dictionary = main.lanes.tow.loose
 		var wrecked := 0
@@ -146,11 +168,13 @@ func _run() -> void:
 			# fly through them
 			var hand0: int = run.hand.size()
 			for id in loose.keys():
-				for k in 40:
+				for k in 160:
 					var pts: Array = loose.get(id, {}).get("pts", [])
 					if pts.is_empty():
 						break
-					main.ship.position = Vector3(pts[0].x, 0.0, pts[0].z)
+					var to := Vector3(pts[0].x, 0.0, pts[0].z)
+					main.ship.position = main.ship.position.move_toward(to, 3.0) # (flown through, not jumped)
+					_frame("rob")
 					await process_frame
 			print("SCOOP hand %d -> %d (space %d)" % [hand0, run.hand.size(), run.space()])
 			if run.hand.size() <= hand0 and run.space() > 0:
@@ -202,6 +226,8 @@ func _run() -> void:
 			if main.pirates.size() > 3:
 				print("EXTRA hostile ships joined: %d" % main.pirates.size())
 			main.ship.speed = 0.0
+			if broke >= 0.0:
+				_frame("down")
 			await process_frame
 			t += 1.0 / 60.0
 			if first < 0.0 and run.shield < run.shield_max():

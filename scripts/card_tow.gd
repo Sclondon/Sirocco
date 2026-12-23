@@ -33,6 +33,7 @@ var _tilt := {} # card -> its turn about the view axis now (eased to its place's
 var attached := {} # key -> {node, hand (the live array), model, dim}: towing out of the lanes
 var loose := {} # book id -> {at, offs, pts, t, life}: a wreck's cards drifting
 signal card_arrived(card: int, screen: Vector2) # a burn_into flight has reached its screen point (flash there)
+var cut_tail := 0 # cards at the tail not drawn (Piracy: the hand leaving one by one when you are downed)
 var hide_line := false # (the opened hand, a785's: the line fades out while it is up)
 var lit: Array = [] # hand indices to light (the fuel bubble, af50922's): while not empty the other cards dim
 var screen_cards: Array = [] # the player's cards as drawn last: {i, card, pos, size, angle} on screen, far to near
@@ -247,7 +248,7 @@ func _cable(mm: MultiMesh, i: int, a: Vector3, b: Vector3, w: float, cp: Vector3
 ## straight. Sizes even out the perspective: about one size on screen, a touch larger toward you. A thin cable of
 ## light runs through all. Faded only right at the lens.
 func _player(mm: MultiMesh, i: int, cam: Camera3D, delta: float) -> int:
-	var hand: Array = main.run.hand.slice(0, PLAYER_MAX)
+	var hand: Array = main.run.hand.slice(0, maxi(0, mini(PLAYER_MAX, main.run.hand.size() - cut_tail)))
 	var n := hand.size()
 	if n == 0 or main.state == Main.S.MAP:
 		_trains.erase(-1)
