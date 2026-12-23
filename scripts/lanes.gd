@@ -62,8 +62,10 @@ const THRONE_COL := Color(0.85, 0.9, 1.0) # its fleet's light: pale silver, apar
 ## shared material, 20 to 30 percent"): one copy of each of the design's materials per colour, cached (_tinted).
 const HULL_TINT := 0.28
 ## A side's lights where its card metal will not do as a glow: Karst's maroon (0.78, 0.3, 0.33) read as rose beside the
-## pirates' red, so its engines, banners and far lights burn a brighter crimson toward maroon, no orange (the coordinator).
-const FLEET_LIGHT := {"Karst": Color(0.86, 0.12, 0.3)}
+## pirates' red, and a crimson (0.86, 0.12, 0.3) read hot pink: its engines, banners and far lights are a deep dark red with
+## no blue, darker and redder than the pirates' orange, its engine core the same red brightened, not white (a white
+## core washes red to pink; the coordinator, 2026-12-23).
+const FLEET_LIGHT := {"Karst": Color(0.7, 0.06, 0.08)}
 const BANNER_K := 0.45 # a banner light's size against the warship's widest (was 0.3; "half as big again")
 
 # outposts shrink with the ship's distance like planets do, only harder (the user, 2026-12-22: "the space stations
@@ -1224,7 +1226,7 @@ func _take(model: String, c: Color) -> Node3D:
 		_tint_hull(t, c) # before the engine glow joins it
 	var e := Data.engine_for(model).duplicate(true)
 	e["col"] = c
-	e["core"] = c.lerp(Color.WHITE, 0.6)
+	e["core"] = c.lerp(Color.WHITE, 0.6) if c.v > 0.75 else c * 1.4 # (dark lights keep their hue in the core)
 	var tg := EngineGlow.new()
 	t.get_child(0).add_child(tg)
 	tg.setup(e)

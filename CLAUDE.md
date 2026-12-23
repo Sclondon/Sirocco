@@ -802,8 +802,9 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   one other); engines, a banner light over each warship's spine (Fx glow sprite, made once per pooled model) and the
   far lights and scanner marks (the console screen reads the lead's colour) in the faction's `col`, the cards' `metal`
   (the user, 2026-12-23: "The blue should be deeper, and the pink more purple, the red more maroon", for everything
-  of the factions). Karst's lights are `Lanes.FLEET_LIGHT` crimson (0.86, 0.12, 0.3), maroon brightened to glow: its
-  card metal read rose beside the pirates, whose engines moved toward orange for it (`Data.PIRATE_ENGINE` 1.0, 0.26,
+  of the factions). Karst's lights are `Lanes.FLEET_LIGHT` a deep dark red (0.7, 0.06, 0.08), no blue, its engine core
+  the same red brightened (`_take`: lights darker than 0.75 get `c x 1.4`, not a white core, which washed red to pink):
+  its card metal read rose and a crimson (0.86, 0.12, 0.3) hot pink beside the pirates, whose engines moved toward orange for it (`Data.PIRATE_ENGINE` 1.0, 0.26,
   0.04, was 1.0, 0.16, 0.08). Hulls are multiplied `HULL_TINT` (28%) toward their side's hue (`_tint_hull`: one
   copy of each design's materials per colour, textures kept, no new texture); banners are `BANNER_K` 0.45 of the
   widest (was 0.3). The four seats' station palettes (`build_stations.py` PALETTES, `--only palettes` repaints
