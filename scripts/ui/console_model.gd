@@ -43,13 +43,16 @@ const KEY_GLOW := Color(0.1, 0.45, 0.42)
 ## The gauge tubes over the fold lever (tools/build_console_v4.py "Tanks"): the shield, large, and fuel (the spice).
 const TANK_COL := {"Shield": Color(0.42, 0.78, 1.0)} # (fuel is the bubble: FuelBubble, drawn in 2D)
 const TANK_LOW := Color(1.0, 0.12, 0.06)
-const TANKS_WIDE := 1.35 # held sideways the desk is drawn small: the gauges stand this much larger
-const TANKS_SHIFT := 0.5 # m to the right held sideways
+## Held sideways the panel is drawn TANKS_WIDE about the place where the screen's right edge crosses its face
+## (TANKS_EDGE m right of its pivot, the builder's TANK_EDGE), so its left edge clears the seam and the bubble stays on
+## screen (the panel runs on past the edge since 2026-12-23).
+const TANKS_WIDE := 0.86
+const TANKS_EDGE := 2.12
 var _tanks: Node3D
 var _tanks_rest := Transform3D()
 const HULL_LOW := Color(1.0, 0.15, 0.06)
 ## Keys that are always usable (never dimmed): the chart and the ship viewer.
-const ALWAYS := ["Chart", "View"]
+const ALWAYS := ["Chart", "View", "Ship"]
 
 var split := false
 var cut_l := 0.0 # the seams in the strip, upright (canvas units)
@@ -82,7 +85,18 @@ const PLATE_LIT := Color(1.0, 0.62, 0.2) * 1.5
 const TOP_K := 0.36         # the picture above the strip: this share of the strip's height (held sideways TOP_K_WIDE)
 const TOP_K_WIDE := 0.56
 const PLATE_WIDE := 1.82    # held sideways the desk is drawn small: the plate stands this much larger (52 px or more)
-const PLATE_WIDE_SHIFT := -1.0 # m held sideways: the plate moved out over the helm's piece, clear of the seam
+## Held sideways the plate and the ledger are each drawn by a small picture of their own (SOLO: their meshes on an
+## extra render layer the desk's cameras leave out then): the plate stands just left of the radar's piece (SOLO_GAP
+## canvas units off it), level with where it stands upright; the ledger is drawn LEDGER_WIDE about the screen's left
+## edge (LEDGER_EDGE m left of its pivot), drawn under the desk where it stands, so it may run past the helm's piece
+## into the open view (the coordinator, 2026-12-23: digits ~10 px or more held sideways).
+const SOLO := {"Plate": 1 << 1, "Ledger": 1 << 2}
+const SOLO_GAP := 4.0
+const LEDGER_WIDE := 2.0
+const LEDGER_EDGE := -2.15
+var _solo := {} # name -> {vp, cam, rect (view units), at (strip units: where rect's corner is drawn)}
+var _ledger: Node3D
+var _ledger_rest := Transform3D()
 var _plate: Node3D
 var _plate_lo := Transform3D()
 var _plate_hi := Transform3D()
@@ -117,7 +131,7 @@ func _init() -> void:
 	_lever.position = _lo
 	_screen = _node("Screen") as MeshInstance3D
 	_screen.visible = false # (Console draws the screen's picture over it)
-	for named in ["Chart", "View", "Launch"]:
+	for named in ["Chart", "View", "Ship", "Launch"]:
 		var k := _node(named)
 		_keys[named] = [k, k.transform]
 	_plate = _node("Plate")
@@ -130,6 +144,28 @@ func _init() -> void:
 	_tanks = _node("Tanks")
 	if _tanks != null:
 		_tanks_rest = _tanks.transform
+	_ledger = _node("Ledger")
+	if _ledger != null:
+		_ledger_rest = _ledger.transform
+	for named: String in SOLO:
+		var n := _node(named)
+		if n == null:
+			continue
+		for mi: VisualInstance3D in n.find_children("*", "VisualInstance3D", true, false):
+			mi.layers = int(SOLO[named]) # (only its own layer: a camera sees what shares any bit with its mask)
+		var vp := SubViewport.new()
+		vp.transparent_bg = true
+		vp.msaa_3d = Viewport.MSAA_DISABLED
+		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		vp.size = Vector2i(2, 2)
+		var cam := Camera3D.new()
+		cam.projection = Camera3D.PROJECTION_FRUSTUM
+		cam.keep_aspect = Camera3D.KEEP_WIDTH
+		cam.cull_mask = int(SOLO[named])
+		vp.add_child(cam)
+		add_child(vp)
+		cam.current = true
+		_solo[named] = {"vp": vp, "cam": cam, "rect": Rect2(), "at": Vector2.ZERO}
 	_top = SubViewport.new() # (no world of its own: it shares this one)
 	_top.transparent_bg = true
 	_top.msaa_3d = Viewport.MSAA_DISABLED
@@ -217,9 +253,20 @@ func lay_out(strip: Vector2, px_per_unit: float, wide: bool) -> void:
 	cut_r = _flat(SEAM_R).x
 	if _tanks != null:
 		_tanks.transform = _tanks_rest.scaled_local(Vector3.ONE * (TANKS_WIDE if split else 1.0))
-		if split: # (and moved out over the rack's piece, clear of the seam)
-			_tanks.position.x += TANKS_SHIFT
+		if split:
+			_tanks.position.x += (1.0 - TANKS_WIDE) * TANKS_EDGE
+	if _ledger != null:
+		_ledger.transform = _ledger_rest.scaled_local(Vector3.ONE * (LEDGER_WIDE if split else 1.0))
+		if split:
+			_ledger.position.x += (1.0 - LEDGER_WIDE) * LEDGER_EDGE
+	var mask := 0xFFFFF
+	if split:
+		for named: String in _solo:
+			mask &= ~int(SOLO[named])
+	_camera.cull_mask = mask
+	_top_cam.cull_mask = mask
 	_lay_top()
+	_lay_solo()
 
 
 # The picture above the strip: its whole width (the plate on the left, the gauges on the right), TOP_K
@@ -242,29 +289,123 @@ func _lay_top() -> void:
 	_top_cam.frustum_offset = Vector2((want.x * 0.5 - size.x * 0.5) * p, (size.y * 0.5 + want.y * 0.5) * p)
 
 
-## The plate: pos 0 folded .. 1 standing (a little past while it overshoots), the shutter 0 shut .. 1 open, its face
-## 0 dark .. 1 lit, pressed 0..1. Draws a frame only when it changed.
-func show_plate(pos: float, shutter: float, face: float, pressed: float) -> void:
-	if _plate == null:
-		return
+# Held sideways: each SOLO part's picture framed on its boxes as drawn (the plate's at rest and standing, so it never
+# outgrows its picture), and where that picture goes in the strip.
+func _lay_solo() -> void:
+	for named: String in _solo:
+		var sd: Dictionary = _solo[named]
+		var vp: SubViewport = sd["vp"]
+		if not split:
+			vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			sd["rect"] = Rect2()
+			continue
+		var n := _node(named)
+		var poses: Array = [n.transform]
+		if named == "Plate":
+			poses = [_plate_tf(0.0, 0.0), _plate_tf(1.0, 0.0)]
+		var keep := n.transform
+		var r := Rect2()
+		var first := true
+		for t: Transform3D in poses:
+			n.transform = t
+			for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+				var box := mi.global_transform * mi.get_aabb()
+				for i in 8:
+					var q := _flat(box.get_endpoint(i))
+					r = Rect2(q, Vector2.ZERO) if first else r.expand(q)
+					first = false
+		n.transform = keep
+		r = r.grow(2.0)
+		if named == "Plate": # (the disc and a little of its stem: the stand below would hang in the open view)
+			var body := _node("PlateBody") as MeshInstance3D
+			n.transform = _plate_tf(1.0, 0.0)
+			var bb := Rect2()
+			var box := body.global_transform * body.get_aabb()
+			for i in 8:
+				var q := _flat(box.get_endpoint(i))
+				bb = Rect2(q, Vector2.ZERO) if i == 0 else bb.expand(q)
+			n.transform = keep
+			r.size.y = minf(r.size.y, bb.end.y + bb.size.y * 0.2 - r.position.y)
+		sd["rect"] = r
+		if named == "Plate": # (its right edge SOLO_GAP short of the radar's piece)
+			sd["at"] = Vector2(_strip.x * 0.5 - (cut_r - cut_l) * 0.5 - SOLO_GAP - r.size.x, r.position.y)
+		else:
+			sd["at"] = r.position
+		var k := Vector2(size) / _view
+		var want := Vector2i(maxi(int(r.size.x * k.x), 4), maxi(int(r.size.y * k.y), 4))
+		vp.size = want
+		var cam: Camera3D = sd["cam"]
+		var near := _camera.near
+		var p := 2.0 * near * tan(deg_to_rad(_camera.fov) * 0.5) / float(size.y)
+		cam.global_transform = _camera.global_transform
+		cam.near = near
+		cam.far = _camera.far
+		cam.size = want.x * p
+		var c := r.get_center() * k
+		cam.frustum_offset = Vector2((c.x - size.x * 0.5) * p, (size.y * 0.5 - c.y) * p)
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+## Held sideways, the SOLO pictures: [[texture, rect in the strip (canvas units), drawn over the desk]].
+func solo_pieces() -> Array:
+	var out := []
+	if not split:
+		return out
+	for named: String in _solo:
+		var sd: Dictionary = _solo[named]
+		var r: Rect2 = sd["rect"]
+		if r.has_area():
+			out.append([(sd["vp"] as SubViewport).get_texture(), Rect2(sd["at"], r.size), named == "Plate"])
+	return out
+
+
+## Held sideways, the plate's mount: [the foot of its cut stems (strip units), the radar piece's left edge x, the plate's width], or [] —
+## Console draws a short bronze arm between them, so the plate is held by the radar's piece, not standing in the air.
+func plate_mount() -> Array:
+	if not split or not _solo.has("Plate"):
+		return []
+	var sd: Dictionary = _solo["Plate"]
+	var r: Rect2 = sd["rect"]
+	if not r.has_area():
+		return []
+	var at: Vector2 = sd["at"]
+	return [at + Vector2(r.size.x * 0.5, r.size.y), _strip.x * 0.5 - (cut_r - cut_l) * 0.5, r.size.x]
+
+
+# A SOLO part's place drawn as moved (held sideways), or null if it has none.
+func _solo_shift(named: String) -> Vector2:
+	if not split or not _solo.has(named):
+		return Vector2.ZERO
+	var sd: Dictionary = _solo[named]
+	return (sd["at"] as Vector2) - (sd["rect"] as Rect2).position
+
+
+func _plate_tf(pos: float, pressed: float) -> Transform3D:
 	var o := _plate_lo.origin.lerp(_plate_hi.origin, pos)
 	var b := _plate_lo.basis.get_rotation_quaternion().slerp(_plate_hi.basis.get_rotation_quaternion(), clampf(pos, 0.0, 1.0))
 	var n := Vector3(0.0, 0.46, 0.89) # (its face's normal, toward the camera)
-	if split:
-		o.x += PLATE_WIDE_SHIFT
-	var t := Transform3D(Basis(b).scaled(Vector3.ONE * (PLATE_WIDE if split else 1.0)), o - n * PLATE_SINK * pressed)
+	return Transform3D(Basis(b).scaled(Vector3.ONE * (PLATE_WIDE if split else 1.0)), o - n * PLATE_SINK * pressed)
+
+
+## The plate: pos 0 folded .. 1 standing (a little past while it overshoots), the shutter 0 shut .. 1 open, its face
+## 0 dark .. 1 lit, pressed 0..1. Draws a frame only when it changed.
+func show_plate(pos: float, shutter: float, face: float, pressed: float, near := 1.0, far := 1.0) -> void:
+	if _plate == null:
+		return
+	var t := _plate_tf(pos, pressed)
 	var sh := _shutter_rest * Transform3D(Basis(Vector3.RIGHT, SHUTTER_OPEN * shutter), Vector3.ZERO)
 	var was_up := _plate_pos > 0.0
-	if t.is_equal_approx(_plate.transform) and sh.is_equal_approx(_shutter.transform) and _last.get("plate_face", -1.0) == snappedf(face, 0.01):
+	var lit := Vector3(snappedf(face, 0.01), snappedf(near, 0.01), snappedf(far, 0.01))
+	if t.is_equal_approx(_plate.transform) and sh.is_equal_approx(_shutter.transform) and typeof(_last.get("plate_face")) == TYPE_VECTOR3 and _last["plate_face"] == lit:
 		return
 	_plate.transform = t
 	_shutter.transform = sh
 	_plate_pos = pos
-	_last["plate_face"] = snappedf(face, 0.01)
+	_last["plate_face"] = lit
 	for m: ShaderMaterial in _glows.get("PlateGlow", []):
-		m.set_shader_parameter(&"glow", PLATE_LIT * face)
+		m.set_shader_parameter(&"glow", PLATE_LIT * face * near)
 	for m: ShaderMaterial in _glows.get("PlateDimGlow", []): # (the far chevron, as FlightGlyphs.LEAVE draws it)
-		m.set_shader_parameter(&"glow", PLATE_LIT * face * 0.55)
+		m.set_shader_parameter(&"glow", PLATE_LIT * face * 0.55 * far)
 	if (pos > 0.0) != was_up:
 		_lay_top()
 	_dirty = true
@@ -272,6 +413,7 @@ func show_plate(pos: float, shutter: float, face: float, pressed: float) -> void
 	draws += 1
 	_dirty = false
 	_top.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_draw_solo()
 
 
 ## The picture above the strip (the plate, the gauges): [[texture, region (its pixels), rect in the strip (canvas
@@ -331,7 +473,10 @@ func plate_rect() -> Rect2:
 	var r := Rect2(_flat(box.position), Vector2.ZERO)
 	for i in 8:
 		r = r.expand(_flat(box.get_endpoint(i)))
-	var c := r.get_center() # (held sideways moved whole with the piece its middle is in: its box's corners may cross a seam)
+	if split: # (held sideways: where its own picture is drawn)
+		r.position += _solo_shift("Plate")
+		return r
+	var c := r.get_center()
 	r.position += _piece(c) - c
 	return r
 
@@ -383,7 +528,7 @@ func on_desk(x: float) -> bool:
 
 
 ## A part's place in the strip (its pivot): "Stick", "Fire", "FoldLo", "FoldHi", "FoldGrip" (the lever's grip as it
-## stands), "Chart", "View", "Launch", "Screen" (the glass's middle).
+## stands), "Chart", "View", "Ship", "Launch", "Screen" (the glass's middle).
 func point(named: String) -> Vector2:
 	match named:
 		"Stick":
@@ -406,6 +551,8 @@ func point(named: String) -> Vector2:
 				var k: Node3D = _keys[named][0]
 				return to_strip(k.get_parent_node_3d().global_transform * (_keys[named][1] as Transform3D).origin)
 			var n := _node(named) # (any other part or marker: "Bubble", "BubbleRim")
+			if n != null and named.begins_with("Ledger"): # (held sideways drawn in its own picture, where it stands)
+				return _flat(n.global_position)
 			if n != null:
 				return to_strip(n.global_position)
 	return Vector2.ZERO
@@ -504,13 +651,20 @@ func show_state(stick: Vector2, lever: float, fire: bool, charging: bool, charge
 		now["k" + named] = snappedf(float(keys[named][1]), 0.01)
 	for nm: String in TANK_COL:
 		now["t" + nm] = _tank_glow.get("k" + nm, Vector2.ZERO)
-	now["plate_face"] = _last.get("plate_face", -1.0)
+	now["plate_face"] = _last.get("plate_face", Vector3(-1, -1, -1)) # (show_plate's: face, near, far)
 	if _dirty or now != _last:
 		_dirty = false
 		draws += 1
 		render_target_update_mode = SubViewport.UPDATE_ONCE
 		_top.render_target_update_mode = SubViewport.UPDATE_ONCE
+		_draw_solo()
 	_last = now
+
+
+func _draw_solo() -> void:
+	if split:
+		for named: String in _solo:
+			(_solo[named]["vp"] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 ## The fold lever knocks against its stop and springs back (it can't be thrown now).

@@ -47,7 +47,7 @@ var _fire_touch := -1
 var _screen_touches := {}
 var _lever_from := Vector2.ZERO
 var _stick_from := Vector2.ZERO
-var _press := {"Chart": 0.0, "View": 0.0, "Launch": 0.0}
+var _press := {"Chart": 0.0, "View": 0.0, "Ship": 0.0, "Launch": 0.0}
 var pops: FlightPops
 ## The glass as the dock key: on while docking can be done (held DOCK_HOLD after it can't), _dock_k its 0..1 change.
 const DOCK_TIME := 0.25
@@ -66,6 +66,7 @@ const PLATE_DOWN := 0.3
 const PLATE_GAP := 20.0 # canvas units (~11 px on a 390 phone) round the plate's touch area that the glass doesn't take
 var plate_on := false
 var _plate_t := 0.0
+var _leave_t := 0.0
 var _plate_full := 0.0
 var _plate_press := 0.0
 var _laid := ""
@@ -73,7 +74,7 @@ var _glass := {}
 
 ## Touch reach (m on the desk): a key's circle, the lever's band either side of its line, the stick's push for full.
 const R_KEY := 0.45
-const R_LEVER := 0.5
+const R_LEVER := 0.62 # (grown with the big grip, 2026-12-23)
 const STICK_FULL := 0.6
 ## Old names of the keys (before the v4 desk), for scripts that still ask for them.
 const OLD_NAMES := {"Dock": "Chart", "Leave": "View"}
@@ -92,6 +93,11 @@ func _ready() -> void:
 	bubble = FuelBubble.new()
 	bubble.console = self
 	add_child(bubble)
+	ledger = Ledger.new()
+	ledger.console = self
+	add_child(ledger)
+	band = ShieldBand.new()
+	add_child(band)
 	ShipModules.hook("guns", func() -> bool: return main.state == Main.S.FLY,
 		func() -> void: fire.held = true, func() -> void: fire.held = false)
 	ShipModules.hook("fold", func() -> bool: return main.fold != null and (_engaged() or main.fold.available()),
@@ -149,7 +155,7 @@ func _fit() -> void:
 
 
 ## A part's place on the screen: "Stick", "StickTop", "Fire", "FoldLo", "FoldHi", "FoldGrip", "Chart", "View",
-## "Launch", "Screen" (old names "Dock" and "Leave" are the chart and viewer keys).
+## "Ship", "Launch", "Screen" (old names "Dock" and "Leave" are the chart and viewer keys).
 func point(named: String) -> Vector2:
 	_fit()
 	return model.point(OLD_NAMES.get(named, named)) + strip().position
@@ -251,6 +257,7 @@ func _process(delta: float) -> void:
 		main.hud.popup.screen = screen # (hails open on this screen: PopupUI.hail)
 	for k: String in _press:
 		_press[k] = move_toward(_press[k], 0.0, delta * 4.0)
+	_step_proj(delta)
 	var fold: FoldDrive = main.fold if main != null else null
 	# (FoldDrive still builds its flat spiral button into the flight view: retired, the fold lever replaces it)
 	if fold != null and fold.button != null and fold.button.visible:
@@ -270,6 +277,7 @@ func _process(delta: float) -> void:
 		fold != null and fold.mode == FoldDrive.F.FOLD, hull, fuel, {
 		"Chart": [true, _press["Chart"]],
 		"View": [true, _press["View"], _overlay_glow()],
+		"Ship": [true, _press["Ship"]],
 		"Launch": [_can_launch(), _press["Launch"]],
 	}, delta)
 	var flying := main != null and main.state == Main.S.FLY
@@ -279,6 +287,7 @@ func _process(delta: float) -> void:
 	_step_plate(delta, flying)
 	_step_dock(delta, flying)
 	_step_tanks(delta)
+	screen.fight = main.traffic != null and main.traffic.in_fight()
 	screen.step(delta)
 
 
@@ -293,7 +302,18 @@ func _step_plate(delta: float, flying: bool) -> void:
 	var face := 0.0
 	if plate_on and _plate_t > 0.75: # (its face flickers on as it settles)
 		face = 1.0 if _plate_full > 0.18 else (1.0 if fmod(Time.get_ticks_msec() * 0.001, 0.09) < 0.05 else 0.25)
-	model.show_plate(pos, clampf(_plate_t * 3.0, 0.0, 1.0), face, _plate_press)
+	# the leave symbol moving (FlightGlyphs.draw's leave, on the plate's two glows: the near chevron and curve lift,
+	# then the far one, then a rest), quicker when pressed; stepped at 15 a second, as each step draws the desk again
+	var near := 1.0
+	var far := 1.0
+	if face >= 1.0:
+		_leave_t += get_process_delta_time() * (1.0 + 1.2 * minf(1.0, _plate_press * 3.0))
+		var t := snappedf(FlightGlyphs.loop(_leave_t, 1.5), 0.05)
+		near = 0.55 + 0.6 * maxf(0.0, 1.0 - absf(t - 0.2) / 0.22)
+		far = 1.0 + 0.8 * maxf(0.0, 1.0 - absf(t - 0.38) / 0.22)
+	else:
+		_leave_t = 0.0
+	model.show_plate(pos, clampf(_plate_t * 3.0, 0.0, 1.0), face, _plate_press, near, far)
 	if _plate_t > 0.0 or t0 > 0.0:
 		queue_redraw()
 
@@ -308,6 +328,11 @@ var _tank := {"Shield": 1.0}
 var _tank_jolt := {"Shield": 0.0}
 var _tank_flick := {"Shield": 0.0}
 var bubble: FuelBubble # the fuel gauge: FuelBubble, drawn in 2D over the desk's claw
+var ledger: Ledger # money and cards held, on the left panel's glass (Ledger)
+var band: ShieldBand # the shield: the band over the radar (ShieldBand), drawn in 2D between the desk's caps
+## The band's radius and half width in the glass's own units (the builder's BAND_R / RADAR_R and BAND_HALF / RADAR_R).
+const BAND_R := 1.46
+const BAND_HALF := 0.19
 var _crack_flash := 0.0
 var _was_empty := false
 
@@ -322,6 +347,12 @@ func _step_tanks(delta: float) -> void:
 	if bubble != null and model.has_part("Bubble"):
 		var bc := point("Bubble")
 		bubble.step(delta, bc, point("BubbleRim").distance_to(bc), main)
+	if ledger != null and model.has_part("LedgerTL") and main != null:
+		ledger.step(delta, PackedVector2Array([point("LedgerTL"), point("LedgerTR"), point("LedgerBR"), point("LedgerBL")]),
+			main.run)
+	if band != null and model.has_part("BandC"):
+		band.step(delta, point("BandC"), point("BandX"), point("BandY"), point("BandEnd0"), point("BandEnd1"), BAND_R,
+			BAND_HALF, want["Shield"])
 	var t := Time.get_ticks_msec() * 0.001
 	var tubes := {}
 	for nm: String in _tank:
@@ -374,6 +405,15 @@ func plate_rect() -> Rect2:
 	return Rect2(r.position + strip().position, r.size)
 
 
+## On the round plate: its touch area is the disc as drawn (an ellipse, seen at a slant), `grow` more round it.
+func on_plate(at: Vector2, grow := 0.0) -> bool:
+	var r := plate_rect()
+	if not r.has_area():
+		return false
+	var d := (at - r.get_center()) / (r.size * 0.5 + Vector2(grow, grow))
+	return d.length_squared() <= 1.0
+
+
 # The glass turning into the dock key and back.
 func _step_dock(delta: float, flying: bool) -> void:
 	var want := flying and _can_dock() and not screen.hailing
@@ -401,6 +441,7 @@ func _step_dock(delta: float, flying: bool) -> void:
 	_dock_press = move_toward(_dock_press, 0.0, delta * 5.0)
 	screen.dock_k = _dock_k
 	screen.dock_pulse = _dock_pulse
+	screen.dock_press = _dock_press
 	if _dock_k > 0.0 or k0 > 0.0 or p0 > 0.0:
 		queue_redraw()
 
@@ -432,8 +473,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if t.pressed:
-			var pr := plate_rect()
-			if pr.has_area() and pr.grow(4.0).has_point(t.position):
+			if on_plate(t.position, 4.0):
 				_plate_press = 1.0
 				if _can_leave():
 					main.leave_orbit()
@@ -487,7 +527,7 @@ func on_glass(at: Vector2) -> Vector2:
 # A finger came down on the console: which part does it take? True if it took one.
 func _touch(index: int, at: Vector2, px: float) -> bool:
 	var s := strip()
-	for k: String in ["Chart", "View", "Launch"]:
+	for k: String in ["Chart", "View", "Ship", "Launch"]:
 		if k == "Launch" and not fitted("launch"):
 			continue
 		if at.distance_to(point(k)) < R_KEY * px:
@@ -499,6 +539,8 @@ func _touch(index: int, at: Vector2, px: float) -> bool:
 					if main.hud.overlay != null:
 						main.hud.overlay.cycle()
 						queue_redraw()
+				"Ship": # (the ship viewer: your components, as the top bar's ship key)
+					main.hud.open_viewer()
 				"Launch":
 					if _can_launch():
 						main.wing.toggle()
@@ -506,10 +548,11 @@ func _touch(index: int, at: Vector2, px: float) -> bool:
 	# the glass and its collar (a tap on the collar counts at the glass's edge)
 	var g := on_glass(at)
 	if g.length() < 1.5:
-		var pr := plate_rect()
-		if pr.has_area() and pr.grow(PLATE_GAP).has_point(at):
+		if projecting() and not on_plate(at, PLATE_GAP):
+			return true # (the glass is a projector's lens just now: a press does nothing)
+		if on_plate(at, PLATE_GAP):
 			return true # (the gap between the plate and the glass: neither)
-		g = g.limit_length(1.0)
+		g = ConsoleScreen.dome(g.limit_length(1.0)) # (the glass is a shallow dome: its picture swells in the middle)
 		var on_screen := (g * 0.5 + Vector2(0.5, 0.5)) * Vector2(ConsoleScreen.SIZE)
 		if dock_on and _dock_k > 0.5 and not screen.hailing and not screen.on_module(on_screen):
 			if _dock_since >= DOCK_GRACE and _can_dock(): # (a tap meant for the radar as it turned docks nothing)
@@ -518,6 +561,8 @@ func _touch(index: int, at: Vector2, px: float) -> bool:
 			return true
 		if screen.press(index, (g * 0.5 + Vector2(0.5, 0.5)) * Vector2(ConsoleScreen.SIZE)):
 			_screen_touches[index] = true
+		elif main.state == Main.S.FLY:
+			screen.tap() # (nothing else on the glass: the next screen; before 2026-12-23 such a tap did nothing)
 		return true
 	if main.state != Main.S.FLY:
 		return model.on_desk(at.x - s.position.x) # (while a hail waits, only the glass answers)
@@ -564,12 +609,28 @@ func _pull(at: Vector2) -> void:
 func _draw() -> void:
 	var s := strip()
 	var tex := model.get_texture()
+	var solos := model.solo_pieces() # (held sideways: the ledger under the desk, the plate over it)
+	for so: Array in solos:
+		if not so[2]:
+			draw_texture_rect(so[0], Rect2((so[1] as Rect2).position + s.position, (so[1] as Rect2).size), false)
 	for p in model.pieces():
 		var r: Rect2 = p[1]
 		draw_texture_rect_region(tex, Rect2(r.position + s.position, r.size), p[0])
 	for top: Array in model.top_pieces(): # (the plate and the gauges standing above the strip: their own little picture)
 		var tr: Rect2 = top[2]
 		draw_texture_rect_region(top[0], Rect2(tr.position + s.position, tr.size), top[1])
+	var mount := model.plate_mount() # (held sideways: a short bronze arm from the radar's piece to the plate's stems)
+	if not mount.is_empty() and _plate_t > 0.0:
+		var foot: Vector2 = (mount[0] as Vector2) + s.position
+		var x1: float = float(mount[1]) + s.position.x + 2.0
+		var th := float(mount[2]) * 0.13
+		var y := foot.y - th * 1.1
+		_bronze_bar(Rect2(foot.x - th * 1.2, y, x1 - foot.x + th * 1.2, th))
+		_bronze_bar(Rect2(foot.x - th * 1.5, y - th * 0.35, th * 1.1, th * 1.7)) # the collar round the stems
+		_bronze_bar(Rect2(x1 - th * 0.5, y - th * 0.45, th * 0.6, th * 1.9)) # the flange on the radar's piece
+	for so: Array in solos:
+		if so[2]:
+			draw_texture_rect(so[0], Rect2((so[1] as Rect2).position + s.position, (so[1] as Rect2).size), false)
 	# the glass: the screen's picture laid on the glass's own triangles as drawn
 	if not _glass.is_empty():
 		var pts := PackedVector2Array()
@@ -579,11 +640,76 @@ func _draw() -> void:
 			pts.append(gc + (q + s.position - gc) * sink)
 		var cols := PackedColorArray()
 		cols.resize(pts.size())
-		cols.fill(Color.WHITE)
+		var shown := 1.0 - _proj_off # (projecting: the picture goes, the dark glass is a lens)
+		cols.fill(Color(shown, shown, shown))
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _glass["index"], pts, cols, _glass["uvs"],
 			PackedInt32Array(), PackedFloat32Array(), screen.get_texture().get_rid())
-		if _dock_k > 0.0:
+		if _proj > 0.0:
+			_draw_lens(pts)
+		if _dock_k > 0.0 and shown > 0.0:
 			_draw_collar(gc, sink)
+
+
+# ---------------------------------------------------------------- the projector (a785's hologram event boxes)
+# The user, 2026-12-23: "The radar screen should go away while its projecting too". project(amount, colour): the
+# glass's picture flicks off (PROJ_FLICK s) and the dark glass glows in the speaker's colour, brightest at the middle,
+# with a slow shimmer; a press on the glass does nothing meanwhile; back as it was at amount 0. glass_centre() and
+# glass_radius() are the glass as drawn on the screen (canvas units).
+const PROJ_FLICK := 0.1
+const BRONZE := Color(0.62, 0.45, 0.24)
+const BRONZE_HI := Color(0.93, 0.76, 0.48)
+const BRONZE_LO := Color(0.2, 0.13, 0.07)
+var _proj := 0.0
+var _proj_col := Color(0.5, 0.8, 1.0)
+var _proj_off := 0.0 # 0 the picture shown .. 1 gone
+
+
+func project(amount: float, colour: Color) -> void:
+	_proj = clampf(amount, 0.0, 1.0)
+	_proj_col = colour
+	queue_redraw()
+
+
+func projecting() -> bool:
+	return _proj > 0.0 or _proj_off > 0.0
+
+
+func glass_centre() -> Vector2:
+	_fit()
+	return (_glass.get("c", Vector2.ZERO) as Vector2) + strip().position
+
+
+## The glass's radius as drawn (its widest, across; seen at a slant it is an ellipse a little shorter up and down).
+func glass_radius() -> float:
+	_fit()
+	var r := 0.0
+	var c: Vector2 = _glass.get("c", Vector2.ZERO)
+	for q: Vector2 in _glass.get("points", PackedVector2Array()):
+		r = maxf(r, q.distance_to(c))
+	return r
+
+
+func _step_proj(delta: float) -> void:
+	var want := 1.0 if _proj > 0.0 else 0.0
+	if _proj_off != want:
+		_proj_off = move_toward(_proj_off, want, delta / PROJ_FLICK)
+		queue_redraw()
+	elif _proj > 0.0:
+		queue_redraw() # (the shimmer)
+
+
+# The lens glow: the glass's own triangles again, coloured by how near the middle each point is.
+func _draw_lens(pts: PackedVector2Array) -> void:
+	var t := Time.get_ticks_msec() * 0.001
+	var cols := PackedColorArray()
+	var uvs: PackedVector2Array = _glass["uvs"]
+	for i in pts.size():
+		var d := (uvs[i] - Vector2(0.5, 0.5)).length() * 2.0
+		var sh := 0.85 + 0.15 * sin(t * 2.3 + d * 5.0 + uvs[i].x * 3.0)
+		var k := _proj * (1.0 - d * d * 0.85) * sh
+		cols.append(Color(_proj_col.r, _proj_col.g, _proj_col.b, clampf(k, 0.0, 1.0)))
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _glass["index"], pts, cols, PackedVector2Array(),
+		PackedInt32Array(), PackedFloat32Array())
 
 
 # The collar catching teal while the glass is the dock key (an ellipse round the glass as drawn, a slow breath, and a
@@ -617,3 +743,15 @@ func _overlay_glow() -> Dictionary:
 	var off := ConsoleModel.KEY_GLOW * 0.55
 	return {"ViewGlow": OVERLAY_ON if (m == FlightOverlay.ROUTES or m == FlightOverlay.BOTH) else off,
 		"ViewBorderGlow": OVERLAY_ON if (m == FlightOverlay.TERRITORY or m == FlightOverlay.BOTH) else off}
+
+
+# A bronze rod seen from the side, lit from above like the desk's: a highlight along its top, dark beneath.
+func _bronze_bar(r: Rect2) -> void:
+	var ys := [0.0, 0.22, 0.5, 0.85, 1.0]
+	var cs := [BRONZE.darkened(0.1), BRONZE_HI, BRONZE, BRONZE.darkened(0.45), BRONZE_LO]
+	for i in 4:
+		var y0: float = r.position.y + r.size.y * float(ys[i])
+		var y1: float = r.position.y + r.size.y * float(ys[i + 1])
+		draw_polygon(PackedVector2Array([Vector2(r.position.x, y0), Vector2(r.end.x, y0), Vector2(r.end.x, y1),
+			Vector2(r.position.x, y1)]), PackedColorArray([cs[i], cs[i], cs[i + 1], cs[i + 1]]))
+	draw_rect(r, Color(BRONZE_LO, 0.7), false, 1.0)

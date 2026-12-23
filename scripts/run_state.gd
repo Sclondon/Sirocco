@@ -106,7 +106,7 @@ func _init(seed_ := 0, side_ := 0, start_ := -1, hull_ := -1) -> void:
 	for g in Data.GOODS.size():
 		cargo.append(0)
 		paid.append(0)
-	for p in Data.PLANETS.size():
+	for p in Data.PLANETS.size() + Data.stations().size(): # (planets, then the stations' ports: Data.station)
 		var f: Array[float] = []
 		for g in Data.GOODS.size():
 			f.append(rng.randf_range(0.85, 1.15))
@@ -173,7 +173,7 @@ func fire_interval() -> float:
 ## A good's price at port p (its lean there, drift and mood): the market panel's graphs, and every card of the good
 ## is priced from it.
 func price(p: int, g: int) -> int:
-	var d: Dictionary = Data.PLANETS[p]
+	var d: Dictionary = Data.PLANETS[p] if not Data.is_station(p) else STATION_ROW # (a station leans nowhere)
 	var m := 1.0
 	if Data.is_spice(g): # each grade cheap only on its own spice world, dearer the further from it (Data.spice_markup)
 		m = Data.spice_markup(p, g)
@@ -216,7 +216,7 @@ func haul_k(p: int, i: int) -> float:
 
 ## What card c costs off port p's table.
 func card_price(p: int, c: int) -> int:
-	return maxi(1, roundi(card_sell(p, c) * BUY_K * (Cards.HAGGLE_K if parts.has("haggler") else 1.0) * rep_price(p)))
+	return maxi(1, roundi(card_sell(p, c) * BUY_K * (STATION_BUY_K if Data.is_station(p) else 1.0) * (Cards.HAGGLE_K if parts.has("haggler") else 1.0) * rep_price(p)))
 
 
 ## The cards laid out at port p now.
@@ -393,6 +393,8 @@ func part_slots() -> int:
 ## 1), charters only in their faction's space, changing every OFFER_DAYS. The same for a seed, port and period.
 func offers(p: int) -> Array[String]:
 	var out: Array[String] = []
+	if Data.is_station(p):
+		return out # (a station trades only)
 	var dev := Data.port_dev(p)
 	if dev <= 0 or not rep_open(Data.planet_faction(p), "parts"):
 		return out
@@ -1819,7 +1821,7 @@ func _sync() -> void:
 
 
 func _deal() -> void:
-	var ports := Data.markets()
+	var ports := Data.ports()
 	var shown := 0
 	for p in ports:
 		shown += table_size(p)
@@ -1833,7 +1835,7 @@ func _deal() -> void:
 			var n := maxi(1, roundi(int(Cards.COPIES[r - 2]) * k))
 			for j in n:
 				var at := _home_for(c, ports)
-				if Data.is_spice(Cards.good(c)) and Data.PLANETS[at].get("spice", false) and Data.spice_source(Cards.good(c)) != at and rng.randf() > SPICE_OTHER_K:
+				if Data.is_spice(Cards.good(c)) and _spice_world(at) and Data.spice_source(Cards.good(c)) != at and rng.randf() > SPICE_OTHER_K:
 					continue # (a spice world's other spices only now and then: the rest are not in this run's deck)
 				stocks[at].append(c)
 	for p in ports:
@@ -1841,8 +1843,35 @@ func _deal() -> void:
 		_lay(p)
 
 
+# Stations are ports of their own (the user, 2026-12-23: "The stations are their own shop, but max of 3"; Data.station).
+# A station lays out at most STATION_TABLE cards in one row from its own back room, restocks like any port, keeps its
+# own prices and want; its standing is its system's holder's (a waystation's nobody's, so its table is never shut to
+# the wanted). The reason to stop (the coordinator's suggestion, tuned with tools/card_sim.gd): a crossroads, every
+# suit alike and every good; the higher ranks and the spices a little likelier than on a planet's table; dearer to buy.
+# Selling there is as at a port: the same sets, its own want, and a capital's station sways its system's war as its
+# planets do (a waystation's sales sway nobody's). Trade only: no shipyard or ships pages, no orders posted there.
+# Numbers Claude's.
+const STATION_TABLE := 3
+static var STATION_W := 0.04 # a card's weight toward a station's back room (any suit; a planet's own suit is 1)
+static var STATION_HIGH := 1.0 # ... times 1 + this x (rank - 2) / 12: an Ace twice a 2's
+static var STATION_SPICE := 2.0 # ... spices this much more again (elsewhere off their worlds they are 0.4)
+static var STATION_BUY_K := 1.2 # cards cost this much more off a station's table
+const STATION_ROW := {"cheap": [], "dear": []}
+
+
+func _station_weight(c: int) -> float:
+	var x := STATION_W * (1.0 + STATION_HIGH * float(Cards.rank(c) - 2) / 12.0)
+	return x * (STATION_SPICE if Data.is_spice(Cards.good(c)) else 1.0)
+
+
+func _spice_world(p: int) -> bool:
+	return not Data.is_station(p) and bool(Data.PLANETS[p].get("spice", false))
+
+
 ## How many cards port p lays out: one plus its development and resources (Data.port_dev, port_res), 3 to 6.
 static func table_size(p: int) -> int:
+	if Data.is_station(p):
+		return mini(STATION_TABLE, TABLE_MAX)
 	return clampi(1 + Data.port_dev(p) + Data.port_res(p), mini(3, TABLE_MAX), TABLE_MAX) # at most 6 (the user: "6 should just be the max, depends on the development and resources of the planet")
 
 
@@ -1856,13 +1885,15 @@ func _home_for(c: int, ports: Array) -> int:
 		if Data.sells(p, g) or g == Data.SPICE: # (Ochre, the common fuel, at every port)
 			var s := Cards.suit_of_port(p)
 			x = NOBODY_SUIT if s < 0 else (OWN_SUIT if s == Cards.suit(c) else OTHER_SUIT)
-			if Data.is_spice(g) and Data.PLANETS[p].get("spice", false):
+			if Data.is_spice(g) and _spice_world(p):
 				# a spice world: only its holder's suit; its own spice most, the other three now and then
 				x = 0.0 if s != Cards.suit(c) else x * (SPICE_HOME_K if Data.spice_source(g) == p else SPICE_OTHER_K)
 			elif Data.is_spice(g):
 				x *= OCHRE_ELSE_K if g == Data.SPICE else SPICE_ELSE_K # elsewhere spices turn up rarely (Ochre, the common fuel, less so)
 			if contested_by(Data.planet_system(p)) == Cards.suit(c):
 				x = maxf(x, OWN_SUIT * 0.6) # contested: the rival's suit comes in too
+			if Data.is_station(p):
+				x = _station_weight(c)
 		w.append(x)
 		tot += x
 	if tot <= 0.0:
@@ -1903,7 +1934,8 @@ func _lay(p: int) -> void:
 
 
 func _restock() -> void:
-	var ports := Data.markets()
+	var ports := Data.ports()
+	var planets := Data.markets() # (back rooms pass cards on to planets only: a station keeps what is dealt or sold to it)
 	for p in ports:
 		if p == first_port and day < FIRST_HOLD_DAYS:
 			pass # the first hand's match waits until the player deals there (approve)
@@ -1911,11 +1943,11 @@ func _restock() -> void:
 			_lay(p)
 		if not stocks[p].is_empty() and rng.randf() < DRIFT:
 			var c: int = stocks[p].pop_at(rng.randi() % stocks[p].size())
-			var to := ports[rng.randi() % ports.size()]
+			var to := planets[rng.randi() % planets.size()]
 			for tries in 6:
 				if Data.sells(to, Cards.good(c)) and to != p:
 					break
-				to = ports[rng.randi() % ports.size()]
+				to = planets[rng.randi() % planets.size()]
 			stocks[to].append(c)
 
 

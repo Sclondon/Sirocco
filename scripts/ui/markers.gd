@@ -94,7 +94,11 @@ func _draw() -> void:
 				best_col = main.wonders.color(k).lightened(0.3)
 				toll = 0
 
-	if main.has_course() and (main.course < 0 or not main.course_via.is_empty()):
+	var sos := MapUI.distress_course(main) if main.course_via.is_empty() else {}
+	if not sos.is_empty(): # a distress signal: its beacon, and the arrow in its colour
+		var lk := clampf(float(sos.get("left", 0.0)) / maxf(float(sos.get("life", 1.0)), 0.01), 0.0, 1.0)
+		_mark(cam, sos["pos"], MapUI.DISTRESS, 16.0, true, lk)
+	elif main.has_course() and (main.course < 0 or not main.course_via.is_empty()):
 		# a gate mouth on the way, or a place that is not a planet (a destination, a station)
 		_mark(cam, main.course_point(), Color(1.0, 0.85, 0.45), 9.0, true)
 	elif main.course >= 0:
@@ -124,7 +128,7 @@ func _draw() -> void:
 			var tw := font.get_string_size(ts, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
 			var at := sp + Vector2(-(tw + 24.0) * 0.5, 12.0)
 			draw_circle(at + Vector2(9, 0), 10.0, Color(0, 0, 0, 0.7))
-			draw_circle(at + Vector2(9, 0), 8.0, tc)
+			Icon.draw_coin(self, at + Vector2(9, 0), 8.0, Icon.coin_mod(tc))
 			draw_string_outline(font, at + Vector2(24, 9), ts, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 6, Color(0, 0, 0, 0.7))
 			draw_string(font, at + Vector2(24, 9), ts, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, tc)
 
@@ -138,7 +142,8 @@ func _angle_off(from: Vector3, fwd: Vector3, pos: Vector3) -> float:
 
 
 ## A ring where pos is on screen; with edge_arrow, an arrow at the edge pointing the way when it is not.
-func _mark(cam: Camera3D, pos: Vector3, c: Color, r: float, edge_arrow: bool) -> void:
+## With beacon (a distress signal's life share, 0..1) the ring is its beacon (MapUI.draw_beacon).
+func _mark(cam: Camera3D, pos: Vector3, c: Color, r: float, edge_arrow: bool, beacon := -1.0) -> void:
 	var rect := get_rect()
 	var inset := rect.grow(-48.0)
 	var top_pad := 120.0
@@ -148,7 +153,10 @@ func _mark(cam: Camera3D, pos: Vector3, c: Color, r: float, edge_arrow: bool) ->
 	var behind := cam.is_position_behind(pos)
 	var sp := cam.unproject_position(pos)
 	if not behind and inset.has_point(sp):
-		draw_arc(sp, r, 0.0, TAU, 24, c, 3.0, true)
+		if beacon >= 0.0:
+			MapUI.draw_beacon(self, sp, r, beacon)
+		else:
+			draw_arc(sp, r, 0.0, TAU, 24, c, 3.0, true)
 		return
 	if not edge_arrow:
 		return

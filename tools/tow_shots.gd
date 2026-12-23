@@ -6,12 +6,15 @@ extends SceneTree
 
 var out := "user://tow_shots"
 var clip := false
+var spin := false # (--spin: only the turning cards: 6 s straight and 3 s turning, every 3rd frame)
 
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			out = a.substr(6)
+		if a == "--spin":
+			spin = true
 		if a == "--clip":
 			clip = true
 	DirAccess.make_dir_recursive_absolute(out)
@@ -67,6 +70,20 @@ func _frames(main, n: int, turn: float, film: String) -> void:
 			await _shot("%s_%03d" % [film, f / 2])
 
 
+## A clip of n frames (every 3rd shot): turning at turn rad/s for the first 70; at frame 20 a dash to the right or the fold drive on (and off at 150).
+func _film(main, name: String, n: int, turn: float, what: String) -> void:
+	for f in n:
+		if turn != 0.0 and f < 70:
+			main.ship.heading += turn / 30.0
+		if f == 20 and what == "dash":
+			print("TOW dash ", main.dash.go(Vector2(1, 0)))
+		if what == "fold" and (f == 20 or f == 150):
+			main.fold.toggle()
+		await process_frame
+		if f % 3 == 0:
+			await _shot("%s_%03d" % [name, f / 3])
+
+
 func _report(main, name: String) -> void:
 	var t: CardTow = main.lanes.tow
 	print("TOW %s: traders' cards %d, mine %d, instances %d, process %.2f ms" % [name, t.counts[0], t.counts[1],
@@ -89,6 +106,17 @@ func _run() -> void:
 	await _shot("orbit_drifter7")
 	_report(main, "orbit")
 	var start := Vector3(2600, 0, 5500)
+	if spin: # the cards turning: four short clips, straight, a hard turn, a dash, a fold (every 3rd frame)
+		_hand(main, 7)
+		_fly(main, start, Vector3(1, 0, 0.3))
+		for f in 30:
+			await process_frame
+		await _film(main, "spin_straight", 150, 0.0, "")
+		await _film(main, "spin_turn", 120, 1.8, "")
+		await _film(main, "spin_dash", 90, 0.0, "dash")
+		await _film(main, "spin_fold", 210, 0.0, "fold")
+		quit()
+		return
 	# the Drifter with 2 and 7
 	for n in [2, 7]:
 		_hand(main, n)

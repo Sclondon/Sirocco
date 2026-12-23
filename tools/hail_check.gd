@@ -58,9 +58,11 @@ func _run() -> void:
 	var near_hails := 0
 	var lanes: Lanes = main.lanes
 	for g in lanes.groups:
-		if g["kind"] != "trader":
+		# a run trader (only they hail: plain lane traders are lights that never do), out flying, not met yet
+		if g["kind"] != "trader" or not g.has("lt") or g.get("away", false) or g.get("met", false) \
+				or g["members"][0].get("efwd") != null:
 			continue
-		var p: Vector3 = g["members"][0]["pos"]
+		var p: Vector3 = g["p"] # (a far group's members are not placed: their pos is stale)
 		var clear := true
 		for i in Data.PLANETS.size():
 			if p.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + 400.0:
@@ -83,7 +85,7 @@ func _run() -> void:
 		main.traffic._met_day = -1000.0
 		var was_popup := false
 		for t in 60 * 8:
-			var q: Vector3 = g["members"][0]["pos"]
+			var q: Vector3 = g["members"][0]["pos"] if g["near"] else g["p"]
 			# kept 25 m behind it, nose on it: flown up to on purpose
 			var way: Vector3 = g["members"][0].get("fwd", Vector3.FORWARD)
 			main.ship.position = q - way.normalized() * 25.0

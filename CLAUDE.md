@@ -9,8 +9,11 @@ On the arcade (live build 43ff170), open to everyone since 2026-12-21 (the user'
 early access, not featured), github.com/Sclondon/Sirocco (branch `master`, Pages
 from master /). Export: `"$G" --headless --path . --export-release "Web" build/index.html`, **then always
 `node tools/patch_web_gl.js build/index.js`** (without it the page's JS heap grows ~15 MB a minute and phones kill
-the tab: Emscripten's GL id tables all grow with one shared counter; the tool's header has the story, its master copy
-is GameCommon's `web/patch_web_gl.js`; `tools/rc_check/serve.js` refuses an unpatched build), commit `build/` with the
+the tab: Emscripten's GL id tables all grow with one shared counter; since 2026-12-23 it also makes the game heap
+grow at most 8 MB past what is asked for, not 20% of its size: 265 -> 229 MB in flight, each grow at load ~1 ms in
+Chrome, none in flight, timings in `window.__grows`; the tool's header has the story, its master copy
+is GameCommon's `web/patch_web_gl.js` (without the heap step until it has shipped here); `tools/rc_check/serve.js`
+refuses a build missing either patch), commit `build/` with the
 source, then bump `?v=` on SIROCCO_URL in the site's games.tsx (`arcade-publish` skill). Godot 4.8's export templates
 are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contained mode), not %APPDATA%.
 **.import files** (2026-12-23): every `--import` or editor run rewrites all of them with LF line endings;
@@ -214,7 +217,12 @@ regeneration (`git checkout -- <file>`, then `--import`).
   under `outpost_cap` (0.5) x its planet's drawn radius far off, let go over `outpost_cap_from`-`outpost_cap_to`
   (500-1100). **Sizes are target radii** (the user, 2026-12-22: "the space stations also need to be smaller"):
   `Lanes.STATION_R` 15 (capital stations and waystations, 30 m across, a quarter of a planet's radius) and `SAT_R`
-  (relay 2.5, survey 1.8, beacon 0.5: all under the Drifter carrier's 15 m), each model scaled to fit when loaded
+  (relay 1.0, survey 0.8, beacon 0.35 since the user's "The satellites and surverours etc need to be much smaller",
+  2026-12-23; were 3 / 4 / 1.2: beside the Drifter riding an orbit, drawn ~7.8 long, the survey probe is ~1.6 across
+  and 3.9 to its antenna tip, the relay 3.3 to its dish, the beacon a 4.3 m spindle; they never take FlightScale,
+  since they always sit at orbit height, the ship's own orbit stage, so the proportion holds there and past the
+  orbit, where the ship is drawn twice as long, they look half as big against it, as ships landing do; the
+  highliners' mouth beacons keep 1.2, `Gates.MOUTH_BEACON`), each model scaled to fit when loaded
   (`_half_width`: half its widest of x or z), so a rebuilt model drops in at the right size. A capital station counts
   in its system's extent (`Main.sys_outer`: zones and true size reach past it) and near it (`_by_gate`), so its
   planet is whole beside it; inside a system's own extent that system is active even where zones overlap.
@@ -291,7 +299,15 @@ regeneration (`git checkout -- <file>`, then `--import`).
   `_land_step`, `land_time` 2 s, a tap skips): straight down to 0.25 over the ground, nose over, shrinking, with air
   a heat glow round it and a heat trail streaming up (Fx glow sprite and `comet_tail` plume: no new shader), on an
   airless world a dust puff, on a gas giant (no ground) it fades into the cloud tops (`_land_fade`). Undocking
-  after a landing plays the lift-off backwards with the engines bright. The bot docks straight away. Dev sliders
+  after a landing plays the lift-off backwards with the engines bright. **The ship rolls over with the view** (the
+  user, 2026-12-23: "your ship should flip upside down as well in time with the rotating planet (or rather the camera
+  should rotate with the ship)"): over the landing's first half (`Main.land_roll`, `LAND_ROLL_FROM` 0.06,
+  `LAND_ROLL_LEN` 0.5) PortView turns the camera and the ship's model half round about the line from the camera
+  through the ship, so the ship stays put on screen while the planet wheels from below to overhead; then the drop
+  (`LAND_DOWN_FROM` 0.4 on): the camera rides with the ship (where the chase camera had it, in the ship's frame), so
+  it shrinks in place toward the ground, and settles into the docked view over the last half of the drop. The
+  lift-off is the same backwards. `tools/port_view_shots.gd --ease --film=1` films both (no cuts at Zahra and
+  Glacis; at most 9 degrees a frame of roll). The bot docks straight away. Dev sliders
   "ship size in orbit", "ship size landed", "landing time". Numbers Claude's.
 - **Decision: prominences and flares are one shared ribbon mesh moved by one shader** (the user, 2026-12-22: "stars
   need flares and arcs"). `scripts/fx/prominences.gd` (`Prominences`, a MeshInstance3D hung on each star's root by
@@ -591,7 +607,11 @@ regeneration (`git checkout -- <file>`, then `--import`).
   one every `RIBBON_STEP` along the stern's path, filled between frames along the arc flown (Hermite from the
   headings), each square to the ship's heading then. A section never moves after it is laid; it only widens
   (its `back` grows with age x the speed it was laid at) and fades. On the inside of a turn a side stops at
-  `RIBBON_INNER` (0.85) of the turn's radius, eased along the strip and soft-min'd into the half-width. Before, the
+  `RIBBON_INNER` (0.85) of the turn's radius, eased along the strip (a plain min) and soft-min'd into the half-width
+  over `RIBBON_ROUND` x the wake's size share; the side is squeezed, not cut: every line across keeps its share of
+  it, so both arms and their crests stay whole and bunch on the inside (the user, 2026-12-23: "The wake disappears
+  when you turn"; before, a soft min chained along the strip crept below zero and pulled the small wake's inner side
+  past the middle, and the cut side faded, so in any cruise turn one arm went and the other was faint). Before, the
   strip was rebuilt each frame from the 26-unit trail with its width by distance behind the ship, so in a turn the V
   swung with the ship, and its inner side (half-width ~238 against a ~260 turn radius) folded back over itself.
   `tools/wake_probe.gd` counted hundreds of folded edges in every turn at 60, 30 and 20 fps; now there are 0.
@@ -649,13 +669,14 @@ regeneration (`git checkout -- <file>`, then `--import`).
   (stirred stars stretched, haze read displaced: `stretch_k`, `haze_bend`) stays.
   **The small wake** (the user, 2026-12-23: "You should always leave a small wake"): the same ribbon at any speed,
   from nothing at rest. The strength is speed / 320. At cruise (0.125) it is `SMALL_W` (0.085) of the fold's size (about four ship widths across at the foot of the screen),
-  with `SMALL_AMP` (0.4) of the light (`_small_alpha`). Each section carries its size share and its lens share in
+  with `SMALL_AMP` (0.65, was 0.4) of the light (`_small_alpha`). Each section carries its size share and its lens share in
   UV2 (`_shape`, `_lens_share`), so the fold's wave swells out of it and sinks back into it as one ribbon.
   **The lens pass runs only for a fold's wave** (`Galaxy.lens_on()`: the ship's own at `LENS_FROM` 0.25 or more, a
   let-go one from a fold, or a highliner's driven one). The small wake bends nothing. Its dust threads and crest edge
-  are faint: hardly any dust, a faint edge (`SMALL_DUST` -0.7, `SMALL_GLINT` 1, in wake.gdshader), so the towed cards stand alone in it.
+  are faint: hardly any dust, an edge you can see over black space on a phone (`SMALL_DUST` -0.7, `SMALL_GLINT` 1.6, was 1, in wake.gdshader).
   It swells in hard turns (`TURN_W`) and on a dash (`DASH_W`, read from `main.dash._t`), and stays under `LENS_FROM`.
-  In a cruise turn tighter than its width, only the cut inner side fades, so the outer arm stays.
+  In every turn both arms stay (squeezed on the inside, above). `tools/wake_turn_clip.gd` films cruise, gentle turns,
+  full lock both ways, a slalom, a dash in a turn and a fold with a turn at 390x844.
   Cost: cruising at 390x844 on the desktop (vsync off) took 9.1-9.6 ms a frame without the lens, against 9.9-11.4 ms
   with it forced on (what cruising cost before, when the faint ribbon kept the lens on). Numbers Claude's.
   Cost (390x844, first version): desktop GPU +0.1-0.2 ms in the main pass and 0.25-0.38 ms for the slope picture,
@@ -682,14 +703,25 @@ regeneration (`git checkout -- <file>`, then `--import`).
   (met pirates move into `Main.pirates`). **The encounter box** (the user, 2026-12-22: "the encounters shouldnt just
   have a check or x button, we should have a character text box say something, or the game narrator describes the
   event and your options"): `scripts/ui/talk_box.gd` (`TalkBox`, `Main.talk`, `Main._talk()`) above the console, a
-  speaker's bust (the console screen's code-drawn kinds: pirate visor, hooded trader, in their colour), name and
-  house or band, or the narrator's symbol when nobody is there; typed-out lines (a tap finishes them), full-width
-  choices with their cost or risk, dimmed with the reason; a reply line, then flight. Every word is in
+  hologram screen projected from the radar (2026-12-23, the user's drawing; its header has the order) by one straight
+  cone of light over the side panels (the user: "Why is the hologram trying to avoid the panel?"), the radar's picture
+  off while it projects (`Console.project`, the user's ask); the speaker
+  (BustView's model, or a drawn stand-in) behind the frame's arch, rising out of the box's top edge once the arch has
+  unfolded (and sinking before it folds), standing in a stage of at most 390x400 units, no wider than the arch (a1d3509
+  frames the figure to the stage's height); **the ornate frame** (the user's pick of two, 2026-12-23, after "more
+  curved and Indian looking": `TalkBox.frame_shape` 2): an ogee arch with lobes and buds over the box, scooped
+  corners, a jali lattice in the arch, the choices as cartouches with buds past their tips (`KEY_PAD` px of room);
+  held sideways the box is wide and low, its choices side by side, so the speaker has room in the arch above it.
+  Name and house in its top row, or the
+  narrator's symbol; lines typing in as Guild runes that turn into English (`RuneText`, the GuildScript font copied
+  from GuildArchive), then the full-width choices unfolding in one by one, taking taps only once in; a reply line,
+  then flight. `tools/holo_talk_v2.gd` (stills, `--clip`). Every word is in
   `scripts/encounter_lines.gd` (`EncounterLines`: variants per encounter, a voice per house by the system the trader
   flies in, names). Pirates: pay / fight / fold away (new); traders: buy or sell / no; wrecks: board / leave (new: they
   used to be taken on contact; a left wreck is never asked again); dry tank: tow / crawl on; wrecked: go on. The game
-  holds (`S.POPUP`); the chase camera keeps the ship above the box (`_talk_lift` in `_clear_console`). The frame,
-  the bust's glass well (`Inset`) and the choices are the panel kit (below). `tools/encounter_check.gd` opens every
+  holds (`S.POPUP`); the box may cover the ship (`TalkBox.top_share` is 1, so `_talk_lift` lifts the camera only
+  for the swap view). The speaker mumbles as the runes type (`Voice.me.begin`, `shown` by runes arrived, `stop`;
+  the typing rests after commas and full stops, `Voice.pause_after`). `tools/encounter_check.gd` opens every
   encounter, takes every choice and takes the phone stills. Words and layout Claude's.
   No timer (`Main.next_encounter` is unused, kept for old tools).
   `traffic.enabled = false` (tools) stops meetings and new ships. Numbers in DESIGN.md, Claude's picks.
@@ -703,6 +735,35 @@ regeneration (`git checkout -- <file>`, then `--import`).
   of top speed). Pirates keep their own rule but wait `pirate_pause` (20 s of flight) after another encounter.
   `tools/hail_check.gd`: the bot flies to Earth from three sides with the pause run out (0 hails each; 2 each with
   the old rule) and then flies up to a lane trader in open space (1 hail). Numbers Claude's.
+- **Sound** (the user, 2026-12-23: voices "banjo kazooie style", then music and effects; the first samples approved:
+  "The voices sound good", "The audio sounds good"). Two autoloads: `Sounds` (`scripts/sound.gd`, `Sound.me`) and
+  `Voices` (`scripts/voice.gd`, `Voice.me`).
+  - **Voices**: 7 synthesised syllables per voice (pirate, trader, Ossuren, Vael, Karst, Nacre, keeper, Corith), made
+    by `tools/render_voices.gd`, no samples. The encounter box calls `begin` / `shown(n)` (a letter counts when its
+    rune appears) / `stop`, and rests `Voice.pause_after(c)` at commas and stops; `say()` is for lines that show
+    whole (the plea card). `syllable` fires for mouths, muted or not. The narrator is silent.
+  - **Music and effects** come from the sound agent's workshop (`C:\Projects\AudioWorkshop\sirocco`, LIST.md says
+    what each is for, SOURCES.md the credits, all CC0). The balance is baked into the files: everything plays at 0 dB.
+    Three buses under Master (Music, Effects, Voices), each with a level kept in `user://settings.cfg` [sound], plus
+    one mute for all (the speaker key on the ship viewer, `MuteKey`, self-contained so it can move).
+  - **Rules**: no sound before the first press, and the master is muted while the page is hidden or unfocused.
+    Effects are loaded at start and handed to the browser as samples (no first-play stall), at most 10 at once.
+    Music is streamed (`PLAYBACK_TYPE_STREAM`, never decoded whole into the page) and loaded when first wanted. It
+    only fades (`Sound._change`, the workshop's notes): battle comes 1.667 s into its sting; after battle_end,
+    flying returns from 5 s; flying resumes where it stopped; shops play by the port's faction (Ossuren's for the
+    rest). The music dips 5 dB while someone speaks.
+  - **Engine**: low and high loops crossfaded and pitched by speed (x0.75 for the Barge), plus the fold's charge,
+    open, loop and drop. The loops import as plain 16-bit and get their first samples written again after the end
+    (`Sound._seamless`): Godot's mixer reads past a loop's end and ticked at every join.
+  - **No clipping**: the workshop left headroom in the files; one big explosion at a time (a second within 0.3 s
+    plays small) and the music steps back 3 dB under it and a shield break. A -1 dB limiter on the master covers the
+    desktop; web effects skip bus effects, so there the files and those rules do it.
+  - **Hooks** read the game without editing other agents' files: signals from Piracy, TalkBox, TradeExchange and
+    CardTow; each frame's Main state and bullets, the fold drive, and the console's keys, lever, fire dome and notice
+    projector. Every button is a tap. One line in `Main._blast` calls `Sound.blast`.
+  - `tools/voice_check.gd` (0 fails); `tools/sound_tour.gd` is about a minute of play with each sound printed, and
+    can be recorded with `--write-movie` to hear the mix.
+  - Picks and numbers are Claude's.
 - **Other ships shrink with distance, never pop** (the user, 2026-12-22: "ships often pop in an out of existence,
   they should instead just shrink when they get too far away"). One curve, `scripts/far_size.gd` (`FarSize`), for
   every ship the player doesn't fly, by its distance from the player's ship (through a live gate mouth too,
@@ -789,7 +850,20 @@ regeneration (`git checkout -- <file>`, then `--import`).
   `Gates.ships[p]`), each parked `PARK_MIN`-`PARK_MAX` (12-20) days on its own clock, then both ends fly to new places as
   ships (the user: "Do the highliners teleport? They should actually move around"): `_leave` picks the stop and plans
   each tube's leg once (`_plan_leg`, `_route_round`: round `Solids.all` and the other tubes, smoothed, eased clear;
-  `_along` and `_on_way` give place and heading by the day); `_pose` sets everything each frame from the day (mouths
+  `_along` and `_on_way` give place and heading by the day). **A departure is planned over frames** (2026-12-23,
+  after a stutter of up to ~500 ms in the browser after being robbed, when the 5-day skip carried pairs past their
+  days): a pair whose day comes is noted (`sh["due"]`, the day) and queued (`_queue`); `_plan_tick` works on one at a
+  time for `PLAN_BUDGET` (1.5 ms) a frame (`_plan_begin`, `_pick_step`: the pick in steps, a stop placed or a way a
+  step; then a leg a step) and sends it off as of its due day (`_plan_commit`; not while the box or chart holds), so
+  it stays parked a few frames longer and then is where its day says. The steps are the same whatever the budget,
+  so the stops match leaving at once: `highliner_check --log` gives the same 18 stops as before. `_leave` still
+  plans at once (tools; it drops a queued plan of that pair). The ways are cheaper too: what they go round is read
+  once a departure (`_route_solids`, shared by the pick's ways and both legs), every test skips solids whose box
+  (grown by radius and room) can't reach, and the easing sweeps look solids up in a 400 m grid (`GRID_CELL`), giving
+  the same points as testing all (checked on 40 ways): a cross-map way 30 -> 1.2 ms; `_way_clear` and `_off_lanes`
+  skip by box as well. Measured (desktop, headless): one departure's worst frame 51 -> 2.3 ms, all three at once
+  103 -> 3.6 ms (~35 frames of ~2 ms). Left: the chart's look-ahead (`_peek_next`) still picks at once when opened
+  in a pair's last `NEXT_AHEAD` days (2-30 ms, was ~60). `_pose` sets everything each frame from the day (mouths
   dark `open`, hull lights `lit`/`chase`, engines `burn`, `look` the way the node faces; `_rig`/`_rig_step` draw lights
   and engines with Fx setups); the pair opens at `open_at`, when the later is turned in. `here(i)` means at a stop,
   `moving(i)` on its way (drawn, solid, met, not crossable; `nudge` eases the player and free ships aside; lane groups through `g.dodge` in `Lanes.member_at`).
@@ -916,6 +990,20 @@ regeneration (`git checkout -- <file>`, then `--import`).
   the loser); a fight left standing 75 s, or left behind by the player, breaks off with no winner; survivors
   `Traffic.depart`. Out of sight nothing is fought (the territory tick is the war). Check `tools/skirmish_check.gd`
   (fails 0; `--clip`): ~1500 frames a fight, static memory +4 MB while one runs (the house models). Numbers and the design mix Claude's picks.
+- **The notice projector** (the user, 2026-12-23: "The only thing up top should be a little projector model, and it
+  projects little hologram popup notifications, for any of the world notifications"): `scripts/ui/notice_projector.gd`
+  (`NoticeProjector`, made by `FlightOverlay._pj()` in `hud.flight`). A small ceramic and bronze device hung from the
+  top edge (`tools/build_projector.py`: `assets/models/projector.glb`, a 256 px atlas, `art/console/projector.blend`;
+  about 55x27 px on any screen, under the notch on phones), drawn like the console (own world, console shader,
+  redrawn only when its lens light changes). A notice lights the lens, a beam opens and a card unfolds downward
+  (a785's `holo_screen.gdshader`, no new program; the beam drawn in slices so both edges fade alike). Rules (the
+  coordinator's): one card at a time; urgent first, Shield down cuts in for 1.2 s; money and goods summed into one card
+  that counts up; money losses show no card (the money panel flashes them); at most 3 waiting, the least important
+  dropped, stale ones skipped; waits while a box is open, folds when flight is hidden. Every in-flight `Hud.toast` and
+  FlightOverlay note goes there, in a few words beside its emblem or icon ("Vael took Sennet"), except a trader's
+  spoken plea (the call line). An open card may cover the look-at label (the user: "It can just cover the planets names"). Held sideways the card is scaled so a
+  unit is at least 0.5 px. Checks `tools/projector_check.gd` (burst, box, dock; `--clip` with `--fixed-fps 30`),
+  stills `tools/projector_shots.gd`. Timings and words Claude's picks.
 - **Decision: towed hands are one MultiMesh of camera-facing cards** (the user, relayed 2026-12-23: "The npc traders
   should be real traders, and should haul their hands behind them", "Your hand should be towed in a line behind
   you", "The cards following you should beangled slighly left right left etc"). `scripts/card_tow.gd` (`CardTow`,
@@ -929,7 +1017,7 @@ regeneration (`git checkout -- <file>`, then `--import`).
   links follow-the-leader, so turns swing the tail out like a train, a dodge whips it, a stop slackens it and a
   fold pulls it straight. Each card lies turned about the view axis left, right, left (`LAY`, ~9 degrees, plus a
   small fixed turn by its value) and shifted the same way so its corner peeks out; the turn belongs to the card
-  (`_tilt`), easing to its new side when a card ahead leaves. A thin cable of light runs through all. Faded only at
+  (`_tilt`), easing to its new side when a card ahead leaves. A thin cable of light runs through all. **The cards turn** (the user, 2026-12-23: "The hauled cards need to rotate/ spin a little so we can see the backs too", then "The cards should always be slowly spinning, and then they should react to your turns or other things"): every card turns about its own long axis all the time, slowly and evenly (`SPIN_TURN` 7 s a turn, face and back alike), each place `SPIN_LAG` (0.6 rad) behind the one before so a wave runs down the line, each up to 7% faster or slower so they never fall into step; the back is the card back (`GoodsCard.back_tex`, the shader's `back_tex`, drawn where the quad is mirrored). What happens to the ship is weight on the cable (`_stir`): it pushes their spin, the last card most, and they ease back into the slow turn (`SPIN_EASE` 1.1/s). Turning spins them the way of the turn, harder the faster (the line already swings out on its links); speeding up quickens them, braking wobbles and slows them; a dash whips down the line card by card (`_kick`); folding spins them fast while the line is pulled straight, dropping out leaves them tumbling; a shield hit jolts down the line, a broken shield harder (Piracy's signals); a card joining, leaving or burned rocks its neighbours. Not answered (left out): passing close by planets, ships or a highliner's wave. The fuel bubble's lit cards and the opened hand turn them face on and still (`_calm`). Edge on, a card is a thin line lit in its suit's metal (the edge share rides in the custom data's z fraction). Traders' and pirates' lines turn `SPIN_TRADER` (1.25x) slower, stirred only by their own turns. Cost: the back picture (216x360 with mipmaps, ~0.4 MB of GPU memory, shared with the trade screen's), one texture read on back-facing pixels only, a few sums a card on the CPU; still one draw. `tools/tow_shots.gd --spin` films four short clips, straight, a hard turn, a dash and a fold (every 3rd frame at `--fixed-fps 30`). Numbers Claude's. Faded only at
   the lens, and while the encounter box or the swap view is open (it showed through their glass). The ship sits
   higher on screen for it (`Main.cam_below`, the camera's owner's). **Traders** tow their hands the same way, in a
   line a little below and behind the stern, card height `TRADER_CARD` (0.8) of the ship's length (FarSize sizes it
@@ -1029,7 +1117,17 @@ regeneration (`git checkout -- <file>`, then `--import`).
     pirate country included), and only in open space (`AMBUSH_OPEN`, 500 from any planet's or sun's surface).
   - **The robbery is a chase** (`Piracy._flee`): the trader runs nearly straight ahead of you at `CHASE_K` (0.72; you close to ~60-75 m) of
     your top speed, weaving `WEAVE` (0.3 rad), away from any planet or sun nearer than `OPEN_SPACE` (500). Its shield (`TRADER_SHIELD` 160, freighters 230) lasts ~4.7 s of
-    your aimed fire on day one. When it breaks it pleads at once and drops a card, crawls for `PLEA_SLOW` (3 s), and no shot ends it for
+    your aimed fire on day one. When it breaks it pleads at once ("Take it. Let us go.", spoken in its side's voice
+    through `Voice.say`) on a small hologram card in its house's colour that the ship projects above itself (the
+    user, 2026-12-23: "They should project it above their head"): `Fight.say`, `_Plea`, the notice projector's look
+    (`holo_screen.gdshader` mode 0) and a cone of light from the hull up through the target ring (mode 1, a785's
+    `TalkBox.draw_cone`), in the encounter box's ornate frame (shape 2, a785's small-form settings: arch 8, notch
+    8, glow 8 px, words 22 in; the cone meets the glass between the scoops). Centred over the ship, slid sideways only as far as the screen needs (50 units in from the
+    sides), the cone leaning with it; near the top bar it goes as high as it may and the cone shortens to 14 units;
+    only then beside the ship (the side away from its towed cards first), then below. It opens as a light at the hull,
+    the cone rising, the card unfolding up from its lower edge (0.55 s), and folds back the same way; for
+    `PLEA_SLOW` + 0.5 s, gone at once (voice stopped) when the ship dies or leaves; never touched; it may cover
+    world labels (the user: "It can just cover the planets names, that's fine"); 34 units, 17 px at 360 wide. It drops a card, crawls for `PLEA_SLOW` (3 s), and no shot ends it for
     `PLEA_GRACE` (1 s); left alone `LET_GO` (5 s) it runs for good. Killed: fireball, flash and ring of fire, its
     cards hung in a ring `RING_R` (16) round the wreck (`_ring`), drawn in toward you as you near (`DRAW_IN`), then each flies in an arc to the tail of your line
     (`CardTow.fly`'s `arc`) with a small flash where it leaves and where it joins; loose
@@ -1053,6 +1151,46 @@ regeneration (`git checkout -- <file>`, then `--import`).
     robbed (two raiders, your thumb steering gently, never firing; the shield set to 35% at the first hit so the film
     is short): attack, break, last hit, the line of light, the hand taken, the box. Clips of play are made only this way (the coordinator, 2026-12-23).
   Numbers Claude's.
+- **Derelicts and distress signals** (the user, 2026-12-23: "We should add derelicts, sparking smoking ships in space
+  with a random card to pick up", "Some pirates set them as traps", "And they show up on the map as distress signals"):
+  `scripts/derelicts.gd` (`Derelicts`, `main.lanes.piracy.wrecks`). They replace Traffic's old wrecks (`MAX_WRECKS` 0;
+  Main's board-or-leave box is unused). The run keeps `AT_ONCE` (4) slots, each one derelict after another, rolled
+  from the run's seed: a place in open space between two systems (`OPEN` 450 past every system's reach, `LANE_CLEAR`
+  320 off the lanes, `APART` 900 from each other and so off each other's traps), a card, trap or not. Heard within
+  `HEAR` (1900, about 11 days at a Drifter's cruise) of the ship; the first hearing in 45 s puts "Distress signal" on
+  the projector. **A signal can usually be reached** (the coordinator, 2026-12-23, after a03f647 found most heard
+  signals out of reach: heard from 3600, ~22 days, while one lasted 10-20 days): its life counts from when it is
+  heard (`_on_heard`), the days to fly there at cruise x `REACH_K` (1.3) + `REACH_PAD` (3), times a roll of 0.85-1.35
+  (the low end tight), within 10-`LIFE_CAP` (25). Unheard, a slot's derelict still falls silent on its rolled day (10-20
+  days) and the next takes its place. Checked over 150 days of a random walk at cruise: 7 heard, all reachable, lives
+  11-25 days, the nearest two 960 apart. `signals()` ({id, pos, left, life}, heard and live, never
+  a trap flag) feeds the star chart (a03f647's beacons, a course is a point course); `nearby()` the radar. Built
+  within `BUILD` (1050), sized by FarSize: a dead ship of the fleet or the houses' designs, `SIZE` 46 m, every
+  material copied with its colour scorched and emission 0 (same programs), listing and tumbling, plates and cables
+  adrift. **The look is `scripts/fx/wreck_fx.gd`** (`WreckFx`; the coordinator, 2026-12-23: "sparking smoking ships",
+  unmistakable): smoke from two or three breaks, light not dark (dark smoke doesn't show on black space), warm by the
+  fire and cooling to a grey-blue rim, a trail two to three hull lengths long, one MultiMesh drawn by the galaxy's
+  billboard program (`wake.gdshader` mode 0, as the nebula puffs; `top_y` high so nothing fades near the camera);
+  a flickering fire at each break; white-orange spark showers every 0.7-1.9 s thrown clear and falling off in arcs (a
+  second MultiMesh), a flicker on the hull; a crackling arc between torn plates every 3.5-8 s (Fx streak plumes); a
+  small flash inside; glowing torn edges and flickering windows on the hull; all only within `FX_NEAR` (420). Far
+  off a smudge of smoke kept a few pixels across with blinks of orange. Not done: cut and burnt hulls in Blender
+  (torn openings, missing pieces, scorch painted in): proposed, about half a day for three hulls and ~1.5-2.5 MB of
+  download, no new program. A course set to a signal is cleared when it ends ("Signal lost"). One card turns beside it in
+  a glow (a "drift" book drawn by CardTow's loose cards; a fresh card, not from the ports' stocks: afd3's yes); flown
+  into it swings onto your line; a full hold leaves it there and shows "Hold full". Solid: the player is pushed off,
+  free ships steer round it (appended to `Solids.near`).
+  **Traps** (`TRAP_SHARE` 0.25, none near home before `Traffic.SAFE_DAYS`): a band of two (three after day 40) lies
+  dark beyond the wreck as seen from where you came; taking the card or coming within `SPRING` (140) lights them and
+  they attack at once, no hail and no box (a box never opens in a fight; an ambush doesn't talk). A trap burns as
+  well at first glance, and from afar it is the same smudge and blinks (the coordinator, 2026-12-23: a player who
+  looks two or three seconds can tell, one who rushes can't). Tells, always true, close up: one column of smoke, as
+  big and bright as a real one's but too even, puffing exactly every `WreckFx.TRAP_PUFF` (0.3 s) with every puff
+  alike; spark showers exactly every `TRAP_SPARKS` (1.5 s, the crackle's beat); no embers, windows, arcs, flashes
+  or debris; a whole, clean hull (dimmed grey, no scorch); a faint red glint at each pirate's stern. The prize is rolled twice, the better kept. Card odds `RANK_W` (low common, spices ~13%, the
+  Ace ~0.6%). Cost: two wrecks near, ~+0.3-2 ms a frame at 390x844 on the desktop (measured with other runs loading the machine). Signals for sound: `spark`,
+  `flash`, `taken`, `sprung`. `tools/derelict_shots.gd` (stills near, middling, far, a trap beside a real one;
+  `--clip=take|trap`; `--time`). Look, rules and numbers Claude's.
 - **Spice is fuel** (the user, 2026-12-21; DESIGN.md "Spice is fuel"): `RunState.fuel` / `fuel_max()` / `dry()` /
   `burn()` / `fill(p)` / `fill_cost(p)` / `tow_cost(d)`, `Data.burn`, `Data.SPICE`, `Data.spice_worlds()`,
   `Data.spice_markup(p)`, `Data.system_danger(s)`; Main burns it each flying frame (`_burn_fuel`) and offers the tow
@@ -1163,14 +1301,14 @@ regeneration (`git checkout -- <file>`, then `--import`).
   models stand lower and the scene's crown (eye, sun, star) stays seen. Each scene keeps its emblem in the top
   third for that reason. Bake: `tools/bake_cards.gd` (needs a window), then `--import`; sheet: `tools/card_sheet.gd`
   (all nine, true phone size, states, metals; `art/cards/card_sheet_v2.png`). Hook-up into the trade screen is
-  the trade screen's owner's (`TradeExchange._build_tile` / `_lit`). Art, scenes and numbers are Claude's picks. **As a playing deck** (the user, 2026-12-23: "the spice should be like, a fave card you know? A 2 is a low value common commodity, higher are rarer like gold or relics", then "The suit should instead be the faction, maybe lets make only 4 factions", the four approved): `deal(suit, rank)`; each rank is a good (`RANK_GOODS`, the same order as `Cards.RANK_GOOD`: 2 Water, 3 Salt, 4 Grain, 5 Ore, 6 Glass, 7 Silk, 8 Organics, 9 Xenon, 10 Relics, J Spice, Q Rose, K Azure, A Carmine; the joker is Contraband), the suit a house (`GoodsCard.SUITS`: Ossuren, Vael, Karst, Nacre; THE one table of name, frame metal and jewel accent, with the emblems in `bake_cards.gd` `_emblem` by the same index), so a flush is one colour. Rank and emblem sit in the left 30% (what a fanned hand shows). Frames step up: plain 2-9, inner border and beads at 10, courts with a pointed canopy, pillars and a crown over the top edge (J spire, Q crescent, K five points, A halo), the Ace rays and fans. **The final deck** (the user, 2026-12-23, relayed: "The new space should replace relic as a face card", "Replace parts with salt", "Instead of medicine it should be organics, and instead of gold it should be xenon or some other more fun exoctic element"): Relics drops to the 10 (its frame and crown follow the rank), Carmine (Karst's spice) is the Ace, Parts, Medicine and Gold are retired. New scenes (`_organics`: a seed opening into roots and spirals under a ringed moon, cells like a star chart; `_xenon`: an atom as a solar system, discharge between two coils, lilac kept off Azure's teal; `_carmine`: a crowned black sun in a crimson corona over a rising storm of grains) took the atlas slots of Parts, Medicine and Gold (their scene functions stay in the baker, unbaked). New goods v3 models in those goods' palette cells (6, 12, 13): a sealed growth vessel (green liquid, pale pods and tendrils, a glowing polyp), a xenon tube in a dark cradle with copper coils (`vein_mat`: only branching filaments glow), blood-red near-black crystals hovering in an obsidian reliquary under a gold halo (their light baked on the posts, `LIGHTS`). The old parts, medicine and gold glbs and the palette as it was are in `art/goods/retired_deck_v1/` (the old glbs would show wrong colours against the new palette). Scenes, models and colours Claude's. Sheet `card_sheet.gd --final` (`art/cards/deck_final_v1.png`: the thirteen in Nacre, the four spices large in Karst, 10 to Ace in Vael, Carmine and Xenon in every house). Atlas 1024x1176. Sheet `tools/card_sheet.gd --deck` (`art/cards/deck_sheet_v2.png`). Mapping, looks and numbers Claude's. **Corner niches** (the user, 2026-12-23: "The suit needs to be in the top right and fit the tarot aesthetic", "the card design needs to integrate the number and suit seemlessly not just placed on top"): two tall niches are built into the frame's top corners (`NICHE_L` / `NICHE_R`; the frame's lines are erased inside them, `_erase`, the arch springs from their inner sides, the window's posts stand on their pointed feet, courts' crowns are tied to them by a beaded line). Left: the rank alone, an engraved numeral (Cinzel, OFL, `art/fonts/`, used only by the baker; `numeral_rect`) centred where the right roundel is, over the same pendant as the right. **One emblem per card** (the user, 2026-12-23: "Why do they have the suit twice"): the small bold emblem (`emblem_small_rect`) shows only on a card set `covered` (under another card, its right side hidden), fading in (`covered_k`, 0.18 s) on the left pendant on a bed of the dark card; the trade screen sets it on every card of an overlapped row but the last or raised one. Right: the engraved faction emblem (`emblem_rect`, in colour) in a roundel over a pendant. The scene never shows behind them (the dark card is drawn again over them). **House colours** (the user, 2026-12-23: "The blue should be deeper, and the pink more purple, the red more maroon"): Ossuren old gold, Vael sapphire with silver, Karst maroon on black steel with an ember accent, Nacre amethyst with pearl. Coloured foil with a lit edge: each `SUITS` row has `deep` (the wash over ground and plate, `tint` at its strength, the emblems' bodies) and `metal`, a lighter tone of the same hue for lines, numerals and name; glow only when pending or dragged. Parted by lightness too (metal brightness Ossuren 0.77, Nacre 0.76, Vael 0.48, Karst 0.4); checked in greyscale and simulated deutan/protan (`art/cards/suits_cvd_v2.png`): maroon goes dark olive against the lilac, sapphire stays saturated against pale lilac, and the emblems' shapes carry the rest. Sheet `card_sheet.gd --suits` (`art/cards/suits_sheet_v2.png`). Trade cards show the count in the left niche and the deal's +n in the right. Sheets `card_sheet.gd --tarot`, `--big`, `--flush`.
+  the trade screen's owner's (`TradeExchange._build_tile` / `_lit`). Art, scenes and numbers are Claude's picks. **As a playing deck** (the user, 2026-12-23: "the spice should be like, a fave card you know? A 2 is a low value common commodity, higher are rarer like gold or relics", then "The suit should instead be the faction, maybe lets make only 4 factions", the four approved): `deal(suit, rank)`; each rank is a good (`RANK_GOODS`, the same order as `Cards.RANK_GOOD`: 2 Water, 3 Labor, 4 Salt, 5 Ore, 6 Glass, 7 Silk, 8 Organics, 9 Xenon, 10 Relics, J Ochre, Q Amaranth, K Cerule, A Solferine; the joker is Contraband; "Get rid of grain", the user, 2026-12-23: Labor, a miner's silhouette, took the 3 and Grain's atlas slot, `Data.GOODS` row 10, at the 3's old price, Salt the 4 at the 4's, so values by rank are unchanged; Grain's model is in `art/goods/retired_deck_v1/`, its icon `assets/ui/goods/grain.png` unused, its scene in the baker unbaked), the suit a house (`GoodsCard.SUITS`: Ossuren, Vael, Karst, Nacre; THE one table of name, frame metal and jewel accent, with the emblems in `bake_cards.gd` `_emblem` by the same index), so a flush is one colour. Rank and emblem sit in the left 30% (what a fanned hand shows). Frames step up: plain 2-9, inner border and beads at 10, courts with a pointed canopy, pillars and a crown over the top edge (J spire, Q crescent, K five points, A halo), the Ace rays and fans. **The final deck** (the user, 2026-12-23, relayed: "The new space should replace relic as a face card", "Replace parts with salt", "Instead of medicine it should be organics, and instead of gold it should be xenon or some other more fun exoctic element"): Relics drops to the 10 (its frame and crown follow the rank), Carmine (Karst's spice) is the Ace, Parts, Medicine and Gold are retired. New scenes (`_organics`: a seed opening into roots and spirals under a ringed moon, cells like a star chart; `_xenon`: an atom as a solar system, discharge between two coils, lilac kept off Azure's teal; `_carmine`: a crowned black sun in a crimson corona over a rising storm of grains) took the atlas slots of Parts, Medicine and Gold (their scene functions stay in the baker, unbaked). New goods v3 models in those goods' palette cells (6, 12, 13): a sealed growth vessel (green liquid, pale pods and tendrils, a glowing polyp), a xenon tube in a dark cradle with copper coils (`vein_mat`: only branching filaments glow), blood-red near-black crystals hovering in an obsidian reliquary under a gold halo (their light baked on the posts, `LIGHTS`). The old parts, medicine and gold glbs and the palette as it was are in `art/goods/retired_deck_v1/` (the old glbs would show wrong colours against the new palette). Scenes, models and colours Claude's. Sheet `card_sheet.gd --final` (`art/cards/deck_final_v1.png`: the thirteen in Nacre, the four spices large in Karst, 10 to Ace in Vael, Carmine and Xenon in every house). Atlas 1024x1176. Sheet `tools/card_sheet.gd --deck` (`art/cards/deck_sheet_v2.png`). Mapping, looks and numbers Claude's. **Corner niches** (the user, 2026-12-23: "The suit needs to be in the top right and fit the tarot aesthetic", "the card design needs to integrate the number and suit seemlessly not just placed on top"): two tall niches are built into the frame's top corners (`NICHE_L` / `NICHE_R`; the frame's lines are erased inside them, `_erase`, the arch springs from their inner sides, the window's posts stand on their pointed feet, courts' crowns are tied to them by a beaded line). Left: the rank alone, an engraved numeral (Cinzel, OFL, `art/fonts/`, used only by the baker; `numeral_rect`) centred where the right roundel is, over the same pendant as the right. **One emblem per card** (the user, 2026-12-23: "Why do they have the suit twice"): the small bold emblem (`emblem_small_rect`) shows only on a card set `covered` (under another card, its right side hidden), fading in (`covered_k`, 0.18 s) on the left pendant on a bed of the dark card; the trade screen sets it on every card of an overlapped row but the last or raised one. Right: the engraved faction emblem (`emblem_rect`, in colour) in a roundel over a pendant. The scene never shows behind them (the dark card is drawn again over them). **House colours** (the user, 2026-12-23: "The blue should be deeper, and the pink more purple, the red more maroon"): Ossuren old gold, Vael sapphire with silver, Karst maroon on black steel with an ember accent, Nacre amethyst with pearl. Coloured foil with a lit edge: each `SUITS` row has `deep` (the wash over ground and plate, `tint` at its strength, the emblems' bodies) and `metal`, a lighter tone of the same hue for lines, numerals and name; glow only when pending or dragged. Parted by lightness too (metal brightness Ossuren 0.77, Nacre 0.76, Vael 0.48, Karst 0.4); checked in greyscale and simulated deutan/protan (`art/cards/suits_cvd_v2.png`): maroon goes dark olive against the lilac, sapphire stays saturated against pale lilac, and the emblems' shapes carry the rest. Sheet `card_sheet.gd --suits` (`art/cards/suits_sheet_v2.png`). Trade cards show the count in the left niche and the deal's +n in the right. Sheets `card_sheet.gd --tarot`, `--big`, `--flush`.
 - UI is built in code in `scripts/ui/`. Use `set_anchors_and_offsets_preset`, not `set_anchors_preset`, on fresh
   controls (the latter keeps their zero size: the port list came out empty).
 - **Decision: the trade screens are a local bazaar with goods holograms** (the user, 2026-12-21: "The trading ui needs
   a lot of work", "you cant scroll the ships menu", picked a bazaar look that "needs to reflect the local to some
   degree", "shouldnt use that exact layout just the vibe" of `art/concept/ui/01_bazaar_skins.png`, then "little 3d
   models that are colored holograms", "the holograms should be full color"). `scripts/ui/port_ui.gd`: a header plate
-  (planet, day, money, the hold as one bar coloured by good), one page per job, then tabs (trade, shipyard, ships)
+  (planet, day, money, the hold as one bar coloured by good), one page per job, then tabs (shown shipyard, trade, ships: trade in the centre, the user's drawing; still tab 0 trade)
   and launch along the bottom (the user, 2026-12-23: "the different shop buttons should go on the bottom"; held
   sideways they stay at the foot of the right column). On the trade page the name row is hidden (the name stands on
   the planet) and money and hold preview the pending deal, red when short (`PortUI._refresh_header`). Market: a stall of bays (2 across, 4 held sideways), each with its good's buy (up) and sell (down) price and
@@ -1191,7 +1329,7 @@ regeneration (`git checkout -- <file>`, then `--import`).
   (`tools/build_goods.py`, Blender: `assets/models/goods/<good>.glb` by lower-case good name, a crate for any good
   without one; colours painted into ONE shared palette texture, `goods_palette.png`; `.blend` in `art/goods/`),
   drawn by ONE shader, `shaders/hologram.gdshader` (the model's colours a little see-through, scanlines, flicker, a
-  rising sweep, an edge glow; modes for the projector disc and beam in the skin's glow colour), all in ONE
+  rising sweep, an edge glow; modes for the projector disc and beam in the skin's glow colour); optional per good, both in `HoloStage` by model name: `RIM` a warm rim light on the parts the glb marks in its colour attribute (`build_goods.py` RIM; the shader's `rim_k`, 0 off) and `SWING` a to-and-fro swing about the front instead of turning round (Labor's miner: a silhouette, read in profile, 35 degrees either way), all in ONE
   SubViewport over the stall (`scripts/ui/holo_stage.gd`, `HoloStage`; an orthographic camera, each hologram placed
   over its bay's spot every frame). The ships page uses a second HoloStage with the hull solid and lit. Why: the
   user's asks; one view and one shader program keep a phone to one extra pass and one compile. Alternatives: a
@@ -1268,11 +1406,19 @@ regeneration (`git checkout -- <file>`, then `--import`).
   **Turned over: the planet on top, your hand near you** (the user, 2026-12-23: "The planet being on the bottom for
   trading seems backwards, when you click land, it should flip upside so the planet and its hand come down from the
   top, which feels more natural for a card game"; it replaced their "your cargo is on top, and the planets items
-  below"). `TradeExchange.HOLD_TOP` false, `flip()` while upright: top to bottom the planet's cards (from `TOP_SAFE`
-  40 down, taken ones come down toward the line), its name, the deal row, your hand standing in its tray on the lip
-  (`HAND_MAX_FLIP` 0.37 of the room, so six of the planet's cards stay ~100 px wide; its two rows may overlap
-  `ROW_OVERLAP` 7%), the sets and sort keys with your emblem and parts just over the readouts, PortUI's header as the
-  tray's lower rim with no padding of its own (`PortUI._header_under` moves it under the page on that page only), the tabs. Cards
+  below"). `TradeExchange.HOLD_TOP` false, `flip()` while upright: top to bottom the planet's name (`TOP_SAFE` 40
+  down; the user: "Planet name goes up top"), its cards (taken ones come down toward the line), the deal row, your hand
+  standing in its tray on the lip, PortUI's header as the tray's lower rim in ONE row (the sets key, money, the tank,
+  the sort key; the hold's count is the lip's lamps, the day is off this page; your emblem and parts small on the lip's
+  ends; `PortUI._header_under` moves it under the page on that page only), the tabs (88 units).
+  **One card size** (the user: "we should try not to change the card sizes, they should all be the same size";
+  `TradeExchange._fixed_card_h`): planet's cards, hand and cards going either way share one height, worked out from
+  the page's size only (the largest at which the planet's six, two rows overlapping `ROW_OVERLAP` 7%, and a full hold
+  of `HAND_MOST` 12 fit: one row at `MIN_STEP`, or two rows, the back one showing `BACK_SHOW` 0.32, where that
+  buys a bigger card), so no deal, port or hold size changes it; fewer cards are centred, a wide hand overlaps more.
+  Measured: 125 px tall at 390x638, 124 at 360x640, 168 at 390x844 (two rows past 9 cards). Cards being sold lie in
+  front of the planet's lower row at that size. The swap view (`SwapView`) does the same upright: one width from the
+  screen, the trader's cards and your hand one row each (76 px wide at 390x638, 82 at 390x844). Sideways unchanged. Cards
   going out rise toward the line (set names over them); pulls up sell, down buy; the tray comes up from under the
   screen in the entrance (`tray_from`), the planet's cards come down out of the planet face down and turn over.
   Sideways stays hand left, planet right (Claude's pick: top and bottom leaves too little height at 844x390).
@@ -1553,9 +1699,11 @@ regeneration (`git checkout -- <file>`, then `--import`).
   bake; its docstring lists every part) -> `assets/models/console_v4.glb` (its own camera `ConsoleEye`),
   `assets/console/console_v4_atlas.png` (1024, lossy 0.85, no mipmaps: the desk is drawn at about one texel a pixel
   and never moves), `art/console/console_v4.blend`. The shelf tops are mapped into the atlas as the camera sees them
-  (`DESK_WIDE` 1.14 of the frame straight, squeezed only past that, and `grid_cut` cuts finer toward the ends): a
-  phone's strip shows past the camera's frame, and big cells laid across the squeeze overlapped in the bake and drew
-  black wedges at the screen's edges (fixed 2026-12-23; Blender's own renders never showed them). Left the stick (bronze base plate, collar, grip with finger
+  (`DESK_WIDE` 1.14 of the frame straight, squeezed only past that, and `grid_cut` cuts finer toward the ends).
+  **The glb imports with `meshes/generate_lods=false`**: the console's view is small, so Godot drew its generated LOD
+  meshes, whose merged vertices stretched the tops' UVs over the black under the stick's lip: sharp black patches by
+  the stick (2026-12-23; Blender's renders and the atlas were clean). Keep LODs off for any baked, camera-mapped
+  model. Left the stick (bronze base plate, collar, grip with finger
   grooves and two thumb buttons) in a shallow dish; middle the round radar glass in its collar, under it the chart key (`Chart`, wearing the
   game's logo, Gust: the user, 2026-12-23, "The map button icon should look lile the sirocco logo"; filled from the
   same sums as `tools/bake_backs.gd` `mark_polys(1)`, not redrawn) and overlay key (`View`), always lit. The collar's
@@ -1573,31 +1721,77 @@ regeneration (`git checkout -- <file>`, then `--import`).
   radar, and not just a disembodied button but like a digetic panel pops up out of rhe controls"; then, on a phone in
   orbit, circling the place: "The exit button should pop up right here, not block your ship. Also its not using rhe
   correct symbol"): a slot at the back of the helm shelf, left of the radar between it and the stick, with a bronze
-  shutter (`PlateShutter`); the plate (`Plate`: a ceramic body, bronze frame and arms, dark glass face carrying
+  shutter (`PlateShutter`); the plate (`Plate`: round since the user's "The leave button panel should be circular as
+  well": a ceramic disc, a rolled bronze rim round dark round glass as the radar's, bronze arms, carrying
   `FlightGlyphs.LEAVE` point for point, the user's pick: `PlateGlow` the curve and near chevron in amber,
   `PlateDimGlow` the far chevron at 0.55) is exported folded under the desk (`PlateLo`) and stands at `PlateHi`.
   It is up while `main.can_leave()`. It rises in 0.4 s with an overshoot and its face flickers on, and folds in
-  0.3 s, face off first. Pressed, it gives and the ship leaves. Its touch area is `Console.plate_rect()`; the glass
+  0.3 s, face off first. Pressed, it gives and the ship leaves. Its touch area is the disc as drawn (`Console.on_plate`, the ellipse in `plate_rect()`); the glass
   takes no tap within `PLATE_GAP` (20 units, ~11 px on a 390 phone) of it. The picture above the strip (`_top`) spans
-  the strip's whole width. Sideways it stands 1.82x and `PLATE_WIDE_SHIFT` (1 m) out over the helm's piece, clear of the seam. Measured: 69x59 px at 390x844, 63x54 at 360x640, 65x52 at 844x390. It is kept general: another symbol is one more `<X>Glow` under `Plate`.
-  **The gauges** (the user, same day: "Shield health and fuel should have dedicated panels gauges above the hyperjump
-  toggle", then "I think you should only have a shield gauge its just about protecting the cards, if you get hit
-  without shields thats it"): a low ceramic panel (`Tanks`) at the back of the right shelf over the fold lever,
-  leaning toward the player. **The shield** is a large upright glass tube that fills from below, in ice blue with a
-  crest; its level is a cut in the console shader (`fill`, `fill_keep` along `TankShieldLo`-`Hi`).
-  `Console._step_tanks` drives it:
-  - its level eases;
-  - a drop jolts past and flickers;
-  - under 25% it pulses red;
-  - going empty, it flashes a crack of light (`GaugeCrackGlow`), and then the crack and the crest pulse red.
+  the strip's whole width. Sideways it stands 1.82x and is drawn by a small picture of its own just left of the radar's piece (`ConsoleModel.SOLO`: its meshes on their own render layer, which the desk's cameras leave out sideways; the disc and a little of its stem only), so it no longer covers the helm. Measured (round): 66x61 px at 390x844, 61x56 at 360x640. It is kept general: another symbol is one more `<X>Glow` under `Plate`.
+  **The ledger** (the user, 2026-12-23: "money and cargo space should go on a screen panel right here", then "a little
+  too cramped, needs some margins"): the left panel (`Ledger`), the gauge panel's mirror running off the left edge, its
+  inner side slanted; dark glass filling its face (markers `LedgerTL/TR/BR/BL`); `Ledger` (`scripts/ui/ledger.gd`, a
+  child of Console) draws money and cards held as amber light on it (symbols in one column, numbers in the next, half
+  a digit of margin), flashes a changed line, warns a full hold, redraws only on change. Money is exact to 99,999
+  (the digits shrink to at most 0.72 for the widest), shortened past that (123k). Sideways it is drawn 2x in its own
+  picture (`SOLO`) under the desk, digits ~13 px. **The ship key** (the user: "This should become the ship component
+  button") is the right desk's old blank socket (`Ship`): always there, opens the ship viewer. **The launch key**
+  (`ModLaunch`, bay hulls only) stands raised on the helm right of the stick; baked apart (with the blanks), so hulls
+  without a bay show bare desk there. **The radar has no text** (the user: "Remove the text label on the radar
+  screen"): the scanner and the land ring fill the glass. **Its screens** (the user: "Tapping the radar screen when no
+  event is happening should toggle it between a radar, the time / days counter, and any other useful screens"): a tap
+  on the glass in open flight with nothing else there (before, such a tap did nothing) turns `ConsoleScreen.page`:
+  RADAR, DAYS (the day large over "/150", a ring filling like a clock: what the top strip showed), COURSE (the course
+  world or else the nearest port in teal, days away, a bearing arrow on the rim), WAR (the four emblems, systems
+  held, yours ringed). 0.2 s of static between, dots at the glass's foot. No turn while a box, hail or projection
+  holds the glass, or as the land button; a fight shows the radar (`fight`, from `Traffic.in_fight`) and goes back
+  after. Five quick taps starting on DAYS open the dev panel. `tools/radar_screens.gd` (stills, fake taps; FAILS 0). **The glass is a shallow dome** (the user, 2026-12-23: "The radar screen needs to be slightly bubbled"): the builder's Screen mesh bulges `DOME_H` (0.09) and its UVs pull toward the rim (`DOME_K` 0.12), so the picture swells in the middle; `ConsoleScreen.dome()` maps touches the same way (keep the two K equal); `_glass()` adds rim shading, a soft highlight up and left and a thin crescent. Derelicts near you (`Derelicts.nearby`) are a dim breathing cross in a ring on the scanner, never told apart as traps. **The land and leave symbols move** (the user's ask): `FlightGlyphs.draw(..., t)` with `FlightGlyphs.loop(since, period)`; land: the chevrons come down onto the pad one after the other, brightening, the pad flashing as the near one lands (1.4 s loop, from the top when it first shows); leave: on the plate the near chevron and curve brighten, then the far one, then a rest (1.5 s; its two glows only, stepped at 0.05 of the loop, so the desk redraws ~8 times a loop and not at rest); both 2.2x quicker and brighter while pressed; never dark. `tools/symbol_shots.gd`. Numbers Claude's. **Projecting** (a785's hologram boxes): `Console.project(
+  amount, colour)` takes the glass's picture off in 0.1 s and glows the dark glass in the colour, brightest at the
+  middle; presses on the glass do nothing meanwhile; `glass_centre()`, `glass_radius()` give the glass on screen.
+  **Symmetric panels and the shield band** (the user, 2026-12-23: "The panels feel unbalanced, make it more
+  symmetrical like this and instead have the shield gauge wrap above the radar screen"). The right panel (`Tanks`) is
+  the ledger panel mirrored (same outline, slant, rim, foot and struts, running off the right edge) and holds only the
+  fuel globe (now 0.9 m radius, about 1.5x the first ball). **The shield** is a curved glass tube over the radar,
+  concentric with its glass at 1.46 of its radius, between two bronze end caps on stands (model `Band`: markers
+  `BandC`, `BandX`, `BandY` (the glass's own plane), `BandEnd0`/`1`). `ShieldBand` (`scripts/ui/shield_band.gd`,
+  `shaders/shield_band.gdshader`, one quad, the desk never redraws for it) draws the glass and the energy: it fills
+  from the top's middle out toward both caps (Claude's pick: the most seen place always holds what is left, and it
+  stays symmetric), a plasma core, slow waves, faint hex, crawling arcs, a bright front edge; a hit flashes and leaves
+  a pale ghost of what was lost; under 25% it stutters red-orange; broken, a burst then dark glass with a dying flicker
+  and red at the caps; refilling, a pulse runs out; full, one bright ring. `tools/band_shots.gd` (stills of each; `--clip`). **Quiet at rest** (the user, 2026-12-23: "The shield gauge is too saturated / bright it draws the eye way too much, and its animated too slowly"): pale steel-blue in smoked glass, no white core, fine low-contrast arcs flicking at about 2.5x the old speed; events flare briefly in softer colours and fade about twice as fast. `tools/band_screen.gd` (the whole screen over a planet and over space; `--clip` rest then a hit). Fed by `Console._step_tanks` from
+  `run.shield`. The old shield tube's code paths (`TankShieldLo`/`Hi`, `GaugeShieldGlow`, `GaugeCrackGlow`) find no
+  nodes and do nothing. Sideways the leave plate hangs off the radar's piece on a drawn bronze arm
+  (`ConsoleModel.plate_mount`). The plate stands at SLOT x -1.98 to clear the band.
   **Fuel is a bubble** (the user, same day: "The fuel gauge should be a little bubble filled with your spice
   melange fluid, and you should have to consume spice cards to fill it up"). The desk has a bronze claw with an empty
   socket (markers `Bubble`, `BubbleRim`). `FuelBubble` (`scripts/ui/fuel_bubble.gd`, a child of Console) draws the
   glass and fluid in 2D over it with one quad and `shaders/fuel_bubble.gdshader`, so the desk never redraws for it.
-  - The level is the tank, drawn at most 0.84 of the glass, so a full tank keeps air and its surface always shows.
-  - The fluid is marbled from `run.fuel_mix` (Ochre, Amaranth, Cerule, Solferine shares) with two reads of the marble
-    noise, always slowly turning (a fold spins it hard), with darker and lighter bands, a few sparks, lit just
-    under the surface. The glass has a bright rim, the fluid's light caught round its lower edge and a window highlight.
+  - **Decision: the liquid is a volume worked out per pixel** (the user: "fuel gauge liquid needs to be a real volume
+    in the guage not an overlay"; then "The fuel gauge should be larger than the containeing panel": a globe 0.82 m
+    across, rising past its panel, in a heavy bronze collar with three claws). The shader traces each view ray
+    through the ball and the liquid's flat, leaning plane (seen a little from above, so the surface is an ellipse),
+    the level the spherical cap holding the tank's share (closed form: exact at empty and full). Through the surface:
+    the top, brighter, slow ripples in its sheen, a bright line at the glass; through the front glass: the body,
+    darker through the deep middle, lighter at the glass; above: the dark back wall. Swirls are the marble noise read
+    at a coarse mip at two depths. Why: the user's ask, in the one quad and the one program it had (no new shader,
+    no fluid simulation: the slosh stays the springs). It moves every frame because the bubble is its own canvas
+    item; the desk's picture never redraws for it. Cost: within noise at 390x844. `SpiceBubble` could use the same
+    shader (same uniforms) later. `tools/bubble_shots.gd` (full, half, low, a turn, the ledger).
+  **The coin behind the money** (the user, 2026-12-23: "The money logo needs to be bigger on the screen and spinning,
+  its okay if its 'behind' the text"): `Ledger._Coin` draws one of 32 pre-rendered frames of the coin model turning
+  (`assets/ui/coin/coin_spin.png`, 1024x512, 128 px frames, ~2.7 MB GPU with mipmaps; `tools/bake_coin_spin.gd`, needs
+  a window, then `--import`; rerun when the coin changes; lit by a bright warm sky and a ring of six lights so it is
+  gold at every angle with a glint sweeping over), a turn in 4.5 s, its own canvas item redrawn ~7 times a second;
+  money in spins it faster and brighter, money out one quick turn back. Upper left, behind the money. The cards line
+  (the user: "The cargo icon should be the back of the card i guess and it should be staggered slightly down and to
+  the right of the money label", then "The card should come up from off the bottom of the screen, then move the coin
+  up and to the left a few pixels") is a card back (`GoodsCard.back_tex`, gold edged) rising from the glass's foot
+  under the coin with a clear gap (`CARD_AT`, `CARD_WIDE`; the user: "it shouldn't touch the coin"; its picture starts `CARD_SKIP` down the back so the swirl shows), the count over its right part (`INDENT`); it bumps up
+  when a card comes in, down when one goes, and shakes once when the hold fills. Figures cream (`FIGURES`) with a thin dark edge, brightest of
+  all. Claude's pick over a live 3D view (another viewport pass every frame). `bubble_shots.gd` takes the coin face
+  on, half and edge on behind 405 and 123456 (`--coin-clip`: 5 s of frames) and the band at 75, 50 and 25
+  (`ShieldBand.force`).
   - The surface leans and bobs on a spring from turning, a dash and braking, a small random rumble while moving
     (the user: "The fluid should jostle as you fly about"), and swirls in a fold.
   - Under a fifth it gives a red pulse. Empty, it is dry glass with a stain.
@@ -1723,3 +1917,22 @@ regeneration (`git checkout -- <file>`, then `--import`).
   still builds its flat spiral button, and `Console` hides it each frame (so `fold_drive.gd` needed no edit).
 - Flight controls (`Console`) read touches in `_input` so several fingers work at once; menus use plain Buttons.
 - The dev panel is on in editor Play runs and with `-- --dev`.
+- **The coin** (the user, 2026-12-23: "The gold icon should have the sirocco logo on the coin, and we should make a
+  model of the coin"): `tools/build_coin.py` (Blender) builds a thick worn gold coin, Gust struck in relief on the
+  face from `bake_backs.gd mark_polys(1)`'s sums (sloped, rounded sides), a slightly dished field, a raised rim with
+  rounded shoulders, an edge reeded right across (72 grooves, flat shaded), the mark's star in a ring of studs on the
+  back. Gold throughout in vertex colours (the field deeper and dirtier, the mark and rim rubbed bright, dark only in
+  the creases), times a 256 px wear colour and normal map baked by the script from a height field: struck gold, mostly
+  smooth with a soft polish (roughness 0.32, normal 0.45), nine small nicks and fine straight scratches, no grain (the
+  coordinator, 2026-12-23: the second pass "reads as leather up close"; `art/coin/coin_wear.png`, `coin_normal.png`,
+  packed in the glb). Shown large and spinning behind the sum on the console's money screen (af509's): a polished metal
+  only glints where its surroundings are bright, so that view needs a light or bright reflection near the camera.
+  2.9k triangles, one material, no LODs or shadow meshes (`art/coin/coin.blend`, `assets/models/coin/coin.glb`, face toward Godot +Z; Godot's import has
+  `vertex_color_use_as_albedo` on, so the vertex colours multiply the wear map). The same run renders the money icon
+  from the front: `assets/ui/coin/coin.png` (256 px) and `coin_small.png` (64 px, from the .blend's `CoinSmall`: the
+  mark struck bolder and coloured dark in a bright gold disc, so it reads as money first at 10-16 px).
+  `Icon.draw_coin(ci, at, r, mod)` draws it on any canvas item at its radius, the small render under
+  `Icon.COIN_SMALL_PX` (40) true screen px (canvas transform times the window's stretch), each size filtered down once
+  and kept; `Icon.coin_mod(c)` stains it for a non-gold colour (a red "can't afford"). Every money icon uses it: Icon
+  "coin" (and the trader's coin), card prices, the toll on the look-at label, the reputation panel. The old drawn coin
+  is kept as Icon "coin_v1" (retired, unused). Look and numbers Claude's.

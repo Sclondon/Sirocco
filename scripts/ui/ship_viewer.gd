@@ -44,6 +44,7 @@ var _p_fix: Button
 var _p_fix_l: Label
 var _p_done: Icon
 var _close: Button
+var _mute: MuteKey
 var _yaw := 0.7
 var _pitch := -0.35
 var _dist := 10.0
@@ -130,6 +131,8 @@ func _ready() -> void:
 	_close.name = "Close"
 	_close.pressed.connect(close)
 	_body.add_child(_close)
+	_mute = MuteKey.make(Vector2(104, 104)) # the sound key (voice agent; easy to move: MuteKey is self-contained)
+	_body.add_child(_mute)
 	resized.connect(_fit)
 	hide()
 	_release()
@@ -333,6 +336,7 @@ func _fit() -> void:
 	_body.size = size / k
 	var w := _body.size
 	_close.position = Vector2(16, 16)
+	_mute.position = Vector2(w.x - 16 - _mute.size.x, 16)
 	var wide := w.x > w.y * 1.05
 	if wide:
 		_panel.custom_minimum_size = Vector2(minf(620, w.x * 0.45), 0)

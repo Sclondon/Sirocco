@@ -61,14 +61,24 @@ func _surface(c: Vector2, r: float, f: float, t: float) -> float:
 
 
 func _fluid(c: Vector2, r: float, f: float, t: float, col: Color) -> void:
+	_poly(fluid_pts(c, r, f, t), col)
+
+
+## The fluid's outline at fill f (empty when there is none to draw).
+func fluid_pts(c: Vector2, r: float, f: float, t: float) -> PackedVector2Array:
 	if f <= 0.001:
-		return
+		return PackedVector2Array()
 	var y0 := _surface(c, r, f, t)
 	var dy := y0 - c.y
 	if dy >= r * 0.999:
-		return
-	var w := sqrt(r * r - dy * dy) * 0.999 # the surface's half width: its ends lie on the glass
+		return PackedVector2Array()
 	var pts := PackedVector2Array()
+	if dy <= -r * 0.995: # full to the top: the whole circle (a surface of no width made the slosh 0/0, NaN points, and
+		# a full tank, the eased level landing on exactly 1, drew as an empty dark bubble)
+		for k in 48:
+			pts.append(c + Vector2.from_angle(TAU * k / 48.0) * r)
+		return pts
+	var w := sqrt(r * r - dy * dy) * 0.999 # the surface's half width: its ends lie on the glass
 	var n := 28
 	for k in n + 1: # the surface, left to right, a slosh that dies out at the glass
 		var x := -w + 2.0 * w * k / n
@@ -81,7 +91,7 @@ func _fluid(c: Vector2, r: float, f: float, t: float, col: Color) -> void:
 	for k in range(1, m): # the bowl, from the right end of the surface round under to its left end
 		var a := lerpf(a1, PI - a1, float(k) / m)
 		pts.append(c + Vector2(cos(a), sin(a)) * r)
-	_poly(pts, col)
+	return pts
 
 
 func _band(c: Vector2, r: float, a: float, b: float, t: float, col: Color) -> void:
@@ -109,6 +119,13 @@ func _band(c: Vector2, r: float, a: float, b: float, t: float, col: Color) -> vo
 ## Draws pts filled, dropping repeated points; skipped when it has no area to triangulate (a band of no height, a
 ## sliver at the bowl's foot: draw_colored_polygon logged "Invalid polygon data" for those).
 func _poly(pts: PackedVector2Array, col: Color) -> void:
+	var clean := cleaned(pts)
+	if not clean.is_empty():
+		draw_colored_polygon(clean, col)
+
+
+## pts without repeated points, or empty when they have no area to triangulate.
+static func cleaned(pts: PackedVector2Array) -> PackedVector2Array:
 	var clean := PackedVector2Array()
 	for p in pts:
 		if clean.is_empty() or clean[clean.size() - 1].distance_squared_to(p) > 0.0001:
@@ -116,5 +133,5 @@ func _poly(pts: PackedVector2Array, col: Color) -> void:
 	if clean.size() >= 2 and clean[0].distance_squared_to(clean[clean.size() - 1]) <= 0.0001:
 		clean.remove_at(clean.size() - 1)
 	if clean.size() < 3 or Geometry2D.triangulate_polygon(clean).is_empty():
-		return
-	draw_colored_polygon(clean, col)
+		return PackedVector2Array()
+	return clean

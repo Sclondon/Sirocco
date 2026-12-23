@@ -143,6 +143,9 @@ func _run() -> void:
 	# a tap in the gap between them does nothing; the plate leaves (and folds away); the glass turns back
 	await _tap(2, Vector2(pr.get_center().x, pr.end.y + Console.PLATE_GAP * 0.5))
 	_check("gap", main.state == Main.S.FLY and main._leaving < 0)
+	# the plate is round: a tap in its box's corner, off the disc, does not leave
+	await _tap(2, pr.position + pr.size * 0.06)
+	_check("plate corner", main._leaving < 0 and c.plate_on, "%s" % (pr.position + pr.size * 0.06))
 	_touch(2, pr.get_center(), true)
 	await _frames(2)
 	_touch(2, pr.get_center(), false)
@@ -214,6 +217,19 @@ func _run() -> void:
 	if main.state == Main.S.MAP:
 		main.close_map()
 		await _frames(80)
+	# the ship key (right desk, left of the lamps) opens the ship viewer
+	await _tap(4, c.point("Ship"))
+	await _frames(20)
+	var vw: ShipViewer = main.hud.viewer
+	_check("ship key", vw != null and vw.visible, str(c.point("Ship")))
+	if vw != null and vw.visible:
+		vw.close()
+		await _frames(40)
+	await _tap(4, c.point("Chart"))
+	await _frames(20)
+	if main.state == Main.S.MAP:
+		main.close_map()
+		await _frames(80)
 	# the overlay key (under the radar, since 2026-12-23): each tap steps off, routes, territory, both; its carved
 	# symbol's routes and border light by the mode
 	var m0 := FlightOverlay.mode
@@ -243,9 +259,14 @@ func _run() -> void:
 		main.refit_ship()
 		await _frames(30)
 		_check("launch fitted", c.fitted("launch"))
-		await _tap(6, c.point("Launch"))
+		# (the key itself must take the tap: its press lights, and fire is not held)
+		_touch(6, c.point("Launch"), true)
+		await _frames(2)
+		var took: bool = c._press["Launch"] > 0.5 and not c.fire.held
+		_touch(6, c.point("Launch"), false)
 		await _frames(30)
-		_check("launch key", main.wing.out.size() > 0 or not c._can_launch(), "out %d" % main.wing.out.size())
+		_check("launch key", took and (main.wing.out.size() > 0 or not c._can_launch()),
+			"pressed %s usable %s out %d" % [took, c._can_launch(), main.wing.out.size()])
 		await _shot("carrier")
 	# a hail on the glass
 	c.screen.hail("trader", Color(1.0, 0.75, 0.35), [["coin", "120"], ["fuel", "4"]],

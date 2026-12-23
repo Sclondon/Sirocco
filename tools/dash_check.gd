@@ -151,6 +151,14 @@ func _run() -> void:
 	_check("stick still held", main.hud.console._stick_touch == 0 and main.hud.stick.value.length() > 0.05)
 	_up(0, stick)
 	await _frames(70)
+	# a swipe high up, where the top strip was (gone since 2026-12-23)
+	_place(sp + away * 900.0, away)
+	await _frames(3)
+	c0 = main.dash.count
+	await _stroke(1, Vector2(vp.x * 0.5, vp.y * 0.05), Vector2(unit * 0.2, 0), 0.08)
+	await _frames(20)
+	_check("swipe right at the top of the screen", main.dash.count == c0 + 1, "y %.0f" % (vp.y * 0.05))
+	await _frames(70)
 	# right, up, down
 	for d in [[Vector2(1, 0), "swipe right"], [Vector2(0, -1), "swipe up (ahead)"], [Vector2(0, 1), "swipe down (back)"]]:
 		_place(sp + away * 900.0, away, 0.0 if d[0].y > 0 else 0.5)

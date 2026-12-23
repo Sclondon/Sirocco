@@ -81,6 +81,7 @@ var stolen := {} # the band with your hand: {book, from, to, port, day, until, s
 var _dodge := {} # Pirate -> {tell, t, dir, done}
 var _answers: Array = [] # patrols on their way: {f, at, t}
 var fight: Fight
+var wrecks: Derelicts # the derelicts and their distress signals (scripts/derelicts.gd)
 var _cine: _Cine
 var _run: RunState
 var _eye: _Eye
@@ -101,6 +102,10 @@ func _ready() -> void:
 	_cine.piracy = self
 	_cine.process_priority = 1000 # (after Main's chase camera: it holds the camera while you are robbed)
 	add_child(_cine)
+	wrecks = Derelicts.new()
+	wrecks.main = main
+	wrecks.piracy = self
+	add_child(wrecks)
 
 
 ## Is your shield refilling now?
@@ -576,11 +581,9 @@ func _process(delta: float) -> void:
 		return
 	_now += delta
 	var run := main.run
-	# shield down: red at the screen's edges, pulsing gently, between the top bar and the desk
+	# shield down: red at the screen's edges, pulsing gently, from the top of the screen to the desk
 	if _broken or run.shield <= 0.0 or not _down.is_empty():
-		var top := 0.0
-		if main.hud != null and main.hud.top_bar != null:
-			top = main.hud.top_bar.get_global_rect().end.y
+		var top := 0.0 # (no top strip since 2026-12-23)
 		var bottom: float = main.hud.console.top() if main.hud != null and main.hud.console != null else _eye.size.y
 		var left := 1.0 if not _down.is_empty() else 1.0 - 0.7 * clampf(run.shield / maxf(run.shield_max(), 1.0), 0.0, 1.0)
 		_eye.edge = (0.55 + 0.25 * sin(_now * 4.0)) * left
@@ -670,7 +673,7 @@ func _victims(delta: float) -> void:
 				var id := main.run.book_new("drift", [c], int(v.f) if v.seen and int(v.f) >= 0 else -1)
 				lanes.tow.drift(id, n.position - n.forward() * 10.0, WRECK_LIFE)
 				_wrecks[id] = {"at": n.position, "warned": false}
-				main.hud.toast("ship", "Take it. Let us go.", Color(0.85, 0.8, 0.6))
+				fight.say(n, "Take it. Let us go.", int(v.f), PLEA_SLOW + 0.5) # (spoken by the ship, beside it: Fight._Plea)
 		if n.hp <= 0.0:
 			_kill(v)
 			victims.remove_at(i)

@@ -115,6 +115,8 @@ var land_time := 2.5 # seconds for the drop from orbit to the city, and for the 
 var _land := -1 # the planet being landed on or lifted off from, -1 when neither
 var _land_dir := 0 # 1 landing, -1 lifting off
 var _land_t := 0.0
+var _land_from := Vector3.ZERO # landing: the way up over the spot the drop began from (unit)
+var _land_to := Vector3.ZERO # landing: the way up over the ground the docked view looks at, the crest overhead (PortView)
 var _landed := false # docked on a planet's surface (drawn at the curve's ground end)
 var _land_fx: MeshInstance3D # heat glow on the way through the air, or a dust puff on an airless world
 var _land_trail: Node3D # with air, a heat trail streaming up behind the falling ship (bright engines on the way up)
@@ -187,6 +189,7 @@ var traffic: Traffic # pirates, traders and wrecks out in the world (scripts/tra
 var wonders: Wonders # black hole, pulsar, nebulae, comets between the systems (scripts/wonders.gd)
 var gates: Gates # the Wheel gates, portals between far systems (scripts/gates.gd)
 var lanes: Lanes # trade routes, convoys, patrols, stations and satellites (scripts/lanes.gd)
+var station_dock: StationDock # docking at a wheel station and the docked view (scripts/station_dock.gd), made on first use
 
 
 func _ready() -> void:
@@ -890,6 +893,18 @@ func _dock(i: int, pass_day: bool) -> void:
 
 func dock_near() -> void:
 	if state == S.FLY and near_planet >= 0 and _land < 0:
+		if station_dock != null and station_dock.active():
+			return
+		if Data.is_station(near_planet) and not bot:
+			# a station: fly in to its docking head (StationDock), never the planet's drop
+			var so := StationDock.outpost_for(self, near_planet)
+			if not so.is_empty():
+				if station_dock == null:
+					station_dock = StationDock.new()
+					station_dock.main = self
+					add_child(station_dock)
+				station_dock.begin(so, near_planet)
+				return
 		# over the planet (not a station's market): the drop to the city plays first, then the port opens
 		if not bot and land_time > 0.0 and ship.sphere and _ride == near_planet and orbit_planet == near_planet and orbit_ease() >= 1.0:
 			_start_land(near_planet, 1)
@@ -897,16 +912,35 @@ func dock_near() -> void:
 		_dock(near_planet, true)
 
 
-## How far down the drop is, 0 in orbit .. 1 on the ground (eased; the lift-off plays it backwards).
+## How far down the drop is, 0 in orbit .. 1 on the ground (eased; the lift-off plays it backwards). The landing
+## rolls over first (land_roll) and then goes down; the lift-off comes up first and then rolls back.
 func _land_down() -> float:
-	var e := smoothstep(0.0, 1.0, _land_t)
-	return e if _land_dir > 0 else 1.0 - e
+	if _land_dir > 0:
+		return smoothstep(LAND_DOWN_FROM, 1.0, _land_t)
+	return 1.0 - smoothstep(0.0, 1.0 - LAND_DOWN_FROM, _land_t)
+
+
+## How far the ship and the view have rolled over together, 0 .. 1 (half a turn): the landing's first part, the
+## lift-off's last (the user, 2026-12-23: "your ship should flip upside down as well in time with the rotating planet
+## (or rather the camera should rotate with the ship)"). PortView turns the camera and the ship by it.
+func land_roll() -> float:
+	if _land < 0:
+		return 0.0
+	if _land_dir > 0:
+		return PortView.smoother((_land_t - LAND_ROLL_FROM) / LAND_ROLL_LEN)
+	return 1.0 - PortView.smoother((_land_t - (1.0 - LAND_ROLL_FROM - LAND_ROLL_LEN)) / LAND_ROLL_LEN)
+
+
+const LAND_ROLL_FROM := 0.06 # the landing's share of time before the roll starts (a small lead-in)
+const LAND_ROLL_LEN := 0.5 # the roll's share of the landing's time
+const LAND_DOWN_FROM := 0.4 # the drop starts as the roll is near done (overlapping a little, so it flows)
 
 
 func _start_land(i: int, dir: int) -> void:
 	_land = i
 	_land_dir = dir
 	_land_t = 0.0
+	_land_to = Vector3.ZERO
 	ship.speed = 0.0
 	var look: Dictionary = Data.PLANETS[i]["look"]
 	var air := float(look.get("atmo_k", 0.0)) > 0.0
@@ -952,6 +986,21 @@ func _land_step(delta: float) -> void:
 	var r := Data.planet_radius(_land)
 	var up := ship.position - c
 	up = up.normalized() if up.length() > 0.01 else Vector3.UP
+	if _land_dir > 0:
+		# down on a gentle curve to the middle of the ground the docked view looks at, so the eye can follow the
+		# ship all the way to touchdown (the coordinator, 2026-12-23: it drifted off to the side and was gone)
+		if _land_to == Vector3.ZERO:
+			_land_from = up
+			var pv: PortView = hud.port.get_node_or_null("PortView") if hud != null and hud.port != null else null
+			_land_to = pv.land_target(self, _land, up) if pv != null else up
+		var was := up
+		up = _land_from.slerp(_land_to, smoothstep(0.0, 1.0, e)) if _land_from.angle_to(_land_to) > 0.001 else _land_from
+		if ship.sphere and was.angle_to(up) > 1e-6:
+			# (the ship's frame carried along with it, so it lands level and the lift-off's camera matches flight's)
+			ship.dir = (Quaternion(was, up) * ship.dir).normalized()
+			ship.up = up
+			if absf(ship.dir.dot(up)) < 0.999:
+				ship.basis = Basis.looking_at(ship.dir, up)
 	var giant: bool = _land_fx != null and bool(_land_fx.get_meta("giant"))
 	ship.position = c + up * (r + lerpf(_hold, r * Models.CLOUD_HIGH * 0.5 if giant else 0.25, e))
 	ship.speed = 0.0
@@ -1009,7 +1058,7 @@ func _land_step(delta: float) -> void:
 	var dir := _land_dir
 	_land = -1
 	if ship.model != null:
-		ship.model.rotation.x = 0.0
+		ship.model.rotation = Vector3.ZERO # (the pitch and PortView's roll; the bank comes back with flight)
 	if _land_fx != null:
 		_land_fx.queue_free()
 		_land_fx = null
@@ -1041,6 +1090,14 @@ func skip_land() -> void:
 
 func undock() -> void:
 	if state != S.PORT:
+		return
+	if station_dock != null and station_dock.docked():
+		# out of a station's bay backwards, then flight along its axis (StationDock)
+		state = S.FLY
+		near_planet = -1
+		_landed = false
+		station_dock.leave()
+		hud.show_flight()
 		return
 	state = S.FLY
 	near_planet = -1
@@ -1529,6 +1586,9 @@ func _input(event: InputEvent) -> void:
 	if _land >= 0 and ((event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed) \
 			or (event is InputEventKey and event.pressed and not event.echo)):
 		skip_land()
+	if station_dock != null and station_dock.phase in [StationDock.IN, StationDock.OUT] and ((event is InputEventScreenTouch and event.pressed) \
+			or (event is InputEventMouseButton and event.pressed)):
+		station_dock.skip() # (a tap skips the slide into or out of a station's bay)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1947,6 +2007,7 @@ func _wrecked(by := "") -> void:
 		return
 	run.advance(5.0)
 	_take_news()
+	hud.refresh() # (the hand and days have changed; the strip is refreshed only while flying, so the box showed the old hold)
 	state = S.POPUP
 	_bot_wait = 0.5
 	hud.flight.hide()
@@ -1958,6 +2019,7 @@ func _wrecked(by := "") -> void:
 
 
 func _blast(pos: Vector3, size: float, c: Color) -> void:
+	Sound.blast(pos, size) # (the bang: scripts/sound.gd)
 	var b := Models.blast(c)
 	add_child(b)
 	b.position = pos
@@ -2016,7 +2078,7 @@ func meet_pirates(group: Array) -> void:
 		{"text": EncounterLines.choice("pay", vars), "note": "-%d" % demand, "note_color": Icon.GOLD,
 			"enabled": run.gold >= demand, "reason": EncounterLines.REASONS["gold"],
 			"reply": _say("pirate_paid", "pirate"), "do": func() -> void: _pay_pirates(demand)},
-		{"text": EncounterLines.choice("fight"), "note": "Hull at risk", "note_color": Color(1.0, 0.45, 0.35),
+		{"text": EncounterLines.choice("fight"), "note": "Cards at risk", "note_color": Color(1.0, 0.45, 0.35),
 			"reply": _say("pirate_fight", "pirate"), "do": _resume},
 		{"text": EncounterLines.choice("fold"), "note": "Spice", "note_color": Color(1.0, 0.6, 0.2),
 			"enabled": can_fold and not run.dry(), "reason": EncounterLines.REASONS["no_fold" if not can_fold else "dry"],
@@ -2039,7 +2101,7 @@ func meet_patrol(g: Dictionary, mood: String) -> void:
 		var can_fold := ShipModules.components(run).has("fold")
 		spec["text"] = _say("patrol_attack", v)
 		spec["choices"] = [
-			{"text": EncounterLines.choice("fight"), "note": "Hull at risk", "note_color": Color(1.0, 0.45, 0.35),
+			{"text": EncounterLines.choice("fight"), "note": "Cards at risk", "note_color": Color(1.0, 0.45, 0.35),
 				"reply": _say("patrol_fight", "narrator"), "do": func() -> void:
 					if f >= 0:
 						run.rep_event(f, "fight_patrol")
@@ -2445,7 +2507,9 @@ func _bot_port(delta: float) -> void:
 ## The territory game's news (RunState.news): one line each, a toast, never a pop-up; and when a system changed hands,
 ## its capital station is repainted (Lanes.refresh_factions; fleets re-dress on their own at trip ends).
 func _take_news() -> void:
-	if state == S.FLY and not (traffic != null and traffic.in_fight()) and not run.bribe_offer().is_empty(): # (never during a fight)
+	# (never during a fight; the hails' shared pause and planet clearance: never on the first frames after a take-off
+	# or over a landing)
+	if state == S.FLY and (traffic == null or traffic.may_meet()) and not run.bribe_offer().is_empty():
 		meet_envoy(run.offer)
 	if run.news.is_empty():
 		return

@@ -13,6 +13,7 @@ var tab := 0
 var land := false
 var timing := false
 var ease := false
+var film := 0 # (--film=N: with --ease, every Nth frame of the landing and the lift-off saved into <out>/<label>/; run with --fixed-fps 30)
 var bare := false # (--bare: a second still with the port see-through to nothing, to check the horizon)
 var main: Main
 
@@ -32,6 +33,8 @@ func _initialize() -> void:
 		elif a == "--ease":
 			ease = true
 			land = true
+		elif a.begins_with("--film="):
+			film = int(a.substr(7))
 		elif a == "--time":
 			timing = true
 		elif a == "--list":
@@ -151,8 +154,13 @@ func _track(label: String, sec: float, from: Variant = null) -> void:
 	var steps: Array = []
 	var last: Transform3D = from if from != null else main.cam.global_transform
 	var t := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - t < sec * 1000.0:
+	var dir := "%s/%s" % [out, label.replace(" ", "_").replace("+", "_")]
+	if film > 0:
+		DirAccess.make_dir_recursive_absolute(dir)
+	while (Time.get_ticks_msec() - t < sec * 1000.0) if film <= 0 else (steps.size() < int(sec * 30.0)): # (filming: by frames, at --fixed-fps 30)
 		await RenderingServer.frame_post_draw # (the camera as drawn)
+		if film > 0 and steps.size() % film == 0:
+			root.get_texture().get_image().save_png("%s/f%03d.png" % [dir, steps.size()])
 		var now: Transform3D = main.cam.global_transform
 		var turn := rad_to_deg(last.basis.get_rotation_quaternion().angle_to(now.basis.get_rotation_quaternion()))
 		steps.append([now.origin.distance_to(last.origin), turn, main.state])

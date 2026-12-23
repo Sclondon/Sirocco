@@ -20,6 +20,23 @@ const PLAYER_MAX := 12
 const PLAYER_TILT := 0.22
 const SWAY := 0.12
 const LAY := 0.16 # (about 9 degrees)
+# The turn (the user, 2026-12-23: "The hauled cards need to rotate/ spin a little so we can see the backs too", then
+# "The cards should always be slowly spinning, and then they should react to your turns or other things"): every card
+# turns about its own long axis all the time, slowly and evenly (SPIN_TURN s a turn, face and back alike), each place
+# SPIN_LAG behind the one before so a wave runs down the line, each a touch faster or slower so they never fall into
+# step. What happens to the ship is weight on the cable: it pushes their spin (the last card most) and they ease back
+# into the slow turn at SPIN_EASE (see _stir for what the player's line answers). Traders' and pirates' lines turn
+# too, slower, answering only their own turns. Face on and still while the hand is read (_calm). Edge on, a card is a
+# thin lit line (the shader, from the custom data).
+const SPIN_TURN := 7.0
+const SPIN_LAG := 0.6
+const SPIN_EASE := 1.1
+const SPIN_TRADER := 1.25
+var _sp := {} # line key -> {th: angles, w: spins (rad/s), yaw, seen}
+var _kicks: Array = [] # jolts running down the player's line: {t, at, amt, step, alt, near}
+var _calm := 0.0 # 0..1: the player's cards turned face on to be read (the fuel bubble, the opened hand)
+var _was := {} # the player's ship last frame: yaw, speed, dodging, fold, count
+var _hooked := false
 
 var lanes: Lanes
 var main: Main
@@ -45,6 +62,8 @@ var flyers: Array = [] # loose cards on their way: {c, a, b, t, dur, h, spin, di
 var counts := [0, 0] # cards drawn last frame: [traders', player's]
 
 
+
+
 func setup() -> void:
 	var q := QuadMesh.new()
 	q.size = Vector2(ASPECT, 1.0)
@@ -58,6 +77,7 @@ func setup() -> void:
 	_mat = ShaderMaterial.new()
 	_mat.shader = load("res://shaders/tow_card.gdshader")
 	_mat.set_shader_parameter("atlas", GoodsCard.atlas())
+	_mat.set_shader_parameter("back_tex", GoodsCard.back_tex()) # (the card back, shared with the trade screen's)
 	material_override = _mat
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	custom_aabb = AABB(Vector3(-1e6, -1e5, -1e6), Vector3(2e6, 2e5, 2e6)) # (placed in world space)
@@ -159,6 +179,9 @@ func _process(delta: float) -> void:
 		for k in _trains.keys():
 			if _frame - int(_trains[k]["seen"]) > 120:
 				_trains.erase(k)
+		for k in _sp.keys():
+			if _frame - int(_sp[k]["seen"]) > 120:
+				_sp.erase(k)
 
 
 ## The follow-the-leader chain for key: count points, each `gap` behind the one before (the first behind anchor along
@@ -195,7 +218,7 @@ func _chain(key, anchor: Vector3, back: Vector3, count: int, gap: float, delta: 
 
 ## Writes a train's cards and the cable between them from instance i; returns the next free instance.
 func _draw_train(mm: MultiMesh, i: int, pts: Array, hand: Array, h: float, cam: Camera3D, mine: bool, alpha: float,
-		fades: Array = []) -> int:
+		fades: Array = [], turns: Array = []) -> int:
 	var cp := cam.global_position
 	var prev := Vector3.INF
 	for k in pts.size():
@@ -219,9 +242,10 @@ func _draw_train(mm: MultiMesh, i: int, pts: Array, hand: Array, h: float, cam: 
 		var roll := _laid(int(hand[k]), k) + sin(_t * 0.8 + k * 1.7) * SWAY * 0.3
 		at += right * signf(roll) * h * ASPECT * 0.16
 		var b := Basis(right, up, to_cam).rotated(to_cam, roll)
-		mm.set_instance_transform(i, Transform3D(b.scaled_local(Vector3.ONE * h), at))
+		var cx := cos(float(turns[k]) if k < turns.size() else 0.0)
+		mm.set_instance_transform(i, Transform3D(b.scaled_local(Vector3(h * signf(cx if cx != 0.0 else 1.0) * maxf(absf(cx), 0.04), h, h)), at))
 		var d := card_data(int(hand[k]), mine and Cards.is_joker(int(hand[k])))
-		mm.set_instance_custom_data(i, Color(d.x, d.y, d.z, a))
+		mm.set_instance_custom_data(i, Color(d.x, d.y, d.z + _edge(cx), a))
 		i += 1
 	return i
 
@@ -306,6 +330,7 @@ func _player(mm: MultiMesh, i: int, cam: Camera3D, delta: float) -> int:
 	var fit: float = _trains.get(-5, {"v": 0.0})["v"]
 	fit = move_toward(fit, 1.0 if not lit.is_empty() else 0.0, delta * 3.0)
 	_trains[-5] = {"v": fit, "seen": _frame}
+	var turns := _stir(n, delta, fold)
 	if n > SIZE_OF and fit > 0.0:
 		dy = lerpf(dy, minf(dy, (band - chh * 1.12) / float(n - 1)), fit)
 	# each card's distance back along the line, read off the screen
@@ -376,9 +401,11 @@ func _player(mm: MultiMesh, i: int, cam: Camera3D, delta: float) -> int:
 			r = cam.global_basis.x
 		var u2 := to_cam.cross(r).normalized()
 		var b := Basis(r, u2, to_cam).rotated(r, -PLAYER_TILT).rotated(to_cam, tl + sin(_t * 0.8 + c * 1.7) * SWAY * 0.2)
-		mm.set_instance_transform(i, Transform3D(b.scaled_local(Vector3.ONE * h), at))
+		var turn := wrapf(float(turns[c]), -PI, PI) * (1.0 - _calm)
+		var cx := cos(turn)
+		mm.set_instance_transform(i, Transform3D(b.scaled_local(Vector3(h * signf(cx if cx != 0.0 else 1.0) * maxf(absf(cx), 0.04), h, h)), at))
 		var d := card_data(int(hand[c]), false)
-		mm.set_instance_custom_data(i, Color(d.x, d.y, d.z, a))
+		mm.set_instance_custom_data(i, Color(d.x, d.y, d.z + _edge(cx), a))
 		i += 1
 		if not cam.is_position_behind(at):
 			var sc := cam.unproject_position(at)
@@ -444,6 +471,93 @@ func _draw_flyers(mm: MultiMesh, i: int, cam: Camera3D, delta: float) -> int:
 	return i
 
 
+## A card's slow spin at place p (rad/s): a touch different by place, so the line never falls into step.
+func _base_w(p: int, slow: float) -> float:
+	return TAU / (SPIN_TURN * slow) * (1.0 + float(posmod(p * 37 + 11, 9) - 4) * 0.018)
+
+
+## Steps line key's n cards one frame and returns their angles (0 face on). Each eases toward its slow spin plus push
+## (rad/s, the line's stir, the last card most); jig shakes them alternately (a wobble); the player's jolts land here.
+func _spins(key, n: int, delta: float, slow: float, push: float, jig: float) -> Array:
+	var sp: Dictionary = _sp.get(key, {})
+	var th: Array = sp.get("th", [])
+	var w: Array = sp.get("w", [])
+	while th.size() < n:
+		var p := th.size()
+		th.append(-float(p) * SPIN_LAG)
+		w.append(_base_w(p, slow))
+	th.resize(n)
+	w.resize(n)
+	for c in n:
+		var wc: float = w[c]
+		wc = lerpf(wc, _base_w(c, slow) + push * (1.0 + 0.25 * float(c)), minf(1.0, delta * SPIN_EASE))
+		wc += jig * delta * (1.0 if c % 2 == 0 else -1.0)
+		if typeof(key) == TYPE_INT and key == -1:
+			for k in _kicks:
+				var at := float(k.at) + float(c) * float(k.step) # (when the jolt reaches this card)
+				if float(k.t) - delta <= at and at < float(k.t) and (int(k.near) < 0 or absi(c - int(k.near)) <= 1):
+					wc += float(k.amt) * ((1.0 if c % 2 == 0 else -1.0) if bool(k.alt) else 1.0)
+		w[c] = wc
+		th[c] = fposmod(float(th[c]) + wc * delta + PI, TAU * 64.0) - PI
+	sp["th"] = th
+	sp["w"] = w
+	sp["seen"] = _frame
+	_sp[key] = sp
+	return th
+
+
+## A jolt down the player's line: amt rad/s added to each card's spin, step s apart from the ship back (0: all at
+## once), alternate signs if alt (a rocking), only the cards beside place near if near >= 0.
+func _kick(amt: float, step: float, alt := false, near := -1) -> void:
+	if _kicks.size() < 12:
+		_kicks.append({"t": 0.0, "at": 0.0, "amt": amt, "step": step, "alt": alt, "near": near})
+
+
+## How edge-on a card is, for the shader's lit line (0 open .. 0.9 edge on): added to the scene slot in custom z.
+func _edge(cx: float) -> float:
+	return 0.9 * (1.0 - smoothstep(0.04, 0.3, absf(cx)))
+
+
+## The player's line, as weight on a cable (the coordinator's list, 2026-12-23): turning spins them the way of the
+## turn, the harder the faster (the line swings out by itself on _player's links); speeding up quickens them, braking
+## wobbles and slows them; a dash whips down the line card by card; folding spins them fast (the line is pulled
+## straight) and dropping out leaves them tumbling; a shield hit jolts down the line, a broken shield harder; a card
+## joining, leaving or burned rocks its neighbours. Not answered: passing close by planets, ships or a highliner's
+## wave. Face on and still while the hand is read. Returns the cards' angles.
+func _stir(n: int, delta: float, fold: float) -> Array:
+	if not _hooked and lanes.piracy != null:
+		_hooked = true
+		lanes.piracy.shield_hit.connect(func(_a): _kick(5.0, 0.035))
+		lanes.piracy.shield_broke.connect(func(): _kick(13.0, 0.035))
+	var sh = main.ship
+	var yaw := 0.0
+	var accel := 0.0
+	var spd: float = clampf(sh.speed / maxf(sh.max_speed, 1.0), 0.0, 2.0) if sh != null else 0.0
+	if sh != null and delta > 0.0 and _was.has("yaw"):
+		var dh := wrapf(sh.heading - float(_was.yaw), -PI, PI)
+		yaw = dh / delta if absf(dh) < 0.5 else 0.0 # (a jump, a tube or a set place, is no turn)
+		accel = (spd - float(_was.spd)) / delta if absf(spd - float(_was.spd)) < 0.5 else 0.0
+	var dodging: bool = main.dash != null and main.dash.dodging
+	if dodging and not bool(_was.get("dash", false)):
+		_kick(11.0, 0.06) # (the whip)
+	var fold_was: float = _was.get("fold", fold)
+	if fold_was >= 0.5 and fold < 0.5 and fold < fold_was:
+		_kick(7.0, 0.05, true) # (dropping out: a loose tumble)
+	var n_was: int = _was.get("n", n)
+	if n != n_was:
+		_kick(5.0, 0.0, true, mini(n, n_was) - 1) # (a card joined, left or burned: its neighbours rock)
+	_was = {"yaw": sh.heading if sh != null else 0.0, "spd": spd, "dash": dodging, "fold": fold, "n": n}
+	var push := -yaw * 3.0 + fold * 10.0 + maxf(accel, 0.0) * 2.5 + minf(accel, 0.0) * 1.5
+	var jig := maxf(-accel, 0.0) * 14.0 # (braking: a wobble)
+	for k in range(_kicks.size() - 1, -1, -1):
+		_kicks[k].t = float(_kicks[k].t) + delta
+		if float(_kicks[k].t) > float(_kicks[k].step) * PLAYER_MAX + 0.2:
+			_kicks.remove_at(k)
+	var read := (not lit.is_empty()) or hide_line
+	_calm = move_toward(_calm, 1.0 if read else 0.0, delta * 3.0)
+	return _spins(-1, n, delta, 1.0, push, jig)
+
+
 ## A card's lie in a towed line, as if laid by hand: turned about the view axis left, right, left... by its place
 ## (LAY, radians), plus a small fixed turn of its own from its value.
 func _laid(card: int, place: int) -> float:
@@ -470,7 +584,15 @@ func _tow(mm: MultiMesh, i: int, key, n: Node3D, model: String, hand: Array, cam
 	for k in pts.size():
 		pts[k] = (pts[k] as Vector3) - Vector3.UP * h * 0.3
 	lines[key] = {"pts": pts, "h": h, "seen": _frame}
-	return _draw_train(mm, i, pts, hand, h, cam, dim, 1.0)
+	# only its own turns stir its cards (its yaw rate)
+	var fw := -n.global_basis.z
+	var yaw := atan2(fw.x, fw.z)
+	var was: float = (_sp.get(key, {}) as Dictionary).get("yaw", yaw)
+	var dy := wrapf(yaw - was, -PI, PI)
+	var rate := dy / delta if delta > 0.0 and absf(dy) < 0.5 else 0.0
+	var turns := _spins(key, hand.size(), delta, SPIN_TRADER, -rate * 2.5, 0.0)
+	_sp[key]["yaw"] = yaw
+	return _draw_train(mm, i, pts, hand, h, cam, dim, 1.0, [], turns)
 
 
 ## Where towed line key was drawn last: {pts, h}, or {} (Piracy tests shots and grabs against it). The player's

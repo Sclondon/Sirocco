@@ -53,6 +53,13 @@ func _notification(what: int) -> void:
 
 
 ## The goods holograms: one per entry of `names` (Data.GOODS names); a missing model shows as a crate.
+## Goods that swing to and fro about their best side instead of turning round (radians either way; 0 faces the
+## camera with the model's front), and goods with a rim light ([strength, model-space side it favours]): Labor's
+## worker reads in profile and as a silhouette (the coordinator, 2026-12-23).
+const SWING := {"labor": 0.61}
+const RIM := {"labor": [4.0, Vector3(1, 0, 0)]}
+
+
 func set_goods(names: Array, glow: Color) -> void:
 	_clear()
 	_ship_mode = false
@@ -75,6 +82,10 @@ func set_goods(names: Array, glow: Color) -> void:
 			var m := ShaderMaterial.new()
 			m.shader = HOLO
 			m.set_shader_parameter("seed", i * 0.37)
+			var key := String(names[i]).to_lower()
+			if RIM.has(key):
+				m.set_shader_parameter("rim_k", RIM[key][0])
+				m.set_shader_parameter("rim_dir", RIM[key][1])
 			mi.material_override = m
 			mats.append(m)
 		# projector: a glowing disc under it and a faint beam
@@ -111,6 +122,7 @@ func set_goods(names: Array, glow: Color) -> void:
 		mats.append(dm)
 		mats.append(bm)
 		spin.rotation.y = i * 0.9
+		pivot.set_meta("swing", float(SWING.get(String(names[i]).to_lower(), 0.0)))
 		vp.add_child(pivot)
 		_items.append(pivot)
 		_mats.append(mats)
@@ -251,7 +263,11 @@ func _process(delta: float) -> void:
 	for i in _items.size():
 		var it := _items[i]
 		var spin := it.get_node("Spin") as Node3D
-		spin.rotation.y += delta * (0.5 if _ship_mode else 0.7)
+		var sw := float(it.get_meta("swing", 0.0))
+		if sw > 0.0:
+			spin.rotation.y = sw * sin(_t * 0.7 + i)
+		else:
+			spin.rotation.y += delta * (0.5 if _ship_mode else 0.7)
 		if _ship_mode:
 			continue
 		var want: float = float(it.get_meta("scale", 1.0)) * (1.1 if i == _picked else 1.0)

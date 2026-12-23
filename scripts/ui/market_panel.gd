@@ -168,6 +168,7 @@ func _build_keys() -> Control:
 	for g in Data.GOODS.size():
 		var b := _key("good", String(Data.GOODS[g]["name"]), Data.good_color(g), g)
 		b.pressed.connect(func() -> void: pick(g))
+		b.visible = not Data.GOODS[g].get("retired", false) # (Parts: no card, never traded)
 		grid.add_child(b)
 		_keys.append(b)
 	_close = Icon.button("cross", Vector2(96, 96))
@@ -278,6 +279,7 @@ func _build_overview() -> VBoxContainer:
 		var ml := _label(34, INK, HORIZONTAL_ALIGNMENT_RIGHT)
 		move.add_child(ml)
 		row.add_child(_fixed(move, 140))
+		b.visible = not Data.GOODS[g].get("retired", false)
 		v.add_child(b)
 		_over_rows.append({"button": b, "good": g, "spark": spark, "price": price_l, "icon": mi, "move": ml, "name": name_l})
 	return v

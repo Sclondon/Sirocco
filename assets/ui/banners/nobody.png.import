@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bqgot5rua56ff"
+path="res://.godot/imported/nobody.png-7f79d2c48c271d0e4e5f8f8c2452aec3.image"
+
+[deps]
+
+source_file="res://assets/ui/banners/nobody.png"
+dest_files=["res://.godot/imported/nobody.png-7f79d2c48c271d0e4e5f8f8c2452aec3.image"]
+
+[params]
+

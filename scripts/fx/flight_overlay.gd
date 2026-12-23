@@ -546,6 +546,7 @@ var _calls: Array = [] # the call line's waiting lines
 var _call: Control
 var _call_t := 0.0
 var _fight_seen := -100.0
+var projector: NoticeProjector # (made on first use, in the HUD's flight layer)
 var hunting := false # the course is on the band with your stolen hand (the chart's tap): kept on it as it flies
 var _hunt_at := Vector3.INF
 
@@ -597,8 +598,44 @@ static func _signed(t: String) -> int:
 
 
 ## Hud.toast lands here: a warning to the call line at once, a spoken line to the call line, the rest to the note line.
+## Since the notice projector (2026-12-23, the user: "The only thing up top should be a little projector model, and
+## it projects little hologram popup notifications, for any of the world notifications"; the coordinator's rulings):
+## everything goes to it except a trader's spoken plea ("ship" icon with words), which stays on the call line.
+## Warnings urgent (Shield down cuts in, short); money and goods summed (`push_sum`); a money loss shows no card (the
+## money panel flashes it: tolls paid, restock); a bare icon gets its word.
 func push_toast(icon: String, text: String, c: Color) -> void:
 	if icon == "map" and _standing_words(text):
+		return
+	var pj := _pj()
+	if pj != null:
+		var n := _signed(text)
+		if n != 0 and icon in ["coin", "good", "check", "ship"]:
+			if icon == "coin" and n < 0:
+				return # (the money panel shows it)
+			var rest := text.substr(1).lstrip("0123456789")
+			if rest == "" and icon == "ship":
+				rest = " fighter" # (main's fighter_lost: "-1")
+			elif rest == "" and icon == "check":
+				rest = " card" # (piracy's scoop: "+1")
+			pj.push_sum(icon, n, rest, c)
+			return
+		if icon == "ship" and text != "": # (a spoken line: on the projector too, since the toast column went with the top strip)
+			pj.push_line(icon, text, c, {"rank": 2, "stale": SAY_STALE})
+			return
+		var words := text
+		if words == "":
+			words = {"pirate": "Pirates", "check": "Clear"}.get(icon, "")
+		if icon == "warn":
+			for p in Data.PLANETS.size():
+				if Data.planet_name(p) == text:
+					words = "Thieves fly to %s" % text # (piracy's stolen hand: only the port's name was given)
+					break
+			if text == "Shield down":
+				pj.push_line(icon, words, c, {"urgent": true, "cut": true, "hold": 1.2, "stale": 2.0})
+			else:
+				pj.push_line(icon, words, c, {"urgent": true, "stale": 8.0})
+			return
+		pj.push_line(icon, words, c, {"rank": 3 if icon == "pirate" else 2, "stale": NEWS_STALE})
 		return
 	if icon == "warn":
 		_calls = _calls.filter(func(q: Dictionary) -> bool: return String(q["kind"]) == "warn")
@@ -710,6 +747,25 @@ func _run_notes(delta: float) -> void:
 			_call_t = CALL_SHOW + NOTE_FADE
 			break
 	var warned := is_instance_valid(_call) and String(_call.get_meta("kind", "")) == "warn"
+	# the projector: the next note goes when nothing waits there (so these rules still pick and drop)
+	var pj := _pj()
+	if pj != null:
+		if pj.waiting() > 0:
+			return
+		for i in _queue.size():
+			var q: Dictionary = _queue[i]
+			var kind := String(q["kind"])
+			if kind == "standing" and fight:
+				continue
+			_queue.remove_at(i)
+			var stale := 4.0 if kind == "cross" else (NEWS_STALE if kind in ["taken", "broke", "held"] else 30.0)
+			if kind != "standing" and now - float(q["t"]) > stale:
+				return
+			if kind == "standing" and int(q["old"]) == int(q["now"]):
+				return
+			_show(q)
+			return
+		return
 	# the note line (hidden, its clock held, under a warning)
 	if is_instance_valid(_note):
 		_note.visible = not warned
@@ -767,12 +823,55 @@ func _line(c: Dictionary) -> Control:
 	return row
 
 
+## The notice projector, made on first use in the HUD's flight layer (null without a HUD: tools).
+func _pj() -> NoticeProjector:
+	if projector == null or not is_instance_valid(projector):
+		if main == null or main.hud == null or main.hud.flight == null:
+			return null
+		projector = NoticeProjector.new()
+		projector.main = main
+		main.hud.flight.add_child(projector)
+	return projector
+
+
+## A note's parts and colour on the projector: the symbols plus the few words that say what happened.
+func _projector_parts(q: Dictionary) -> Array:
+	var plain := Color(0.95, 0.9, 0.8)
+	match String(q["kind"]):
+		"cross":
+			var f := int(q["f"])
+			return [[["emblem", f, 1.0], ["text", ("Imperial space" if f == Data.EMPEROR else "%s space" % _holder_name(f)), _metal(f)]], _metal(f)]
+		"taken":
+			var to := int(q["to"])
+			return [[["emblem", to, 1.0], ["text", "%s took %s" % [_holder_name(to), Data.system_name(int(q["s"]))], _metal(to)]], _metal(to)]
+		"broke":
+			var from := int(q["from"])
+			var c := _metal(from) if from >= 0 else plain
+			return [[["emblem", from, 0.6], ["text", "%s lost %s" % [_holder_name(from) if from >= 0 else "?", Data.system_name(int(q["s"]))], plain]], c]
+		"held":
+			var to := int(q["to"])
+			return [[["emblem", to, 1.0], ["shield", _metal(to)], ["text", "%s held %s" % [_holder_name(to), Data.system_name(int(q["s"]))], _metal(to)]], _metal(to)]
+		"standing":
+			var f := int(q["f"])
+			var up := int(q["now"]) > int(q["old"])
+			var steps: Array = RunState.REP_STEPS
+			var step := String(steps[clampi(int(q["now"]), 0, steps.size() - 1)]) if q["now"] is int else str(q["now"])
+			var cc := Color(0.5, 0.95, 0.6) if up else Color(1.0, 0.4, 0.3)
+			return [[["emblem", f, 1.0], ["caret", up, cc], ["text", "%s: %s" % [_holder_name(f), step], _metal(f)]], _metal(f)]
+	return [[["text", str(q), plain]], plain]
+
+
 func _room() -> float:
 	return main.hud.toasts.get_viewport_rect().size.x / maxf(main.hud.toasts.get_global_transform().get_scale().x, 0.01) - 24.0
 
 
 ## A note as parts laid out in a row: an emblem (holder, alpha), a mark (arrow, shield, icon) or a name.
 func _show(q: Dictionary) -> void:
+	var pj := _pj()
+	if pj != null: # (on the projector: the same symbols with a few words, so they read without knowing the emblems)
+		var pp := _projector_parts(q)
+		pj.push(pp[0], pp[1], {"rank": 2 if String(q["kind"]) == "cross" else 3, "stale": NEWS_STALE})
+		return
 	var parts: Array = []
 	match String(q["kind"]):
 		"cross":

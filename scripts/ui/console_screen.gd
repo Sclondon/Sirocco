@@ -11,10 +11,27 @@ extends SubViewport
 ##   days to go, a speed arc on the left rim. Hull, fuel and fold are the lamps on the collar round the glass
 ##   (ConsoleModel), not drawn here. Controls that found no place on the desk (ShipModules: more fitted than the
 ##   sockets hold) are round buttons along the bottom.
+## - Its screens (the user, 2026-12-23: "Tapping the radar screen when no event is happening should toggle it between a
+##   radar, the time / days counter, and any other useful screens"): a tap on the glass in open flight shows the next
+##   (`tap`): RADAR the scanner; DAYS the day large over "/150" in a ring filling like a clock; COURSE the course world
+##   (or with none the nearest port, in teal), days away and a bearing arrow round the rim, heading up; WAR the four
+##   factions' emblems with the systems each holds, yours ringed. A 0.2 s burst of static between them, dots at the
+##   glass's foot for which is up. In a fight it shows the radar (`fight`) and goes back after. Five quick taps that
+##   start on DAYS open the dev panel (the top strip's old way in). The page is kept through landings and the run.
 ## - A hail (`hail`, from PopupUI.hail: unused since the encounter box, kept): the caller's portrait in its colour at
 ##   the top, the offer as symbol and number lines, the replies as plates along the bottom.
 ## Amber on near-black, after the approved console's glass. Look and layout Claude's picks; words kept to names and
 ## numbers.
+
+## The glass is a shallow dome (the user, 2026-12-23: "The radar screen needs to be slightly bubbled"): the model's
+## Screen mesh bulges and its UVs pull toward the rim as a lens would (the builder's DOME_K), so the picture swells
+## gently in the middle; `dome` maps a place on the flat glass (-1..1) to the picture the same way, for touches.
+const DOME_K := 0.12
+
+
+static func dome(g: Vector2) -> Vector2:
+	return g * (1.0 - DOME_K * (1.0 - g.length_squared()))
+
 
 ## The picture's units (the glass's circle is SIZE across); drawn at RES pixels (a 3x phone shows the glass ~370 px
 ## across, so RES is enough, at 0.6 MB).
@@ -30,9 +47,16 @@ const GATE := Color(0.75, 0.5, 1.0)
 ## How far the scanner reaches (m).
 const RANGE := 700.0
 ## The scanner's middle and radius, the module buttons' radius (picture units).
-const SCAN_C := Vector2(256, 300)
-const SCAN_R := 166.0
+## The scanner fills the glass, centred (the user, 2026-12-23: "Remove the text label on the radar screen": the
+## name and days over it are gone; the land symbol's ring is SCAN_R + 10, an even margin to the glass's rim).
+const SCAN_C := Vector2(256, 256)
+const SCAN_R := 190.0
 const MOD_R := 36.0
+enum { RADAR, DAYS, COURSE, WAR }
+const PAGES := 4
+const SWAP := 0.2 # s of static between screens
+const TAP_QUICK := 0.6 # s between taps that count as one run (the dev panel's five)
+const DOTS_Y := 424.0
 const TOP_SIZE := 69 # (the place name and days over the scanner: half again the 46 it was, for phones)
 const TOP_W := 330.0
 
@@ -53,6 +77,15 @@ var _built := ""
 ## the seconds into its one pulse (-1 none).
 var dock_k := 0.0
 var dock_pulse := -1.0
+var dock_press := 0.0 # (Console's, 0..1 just pressed: the land symbol runs quicker and brighter)
+var _land_t := 0.0 # (seconds since the land symbol showed: its loop starts from the top)
+var page := RADAR
+## Set by Console each frame: a fight is on (the radar shows, taps don't turn the page).
+var fight := false
+var _swap := 0.0
+var _taps := 0
+var _tap_t := -10.0
+var _taps_from := RADAR
 
 
 func _init() -> void:
@@ -145,7 +178,37 @@ func release_all() -> void:
 		release(i)
 
 
+## A tap on the glass with nothing else to do there: the next screen; five quick taps that started on DAYS open the
+## dev panel (the page goes back to DAYS). False when a tap may not turn the page now.
+func tap() -> bool:
+	if hailing or fight:
+		return false
+	var now := Time.get_ticks_msec() * 0.001
+	if now - _tap_t > TAP_QUICK:
+		_taps = 0
+		_taps_from = page
+	_tap_t = now
+	_taps += 1
+	if _taps >= 5 and _taps_from == DAYS:
+		_taps = 0
+		page = DAYS
+		_swap = SWAP
+		if main != null and main.hud != null and main.hud.dev != null:
+			main.hud.dev.toggle()
+		return true
+	page = (page + 1) % PAGES
+	_swap = SWAP
+	return true
+
+
+## The screen showing now (RADAR in a fight).
+func shown_page() -> int:
+	return RADAR if fight else page
+
+
 func step(delta: float) -> void:
+	_swap = maxf(0.0, _swap - delta)
+	_land_t = _land_t + delta * (1.0 + 1.2 * minf(1.0, dock_press * 3.0)) if dock_k > 0.0 else 0.0
 	for k in _pressed.keys():
 		_pressed[k] = maxf(0.0, _pressed[k] - delta * 3.0)
 	var key := "%s|%d|%s" % [hailing, _mods.size(), str(_mods.map(func(r: Dictionary) -> String: return r["id"]))]
@@ -227,26 +290,6 @@ func _text(at: Vector2, s: String, sz: int, col: Color, align := HORIZONTAL_ALIG
 
 func _draw_scan() -> void:
 	var run := main.run
-	# the top line: the world to dock at, else the course and days to go (a name and a number, no more)
-	var top := ""
-	var top_c := INK
-	if main.near_planet >= 0 and main.state == Main.S.FLY:
-		top = Data.planet_name(main.near_planet)
-		top_c = STATION
-	elif _goal() != Vector3.INF:
-		var d := main.ship.position.distance_to(_goal())
-		if main.course >= 0:
-			d = maxf(0.0, d - Data.planet_radius(main.course))
-		var named := Data.planet_name(main.course) if main.course >= 0 else ""
-		var days := "%dd" % ceili(d / maxf(run.max_speed(), 1.0) / Main.DAY_SECONDS)
-		top = ("%s  %s" % [named, days]) if named != "" else days
-		if _font.get_string_size(top, HORIZONTAL_ALIGNMENT_LEFT, -1, TOP_SIZE).x > TOP_W:
-			top = named # (too long with the days: the name alone; the chart has the days)
-	if top != "":
-		var sz := TOP_SIZE
-		while sz > 44 and _font.get_string_size(top, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x > TOP_W:
-			sz -= 4
-		_text(Vector2(256.0 - TOP_W * 0.5, 112), top, sz, top_c, HORIZONTAL_ALIGNMENT_CENTER, TOP_W)
 	# speed: an arc up the left rim
 	var share := clampf(main.ship.speed / maxf(run.max_speed() * 1.15, 1.0), 0.0, 1.0)
 	var a0 := PI * 1.18
@@ -263,8 +306,141 @@ func _draw_scan() -> void:
 		face.draw_arc(_mod_at[k], MOD_R, 0.0, TAU, 32, Color(INK, 0.8 if live else 0.18), 3.0, true)
 		if k < _mod_icons.size() and is_instance_valid(_mod_icons[k]):
 			_mod_icons[k].modulate.a = 1.0 if live else 0.22
-	_scanner(SCAN_C, SCAN_R)
+	match shown_page():
+		DAYS:
+			_draw_days()
+		COURSE:
+			_draw_course()
+		WAR:
+			_draw_war()
+		_:
+			_scanner(SCAN_C, SCAN_R)
+	_draw_swap()
+	_draw_dots()
 	_draw_dock()
+
+
+# ---------------------------------------------------------------- the other screens
+
+# The day: large, "/150" small after it, a ring round filling clockwise from the top like a clock, a tick each 10 days.
+func _draw_days() -> void:
+	var run := main.run
+	var total := float(RunState.days_total)
+	var share := clampf((run.day - 1.0) / maxf(total, 1.0), 0.0, 1.0)
+	var c := SCAN_C
+	var r := SCAN_R - 6.0
+	face.draw_arc(c, r, 0.0, TAU, 96, Color(INK, 0.16), 14.0, true)
+	if share > 0.001:
+		face.draw_arc(c, r, -PI * 0.5, -PI * 0.5 + TAU * share, maxi(8, int(96 * share)), INK, 14.0, true)
+	var n := int(total / 10.0)
+	for k in n:
+		var a := -PI * 0.5 + TAU * k / n
+		var d := Vector2.from_angle(a)
+		face.draw_line(c + d * (r - 22.0), c + d * (r - 12.0), Color(INK, 0.5 if k % 5 == 0 else 0.25), 3.0, true)
+	var a_now := -PI * 0.5 + TAU * share
+	face.draw_circle(c + Vector2.from_angle(a_now) * r, 11.0, Color(1.0, 0.95, 0.8))
+	var day := "%d" % int(run.day)
+	var big := 170
+	var w := _font.get_string_size(day, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x
+	var tail := "/%d" % int(total)
+	var tw := _font.get_string_size(tail, HORIZONTAL_ALIGNMENT_LEFT, -1, 54).x
+	var x := c.x - (w + tw) * 0.5
+	_text(Vector2(x, c.y + 58.0), day, big, Color(1.0, 0.88, 0.66))
+	_text(Vector2(x + w + 4.0, c.y + 58.0), tail, 54, Color(INK, 0.7))
+
+
+# Where to: the course world (else the nearest port, in teal), its name, days away large, an arrow on the rim turning
+# to its bearing (heading up, as the scanner).
+func _draw_course() -> void:
+	var run := main.run
+	var ship := main.ship
+	var has := main.has_course()
+	var target := Vector3.INF
+	var named := ""
+	var col := INK
+	var d := 0.0
+	if has:
+		target = main.course_point()
+		named = Data.planet_name(main.course) if main.course >= 0 else ""
+		d = ship.position.distance_to(target)
+		if main.course >= 0:
+			d = maxf(0.0, d - Data.planet_radius(main.course))
+	else:
+		var p := main.nearest_port()
+		target = Data.planet_pos(p)
+		named = Data.planet_name(p)
+		col = STATION
+		d = maxf(0.0, ship.position.distance_to(target) - Data.planet_radius(p))
+	var c := SCAN_C
+	face.draw_arc(c, SCAN_R, 0.0, TAU, 96, Color(col, 0.3), 2.0, true)
+	face.draw_arc(c, SCAN_R - 24.0, 0.0, TAU, 96, Color(col, 0.12), 2.0, true)
+	if target != Vector3.INF:
+		var v := target - ship.position
+		var a := atan2(-v.dot(ship.forward()), v.dot(ship.right()))
+		var dir := Vector2.from_angle(a)
+		var side := Vector2(-dir.y, dir.x)
+		var tip := c + dir * (SCAN_R + 2.0)
+		var back := c + dir * (SCAN_R - 40.0)
+		face.draw_colored_polygon(PackedVector2Array([tip, back + side * 22.0, c + dir * (SCAN_R - 28.0), back - side * 22.0]), col)
+		face.draw_line(c + dir * 70.0, back, Color(col, 0.3), 3.0, true)
+	var days := "%d" % ceili(d / maxf(run.max_speed(), 1.0) / Main.DAY_SECONDS)
+	var big := 120
+	var w := _font.get_string_size(days, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x
+	var dw := _font.get_string_size("d", HORIZONTAL_ALIGNMENT_LEFT, -1, 54).x
+	_text(Vector2(c.x - (w + dw) * 0.5, c.y + 62.0), days, big, Color(1.0, 0.88, 0.66))
+	_text(Vector2(c.x - (w + dw) * 0.5 + w + 2.0, c.y + 62.0), "d", 54, Color(INK, 0.7))
+	var sz := 54
+	while sz > 34 and _font.get_string_size(named, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x > 280.0:
+		sz -= 4
+	_text(Vector2(c.x - 140.0, c.y - 62.0), named, sz, col, HORIZONTAL_ALIGNMENT_CENTER, 280.0)
+
+
+# The war: the four factions' emblems (the card suits) in a square, each with the systems it holds, yours ringed.
+func _draw_war() -> void:
+	var tex := GoodsCard.atlas()
+	var counts := [0, 0, 0, 0]
+	for sy in Data.SYSTEMS.size():
+		var f := Data.system_faction(sy)
+		if f >= 0 and f < 4:
+			counts[f] += 1
+	var c := SCAN_C
+	for f in 4:
+		var cell := c + Vector2(-95.0 if f % 2 == 0 else 95.0, -80.0 if f < 2 else 62.0)
+		var at := cell + Vector2(-32.0, 0.0) # (the emblem's middle; its count to its right)
+		var col: Color = Data.FACTIONS[f]["col"]
+		if f == main.run.side:
+			face.draw_circle(at, 60.0, Color(col, 0.16))
+			face.draw_arc(at, 60.0, 0.0, TAU, 48, Color(col, 0.95), 5.0, true)
+		if tex != null:
+			var src := Rect2(GoodsCard.emblem_rect(f))
+			var e := 100.0
+			face.draw_texture_rect_region(tex, Rect2(at - Vector2(e, e) * 0.5, Vector2(e, e)), src)
+		_text(Vector2(cell.x + 34.0, cell.y + 24.0), "%d" % counts[f], 68, col)
+
+
+# Static between screens: bright bands that thin out over SWAP.
+func _draw_swap() -> void:
+	if _swap <= 0.0:
+		return
+	var k := _swap / SWAP
+	var seed_ := int(Time.get_ticks_msec() / 33)
+	for i in 22:
+		var h := fposmod(sin(float(seed_ * 31 + i * 17)) * 43758.5, 1.0)
+		var y := 40.0 + 432.0 * fposmod(h * 7.13 + i * 0.047, 1.0)
+		face.draw_rect(Rect2(40.0, y, 432.0, 3.0 + 10.0 * h), Color(INK.lerp(Color.WHITE, 0.5), 0.35 * k * h))
+	face.draw_circle(SCAN_C, 250.0, Color(BG, 0.5 * k))
+
+
+# Which screen is up: a dot each at the glass's foot, the one showing lit.
+func _draw_dots() -> void:
+	if fight:
+		return
+	for k in PAGES:
+		var at := Vector2(256.0 + (k - (PAGES - 1) * 0.5) * 24.0, DOTS_Y)
+		if k == page:
+			face.draw_circle(at, 7.0, Color(1.0, 0.9, 0.7))
+		else:
+			face.draw_circle(at, 5.0, Color(INK, 0.35))
 
 
 ## Is this place on the glass (screen units) one of the overflow module buttons?
@@ -298,7 +474,8 @@ func _draw_dock() -> void:
 		var p := dock_pulse / 1.2
 		face.draw_arc(c, r * (1.0 + 0.3 * p), 0.0, TAU, 64, Color(STATION, 0.6 * (1.0 - p)), 8.0 * (1.0 - p) + 1.0, true)
 	var s := r * 1.35 * (0.55 + 0.45 * e)
-	FlightGlyphs.draw(face, FlightGlyphs.LAND, Rect2(c - Vector2(s, s) * 0.5, Vector2(s, s)), Color(STATION, e))
+	FlightGlyphs.draw(face, FlightGlyphs.LAND, Rect2(c - Vector2(s, s) * 0.5, Vector2(s, s)),
+		Color(STATION.lerp(Color.WHITE, 0.35 * minf(1.0, dock_press * 3.0)), e), FlightGlyphs.loop(_land_t, 1.4))
 
 
 func _scanner(c: Vector2, rad: float) -> void:
@@ -365,6 +542,21 @@ func _scanner(c: Vector2, rad: float) -> void:
 		for f: Dictionary in main.wing.out:
 			if is_instance_valid(f["node"]):
 				_blip(c, place.call(f["node"].position), rad, STATION, 4.5)
+	# derelicts near you (acd1e's Derelicts.nearby): a small dim mark breathing slowly, a cross in a ring; never told
+	# apart as a trap
+	var wr = null
+	if main.lanes and "piracy" in main.lanes and main.lanes.piracy != null and "wrecks" in main.lanes.piracy:
+		wr = main.lanes.piracy.wrecks
+	if wr != null:
+		var breath := 0.5 + 0.25 * sin(Time.get_ticks_msec() * 0.003)
+		for w: Dictionary in wr.nearby():
+			var v: Vector2 = place.call(w["pos"])
+			if v.length() > rad:
+				continue
+			var q := c + v
+			face.draw_arc(q, 9.0, 0.0, TAU, 16, Color(CONVOY, breath), 2.5, true)
+			face.draw_line(q + Vector2(-5, -5), q + Vector2(5, 5), Color(CONVOY, breath), 2.0, true)
+			face.draw_line(q + Vector2(5, -5), q + Vector2(-5, 5), Color(CONVOY, breath), 2.0, true)
 	# the band that stole your hand (Piracy.stolen): a red mark with a small card behind it, on the rim when out of range
 	var pz = main.lanes.piracy if main.lanes and "piracy" in main.lanes else null
 	if pz != null and not pz.stolen.is_empty():
@@ -385,11 +577,15 @@ func _scanner(c: Vector2, rad: float) -> void:
 	# the course, as an arrow on the rim
 	if _goal() != Vector3.INF:
 		var v: Vector2 = place.call(_goal())
+		var sos := MapUI.distress_course(main) if main.course_via.is_empty() else {} # a distress signal: its beacon
 		if v.length() > rad * 0.9:
 			var d := v.normalized()
 			var tip := c + d * (rad + 4.0)
 			var n := Vector2(-d.y, d.x)
-			face.draw_colored_polygon(PackedVector2Array([tip, tip - d * 24.0 + n * 13.0, tip - d * 24.0 - n * 13.0]), STATION)
+			face.draw_colored_polygon(PackedVector2Array([tip, tip - d * 24.0 + n * 13.0, tip - d * 24.0 - n * 13.0]),
+				STATION if sos.is_empty() else MapUI.DISTRESS)
+		elif not sos.is_empty():
+			MapUI.draw_beacon(face, c + v, 16.0, clampf(float(sos.get("left", 0.0)) / maxf(float(sos.get("life", 1.0)), 0.01), 0.0, 1.0))
 	# you: heading up
 	face.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -15), c + Vector2(11, 11), c + Vector2(0, 5), c + Vector2(-11, 11)]), Color.WHITE)
 
@@ -457,11 +653,20 @@ func _draw_hail() -> void:
 			_text(Vector2(r.position.x + 62, r.position.y + 56), t, 40, Color.WHITE if on else Color(1, 1, 1, 0.4), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 64)
 
 
-# Faint scanlines and a sheen across the glass, and its dark rim.
+# Faint scanlines, the dome's light (a soft highlight up and left, a thin bright crescent along that edge) and its
+# shading (darker toward the rim, as a curved glass is).
 func _glass() -> void:
 	var y := 0.0
 	while y < SIZE.y:
 		face.draw_line(Vector2(0, y), Vector2(SIZE.x, y), Color(0, 0, 0, 0.16), 1.5)
 		y += 5.0
-	face.draw_colored_polygon(PackedVector2Array([Vector2(60, 90), Vector2(250, 12), Vector2(330, 20), Vector2(70, 200)]), Color(1, 0.95, 0.85, 0.05))
-	face.draw_arc(Vector2(256, 256), 250.0, 0.0, TAU, 96, Color(0, 0, 0, 0.55), 12.0, true)
+	var c := Vector2(256, 256)
+	for k in 6: # darker toward the rim
+		face.draw_arc(c, 250.0 - k * 9.0, 0.0, TAU, 96, Color(0, 0, 0, 0.12 + 0.05 * (5 - k)), 10.0, true)
+	for k in 5: # the highlight: soft, stacked
+		var r := 70.0 - k * 12.0
+		face.draw_set_transform(c + Vector2(-92, -110), -0.6, Vector2(1.0, 0.55))
+		face.draw_circle(Vector2.ZERO, r, Color(1, 0.96, 0.88, 0.025 + 0.012 * k))
+	face.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	face.draw_arc(c, 232.0, PI * 1.08, PI * 1.42, 32, Color(1, 0.95, 0.85, 0.16), 5.0, true)
+	face.draw_arc(c, 250.0, 0.0, TAU, 96, Color(0, 0, 0, 0.55), 12.0, true)

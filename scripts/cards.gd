@@ -20,9 +20,9 @@ const RANKS := ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"
 ## The good each rank is (Data.GOODS index), 2 to A.
 ## The user, 2026-12-23: "The new space should replace relic as a face card" (the fourth spice, Solferine, from Karst's
 ## spice world, takes the Ace; Relics drop to 10) and "Replace parts with salt" (Parts the good retired, unused).
-## 2 Water, 3 Salt, 4 Grain, 5 Ore, 6 Glass, 7 Silk, 8 Organics, 9 Xenon, 10 Relics, J Ochre, Q Amaranth, K Cerule, A Solferine (each named for its world)
+## 2 Water, 3 Labor, 4 Salt, 5 Ore, 6 Glass, 7 Silk, 8 Organics, 9 Xenon, 10 Relics, J Ochre, Q Amaranth, K Cerule, A Solferine (each named for its world)
 ## ("Instead of medicine it should be organics, and instead of gold it should be xenon", the user, same day).
-const RANK_GOOD := [0, 9, 10, 2, 5, 3, 11, 12, 6, 1, 7, 8, 13]
+const RANK_GOOD := [0, 10, 9, 2, 5, 3, 11, 12, 6, 1, 7, 8, 13]
 ## A card is a lot of its good: worth this many of its crates at the market price (Data.GOODS "base", set steep by
 ## rank: Water in the tens, Relics in the hundreds). Suits are equal.
 const LOT := 2.5 # so a Drifter's 8 cards carry about what its 20 crates did
@@ -145,7 +145,7 @@ static func suit_of_port(p: int) -> int:
 ## One port's want (the user's "Each port wants something, shown simply"): {kind, suit, rank}. kind: "suit" (a set
 ## all from one faction: never its own), "rank" (a set of that commodity), "runs", "sets", "faces". Fixed per port.
 static func want(p: int) -> Dictionary:
-	var row: Dictionary = Data.PLANETS[p]
+	var row: Dictionary = Data.PLANETS[p] if p < Data.PLANETS.size() else {} # (a station: no dear goods)
 	var dear: Array = row.get("dear", [])
 	match (p * 7 + 3) % 5:
 		0:

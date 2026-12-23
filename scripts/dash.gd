@@ -138,7 +138,13 @@ func step(delta: float) -> void:
 	# the engines show the charge: dimmed with none left, coming back as it refills
 	if s.glow != null and _charges == 0:
 		s.glow.power *= lerpf(0.3, 0.9, _refill / COOLDOWN)
-	_step_hint()
+
+
+# The hint is checked every frame, whatever the state: step() runs only in flight, so a hint shown when flight
+# stopped (robbed, a box, docking) was never hidden and stayed frozen over the port's planet.
+func _process(_delta: float) -> void:
+	if main != null and main.hud != null:
+		_step_hint()
 
 
 ## How far the chase camera leans (radians, about its view axis) during a dash.
@@ -252,7 +258,7 @@ func _drag(index: int, at: Vector2) -> void:
 		go(Vector2(d.x, -d.y))
 
 
-# The open view: above the console and its pop-ups, under the top bar.
+# The open view: above the console and its pop-ups, to the top of the screen (no top strip since 2026-12-23).
 func _on_view(at: Vector2) -> bool:
 	var hud := main.hud
 	if hud == null:
@@ -260,7 +266,7 @@ func _on_view(at: Vector2) -> bool:
 	var bottom: float = hud.console.top() if hud.console != null and hud.console.is_visible_in_tree() else main.get_viewport().get_visible_rect().size.y
 	if hud.console != null and hud.console.has_method("plate_rect") and (hud.console.plate_rect() as Rect2).grow(12.0).has_point(at):
 		return false # (the Leave plate standing up out of the desk, af509's: its own key)
-	return at.y < bottom - 8.0 and at.y > 100.0
+	return at.y < bottom - 8.0 and at.y > 0.0
 
 
 # ---------------------------------------------------------------- the hint

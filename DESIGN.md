@@ -524,9 +524,10 @@ then "I dont need a separate game for the card game just implement it", "Yes let
 like those suits, I feel like the spice should be like, a fave card you know? A 2 is a low value common commodity,
 higher are rarer like gold or relics or whatever", and "The suit should instead be the faction, maybe lets make only
 4 factions"; the four below were approved ("Yes rhats good").
-- **Rank is the commodity**, common to rare (`Cards.RANK_GOOD`): 2 Water, 3 Salt, 4 Ore, 5 Grain, 6 Glass, 7 Parts,
-  8 Silk, 9 Medicine, 10 Gold, J Spice, Q Rose, K Azure, A Relics; the joker is contraband. Salt, Grain, Medicine and
-  Gold are new `Data.GOODS` rows (9-12). The goods' bases climb about 1.3x a rank (Water 24 to Relics 560); a card
+- **Rank is the commodity**, common to rare (`Cards.RANK_GOOD`): 2 Water, 3 Labor, 4 Salt, 5 Ore, 6 Glass, 7 Silk,
+  8 Organics, 9 Xenon, 10 Relics, J Ochre, Q Amaranth, K Cerule, A Solferine; the joker is contraband (the final deck,
+  2026-12-23; then "Get rid of grain": Labor, crews for hire, is row 10 where Grain was, the 3 at the 3's old price,
+  Salt the 4 at the 4's). Salt, Labor, Organics and Xenon are `Data.GOODS` rows 9-12. The goods' bases climb about 1.3x a rank (Water 24 to Relics 560); a card
   is a lot of `Cards.LOT` (2.5) crates at the port's price, so a Drifter's 8 cards carry what its 20 crates did.
   A card feels a port's cheap or dear lean only to the power `RunState.LEAN_POW` (0.5: cheap 0.74, dear 1.32), so a
   plain cheap-to-dear haul is about 1.8x and sets are the big money. Each card bought or sold moves its good's price

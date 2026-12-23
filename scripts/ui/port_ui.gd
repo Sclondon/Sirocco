@@ -270,7 +270,7 @@ func _build_tabs() -> void:
 	_tabs = HBoxContainer.new()
 	_tabs.add_theme_constant_override("separation", 14)
 	for k in ["market", "wrench", "ship"]:
-		var b := Icon.button(k, Vector2(96, 100))
+		var b := Icon.button(k, Vector2(96, 88)) # (88: ~48 points on a phone)
 		b.toggle_mode = true
 		b.theme_type_variation = "Tab"
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -278,6 +278,9 @@ func _build_tabs() -> void:
 		b.pressed.connect(func() -> void: show_tab(idx))
 		_tabs.add_child(b)
 		_tab_buttons.append(b)
+	# shown as shipyard, trade, ships: trade in the centre (the user, 2026-12-23, drawing the port's foot); the tab
+	# numbers stay (0 trade, 1 shipyard, 2 ships)
+	_tabs.move_child(_tab_buttons[1], 0)
 	# (no galactic market key here: it opens from the star chart only, the user, 2026-12-23: "I thiught ainsaid the
 	# market button should be on the map screen")
 	_launch = Icon.button("leave", Vector2(150, 100)) # (the flight's leave symbol, so leaving always looks the same)
@@ -633,7 +636,7 @@ func _arrange(wide: bool, force := false) -> void:
 		for c in [_valance, _header, _pages, _dock]:
 			_box.add_child(c)
 		var gap := Control.new()
-		gap.custom_minimum_size = Vector2(0, 24)
+		gap.custom_minimum_size = Vector2(0, 10)
 		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		gap.name = "GapTabs"
 		_box.add_child(gap)
@@ -694,6 +697,11 @@ func open(p: int) -> void:
 			_hulls.append(h)
 	_page = maxi(0, _hulls.find(main.run.kind))
 	_shown_hull = -1
+	# a station's market only trades (afd3's rules, c9b1ac9): no shipyard or ships tabs there
+	for k in [1, 2]:
+		_tab_buttons[k].visible = not Data.is_station(p)
+	if Data.is_station(p):
+		tab = 0
 	show()
 	_fit()
 	show_tab(tab)
@@ -723,6 +731,8 @@ func set_skin(s: String) -> void:
 
 
 func show_tab(t: int) -> void:
+	if t != 0 and planet >= 0 and Data.is_station(planet):
+		t = 0 # (a station only trades)
 	_stop_hold()
 	if t == 0 and tab != 0 and visible:
 		_exchange.enter(TradeExchange.ENTER_TAB) # (a short version coming back from another tab)
@@ -909,6 +919,12 @@ func _set_slim(on: bool) -> void:
 		to.add_child(c)
 	_r3.visible = not on
 	_hold.visible = not on
+	# one slim row between the sets and sort keys (the coordinator, 2026-12-23, for the user's "Way too much wasted
+	# space right here"): money, then the tank; the hold's count is the lamps on the tray's lip, the day goes
+	for c: Control in [_crate, _hold_l, _day, _r2.get_child(_day.get_index() - 1) as Control]:
+		c.visible = not on
+	_r2.alignment = BoxContainer.ALIGNMENT_CENTER if on else BoxContainer.ALIGNMENT_BEGIN
+	_r2.add_theme_constant_override("separation", 14 if on else 8)
 	_fuel.custom_minimum_size.x = 70.0 if on else 120.0
 	_fill.custom_minimum_size.x = 150.0 if on else 190.0
 
@@ -922,13 +938,15 @@ func _step_tray() -> void:
 	_set_slim(on)
 	_header_under(on and _exchange.flip())
 	# under the hand its frame is the tray's: no padding of its own (the planet's cards get the height)
+	# (its own plate lets taps through there: the sets and sort keys stand at its ends)
+	_header.mouse_filter = Control.MOUSE_FILTER_IGNORE if on and _exchange.flip() else Control.MOUSE_FILTER_STOP
 	if on and _exchange.flip():
 		if not _header.has_theme_stylebox_override("panel"):
-			var sb := StyleBoxEmpty.new()
-			sb.content_margin_left = 20.0
-			sb.content_margin_right = 20.0
-			sb.content_margin_top = 2.0
-			sb.content_margin_bottom = 10.0
+			var sb := StyleBoxEmpty.new() # (room at each end for the sets and sort keys, TradeExchange.KEY_ROW)
+			sb.content_margin_left = 20.0 + TradeExchange.KEY_ROW
+			sb.content_margin_right = 20.0 + TradeExchange.KEY_ROW
+			sb.content_margin_top = 4.0
+			sb.content_margin_bottom = 6.0
 			_header.add_theme_stylebox_override("panel", sb)
 	elif _header.has_theme_stylebox_override("panel"):
 		_header.remove_theme_stylebox_override("panel")

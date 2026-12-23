@@ -653,6 +653,7 @@ func _scene(p: Painter, name: String) -> void:
 		"Cerule": _spice(p, 3)
 		"Joker": _joker(p)
 		"Salt": _salt(p)
+		"Labor": _labor(p)
 		"Grain": _grain_field(p)
 		"Medicine": _medicine(p)
 		"Gold": _gold(p)
@@ -1018,6 +1019,71 @@ func _salt(p: Painter) -> void:
 			if i < n:
 				p.draw_line(Vector2(x + (100.0 / n) * (1 if j % 2 == 0 else -1) * 0.5, y0), Vector2(x, y1 - 3.0 if i % 2 == 0 else y1), SALT if j % 2 else E, 1.4, true)
 		p.draw_polyline(pts, E if j % 2 == 0 else SALT, 1.6, true)
+
+
+## Labor (2026-12-23, the user's new good; the coordinator: "a mine's mouth under a black sun, with ladders or stepped
+## terraces"): a black sun with a thin ember corona up top (where the model leaves it seen), an open pit cut in steps
+## below it, ladders down the risers, the mine's mouth at the foot with a lamp's glow inside.
+const EMBER := Color(1.0, 0.6, 0.28)
+
+
+func _labor(p: Painter) -> void:
+	_sky_stars(p, 8)
+	var sun := Vector2(92, 44)
+	for i in 16:
+		var a := TAU * i / 16.0
+		p.draw_line(sun + Vector2(cos(a), sin(a)) * 27.0, sun + Vector2(cos(a), sin(a)) * (40.0 if i % 2 == 0 else 33.0), E, 1.6, true)
+	p.draw_arc(sun, 23.5, 0, TAU, 40, EMBER, 2.4, true)
+	p.draw_circle(sun, 21.0, Color(0.02, 0.02, 0.04), true, -1.0, true)
+	p.draw_arc(sun, 21.0, 0, TAU, 40, E, 1.8, true)
+	# the pit's light: a soft warm glow where the hologram stands, so its dark worker reads against it
+	for k in 14:
+		var r := 78.0 - k * 5.0
+		p.draw_circle(Vector2(92, 168), r, Color(EMBER.r, EMBER.g * 0.85, EMBER.b * 0.6, 0.035 + k * 0.006), true, -1.0, true)
+	# the pit: steps cut down and inward from the rim to the floor
+	var rim := 100.0
+	var steps := 5
+	var dy := 21.0
+	var dx := 13.0
+	p.draw_line(Vector2(-4, rim), Vector2(188, rim), E, 1.8, true)
+	for k in steps:
+		var y0 := rim + k * dy
+		var y1 := y0 + dy
+		var xl := 2.0 + k * dx
+		var xr := 182.0 - k * dx
+		# risers, then the tread at their foot
+		p.draw_line(Vector2(xl, y0), Vector2(xl + dx * 0.35, y1), E, 1.6, true)
+		p.draw_line(Vector2(xr, y0), Vector2(xr - dx * 0.35, y1), E, 1.6, true)
+		p.draw_line(Vector2(xl + dx * 0.35, y1), Vector2(xl + dx, y1), EMBER if k % 2 else E, 1.4, true)
+		p.draw_line(Vector2(xr - dx * 0.35, y1), Vector2(xr - dx, y1), EMBER if k % 2 else E, 1.4, true)
+		# strata on the tread's face, dashed
+		var x := xl + dx + 4.0
+		while x < xr - dx - 4.0:
+			p.draw_line(Vector2(x, y0 + dy * 0.5), Vector2(minf(x + 6.0, xr - dx - 4.0), y0 + dy * 0.5), E * Color(1, 1, 1, 0.45), 1.0, true)
+			x += 12.0
+		# a ladder down every other riser, sides alternating
+		if k < steps - 1:
+			var lx := (xl + dx * 0.9) if k % 2 == 0 else (xr - dx * 0.9)
+			for sx in [-3.0, 3.0]:
+				p.draw_line(Vector2(lx + sx, y1 - 2.0), Vector2(lx + sx, y1 + dy + 1.0), E, 1.2, true)
+			for r in 4:
+				var ry := y1 + 2.0 + r * dy / 4.0
+				p.draw_line(Vector2(lx - 3.0, ry), Vector2(lx + 3.0, ry), E, 1.0, true)
+	# the mine's mouth on the floor: a heavy timbered arch, dark, a lamp's glow deep inside
+	var m := Vector2(92, 228)
+	var arch := PackedVector2Array()
+	for i in 13:
+		var a := PI + PI * i / 12.0
+		arch.append(m + Vector2(cos(a) * 20.0, -16.0 + sin(a) * 18.0))
+	arch.append(m + Vector2(20, 0))
+	arch.insert(0, m + Vector2(-20, 0))
+	p.draw_colored_polygon(arch, Color(0.02, 0.02, 0.04))
+	p.draw_circle(m + Vector2(0, -12), 6.0, EMBER * Color(1, 1, 1, 0.35), true, -1.0, true)
+	p.draw_circle(m + Vector2(0, -12), 2.6, EMBER, true, -1.0, true)
+	p.draw_polyline(arch, E, 2.4, true)
+	p.draw_line(m + Vector2(-25, -34), m + Vector2(25, -34), E, 2.4, true) # the lintel
+	for sx in [-23.0, 23.0]:
+		p.draw_line(m + Vector2(sx, -34), m + Vector2(sx, 0), E, 2.0, true)
 
 
 func _cube(p: Painter, c: Vector2, s: float, big: bool) -> void:

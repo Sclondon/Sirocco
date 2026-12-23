@@ -44,6 +44,7 @@ var _tvel := Vector3.ZERO
 var _frame_k := 0.0 # the camera's framing of the target, eased 0..1
 var _yaw := 0.0
 var _mark: _Mark
+var _plea: _Plea
 var _touch := {} # finger index -> {at, t}
 var beam := {} # the thief's line of light while you are robbed: {from: Node3D, to: Vector3, a}
 
@@ -57,6 +58,12 @@ func _ready() -> void:
 	_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_mark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(_mark)
+	_plea = _Plea.new()
+	_plea.fight = self
+	var over := CanvasLayer.new() # (over the HUD's world labels: the user, "It can just cover the planets names")
+	over.layer = 2
+	add_child(over)
+	over.add_child(_plea)
 
 
 ## Every ship you may fight: Main's hostile ships (not those leaving), your victims and a skirmish's warships.
@@ -86,6 +93,7 @@ func _process(delta: float) -> void:
 	var want := 1.0 if flying and target != null and is_instance_valid(target) else 0.0
 	_frame_k = move_toward(_frame_k, want, delta * 1.5)
 	_mark.queue_redraw()
+	_plea.step(delta)
 
 
 ## The target: kept while it lives and is within LOSE_REACH; otherwise the hostile ship nearest the nose within
@@ -430,6 +438,17 @@ func pitch_drop() -> float:
 	return PITCH_DROP * _frame_k
 
 
+# ---------------------------------------------------------------- the plea
+
+## A ship says something (a robbed trader's plea): a small hologram card in its house's colour beside it on screen,
+## following it, for life seconds; gone at once if the ship dies, leaves or is no longer drawn. Never touchable.
+func say(n: Node3D, text: String, f: int, life: float) -> void:
+	var col := Color(0.85, 0.8, 0.6) if f < 0 else FlightOverlay._metal(f)
+	_plea.show_for(n, text, col, life)
+	if Voice.me != null: # (spoken in its side's voice, as if typed: a39bb's Voice.say; -1 the plain trader)
+		Voice.me.say(f, text, "")
+
+
 # ---------------------------------------------------------------- the mark
 
 ## The target's mark: a ring round it as drawn, its shield as an arc round the ring, and an arrow at the screen's
@@ -505,3 +524,279 @@ func shield_of(n: Node3D) -> Vector2:
 	if n is Pirate:
 		return Vector2((n as Pirate).hp, (n as Pirate).hp) # (untouched: whole)
 	return Vector2.ZERO
+
+
+
+## The plea card (Fight.say), projected by the ship that speaks (the user, 2026-12-23: "They should project it above
+## their head"): a cone of light from its hull up through the target ring to a hologram card centred over it (the
+## notice projector's look: holo_screen.gdshader, mode 0 the card, mode 1 the cone, drawn by TalkBox.draw_cone).
+## It slides sideways only as far as it must to stay on screen, the cone leaning with it; near the top it goes as
+## high as it may and the cone shortens; only with no room above at all it stands beside the ship (the side away
+## from its towed cards first), then below. Opening: a light at the hull, the cone rises, the card unfolds up from
+## its lower edge; closing the other way, back into the ship. Kept inside the play band and clear of the edge arrows.
+## Text at 34 units (17 px on a 360-wide phone).
+class _Plea extends Control:
+	const FS := 34
+	const PAD := 22.0 # (the words this far in from the glass's sides: a785's ornate frame)
+	const H := 70.0
+	const ARCH := 8.0 # the ornate frame (holo_screen shape 2, a785's settings for a 34-unit card): the arch's rise,
+	const NOTCH := 8.0 # ... the scooped corners' radius (units), and the outer glow round the glass (px)
+	const GLOW_PX := 8.0
+	const OPEN := 0.55 # (seconds from nothing to the card open: light, cone, card)
+	const SIDE := 50.0 # (clear of the arrows at the screen's sides: Markers' course arrow, the mark's own)
+	const EDGE := 70.0 # (inside the play band's edges, where the off-screen arrows stand)
+	const CONE := 46.0 # (the cone's length past the ring's ticks, room allowing)
+	const CONE_MIN := 14.0 # (shorter than this above, it goes beside)
+	var fight: Fight
+	var node: Node3D
+	var text := ""
+	var col := Color.WHITE
+	var life := 0.0
+	var k := 0.0
+	var _beam: Control
+	var _glow: TextureRect
+	var _card: Control
+	var _words: Control # (its own control: the glass's shader must not draw the words)
+	var _m: ShaderMaterial
+	var _mb: ShaderMaterial
+	var _at := Vector2.INF
+	var _spot := ""
+	var _from := Vector2.ZERO # the cone's source on the hull, and its half width
+	var _from_half := 4.0
+	var _to := Vector2.ZERO # the middle of the card's edge it meets, and that edge's half length
+	var _to_half := 10.0
+
+	func _init() -> void:
+		mouse_filter = MOUSE_FILTER_IGNORE
+		visible = false
+		set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		var sh := preload("res://shaders/holo_screen.gdshader")
+		_mb = ShaderMaterial.new()
+		_mb.shader = sh
+		_mb.set_shader_parameter(&"mode", 1.0)
+		_mb.set_shader_parameter(&"tint", 0.2)
+		_mb.set_shader_parameter(&"ray_lo", 0.3)
+		_mb.set_shader_parameter(&"side", 0.55)
+		_beam = Control.new()
+		_beam.mouse_filter = MOUSE_FILTER_IGNORE
+		_beam.material = _mb
+		_beam.draw.connect(_draw_beam)
+		add_child(_beam)
+		_beam.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		_glow = TextureRect.new()
+		_glow.mouse_filter = MOUSE_FILTER_IGNORE
+		_glow.texture = load("res://assets/fx/glow.png")
+		_glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_glow.stretch_mode = TextureRect.STRETCH_SCALE
+		var add := CanvasItemMaterial.new()
+		add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		_glow.material = add
+		add_child(_glow)
+		_m = ShaderMaterial.new()
+		_m.shader = sh
+		_m.set_shader_parameter(&"mode", 0.0)
+		_m.set_shader_parameter(&"glass", 0.72)
+		_m.set_shader_parameter(&"shape", 2.0)
+		_m.set_shader_parameter(&"arch_w", 0.18)
+		_m.set_shader_parameter(&"bright", 1.0)
+		_card = Control.new()
+		_card.mouse_filter = MOUSE_FILTER_IGNORE
+		_card.material = _m
+		_card.draw.connect(_draw_card)
+		add_child(_card)
+		_words = Control.new()
+		_words.mouse_filter = MOUSE_FILTER_IGNORE
+		_words.draw.connect(_draw_words)
+		add_child(_words)
+
+	func show_for(n: Node3D, t: String, c: Color, secs: float) -> void:
+		node = n
+		text = t
+		col = c
+		life = secs
+		k = 0.0
+		_at = Vector2.INF
+		_spot = ""
+		var w := Skins.font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x + PAD * 2.0
+		_card.size = Vector2(w, H)
+		_words.size = _card.size
+		visible = true
+
+	func _gone() -> bool:
+		if node == null or not is_instance_valid(node) or not node.is_inside_tree() or not node.visible:
+			return true
+		for v in fight.piracy.victims:
+			if v.node == node:
+				return false
+		return true # (killed, or run off past sight)
+
+	func step(delta: float) -> void:
+		if not visible:
+			return
+		var cam: Camera3D = fight.main.cam
+		var flying: bool = fight.main.state == Main.S.FLY
+		if _gone() or cam == null:
+			if k > 0.0 and life > 0.0 and Voice.me != null:
+				Voice.me.stop() # (cut short with it)
+			k = 0.0 # (at once: the ship that spoke is gone)
+		else:
+			life -= delta if flying else 0.0
+			k = move_toward(k, 1.0 if life > 0.0 and flying else 0.0, delta / OPEN)
+		if k <= 0.0 and (life <= 0.0 or _gone() or not flying):
+			if life <= 0.0 or _gone():
+				visible = false
+				node = null
+			_redraw()
+			return
+		# where the ship is drawn, and the ring round it (Fight._Mark: ring at rad + 6, ticks out to rad + 15)
+		var vp := get_viewport_rect().size
+		var top := 0.0
+		if fight.main.hud != null and fight.main.hud.top_bar != null:
+			top = fight.main.hud.top_bar.get_global_rect().end.y
+		var bottom: float = fight.main.hud.console.top() if fight.main.hud != null and fight.main.hud.console != null else vp.y
+		var c := Vector2(vp.x * 0.5, (top + bottom) * 0.5)
+		var rad := 16.0
+		if not cam.is_position_behind(node.global_position):
+			c = cam.unproject_position(node.global_position)
+			var sr: Rect2 = fight.screen_rect(node)
+			if sr.has_area():
+				c = sr.get_center()
+				rad = clampf(maxf(sr.size.x, sr.size.y) * 0.5, 12.0, 120.0) + 5.0
+		c = c.clamp(Vector2(EDGE, top + EDGE), Vector2(vp.x - EDGE, bottom - EDGE)) # (off screen: at the band's edge)
+		var size := _card.size
+		var ring := rad + 15.0 # (past the ticks)
+		var lo_y := top + 8.0
+		var hi_y := bottom - size.y - 8.0
+		# above, centred, slid sideways onto the screen; as high as allowed, the cone shortening
+		var up_y := maxf(c.y - ring - CONE - size.y, lo_y)
+		var up_room := c.y - ring - (up_y + size.y) # (the cone's length past the ticks)
+		var need := CONE_MIN + (10.0 if _spot != "up" and _spot != "" else 0.0) # (no hopping at the edge)
+		var pick := ""
+		if up_room >= need:
+			pick = "up"
+		else:
+			var cards := _cards_rect(cam)
+			var spots := {
+				"r": Rect2(Vector2(c.x + ring + CONE_MIN, c.y - size.y * 0.5), size),
+				"l": Rect2(Vector2(c.x - ring - CONE_MIN - size.x, c.y - size.y * 0.5), size),
+				"down": Rect2(Vector2(c.x - size.x * 0.5, c.y + ring + CONE_MIN), size)}
+			var away := "l" if cards.has_area() and cards.get_center().x > c.x else "r"
+			var order := [away, "r" if away == "l" else "l", "down"]
+			if _spot in spots:
+				order.push_front(_spot)
+			for o: String in order:
+				if _ok(spots[o], cards, vp, top, bottom):
+					pick = o
+					break
+			if pick == "":
+				pick = "up" # (nowhere clear: above, as high as it goes)
+		_spot = pick
+		var want := Vector2(c.x - size.x * 0.5, up_y)
+		match pick:
+			"r": want = Vector2(c.x + ring + CONE_MIN, c.y - size.y * 0.5)
+			"l": want = Vector2(c.x - ring - CONE_MIN - size.x, c.y - size.y * 0.5)
+			"down": want = Vector2(c.x - size.x * 0.5, c.y + ring + CONE_MIN)
+		want.x = clampf(want.x, SIDE, vp.x - size.x - SIDE)
+		want.y = clampf(want.y, lo_y, hi_y)
+		_at = want if _at == Vector2.INF else _at.lerp(want, minf(1.0, delta * 14.0))
+		_card.position = _at
+		_words.position = _at
+		# the cone: from the hull's face toward the card to the middle of the card's near edge (its whole width)
+		var cr := Rect2(_at, size)
+		var dir := Vector2.UP
+		match pick:
+			"r":
+				_to = Vector2(cr.position.x, cr.get_center().y)
+				_to_half = size.y * 0.5 - NOTCH
+				dir = Vector2.RIGHT
+			"l":
+				_to = Vector2(cr.end.x, cr.get_center().y)
+				_to_half = size.y * 0.5 - NOTCH
+				dir = Vector2.LEFT
+			"down":
+				_to = Vector2(cr.get_center().x, cr.position.y - ARCH)
+				_to_half = size.x * 0.5 * 0.18 # (up into the arch's point)
+				dir = Vector2.DOWN
+			_:
+				_to = Vector2(cr.get_center().x, cr.end.y) # (leaning with the card when it slid sideways)
+				_to_half = size.x * 0.5 - NOTCH # (the glass's lower edge between the scoops)
+		_from = c + dir * rad * 0.3
+		_from_half = maxf(3.0, rad * 0.16)
+		_redraw()
+
+	func _redraw() -> void:
+		var light := smoothstep(0.0, 0.3, k) * (1.0 - 0.5 * smoothstep(0.5, 1.0, k)) # (brightest as it starts)
+		_glow.visible = light > 0.0
+		if _glow.visible:
+			var g := _from_half * 9.0
+			_glow.size = Vector2(g, g)
+			_glow.position = _from - _glow.size * 0.5
+			_glow.modulate = Color(col.lightened(0.3), light)
+		_beam.queue_redraw()
+		_card.queue_redraw()
+		_words.queue_redraw()
+
+	## A place fits: inside the band and the sides, and off the ship's towed cards.
+	func _ok(r: Rect2, cards: Rect2, vp: Vector2, top: float, bottom: float) -> bool:
+		if r.position.x < SIDE or r.end.x > vp.x - SIDE or r.position.y < top + 8.0 or r.end.y > bottom - 8.0:
+			return false
+		return not (cards.has_area() and r.grow(6.0).intersects(cards))
+
+	## Where the speaking ship's towed cards are drawn on screen (CardTow.line_of: last frame's line), each card's
+	## half height round its point.
+	func _cards_rect(cam: Camera3D) -> Rect2:
+		var key = null
+		for v in fight.piracy.victims:
+			if v.node == node:
+				key = v.get("key")
+		if key == null or fight.main.lanes == null or fight.main.lanes.tow == null:
+			return Rect2()
+		var line: Dictionary = fight.main.lanes.tow.line_of(key)
+		if line.is_empty():
+			return Rect2()
+		var h := float(line.get("h", 4.0))
+		var r := Rect2()
+		var first := true
+		for p: Vector3 in line.pts:
+			if cam.is_position_behind(p):
+				continue
+			var sp := cam.unproject_position(p)
+			var half := absf(cam.unproject_position(p + cam.global_basis.y * h * 0.6).y - sp.y)
+			var cr := Rect2(sp - Vector2(half * 0.6, half), Vector2(half * 1.2, half * 2.0))
+			r = cr if first else r.merge(cr)
+			first = false
+		return r
+
+	func _draw_beam() -> void:
+		var e := smoothstep(0.15, 0.55, k)
+		if e <= 0.0 or not visible:
+			return
+		_mb.set_shader_parameter(&"open", e)
+		_mb.set_shader_parameter(&"col", col)
+		TalkBox.draw_cone(_beam, _from, _from_half, _to, _to_half)
+
+	func _draw_card() -> void:
+		var e := smoothstep(0.5, 1.0, k)
+		if e <= 0.0:
+			return
+		_m.set_shader_parameter(&"open", e)
+		_m.set_shader_parameter(&"col", col)
+		# the ornate frame: the rect grown by the glow each side and the arch on top (a785's settings), in px for the shader
+		var zk := maxf(get_viewport().get_final_transform().x.x, 0.01) # (UI units to px)
+		var g := GLOW_PX / zk
+		var sz := _card.size + Vector2(2.0 * g, 2.0 * g + ARCH)
+		var o := Vector2(-g, -g - ARCH)
+		_m.set_shader_parameter(&"px", sz * zk)
+		_m.set_shader_parameter(&"pad", GLOW_PX)
+		_m.set_shader_parameter(&"arch", ARCH * zk)
+		_m.set_shader_parameter(&"notch", NOTCH * zk)
+		# up from its lower edge (the shader's own way), where the cone meets it
+		var pts := PackedVector2Array([o, o + Vector2(sz.x, 0), o + sz, o + Vector2(0, sz.y)])
+		var uvs := PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+		_card.draw_polygon(pts, PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE]), uvs)
+
+	func _draw_words() -> void:
+		var e := smoothstep(0.5, 1.0, k)
+		if e > 0.6: # (the words come in as the glass finishes unfolding)
+			var a := (e - 0.6) / 0.4
+			_words.draw_string(Skins.font(), Vector2(PAD, _card.size.y * 0.5 + FS * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, FS, Color(col.lightened(0.25), a))

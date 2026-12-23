@@ -47,7 +47,13 @@ const OUTPOST_MODEL := {"station": "station", "waystation": "station", "relay": 
 # Barge carrier's 35 m height, twice the Drifter carrier's 15 m length).
 const STATION_R := 15.0 # capital stations: their rim on the plane (push), docking reaches 70 past it
 const WAY_K := 0.75     # waystations: a smaller single wheel (rim 11.25)
-const SAT_R := {"relay": 3.0, "beacon": 1.2, "survey": 4.0} # half widths: the relay 6 m across (6.9 tall), the survey probe 8 (16 to its antenna tip; the user's favourite, doubled so its cameras read), the beacon a 15 m spindle: about the Drifter carrier as drawn in orbit (7.5 of its 15 m) or a little over
+# half widths. Small beside the ship riding an orbit (the Drifter carrier drawn ~7.8 long there; the user, 2026-12-23:
+# "The satellites and surverours etc need to be much smaller"): the survey probe's body ~1.6 across (3.9 to its
+# antenna tip, a fifth of the ship), the relay 2 m across (3.3 to its dish), the beacon a 4.3 m spindle. They always
+# sit at orbit height, the ship's own orbit stage (FlightScale 1), so these are their sizes beside it there; past
+# the orbit the ship is drawn twice as long and they look half as big against it, as ships landing do. Far off the
+# glint (sat_glint) carries them. Were relay 3, beacon 1.2, survey 4 (a little over the ship in orbit).
+const SAT_R := {"relay": 1.0, "beacon": 0.35, "survey": 0.8}
 const SAT_SCALE := 2.5 # retired, unused (the old satellites were drawn at this scale)
 # each house's engine glow (DESIGN.md, "Houses"), by the system it holds
 const HOUSE_GLOW := {
@@ -1616,8 +1622,10 @@ func _build_outposts() -> void:
 		# the capital's station, off its far side from the star: dock there for the capital's market
 		var house := _palette(s) # (its side's palette: the faction's, Corith's own, else neutral)
 		var big := _great_station(s)
-		var sp := cp + out.rotated(Vector3.UP, 0.5) * (Data.planet_radius(cap) + 230.0 + station_rim("station", big))
+		var sport := _station_port(s)
+		var sp: Vector3 = Data.station(sport)["pos"] if sport >= 0 else cp + out.rotated(Vector3.UP, 0.5) * (Data.planet_radius(cap) + 230.0 + station_rim("station", big)) # (Data's table is the one source of station places)
 		_add_outpost("station", sp, cap, house, big) # (outside the patrol loop)
+		outposts[-1]["port"] = sport # (its own port since the user's "The stations are their own shop": Data.station)
 		outposts[-1]["sys"] = s # (it may sit past the system's reach: it is still that system's, drawn and opened with it)
 		# its bay (the wheel's -Z) faces in toward its star, where ships come from (the station is drawn only while
 		# its system is the active one, so from outside it is never seen)
@@ -1649,13 +1657,12 @@ func _build_outposts() -> void:
 				gl.name = "Glint"
 				(o["node"] as Node3D).add_child(gl)
 				o["glint"] = gl
-	# a waystation halfway along each lane, where that is out in open space
-	for r in routes:
-		if r["kind"] == "lane":
-			var mid: Vector3 = _at(r, float(r["len"]) * 0.5)[0]
-			var wr := station_rim("waystation")
-			if _sys_at(mid) < 0 and _clear_of_planets(mid + Vector3(0, 0, wr + 40.0), 260.0):
-				_add_outpost("waystation", mid + Vector3(0, 0, wr + 40.0), -1, "neutral") # (beside the lane, not in it; its bay faces the lane)
+	# a waystation halfway along each trade lane, where that is out in open space: Data's table (Data._build_stations,
+	# halfway between the two capitals; it was halfway along the lane as bent round stars, the same place in open space)
+	for p in Data.stations():
+		if Data.station(p)["kind"] == "waystation":
+			_add_outpost("waystation", Data.station(p)["pos"], -1, "neutral") # (beside the lane, not in it; its bay faces the lane)
+			outposts[-1]["port"] = p
 	# (the beacons by each gate mouth ride with the highliners now: Gates._beacons)
 
 func _draw_outposts(delta: float) -> void:
@@ -1762,12 +1769,29 @@ func _circle(o: Dictionary, t: float) -> void:
 		n.look_at(look, dirn)
 
 
-## Main._fly: a dockable station within reach stands in for its market planet (the dock key, docking, pirates
-## holding off); -1 if none.
+## Main._fly: the station within docking reach, as its own port (Data.station; the user, 2026-12-23: "When you dock on
+## a station why does it send you to a planet", "The stations are their own shop"): the dock key, docking, pirates
+## holding off; -1 if none.
 func dock_market(p: Vector3) -> int:
 	for o in outposts:
-		if int(o["market"]) >= 0 and p.distance_to(o["pos"]) < float(o["rim"]) + 70.0:
-			return o["market"]
+		if int(o.get("port", -1)) >= 0 and p.distance_to(o["pos"]) < float(o["rim"]) + 70.0:
+			return o["port"]
+	return -1
+
+
+## The outposts entry of station port p ({} if none).
+func outpost_of(p: int) -> Dictionary:
+	for o in outposts:
+		if int(o.get("port", -1)) == p:
+			return o
+	return {}
+
+
+## The station port serving system s's capital (-1 none).
+func _station_port(s: int) -> int:
+	for p in Data.stations():
+		if int(Data.station(p)["system"]) == s:
+			return p
 	return -1
 
 

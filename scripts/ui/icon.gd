@@ -60,6 +60,42 @@ static func button_text(k: String, text: String, sz := Vector2(200, 96), c: Colo
 	return b
 
 
+## The money icon (the user, 2026-12-23: "The gold icon should have the sirocco logo on the coin"): the coin model
+## (tools/build_coin.py, assets/models/coin/coin.glb) rendered from the front. Under COIN_SMALL_PX on screen it is the
+## render of the same coin with the mark struck bolder, so the swirl still reads at 10-16 px. Each size is filtered
+## down once from the render and kept, so it is sharp whatever the item's texture filter.
+const COIN_TEX := "res://assets/ui/coin/coin.png"
+const COIN_TEX_SMALL := "res://assets/ui/coin/coin_small.png"
+const COIN_SMALL_PX := 40
+static var _coins := {}
+
+
+static func coin_tex(px: float) -> Texture2D:
+	var n := clampi(roundi(px), 6, 256)
+	if not _coins.has(n):
+		var img := (load(COIN_TEX if n >= COIN_SMALL_PX else COIN_TEX_SMALL) as Texture2D).get_image()
+		if img.is_compressed():
+			img.decompress()
+		img.resize(n, n, Image.INTERPOLATE_LANCZOS)
+		_coins[n] = ImageTexture.create_from_image(img)
+	return _coins[n]
+
+
+## Draws the coin on any canvas item, `r` its radius in that item's units (the old drawn coins' circle).
+static func draw_coin(ci: CanvasItem, at: Vector2, r: float, mod := Color.WHITE) -> void:
+	# (true pixels: the canvas transform and the window's stretch, which get_screen_transform leaves out)
+	var px := r * 2.0 * ci.get_global_transform_with_canvas().get_scale().x * ci.get_viewport().get_final_transform().get_scale().x
+	ci.draw_texture_rect(coin_tex(px), Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), false, mod)
+
+
+## What a caller's coin colour does to the coin: gold (or the default amber) leaves it as rendered; any other colour
+## (a red "can't afford") stains it.
+static func coin_mod(c: Color) -> Color:
+	if c.is_equal_approx(GOLD) or c.is_equal_approx(AMBER):
+		return Color.WHITE
+	return Color(c.lightened(0.35), c.a)
+
+
 func set_kind(k: String, c: Color) -> void:
 	kind = k
 	tint = c
@@ -102,7 +138,9 @@ func _draw() -> void:
 			for g in [[0.36, 0.52], [0.5, 0.48], [0.62, 0.53], [0.44, 0.42], [0.56, 0.4]]:
 				_circle(g[0], g[1], 0.03, sp.lightened(0.4))
 			_line(0.36, 0.12, 0.64, 0.12, sp.lightened(0.2), 0.06)
-		"coin":
+		"coin": # the coin model seen from the front (draw_coin), where the old drawn coin was
+			draw_coin(self, p(0.5, 0.5), 0.38 * _s, coin_mod(c))
+		"coin_v1": # retired 2026-12-23 for the coin model; unused
 			_circle(0.5, 0.5, 0.38, GOLD)
 			_ring(0.5, 0.5, 0.25, DARK.lerp(GOLD, 0.4), 0.06)
 		"crate":
@@ -199,7 +237,7 @@ func _draw() -> void:
 			_poly([[0.68, 0.36], [0.9, 0.46], [0.84, 0.66], [0.64, 0.6]], c)
 		"trader":
 			_poly([[0.5, 0.1], [0.8, 0.8], [0.5, 0.64], [0.2, 0.8]], c)
-			_circle(0.78, 0.26, 0.14, GOLD)
+			draw_coin(self, p(0.78, 0.26), 0.14 * _s)
 		"good":
 			_poly([[0.5, 0.1], [0.88, 0.5], [0.5, 0.9], [0.12, 0.5]], c)
 			_poly([[0.5, 0.24], [0.68, 0.5], [0.5, 0.5], [0.32, 0.5]], c.lightened(0.35))

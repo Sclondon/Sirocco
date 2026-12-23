@@ -50,7 +50,7 @@ const EMB_SMALL_BED := Rect2(19, 71, 34, 34) # the dark card drawn again under i
 ## (2026-12-23, the final deck: Organics, Xenon and Carmine took the places of the retired Parts, Medicine and Gold;
 ## their scenes stay in the baker, not baked.)
 const SCENES := ["Water", "Ochre", "Ore", "Silk", "Organics", "Glass", "Relics", "Amaranth", "Cerule", "Joker", "Salt",
-		"Grain", "Xenon", "Solferine"]
+		"Labor", "Xenon", "Solferine"]
 ## Playing-card suits (2026-12-23: "The suit should instead be the faction, maybe lets make only 4 factions"): four
 ## houses and the joker. THE ONE TABLE to change them: a suit's name, its frame metal and its jewels' accent here,
 ## its emblem in tools/bake_cards.gd `_emblem` (by the same index), then rebake. Emblems from DESIGN.md's houses.
@@ -76,7 +76,7 @@ const SUITS := [
 ]
 ## The final deck (the user, 2026-12-23: "Replace parts with salt", "Instead of medicine it should be organics, and
 ## instead of gold it should be xenon", the new spice Carmine the Ace; the same order as Cards.RANK_GOOD).
-const RANK_GOODS := {2: "Water", 3: "Salt", 4: "Grain", 5: "Ore", 6: "Glass", 7: "Silk", 8: "Organics", 9: "Xenon",
+const RANK_GOODS := {2: "Water", 3: "Labor", 4: "Salt", 5: "Ore", 6: "Glass", 7: "Silk", 8: "Organics", 9: "Xenon",
 		10: "Relics", 11: "Ochre", 12: "Amaranth", 13: "Cerule", 14: "Solferine"}
 ## Where things sit, as fractions of the card (agreed with the trade screen)
 const WIN := Rect2(0.08, 0.07, 0.84, 0.63) # the picture window (an arch)
@@ -193,6 +193,22 @@ var _flip_tw: Tween
 static var _tex: Texture2D
 static var _back: Texture2D
 static var _badge: StyleBoxFlat
+
+## Who wears the house colour (the user, 2026-12-23: "Not every element of the cards should be the faction color").
+## PROPOSED, waiting on the user's pick: 0 every line in the suit's metal (as approved before); 1 a little less (frame,
+## rules and crowns in the deck's aged gold, name ivory; ground, plate and numeral the house's); 2 middle (numeral and
+## name ivory, the ground the house's fading to black in the middle, the plate and both niches the house's); 3 a lot
+## less (the ground near black, the plate dark with gold, only the niches and a thin outer edge the house's). The
+## emblem keeps its colours in all. Only house cards (suits 0-3) change; the joker and goods cards keep `metal`.
+static var look := 0
+const AGED_GOLD := Color(0.86, 0.69, 0.42)
+const COURT_GOLD := Color(1.0, 0.82, 0.5)
+const IVORY := Color(0.97, 0.92, 0.82)
+const COIN_GOLD := Color(1.0, 0.86, 0.52)
+
+
+func _housed() -> bool:
+	return look > 0 and suit >= 0 and suit < SUIT_JOKER
 
 
 ## The Emperor's emblem (the throne: a fifth holder on the map, no cards): its own small picture, not in the atlas
@@ -425,9 +441,11 @@ func _draw() -> void:
 			draw_texture_rect(bt, Rect2(Vector2.ZERO, s), false, dim)
 			return
 	draw_texture_rect_region(tex, Rect2(Vector2.ZERO, s), GROUND, Color.WHITE)
-	if tint.a > 0.0:
+	var housed := _housed()
+	var washed := tint.a > 0.0 and not (housed and look == 3)
+	if washed:
 		_wash(s, dim)
-	var sc := Color.WHITE.lerp(metal, 0.45 if suit < 0 else 0.2) * dim
+	var sc := Color.WHITE.lerp(metal, 0.45 if suit < 0 else (0.0 if housed else 0.2)) * dim
 	if lit:
 		sc = sc * 1.2
 	sc.a = 1.0
@@ -439,17 +457,28 @@ func _draw() -> void:
 		for n: Rect2 in [NICHE_L, NICHE_R]:
 			var at := Rect2(n.position * k, n.size * k)
 			draw_texture_rect_region(tex, at, Rect2(Vector2(GROUND.position) + n.position, n.size), Color.WHITE)
-			if tint.a > 0.0:
+			if washed:
 				var wc := Color(tint.r, tint.g, tint.b, tint.a) * dim
 				wc.a = tint.a
 				draw_rect(at, wc)
-	var lc := metal * dim * (1.45 if lit else 1.0)
+	if housed and look >= 2:
+		_niches(s, dim)
+	var fm := metal
+	if housed:
+		fm = COURT_GOLD if rank >= 11 else AGED_GOLD
+	var lc := fm * dim * (1.45 if lit else 1.0)
 	lc.a = 1.0
 	draw_texture_rect_region(tex, Rect2(Vector2.ZERO, s), frame_rect(), lc)
+	if housed and look == 3: # the house's thin outer edge
+		_edge(s, Color(SUITS[suit].metal) * dim)
 	if rank >= 11:
 		draw_texture_rect_region(tex, Rect2(s * CROWN_ON.position, s * CROWN_ON.size), crown_rect(rank - 11), lc)
 	_jewels(s, dim)
-	_marks(s, lc, dim * (1.25 if lit else 1.0))
+	var nc := lc
+	if housed:
+		nc = (metal if look == 1 else IVORY) * dim * (1.3 if lit else 1.0)
+		nc.a = 1.0
+	_marks(s, nc, dim * (1.25 if lit else 1.0))
 	if not bare:
 		_text(s, dim)
 
@@ -489,7 +518,22 @@ func _wash(s: Vector2, dim: Color) -> void:
 		for i in 7:
 			var a := -PI * 0.5 + PI * 0.5 * c + PI * 0.5 * i / 6.0
 			body.append((cs[c] + Vector2(cos(a), sin(a)) * rad) * k)
-	draw_colored_polygon(body, col)
+	if _housed() and look == 2: # the house's ground stronger at the edges, fading to near black in the middle
+		col.a = minf(tint.a * 1.4, 0.45)
+		draw_colored_polygon(body, col)
+		var mid := Vector2(CARD) * Vector2(0.5, 0.46) * k
+		var fan := PackedVector2Array([mid])
+		var fc := PackedColorArray([Color(0.01, 0.01, 0.02, 0.85)])
+		for i in 33:
+			var a := TAU * i / 32.0
+			fan.append(mid + Vector2(cos(a) * CARD.x * 0.46, sin(a) * CARD.y * 0.44) * k)
+			fc.append(Color(0.01, 0.01, 0.02, 0.0))
+		var fi := PackedInt32Array()
+		for i in 32:
+			fi.append_array([0, i + 1, i + 2])
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), fi, fan, fc)
+	else:
+		draw_colored_polygon(body, col)
 	var p := Rect2(Vector2(CARD) * PLATE.position, Vector2(CARD) * PLATE.size).grow(-2.0)
 	var n := p.size.y * 0.5
 	var plate := PackedVector2Array([Vector2(p.position.x, p.get_center().y), Vector2(p.position.x + n, p.position.y),
@@ -500,6 +544,40 @@ func _wash(s: Vector2, dim: Color) -> void:
 	var pc := (Color(0.35, 0.36, 0.4) if steel else Color(tint.r, tint.g, tint.b)) * dim # the house's deep colour (Karst: steel)
 	pc.a = 0.25 if steel else 0.5
 	draw_colored_polygon(plate, pc)
+
+
+## The two corner niches filled with the house's deep colour (looks 2 and 3): what an overlapped hand still shows.
+func _niches(s: Vector2, dim: Color) -> void:
+	var k := s / Vector2(CARD)
+	var d: Color = SUITS[suit].deep
+	var col := Color(d.r, d.g, d.b) * dim
+	col.a = 0.85 if look == 3 else 0.6
+	for n: Rect2 in [NICHE_L, NICHE_R]:
+		# the head of the niche only (round the numeral or roundel), ending in a point above the pendant
+		var r := Rect2(n.position + Vector2(2, 2), Vector2(n.size.x - 4.0, n.size.y * 0.62))
+		var foot := r.position.y + r.size.y * 0.78
+		var poly := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), Vector2(r.end.x, foot),
+				Vector2(r.get_center().x, r.end.y), Vector2(r.position.x, foot)])
+		for i in poly.size():
+			poly[i] *= k
+		draw_colored_polygon(poly, col)
+
+
+## A thin line of the house's metal round the card's outer edge (look 3).
+func _edge(s: Vector2, col: Color) -> void:
+	var k := s / Vector2(CARD)
+	col.a = 1.0
+	var r := Rect2(Vector2(2.5, 2.5), Vector2(CARD) - Vector2(5, 5))
+	var rad := 10.0
+	var cs := [Vector2(r.end.x - rad, r.position.y + rad), Vector2(r.end.x - rad, r.end.y - rad),
+			Vector2(r.position.x + rad, r.end.y - rad), Vector2(r.position.x + rad, r.position.y + rad)]
+	var line := PackedVector2Array()
+	for c in 4:
+		for i in 7:
+			var a := -PI * 0.5 + PI * 0.5 * c + PI * 0.5 * i / 6.0
+			line.append((cs[c] + Vector2(cos(a), sin(a)) * rad) * k)
+	line.append(line[0])
+	draw_polyline(line, col, maxf(1.0, 2.2 * k.x), true)
 
 
 ## Small lozenges of the suit's colour on the frame's corners, keystone and plate ends (and the crown's heart).
@@ -525,9 +603,10 @@ func _text(s: Vector2, dim: Color) -> void:
 	var name := title if title != "" else good_name()
 	# the spice grade as small lozenges after the name (not on playing cards: the rank says it)
 	var grade := 0 if title != "" or rank > 0 else int(row.get("grade", 0))
-	var ink := metal.lightened(0.6) * dim
+	var ink := (IVORY if _housed() else metal.lightened(0.6)) * dim
 	ink.a = 1.0
 	var shade := Color(0.01, 0.015, 0.04, 0.85)
+	var pcol := COIN_GOLD if _housed() and price_color == Color(1, 0.96, 0.9) else price_color
 	# the name, shrunk to fit the plate
 	var room := s.x * PLATE.size.x * 0.84
 	var pip := fs * 0.2
@@ -553,12 +632,11 @@ func _text(s: Vector2, dim: Color) -> void:
 	var r := pf * 0.26 if price_text == "" else 0.0
 	var py := s.y * (PRICE.position.y + PRICE.size.y * 0.5)
 	var px := (s.x - pw - r * 2.6) * 0.5
-	var coin := Color(1.0, 0.78, 0.35) * dim
+	var coin := Color.WHITE * dim
 	coin.a = 1.0
-	if r > 0.0:
-		draw_circle(Vector2(px + r, py), r, coin, true, -1.0, true)
-		draw_circle(Vector2(px + r, py), r * 0.55, Color(0.35, 0.22, 0.08), false, maxf(1.0, r * 0.22), true)
-	var pc := price_color * dim
+	if r > 0.0: # the coin model (Icon.draw_coin); the drawn coin before it was a gold disc with a ring
+		Icon.draw_coin(self, Vector2(px + r, py), r, coin)
+	var pc := pcol * dim
 	pc.a = 1.0
 	var pb := py + (FONT.get_ascent(pf) - FONT.get_descent(pf)) * 0.5 - pf * 0.06
 	draw_string_outline(FONT, Vector2(px + r * 2.6, pb), pt, HORIZONTAL_ALIGNMENT_LEFT, -1, pf, maxi(2, pf / 8), shade)
