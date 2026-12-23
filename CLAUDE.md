@@ -814,6 +814,19 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   variant (StandardMaterial with a detail layer). Picture checks: `tools/look_station.py` (Blender, six sides and a
   close view), `tools/station_shots.gd` (in game, three houses). v1 (`station()` in build_stations.py, now built only
   as `--only station_v1`) is retired in `art/stations/retired_v1/`. Shape and numbers are Claude's picks.
+- **The title screen is a live scene** (the user, 2026-12-22: "the title screen needs to look better"):
+  `scripts/ui/title_view.gd` (`TitleView`, it is `Hud.title`; Main calls its `step()` on the title and while docked,
+  `main.title_view`). The ship waits where the run starts (beside Zahra, as `start_run` docks it) and the camera
+  looks down on it from far off with a long lens (25 degrees), screen up pointing away from the planet, so the world
+  lies across the lower view with its star off one side; a title-only `DirectionalLight3D` along the star's rays and
+  the home world's night side (ground `night_fill`, clouds `night`) at a quarter make a hard terminator; a slow
+  drift. Play calls `start_run()`, then glides the camera from the title view to the dock view it set (1.8 s,
+  smootherstep, the light and night eased back) and fades the port in: no cut. Lettering: `tools/build_title.py`
+  (Blender's Python only, nothing rendered) bakes `assets/ui/title/title.png` from glyph outlines in the script
+  (chisel-cut sandstone; the name is a placeholder: give another word or draw letters there). Buttons styled in one
+  place (`TitleView.style_button`). No saves, sound or settings controls exist, so the title has only play and the
+  best score. Measured (`tools/title_shots.gd`, 390x844, same tree): first picture ~2.6 s before and after; texture
+  memory +1.6 MB (the art). The old title is kept, unused, as `Hud._build_title_v1`. Framing and look Claude's picks.
 - **Retired, unused (2026-12-20)**: the flat flight controls. `scripts/ui/touch_controls.gd` (`TouchPad`) and
   `Hud._build_flat_controls` (stick, lever, fire, dock, leave and chart buttons) are kept, not called; FoldDrive
   still builds its flat spiral button, and `Console` hides it each frame (so `fold_drive.gd` needed no edit).

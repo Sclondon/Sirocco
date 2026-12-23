@@ -16,6 +16,7 @@ const PORT_FADE := 0.35 # s, the port fading in at the glide's end
 var cam_dist := 3.0 # camera from the look point, in planet radii (far, with a long lens: the ship small, the world huge)
 var cam_tilt := 34.0 # degrees from straight down, leaning out past the ship
 var look_in := 0.38 # the look point: this far in from the ship toward the planet, in planet radii
+var look_in_wide := 0.05 # the same on a wide screen: the ship sits lower, clear of the title
 var cam_side := 32.0 # degrees round toward the night side: the terminator curves and the lit world is a broad crescent
 var cam_fov := 25.0 # degrees across a portrait screen (high on a wide one)
 var title_night := 0.25 # the home world's dark side on the title, times its own (ground night_fill, clouds night): a hard terminator
@@ -98,9 +99,9 @@ func _layout() -> void:
 		return
 	var portrait := vp.y > vp.x
 	var aspect := float(TITLE_ART.get_width()) / TITLE_ART.get_height()
-	var w := vp.x * (0.9 if portrait else 0.5)
+	var w := vp.x * (0.9 if portrait else 0.42)
 	var h := w / aspect
-	_art.position = Vector2((vp.x - w) * 0.5, vp.y * (0.1 if portrait else 0.08))
+	_art.position = Vector2((vp.x - w) * 0.5, vp.y * (0.1 if portrait else 0.06))
 	_art.size = Vector2(w, h)
 	var s := clampf(minf(vp.x, vp.y) / 720.0, 0.55, 1.2) # (the UI's 720-unit phone width)
 	var b := 176.0 * s
@@ -146,7 +147,7 @@ func _title_cam(t: float) -> Array:
 	var tilt := deg_to_rad(cam_tilt + sin(t * 0.031 + 1.3) * 4.0 * drift)
 	var turn := sin(t * 0.045) * 0.09 * drift
 	var dist := r * cam_dist * (1.0 + sin(t * 0.06) * 0.04 * drift)
-	var look := p - out * r * look_in
+	var look := p - out * r * (look_in if size.y > size.x else look_in_wide)
 	var o := out.rotated(Vector3.UP, turn)
 	var v := (Vector3.UP * cos(tilt) + o * sin(tilt)).rotated(o, -deg_to_rad(cam_side) * signf(o.cross(Vector3.UP).dot(to_star)))
 	var pos := look + v * dist
