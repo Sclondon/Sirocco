@@ -39,6 +39,11 @@ var _fuel: ProgressBar
 var _fuel_l: Label
 var _fill: Button
 var _fill_l: Label
+var _readouts: Array[Control] = [] # the header's money, hold and tank rows: HoldView reads them out on the trade page
+var _holdv: HoldView # your ship over the port, its hold open with the cargo cards in it (the trade page, held upright)
+var _holdv_area := Rect2()
+const HOLD_STRIP := 100.0
+const HOLD_SCENE := false # the ship-and-hold scene over the cargo (HoldView): off until its new version is agreed
 var _tabs: HBoxContainer
 var _tab_buttons: Array[Button] = []
 var _launch: Button
@@ -177,6 +182,7 @@ func _build_header() -> void:
 	r2.add_child(_hold)
 	_hold_l = _label(38)
 	r2.add_child(_hold_l)
+	_readouts.append(r2)
 	r2.add_child(Icon.make("day", 40))
 	_day = _label(38)
 	r2.add_child(_day)
@@ -184,7 +190,10 @@ func _build_header() -> void:
 	var r3 := HBoxContainer.new()
 	r3.add_theme_constant_override("separation", 8)
 	col.add_child(r3)
-	r3.add_child(Icon.make("fuel", 44))
+	r3.alignment = BoxContainer.ALIGNMENT_END
+	var fuel_icon := Icon.make("fuel", 44)
+	r3.add_child(fuel_icon)
+	_readouts.append(fuel_icon)
 	_fuel = ProgressBar.new()
 	_fuel.show_percentage = false
 	_fuel.custom_minimum_size = Vector2(120, 34)
@@ -194,6 +203,8 @@ func _build_header() -> void:
 	r3.add_child(_fuel)
 	_fuel_l = _label(38)
 	r3.add_child(_fuel_l)
+	_readouts.append(_fuel)
+	_readouts.append(_fuel_l)
 	_fill = Button.new()
 	_fill.name = "Fill"
 	_fill.theme_type_variation = "BuyButton"
@@ -582,6 +593,7 @@ func _arrange(wide: bool, force := false) -> void:
 
 
 func _process(delta: float) -> void:
+	_step_holdv()
 	if not visible:
 		return
 	if _market.visible:
@@ -721,9 +733,58 @@ func _refresh_header() -> void:
 	_fuel.value = run.fuel
 	_fuel.modulate = Data.good_color(Data.SPICE).lightened(0.2) if run.fuel > run.fuel_max() * 0.25 else Color(1, 0.45, 0.4)
 	_fuel_l.text = "%d/%d" % [floori(run.fuel + 0.001), int(run.fuel_max())]
+	if _holdv != null and _holdv.visible:
+		var now := 0
+		for n in run.cargo:
+			now += int(n)
+		_holdv.set_readouts(run.gold, gold, gold_ok, now, used, run.capacity(), run.fuel, run.fuel_max())
 	_fill.visible = run.fuel_gap() > 0.01
 	_fill_l.text = str(run.fill_cost(planet))
 	_fill.disabled = not run.can_fill(planet)
+
+
+## The ship-and-hold scene (HoldView, the hold agent's) over the header and the cargo half: on the trade page,
+## held upright, while docked. Laid out again whenever that area moves; the cargo cards go in its bay (card_rect).
+## The header's frame and readout rows hide while it shows (it reads money, hold and tank out on its own strip);
+## the tank's fill key stays.
+func _holdv_on() -> bool:
+	return HOLD_SCENE and visible and tab == 0 and not landscape and main != null and main.state == Main.S.PORT and planet >= 0 \
+			and not Skins.use_v1
+
+
+func _step_holdv() -> void:
+	var on := _holdv_on()
+	if on and _holdv == null:
+		_holdv = HoldView.new()
+		_holdv.setup(main)
+		main.hud.add_child(_holdv.overlay)
+		_holdv.visible = false
+	if _holdv == null:
+		return
+	if _holdv.visible != on:
+		_holdv.visible = on
+		_holdv.overlay.visible = on
+		_holdv_area = Rect2()
+		_header.self_modulate.a = 0.0 if on else 1.0
+		_header.custom_minimum_size.y = HOLD_STRIP if on else 0.0 # (room for the ship's readout strip over the bay)
+		for c in _readouts:
+			c.visible = not on
+		if not on:
+			_exchange.set_bay(Rect2())
+		_refresh_header()
+	if not on:
+		return
+	_holdv.set_hull(main.run.kind)
+	var area := _canvas_rect(_header).merge(_canvas_rect(_exchange.hold_area()))
+	if not area.is_equal_approx(_holdv_area):
+		_holdv_area = area
+		_holdv.layout(area)
+		_exchange.set_bay(_holdv.card_rect())
+
+
+static func _canvas_rect(c: Control) -> Rect2:
+	var t := c.get_global_transform_with_canvas()
+	return Rect2(t * Vector2.ZERO, t.basis_xform(c.size))
 
 
 ## The name of where you are docked. Stations have no names of their own yet (Lanes outposts), so a capital's

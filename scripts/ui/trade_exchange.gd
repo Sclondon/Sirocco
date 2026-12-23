@@ -79,6 +79,7 @@ var _scrolling := false
 var _scroll_from := 0
 var _shown: Array = [[], []] # [side] the goods whose tiles are laid out, in order
 var _holder: Control
+var _bay := Rect2() # where the hold's cards stand when the ship-and-hold scene shows (HoldView.card_rect, canvas units)
 var _lift: GoodsCard # the carried good's card, lifted over the finger (its model stands in it); the one at home fades
 
 
@@ -391,6 +392,19 @@ func _lay(side: int) -> void:
 		th = tw / CARD_W
 		per_row = across
 		rows = ceili(float(n) / per_row)
+	# in the ship's open hold (HoldView): the cards fitted into its bay, centred there
+	var room := Rect2(0, 0, w, h)
+	if side == 0 and stacked and _bay.has_area():
+		var inv := sc.get_global_transform_with_canvas().affine_inverse()
+		var b := Rect2(inv * _bay.position, inv.basis_xform(_bay.size)).intersection(room)
+		if b.size.y > 40.0 and b.size.x > 40.0:
+			room = b
+			th = minf(b.size.y * 0.94, CARD_H_MAX * 1.2)
+			tw = th * CARD_W
+			if tw * ACROSS + GAP * (ACROSS - 1) > b.size.x * 0.96:
+				tw = (b.size.x * 0.96 - GAP * (ACROSS - 1)) / ACROSS
+				th = tw / CARD_W
+	var y0 := room.get_center().y - th * 0.5 if room.size.y < h else 0.0
 	var row_w := mini(n, per_row) * (tw + GAP) - GAP
 	for g in Data.GOODS.size():
 		(_rows[side][g]["panel"] as Control).visible = false
@@ -399,8 +413,8 @@ func _lay(side: int) -> void:
 		t.visible = true
 		# each row centred on its own count when it fits (two under three, one under three)
 		var in_row := mini(per_row, n - (k / per_row) * per_row)
-		var x0 := maxf(0.0, (w - (in_row * (tw + GAP) - GAP)) * 0.5)
-		t.position = Vector2(x0 + (k % per_row) * (tw + GAP), (k / per_row) * (th + GAP))
+		var x0 := maxf(0.0, room.position.x + (room.size.x - (in_row * (tw + GAP) - GAP)) * 0.5)
+		t.position = Vector2(x0 + (k % per_row) * (tw + GAP), y0 + (k / per_row) * (th + GAP))
 		t.size = Vector2(tw, th)
 	if n == 0:
 		list.custom_minimum_size = Vector2.ZERO
@@ -409,6 +423,19 @@ func _lay(side: int) -> void:
 		# make the half claim its whole content's height from the box and squeeze the other half)
 		list.custom_minimum_size = Vector2(maxf(row_w, 0.0), 0.0) if stacked \
 				else Vector2(0.0, ceili(float(n) / per_row) * (th + GAP) - GAP)
+
+
+## The hold half's view (for HoldView's area: the header plus this).
+func hold_area() -> Control:
+	return _cols[0]["scroll"] as Control
+
+
+## The ship's open hold to stand the cargo cards in (canvas units), or an empty rect for the plain row.
+func set_bay(r: Rect2) -> void:
+	if r.is_equal_approx(_bay):
+		return
+	_bay = r
+	_lay(0)
 
 
 ## Where the line between hold and shop is on the screen (canvas pixels), for PortView's horizon; -1 when not shown.
