@@ -102,9 +102,9 @@ func _run() -> void:
 		var rim := float(o["rim"])
 		var bay := _bay(o)
 		# docking reaches 70 past the rim, and only there
-		if int(o["market"]) >= 0:
-			_check("dock in %s" % row[0], lanes.dock_market(sp + bay * (rim + 60.0)) == int(o["market"]))
-			_check("no dock far %s" % row[0], lanes.dock_market(sp + bay * (rim + 90.0)) != int(o["market"]))
+		if int(o.get("port", -1)) >= 0: # (a station is its own port since c9b1ac9: Data.station)
+			_check("dock in %s" % row[0], lanes.dock_market(sp + bay * (rim + 60.0)) == int(o["port"]))
+			_check("no dock far %s" % row[0], lanes.dock_market(sp + bay * (rim + 90.0)) != int(o["port"]))
 		# the push keeps a ship outside the rim
 		main.ship.sphere = false
 		main.orbit_planet = -1
