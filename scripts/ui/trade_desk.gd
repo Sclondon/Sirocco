@@ -88,24 +88,127 @@ var _count_t := 1.0
 var _deal := 0
 
 
+## Built in steps (a39bb's port build over frames, 2026-12-23: the whole build took 9.5-16.6 ms on the desktop, so
+## 40-60 on a phone): `_init` makes only what others hold from the start (the layout, the bubble, the coin and money);
+## `build_step(usec)` does the rest a phase at a time. Until `built()` the setters only keep their values and layout
+## calls wait; the build's last step lays out and paints with them. Shown before it is built, it finishes at once.
 func _init() -> void:
 	name = "TradeDesk"
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	layout = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT))
 	_world = World3D.new()
-	_model = (load(MODEL) as PackedScene).instantiate()
-	_paint()
-	_view("tray", 1)
-	(_views["tray"][0] as SubViewport).add_child(_model)
-	_view("foot", 1)
 	bubble = FuelBubble.new()
 	add_child(bubble)
-	_view("front", 2)
+	_coin = _DeskCoin.new()
+	add_child(_coin)
+	_money_l = _Money.new()
+	add_child(_money_l)
 	for k in ROUND:
-		_view(k, ROUND[k])
 		_round_at[k] = Vector2.INF if k in ["KeyLeave", "KeyAccept"] else Vector2.ZERO
 		_round_u[k] = 100.0
+	for path in [MODEL, ATLAS, CONSOLE_SHADER]: # (read off the main thread while the port is built)
+		if not ResourceLoader.has_cached(path):
+			ResourceLoader.load_threaded_request(path)
+
+
+var _phase := 0
+var _paint_left: Array = [] # meshes still to paint (the paint is spread over steps)
+var _kids_left: Array = [] # the model's parts still to put back into it
+var _shared := {}
+var _built := false
+var _laying := false # (the build's last steps: laid out, the views' sizes still being set)
+var _size_q := {} # view -> its picture's size in pixels, set by the build's last steps
+var _skin_want := "desert"
+
+
+func built() -> bool:
+	return _built
+
+
+## Runs the build's next phases until usec microseconds are spent (at least one phase a call). True once built.
+func build_step(usec: int) -> bool:
+	var t0 := Time.get_ticks_usec()
+	while not _built:
+		var waiting := false
+		if _phase == 0:
+			for path in [MODEL, ATLAS, CONSOLE_SHADER]:
+				if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+					waiting = true
+		if waiting and usec < (1 << 39):
+			break # (still loading: next call)
+		var t1 := Time.get_ticks_usec()
+		if _build_phase(_phase, t0 + usec):
+			_phase += 1
+		var t2 := Time.get_ticks_usec()
+		# (stop when spent, or when one more phase like the last would go over)
+		if t2 - t0 >= usec or t2 - t0 + (t2 - t1) > usec:
+			break
+	return _built
+
+
+## Runs phase i; false while it has more to do (it stops by the time until, in Time.get_ticks_usec() microseconds).
+func _build_phase(i: int, until: int) -> bool:
+	var rounds: Array = ROUND.keys()
+	match i:
+		0:
+			_model = (_res(MODEL) as PackedScene).instantiate()
+			_paint_left = _model.find_children("*", "MeshInstance3D", true, false)
+		1:
+			while not _paint_left.is_empty():
+				_paint_one(_paint_left.pop_back())
+				if Time.get_ticks_usec() >= until:
+					break
+			return _paint_left.is_empty()
+		2:
+			# (the model goes into the world bare and its parts follow over steps: each part's first entry uploads its mesh)
+			_kids_left = _model.get_children()
+			for c in _kids_left:
+				_model.remove_child(c)
+			_view("tray", 1)
+			(_views["tray"][0] as SubViewport).add_child(_model)
+		3:
+			while not _kids_left.is_empty():
+				_model.add_child(_kids_left.pop_front())
+				if Time.get_ticks_usec() >= until:
+					break
+			return _kids_left.is_empty()
+		4:
+			_view("foot", 1)
+		5:
+			_view("front", 2)
+		_:
+			var j := i - 6
+			if j < rounds.size():
+				_view(rounds[j], ROUND[rounds[j]])
+			elif j == rounds.size():
+				_layers()
+			elif j == rounds.size() + 1:
+				_make_marks()
+			elif j == rounds.size() + 2:
+				_order()
+			elif j == rounds.size() + 3:
+				_finish()
+			else:
+				if not _size_q.is_empty(): # (the views' pictures sized one a step: ~1 ms each)
+					var nm: String = _size_q.keys()[0]
+					(_views[nm][0] as SubViewport).size = _size_q[nm]
+					_size_q.erase(nm)
+					return false
+				_laying = false
+				_built = true
+				_redraw()
+	return true
+
+
+## A resource the build asked for in _init (threaded; waited for if still loading), or loaded here if not asked.
+func _res(path: String) -> Resource:
+	if ResourceLoader.load_threaded_get_status(path) in [ResourceLoader.THREAD_LOAD_LOADED, ResourceLoader.THREAD_LOAD_IN_PROGRESS]:
+		return ResourceLoader.load_threaded_get(path)
+	return load(path)
+
+
+func _layers() -> void:
 	for mi: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
 		var nm := String(mi.name)
 		_parts[nm] = mi
@@ -117,6 +220,9 @@ func _init() -> void:
 			if nm == k or nm == k + "Ring":
 				layer = ROUND[k]
 		mi.layers = 1 << (layer - 1)
+
+
+func _make_marks() -> void:
 	_glow = _Glow.new()
 	_glow.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_glow)
@@ -136,10 +242,42 @@ func _init() -> void:
 		ic.mouse_filter = MOUSE_FILTER_IGNORE
 		add_child(ic)
 		_labels[g] = [l, ic]
-	_coin = _DeskCoin.new()
-	add_child(_coin)
-	_money_l = _Money.new()
-	add_child(_money_l)
+
+
+## The children in drawing order: views, the bubble under the front view, keys, symbols, labels, the coin and money
+## (anything others added stays over them).
+func _order() -> void:
+	var order: Array[Node] = []
+	for nm in ["tray", "foot"]:
+		order.append_array([_views[nm][0], _views[nm][2]])
+	order.append(bubble)
+	order.append_array([_views["front"][0], _views["front"][2]])
+	for k in ROUND:
+		order.append_array([_views[k][0], _views[k][2]])
+	order.append(_glow)
+	for k in _icons:
+		order.append(_icons[k])
+	for g in _labels:
+		order.append_array(_labels[g])
+	order.append_array([_coin, _money_l])
+	for n in order.size():
+		move_child(order[n], n)
+
+
+## The kept values applied and the desk laid out, its views' new sizes kept for the steps after (_size_q).
+func _finish() -> void:
+	_laying = true
+	var hold := _hold
+	var acc := _accept_on
+	_hold = Vector2i(-1, -1)
+	_accept_on = not acc
+	set_skin(_skin_want)
+	if hold.x >= 0:
+		set_hold(hold.x, hold.y)
+	accept_lit(acc)
+	if _money >= 0 and _labels.has("GlassMoney"):
+		(_labels["GlassMoney"][0] as Label).text = str(_money)
+	_relay()
 
 
 func _view(nm: String, layer: int) -> void:
@@ -170,34 +308,39 @@ func _view(nm: String, layer: int) -> void:
 	_views[nm] = [vp, cam, tr]
 
 
-func _paint() -> void:
-	var shader: Shader = load(CONSOLE_SHADER)
-	var atlas: Texture2D = load(ATLAS)
-	var shared := {}
-	for mesh: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
-		var nm := String(mesh.name)
-		var own := nm.begins_with("Key") or nm.begins_with("Lamp")
-		var list: Array = []
-		for s in mesh.mesh.get_surface_count():
-			var named := mesh.mesh.surface_get_material(s).resource_name
-			var m: ShaderMaterial = shared.get(named)
-			if m == null or own:
-				m = ShaderMaterial.new()
-				m.shader = shader
-				m.set_shader_parameter(&"atlas", atlas)
-				m.set_shader_parameter(&"shine", SHINE.get(named, 0.3))
-				m.set_shader_parameter(&"fill", 1e4) # (the console's gauge cut is in model space: here the model is the screen)
-				m.set_shader_parameter(&"fill_keep", 1e4)
-				m.set_meta("kind", named)
-				if not own:
-					shared[named] = m
-			mesh.set_surface_override_material(s, m)
-			list.append(m)
-		_mats[nm] = list
+func _paint_one(mesh: MeshInstance3D) -> void:
+	if not _shared.has("_shader"):
+		_shared["_shader"] = _res(CONSOLE_SHADER)
+		_shared["_atlas"] = _res(ATLAS)
+	var shader: Shader = _shared["_shader"]
+	var atlas: Texture2D = _shared["_atlas"]
+	var shared := _shared
+	var nm := String(mesh.name)
+	var own := nm.begins_with("Key") or nm.begins_with("Lamp")
+	var list: Array = []
+	for s in mesh.mesh.get_surface_count():
+		var named := mesh.mesh.surface_get_material(s).resource_name
+		var m: ShaderMaterial = shared.get(named)
+		if m == null or own:
+			m = ShaderMaterial.new()
+			m.shader = shader
+			m.set_shader_parameter(&"atlas", atlas)
+			m.set_shader_parameter(&"shine", SHINE.get(named, 0.3))
+			m.set_shader_parameter(&"fill", 1e4) # (the console's gauge cut is in model space: here the model is the screen)
+			m.set_shader_parameter(&"fill_keep", 1e4)
+			m.set_meta("kind", named)
+			if not own:
+				shared[named] = m
+		mesh.set_surface_override_material(s, m)
+		list.append(m)
+	_mats[nm] = list
 
 
 ## The world's look (Skins: "desert", "glass", "iron") as a tint on the ceramic and felt (the bronze a little).
 func set_skin(skin: String) -> void:
+	_skin_want = skin
+	if not (_built or _laying):
+		return
 	var c: Color = TINTS.get(skin, TINTS["desert"])
 	for nm in _mats:
 		for m: ShaderMaterial in _mats[nm]:
@@ -371,6 +514,8 @@ func accept_lit(on: bool) -> void:
 
 ## Which key a canvas point is on ("" none): KeyYard, KeyTrade, KeyShips, KeySets, KeySort, KeyLeave, KeyAccept.
 func key_at(p: Vector2) -> String:
+	if not (_built or _laying):
+		return ""
 	for k in ROUND:
 		var c: Vector2 = _round_at[k]
 		if c != Vector2.INF and p.distance_to(c) <= maxf(float(layout["round"][k][2]) * _key_u(k) + 8.0, 48.0):
@@ -407,6 +552,8 @@ func foot_u() -> float:
 
 ## Where a key's symbol sits (canvas units).
 func symbol_at(k: String) -> Vector2:
+	if not (_built or _laying):
+		return Vector2.INF
 	if _round_at.has(k):
 		return _round_at[k]
 	if k == "KeyTrade":
@@ -468,7 +615,7 @@ func _ppu() -> float:
 
 ## Lays the views out over the canvas and sizes them in pixels.
 func _relay() -> void:
-	if layout.is_empty() or size.y <= 0.0:
+	if not (_built or _laying) or layout.is_empty() or size.y <= 0.0:
 		return
 	var w := _width()
 	var top := _top0() + _extra
@@ -523,7 +670,9 @@ func _set_view(nm: String, wr: Rect2, cr: Rect2) -> void:
 	tr.position = cr.position
 	tr.size = cr.size
 	var px := Vector2i(maxi(4, roundi(cr.size.x * _ppu())), maxi(4, roundi(cr.size.y * _ppu())))
-	if vp.size != px:
+	if _laying:
+		_size_q[nm] = px
+	elif vp.size != px:
 		vp.size = px
 	# (a canvas rect of another shape than the world's stretches it: only the tray's, along its height, by _extra)
 	cam.size = wr.size.y
@@ -586,6 +735,8 @@ func _place_marks() -> void:
 
 
 func _light_keys() -> void:
+	if not (_built or _laying):
+		return
 	var lit: String = PAGE_KEYS[clampi(page, 0, 2)]
 	for k in PAGE_KEYS:
 		var c := KEY_LIT if k == lit and not _bare.has(k) else Color.BLACK
@@ -616,6 +767,10 @@ func _redraw() -> void:
 
 
 func _process(delta: float) -> void:
+	if not _built:
+		if not is_visible_in_tree():
+			return
+		build_step(1 << 40) # (shown before the port finished it: the rest at once)
 	if _drawn_at >= 0 and Engine.get_frames_drawn() > _drawn_at + 1: # (drawn: the multisampled buffers go, the picture stays;
 		_drawn_at = -1 # the node's update mode still reads ONCE after the draw, so it is counted in frames)
 		for nm in _views:
