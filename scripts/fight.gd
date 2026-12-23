@@ -44,6 +44,7 @@ var _tvel := Vector3.ZERO
 var _frame_k := 0.0 # the camera's framing of the target, eased 0..1
 var _yaw := 0.0
 var _mark: _Mark
+var _plea: _Plea
 var _touch := {} # finger index -> {at, t}
 var beam := {} # the thief's line of light while you are robbed: {from: Node3D, to: Vector3, a}
 
@@ -57,6 +58,9 @@ func _ready() -> void:
 	_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_mark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(_mark)
+	_plea = _Plea.new()
+	_plea.fight = self
+	layer.add_child(_plea)
 
 
 ## Every ship you may fight: Main's hostile ships (not those leaving), your victims and a skirmish's warships.
@@ -86,6 +90,7 @@ func _process(delta: float) -> void:
 	var want := 1.0 if flying and target != null and is_instance_valid(target) else 0.0
 	_frame_k = move_toward(_frame_k, want, delta * 1.5)
 	_mark.queue_redraw()
+	_plea.step(delta)
 
 
 ## The target: kept while it lives and is within LOSE_REACH; otherwise the hostile ship nearest the nose within
@@ -430,6 +435,15 @@ func pitch_drop() -> float:
 	return PITCH_DROP * _frame_k
 
 
+# ---------------------------------------------------------------- the plea
+
+## A ship says something (a robbed trader's plea): a small hologram card in its house's colour beside it on screen,
+## following it, for life seconds; gone at once if the ship dies, leaves or is no longer drawn. Never touchable.
+func say(n: Node3D, text: String, f: int, life: float) -> void:
+	var col := Color(0.85, 0.8, 0.6) if f < 0 else FlightOverlay._metal(f)
+	_plea.show_for(n, text, col, life)
+
+
 # ---------------------------------------------------------------- the mark
 
 ## The target's mark: a ring round it as drawn, its shield as an arc round the ring, and an arrow at the screen's
@@ -505,3 +519,135 @@ func shield_of(n: Node3D) -> Vector2:
 	if n is Pirate:
 		return Vector2((n as Pirate).hp, (n as Pirate).hp) # (untouched: whole)
 	return Vector2.ZERO
+
+
+
+## The plea card (Fight.say): the notice projector's look (holo_screen.gdshader, mode 0, its glass), unfolding from
+## its top edge, beside the ship as drawn: to its right, else its left, else above, past the target ring and its ticks;
+## kept inside the play band (under the top bar, over the desk) and clear of the edge arrows. Text at 34 units
+## (17 px on a 360-wide phone).
+class _Plea extends Control:
+	const FS := 34
+	const PAD := 20.0
+	const H := 70.0
+	const OPEN := 0.22
+	const SIDE := 50.0 # (clear of the arrows at the screen's sides: Markers' course arrow, the mark's own)
+	const EDGE := 70.0 # (inside the play band's edges, where the off-screen arrows stand)
+	var fight: Fight
+	var node: Node3D
+	var text := ""
+	var col := Color.WHITE
+	var life := 0.0
+	var k := 0.0
+	var side := 1.0
+	var _card: Control
+	var _words: Control # (its own control: the glass's shader must not draw the words)
+	var _m: ShaderMaterial
+	var _at := Vector2.INF
+
+	func _init() -> void:
+		mouse_filter = MOUSE_FILTER_IGNORE
+		visible = false
+		_m = ShaderMaterial.new()
+		_m.shader = preload("res://shaders/holo_screen.gdshader")
+		_m.set_shader_parameter(&"mode", 0.0)
+		_m.set_shader_parameter(&"glass", 0.72)
+		_card = Control.new()
+		_card.mouse_filter = MOUSE_FILTER_IGNORE
+		_card.material = _m
+		_card.draw.connect(_draw_card)
+		add_child(_card)
+		_words = Control.new()
+		_words.mouse_filter = MOUSE_FILTER_IGNORE
+		_words.draw.connect(_draw_words)
+		add_child(_words)
+
+	func show_for(n: Node3D, t: String, c: Color, secs: float) -> void:
+		node = n
+		text = t
+		col = c
+		life = secs
+		k = 0.0
+		_at = Vector2.INF
+		var w := Skins.font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x + PAD * 2.0
+		size = Vector2(w, H)
+		_card.size = size
+		_words.size = size
+		visible = true
+
+	func _gone() -> bool:
+		if node == null or not is_instance_valid(node) or not node.is_inside_tree() or not node.visible:
+			return true
+		for v in fight.piracy.victims:
+			if v.node == node:
+				return false
+		return true # (killed, or run off past sight)
+
+	func step(delta: float) -> void:
+		if not visible:
+			return
+		var cam: Camera3D = fight.main.cam
+		var flying: bool = fight.main.state == Main.S.FLY
+		if _gone() or cam == null:
+			k = 0.0 # (at once: the ship that spoke is gone)
+		else:
+			life -= delta if flying else 0.0
+			k = move_toward(k, 1.0 if life > 0.0 and flying else 0.0, delta / OPEN)
+		if k <= 0.0 and (life <= 0.0 or _gone() or not flying):
+			if life <= 0.0 or _gone():
+				visible = false
+				node = null
+			_card.queue_redraw()
+			_words.queue_redraw()
+			return
+		# where the ship is drawn, and the ring round it (Fight._Mark: ring at rad + 6, ticks out to rad + 15)
+		var vp := get_viewport_rect().size
+		var top := 0.0
+		if fight.main.hud != null and fight.main.hud.top_bar != null:
+			top = fight.main.hud.top_bar.get_global_rect().end.y
+		var bottom: float = fight.main.hud.console.top() if fight.main.hud != null and fight.main.hud.console != null else vp.y
+		var c := Vector2(vp.x * 0.5, (top + bottom) * 0.5)
+		var rad := 16.0
+		if not cam.is_position_behind(node.global_position):
+			c = cam.unproject_position(node.global_position)
+			var sr: Rect2 = fight.screen_rect(node)
+			if sr.has_area():
+				c = sr.get_center()
+				rad = clampf(maxf(sr.size.x, sr.size.y) * 0.5, 12.0, 120.0) + 5.0
+		var lo := Vector2(EDGE, top + EDGE)
+		var hi := Vector2(vp.x - EDGE, bottom - EDGE)
+		c = c.clamp(lo, hi) # (off screen: held at the band's edge, inside the arrow)
+		var off := rad + 15.0 + 12.0
+		var want := Vector2.ZERO
+		var fits_r := c.x + off + size.x <= vp.x - SIDE
+		var fits_l := c.x - off - size.x >= SIDE
+		if side > 0.0 and not fits_r and fits_l:
+			side = -1.0
+		elif side < 0.0 and not fits_l and fits_r:
+			side = 1.0
+		if (side > 0.0 and fits_r) or (side < 0.0 and fits_l):
+			want = Vector2(c.x + off if side > 0.0 else c.x - off - size.x, c.y - size.y * 0.5)
+		else:
+			want = Vector2(c.x - size.x * 0.5, c.y - off - size.y) # (no room either side: above it)
+		want.x = clampf(want.x, SIDE, vp.x - size.x - SIDE)
+		want.y = clampf(want.y, top + 8.0, bottom - size.y - 8.0)
+		_at = want if _at == Vector2.INF else _at.lerp(want, minf(1.0, delta * 14.0))
+		position = _at
+		_card.queue_redraw()
+		_words.queue_redraw()
+
+	func _draw_card() -> void:
+		var e := k * k * (3.0 - 2.0 * k)
+		_m.set_shader_parameter(&"open", e)
+		_m.set_shader_parameter(&"col", col)
+		_m.set_shader_parameter(&"px", _card.size)
+		var sz := _card.size
+		var pts := PackedVector2Array([Vector2.ZERO, Vector2(sz.x, 0), sz, Vector2(0, sz.y)])
+		var uvs := PackedVector2Array([Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)])
+		_card.draw_polygon(pts, PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE]), uvs)
+
+	func _draw_words() -> void:
+		var e := k * k * (3.0 - 2.0 * k)
+		if e > 0.6: # (the words come in as the glass finishes unfolding)
+			var a := (e - 0.6) / 0.4
+			_words.draw_string(Skins.font(), Vector2(PAD, size.y * 0.5 + FS * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, FS, Color(col.lightened(0.25), a))

@@ -1059,7 +1059,11 @@ regeneration (`git checkout -- <file>`, then `--import`).
     pirate country included), and only in open space (`AMBUSH_OPEN`, 500 from any planet's or sun's surface).
   - **The robbery is a chase** (`Piracy._flee`): the trader runs nearly straight ahead of you at `CHASE_K` (0.72; you close to ~60-75 m) of
     your top speed, weaving `WEAVE` (0.3 rad), away from any planet or sun nearer than `OPEN_SPACE` (500). Its shield (`TRADER_SHIELD` 160, freighters 230) lasts ~4.7 s of
-    your aimed fire on day one. When it breaks it pleads at once and drops a card, crawls for `PLEA_SLOW` (3 s), and no shot ends it for
+    your aimed fire on day one. When it breaks it pleads at once ("Take it. Let us go." on a small hologram card in its
+    house's colour beside it on screen, following it: `Fight.say`, `_Plea`, the notice projector's look and
+    `holo_screen.gdshader`, mode 0; right of the ring, else left, else above, 50 units in from the sides, inside the
+    play band; never touched; for `PLEA_SLOW` + 0.5 s, gone at once when the ship dies or leaves; 34 units, 17 px at
+    360 wide; the coordinator, 2026-12-23) and drops a card, crawls for `PLEA_SLOW` (3 s), and no shot ends it for
     `PLEA_GRACE` (1 s); left alone `LET_GO` (5 s) it runs for good. Killed: fireball, flash and ring of fire, its
     cards hung in a ring `RING_R` (16) round the wreck (`_ring`), drawn in toward you as you near (`DRAW_IN`), then each flies in an arc to the tail of your line
     (`CardTow.fly`'s `arc`) with a small flash where it leaves and where it joins; loose
@@ -1758,12 +1762,17 @@ regeneration (`git checkout -- <file>`, then `--import`).
 - The dev panel is on in editor Play runs and with `-- --dev`.
 - **The coin** (the user, 2026-12-23: "The gold icon should have the sirocco logo on the coin, and we should make a
   model of the coin"): `tools/build_coin.py` (Blender) builds a thick worn gold coin, Gust struck in relief on the
-  face from `bake_backs.gd mark_polys(1)`'s sums, a raised rim, a reeded edge, the mark's star in a ring of studs on
-  the back; vertex colours, one material, 1.8k triangles, no LODs or shadow meshes (`art/coin/coin.blend`,
-  `assets/models/coin/coin.glb`, face toward Godot +Z). The same run renders the money icon from the front:
-  `assets/ui/coin/coin.png` (256 px) and `coin_small.png` (64 px, from the .blend's `CoinSmall`: the mark struck
-  bolder so the swirl reads at 10-16 px). `Icon.draw_coin(ci, at, r, mod)` draws it on any canvas item at its
-  radius, the small render under `Icon.COIN_SMALL_PX` (24) screen px, each size filtered down once and kept;
-  `Icon.coin_mod(c)` stains it for a non-gold colour (a red "can't afford"). Every money icon uses it: Icon "coin"
-  (and the trader's coin), card prices, the toll on the look-at label, the reputation panel. The old drawn coin is
-  kept as Icon "coin_v1" (retired, unused). Look and numbers Claude's.
+  face from `bake_backs.gd mark_polys(1)`'s sums (sloped, rounded sides), a slightly dished field, a raised rim with
+  rounded shoulders, an edge reeded right across (72 grooves, flat shaded), the mark's star in a ring of studs on the
+  back. Gold throughout in vertex colours (the field deeper and dirtier, the mark and rim rubbed bright, dark only in
+  the creases), times a 256 px wear colour and normal map baked by the script from a height field (dents, scratches,
+  dirt; `art/coin/coin_wear.png`, `coin_normal.png`, packed in the glb). 2.9k triangles, one material, no LODs or
+  shadow meshes (`art/coin/coin.blend`, `assets/models/coin/coin.glb`, face toward Godot +Z; Godot's import has
+  `vertex_color_use_as_albedo` on, so the vertex colours multiply the wear map). The same run renders the money icon
+  from the front: `assets/ui/coin/coin.png` (256 px) and `coin_small.png` (64 px, from the .blend's `CoinSmall`: the
+  mark struck bolder and coloured dark in a bright gold disc, so it reads as money first at 10-16 px).
+  `Icon.draw_coin(ci, at, r, mod)` draws it on any canvas item at its radius, the small render under
+  `Icon.COIN_SMALL_PX` (40) true screen px (canvas transform times the window's stretch), each size filtered down once
+  and kept; `Icon.coin_mod(c)` stains it for a non-gold colour (a red "can't afford"). Every money icon uses it: Icon
+  "coin" (and the trader's coin), card prices, the toll on the look-at label, the reputation panel. The old drawn coin
+  is kept as Icon "coin_v1" (retired, unused). Look and numbers Claude's.

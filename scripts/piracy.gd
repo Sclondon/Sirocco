@@ -670,7 +670,7 @@ func _victims(delta: float) -> void:
 				var id := main.run.book_new("drift", [c], int(v.f) if v.seen and int(v.f) >= 0 else -1)
 				lanes.tow.drift(id, n.position - n.forward() * 10.0, WRECK_LIFE)
 				_wrecks[id] = {"at": n.position, "warned": false}
-				main.hud.toast("ship", "Take it. Let us go.", Color(0.85, 0.8, 0.6))
+				fight.say(n, "Take it. Let us go.", int(v.f), PLEA_SLOW + 0.5) # (spoken by the ship, beside it: Fight._Plea)
 		if n.hp <= 0.0:
 			_kill(v)
 			victims.remove_at(i)
