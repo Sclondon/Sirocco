@@ -851,7 +851,7 @@ func _build_outposts() -> void:
 		outposts[-1]["sys"] = s # (it may sit past the system's reach: it is still that system's, drawn and opened with it)
 		# satellites circling its planets (not moons): four round the capital, three round other ports, one elsewhere;
 		# every other one in the low band (one of each kind round a port)
-		var kinds := ["relay", "survey", "beacon"]
+		var kinds := ["survey", "relay", "beacon"] # (a survey probe first, so every port has one on the low band)
 		for i in Data.PLANETS.size():
 			if Data.planet_system(i) != s or Data.planet_parent(i) >= 0:
 				continue
@@ -933,7 +933,7 @@ func _draw_outposts(delta: float) -> void:
 			gl.visible = f > 0.02
 			if gl.visible:
 				gl.scale = Vector3.ONE * maxf(w * (0.5 + 0.5 * f), 0.01) / maxf(n.scale.x, 0.0001)
-		if k > 0.5 and cam_p.distance_to(n.position) < 1500.0:
+		if k > 0.5 and cam_p.distance_to(n.position) < 1500.0 and not o.has("orbit"):
 			n.rotate_y(float(o["spin"]) * delta)
 			if o["lamp"] != null:
 				(o["lamp"] as Node3D).visible = fmod(t + float(o["phase"]), 1.4) < 0.3 # a blink
@@ -971,10 +971,27 @@ func _circle(o: Dictionary, t: float) -> void:
 	var n: Node3D = o["node"]
 	n.position = main.planets[i].position + dirn * r * main.planet_k[i]
 	if main.ship != null and main.ship.sphere:
+		# never in the ship's way: it gives way, along the surface and up (well aside while landing or lifting off)
+		var landing: bool = main._land >= 0 or main._landed
+		var room := sat_dodge * (6.0 if landing else 1.0)
 		var away := n.position - main.ship.position
 		var dd := away.length()
-		if dd < sat_dodge and dd > 0.001:
-			n.position += away / dd * (sat_dodge - dd) # (never in the ship's way: it gives way, along the surface and up)
+		if dd < room and dd > 0.001:
+			n.position += away / dd * (room - dd)
+		# and never nearer the camera than the ship is (a probe drifting past the lens dwarfed the ship)
+		var cp := main.cam.global_position
+		var near := cp.distance_to(main.ship.position) + float(o["rim"]) * main.planet_k[i] + (60.0 if landing else 0.0)
+		var dc := cp.distance_to(n.position)
+		if dc < near and dc > 0.001:
+			n.position = cp + (n.position - cp) / dc * near
+	# the probe's scanner cameras (along -Z) look out sideways from its orbit and a little down at the planet, so
+	# they show in profile from the ship riding below; the others face along their way
+	var tang := (ob["v"] as Vector3) * cos(a) - (ob["u"] as Vector3) * sin(a)
+	var look := n.position + tang * signf(float(ob["w"]))
+	if o["kind"] == "survey":
+		look = n.position - dirn.cross(tang) - dirn * 0.6
+	if n.is_inside_tree() and n.position.distance_to(look) > 0.01:
+		n.look_at(look, dirn)
 
 
 ## Main._fly: a dockable station within reach stands in for its market planet (the dock key, docking, pirates

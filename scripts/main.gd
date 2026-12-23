@@ -104,13 +104,15 @@ var _edge_alt := 0.0 # the height the swoop runs between orbit and the plane: wh
 # screen; collision, engine glows and the hit box go with the model.
 var ship_draw_k := 1.0 # what that comes to this frame
 var title_view: Node = null # the title's live scene (scripts/ui/title_view.gd): drives the camera on the title
-var land_time := 2.0 # seconds for the drop from orbit to the city, and for the lift-off back up (a tap skips)
+var land_time := 2.5 # seconds for the drop from orbit to the city, and for the lift-off back up (a tap skips)
 var _land := -1 # the planet being landed on or lifted off from, -1 when neither
 var _land_dir := 0 # 1 landing, -1 lifting off
 var _land_t := 0.0
 var _landed := false # docked on a planet's surface (drawn at the curve's ground end)
 var _land_fx: MeshInstance3D # heat glow on the way through the air, or a dust puff on an airless world
 var _land_trail: Node3D # with air, a heat trail streaming up behind the falling ship (bright engines on the way up)
+var _land_wisps: Array[MeshInstance3D] = [] # on a world with clouds, two wisps sweep past the lens (children of the camera)
+var _land_spot: MeshInstance3D # the landing spot's light (and on the way up, the engines' bright point), steady on screen
 var _land_fade := 1.0 # a gas giant has no ground: the ship fades into the cloud tops (times its drawn size)
 var orbit_cam_back := 16.0 # the orbit camera: how far behind the ship (portrait; times the hull's size)
 var orbit_cam_up := 15.0 # how far over it, along the body's radius
@@ -869,6 +871,16 @@ func _start_land(i: int, dir: int) -> void:
 	_land_fx.set_meta("air", air)
 	_land_fx.set_meta("giant", giant)
 	ship.add_child(_land_fx)
+	if float(look.get("clouds", 0.0)) > 0.0 and not giant:
+		var cc: Color = look.get("cloud_col", Color(0.95, 0.95, 1.0))
+		for w in 2:
+			var wisp := Fx.sprite("glow", cc * 0.55, 1.0)
+			wisp.visible = false
+			cam.add_child(wisp)
+			_land_wisps.append(wisp)
+	_land_spot = Fx.sprite("glow", Color(1.0, 0.8, 0.5) * 2.5 if dir > 0 else Color(1.0, 0.95, 0.85) * 4.0, 1.0)
+	_land_spot.visible = false
+	ship.get_parent().add_child(_land_spot)
 	if air:
 		_land_trail = Node3D.new()
 		_land_trail.add_child(Fx.plume("comet_tail", Color(1.0, 0.5, 0.2) * 1.8, 1.0, 1.0))
@@ -900,6 +912,24 @@ func _land_step(delta: float) -> void:
 			_land_fx.scale = Vector3.ONE * maxf(size * pow(sin(PI * e), 2.0) * _land_fade, 0.001) # brightest in the cloud layer, mid-fall
 		else:
 			_land_fx.scale = Vector3.ONE * maxf(size * 4.0 * smoothstep(0.7, 1.0, e) * (1.0 - smoothstep(0.97, 1.0, e) * 0.5), 0.001)
+	# wisps of cloud across the lens as the camera sinks through the cloud layer (rising past it, falling; sinking
+	# past it on the way up)
+	for w in _land_wisps.size():
+		var wisp := _land_wisps[w]
+		var u := clampf((e - 0.35 - 0.12 * w) / 0.3, 0.0, 1.0)
+		wisp.visible = u > 0.0 and u < 1.0
+		if wisp.visible:
+			var a := sin(PI * u)
+			wisp.position = Vector3((0.9 if w == 0 else -0.7) + 0.3 * u, lerpf(-2.6, 2.6, u) * float(_land_dir), -2.2)
+			wisp.scale = Vector3.ONE * (4.5 + 1.5 * w) * a
+	# the landing spot's light: a point of steady size on screen, the ship settling onto it; on the way up it is
+	# the engines' bright point leaving the surface, then it fades as the ship grows back into view
+	if _land_spot != null:
+		var cd := cam.global_position.distance_to(ship.position)
+		var lit := smoothstep(0.55, 0.95, e) if _land_dir > 0 else smoothstep(0.3, 0.9, e)
+		_land_spot.visible = lit > 0.01
+		_land_spot.position = c + up * (r + (0.3 if _land_dir > 0 else lerpf(_hold, 0.25, e))) if not giant else ship.position
+		_land_spot.scale = Vector3.ONE * maxf(cd * lit * (0.16 if _land_dir < 0 else 0.1), 0.001)
 	if _land_trail != null:
 		# a streak up from the ship, longest and brightest through the air mid-fall; on the way up, a short glow under it
 		var heat := pow(sin(PI * e), 1.5) * _land_fade
@@ -907,7 +937,7 @@ func _land_step(delta: float) -> void:
 		_land_trail.look_at(ship.position - up, up.cross(Vector3.RIGHT) if absf(up.dot(Vector3.RIGHT)) < 0.9 else up.cross(Vector3.FORWARD))
 		if _land_dir < 0:
 			_land_trail.look_at(ship.position + up, up.cross(Vector3.RIGHT) if absf(up.dot(Vector3.RIGHT)) < 0.9 else up.cross(Vector3.FORWARD))
-		_land_trail.scale = Vector3(size * 0.5, size * 0.5, maxf(size * (2.5 if _land_dir > 0 else 1.0) * heat, 0.001))
+		_land_trail.scale = Vector3(size * 0.5, size * 0.5, maxf(size * 2.5 * heat, 0.001))
 		_land_trail.visible = heat > 0.02
 	if _land_t < 1.0:
 		return
@@ -922,6 +952,12 @@ func _land_step(delta: float) -> void:
 	if _land_trail != null:
 		_land_trail.queue_free()
 		_land_trail = null
+	for wisp in _land_wisps:
+		wisp.queue_free()
+	_land_wisps.clear()
+	if _land_spot != null:
+		_land_spot.queue_free()
+		_land_spot = null
 	ship.glow_extra = 0.0
 	if dir < 0:
 		_land_fade = 1.0
@@ -1600,6 +1636,12 @@ func _follow_cam(delta: float, snap: bool) -> void:
 		var ob := (orbit_cam_back if portrait else orbit_cam_back * 1.3) * k
 		var ou := (orbit_cam_up if portrait else orbit_cam_up * 0.6) * k
 		var p := deg_to_rad(orbit_cam_pitch if portrait else orbit_cam_pitch - 10.0)
+		# landing (or lifting off): the camera follows the ship part of the way down, closer and lower, looking
+		# further down, so the ground swells toward you (eased with the drop; pulled back up the same way)
+		var ld := smoothstep(0.0, 1.0, _land_down()) if _land >= 0 else (1.0 if state == S.PORT and _landed else 0.0)
+		ob *= lerpf(1.0, 0.3, ld)
+		ou *= lerpf(1.0, 0.22, ld)
+		p += deg_to_rad(28.0) * ld
 		var ow := ship.position - f * ob + cu * ou
 		want = want.lerp(ow, o)
 		look = look.lerp(ow + (f * cos(p) - cu * sin(p)) * 30.0, o)
