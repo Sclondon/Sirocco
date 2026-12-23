@@ -30,6 +30,7 @@ var _have := 0
 var _pat: Array = []
 var _go: Button
 var _to := -1 # the port the key sets course to
+var _opened_at := 0 # (msec) a touch is both a touch and an emulated click: the same press must not close it at once
 
 
 func _init() -> void:
@@ -100,6 +101,7 @@ func open(run_: RunState, i: int, skin_: String, here_ := -1) -> void:
 		c.state = GoodsCard.PENDING if k < _have else GoodsCard.NORMAL
 		c.modulate = Color.WHITE if k < _have else Color(0.62, 0.62, 0.62, 0.85)
 	visible = true
+	_opened_at = Time.get_ticks_msec()
 	_place()
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.15)
@@ -137,8 +139,9 @@ func _place() -> void:
 
 func _gui_input(e: InputEvent) -> void:
 	if (e is InputEventMouseButton or e is InputEventScreenTouch) and e.is_pressed():
-		visible = false
 		accept_event()
+		if Time.get_ticks_msec() - _opened_at > 250:
+			visible = false
 
 
 func _set_course() -> void:

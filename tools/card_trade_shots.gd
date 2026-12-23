@@ -118,14 +118,51 @@ func _touch_run() -> void:
 	_check("sets key opens the sets", ex._sets_panel.visible, "" if ex._sets_panel.visible else await _under(_mid(ex._sets_b)))
 	ex.show_sets(false)
 	await _frames(4)
+	# an order posted here by a house this port serves, and one by another house (so its card has a course key)
+	var p := port.planet
+	var here_f := -2
+	for g in [0, 1, 2, 3, -1]:
+		if RunState.takes(g, p):
+			here_f = g
+			break
+	var other := (here_f + 1) % 4 if here_f >= 0 else 2
+	run.demands.clear()
+	for f: int in [here_f, other]:
+		if f > -2:
+			run.demands.append({"faction": f, "port": RunState.seat_port(f), "need": "pair_of", "rank": 7, "by": run.day + 12.0, "prize": 1500})
+	port.refresh()
+	await _frames(6)
+	print("TOUCH letters ", ex._letters.get_child_count())
 	# a letter opens its card, a tap closes it
 	if ex._letters.get_child_count() > 0:
 		await _tap(_mid(ex._letters.get_child(0) as Control))
 		await _frames(6)
 		_check("a letter opens", ex._demand_card.visible)
-		await _tap(Vector2(20, 20))
+		await _wait(0.3)
+		var fr := (ex._demand_card._frame as Control).get_global_rect()
+		await _tap(Vector2(fr.get_center().x, fr.position.y + fr.size.y * 0.5 + 30.0 * ex._demand_card.get_global_transform().get_scale().y + ex._demand_card.H * 0.5 * ex._demand_card.get_global_transform().get_scale().y)) # (on the dim, just under the panel)
 		await _frames(4)
 		_check("a tap closes the letter", not ex._demand_card.visible)
+		# an order this port doesn't take (its letter shows on the chart, not here): the card's course key sets the
+		# course to the nearest port that does
+		for di in run.demands.size():
+			if RunState.takes(int(run.demands[di].faction), p):
+				continue
+			ex._demand_card.open(run, di, port.skin, p)
+			await _frames(8)
+			var to: int = ex._demand_card._to
+			_check("the other letter opens with its key", ex._demand_card.visible and ex._demand_card._go.visible, "to %d" % to)
+			main.course = -1
+			await _tap(_mid(ex._demand_card._go))
+			await _wait(0.8)
+			_check("its key sets course there", main.course == to and RunState.takes(int(run.demands[di].faction), to),
+				"course %d (%s)" % [main.course, Data.planet_name(main.course) if main.course >= 0 else "-"])
+			_check("and the card closes", not ex._demand_card.visible)
+			main.course = -1
+			break
+		run.demands.clear()
+		port.refresh()
+		await _frames(4)
 	# take and accept
 	var before := run.hand.size()
 	await _tap(_mid(ex._tcards[0]))
