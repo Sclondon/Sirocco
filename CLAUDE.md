@@ -1040,7 +1040,10 @@ regeneration (`git checkout -- <file>`, then `--import`).
     every shot cleared), the camera eases back to frame your ship and the thief (`_Cine`, process_priority 1000);
     ONE pirate comes to the middle distance ahead, large (1.3x its fight size), and throws a line of light onto your cable (`fight.beam`);
     the cards fly one by one but all in view (0.7-1.5 s) into a line behind it; it turns and flies off (from 1.7 s);
-    the box at 2.6 s. Shot down by anyone else the hand burns card by card.
+    the box at 2.6 s. Shot down by anyone else the hand burns card by card. Nothing of the line shows from then until that box
+    has closed (`CardTow.gone_line`, set at the end of `_downing`, cleared in `Piracy._process`): the cards the
+    rescue gives (`RunState.downed`) showed as a faint ghost of the hand under the ship as the box opened (the
+    coordinator, 2026-12-23: "it must stay gone").
   - The camera (`frame()`, read by Main's `_follow_cam`; a785 told): up to 1.3x back with the target far, turned
     toward it at most 0.3 rad at 0.45 rad/s, eased in and out, never a swing.
   - Film: `tools/rob_clip.gd` (fake thumbs only: a thumb on the stick steers, a tap marks, fire is held; the ship's

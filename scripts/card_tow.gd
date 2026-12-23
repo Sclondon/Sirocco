@@ -36,6 +36,7 @@ const SIZE_OF := 3 # the towed hand is drawn as a hand of this many would fill t
 var loose := {} # book id -> {at, offs, pts, t, life}: a wreck's cards drifting
 signal card_arrived(card: int, screen: Vector2) # a burn_into flight has reached its screen point (flash there)
 var cut_tail := 0 # cards at the tail not drawn (Piracy: the hand leaving one by one when you are downed)
+var gone_line := false # (Piracy: you were robbed; nothing of the line shows until the box after it has closed)
 var hide_line := false # (the opened hand, a785's: the line fades out while it is up)
 var lit: Array = [] # hand indices to light (the fuel bubble, af50922's): while not empty the other cards dim
 var screen_cards: Array = [] # the player's cards as drawn last: {i, card, pos, size, angle} on screen, far to near
@@ -274,6 +275,8 @@ func _player(mm: MultiMesh, i: int, cam: Camera3D, delta: float) -> int:
 	var boxed := (main.talk != null and main.talk.is_open()) or SwapView.is_up(main) or hide_line
 	var shown: float = _trains.get(-4, {"v": 1.0})["v"]
 	shown = move_toward(shown, 0.0 if boxed else 1.0, delta * 4.0)
+	if gone_line:
+		shown = 0.0 # (at once: the hand has just flown off with the thief, so no ghost of it under the ship)
 	_trains[-4] = {"v": shown, "seen": _frame}
 	# landing: the line fades as the view rolls round to the docked view; lifting off it comes back after
 	if main._land >= 0:

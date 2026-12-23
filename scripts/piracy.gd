@@ -235,6 +235,7 @@ func _downing(delta: float) -> void:
 	if t < DOWN_TIME and (thief != null or t < 1.8):
 		return
 	lanes.tow.cut_tail = 0
+	lanes.tow.gone_line = true # (the hand stays gone through the box; cleared in _process once it has closed)
 	lanes.tow.attached.erase("rob")
 	fight.beam = {}
 	var by: String = d.by
@@ -563,6 +564,8 @@ func _process(delta: float) -> void:
 	if main.run != _run:
 		_reset()
 		_run = main.run
+	if lanes.tow.gone_line and _down.is_empty() and main.state == Main.S.FLY and (main.talk == null or not main.talk.is_open()):
+		lanes.tow.gone_line = false
 	var flying := main.state == Main.S.FLY or not _down.is_empty()
 	_eye.target = Vector2.INF
 	_eye.edge = 0.0
@@ -610,6 +613,8 @@ func _process(delta: float) -> void:
 
 
 func _reset() -> void:
+	if lanes != null and lanes.tow != null:
+		lanes.tow.gone_line = false
 	for v in victims:
 		if is_instance_valid(v.node):
 			(v.node as Node).queue_free()
