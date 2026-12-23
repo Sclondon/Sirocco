@@ -18,11 +18,17 @@ const RADIUS := {"single": 15.0, "double": 20.0}   # outer ring radius as drawn 
 const DOUBLE_K := 4.0 / 3.0                        # the double's layout is built at the single's size
 const SPIN := 0.035                                # ring turn, radians a second (a turn in ~3 min)
 const DIM_TIME := 0.5                              # lights out, then on again, each this long
+## The holder's emblem on the crest over the bay (markers HeadEmblem, -Aim, -Up from the builder): the four sides'
+## bold small emblems (GoodsCard.SUITS order), the throne for Corith, none for neutral.
+const EMBLEM_SUIT := {"ossuren": 0, "vael": 1, "karst": 2, "nacre": 3}
+const EMBLEM_SIZE := 4.4    # metres across at scale 1 (the crest's face is ~5 wide, 4.4 down)
+const EMBLEM_GLOW := 7.0    # the lit bed behind it, metres across
 
 static var _part_meshes := {}  # name -> Mesh
 static var _markers := {}      # name -> [position, scale]
 static var _mats := {}      # side -> StandardMaterial3D
 static var _dress := {}     # side -> {part name: Mesh}
+static var _emblems := {}   # side -> ImageTexture (null: none)
 
 var kind := "single"
 var side := "neutral"
@@ -34,6 +40,10 @@ var _next := ""            # a dress waiting for the lights to go out
 var _dim := 0.0            # 0 lit .. 1 dark
 var _dim_dir := 0
 var _dim_mat: StandardMaterial3D
+var _emblem: MeshInstance3D
+var _emblem_bed: MeshInstance3D
+var _emblem_disc: MeshInstance3D
+static var _disc: Texture2D
 
 
 static func make(k: String, s: String) -> StationWheel:
@@ -147,6 +157,7 @@ func _build() -> void:
 	_piece(head, _part_meshes["Head"], "Head")
 	_piece(head, _part_meshes["HeadBeacons"], "Beacons")
 	_piece(head, d["DressHead"], "DressHead", true)
+	_build_emblem(head)
 	var seat := Node3D.new()
 	seat.name = "Seat"
 	seat.position = _marker(pre + "Seat")[0]
@@ -190,8 +201,107 @@ func _set_mat(m: Material) -> void:
 		mi.material_override = m
 
 
+## The side's emblem cut out of the cards' atlas (or the throne), mipmapped, kept per side.
+static func emblem_tex(s: String) -> Texture2D:
+	if _emblems.has(s):
+		return _emblems[s]
+	var t: Texture2D = null
+	var src: Texture2D = null
+	var r := Rect2i()
+	if EMBLEM_SUIT.has(s):
+		src = GoodsCard.atlas()
+		r = GoodsCard.emblem_small_rect(EMBLEM_SUIT[s])
+	elif s == "corith":
+		src = GoodsCard.throne_tex()
+		r = GoodsCard.THRONE_SMALL
+	if src != null:
+		var img := src.get_image().get_region(r)
+		img.clear_mipmaps()
+		img.resize(r.size.x * 4, r.size.y * 4, Image.INTERPOLATE_CUBIC)  # (soft edges when big on screen)
+		img.generate_mipmaps()
+		t = ImageTexture.create_from_image(img)
+	_emblems[s] = t
+	return t
+
+
+## A soft-edged white disc (alpha), made once.
+static func _disc_tex() -> Texture2D:
+	if _disc == null:
+		var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		for y in 64:
+			for x in 64:
+				var d := Vector2(x + 0.5 - 32.0, y + 0.5 - 32.0).length() / 32.0
+				img.set_pixel(x, y, Color(1, 1, 1, 0.92 * clampf((1.0 - d) / 0.08, 0.0, 1.0)))
+		img.generate_mipmaps()
+		_disc = ImageTexture.create_from_image(img)
+	return _disc
+
+
+func _build_emblem(head: Node3D) -> void:
+	if not _markers.has("HeadEmblem"):
+		return
+	var at: Vector3 = _markers["HeadEmblem"][0]
+	var n: Vector3 = (_markers["HeadEmblemAim"][0] - at).normalized()
+	var up: Vector3 = (_markers["HeadEmblemUp"][0] - at).normalized()
+	var b := Basis(up.cross(n).normalized(), up, n)   # the quad faces +Z = out of the crest
+	# a glow of the side's light round a dark disc, the emblem on the disc: it reads on any body colour
+	for k in 3:
+		var mi := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2.ONE * [EMBLEM_GLOW, EMBLEM_SIZE * 1.08, EMBLEM_SIZE][k]
+		mi.mesh = q
+		mi.transform = Transform3D(b, at + n * (0.02 + 0.03 * k))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		if k == 0:
+			# the lit bed: the glow sprite added, in the side's window light (Fx's flat additive setup)
+			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			m.albedo_texture = load("res://assets/fx/glow.png")
+			m.no_depth_test = false
+			m.disable_receive_shadows = true
+			_emblem_bed = mi
+		elif k == 1:
+			m.albedo_texture = _disc_tex()
+			m.albedo_color = Color(0.05, 0.045, 0.04)
+			_emblem_disc = mi
+		else:
+			_emblem = mi
+		mi.material_override = m
+		mi.name = ["EmblemBed", "EmblemDisc", "Emblem"][k]
+		head.add_child(mi)
+	_dress_emblem()
+
+
+func _dress_emblem() -> void:
+	if _emblem == null:
+		return
+	var t := emblem_tex(side)
+	_emblem.visible = t != null
+	_emblem_bed.visible = t != null
+	_emblem_disc.visible = t != null
+	if t == null:
+		return
+	(_emblem.material_override as StandardMaterial3D).albedo_texture = t
+	var e: Image = (material(side).emission_texture as Texture2D).get_image() if material(side).emission_texture else null
+	var c := Color(1.0, 0.85, 0.6)
+	if e != null:
+		# the brightest texel of the side's glow swatches stands for its window light
+		var best := 0.0
+		for y in range(0, e.get_height(), 4):
+			for x in range(0, e.get_width(), 4):
+				var p := e.get_pixel(x, y)
+				if p.get_luminance() > best:
+					best = p.get_luminance()
+					c = p
+	(_emblem_bed.material_override as StandardMaterial3D).albedo_color = Color(c.r, c.g, c.b) * 0.9
+
+
 func _swap(s: String) -> void:
 	side = s
+	_dress_emblem()
 	var d := _dress_meshes(s)
 	for mi in _dress_nodes:
 		mi.mesh = d[mi.name]
@@ -214,8 +324,14 @@ func _step_dim(delta: float) -> void:
 		_dim_dir = 0
 		_dim_mat = null
 		_set_mat(material(side))
+		if _emblem != null:
+			_emblem.transparency = 0.0
+			_emblem_bed.transparency = 0.0
 		return
 	# lights flicker as they die and catch as they come back
 	var k := 1.0 - _dim
 	var flick := 1.0 if _dim < 0.15 or _dim > 0.95 else (0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.045))
 	_dim_mat.emission_energy_multiplier = material(side).emission_energy_multiplier * k * flick
+	if _emblem != null:
+		_emblem.transparency = 1.0 - k * flick
+		_emblem_bed.transparency = 1.0 - k * flick
