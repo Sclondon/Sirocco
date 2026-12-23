@@ -9,8 +9,11 @@ On the arcade (live build 43ff170), open to everyone since 2026-12-21 (the user'
 early access, not featured), github.com/Sclondon/Sirocco (branch `master`, Pages
 from master /). Export: `"$G" --headless --path . --export-release "Web" build/index.html`, **then always
 `node tools/patch_web_gl.js build/index.js`** (without it the page's JS heap grows ~15 MB a minute and phones kill
-the tab: Emscripten's GL id tables all grow with one shared counter; the tool's header has the story, its master copy
-is GameCommon's `web/patch_web_gl.js`; `tools/rc_check/serve.js` refuses an unpatched build), commit `build/` with the
+the tab: Emscripten's GL id tables all grow with one shared counter; since 2026-12-23 it also makes the game heap
+grow at most 8 MB past what is asked for, not 20% of its size: 265 -> 229 MB in flight, each grow at load ~1 ms in
+Chrome, none in flight, timings in `window.__grows`; the tool's header has the story, its master copy
+is GameCommon's `web/patch_web_gl.js` (without the heap step until it has shipped here); `tools/rc_check/serve.js`
+refuses a build missing either patch), commit `build/` with the
 source, then bump `?v=` on SIROCCO_URL in the site's games.tsx (`arcade-publish` skill). Godot 4.8's export templates
 are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contained mode), not %APPDATA%.
 **.import files** (2026-12-23): every `--import` or editor run rewrites all of them with LF line endings;
