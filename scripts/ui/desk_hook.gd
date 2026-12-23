@@ -22,6 +22,7 @@ var _down_id := -1
 var _down_at := Vector2.ZERO # (viewport) where the held key was pressed
 var _skin := "?"
 var _lift_k := 0 # frames the hand's lift has been settling
+var _marks := {} # "KeySets" / "KeySort" -> the old keys' own marks drawn on the desk's round keys (it has no symbol for them)
 var _sig: Array = [] # what the last layout was laid from (laid again only when it changes: laying each frame cost ~4.5 ms)
 
 
@@ -42,6 +43,12 @@ func _ready() -> void:
 	port.add_child.call_deferred(desk)
 	port.move_child.call_deferred(desk, 1) # (over the see-through backdrop, under the pages: the cards stand on it)
 	ex.drop_globe = desk.bubble
+	for k in ["KeySets", "KeySort"]:
+		var m: Control = TradeExchange._SetsMark.new() if k == "KeySets" else TradeExchange._SortMark.new()
+		m.name = "Mark" + k
+		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		desk.add_child(m)
+		_marks[k] = m
 
 
 func _old() -> Array:
@@ -78,9 +85,29 @@ func _process(_delta: float) -> void:
 	desk.accept_lit(_live("KeyAccept")) # (lit whenever a deal can be made)
 	_lay()
 	for k in ["KeyYard", "KeyShips"]: # (a station only trades: those keys stay, dark and bare)
-		var ic: Control = desk._icons.get(k)
-		if ic != null:
-			ic.visible = not _station()
+		desk.key_bare(k, _station())
+	_place_marks()
+
+
+## The sets and sort keys' marks on the desk's round keys: trade page only, lit while the sets list is open / the hand
+## is sorted by faction.
+func _place_marks() -> void:
+	for k: String in _marks:
+		var m: Control = _marks[k]
+		var at := desk.symbol_at(k)
+		m.visible = port.tab == 0 and at.is_finite() and ex.is_visible_in_tree()
+		if not m.visible:
+			continue
+		var sz := 0.6 * desk._key_u(k) * Vector2.ONE
+		var sunk := Vector2(0.0, 0.04 * desk._key_u(k)) if _down == k else Vector2.ZERO
+		if m.size != sz:
+			m.size = sz
+		m.position = at - sz * 0.5 + sunk
+		var lit: bool = ex._sets_panel.visible if k == "KeySets" else ex.sort_by_suit
+		m.modulate = Color(1.25, 1.25, 1.25) if lit else Color(1, 1, 1, 0.8)
+		if k == "KeySort" and bool(m.get("by_suit")) != ex.sort_by_suit:
+			m.set("by_suit", ex.sort_by_suit)
+			m.queue_redraw()
 
 
 func _lay() -> void:
