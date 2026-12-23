@@ -5,14 +5,13 @@ extends Control
 ## plate at half weight, an engraved roundel with the part's symbol at the left, its name and its line (Cards.PARTS
 ## "say") beside. Empty: a dim plate with an empty roundel (a free slot). The roundel alone (`draw_roundel`) stands on
 ## the cargo tray's rim on the trade page.
-## Symbols are drawn here in engraved lines until the baked set exists (`SYMBOL_AT`: a8452ca's symbols in the cards
-## atlas); charters use their faction's emblem from the cards atlas already. Look Claude's picks.
+## Symbols are baked in the cards atlas (below); a charter is one seal with its faction's small emblem in it. Look
+## Claude's picks.
 
 const SYMBOLS := ["feeder", "wheel", "fence", "haggler", "collector", "charter", "berths", "broker", "mill", "reliquary",
 	"mirror", "patron", "empty"]
-## Where each baked symbol sits in the cards atlas (GoodsCard.atlas), by SYMBOLS name; empty until baked: then the
-## code-drawn engraving below is used.
-const SYMBOL_AT := {}
+## The baked symbols (a8452ca, 2026-12-23) are in the cards atlas: `GoodsCard.symbol_rect(name)` (white on clear, 64
+## texels). The code-drawn engravings below are the stand-ins, kept for a name the atlas lacks.
 const BRONZE := Color(0.93, 0.7, 0.38)
 const INK := Color(1.0, 0.88, 0.62)
 const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
@@ -95,8 +94,14 @@ static func draw_symbol(ci: CanvasItem, pid: String, c: Vector2, s: float, col: 
 	var w := maxf(2.0, s * 0.11)
 	var tex := GoodsCard.atlas()
 	var key := "charter" if pid.begins_with("charter_") else (pid if pid != "" else "empty")
-	if SYMBOL_AT.has(key) and tex != null and key != "charter":
-		ci.draw_texture_rect_region(tex, Rect2(c - Vector2(s, s), Vector2(s, s) * 2.0), SYMBOL_AT[key], col)
+	var at := GoodsCard.symbol_rect(key)
+	if at.size.x > 0 and tex != null:
+		var box := Rect2(c - Vector2(s, s), Vector2(s, s) * 2.0)
+		ci.draw_texture_rect_region(tex, box, at, col)
+		if key == "charter": # the faction's emblem, in its own colour, in the seal
+			var e := GoodsCard.CHARTER_EMB
+			ci.draw_texture_rect_region(tex, Rect2(box.position + box.size * e.position, box.size * e.size),
+					GoodsCard.emblem_small_rect(int(pid.substr(8))), Color(1, 1, 1, col.a))
 		return
 	match key:
 		"charter":

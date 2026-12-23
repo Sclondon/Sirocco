@@ -92,6 +92,18 @@ func _run() -> void:
 		_whiten(cr)
 		var r := GoodsCard.crown_rect(k)
 		atlas.blit_rect(cr, Rect2i(Vector2i.ZERO, r.size), r.position)
+	# the ship parts' symbols (PartPlate): a back layer, cut where the front one passes over it, then the front
+	for part: String in GoodsCard.SYMBOLS:
+		var sz := GoodsCard.SYMBOL
+		var sy: Image = await _render(sz.x, sz.y, _symbol.bind(part, 0))
+		for hole: PackedVector2Array in _symbol_holes(part):
+			_erase(sy, hole)
+		var front: Image = await _render(sz.x, sz.y, _symbol.bind(part, 1))
+		sy.blend_rect(front, Rect2i(Vector2i.ZERO, sz), Vector2i.ZERO)
+		_bolden(sy)
+		_whiten(sy)
+		var r := GoodsCard.symbol_rect(part)
+		atlas.blit_rect(sy, Rect2i(Vector2i.ZERO, sz), r.position)
 	atlas.save_png(OUT)
 	print("CARDS done ", OUT)
 	quit()
@@ -1288,3 +1300,251 @@ func _crate(p: Painter) -> void:
 	for q in pts:
 		_star4(p, q, 5.0, E)
 	p.draw_line(Vector2(0, 214), Vector2(184, 214), E, 2.4, true)
+
+
+# ---------------------------------------------------------------- ship part symbols
+
+## A quadratic curve a -> b bent toward c, as points (ends included).
+func _qb(a: Vector2, c: Vector2, b: Vector2, n := 12) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in n + 1:
+		var t := float(i) / n
+		pts.append(a.lerp(c, t).lerp(c.lerp(b, t), t))
+	return pts
+
+
+func _join(parts: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for q: PackedVector2Array in parts:
+		for v in q:
+			if out.is_empty() or out[out.size() - 1].distance_to(v) > 0.01:
+				out.append(v)
+	return out
+
+
+func _rect_pts(r: Rect2, rot := 0.0) -> PackedVector2Array:
+	var c := r.get_center()
+	var h := r.size * 0.5
+	var pts := PackedVector2Array()
+	for q in [Vector2(-h.x, -h.y), Vector2(h.x, -h.y), Vector2(h.x, h.y), Vector2(-h.x, h.y), Vector2(-h.x, -h.y)]:
+		pts.append(c + (q as Vector2).rotated(rot))
+	return pts
+
+
+## A pointed arch from base y0 up: sides at x0 and x1 to y_side, meeting at y_top.
+func _ogee(x0: float, x1: float, y0: float, y_side: float, y_top: float) -> PackedVector2Array:
+	var cx := (x0 + x1) * 0.5
+	return _join([PackedVector2Array([Vector2(x0, y0), Vector2(x0, y_side)]),
+		_qb(Vector2(x0, y_side), Vector2(x0, y_top + (y_side - y_top) * 0.25), Vector2(cx, y_top)),
+		_qb(Vector2(cx, y_top), Vector2(x1, y_top + (y_side - y_top) * 0.25), Vector2(x1, y_side)),
+		PackedVector2Array([Vector2(x1, y0)])])
+
+
+## The cloak of the Fence (its outline, closed), shared by its drawing and the hole it cuts in the card behind it.
+func _cloak() -> PackedVector2Array:
+	return _join([_qb(Vector2(8, 58), Vector2(9, 22), Vector2(26, 5)), _qb(Vector2(26, 5), Vector2(44, 14), Vector2(46, 58)),
+		PackedVector2Array([Vector2(8, 58)])])
+
+
+## What the front layer of a symbol covers in its back layer (64-texel space).
+func _symbol_holes(part: String) -> Array:
+	match part:
+		"fence":
+			return [_cloak()]
+		"collector":
+			var out := []
+			for c: Vector2 in [Vector2(32, 15), Vector2(48, 42), Vector2(16, 42)]:
+				out.append(_rect_pts(Rect2(c - Vector2(9, 12), Vector2(18, 24))))
+			return out
+		"charter":
+			var disc := PackedVector2Array()
+			for i in 32:
+				disc.append(Vector2(32, 36) + Vector2.from_angle(TAU * i / 32.0) * 17.0)
+			return [disc]
+	return []
+
+
+## A ship part's engraved symbol, 64 x 64, white on clear, bold enough for a 25 px roundel. Layer 0 is drawn first
+## and cut by `_symbol_holes`; layer 1 goes over it. Each says what the part does (the coordinator's list).
+func _symbol(p: Painter, part: String, layer: int) -> void:
+	var b := 3.2 # main stroke
+	var f := 1.6 # fine stroke
+	var front := layer == 1
+	match part:
+		"feeder": # spice falling from a hopper into a flame
+			if front:
+				return
+			p.draw_polyline(PackedVector2Array([Vector2(18, 4), Vector2(46, 4), Vector2(36, 14), Vector2(28, 14), Vector2(18, 4)]), W, b, true)
+			p.draw_line(Vector2(22, 8), Vector2(42, 8), W, f, true)
+			for g in [[Vector2(32, 19), 2.4], [Vector2(31, 24), 2.0], [Vector2(33, 28.5), 1.7]]:
+				_diamond(p, g[0], g[1], W)
+			var flame := _join([_qb(Vector2(32, 33), Vector2(44, 42), Vector2(42, 52)),
+				_qb(Vector2(42, 52), Vector2(32, 64), Vector2(22, 52)), _qb(Vector2(22, 52), Vector2(20, 42), Vector2(32, 33))])
+			p.draw_polyline(flame, W, b, true)
+			var inner := _join([_qb(Vector2(32, 42), Vector2(38, 48), Vector2(36, 54)),
+				_qb(Vector2(36, 54), Vector2(32, 58), Vector2(28, 54)), _qb(Vector2(28, 54), Vector2(26, 48), Vector2(32, 42))])
+			p.draw_colored_polygon(inner, W)
+			_star4(p, Vector2(13, 40), 4.5, W)
+			_star4(p, Vector2(52, 34), 3.5, W)
+		"wheel": # the run closed into a wheel, the Ace joining its ends at the top
+			if front:
+				return
+			var c := Vector2(32, 35)
+			p.draw_arc(c, 23.0, -PI * 0.5 + 0.42, PI * 1.5 - 0.42, 40, W, b, true)
+			p.draw_arc(c, 6.0, 0, TAU, 20, W, f * 1.4, true)
+			for k in 6:
+				var d := Vector2.from_angle(PI * 0.5 + k * TAU / 6.0)
+				if k != 3: # (the top spoke would cross the A)
+					p.draw_line(c + d * 6.0, c + d * 23.0, W, f, true)
+					_diamond(p, c + d * 23.0, 3.2, W)
+			var fs := 24
+			var w := cinzel.get_string_size("A", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			p.draw_string(cinzel, Vector2(32 - w * 0.5, 21), "A", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, W)
+		"haggler": # the scale tipped: the price weighed down
+			if front:
+				return
+			p.draw_line(Vector2(32, 14), Vector2(32, 55), W, b, true)
+			p.draw_line(Vector2(20, 57), Vector2(44, 57), W, b, true)
+			p.draw_line(Vector2(26, 53), Vector2(38, 53), W, f, true)
+			_diamond(p, Vector2(32, 9), 3.6, W)
+			var l := Vector2(11, 23)
+			var r := Vector2(53, 13)
+			p.draw_line(l, r, W, b, true)
+			for e in [[l, 44.0], [r, 33.0]]:
+				var top: Vector2 = e[0]
+				var y: float = e[1]
+				p.draw_line(top, Vector2(top.x - 8, y), W, f, true)
+				p.draw_line(top, Vector2(top.x + 8, y), W, f, true)
+				p.draw_arc(Vector2(top.x, y), 8.5, 0, PI, 14, W, b, true)
+			p.draw_arc(Vector2(11, 40), 3.6, 0, TAU, 14, W, f * 1.4, true)
+		"fence": # a card changing hands behind a cloak
+			if not front:
+				var rc := Rect2(Vector2(44, 27), Vector2(15, 21))
+				p.draw_polyline(_rect_pts(rc, 0.42), W, b * 0.85, true)
+				_diamond(p, rc.get_center() + Vector2(1, 0), 3.4, W)
+				return
+			p.draw_polyline(_cloak(), W, b, true)
+			p.draw_polyline(_qb(Vector2(18, 22), Vector2(26, 15), Vector2(34, 20)), W, f, true) # the hood's rim
+			p.draw_line(Vector2(20, 28), Vector2(15, 56), W, f, true)
+			p.draw_line(Vector2(29, 28), Vector2(29, 56), W, f, true)
+			p.draw_line(Vector2(37, 28), Vector2(40, 56), W, f, true)
+		"collector": # three alike in a ring
+			if not front:
+				p.draw_arc(Vector2(32, 34), 23.0, 0, TAU, 48, W, f * 1.4, true)
+				for a in [PI * 0.5, -PI / 6.0, PI * 7.0 / 6.0]:
+					_diamond(p, Vector2(32, 34) + Vector2.from_angle(a + PI) * 23.0, 2.6, W)
+				return
+			for c: Vector2 in [Vector2(32, 15), Vector2(48, 42), Vector2(16, 42)]:
+				p.draw_polyline(_rect_pts(Rect2(c - Vector2(7, 10), Vector2(14, 20))), W, b * 0.8, true)
+				_diamond(p, c, 4.2, W)
+		"berths": # three empty niches, glowing
+			if front:
+				return
+			for x in [12.0, 32.0, 52.0]:
+				p.draw_polyline(_ogee(x - 8, x + 8, 50, 31, 14), W, b * 0.9, true)
+				for a in [-PI * 0.5, -PI * 0.5 - 0.55, -PI * 0.5 + 0.55]:
+					var d := Vector2.from_angle(a)
+					p.draw_line(Vector2(x, 47) + d * 4.0, Vector2(x, 47) + d * 11.0, W, f, true)
+				p.draw_circle(Vector2(x, 47), 1.8, W, true, -1.0, true)
+			p.draw_line(Vector2(2, 54), Vector2(62, 54), W, b, true)
+			p.draw_line(Vector2(8, 59), Vector2(56, 59), W, f, true)
+		"broker": # clasped hands under a star
+			if front:
+				return
+			_star8(p, Vector2(32, 11), 10.0, W)
+			for s in [-1.0, 1.0]:
+				p.draw_line(Vector2(32 + (3 - 32) * s, 50), Vector2(32 + (21 - 32) * s, 34), W, b, true)
+				p.draw_line(Vector2(32 + (12 - 32) * s, 61), Vector2(32 + (27 - 32) * s, 46), W, b, true)
+				p.draw_line(Vector2(32 + (5 - 32) * s, 53), Vector2(32 + (14 - 32) * s, 60), W, f, true) # the cuff
+			p.draw_arc(Vector2(32, 39), 10.5, 0, TAU, 28, W, b, true)
+			for x in [27.0, 32.0, 37.0]:
+				p.draw_line(Vector2(x, 32), Vector2(x, 46), W, f, true)
+			p.draw_polyline(_qb(Vector2(24, 33), Vector2(30, 26), Vector2(36, 31)), W, f * 1.3, true) # the thumb
+		"mill": # a millstone and its grains
+			if front:
+				return
+			var c := Vector2(32, 27)
+			p.draw_arc(c, 23.0, 0, TAU, 48, W, b, true)
+			p.draw_arc(c, 19.0, 0, TAU, 48, W, f * 0.8, true)
+			p.draw_polyline(_rect_pts(Rect2(c - Vector2(4.5, 4.5), Vector2(9, 9))), W, f * 1.4, true)
+			for k in 8:
+				var a := k * TAU / 8.0 + 0.2
+				p.draw_line(c + Vector2.from_angle(a) * 7.5, c + Vector2.from_angle(a + 0.5) * 18.0, W, f, true)
+			for g in [[Vector2(12, 57), 2.6], [Vector2(21, 60), 2.4], [Vector2(31, 56), 2.8], [Vector2(41, 60), 2.4], [Vector2(51, 57), 2.6], [Vector2(26, 53), 1.8], [Vector2(38, 53), 1.8]]:
+				_diamond(p, g[0], g[1], W)
+		"reliquary": # an eye in a shrine
+			if front:
+				return
+			p.draw_polyline(_ogee(13, 51, 55, 30, 9), W, b, true)
+			p.draw_polyline(_ogee(17.5, 46.5, 55, 31, 15), W, f * 0.8, true)
+			_diamond(p, Vector2(32, 4.5), 3.2, W)
+			p.draw_line(Vector2(6, 58), Vector2(58, 58), W, b, true)
+			var e := Vector2(32, 38)
+			p.draw_polyline(_qb(e + Vector2(-12, 0), e + Vector2(0, -11), e + Vector2(12, 0)), W, b * 0.8, true)
+			p.draw_polyline(_qb(e + Vector2(-12, 0), e + Vector2(0, 11), e + Vector2(12, 0)), W, b * 0.8, true)
+			p.draw_circle(e, 3.4, W, true, -1.0, true)
+			for a in [-PI * 0.5, -PI * 0.5 - 0.6, -PI * 0.5 + 0.6]:
+				var d := Vector2.from_angle(a)
+				p.draw_line(e + d * 9.5, e + d * 13.5, W, f, true)
+		"mirror": # one card reflected as two
+			if front:
+				return
+			p.draw_line(Vector2(32, 8), Vector2(32, 56), W, b, true)
+			_diamond(p, Vector2(32, 5), 3.0, W)
+			_diamond(p, Vector2(32, 59), 3.0, W)
+			for s in [-1.0, 1.0]:
+				var col: Color = W if s < 0 else Color(1, 1, 1, 0.62)
+				var cx: float = 32 + s * 16
+				var rc := Rect2(Vector2(cx - 8, 19), Vector2(16, 26))
+				p.draw_polyline(_rect_pts(rc), col, b * 0.85, true)
+				_diamond(p, rc.get_center(), 4.2, col)
+				_diamond(p, Vector2(cx - s * 4.5, 23.5), 1.8, col) # the corner mark, mirrored
+		"patron": # an ear, and the rays of what it hears
+			if front:
+				return
+			var outer := _join([_qb(Vector2(32, 13), Vector2(40, 5), Vector2(50, 14)),
+				_qb(Vector2(50, 14), Vector2(58, 26), Vector2(46, 40)), _qb(Vector2(46, 40), Vector2(40, 46), Vector2(41, 52)),
+				_qb(Vector2(41, 52), Vector2(39, 60), Vector2(31, 55))])
+			p.draw_polyline(outer, W, b, true)
+			var inner := _join([_qb(Vector2(36, 19), Vector2(44, 15), Vector2(47, 24)),
+				_qb(Vector2(47, 24), Vector2(48, 32), Vector2(40, 35)), _qb(Vector2(40, 35), Vector2(35, 36), Vector2(37, 30))])
+			p.draw_polyline(inner, W, b * 0.7, true)
+			var c := Vector2(36, 32)
+			for k in 5:
+				var a := PI * 0.72 + k * 0.2
+				var d := Vector2.from_angle(a)
+				p.draw_line(c + d * (17.0 if k % 2 == 0 else 19.0), c + d * (29.0 if k % 2 == 0 else 25.0), W, f * 1.3, true)
+		"charter": # a scroll under a wax seal; the seal's middle is left for the faction's emblem
+			if not front:
+				p.draw_line(Vector2(9, 9), Vector2(55, 9), W, b, true)
+				p.draw_line(Vector2(9, 55), Vector2(55, 55), W, b, true)
+				for y in [9.0, 55.0]:
+					p.draw_arc(Vector2(7, y + 2.5), 3.0, 0, TAU, 12, W, f * 1.2, true)
+					p.draw_arc(Vector2(57, y + 2.5), 3.0, 0, TAU, 12, W, f * 1.2, true)
+				p.draw_line(Vector2(12, 11), Vector2(12, 53), W, f * 1.3, true)
+				p.draw_line(Vector2(52, 11), Vector2(52, 53), W, f * 1.3, true)
+				for y in [15.0, 19.0]:
+					p.draw_line(Vector2(17, y), Vector2(47, y), W, f * 0.8, true)
+				return
+			var c := Vector2(32, 36)
+			var seal := PackedVector2Array()
+			for i in 49:
+				var a := TAU * i / 48.0
+				seal.append(c + Vector2.from_angle(a) * (14.5 + 1.2 * cos(a * 16.0)))
+			p.draw_polyline(seal, W, b * 0.8, true)
+			p.draw_arc(c, 11.5, 0, TAU, 36, W, f * 0.8, true)
+			for s in [-1.0, 1.0]:
+				var top := c + Vector2(4.0 * s, 14.0)
+				var foot := c + Vector2(9.0 * s, 26.0)
+				p.draw_polyline(PackedVector2Array([top, foot, foot + Vector2(-2.5 * s, -2.5), foot + Vector2(-4.0 * s, 1.0), top + Vector2(-4.0 * s, 1.0)]), W, f * 1.3, true)
+		"empty": # a free socket: a ring with its four clamps, nothing in it
+			if front:
+				return
+			var c := Vector2(32, 32)
+			p.draw_arc(c, 22.0, 0, TAU, 48, W, b * 0.8, true)
+			for k in 4:
+				var d := Vector2.from_angle(PI * 0.25 + k * PI * 0.5)
+				p.draw_line(c + d * 18.0, c + d * 27.0, W, b * 1.4, true)
+			for k in 12:
+				var a0 := k * TAU / 12.0
+				p.draw_arc(c, 12.0, a0, a0 + TAU / 26.0, 4, Color(1, 1, 1, 0.6), f, true)

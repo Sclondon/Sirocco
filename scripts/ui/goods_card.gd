@@ -285,6 +285,27 @@ static func emblem_small_rect(k: int) -> Rect2i:
 	return Rect2i(EMB_SMALL_AT + Vector2i(k * (EMB_SMALL.x + 4), 0), EMB_SMALL)
 
 
+## The ship parts' engraved symbols (PartPlate), white on clear, 64 texels square, in the atlas's spare corners: five
+## down the right of the first scene row, four beside the small emblems, four right of the lower scene rows (a fifth
+## scene in those rows would need them moved). The four charters share "charter", a scroll under a wax seal whose
+## middle (CHARTER_EMB, a share of the symbol's square) is left clear for the faction's emblem.
+const SYMBOL := Vector2i(64, 64)
+const SYMBOLS := ["feeder", "wheel", "fence", "haggler", "collector", "berths", "broker", "mill", "reliquary", "mirror",
+		"patron", "charter", "empty"]
+const CHARTER_EMB := Rect2(0.33, 0.39, 0.34, 0.34)
+
+
+static func symbol_rect(part: String) -> Rect2i:
+	var i := SYMBOLS.find(part)
+	if i < 0:
+		return Rect2i()
+	if i < 5:
+		return Rect2i(Vector2i(956, 362 + i * 70), SYMBOL)
+	if i < 9:
+		return Rect2i(Vector2i(684 + (i - 5) * 66, 650), SYMBOL)
+	return Rect2i(Vector2i(944, 726 + (i - 9) * 68), SYMBOL)
+
+
 ## An engraved numeral: slot rank - 2 (0 is "2" ... 12 is "A"), 13 the joker's star.
 static func numeral_rect(slot: int) -> Rect2i:
 	return Rect2i(NUM_AT + Vector2i(slot * (NUM.x + 2), 0), NUM)
