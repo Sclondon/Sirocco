@@ -226,7 +226,7 @@ var _cued := {}
 
 var _phase := 0 # the next build phase (_PHASES); built when it reaches the end
 var _ready_owed := false # (entered the tree before it was built: _ready's part runs at the end of the build)
-const _PHASES := 5
+const _PHASES := 8
 
 
 ## Cheap: the pieces are built by build_step (PortUI steps it over frames on the approach), or all at once when it
@@ -263,11 +263,14 @@ func _build_phase(i: int) -> void:
 		2:
 			_build_strip()
 			_hold.add_child(_marks) # (over the cards; it reaches down over the table too)
-			_place_parts()
-		3:
+		3, 4, 5: # (the three parts enter the tree one a phase: in the tree each entering costs its theme and notifications)
+			_split.add_child(_parts_order()[i - 3])
+			if i == 5:
+				_place_parts() # (in order already: only the settings)
+		6:
 			_stage = HoloStage.new()
 			_stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		4:
+		7:
 			_build_stage_rest()
 
 
@@ -791,14 +794,20 @@ func _hand_first() -> bool:
 	return HOLD_TOP or not stacked
 
 
+## The split's three parts in their order (hand first, or the planet first).
+func _parts_order() -> Array:
+	return [_hold, _strip, _shop] if _hand_first() else [_shop, _strip, _hold]
+
+
 func _place_parts() -> void:
-	for c in [_hold, _shop, _strip]:
-		if c.get_parent() != null:
-			c.get_parent().remove_child(c)
+	var want := _parts_order()
+	if _split.get_children() != want: # (moved only when the order changes: each move leaves and enters the tree)
+		for c in want:
+			if c.get_parent() != null:
+				c.get_parent().remove_child(c)
+		for c in want:
+			_split.add_child(c)
 	_split.vertical = stacked
-	_split.add_child(_hold if _hand_first() else _shop)
-	_split.add_child(_strip)
-	_split.add_child(_shop if _hand_first() else _hold)
 	_strip_row.vertical = not stacked
 	var dk := desk_on and flip()
 	_strip_row.custom_minimum_size = Vector2(0, DESK_ROW if dk else STRIP_H) if stacked else Vector2(STRIP_W, 0)
