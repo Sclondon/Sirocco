@@ -50,11 +50,11 @@ uniform float haze_bend = 1.0;        // how far the haze picture is shifted, as
 uniform float haze_size = 10200.0;    // the haze plane's side in its own units (Galaxy: HAZE_HALF x 2)
 uniform float clear = 0.4;            // retired with the foam look (unused)
 uniform vec3 tint = vec3(0.45, 0.8, 1.0); // retired with the foam look (unused)
-uniform float lens = 9.0;             // the ribbon: how far its slope shifts the medium (world units at slope 1)
+uniform float lens = 24.0;            // the ribbon: how far its slope shifts the medium (world units at slope 1)
 uniform float dust_gain = 1.0;        // the ribbon: brightness of the medium's dust and filaments
 uniform float glint_gain = 1.0;       // the ribbon: brightness of the crests' thin split glint
 uniform vec3 dust_col = vec3(0.55, 0.62, 0.95); // the medium's dust: a cool dim violet-blue, never white
-uniform float ribbon_base = 8.0;      // the ribbon's half-width at the stern, its growth per unit behind and its
+uniform float ribbon_base = 4.0;      // the ribbon's half-width at the stern, its growth per unit behind and its
 uniform float ribbon_spread = 180.0;  // widest: Galaxy sets these from its RIBBON_ numbers
 uniform float ribbon_wide = 230.0;
 uniform float ribbon_strength = 1.0; // the ribbon's brightness (the dev panel's wake strength)
@@ -89,10 +89,10 @@ float dust(vec2 p, float cell, float r, float fill, vec2 dir, float st, float px
 	float par = dot(d, dir) / (1.0 + st);
 	vec2 perp = d - dir * dot(d, dir);
 	float dist = sqrt(dot(perp, perp) + par * par);
-	float rr = max(r, px * 1.5);
+	float rr = max(r, px * 2.0);
 	float b = 1.0 - smoothstep(rr * 0.3, rr, dist);
 	b *= 0.4 + 0.6 * hash1(c + 3.0);
-	return b * (1.0 - smoothstep(cell * 0.12, cell * 0.3, px));
+	return b * (1.0 - smoothstep(cell * 0.06, cell * 0.14, px)); // (only where a cell spans 7+ px: no sparkle)
 }
 
 // The trail's pull on a point: shove (away from the trough and the rings), and how much trough and ring are there.
@@ -197,18 +197,18 @@ void fragment() {
 		vec2 pw = w - shift;
 		float px = max(length(fwidth(w)) * 0.7, 0.0001);
 		float st = 5.0 + clamp(abs(slope) * lens * amp * 2.0, 0.0, 6.0); // drawn out along the flow into threads
-		float dst = dust(pw, 2.0, 0.07, 0.9, along, st, px) + 0.8 * dust(pw + vec2(31.0, 17.0), 4.5, 0.12, 0.8, along, st, px)
-			+ 0.6 * dust(pw + vec2(-13.0, 57.0), 11.0, 0.25, 0.7, along, st, px);
+		float dst = dust(pw + vec2(31.0, 17.0), 4.5, 0.14, 0.8, along, st, px)
+			+ 0.7 * dust(pw + vec2(-13.0, 57.0), 11.0, 0.3, 0.7, along, st, px);
 		// seen most where space is strained (the ridges, steep slopes); fading softly out past the crests
-		float strain = 0.35 + 1.6 * ridge + min(abs(slope) * lens * 0.5, 1.2);
+		float strain = 0.45 + 0.8 * ridge + min(abs(slope) * lens * 0.3, 0.8);
 		float outer = 1.0 - smoothstep(crest - rw, mix(crest, hw, 0.8), ax);
-		vec3 medium = dust_col * min(dst * strain, 1.2) * 0.4 * outer * amp * dust_gain;
+		vec3 medium = dust_col * min(dst * strain, 1.0) * 0.16 * outer * amp * dust_gain;
 		// the lens edge: a thin broken line on each crest, blue on its inner side and warm on its outer
-		float th = max(0.35 + back * 0.01, px * 1.3);
+		float th = max(0.8 + back * 0.02, px * 2.0); // (never under 2 px: thinner lines shimmer)
 		float gb = exp(-pow((ax - (crest - th * 0.9)) / th, 2.0));
 		float gw = exp(-pow((ax - (crest + th * 0.9)) / th, 2.0));
 		float brk = smoothstep(0.25, 0.7, texture(tex, w * 0.035).r);
-		float gl = 0.45 * amp * glint_gain * (0.4 + 0.6 * brk) / (1.0 + back * 0.004);
+		float gl = 0.3 * amp * glint_gain * (0.4 + 0.6 * brk) / (1.0 + back * 0.004);
 		ALBEDO = medium + (vec3(0.3, 0.5, 1.0) * gb + vec3(1.0, 0.62, 0.32) * gw) * gl;
 	} else {
 		vec2 uv = UV;

@@ -99,34 +99,42 @@ func _process(_delta: float) -> void:
 		_check_srgb()
 
 
-## Screen circles over the player's ship, pirates and fighters: no shift on them and none read from them.
+## Screen ellipses fitted to the player's ship (its box's eight corners as drawn), pirates and fighters: no shift on
+## them and none read from them, and nothing more, so the wake right beside the hull still bends.
 func _masks(c: Camera3D, sz: Vector2) -> void:
 	var list: Array[Vector4] = []
-	var add := func(n: Node3D, r: float) -> void:
+	var fit := func(n: Node3D, half: Vector3) -> void:
 		if list.size() >= MAX_MASKS or n == null or not is_instance_valid(n) or not n.is_visible_in_tree():
 			return
-		var p := n.global_position
-		if c.is_position_behind(p):
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		var t := n.global_transform.orthonormalized()
+		for i in 8:
+			var q := t * Vector3(half.x * (1 if i & 1 else -1), half.y * (1 if i & 2 else -1), half.z * (1 if i & 4 else -1))
+			if c.is_position_behind(q):
+				return
+			var s := c.unproject_position(q)
+			lo = lo.min(s)
+			hi = hi.max(s)
+		var r := (hi - lo) * 0.5 * 1.12 # (an ellipse round a box reaches its corners only at about 1.41: the box's own
+		# corners are mostly tapering hull, so a little over the half-sizes holds the hull)
+		if r.x < 1.0 or r.y < 1.0:
 			return
-		var s := c.unproject_position(p)
-		var e := c.unproject_position(p + c.global_basis.x * r)
-		var rp := s.distance_to(e)
-		if rp < 1.0:
-			return
-		list.append(Vector4(s.x / sz.x, s.y / sz.y, rp, 0.0))
+		var m := (lo + hi) * 0.5
+		list.append(Vector4(m.x / sz.x, m.y / sz.y, r.x, r.y))
 	if main != null:
 		var ship = main.get("ship")
 		if ship != null:
 			var half: Vector3 = main.call("ship_half") if main.has_method("ship_half") else Vector3.ONE * 5.0
-			add.call(ship, maxf(half.x, maxf(half.y, half.z)) * 1.15)
+			fit.call(ship, half)
 		var pirates = main.get("pirates")
 		if pirates is Array:
 			for p in pirates:
-				add.call(p, 6.0)
+				fit.call(p, Vector3(4.0, 2.0, 5.0))
 		var wing = main.get("wing")
 		if wing != null and wing.get("out") is Array:
 			for f in wing.out:
-				add.call(f, 3.0)
+				fit.call(f, Vector3(2.0, 1.0, 2.5))
 	var arr := PackedVector4Array()
 	arr.resize(MAX_MASKS)
 	for i in list.size():

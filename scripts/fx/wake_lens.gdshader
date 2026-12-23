@@ -14,8 +14,8 @@ uniform float ribbon_base = 8.0;
 uniform float ribbon_spread = 180.0;
 uniform float ribbon_wide = 230.0;
 uniform float ribbon_strength = 1.0;
-uniform float lens = 24.0;      // world units the picture is shifted at slope 1, full strength
-uniform float drag = 10.0;      // and slid back along the ridges
+uniform float lens = 110.0;     // world units the picture is shifted at slope 1, full strength
+uniform float drag = 8.0;       // and slid back along the ridges
 uniform float range = 0.08;     // the largest shift stored, a share of the screen
 uniform bool linear_out = false;
 

@@ -547,26 +547,41 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   **Decision: the wake bends space, it gives no light** (the user, 2026-12-22: "the wake needs to look more like a
   distortion in space time rather than white stuff"; the bright foam is retired in
   `scripts/fx/retired/wake_foam_v1.gdshader.txt`). The ribbon is a bow wave's height field (trough down the middle,
-  a ridge on each crest, feathered ripples between that run outward and settle), one function shared by both users,
-  `scripts/fx/wake_field.gdshaderinc`. **The bending is a distortion buffer** (the coordinator's brief after v1, which
-  bent only the galaxy's own stars and haze in their shader and read as "scattered dashes of dust"): `WakeLens`
-  (`scripts/fx/wake_lens.gd`, built by `Galaxy.build`, `galaxy.lens`) draws the ribbon's mesh (shared, not copied)
-  with `wake_lens.gdshader` into a SubViewport at a quarter of the screen, from a camera copying the play camera,
-  each pixel holding the screen shift there (rg = 0.5 + shift / `range` / 2 with alpha 1, cleared to 0 alpha, so
-  filtering at the outline blends to no shift); then `lens_composite.gdshader` on a ColorRect in a CanvasLayer at
-  layer 0 (under the HUD's 1) reads the finished 3D picture (`hint_screen_texture`) shifted by it, red a little
-  further and blue nearer (`chroma`), brighter where the shift spreads (`squeeze`). So stars, haze, planets, suns and
-  nebulae behind the wake all bend. The player's ship, pirates and fighters are up to 8 screen circles with no shift
-  on or from them (crisp, never smeared). The SubViewport has its own World3D, so portal and other cameras never see
-  it. Off (viewport not updated, rect hidden: no copy, no cost) whenever the ribbon is hidden; both shaders are drawn
-  for the first 3 frames so the first fold doesn't stall. The slope picture is read back once (40th ribbon frame) to
-  learn whether the renderer writes it through sRGB (`linear_out`); desktop and WebGL both store it raw.
-  Over black space the ribbon itself (galaxy shader mode 2) draws soft fine threads of dust along the flow and a
-  faint broken lens edge on each crest (blue inside, warm outside), so the V reads when there is nothing to bend.
-  The galaxy's own bend (stirred stars stretched, haze read displaced: `stretch_k`, `haze_bend`) stays.
-  Cost (390x844): desktop GPU +0.1-0.2 ms in the main pass and 0.25-0.38 ms for the slope picture, CPU +~0.1 ms;
-  in Chromium (WebGL2, frame rate unlocked, desktop GPU) folding over haze 10.2 ms a frame with the lens against
-  10.9 without (noise), no hitch in the first 20 frames of the first fold. Two more shader programs (slope, composite).
+  a broad ridge on each crest, two or three long slow swells between that run outward and settle), one function
+  shared by both users, `scripts/fx/wake_field.gdshaderinc`. **It is a true bow wave** (the user, drawing on a
+  still: "Why doesn't it reach up to the ship?"): `Galaxy._build_ribbon` starts with a live front carried with the
+  ship, from a rounded point (`RIBBON_TIP`, the half-width there) a little ahead of the nose back to the stern, then
+  the laid sections as before (their `back` counts from the point). `_bow_reach()` sets how far ahead from the
+  hull's own size (`Main.ship_half`, read each frame), so the crests clear the widest part of any hull; the
+  half-width is `sqrt(tip^2 + g^2)`, the same sum in the shader. The front's strength is eased (`_front_w`): it forms
+  at the bow within a third of a second at a fold's start, and at the end the point dissolves over about a second
+  while what was laid behind keeps its strength and fades by age. **The bending is a distortion buffer** (the
+  coordinator's brief after v1, which bent only the galaxy's own stars and haze in their shader and read as
+  "scattered dashes of dust"): `WakeLens` (`scripts/fx/wake_lens.gd`, built by `Galaxy.build`, `galaxy.lens`) draws
+  the ribbon's mesh (shared, not copied) with `wake_lens.gdshader` into a SubViewport at a quarter of the screen,
+  from a camera copying the play camera, each pixel holding the screen shift there (rg = 0.5 + shift / `range` / 2
+  with alpha 1, cleared to 0 alpha, so filtering at the outline blends to no shift); then `lens_composite.gdshader`
+  on a ColorRect in a CanvasLayer at layer 0 (under the HUD's 1) reads the finished 3D picture (`hint_screen_texture`)
+  shifted by it. So stars, haze, planets, suns and nebulae behind the wake all bend. **Smooth, not busy** (the
+  coordinator: "like thick glass or slow water"): the shift is blurred over a 3x3 tent 7 px a step before use, the
+  ridges are wide (9 units and more; narrower only at the point), no fine ripples; brighter where the picture is
+  squeezed (`squeeze`, from the shift's spread two blur steps either way), and red and blue part by under a pixel
+  only there (`chroma`). The player's ship, pirates and fighters are ellipses fitted to their boxes as drawn (the
+  ship's eight corners projected), with no shift on or from them, so the hull stays crisp and the wake right beside
+  it still bends. The SubViewport has its own World3D, so portal and other cameras never see it. Off (viewport not
+  updated, rect hidden: no copy, no cost) whenever the ribbon is hidden; both shaders are drawn for the first 3
+  frames so the first fold doesn't stall. The slope picture is read back once (40th ribbon frame) to learn whether
+  the renderer writes it through sRGB (`linear_out`); desktop and WebGL both store it raw.
+  Over black space the ribbon itself (galaxy shader mode 2) draws sparse soft threads of dust along the flow (two
+  layers, shown only where a cell spans 7 px or more, so nothing sparkles) and a faint broken lens edge on each crest
+  at least 2 px wide (blue inside, warm outside), so the V reads when there is nothing to bend. The galaxy's own bend
+  (stirred stars stretched, haze read displaced: `stretch_k`, `haze_bend`) stays.
+  Cost (390x844, first version): desktop GPU +0.1-0.2 ms in the main pass and 0.25-0.38 ms for the slope picture,
+  CPU +~0.1 ms; in Chromium (WebGL2, frame rate unlocked, desktop GPU) folding over haze 10.2 ms a frame with the
+  lens against 10.9 without (noise), no hitch in the first 20 frames of the first fold; after the smoothing pass
+  (16 texture reads a pixel in the composite) 8.4 / 9.2 ms with against 8.6 without, first fold 9.1 ms at worst. Two more shader programs
+  (slope, composite). `tools/wake_check.gd --clip --fps=N` (with Godot's `--fixed-fps N`) films 6 s at true speed
+  (straight, turning, dropping out) with the slope picture every 30 frames; `--hull=Barge` another hull.
   Why: the usual way to do screen-space distortion (a distortion buffer of offsets, one composite pass); one 2D
   screen copy under the UI catches the transparent galaxy, which a 3D screen read (taken before transparents) would
   not. Alternatives: bending in each shader (v1: only what that shader draws bends), a 3D screen read. Look and

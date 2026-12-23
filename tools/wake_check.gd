@@ -58,6 +58,12 @@ func _run() -> void:
 		if a.begins_with("--at="): # --at=x,z: another start, e.g. over bright haze
 			var xz := a.substr(5).split(",")
 			start = Vector3(float(xz[0]), 0, float(xz[1]))
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--hull="): # --hull=Barge: fly another hull (by name)
+			for h in Data.HULLS.size():
+				if String(Data.HULLS[h]["name"]) == a.substr(7):
+					main.run.kind = h
+					main.refit_ship()
 	var to := Vector3(1, 0, 0.3)
 	main.orbit_planet = -1
 	main.ship.sphere = false
@@ -77,6 +83,9 @@ func _run() -> void:
 		return
 	if "--twinkle" in OS.get_cmdline_user_args():
 		await _twinkle(main)
+		return
+	if "--clip" in OS.get_cmdline_user_args():
+		await _clip(main)
 		return
 	for i in 10:
 		await _tick()
@@ -100,6 +109,39 @@ func _run() -> void:
 		await _tick(true, "end_%02d" % i)
 	await _shot("after_fold")
 	print("clip frames ", _n, " fold mode ", main.fold.mode)
+	quit()
+
+
+## --clip: about 6 s of game time, every frame saved (seq_####.png, full size): folding straight 2 s, turning 2 s,
+## dropping out 2 s. Run with --fixed-fps N on Godot's own command line and --fps=N here, so each frame is a true step
+## however long saving takes; make the film at that rate.
+func _clip(main) -> void:
+	Engine.max_fps = 0
+	var fps := 60 # --fps=N: the same number as --fixed-fps (Godot keeps its own arguments to itself)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--fps="):
+			fps = int(a.substr(6))
+	main.fold.toggle()
+	for i in 90: # (the drive charges and the ribbon grows before the clip starts)
+		await process_frame
+	var n := 0
+	var steps := [["", 2.0], [turn, 2.0], ["drop", 2.0]]
+	for s in steps:
+		if s[0] == "drop":
+			if main.fold.mode != FoldDrive.F.IDLE:
+				main.fold.toggle()
+		elif s[0] != "":
+			Input.action_press(s[0])
+		for i in int(s[1] * fps):
+			await process_frame
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png("%s/seq_%04d.png" % [out, n])
+			if n % 30 == 0 and main.galaxy.lens != null: # the lens's slope picture, to see the bends themselves
+				main.galaxy.lens._vp.get_texture().get_image().save_png("%s/slope_%04d.png" % [out, n])
+			n += 1
+		if s[0] != "" and s[0] != "drop":
+			Input.action_release(s[0])
+	print("CLIP frames ", n, " at ", fps)
 	quit()
 
 

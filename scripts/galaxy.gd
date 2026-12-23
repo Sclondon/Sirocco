@@ -100,6 +100,7 @@ const RIBBON_INNER := 0.85 # in a turn the inner side reaches at most this share
 const RIBBON_EASE := 0.4 # that limit eases in and out by at most this much across per unit along
 const RIBBON_ROUND := 14.0 # and meets the half-width in a curve about this wide
 const RIBBON_BLEND := 90.0 # the strength along the strip is softened over about this far
+const RIBBON_TIP := 4.0 # the bow wave's rounded point: its half-width there (the crests meet in a curve this wide)
 const RIBBON_COLS := [-1.0, -0.86, -0.74, -0.37, 0.0, 0.37, 0.74, 0.86, 1.0] # across, share of the half-width
 var _ribbon: MeshInstance3D
 ## The ribbon's cross-sections, oldest first, each laid once where the stern passed and never moved after: where
@@ -110,6 +111,9 @@ var _rib_t := PackedFloat32Array()
 var _rib_v := PackedFloat32Array()
 var _rib_w := PackedFloat32Array()
 var _ribbon_mesh: ArrayMesh
+var _front_w := 0.0 # the live bow wave's strength, eased: it forms fast at a fold's start and dissolves over
+# about a second at its end, from the point back, while what was laid behind keeps its own strength and fades by age
+var _hull := Vector3(2.0, 1.0, 4.0) # the flying ship's half extents (Main.ship_half), for the bow wave
 var lens: WakeLens # the wake's lens over the finished picture (scripts/fx/wake_lens.gd)
 var _ribbon_mat: ShaderMaterial
 var _haze_mat: ShaderMaterial
@@ -370,6 +374,7 @@ func build() -> void:
 	_ribbon_mat.set_shader_parameter("tex", Models.CLOUD_DETAIL) # the clouds' wisps, already loaded: the medium's filaments the wake bends
 	_ribbon_mat.set_shader_parameter("ribbon_spread", RIBBON_SPREAD)
 	_ribbon_mat.set_shader_parameter("ribbon_wide", RIBBON_WIDE)
+	_ribbon_mat.set_shader_parameter("ribbon_base", RIBBON_TIP)
 	_ribbon_mat.render_priority = 1
 	_ribbon_mesh = ArrayMesh.new()
 	_ribbon = MeshInstance3D.new()
@@ -381,7 +386,7 @@ func build() -> void:
 	# the lens: the same mesh drawn as a slope picture, then the finished picture shifted by it (WakeLens)
 	lens = WakeLens.new()
 	add_child(lens)
-	lens.setup(self, _ribbon_mesh, 8.0, RIBBON_SPREAD, RIBBON_WIDE)
+	lens.setup(self, _ribbon_mesh, RIBBON_TIP, RIBBON_SPREAD, RIBBON_WIDE)
 
 	# the haze: one flat picture drawn at three depths in one batch
 	var hm := MultiMesh.new()
@@ -547,8 +552,12 @@ func stir(pos: Vector3, speed: float, delta: float, fwd := Vector3.ZERO) -> void
 		hi = Vector2(maxf(hi.x, t.x), maxf(hi.y, t.y))
 		oldest = maxf(oldest, age)
 	var now_w := clampf(speed / FOLD_SPEED, 0.0, 1.5) * wake_strength
+	var mn := get_parent()
+	if mn != null and mn.has_method("ship_half"):
+		_hull = mn.call("ship_half")
+	_front_w = move_toward(_front_w, now_w, delta * (3.0 if now_w > _front_w else 1.2))
 	_lay_ribbon(pos, fwd, speed, delta, now_w)
-	_build_ribbon(pos, fwd, speed, now_w)
+	_build_ribbon(pos, fwd, speed, _front_w)
 	for m in [_star_mat, _haze_mat]:
 		m.set_shader_parameter("trail_count", live.size())
 	if live.is_empty():
@@ -574,7 +583,7 @@ func _lay_ribbon(pos: Vector3, fwd: Vector3, speed: float, delta: float, w: floa
 	if d.length() < 0.01:
 		d = _rib_d[_rib_d.size() - 1] if _rib_d.size() > 0 else Vector3.FORWARD
 	d = d.normalized()
-	p -= d * 3.0 # the stern
+	p -= d * _hull.z # the stern
 	var n := _rib_p.size()
 	if n == 0:
 		_rib_add(p, d, _clock, speed, w)
@@ -639,10 +648,20 @@ func _build_ribbon(pos: Vector3, fwd: Vector3, speed: float, now_w: float) -> vo
 		return
 	var d0 := Vector3(fwd.x, 0.0, fwd.z)
 	d0 = d0.normalized() if d0.length() > 0.01 else _rib_d[m - 1]
-	var pts: Array[Vector3] = [Vector3(pos.x, 0.0, pos.z) - d0 * 3.0]
-	var dirs: Array[Vector3] = [d0]
-	var back: Array[float] = [0.0]
-	var alpha: Array[float] = [_ribbon_alpha(now_w, 0.0)]
+	# the bow wave: the live front, carried with the ship, from its point a little ahead of the nose back to the stern
+	# (sections closer together at the point, where it curves most), then the laid sections
+	var stern := Vector3(pos.x, 0.0, pos.z) - d0 * _hull.z
+	var bow := _bow_reach()
+	var pts: Array[Vector3] = []
+	var dirs: Array[Vector3] = []
+	var back: Array[float] = []
+	var alpha: Array[float] = []
+	for f in [0.0, 0.04, 0.12, 0.25, 0.45, 0.7, 1.0]:
+		pts.append(stern + d0 * bow * (1.0 - f))
+		dirs.append(d0)
+		back.append(bow * f)
+		alpha.append(_ribbon_alpha(now_w, 0.0))
+	var fr := pts.size() - 1 # the stern's index
 	var total := 0.0
 	for k in range(m - 1, -1, -1):
 		var seg := _rib_p[k].distance_to(pts[pts.size() - 1])
@@ -654,10 +673,10 @@ func _build_ribbon(pos: Vector3, fwd: Vector3, speed: float, now_w: float) -> vo
 		var age := _clock - _rib_t[k]
 		pts.append(_rib_p[k])
 		dirs.append(_rib_d[k])
-		back.append(maxf(maxf(age * _rib_v[k], total), back[back.size() - 1])) # never less than the way behind (speeding up)
+		back.append(maxf(bow + maxf(age * _rib_v[k], total), back[back.size() - 1])) # never less than the way behind (speeding up)
 		alpha.append(_ribbon_alpha(_rib_w[k], age))
 	var n := pts.size()
-	if n < 2 or total < RIBBON_STEP:
+	if n < fr + 2 or total < RIBBON_STEP:
 		_ribbon.hide()
 		return
 	# where the strength changes in a few units (the ship slowing at a drop-out, speeding up at a start), dim the bright
@@ -689,7 +708,7 @@ func _build_ribbon(pos: Vector3, fwd: Vector3, speed: float, now_w: float) -> vo
 	# the stern takes the newest section's limits below; it pinched one side to a sliver right behind the ship)
 	for k in n - 1:
 		var seg := maxf(pts[k].distance_to(pts[k + 1]), 0.001)
-		if k == 0 and seg < RIBBON_STEP * 0.75:
+		if k <= fr and seg < RIBBON_STEP * 0.75:
 			continue
 		# k is newer than k + 1: the heading's swing toward +side per unit along is the bend toward +side
 		var c := (dirs[k] - dirs[k + 1]).dot(sides[k + 1]) / seg
@@ -702,9 +721,9 @@ func _build_ribbon(pos: Vector3, fwd: Vector3, speed: float, now_w: float) -> vo
 		else:
 			lim_minus[k] = minf(lim_minus[k], r)
 			lim_minus[k + 1] = minf(lim_minus[k + 1], r)
-	if n > 1:
-		lim_plus[0] = minf(lim_plus[0], lim_plus[1])
-		lim_minus[0] = minf(lim_minus[0], lim_minus[1])
+	for k in range(fr, -1, -1): # the front takes the stern's limits (it is straight)
+		lim_plus[k] = minf(lim_plus[k], lim_plus[k + 1])
+		lim_minus[k] = minf(lim_minus[k], lim_minus[k + 1])
 	# ease the limits in and out along the strip (at most RIBBON_EASE across per unit along), so the inner edge bends
 	# into a turn instead of stepping in where the turn starts
 	for lim in [lim_plus, lim_minus]:
@@ -738,7 +757,7 @@ func _build_ribbon(pos: Vector3, fwd: Vector3, speed: float, now_w: float) -> vo
 			# to fade the edges; from the nearer, so a side cut short dims the middle too and both halves fade together
 			var inn := minf(across + a, b - across)
 			# green and blue: the across direction in the world (the shader's lens shifts the medium that way)
-			colors[k * cols + j] = Color(clampf(inn / (0.3 * hw + 10.0), 0.0, 1.0), 0.5 + 0.5 * sides[k].x, 0.5 + 0.5 * sides[k].z, alpha[k])
+			colors[k * cols + j] = Color(clampf(inn / (0.3 * hw + 2.0), 0.0, 1.0), 0.5 + 0.5 * sides[k].x, 0.5 + 0.5 * sides[k].z, alpha[k])
 	# one winding, seen from above (the play camera always is; the wake settles before an orbit): clockwise as seen
 	var idx := PackedInt32Array()
 	idx.resize((n - 1) * (cols - 1) * 6)
@@ -774,9 +793,21 @@ func _soft_min(a: float, b: float) -> float:
 	return lo - RIBBON_ROUND * log(1.0 + exp(-absf(a - b) / RIBBON_ROUND))
 
 
-## The ribbon's half-width at a distance behind the stern (the shader sums the same).
+## The ribbon's half-width at a distance behind the bow wave's point (wake_field.gdshaderinc sums the same): rounded
+## at the point (RIBBON_TIP), then opening fast and levelling off.
 func _ribbon_half(back: float) -> float:
-	return 8.0 + RIBBON_WIDE * (1.0 - exp(-back / RIBBON_SPREAD))
+	var g := RIBBON_WIDE * (1.0 - exp(-back / RIBBON_SPREAD))
+	return sqrt(RIBBON_TIP * RIBBON_TIP + g * g)
+
+
+## How far ahead of the stern the bow wave's point is: a little past the nose, and far enough that the crests (at
+## 0.74 of the half-width) pass clear of the hull's widest point beside its middle, for any hull.
+func _bow_reach() -> float:
+	var need := (_hull.x * 1.15 + 2.0) / 0.74
+	var g := sqrt(maxf(need * need - RIBBON_TIP * RIBBON_TIP, 0.0))
+	var at_mid := -RIBBON_SPREAD * log(maxf(1.0 - g / RIBBON_WIDE, 0.05))
+	var margin := maxf(0.5 * _hull.z + 4.0, at_mid - _hull.z)
+	return 2.0 * _hull.z + margin
 
 
 ## How bright a stretch of ribbon is: strong only when folding (a strength near 1), fading with its age.
@@ -789,6 +820,7 @@ func calm() -> void:
 	if _ribbon_mesh != null:
 		_ribbon_mesh.clear_surfaces()
 	_rib_clear()
+	_front_w = 0.0
 	_trail.clear()
 	_last = Vector3.INF
 	if _star_mat != null:
