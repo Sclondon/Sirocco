@@ -166,6 +166,8 @@ func _run() -> void:
 		await _shot("fold")
 		if clip:
 			await _clip("fold", 0, home, px)
+		_calm() # (an envoy met while folding holds the game: the lever can't drop)
+		await _frames(5)
 		await _tap(3, c.point("FoldGrip"))
 		await _frames(30)
 		_check("lever off", not c._engaged())
@@ -221,6 +223,11 @@ func _run() -> void:
 	_check("hail reply", not c.screen.hailing)
 	# flying in to a world: the glass turns into the dock key (a tap in its first moment docks nothing), the plate
 	# rises as the orbit catches the ship, and a tap on the glass docks
+	_calm()
+	await _frames(10)
+	if main.fold.busy(): # (a fold left running by an earlier step would carry the ship off)
+		main.fold.toggle()
+		await _frames(30)
 	var ps: Array = Data.markets()
 	var p: int = ps[0] if ps.size() > 0 else 0
 	var pc: Vector3 = Data.planet_pos(p)
@@ -234,6 +241,7 @@ func _run() -> void:
 	var n := 0
 	while not c.dock_on and n < 600:
 		n += 1
+		_calm()
 		if clip and n > 0:
 			await _rec("dock_in", 1, n)
 		else:
@@ -271,6 +279,15 @@ func _run() -> void:
 	_check("dock tap", main.state != Main.S.FLY or main._land >= 0, "state %d" % main.state)
 	print("FAILS %d" % fails)
 	quit()
+
+
+# No envoy or other box over what is being checked: an offer pending is dropped, an open box refused.
+func _calm() -> void:
+	if "offer" in main.run:
+		main.run.set("offer", {})
+	var tb = main._talk()
+	if tb != null and tb.is_open():
+		tb.choose(1, true)
 
 
 # Saves frames to a clip folder: n frames from now (every frame), named from `at`.

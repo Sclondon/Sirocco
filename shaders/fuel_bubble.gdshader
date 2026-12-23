@@ -21,6 +21,7 @@ uniform vec3 col_cerule : source_color = vec3(0.15, 0.55, 1.0);
 uniform vec3 col_solferine : source_color = vec3(0.32, 0.02, 0.04);
 uniform vec3 col_new : source_color = vec3(0.0);  // a card just dissolved: its colour washed through for a moment
 uniform float new_k = 0.0;
+uniform float preview = 0.0; // the share a card held over the bubble would add: a paler band up to it
 
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0; // -1..1, +y down
@@ -57,6 +58,9 @@ void fragment() {
 	float stain = (1.0 - step(0.003, level)) * smoothstep(0.5, 0.9, p.y + n1.r * 0.4) * 0.6;
 	glass = mix(glass, vec3(0.32, 0.17, 0.06), stain);
 	vec3 c = mix(glass, lit, wet) + fluid * meniscus * 0.9 * glow_k;
+	float h2 = 1.0 - 2.0 * clamp(level + preview, 0.0, 1.0);
+	float band = smoothstep(-0.02, 0.02, dot(p, dirn) - (h2 + bob) - wave) * (1.0 - wet) * step(0.001, preview);
+	c = mix(c, mix(col_new, vec3(1.0), 0.45) * (0.7 + 0.2 * sin(TIME * 6.0)), band * 0.6);
 	c = mix(c, vec3(1.0, 0.1, 0.05), low * 0.55 * (0.5 + 0.5 * (1.0 - r)));
 	float rim = smoothstep(0.86, 0.97, r);
 	c = mix(c, vec3(0.9, 0.8, 0.65), rim * 0.55);

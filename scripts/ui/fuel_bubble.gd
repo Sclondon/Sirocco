@@ -40,6 +40,8 @@ var _glow := 0.0
 var _new_col := Color.BLACK
 var _new_k := 0.0
 var _mix := Vector4(1, 0, 0, 0)
+## The share of the tank a card held over the bubble would add (HandView sets it while a card is dragged).
+var preview := 0.0
 
 
 func _init() -> void:
@@ -115,6 +117,7 @@ func step(delta: float, at: Vector2, r: float, main: Main) -> void:
 	mat.set_shader_parameter(&"shake", _shake / 0.4)
 	mat.set_shader_parameter(&"col_new", _new_col)
 	mat.set_shader_parameter(&"new_k", _new_k)
+	mat.set_shader_parameter(&"preview", preview)
 	_light(main, _spice_in_hand(run) if picking else [])
 
 
@@ -251,3 +254,14 @@ func _arrived(card: int, _screen: Vector2) -> void:
 
 var _flash := 0.0
 var _flash_col := Color.WHITE
+
+
+## A spice card went into the tank from elsewhere (HandView): the flash in its suit's colour, its spice washing through.
+func drank(card: int) -> void:
+	_waiting[card] = Data.GOODS[Cards.good(card)].get("color", Color.WHITE)
+	_arrived(card, Vector2.ZERO)
+
+
+## Refused (no spice, the tank full): the bubble shakes.
+func shake() -> void:
+	_shake = 0.4
