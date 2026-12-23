@@ -420,11 +420,14 @@ regeneration (`git checkout -- <file>`, then `--import`).
   GPU memory instead of 2.8). If Nefta or Siwa coasts look blocky up close, do the same.
 - **Decision: planet maps by drawn size** (the coordinator, 2026-12-23: "a small version for the far bodies of the
   active system, the full map only for the one or two you're near, eased in before it's noticeable", no lower
-  resolution up close). Every surface and cloud map has copies at 256x128 (`assets/planets/small/`) and 512x256
-  (`mid/`), made by `tools/bake_small_maps.gd` (run it after any planet bake, then `--import`). A body draws the
+  resolution up close). Every map is drawn at 256x128, 512x256 or its full 1024x512. The two smaller sizes are
+  read out of the full map's own imported file (`Models.tier_tex`): a lossy map's .ctex keeps each mip level as its
+  own WebP, so a smaller size is those levels decoded into an ImageTexture, the same pixels (1-3 ms on the desktop;
+  Basis maps, i.e. Ennedi, load whole). Copies in the pck (`assets/planets/small/`, `mid/`, `tools/bake_small_maps.gd`)
+  cost 6.5 MB of download and are retired (.gdignore'd). A body draws the
   smallest that gives at least a texel a pixel across its disc (a map W wide gives W / pi texels across: small to
-  81 px, mid to 163); `Main._map_detail` asks for the next size in the background from 0.8 of that (`detail_up`) and
-  puts it on when loaded (`Models.set_detail`), and steps down under 0.55 (`detail_down`). At the switch the bigger
+  81 px, mid to 163); `Main._map_detail` steps up from 0.8 of that (`detail_up`; mid decoded on the spot, one body a
+  frame; full loaded in the background) and steps down under 0.55 (`detail_down`). At the switch the bigger
   map's mip level is the smaller map's size, so nothing changes on screen. Scenery moons stay small. Near Earth at
   390x844: Earth and Saturn full, Jupiter and the Moon mid, the rest small: planet maps 26 MB -> 6 MB of GPU memory.
   Best practice: mipmaps plus loading only the levels in use (texture streaming); Godot 4 has none built in.
@@ -440,6 +443,11 @@ regeneration (`git checkout -- <file>`, then `--import`).
   imports with `meshes/create_shadow_meshes=false`: nothing in the game casts shadows (no light has them on), and
   the copies were ~2 MB; set it in a new glb's `.import`. Near Earth at 390x844 the buffer monitor went 45 -> 27 MB:
   ~6 MB is the engine's own, ~5 MB the galaxy's star instances (79,430 x 64 bytes), ~6 MB every mesh in the tree.
+  The rest was the 2D renderer: Compatibility keeps canvas instance buffers of `item_buffer_size` x 128 bytes (2 MB
+  at the default 16384) and adds one for each canvas pass that runs over, kept for good; with this many viewports
+  and layers the web build held 17 (34 MB). `rendering/gl_compatibility/item_buffer_size` is 2048 (256 KB each):
+  desktop buffers 27 -> 16 MB, the panel stills unchanged. Planet maps nothing draws (giants' cloud maps, Scald) are
+  retired in `assets/planets/retired_v1/unused/`.
 - **The ships in play are the fleet** (2026-12-20; the user: "The 9 are much better looking, lets add them, the player
   ship should be the top left", then "Actually we dont need the ornithopter though"). The player starts in
   `dune_ship` (00, top left of the sheet grid); every hull is a row of `Data.HULLS` (name, model, size, base stats,

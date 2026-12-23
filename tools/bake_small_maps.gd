@@ -1,4 +1,6 @@
 extends SceneTree
+## RETIRED (2026-12-23): the small and mid maps are now read from the full map's own mip levels at run time
+## (Models.tier_tex); the copies it wrote are kept, unused, in assets/planets/small/ and mid/ (.gdignore'd).
 ## Writes the smaller planet maps from the full ones (1024x512): assets/planets/small/ (256x128) and mid/ (512x256),
 ## <key>_surface.png and _clouds.png, each with an .import like the full map's. Bodies draw the size that matches
 ## their disc on screen (Main._map_detail, Models.set_detail); the one or two you're near load the full map. Run

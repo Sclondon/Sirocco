@@ -464,9 +464,11 @@ func _scale_systems() -> void:
 	_map_detail()
 
 
-## Full or small maps for each drawn body by how big it is on screen (Models.small_path, set_detail).
+## Small, mid or full maps for each drawn body by how big it is on screen (Models.tier_tex, set_detail). The smaller
+## two are decoded from the full map's own mip levels on the spot (a few ms); the full one loads in the background.
 func _map_detail() -> void:
 	var px := get_viewport().get_visible_rect().size.y / (2.0 * tan(deg_to_rad(cam.fov) * 0.5))
+	var ups := 1 # (stepping up to mid: one body a frame, so two decodes never land in one frame)
 	for i in planets.size():
 		var p := planets[i]
 		if not p.visible or not bool(stars[Data.planet_system(i)].get_meta("maps_on", false)):
@@ -481,17 +483,21 @@ func _map_detail() -> void:
 			want += 1
 		while want > 0 and across < 256.0 * (1 << (want - 1)) / PI * detail_down:
 			want -= 1
-		# at once: stepping down; just come on; or already twice too big for its map (a camera cut, a new start world)
-		if _maps_fresh.has(i) or want < t or across > 256.0 * (1 << t) / PI * 2.0:
+		# at once: small and mid (decoded here); just come on; or already twice too big for its map (a camera cut, a new
+		# start world)
+		var urgent := _maps_fresh.has(i) or across > 256.0 * (1 << t) / PI * 2.0
+		if urgent or want < t or (want == 1 and ups > 0):
+			if want > t and not urgent:
+				ups -= 1
 			_maps_fresh.erase(i)
 			Models.set_detail(p, want)
 			_detail_wait.erase(i)
 			continue
-		if want == t:
+		if want == t or want < 2:
 			_detail_wait.erase(i)
 			continue
 		if not _detail_wait.has(i) or int(_detail_wait[i][0]) != want:
-			var paths := Models.tier_paths(p, want)
+			var paths := Models.tier_paths(p)
 			for path in paths:
 				ResourceLoader.load_threaded_request(path)
 			_detail_wait[i] = [want, paths]
@@ -606,7 +612,7 @@ func _prefetch_step(from: Vector3) -> void:
 			for i in planets.size():
 				if Data.planet_system(i) == want:
 					for e: Array in planets[i].get_meta("maps", []):
-						_prefetch_queue.append(Models.small_path(String(e[2]))) # (the small maps: a body loads its full ones when near)
+						_prefetch_queue.append(String(e[2])) # (the small maps: a body loads its full ones when near)
 	# enough a frame to finish before it opens at the speed the ship is closing (at least one; all at once if no time)
 	var step := from.distance_to(_prefetch_from) if _prefetch_from != Vector3.INF else 0.0
 	_prefetch_from = from
@@ -617,7 +623,7 @@ func _prefetch_step(from: Vector3) -> void:
 	while n > 0 and not _prefetch_queue.is_empty():
 		var path: String = _prefetch_queue.pop_back()
 		if not _prefetch.has(path):
-			_prefetch[path] = load(path)
+			_prefetch[path] = Models.tier_tex(path, 0) # (held here, so set_maps finds it made)
 		n -= 1
 
 
