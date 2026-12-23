@@ -34,7 +34,7 @@ var sun_energy := 1.4 # a title-only light along the star's rays (the omni light
 
 var main: Main
 var home := 0 # the world the title stands over (the choosing screen moves it to each side's home world)
-var pick: FactionPick
+var pick: StartPick # (FactionPick before 2026-12-23: retired, kept)
 var best_label: Label
 var _art: TextureRect
 var _play: Button
@@ -64,11 +64,11 @@ func setup(m: Main) -> void:
 	style_button(_play)
 	_play.pressed.connect(_open_pick)
 	add_child(_play)
-	pick = FactionPick.new()
+	pick = StartPick.new()
 	add_child(pick)
 	pick.setup(self)
 	pick.back.connect(_close_pick)
-	pick.sworn.connect(_on_sworn)
+	pick.chosen.connect(_on_chosen)
 	_best_row = HBoxContainer.new()
 	_best_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_best_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -337,12 +337,14 @@ func _close_pick() -> void:
 	_best_row.show()
 
 
-## Sworn to side f: the screen already stands over its home world (RunState.home_port), so the run starts docked
-## there and the glide goes from this view down to it. The title art stays hidden.
-func _on_sworn(f: int) -> void:
-	FactionPick.save_side(f)
+## Chosen: start world p and hull h (StartPick saved both; the side is p's system's). The screen already stands over p,
+## so the run starts docked there and the glide goes from this view down to it. The title art stays hidden.
+func _on_chosen(p: int, _h: int) -> void:
+	var f := Data.start_side(p)
+	if f >= 0 and f < 4:
+		FactionPick.save_side(f) # (the old side file, still read by the faction screen kept retired)
 	pick.close()
-	set_home(FactionPick.home_world(f))
+	set_home(p)
 	_on_play()
 
 
