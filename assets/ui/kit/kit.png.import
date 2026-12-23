@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://ffhge86ojf3j"
+path="res://.godot/imported/kit.png-0ff1651f0169c725ade0a3c3bc84c79a.image"
+
+[deps]
+
+source_file="res://assets/ui/kit/kit.png"
+dest_files=["res://.godot/imported/kit.png-0ff1651f0169c725ade0a3c3bc84c79a.image"]
+
+[params]
+

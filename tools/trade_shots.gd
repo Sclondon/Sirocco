@@ -72,6 +72,13 @@ func _row(side: int, g: int) -> Control:
 	return ex._rows[side][g]["panel"]
 
 
+## Scrolls a row into view first (short screens hold only a few), then gives its middle.
+func _at(side: int, g: int) -> Vector2:
+	(ex._cols[side]["scroll"] as ScrollContainer).ensure_control_visible(_row(side, g))
+	await _frames(3)
+	return _mid(_row(side, g))
+
+
 func _mid(c: Control) -> Vector2:
 	return c.get_global_rect().get_center()
 
@@ -111,10 +118,10 @@ func _run() -> void:
 	await _tap(Vector2(20, 20)) # (the first fake touch only wakes the pointer)
 	# buy: pull water from the shop to the hold
 	var g0 := run.gold
-	await _pull(_mid(_row(1, 0)), _col(0))
+	await _pull(await _at(1, 0), _col(0))
 	_check("drag buy pends one water", ex.pending[0] == 1 and run.gold == g0)
 	# mid drag still: pick up silk and hold it over the hold side
-	await _pull(_mid(_row(1, 4)), _col(0), 10, false)
+	await _pull(await _at(1, 4), _col(0), 10, false)
 	await _frames(4)
 	await _shot("mid_drag")
 	var gi: Node3D = ex._stage._items[Data.GOODS.size() + 4]
@@ -123,10 +130,10 @@ func _run() -> void:
 	await _frames(3)
 	_check("drop parts pends one", ex.pending[4] == 1)
 	# sell: tap an ore in the hold
-	await _tap(_mid(_row(0, 2)))
+	await _tap(await _at(0, 2))
 	_check("tap sells one ore", ex.pending[2] == -1)
 	# drag back: pull the water stack (now on the hold side) back to the shop
-	await _pull(_mid(_row(0, 0)), _col(1))
+	await _pull(await _at(0, 0), _col(1))
 	_check("drag back cancels the water", ex.pending[0] == 0)
 	# more with + and all
 	ex._nudge(2, -1)
@@ -167,7 +174,10 @@ func _run() -> void:
 	var sc := ex._cols[1]["scroll"] as ScrollContainer
 	var s0 := sc.scroll_vertical
 	var before := ex.pending.duplicate()
-	var top := _mid(_row(1, 0)) # (the first row: always in view)
+	sc.scroll_vertical = 0 # (from the top: the first row is then in view)
+	await _frames(3)
+	s0 = sc.scroll_vertical
+	var top := _mid(_row(1, 0))
 	await _pull(top, top - Vector2(0, 300), 12)
 	await _frames(20)
 	_check("scroll moves the list (%d -> %d) and nothing pends" % [s0, sc.scroll_vertical], sc.scroll_vertical > s0 and ex.pending == before)

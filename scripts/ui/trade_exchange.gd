@@ -107,7 +107,7 @@ func _ign(c: Control) -> Control:
 func _build_col(side: int) -> Control:
 	var panel := PanelContainer.new()
 	panel.name = "Hold" if side == 0 else "Shop"
-	panel.theme_type_variation = "BayPanel"
+	panel.theme_type_variation = "Inset"
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -219,7 +219,7 @@ func _small(k: String) -> Button:
 
 
 func _build_bar() -> void:
-	var bar := PanelContainer.new()
+	var bar := PanelContainer.new() # (the kit's ceramic frame)
 	bar.name = "Total"
 	add_child(bar)
 	var row := HBoxContainer.new()
@@ -250,15 +250,17 @@ func _build_bar() -> void:
 	nums.add_child(_ign(r2))
 	_clear_b = Icon.button("cross", Vector2(100, 100))
 	_clear_b.name = "Clear"
+	_clear_b.theme_type_variation = "RoundButton"
+	_clear_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_clear_b.focus_mode = Control.FOCUS_NONE
 	_clear_b.pressed.connect(clear)
 	row.add_child(_clear_b)
 	_ok_b = Button.new()
 	_ok_b.name = "Approve"
-	_ok_b.theme_type_variation = "BuyButton"
+	_ok_b.theme_type_variation = "Seal" # the approve seal: teal glass when it can be pressed
 	_ok_b.focus_mode = Control.FOCUS_NONE
-	_ok_b.custom_minimum_size = Vector2(140, 100)
-	_ok_icon = Icon.make("check", 56)
+	_ok_b.custom_minimum_size = Vector2(124, 124)
+	_ok_icon = Icon.make("check", 60)
 	var c := CenterContainer.new()
 	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	c.add_child(_ok_icon)
@@ -469,6 +471,8 @@ func refresh() -> void:
 		_ok_icon.set_kind("coin", pal["dear"])
 	elif not q["space_ok"]:
 		_ok_icon.set_kind("crate", pal["dear"])
+	elif _ok_b.disabled:
+		_ok_icon.set_kind("check", pal["dim"])
 	else:
 		_ok_icon.set_kind("check", pal["buy_text"])
 
@@ -476,7 +480,7 @@ func refresh() -> void:
 func _stack(r: Dictionary, on: bool, n: int) -> void:
 	(r["amt"] as Control).visible = on
 	(r["moved"] as Label).text = "+%d" % n
-	(r["panel"] as Control).self_modulate = Color(1.5, 1.3, 0.9) if on else Color.WHITE
+	(r["panel"] as Control).theme_type_variation = "SlotLit" if on else "BayPanel"
 
 
 func _process(delta: float) -> void:

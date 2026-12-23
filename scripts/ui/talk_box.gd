@@ -7,8 +7,8 @@ extends Control
 ## and no name (the narrator); a few sentences that type out (a tap finishes them); then the choices as full-width
 ## buttons at thumb height, each with its known cost or risk at the right, or, dimmed, why it can't be taken. A choice
 ## shows a short reply or outcome line, then the box closes (after a moment, or a tap) and its outcome runs. The game
-## holds meanwhile (Main.S.POPUP). Words come from EncounterLines. The frame is the skin's plain panel and buttons
-## (Skins), so its look swaps with the theme: the panel concepts were still being drawn when this was built.
+## holds meanwhile (Main.S.POPUP). Words come from EncounterLines. The frame, the bust's well and the choices are the
+## panel kit (Kit, through Skins' theme: ceramic frame, glass inside, bronze buttons), in the last market's local look.
 ## Layout and numbers are Claude's picks.
 
 const TYPE_RATE := 70.0 # characters a second
@@ -34,6 +34,7 @@ var _bust := ""
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS # (the kit is drawn at 2x)
 	_body = Control.new()
 	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_body)
@@ -41,12 +42,12 @@ func _ready() -> void:
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_panel.gui_input.connect(_on_tap)
 	_body.add_child(_panel)
-	# (a margin inside the frame, so text never touches its edges)
+	# (a little more margin inside the kit frame's own, so text never touches the amber line)
 	var pad := MarginContainer.new()
 	for side in ["left", "right"]:
-		pad.add_theme_constant_override("margin_" + side, 22)
+		pad.add_theme_constant_override("margin_" + side, 6)
 	for side in ["top", "bottom"]:
-		pad.add_theme_constant_override("margin_" + side, 8)
+		pad.add_theme_constant_override("margin_" + side, 0)
 	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(pad)
 	var col := VBoxContainer.new()
@@ -59,7 +60,12 @@ func _ready() -> void:
 	_portrait.custom_minimum_size = Vector2(96, 112)
 	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_portrait.draw.connect(_draw_bust)
-	head.add_child(_portrait)
+	var well := PanelContainer.new() # the bust in a bronze-rimmed glass well, as in the concept
+	well.theme_type_variation = "Inset"
+	well.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	well.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	well.add_child(_portrait)
+	head.add_child(well)
 	_icon = Icon.make("crate", 90)
 	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_icon.position = Vector2(3, 11)

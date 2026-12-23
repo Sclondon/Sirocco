@@ -588,8 +588,8 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `scripts/encounter_lines.gd` (`EncounterLines`: variants per encounter, a voice per house by the system the trader
   flies in, names). Pirates: pay / fight / fold away (new); traders: buy or sell / no; wrecks: board / leave (new: they
   used to be taken on contact; a left wreck is never asked again); dry tank: tow / crawl on; wrecked: go on. The game
-  holds (`S.POPUP`); the chase camera keeps the ship above the box (`_talk_lift` in `_clear_console`). The frame is
-  the skin's plain panel and buttons, to swap when the UI panel concepts land. `tools/encounter_check.gd` opens every
+  holds (`S.POPUP`); the chase camera keeps the ship above the box (`_talk_lift` in `_clear_console`). The frame,
+  the bust's glass well (`Inset`) and the choices are the panel kit (below). `tools/encounter_check.gd` opens every
   encounter, takes every choice and takes the phone stills. Words and layout Claude's.
   No timer (`Main.next_encounter` is unused, kept for old tools).
   `traffic.enabled = false` (tools) stops meetings and new ships. Numbers in DESIGN.md, Claude's picks.
@@ -707,6 +707,30 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   coordinator's default). The frame is a plain flat box (`MarketPanel._frame`) until the panel art is approved.
   Movers proposed, not built (far-reaching, the user's call): traffic trades moving prices, distance from a good's
   source, events (raids, shortages). Layout and numbers Claude's.
+- **Decision: one panel kit for every panel** (the user, 2026-12-22, of `art/concept/ui/02_guild_panels.png`: "The ui
+  concept is fine"; the coordinator's brief: build it as the one kit, retire the wood, corners plainer and heavier than
+  the picture). `scripts/ui/kit.gd` (`Kit`): pale cracked ceramic frame with heavy plain bronze corner brackets,
+  bronze lip, near-black glass with a thin amber line (`frame`); a glass well (`inset`); slots plain and lit
+  (`slot`, `slot_on`); buttons bronze, main (teal glass), pressed, off, the open tab (`btn`...`tab_on`); round
+  buttons; the approve seal, an octagon (`seal`, teal `seal_on`); bar back and a segmented amber fill (tiled);
+  a divider. Our own art, drawn by `tools/bake_kit.gd` (signed-distance shapes painted in layers, lit from the top
+  left; nothing cut from the concept) into ONE atlas `assets/ui/kit/kit.png` at 2 texels per UI unit
+  (`Kit.DENSITY`), plus a 128-unit backdrop tile `back.png`. Both import as plain Images (`importer="image"`) and
+  `Kit` makes one mipmapped ImageTexture with `set_size_override` to the size in units, so regions and patch margins
+  are in UI units while the art samples at 2x; roots that use the kit set `TEXTURE_FILTER_LINEAR_WITH_MIPMAPS` (390-
+  wide phones draw it at ~0.27 px a texel). `Kit.PIECES` (region, patch margins, content margins) is shared by
+  the baker and the game: change it, rebake, `--import`. Texture memory ~3.9 MB (atlas 1024x640 + mips, back 256 px);
+  the retired skin pictures are no longer loaded. `Skins.theme(skin)` builds every variation from it (Button,
+  BuyButton = main, SellButton, Tab, Bay, BayPanel, SlotLit, Inset, RoundButton, Seal, PanelContainer, ProgressBar,
+  HSeparator), so every panel on a Skins theme moved at once. **The local look stays** (the user's "reflect the local
+  to some degree"): a skin is now only `tint` (the ceramic's colour), `back` (the backdrop's light) and `glow` (the
+  accent) in `Skins.PAL`: desert warm sand and amber, glass cool pale ceramic and silver-blue, iron grey ceramic and
+  hazard orange. Amber on dark for text; teal (`buy_text`, the main-action glass, the seal) only for the chosen or
+  confirming thing. The wood, glass and iron pictures and `tools/bake_ui.gd` are retired (`Skins.theme_v1`, not
+  called; the port's valance is hidden). `-- --ui-v1` on any run builds the old theme, for before-and-after
+  pictures. `tools/kit_sheet.gd` draws every piece stretched (`--skin=`). The trade screen: hold and shop are
+  `Inset` wells, rows `BayPanel` slots (`SlotLit` while pending), clear a `RoundButton`, approve the `Seal` below
+  (below, not between, keeps the two columns wide enough for the goods on a phone). Look and numbers Claude's.
 - UI is built in code in `scripts/ui/`. Use `set_anchors_and_offsets_preset`, not `set_anchors_preset`, on fresh
   controls (the latter keeps their zero size: the port list came out empty).
 - **Decision: the trade screens are a local bazaar with goods holograms** (the user, 2026-12-21: "The trading ui needs

@@ -78,6 +78,7 @@ var _swiping := false
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS # (the kit is drawn at 2x: mipmaps keep it clean on small phones)
 	_bg = TextureRect.new()
 	_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_bg.stretch_mode = TextureRect.STRETCH_TILE
@@ -610,8 +611,9 @@ func set_skin(s: String) -> void:
 	skin = s
 	theme = Skins.theme(s)
 	_bg.texture = Skins.tex(s, "pattern")
-	_valance.texture = Skins.tex(s, "valance")
+	_valance.visible = false # (the bazaar awning is retired with the wood: the kit has none)
 	var pal := Skins.pal(s)
+	_bg.modulate = pal["back"]
 	_stage.set_glow(pal["glow"])
 	_exchange.set_glow(pal["glow"])
 	_hold.back = pal["bar_back"]
