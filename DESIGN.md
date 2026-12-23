@@ -463,9 +463,20 @@ long tubes). What we picked, from the coordinator's brief:
 
 ### Moving highliners (the user's ask; the schedule, rules and numbers Claude's picks)
 The user (2026-12-23, through the coordinator): "There should only ever be 6, and they should move around the map" (and, while there were layers, "And they should
-do cross layer"; gone with the layers).
+do cross layer"; gone with the layers); then "Do the highliners teleport? They should actually move around".
 - **Six tubes, three pairs.** Each pair parks 12-20 days (its own clock; the first stops are staggered), then both
-  ends leave together and arrive 1-2 days later somewhere new. Under way it can't be used or met.
+  ends fly to a new place as ships. Under way they can't be crossed (the mouths are dark) but are drawn, solid and met.
+- **The journey** (since 2026-12-23; it replaced the fold-away): the mouths go dark and lights run along the hull
+  (0.3 day), each tube swings slowly onto its course (0.8 day), its engines (four glows the size of houses and a long
+  plume at the end it flies from) light, and it flies its own way, round anything solid (planned once when it leaves:
+  bends beside what is in the way, smoothed, then eased clear), at 320 units a day (twice cruise) with 0.8 day to
+  get up to speed and to stop, a big slow bow wave in the wake lens the whole way. At the new place it turns to its
+  new axis (0.8 day) and waits dark; the pair lights up and opens (0.3 day) when the later one is in. A tube flies
+  nose first whichever end turns least (the tube is the same both ends), and the ends are matched to the new places
+  the shorter way round. Journeys come to 5-10 days.
+- **Near enough**: a new stop is taken only if the journey is at most a third of its life (journey and the days it
+  will stand), by the ways as they will be flown; if none of 80 fits, the shortest found. Over 150 days a pair is
+  open about two thirds of the time (62-69%); the worst journey was 41% of its stop.
 - **Where next**: each end is scored by gap (far apart is better; under 1800 is never picked), days since that place
   was last visited (capped at 60) and a random share; Sol and the core get a bonus 30% of the time. Ends come from
   every system and the core. An end is
@@ -474,18 +485,22 @@ do cross layer"; gone with the layers).
   stations and waystations, and off the trade lanes when that fits.
 - **The same each run with the same seed**: the run's own seed (from its random generator) and the day decide every
   stop; another run, other stops.
-- **Leaving and arriving** are events: the tube lights up, moves off along its axis and folds away; arriving is the
-  same backwards (5 s each). The bow wave in the wake-lens style is milestone 2.
 - **Never with you in it**: a pair waits past its day while the player is in either tube, lined up to enter, inside
-  a paid passage or with the camera still behind, and an arrival waits while the ship is where a tube would appear.
+  a paid passage or with the camera still behind; its journey starts from when it went.
+- **In the way**: ships ahead of a moving tube (up to 260 ahead while its engines burn) and beside it are eased
+  aside at up to 40 units a second, gentler further off, never shoved; its hull slides them along with no bump.
+  Far off it is a moving point of light, by the same curve as a parked one.
 - **The chart** shows each tube that is there, its link, days left, and in the last
-  3 days the next stop, faint and dashed. The planner leaves out tubes that will have gone by the time you get there. A planned tube that leaves anyway: the
+  3 days the next stop, faint and dashed; a tube on its way where it is now, a dashed course to its new place, the
+  days until the pair opens and a faint link between the two new places. The planner leaves out tubes that will have gone by the time you get there. A planned tube that leaves anyway: the
   keeper says "the highliner has gone" (`tube_gone`), and the route is planned again.
 - **Crossing** is seamless: same heading and speed, the far side seen through the mouth, and once out the far end's
   system is the active one.
 - **Lane traffic** no longer runs through tubes (so it never waits on one).
-- Measured on one plane (`tools/highliner_check.gd --log`, 150 days, 2026-12-23): at most six tubes, closest two 766
-  apart, 24 stops.
+- Measured on one plane (`tools/highliner_check.gd --log`, 150 days, 2026-12-23, flying): at most six tubes, two
+  parked tubes never within 1012, 18 stops, open 67% of the time, longest journey 10.1 days. `--event` sets the
+  ship beside a tube's way: it passes 88 off the hull with no step over 2.7 a frame, bow wave on, and opens at its
+  new places.
 
 ### Ship effects (the user's ask; looks Claude's picks)
 Every hull has its own engine glow, set in its row of `Data.HULLS` and placed on that model's nozzles: Drifter four

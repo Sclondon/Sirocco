@@ -723,15 +723,21 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   71 m) at 7x (bore radius ~24.5: the carriers' widest, 17.5-21, pass with room) as linked pairs.
   **Decision: six highliners that move** (the user, 2026-12-23: "There should only ever be 6, and they should move
   around the map"; schedule rules and numbers Claude's, DESIGN.md "Moving highliners"). Three pairs (gates 2p and 2p+1,
-  `Gates.ships[p]`), each parked `PARK_MIN`-`PARK_MAX` (12-20) days on its own clock, then both ends leave (lit up,
-  drifting `DRIFT` along the axis, folding away), are under way 1-2 days (`TRAVEL`) and unusable, and arrive at new
-  places (the reverse). Ends are picked by `_pick` from every system and the core: long unvisited
+  `Gates.ships[p]`), each parked `PARK_MIN`-`PARK_MAX` (12-20) days on its own clock, then both ends fly to new places as
+  ships (the user: "Do the highliners teleport? They should actually move around"): `_leave` picks the stop and plans
+  each tube's leg once (`_plan_leg`, `_route_round`: round `Solids.all` and the other tubes, smoothed, eased clear;
+  `_along` and `_on_way` give place and heading by the day); `_pose` sets everything each frame from the day (mouths
+  dark `open`, hull lights `lit`/`chase`, engines `burn`, `look` the way the node faces; `_rig`/`_rig_step` draw lights
+  and engines with Fx setups); the pair opens at `open_at`, when the later is turned in. `here(i)` means at a stop,
+  `moving(i)` on its way (drawn, solid, met, not crossable; `nudge` eases ships aside, lane ships through `push`).
+  `_pick` takes stops whose journey is at most `TRAVEL_SHARE` of their life (`journey_days`) and matches ends the
+  shorter way (`_match`). The fold-away (`_move`, `DRIFT`, `_in_the_way`) is gone. Ends are picked by `_pick` from every system and the core: long unvisited
   (`visited`), far apart (1800+), hubs (Sol, the core) favoured `HUB_CHANCE`; placed by `_fit` (each end just past its
   furthest planet, up to 50 degrees round, clear of other systems, of stations and waystations
   (`_clear_of_outposts`), 700 from every other tube including the way it runs out leaving (`_free_at`), off the lanes
   if it can). Deterministic from the run's seed (`main.rng`, read once per run) and the day: `hash([seed, p, stop])`.
-  It never leaves with the player engaged (`_engaged`: paid or asked, in or lined up at a tube, the camera behind)
-  and never arrives on top of the ship (`_in_the_way`); it waits instead. Holds while the encounter box or chart is
+  It never leaves with the player engaged (`_engaged`: paid or asked, in or lined up at a tube, the camera behind);
+  it waits instead. Holds while the encounter box or chart is
   open. API for the chart and others: `here(i)`, `parked(i)`, `days_left(i)`, `stop_of(i)`,
   `still(i, stop)`, `schedule()` (one row a pair: phase, ends, names, days left, toll, next stop),
   `NEXT_AHEAD` (3: the chart shows the next stop in a pair's last 3 days). Mouth beacons are children of each tube,

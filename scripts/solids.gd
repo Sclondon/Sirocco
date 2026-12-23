@@ -69,8 +69,6 @@ static func all(main: Main, from := Vector3.ZERO, reach := INF) -> Array:
 	if main.gates != null:
 		for gi in main.gates.gates.size():
 			var g: Dictionary = main.gates.gates[gi]
-			if not main.gates.here(gi):
-				continue
 			var c: Vector3 = g["pos"]
 			var ax: Vector3 = g["axis"]
 			if not far.call(c, Gates.HALF + Gates.OUTER):

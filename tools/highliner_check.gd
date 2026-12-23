@@ -81,6 +81,10 @@ func _sim(days: float, seed_v: int) -> Array:
 	var worst := INF
 	var most := 0
 	var visits := {}
+	open_days = 0.0
+	all_days = 0.0
+	longest = 0.0
+	worst_share = 0.0
 	for p in g.ships.size():
 		for e in [g.ships[p]["a"], g.ships[p]["b"]]:
 			visits[int(e)] = int(visits.get(int(e), 0)) + 1
@@ -89,6 +93,10 @@ func _sim(days: float, seed_v: int) -> Array:
 		for k in 3:
 			g._sched_step(2.0)
 			_note(g, stops, visits)
+		for p in g.ships.size():
+			all_days += 0.05
+			if int(g.ships[p]["phase"]) == Gates.P.PARKED:
+				open_days += 0.05
 		var here := 0
 		for i in g.gates.size():
 			if g.here(i):
@@ -103,9 +111,22 @@ func _sim(days: float, seed_v: int) -> Array:
 	return [stops, worst, most, visits]
 
 
+var open_days := 0.0
+var all_days := 0.0
+var longest := 0.0 # days, leaving to open
+var worst_share := 0.0 # a journey against its stop's life (journey + park)
+
+
 func _note(g: Gates, stops: Array, visits: Dictionary) -> void:
 	for p in g.ships.size():
 		var sh: Dictionary = g.ships[p]
+		if int(sh["phase"]) == Gates.P.LEAVING and not sh.has("_seen_dep"):
+			sh["_seen_dep"] = true
+			var j := float(sh["open_at"]) + Gates.OPEN_DAYS - float(sh["dep"])
+			longest = maxf(longest, j)
+			worst_share = maxf(worst_share, j / (j + float(sh["park"])))
+		elif int(sh["phase"]) != Gates.P.LEAVING:
+			sh.erase("_seen_dep")
 		if int(sh["phase"]) != Gates.P.ARRIVING:
 			continue
 		var key := "%d:%d" % [p, int(sh["n"])]
@@ -134,7 +155,9 @@ func _log() -> void:
 	print("LOG places never visited: ", Data.SYSTEMS.size() + 1 - vis.size(), " of ", Data.SYSTEMS.size() + 1)
 	_check("log: never more than six tubes", int(r[2]) <= 6, "most %d" % int(r[2]))
 	_check("log: no two tubes within 700", float(r[1]) >= 700.0, "closest %.0f" % float(r[1]))
-	_check("log: they move (several stops each)", names.size() >= 15, "%d stops in 150 days" % names.size())
+	_check("log: they move (several stops each)", names.size() >= 12, "%d stops in 150 days" % names.size())
+	print("LOG open %.0f%% of the time, longest journey %.1f days, worst journey share %.0f%%" % [100.0 * open_days / maxf(all_days, 0.001), longest, 100.0 * worst_share])
+	_check("log: journeys at most about a third of a stop", worst_share <= 0.45, "%.0f%%" % (100.0 * worst_share))
 	print("LOG 150 days simulated in %d ms" % ms)
 	var r2: Array = _sim(150.0, 777)
 	_check("log: same seed, same stops", str(r2[0]) == str(r[0]))
@@ -216,10 +239,14 @@ func _place(a: int, b: int) -> bool:
 	if f.is_empty():
 		return false
 	g.ships[0]["next"] = f
+	g.ships[0]["legs"] = []
 	g._arrive(0, main.run.day)
 	g.ships[0]["phase"] = Gates.P.PARKED
 	g.ships[0]["until"] = main.run.day + 50.0
-	g._move(0, 0.0, false)
+	for k in 2:
+		g.gates[k]["open"] = 1.0
+		g.gates[k]["lit"] = 0.0
+		g.gates[k]["burn"] = 0.0
 	g._set_node(0)
 	g._set_node(1)
 	return true
@@ -381,105 +408,78 @@ func _chart() -> void:
 		await process_frame
 
 
-## A tube leaving and then arriving, watched from beside it: frames (event_leave_NNN.png, event_arrive_NNN.png every
-## third frame) for a clip, and checks that each makes a bow wave in the wake (the lens is on) and that it settles.
+## A pair leaving and one tube passing the ship on its way (the ship set 140 off the middle of its way, nose to it),
+## then its arrival: frames (event_pass_NNN.png every third frame with --film) and checks that it really flies (no
+## jump), makes a bow wave (the lens is on), passes the ship without the ship inside its hull or shoved hard, and
+## opens at the new place with its partner.
 func _event() -> void:
 	var g: Gates = main.gates
-	var i := -1
-	var clear := -1.0
-	for k in g.gates.size(): # (the tube furthest from any destination: no comet tails or pulsar beams in the clip)
-		if not (g.here(k) and g.parked(k)):
-			continue
-		var c := INF
-		for w in main.wonders.count():
-			c = minf(c, main.wonders.pos(w).distance_to(g.gates[k]["pos"]))
-		if c > clear:
-			clear = c
-			i = k
-	if i < 0:
-		_check("event: a parked tube", false)
+	var p := 0
+	g._leave(p, main.run.day)
+	if int(g.ships[p]["phase"]) != Gates.P.LEAVING:
+		_check("event: pair 0 leaves", false)
 		return
-	var p := i >> 1
-	var gi: Dictionary = g.gates[i]
-	var out: Vector3 = (gi["axis"] as Vector3) * (1.0 if (i & 1) == 0 else -1.0)
-	var side := Vector3(-out.z, 0.0, out.x)
-	# beside and behind it, looking along its way out: it draws off ahead and its wave opens back toward the ship
+	var leg: Dictionary = g.ships[p]["legs"][0]
+	var w := Gates._on_way(leg, minf(700.0, float(leg["len"]) * 0.5))
+	var dir: Vector3 = (w[1] as Vector3) * float(leg["sgn"])
+	var side := Vector3(-dir.z, 0.0, dir.x)
 	main.orbit_planet = -1
 	main.ship.sphere = false
 	main.ship.basis = Basis()
-	main.ship.position = (gi["pos"] as Vector3) + side * 110.0 - out * (Gates.HALF + 70.0)
-	var look: Vector3 = (gi["pos"] as Vector3) + out * 900.0 - main.ship.position
-	main.ship.heading = atan2(-look.x, -look.z)
+	main.ship.position = (w[0] as Vector3) + side * 140.0
+	main.ship.heading = atan2(dir.x, dir.z)
 	main.ship.rotation.y = main.ship.heading
 	main.ship.speed = 0.0
 	main.hud.lever.set_lever(0.0)
 	main._follow_cam(1.0, true)
-	for k in 30:
-		await process_frame
 	var film := "--film" in args
-	var was_at := [g.gates[p * 2]["pos"], g.gates[p * 2 + 1]["pos"], g.gates[p * 2]["axis"]]
-	var nd: Node3D = gi["node"]
-	print("EVENT gate %d ship %s gate %s node %s vis %s scale %s screen %s behind %s heading %.2f" % [i, main.ship.position, gi["pos"], nd.global_position, nd.is_visible_in_tree(), nd.scale, main.cam.unproject_position(nd.global_position), main.cam.is_position_behind(nd.global_position), main.ship.heading])
 	var lens_seen := false
-	g.ships[p]["until"] = main.run.day - 0.01
-	for k in 2400: # (a wave's laid stretch fades over ~20 s, as the ship's does)
+	var jump := 0.0
+	var shove := 0.0
+	var closest := INF
+	var inside := 0
+	var last: Vector3 = g.gates[0]["pos"]
+	var ship_last: Vector3 = main.ship.position
+	var pad: float = main.ship_beam()
+	for k in 900:
 		await process_frame
 		main.ship.speed = 0.0
-		lens_seen = lens_seen or main.galaxy._ribbon.visible
-		if "--debug" in args and k % 20 == 0:
-			var dv: Array = []
-			for id in main.galaxy._driven:
-				dv.append("%d w %.2f n %d" % [id, main.galaxy._driven[id].front_w, main.galaxy._driven[id].p.size()])
-			print("EV %d k %.3f scale %.3f fold %.2f dist %.0f phase %d t %.2f ribbon %s free %d driven %s pos %s" % [k, float(gi.get("k", -1.0)), (gi["node"] as Node3D).scale.x, float(gi.get("fold", 1.0)), main.ship.position.distance_to(gi["pos"]), int(g.ships[p]["phase"]), float(g.ships[p]["t"]), main.galaxy._ribbon.visible, main.galaxy._free.size(), dv, gi["pos"]])
-		if film and k % 3 == 0 and k < 600:
-			await _shot("event_leave_%03d" % (k / 3))
-		if "--ab" in args and k in [150, 180, 210]: # the same frame with the lens and without
-			paused = true
-			if "--above" in args: # (a look from above at what the wave bends)
-				var c: Vector3 = gi["pos"]
-				main.cam.global_position = c - out * 250.0 + Vector3(0, 420, 0)
-				main.cam.look_at(c - out * 150.0, out)
-				await process_frame
-			await _shot("ab_%d_on" % k)
-			var lens = main.galaxy.lens
-			lens.process_mode = Node.PROCESS_MODE_DISABLED
-			lens._rect.visible = false
-			await process_frame
-			await _shot("ab_%d_off" % k)
-			lens.process_mode = Node.PROCESS_MODE_INHERIT
-			paused = false
-		if int(g.ships[p]["phase"]) == Gates.P.AWAY:
-			g.ships[p]["arrive"] = 9999.0 # (held away until the arrival below)
-		if k > 60 and int(g.ships[p]["phase"]) == Gates.P.AWAY and not main.galaxy._ribbon.visible:
+		var gp: Vector3 = g.gates[0]["pos"]
+		jump = maxf(jump, gp.distance_to(last))
+		last = gp
+		shove = maxf(shove, main.ship.position.distance_to(ship_last))
+		ship_last = main.ship.position
+		lens_seen = lens_seen or (main.galaxy._ribbon.visible and main.galaxy.lens_on())
+		var ax: Vector3 = g.gates[0]["axis"]
+		var q := Geometry3D.get_closest_point_to_segment(main.ship.position, gp - ax * Gates.HALF, gp + ax * Gates.HALF)
+		var gap := q.distance_to(main.ship.position) - Gates.OUTER - pad
+		closest = minf(closest, gap)
+		if gap < -1.0:
+			inside += 1
+		if "--debug" in args and k % 30 == 0:
+			print("EV %d day %.2f phase %d tube %s ship %s gap %.0f open %.2f burn %.2f" % [k, main.run.day, int(g.ships[p]["phase"]), gp, main.ship.position, gap, float(g.gates[0].get("open", 1)), float(g.gates[0].get("burn", 0))])
+		if film and k % 3 == 0:
+			await _shot("event_pass_%03d" % (k / 3))
+		if k > 200 and gap > 600.0 and int(g.ships[p]["phase"]) == Gates.P.AWAY:
 			break
-	_check("event: leaving makes a bow wave", lens_seen)
-	_check("event: and it settles", not main.galaxy._ribbon.visible)
-	# arriving: the next stop is set on this side of the ship (the same places, so it is seen)
+	print("EVENT largest step %.1f, ship moved at most %.2f a frame, closest gap %.0f" % [jump, shove, closest])
+	_check("event: it flies (no jumps)", jump < Gates.SPEED / Main.DAY_SECONDS / 30.0 * 2.5, "%.1f a frame" % jump)
+	_check("event: a bow wave as it goes", lens_seen)
+	_check("event: the ship never inside its hull", inside == 0, "%d frames" % inside)
+	_check("event: the ship eased, not shoved", shove < 4.0, "%.2f a frame" % shove)
+	# its arrival: on to just before it opens, then watched opening
 	var sh: Dictionary = g.ships[p]
-	sh["next"] = {"a": sh["a"], "b": sh["b"], "pa": was_at[0], "pb": was_at[1], "axis": was_at[2]}
-	# off its way in (an arrival waits for a ship where the tube will stand), looking at where it comes in
-	main.ship.position = (was_at[i & 1] as Vector3) + side * 380.0 - out * 200.0
-	var look2: Vector3 = (was_at[i & 1] as Vector3) + out * 300.0 - main.ship.position
-	main.ship.heading = atan2(-look2.x, -look2.z)
-	main.ship.rotation.y = main.ship.heading
-	main._follow_cam(1.0, true)
-	sh["arrive"] = main.run.day - 0.01
-	lens_seen = false
-	for k in 2400: # (a wave's laid stretch fades over ~20 s, as the ship's does)
+	var to_a: Vector3 = sh["next"]["pa"]
+	var to_b: Vector3 = sh["next"]["pb"]
+	main.ship.position = Vector3(90000, 0, 90000)
+	main.run.day = float(sh["open_at"]) - 0.2
+	for k in 400:
 		await process_frame
-		main.ship.speed = 0.0
-		lens_seen = lens_seen or main.galaxy._ribbon.visible
-		if "--debug" in args and k % 20 == 0:
-			var dv: Array = []
-			for id in main.galaxy._driven:
-				dv.append("%d w %.2f n %d" % [id, main.galaxy._driven[id].front_w, main.galaxy._driven[id].p.size()])
-			print("EV %d k %.3f scale %.3f fold %.2f dist %.0f phase %d t %.2f ribbon %s free %d driven %s pos %s" % [k, float(gi.get("k", -1.0)), (gi["node"] as Node3D).scale.x, float(gi.get("fold", 1.0)), main.ship.position.distance_to(gi["pos"]), int(g.ships[p]["phase"]), float(g.ships[p]["t"]), main.galaxy._ribbon.visible, main.galaxy._free.size(), dv, gi["pos"]])
-		if film and k % 3 == 0 and k < 600:
-			await _shot("event_arrive_%03d" % (k / 3))
-		if k > 60 and int(sh["phase"]) == Gates.P.PARKED and not main.galaxy._ribbon.visible:
+		if int(sh["phase"]) == Gates.P.PARKED:
 			break
-	_check("event: arriving makes a bow wave", lens_seen)
-	_check("event: parked again", int(sh["phase"]) == Gates.P.PARKED)
+	var at_new: bool = (g.gates[0]["pos"] as Vector3).distance_to(to_a) < 1.0 and (g.gates[1]["pos"] as Vector3).distance_to(to_b) < 1.0
+	_check("event: parked again at the new places, both ends", int(sh["phase"]) == Gates.P.PARKED and at_new)
+	_check("event: open", float(g.gates[0].get("open", 0.0)) > 0.99 and float(g.gates[1].get("open", 0.0)) > 0.99)
 
 
 ## Mean colour change between two small pictures (0..1).

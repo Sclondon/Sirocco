@@ -1626,11 +1626,27 @@ func _draw_gates(span: float) -> void:
 	var gs: Array = main.gates.gates
 	var sched: Array = main.gates.schedule()
 	for i in gs.size():
-		if not main.gates.here(i):
-			continue
 		var g: Dictionary = gs[i]
 		var p := _to_screen(g["pos"])
 		var to := int(g["to"])
+		var row0: Dictionary = sched[i >> 1]
+		if main.gates.moving(i): # on its way: where it is now, its course, days until it opens, what it will link
+			var nx0: Dictionary = row0["next"]
+			if nx0.is_empty():
+				continue
+			var qs0 := _to_screen(nx0["pa"] if (i & 1) == 0 else nx0["pb"])
+			_dashed(p, qs0, Color(FOLD_COL, 0.55), 1.5 * _k, 6.0 * _k)
+			draw_arc(qs0, 9.0 * _k, 0.0, TAU, 20, Color(FOLD_COL, 0.6), 2.0 * _k, true)
+			if (i & 1) == 0: # (the link it will make, once a pair)
+				_dashed(qs0, _to_screen(nx0["pb"]), Color(FOLD_COL, 0.18), 1.5 * _k, 10.0 * _k)
+			if not _on_screen(p, 30.0 * _k):
+				continue
+			_present["gate"] = true
+			_icon_on(self, "gate", p, 9.0 * _k, Color(FOLD_COL, 0.7))
+			_text(p + Vector2(0.0, 30.0 * _k), "%dd" % ceili(float(row0["eta"])), 22.0, Color(FOLD_COL, 0.9))
+			continue
+		if not main.gates.here(i):
+			continue
 		# the link to the partner
 		_dashed(p, _to_screen(gs[to]["pos"]), Color(FOLD_COL, 0.22), 1.5 * _k, 10.0 * _k)
 		if not _on_screen(p, 30.0 * _k):
