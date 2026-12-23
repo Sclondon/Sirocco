@@ -43,6 +43,9 @@ func _initialize() -> void:
 		print("PIECE ", name)
 	img.save_png(Kit.PATH)
 	_back()
+	for skin: String in Kit.SKINS:
+		_variant(skin)
+		print("SKIN ", skin)
 	print("KIT done")
 	quit()
 
@@ -519,3 +522,65 @@ func _back() -> void:
 				c = _sh(c, 0.12)
 			b.set_pixel(px, py, c)
 	b.save_png(Kit.BACK_PATH)
+
+
+# ---------------------------------------------------------------- the local looks
+
+## Each kind of world repaints the same pieces (shapes and shading kept): every pixel's brightness is mapped through
+## the skin's ramp (glass dark, metal, ceramic light), the amber lines become its edge colour, the teal main-action
+## glass is kept. Desert is the plain kit.
+const LOOKS := {
+	"glass": {"ramp": [[0.0, Color(0.01, 0.016, 0.028)], [0.085, Color(0.045, 0.07, 0.11)], [0.2, Color(0.15, 0.2, 0.27)],
+			[0.32, Color(0.3, 0.38, 0.47)], [0.5, Color(0.56, 0.66, 0.76)], [0.78, Color(0.86, 0.93, 0.99)], [1.0, Color(1, 1, 1)]],
+		"line": Color(0.6, 0.88, 1.0), "back": Color(0.07, 0.12, 0.19)},
+	"iron": {"ramp": [[0.0, Color(0.012, 0.012, 0.014)], [0.085, Color(0.06, 0.062, 0.068)], [0.2, Color(0.15, 0.155, 0.165)],
+			[0.32, Color(0.27, 0.28, 0.3)], [0.5, Color(0.43, 0.45, 0.48)], [0.78, Color(0.63, 0.65, 0.68)], [1.0, Color(0.85, 0.86, 0.88)]],
+		"line": Color(1.0, 0.47, 0.06), "back": Color(0.075, 0.077, 0.082)},
+}
+
+
+func _ramp(ramp: Array, l: float) -> Color:
+	for i in range(1, ramp.size()):
+		if l <= float(ramp[i][0]):
+			var a: float = ramp[i - 1][0]
+			var b: float = ramp[i][0]
+			return (ramp[i - 1][1] as Color).lerp(ramp[i][1], (l - a) / maxf(b - a, 0.0001))
+	return ramp[ramp.size() - 1][1]
+
+
+func _remap(c: Color, look: Dictionary) -> Color:
+	if c.a <= 0.0:
+		return c
+	var h := c.h
+	if h > 0.38 and h < 0.58 and c.s > 0.3:
+		return c # teal: the main action stays teal everywhere
+	var l := c.r * 0.3 + c.g * 0.59 + c.b * 0.11
+	var o := _ramp(look["ramp"], l)
+	# the amber lines and bar fill: warm, saturated and bright
+	var warm := 1.0 if (h < 0.16 or h > 0.95) else 0.0
+	var w := warm * smoothstep(0.3, 0.55, c.s * c.v)
+	if w > 0.0:
+		var line: Color = look["line"]
+		o = o.lerp(line * clampf(c.v * 1.05, 0.0, 1.2), w)
+	o.a = c.a
+	return o
+
+
+func _variant(skin: String) -> void:
+	var look: Dictionary = LOOKS[skin]
+	var v := img.duplicate() as Image
+	var fr: Array = Kit.PIECES["bar_fill"][0] # (the bar fill is a meter, tinted by its user: kept as is)
+	var keep := Rect2i(fr[0] * D, fr[1] * D, fr[2] * D, fr[3] * D)
+	for y in v.get_height():
+		for x in v.get_width():
+			if not keep.has_point(Vector2i(x, y)):
+				v.set_pixel(x, y, _remap(v.get_pixel(x, y), look))
+	v.save_png(Kit.path_for(skin))
+	var b := Image.load_from_file(ProjectSettings.globalize_path(Kit.BACK_PATH))
+	var bc: Color = look["back"]
+	for y in b.get_height():
+		for x in b.get_width():
+			var c := b.get_pixel(x, y)
+			var k := (c.r * 0.3 + c.g * 0.59 + c.b * 0.11) / 0.075
+			b.set_pixel(x, y, Color(bc.r * k, bc.g * k, bc.b * k, c.a))
+	b.save_png(Kit.path_for(skin, true))

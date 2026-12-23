@@ -30,6 +30,7 @@ const SPOT := 120.0 # the hologram spot in a row (was 100; bigger at the goods a
 var port: PortUI
 var pending: Array[int] = [] # per good: + buying, - selling
 
+var _backs: Array[TextureRect] = [] # the wells' backdrops, in the market's own look
 var _cols: Array[Dictionary] = [] # 0 hold, 1 shop: {"panel", "scroll", "list", "glow"}
 var _rows: Array = [[], []] # [side][good] -> row dict
 var _stage: HoloStage
@@ -117,6 +118,7 @@ func _build_col(side: int) -> Control:
 	back.stretch_mode = TextureRect.STRETCH_TILE
 	back.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	back.modulate = Color(1.4, 1.3, 1.2, 0.5)
+	_backs.append(back)
 	panel.add_child(_ign(back))
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
@@ -518,6 +520,8 @@ func _process(delta: float) -> void:
 
 func set_glow(c: Color) -> void:
 	_stage.set_glow(c)
+	for b in _backs:
+		b.texture = Kit.back(port.skin if port != null else "desert")
 
 
 ## Grade pips: one to three dots in the good's colour.

@@ -28,11 +28,11 @@ const PAL := {
 	"glass": {"text": Color(1.0, 0.88, 0.66), "dim": Color(0.7, 0.68, 0.62), "glow": Color(0.62, 0.84, 1.0),
 		"buy_text": Color(0.85, 1.0, 0.95), "sell_text": Color(1.0, 0.88, 0.66), "cheap": Color(0.6, 0.95, 0.55),
 		"dear": Color(1.0, 0.52, 0.45), "bar": Color(1.0, 0.76, 0.42), "bar_back": Color(0.07, 0.07, 0.07),
-		"tint": Color(0.84, 0.93, 1.08), "metal": Color(0.84, 0.96, 1.16), "back": Color(0.72, 0.9, 1.2)},
+		"tint": Color.WHITE, "metal": Color.WHITE, "back": Color(1.1, 1.1, 1.15)},
 	"iron": {"text": Color(1.0, 0.8, 0.5), "dim": Color(0.68, 0.6, 0.5), "glow": Color(1.0, 0.55, 0.15),
 		"buy_text": Color(0.85, 1.0, 0.95), "sell_text": Color(1.0, 0.8, 0.5), "cheap": Color(0.62, 0.95, 0.45),
 		"dear": Color(1.0, 0.42, 0.3), "bar": Color(1.0, 0.62, 0.2), "bar_back": Color(0.07, 0.065, 0.06),
-		"tint": Color(0.7, 0.7, 0.72), "metal": Color(0.78, 0.78, 0.82), "back": Color(0.78, 0.78, 0.84)},
+		"tint": Color.WHITE, "metal": Color.WHITE, "back": Color(1.05, 1.05, 1.05)},
 }
 
 const FONT_PATH := "res://assets/fonts/Rajdhani-Bold.ttf"
@@ -71,7 +71,7 @@ static func font() -> Font:
 ## Other names load the retired pictures.
 static func tex(skin: String, name: String) -> Texture2D:
 	if name == "pattern" and not use_v1:
-		return Kit.back()
+		return Kit.back(skin)
 	return load("res://assets/ui/skins/%s/%s.png" % [skin, name])
 
 
@@ -120,58 +120,58 @@ static func theme(skin: String) -> Theme:
 		if type != "Button":
 			t.set_type_variation(type, "Button")
 		var m := metal if img == "btn" else Color.WHITE
-		t.set_stylebox("normal", type, Kit.box(img, m))
-		t.set_stylebox("hover", type, Kit.box(img, hover * m))
-		t.set_stylebox("pressed", type, Kit.box("btn_down", metal) if img == "btn" else Kit.box(img, Color(0.75, 0.8, 0.8)))
+		t.set_stylebox("normal", type, Kit.box(img, m, false, skin))
+		t.set_stylebox("hover", type, Kit.box(img, hover * m, false, skin))
+		t.set_stylebox("pressed", type, Kit.box("btn_down", metal, false, skin) if img == "btn" else Kit.box(img, Color(0.75, 0.8, 0.8), false, skin))
 		t.set_stylebox("hover_pressed", type, t.get_stylebox("pressed", type))
-		t.set_stylebox("disabled", type, Kit.box("btn_off"))
+		t.set_stylebox("disabled", type, Kit.box("btn_off", Color.WHITE, false, skin))
 		t.set_stylebox("focus", type, StyleBoxEmpty.new())
 		t.set_color("font_color", type, v[2])
 		t.set_color("font_pressed_color", type, v[2])
 		t.set_color("font_hover_color", type, v[2])
 		t.set_color("font_disabled_color", type, (v[2] as Color).darkened(0.45))
 	t.set_type_variation("Tab", "Button")
-	t.set_stylebox("normal", "Tab", Kit.box("btn", dim * metal))
-	t.set_stylebox("hover", "Tab", Kit.box("btn", Color(0.85, 0.82, 0.78) * metal))
-	t.set_stylebox("pressed", "Tab", Kit.box("tab_on", metal))
-	t.set_stylebox("hover_pressed", "Tab", Kit.box("tab_on", metal))
-	t.set_stylebox("disabled", "Tab", Kit.box("btn_off"))
+	t.set_stylebox("normal", "Tab", Kit.box("btn", dim * metal, false, skin))
+	t.set_stylebox("hover", "Tab", Kit.box("btn", Color(0.85, 0.82, 0.78) * metal, false, skin))
+	t.set_stylebox("pressed", "Tab", Kit.box("tab_on", metal, false, skin))
+	t.set_stylebox("hover_pressed", "Tab", Kit.box("tab_on", metal, false, skin))
+	t.set_stylebox("disabled", "Tab", Kit.box("btn_off", Color.WHITE, false, skin))
 	t.set_stylebox("focus", "Tab", StyleBoxEmpty.new())
 	t.set_type_variation("Bay", "Button")
-	t.set_stylebox("normal", "Bay", Kit.box("slot", metal))
-	t.set_stylebox("hover", "Bay", Kit.box("slot", hover * metal))
-	t.set_stylebox("pressed", "Bay", Kit.box("slot_on", metal))
-	t.set_stylebox("hover_pressed", "Bay", Kit.box("slot_on", metal))
-	t.set_stylebox("disabled", "Bay", Kit.box("slot", dim * metal))
+	t.set_stylebox("normal", "Bay", Kit.box("slot", metal, false, skin))
+	t.set_stylebox("hover", "Bay", Kit.box("slot", hover * metal, false, skin))
+	t.set_stylebox("pressed", "Bay", Kit.box("slot_on", metal, false, skin))
+	t.set_stylebox("hover_pressed", "Bay", Kit.box("slot_on", metal, false, skin))
+	t.set_stylebox("disabled", "Bay", Kit.box("slot", dim * metal, false, skin))
 	t.set_stylebox("focus", "Bay", StyleBoxEmpty.new())
 	t.set_type_variation("RoundButton", "Button")
-	t.set_stylebox("normal", "RoundButton", Kit.box("round", metal))
-	t.set_stylebox("hover", "RoundButton", Kit.box("round", hover * metal))
-	t.set_stylebox("pressed", "RoundButton", Kit.box("round", Color(0.7, 0.66, 0.62)))
-	t.set_stylebox("hover_pressed", "RoundButton", Kit.box("round", Color(0.7, 0.66, 0.62)))
-	t.set_stylebox("disabled", "RoundButton", Kit.box("round", Color(0.5, 0.48, 0.46)))
+	t.set_stylebox("normal", "RoundButton", Kit.box("round", metal, false, skin))
+	t.set_stylebox("hover", "RoundButton", Kit.box("round", hover * metal, false, skin))
+	t.set_stylebox("pressed", "RoundButton", Kit.box("round", Color(0.7, 0.66, 0.62), false, skin))
+	t.set_stylebox("hover_pressed", "RoundButton", Kit.box("round", Color(0.7, 0.66, 0.62), false, skin))
+	t.set_stylebox("disabled", "RoundButton", Kit.box("round", Color(0.5, 0.48, 0.46), false, skin))
 	t.set_stylebox("focus", "RoundButton", StyleBoxEmpty.new())
 	t.set_type_variation("Seal", "Button")
-	t.set_stylebox("normal", "Seal", Kit.box("seal_on", tint))
-	t.set_stylebox("hover", "Seal", Kit.box("seal_on", tint * hover))
-	t.set_stylebox("pressed", "Seal", Kit.box("seal_on", tint * Color(0.75, 0.8, 0.8)))
-	t.set_stylebox("hover_pressed", "Seal", Kit.box("seal_on", tint * Color(0.75, 0.8, 0.8)))
-	t.set_stylebox("disabled", "Seal", Kit.box("seal", tint))
+	t.set_stylebox("normal", "Seal", Kit.box("seal_on", tint, false, skin))
+	t.set_stylebox("hover", "Seal", Kit.box("seal_on", tint * hover, false, skin))
+	t.set_stylebox("pressed", "Seal", Kit.box("seal_on", tint * Color(0.75, 0.8, 0.8), false, skin))
+	t.set_stylebox("hover_pressed", "Seal", Kit.box("seal_on", tint * Color(0.75, 0.8, 0.8), false, skin))
+	t.set_stylebox("disabled", "Seal", Kit.box("seal", tint, false, skin))
 	t.set_stylebox("focus", "Seal", StyleBoxEmpty.new())
-	t.set_stylebox("panel", "PanelContainer", Kit.box("frame", tint))
+	t.set_stylebox("panel", "PanelContainer", Kit.box("frame", tint, false, skin))
 	t.set_type_variation("BayPanel", "PanelContainer")
-	t.set_stylebox("panel", "BayPanel", Kit.box("slot", metal))
+	t.set_stylebox("panel", "BayPanel", Kit.box("slot", metal, false, skin))
 	t.set_type_variation("SlotLit", "PanelContainer")
-	t.set_stylebox("panel", "SlotLit", Kit.box("slot_on", metal))
+	t.set_stylebox("panel", "SlotLit", Kit.box("slot_on", metal, false, skin))
 	t.set_type_variation("Inset", "PanelContainer")
-	t.set_stylebox("panel", "Inset", Kit.box("inset", metal))
+	t.set_stylebox("panel", "Inset", Kit.box("inset", metal, false, skin))
 	t.set_stylebox("panel", "Panel", StyleBoxEmpty.new())
 	t.set_color("font_color", "Label", p["text"])
 	t.set_color("font_outline_color", "Label", Color(0, 0, 0, 0.75))
 	t.set_constant("outline_size", "Label", 6)
-	t.set_stylebox("background", "ProgressBar", Kit.box("bar_back"))
-	t.set_stylebox("fill", "ProgressBar", Kit.box("bar_fill", Color.WHITE, true))
-	t.set_stylebox("separator", "HSeparator", Kit.box("divider", tint))
+	t.set_stylebox("background", "ProgressBar", Kit.box("bar_back", Color.WHITE, false, skin))
+	t.set_stylebox("fill", "ProgressBar", Kit.box("bar_fill", Color.WHITE, true, skin))
+	t.set_stylebox("separator", "HSeparator", Kit.box("divider", tint, false, skin))
 	t.set_constant("separation", "HSeparator", 16)
 	_themes[skin] = t
 	return t

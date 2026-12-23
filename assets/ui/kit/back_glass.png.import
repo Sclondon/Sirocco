@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://cjkpwjnd0vii1"
+path="res://.godot/imported/back_glass.png-52803418e61e0af112e010722a2e1cb9.image"
+
+[deps]
+
+source_file="res://assets/ui/kit/back_glass.png"
+dest_files=["res://.godot/imported/back_glass.png-52803418e61e0af112e010722a2e1cb9.image"]
+
+[params]
+

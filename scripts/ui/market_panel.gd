@@ -46,6 +46,18 @@ var _close: Button
 var _overview: VBoxContainer
 var _over_rows: Array[Dictionary] = []
 var _detail: VBoxContainer
+# held sideways the panel runs in two columns (keys and the graph left, the lists right); _layout moves the pieces
+var _col: VBoxContainer
+var _wide: HBoxContainer
+var _left: VBoxContainer
+var _right: VBoxContainer
+var _keys_row: Control
+var _over_scroll: ScrollContainer
+var _dl: VBoxContainer # the good's head, spans and graph when sideways
+var _dr: VBoxContainer # its port list when sideways
+var _d_parts: Array[Control] = [] # head, spans, graph well, sort row, port list (in that order)
+var _well: PanelContainer
+var _is_wide := false
 var _name_l: Label
 var _price_l: Label
 var _move_icon: Icon
@@ -76,14 +88,36 @@ func _ready() -> void:
 	_panel = PanelContainer.new()
 	_panel.add_theme_stylebox_override("panel", _frame())
 	_body.add_child(_panel)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 14)
-	_panel.add_child(col)
-	col.add_child(_build_keys())
+	_col = VBoxContainer.new()
+	_col.add_theme_constant_override("separation", 14)
+	_panel.add_child(_col)
+	_keys_row = _build_keys()
+	_col.add_child(_keys_row)
 	_overview = _build_overview()
-	col.add_child(_overview)
+	_over_scroll = ScrollContainer.new()
+	_over_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_over_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_overview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_over_scroll.add_child(_overview)
+	_col.add_child(_over_scroll)
 	_detail = _build_detail()
-	col.add_child(_detail)
+	_col.add_child(_detail)
+	_d_parts.assign(_detail.get_children())
+	_wide = HBoxContainer.new()
+	_wide.add_theme_constant_override("separation", 24)
+	for side in 2:
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 14)
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_wide.add_child(v)
+	_left = _wide.get_child(0)
+	_right = _wide.get_child(1)
+	_dl = VBoxContainer.new()
+	_dl.add_theme_constant_override("separation", 10)
+	_dl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_dr = VBoxContainer.new()
+	_dr.add_theme_constant_override("separation", 10)
+	_dr.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	resized.connect(_fit)
 	hide()
 
@@ -92,7 +126,7 @@ func _ready() -> void:
 func _frame() -> StyleBox:
 	if Skins.use_v1:
 		return _frame_v1()
-	return Kit.box("frame", Skins.pal(skin)["tint"])
+	return Kit.box("frame", Skins.pal(skin)["tint"], false, skin)
 
 
 func _frame_v1() -> StyleBox:
@@ -204,11 +238,11 @@ func _build_overview() -> VBoxContainer:
 	head.add_child(n)
 	var sp := _label(32, INK2, HORIZONTAL_ALIGNMENT_CENTER)
 	sp.text = "%dd" % SPARK_DAYS
-	head.add_child(_fixed(sp, 140))
-	head.add_child(_fixed(Control.new(), 110))
+	head.add_child(_fixed(sp, 110))
+	head.add_child(_fixed(Control.new(), 100))
 	var ch := _label(32, INK2, HORIZONTAL_ALIGNMENT_RIGHT)
 	ch.text = "%dd" % OVERVIEW_DAYS
-	head.add_child(_fixed(ch, 130))
+	head.add_child(_fixed(ch, 140))
 	v.add_child(head)
 	for g in Data.GOODS.size():
 		var b := Button.new()
@@ -218,7 +252,7 @@ func _build_overview() -> VBoxContainer:
 		var row := HBoxContainer.new()
 		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		row.offset_left = 8
-		row.offset_right = -8
+		row.offset_right = -18 # (clear of the slot's rim)
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_theme_constant_override("separation", 8)
 		b.add_child(row)
@@ -231,9 +265,9 @@ func _build_overview() -> VBoxContainer:
 		row.add_child(name_l)
 		var spark := Spark.new()
 		spark.color = Data.good_color(g)
-		row.add_child(_fixed(spark, 140))
+		row.add_child(_fixed(spark, 110))
 		var price_l := _label(34, INK, HORIZONTAL_ALIGNMENT_RIGHT)
-		row.add_child(_fixed(price_l, 110))
+		row.add_child(_fixed(price_l, 100))
 		var move := HBoxContainer.new()
 		move.alignment = BoxContainer.ALIGNMENT_END
 		var mi := Icon.make("tri_up", 30, INK)
@@ -241,10 +275,47 @@ func _build_overview() -> VBoxContainer:
 		move.add_child(mi)
 		var ml := _label(34, INK, HORIZONTAL_ALIGNMENT_RIGHT)
 		move.add_child(ml)
-		row.add_child(_fixed(move, 130))
+		row.add_child(_fixed(move, 140))
 		v.add_child(b)
 		_over_rows.append({"button": b, "good": g, "spark": spark, "price": price_l, "icon": mi, "move": ml, "name": name_l})
 	return v
+
+
+## Portrait: one column (keys, then the overview or the good). Sideways: keys and the good's head, spans and graph on
+## the left, the overview or the port list on the right, each list scrolling, so nothing runs off the bottom.
+func _layout(wide: bool) -> void:
+	if wide == _is_wide and _panel.get_child_count() > 0 and _panel.get_child(0) == (_wide if wide else _col):
+		return
+	_is_wide = wide
+	var root: Control = _wide if wide else _col
+	for c in _panel.get_children():
+		_panel.remove_child(c)
+	_panel.add_child(root)
+	var put := func(n: Control, p: Control) -> void:
+		if n.get_parent() != null:
+			n.get_parent().remove_child(n)
+		p.add_child(n)
+	if wide:
+		put.call(_keys_row, _left)
+		put.call(_dl, _left)
+		put.call(_over_scroll, _right)
+		put.call(_dr, _right)
+		for i in 3:
+			put.call(_d_parts[i], _dl)
+		for i in range(3, 5):
+			put.call(_d_parts[i], _dr)
+		_well.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_graph.custom_minimum_size.y = 160
+	else:
+		put.call(_keys_row, _col)
+		put.call(_over_scroll, _col)
+		put.call(_detail, _col)
+		for i in 5:
+			put.call(_d_parts[i], _detail)
+		_well.size_flags_vertical = Control.SIZE_FILL
+		_graph.custom_minimum_size.y = 430
+	if visible:
+		refresh()
 
 
 func _fixed(c: Control, w: float) -> Control:
@@ -290,10 +361,10 @@ func _build_detail() -> VBoxContainer:
 	v.add_child(spans)
 	_graph = MarketGraph.new()
 	_graph.custom_minimum_size = Vector2(0, 430)
-	var well := PanelContainer.new() # (the kit's glass well round the graph)
-	well.theme_type_variation = "Inset"
-	well.add_child(_graph)
-	v.add_child(well)
+	_well = PanelContainer.new() # (the kit's glass well round the graph)
+	_well.theme_type_variation = "Inset"
+	_well.add_child(_graph)
+	v.add_child(_well)
 	var sort_row := HBoxContainer.new()
 	sort_row.add_theme_constant_override("separation", 10)
 	_sort_btn = Icon.button("tri_down", Vector2(96, 88))
@@ -306,8 +377,8 @@ func _build_detail() -> VBoxContainer:
 	sort_row.add_child(_sort_l)
 	var dh := _label(32, INK2, HORIZONTAL_ALIGNMENT_CENTER)
 	dh.text = "%dd" % SPARK_DAYS
-	sort_row.add_child(_fixed(dh, 120))
-	sort_row.add_child(_fixed(Control.new(), 96 + 90 + 96 + 24))
+	sort_row.add_child(_fixed(dh, 100))
+	sort_row.add_child(_fixed(Control.new(), 90 + 80 + 96 + 32))
 	v.add_child(sort_row)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -343,11 +414,11 @@ func _make_port_row(p: int) -> Dictionary:
 	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(name_l)
 	var spark := Spark.new()
-	row.add_child(_fixed(spark, 120))
+	row.add_child(_fixed(spark, 100))
 	var price_l := _label(36, INK, HORIZONTAL_ALIGNMENT_RIGHT)
-	row.add_child(_fixed(price_l, 96))
+	row.add_child(_fixed(price_l, 90))
 	var days_l := _label(32, INK2, HORIZONTAL_ALIGNMENT_RIGHT)
-	row.add_child(_fixed(days_l, 90))
+	row.add_child(_fixed(days_l, 80))
 	var go := Icon.button("course", Vector2(96, 96))
 	go.pressed.connect(func() -> void: set_course(p))
 	row.add_child(go)
@@ -390,7 +461,10 @@ func _fit() -> void:
 	_body.scale = Vector2(k, k)
 	_body.size = size / k
 	var w := _body.size
-	var pw := minf(w.x - 8.0, 900.0)
+	_layout(w.x > w.y)
+	if not _is_wide: # the graph gives up height on short screens, so the port list keeps room
+		_graph.custom_minimum_size.y = clampf(w.y - 1000.0, 200.0, 430.0)
+	var pw := minf(w.x - 8.0, 1600.0 if _is_wide else 900.0)
 	_panel.position = Vector2((w.x - pw) * 0.5, 4)
 	_panel.custom_minimum_size = Vector2(pw, w.y - 8)
 	_panel.size = _panel.custom_minimum_size
@@ -464,8 +538,10 @@ func refresh() -> void:
 		var badge: Label = _keys[g].get_meta("badge")
 		badge.visible = run.cargo[g] > 0
 		badge.text = str(run.cargo[g])
-	_overview.visible = good < 0
-	_detail.visible = good >= 0
+	_over_scroll.visible = good < 0
+	_detail.visible = good >= 0 and not _is_wide
+	_dl.visible = good >= 0 and _is_wide
+	_dr.visible = good >= 0 and _is_wide
 	if good < 0:
 		_refresh_overview(run, h)
 	else:

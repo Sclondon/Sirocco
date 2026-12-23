@@ -9,6 +9,10 @@ class_name Kit
 
 const PATH := "res://assets/ui/kit/kit.png"
 const BACK_PATH := "res://assets/ui/kit/back.png"
+## The local look (the user: a market "needs to reflect the local to some degree"): the same pieces repainted per
+## kind of world by the baker, kit_<skin>.png and back_<skin>.png; the desert is the plain kit.png. Loaded when a
+## skin is first shown (~3.5 MB of GPU memory each).
+const SKINS := ["glass", "iron"]
 const DENSITY := 2 # texels per UI unit in the pictures
 const SIZE := Vector2i(512, 320) # the atlas in UI units
 
@@ -32,22 +36,28 @@ const PIECES := {
 	"divider": [[240, 264, 96, 16], [30, 0, 30, 0], [0, 8, 0, 8]],
 }
 
-static var _atlas: Texture2D
-static var _back: Texture2D
+static var _atlas := {} # skin -> Texture2D
+static var _back := {}
+
+
+static func path_for(skin: String, back_tile := false) -> String:
+	if skin in SKINS:
+		return "res://assets/ui/kit/%s_%s.png" % ["back" if back_tile else "kit", skin]
+	return BACK_PATH if back_tile else PATH
 
 
 ## The atlas, reporting its size in UI units so regions and patch margins are in units while it samples 2x texels.
-static func atlas() -> Texture2D:
-	if _atlas == null:
-		_atlas = _units(PATH)
-	return _atlas
+static func atlas(skin := "desert") -> Texture2D:
+	if not _atlas.has(skin):
+		_atlas[skin] = _units(path_for(skin))
+	return _atlas[skin]
 
 
 ## The page backdrop: a dark tile, 128 units square.
-static func back() -> Texture2D:
-	if _back == null:
-		_back = _units(BACK_PATH)
-	return _back
+static func back(skin := "desert") -> Texture2D:
+	if not _back.has(skin):
+		_back[skin] = _units(path_for(skin, true))
+	return _back[skin]
 
 
 static func _units(path: String) -> Texture2D:
@@ -63,14 +73,14 @@ static func _units(path: String) -> Texture2D:
 	return t
 
 
-## A 9-patch of one piece. tint modulates it (local light, pressed, off).
-static func box(piece: String, tint := Color.WHITE, tile_x := false) -> StyleBoxTexture:
+## A 9-patch of one piece, from the skin's atlas. tint modulates it (pressed, off).
+static func box(piece: String, tint := Color.WHITE, tile_x := false, skin := "desert") -> StyleBoxTexture:
 	var p: Array = PIECES[piece]
 	var r: Array = p[0]
 	var m: Array = p[1]
 	var c: Array = p[2]
 	var sb := StyleBoxTexture.new()
-	sb.texture = atlas()
+	sb.texture = atlas(skin)
 	sb.region_rect = Rect2(r[0], r[1], r[2], r[3])
 	sb.texture_margin_left = m[0]
 	sb.texture_margin_top = m[1]

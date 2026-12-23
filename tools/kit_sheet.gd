@@ -17,7 +17,7 @@ func _initialize() -> void:
 	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(page)
 	var bg := TextureRect.new()
-	bg.texture = Kit.back()
+	bg.texture = Kit.back(skin)
 	bg.stretch_mode = TextureRect.STRETCH_TILE
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.modulate = Skins.pal(skin)["back"]
@@ -36,7 +36,7 @@ func _initialize() -> void:
 				y += row_h + 10
 				row_h = 0
 			var p := Panel.new()
-			p.add_theme_stylebox_override("panel", Kit.box(name, Skins.pal(skin)["tint"] if name in ["frame", "seal", "seal_on", "divider"] else Color.WHITE, name == "bar_fill"))
+			p.add_theme_stylebox_override("panel", Kit.box(name, Skins.pal(skin)["tint"] if name in ["frame", "seal", "seal_on", "divider"] else Color.WHITE, name == "bar_fill", skin))
 			p.position = Vector2(x, y)
 			p.size = Vector2(w, h)
 			page.add_child(p)

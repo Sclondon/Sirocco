@@ -371,6 +371,9 @@ func _make_theme() -> Theme:
 	t.set_type_variation("GoButton", "Button")
 	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		t.set_stylebox(st, "GoButton", t.get_stylebox(st, "BuyButton"))
+	# lit brighter than the kit's plain teal: on the card's dark glass it read dark on dark
+	t.set_stylebox("normal", "GoButton", Kit.box("btn_main", Color(1.55, 1.6, 1.55)))
+	t.set_stylebox("hover", "GoButton", Kit.box("btn_main", Color(1.75, 1.8, 1.75)))
 	t.set_type_variation("LegendRow", "Button")
 	var row := StyleBoxFlat.new()
 	row.bg_color = Color(0, 0, 0, 0)
