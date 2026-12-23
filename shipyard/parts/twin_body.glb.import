@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://t7hhfcgjavls"
-path="res://.godot/imported/weapon_lance.glb-def6961292e2183ac39ac222200c6bed.scn"
+uid="uid://bh4sxkbqu8h4e"
+path="res://.godot/imported/twin_body.glb-c9e8d5de73d22eccf101fe3ee82208e6.scn"
 
 [deps]
 
-source_file="res://shipyard/parts/weapon_lance.glb"
-dest_files=["res://.godot/imported/weapon_lance.glb-def6961292e2183ac39ac222200c6bed.scn"]
+source_file="res://shipyard/parts/twin_body.glb"
+dest_files=["res://.godot/imported/twin_body.glb-c9e8d5de73d22eccf101fe3ee82208e6.scn"]
 
 [params]
 

@@ -1,0 +1,82 @@
+{
+	"name": "lancer",
+	"parts": [
+		{
+			"id": 0,
+			"part": "hull_wedge",
+			"parent": -1,
+			"socket": "",
+			"twin": -1
+		},
+		{
+			"id": 1,
+			"part": "weapon_lance",
+			"parent": 0,
+			"socket": "sock_weapon_M_0",
+			"twin": -1
+		},
+		{
+			"id": 2,
+			"part": "cockpit_spire",
+			"parent": 0,
+			"socket": "sock_cockpit_S_0",
+			"twin": -1
+		},
+		{
+			"id": 3,
+			"part": "engine_twin",
+			"parent": 0,
+			"socket": "sock_engine_M_0",
+			"twin": -1
+		},
+		{
+			"id": 4,
+			"part": "engine_twin",
+			"parent": 0,
+			"socket": "sock_engine_M_1_R",
+			"twin": 5
+		},
+		{
+			"id": 5,
+			"part": "engine_twin",
+			"parent": 0,
+			"socket": "sock_engine_M_1_L",
+			"twin": 4
+		},
+		{
+			"id": 6,
+			"part": "weapon_turret",
+			"parent": 0,
+			"socket": "sock_weapon_S_0_R",
+			"twin": 7
+		},
+		{
+			"id": 7,
+			"part": "weapon_turret",
+			"parent": 0,
+			"socket": "sock_weapon_S_0_L",
+			"twin": 6
+		},
+		{
+			"id": 8,
+			"part": "fin_blade",
+			"parent": 0,
+			"socket": "sock_wing_M_0_R",
+			"twin": 9
+		},
+		{
+			"id": 9,
+			"part": "fin_blade",
+			"parent": 0,
+			"socket": "sock_wing_M_0_L",
+			"twin": 8
+		},
+		{
+			"id": 10,
+			"part": "pod_sensor",
+			"parent": 0,
+			"socket": "sock_utility_S_0",
+			"twin": -1
+		}
+	]
+}

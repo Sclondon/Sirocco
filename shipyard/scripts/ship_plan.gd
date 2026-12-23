@@ -99,7 +99,7 @@ func overlap(part: String, xf: Transform3D, skip: Array = []) -> int:
 	var v: Dictionary = Parts.info(part)["vox"]
 	if v.is_empty():
 		return 0
-	var plug_at: Vector3 = xf * Parts.info(part)["plug"]["xf"].origin
+	var pxf: Transform3D = xf * Parts.info(part)["plug"]["xf"]
 	var keep := _keep(part)
 	var box: AABB = xf * v["box"]
 	var others := []
@@ -111,24 +111,33 @@ func overlap(part: String, xf: Transform3D, skip: Array = []) -> int:
 			continue
 		var ob: AABB = nodes[id]["xf"] * ov["box"]
 		if ob.intersects(box):
-			others.append([nodes[id]["xf"].affine_inverse(), ov, ob, nodes[id]["xf"] * Parts.info(nodes[id]["part"])["plug"]["xf"].origin,
+			others.append([nodes[id]["xf"].affine_inverse(), ov, ob, nodes[id]["xf"] * Parts.info(nodes[id]["part"])["plug"]["xf"],
 				_keep(nodes[id]["part"])])
 	if others.is_empty():
 		return 0
 	var hits := 0
 	for c in v["cells"]:
 		var p: Vector3 = xf * c
-		if p.distance_to(plug_at) < keep:
+		if _at_joint(p, pxf, keep):
 			continue
 		for o in others:
 			if not (o[2] as AABB).grow(0.01).has_point(p):
 				continue
-			if p.distance_to(o[3]) < o[4]:
-				continue # round the other part's own joint: its collar sits in its parent on purpose
+			if _at_joint(p, o[3], o[4]):
+				continue # at the other part's own joint: it meets its parent there on purpose
 			if Parts.solid_at(o[1], o[0] * p):
 				hits += 1
 				break
 	return hits
+
+
+## Close to a joint: round it (a collar sitting in its parent), or in a thin slab across a flush joint, where two
+## cut hulls meet face to face and the grid's cells straddle the seam.
+static func _at_joint(p: Vector3, plug: Transform3D, keep: float) -> bool:
+	var d := p - plug.origin
+	if d.length() < keep:
+		return true
+	return absf(d.dot(plug.basis.y.normalized())) < 0.35 and d.length() < 2.6
 
 
 ## How far round a part's plug its collar and neck reach into the part it is plugged into.

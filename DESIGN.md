@@ -222,19 +222,47 @@ start, and `shipyard/*` is in the web export's exclude filter. Open `res://shipy
     - free placement with collision tests (harder to make look designed, fiddly on a phone);
     - a hand-built model for each combination (what the fleet is; cannot grow);
     - keeping each part a separate node in play (a draw call per part).
-  - Phone cost: a ship of 11-14 parts is 8.1-8.9k triangles (the fleet models are 7-10k). Two 2048 px textures
-    are shared by every part (the atlas and its glow map, with mipmaps). The builder adds a per-part mesh copy for
-    tapping, and part pictures rendered once (13 frames at start).
+  - Phone cost: a cut ship of 3-4 parts is 7.1-10.4k triangles (the fleet models are 7-10k). Two 2048 px textures
+    are shared by every part (colour and normal map, with mipmaps). The builder adds a per-part mesh copy for
+    tapping, and part pictures rendered once (one frame each at start).
+- **Decision: the parts are cut out of the approved fleet ships** (the coordinator, 2026-12-22, after hand-made
+  kits v1 and v2 came out as "thin sticks with parts bolted on" beside the fleet's "thick, single sculpted masses
+  with detail sunk into them": "Cut the parts out of the approved ships"). Like kit-bashing: sections of finished
+  hulls joined at a shared cross-section keep one look, where small pieces on stalks did not.
+  `shipyard/tools/build_cut_parts.py` (Blender, ~1 min) copies the Drifter (`dune_ship`), the Lancer
+  (`twin_hull_gunship`) and the Regent (`imperial`) from `assets/models/ships/` (left untouched), welds and
+  cleans them, scales each so its hull section is about the kit's (Drifter 1.0, Lancer 0.78, Regent 0.66) and
+  slices each across its length into nose, body and engine block: 9 parts, `<ship>_nose` / `_body` / `_engine`
+  for dune, twin and imp. Fins and pods stay part of the hull they grow from.
+  - **One joint section:** near each cut the hull is eased over up to 0.8 m (less on short parts) into one standard
+    section, a rounded square 3.3 x 1.9 m centred on the joint axis, so any nose flows into any body and any body
+    into another body or any engine. The cut face is closed by a plate of exactly that section in a plain sand cap
+    colour: all you see of an empty joint. No collars or pads: the joints are flush.
+  - Joints: plug `body_M` at a body's front with socket `cockpit_M_0` there, and `body_M_0` / `engine_M_0` at its
+    tail; noses plug `cockpit_M`, engines `engine_M`. Engine glow points sit on the source ship's nozzles (its
+    `Data.HULLS` engine row, scaled), with that hull's glow style and colour.
+  - **Colour:** the three ships' own colour and normal maps are packed into one 2048 px atlas
+    (`shipyard/parts/parts_albedo.png`, `parts_normal.png`), one 1024 tile each and the fourth the cap colour. Each
+    ship's colour is scaled by channel so its mean matches the Drifter's sand (the Regent's white turns sand); the
+    UVs keep their layout, moved into their tile. One StandardMaterial3D with the normal map (`Parts.material()`);
+    tangents are made after each part is placed (`Parts.mesh_of`).
+  - Each part is cut down to at most 2,600 triangles.
+  - Examples (`shipyard/ships/`): drifter, lancer and regent rebuilt from their own three parts, and the mixes
+    corsair (Lancer nose, Drifter body, Regent engine), hauler (Regent nose, Regent and Drifter bodies, Lancer
+    engine) and skiff (Drifter nose, Lancer body, Drifter engine).
+  - Retired: the hand-made v1 kit in `shipyard/art/retired_v1/`; the v2 kit (six redone parts, its baked atlas,
+    voxel grids, `build_parts_v2.py`, `parts_v2.blend` and the four v2 example ships) in `shipyard/art/retired_v2/`.
+  - Not yet: guns as parts (none of the three ships has separate guns), wings or pods cut out on their own (so
+    mirroring and side sockets are unused by this kit), more source ships.
 - **The joint standard:**
   - **Plug:** every part has one, `<id>__plug_<type>_<size>`, at its origin. The Empty's axes are basis.y out of the
     part toward its parent, and basis.z its "ref" (up for things on the front and back, forward for things on top or
     the sides).
-  - **Sockets:** `<id>__sock_<type>_<size>_<n>[_R]`, each on a low plain cap in the hull's darker tone (v1 had a
-    dark-centred steel pad; the coordinator: hide the empty dark sockets).
+  - **Sockets:** `<id>__sock_<type>_<size>_<n>[_R]`.
   - **Types:** body, engine, weapon, cockpit, wing, utility.
-  - **Sizes:** S, M and L pads are 0.42, 0.72 and 1.12 m round.
+  - **Sizes:** S, M and L (the hand-made kits' pads were 0.42, 0.72 and 1.12 m round; the cut kit's M is a 3.3 x 1.9 m
+    section).
   - **Fit:** a plug fits a socket of the same type and size.
-  - **The seam:** the child's steel collar (16% wider, with a bronze band) sits flush on the pad and hides the seam.
   - **Placement:** child = parent x socket x (half turn about the ref) x plug⁻¹, so they meet exactly.
   - **Mirrored pairs:** only right-hand sockets are modelled (`_R`). The left twin (`_L`) is made by reflecting the
     right-hand placement across the parent's own middle. A part on a mirrored part's socket follows the mirror,
@@ -245,49 +273,26 @@ start, and `shipyard/*` is in the web export's exclude filter. Open `res://shipy
 - **Stats** are summed in the game's names: hold, tank, hull, guns, and burn (spice from the engines). Speed is
   46 x thrust / mass, capped at 70, so a heavier ship needs more engine. They are sized so 6-14 parts land in the
   fleet's ranges.
-- **Look, v2** (the coordinator's review of v1, 2026-12-22: generic low-poly military parts, blocky up close, flat
-  stickers; wanted the fleet's "jodorosky and villenueve dune aesthetic, a more brutalist, otherworldly vibe", in the
-  user's words). Worked from the fleet and house ships side by side: plain sand-coloured masses, strange curves
-  against sheer slabs, shadowed openings, tiny windows for scale.
-  - Redone: `hull_spine` (a 10 m coffin-section keel, stepped dorsal ridge and blade, long hooded window slots,
-    banded stern sponsons), `hull_wedge` (now a crescent, horns forward round a hub, nacelles on the trailing edge,
-    crystal tips), `engine_bell` (a heavy drum in four bronze yokes, its mouth open on a sunk glowing core with dark
-    stator vanes and a spike), `weapon_lance` (a coffin breech, two tapering prongs bound by yokes, a violet charge
-    rod between them), `cockpit_visor` (a brow block over a recessed band of tiny windows all round, a jaw and two
-    tusks), `fin_blade` (a sickle vane sweeping out, back and down, a bronze spine). 1,000-2,800 triangles each.
-  - Kept from v1 for now (same shapes, v2 bake, red slots and stripes turned into grilles and plates): hull_block,
-    engine_twin, engine_pod, weapon_turret, weapon_rack, cockpit_spire, pod_sensor. Next to redo.
-  - Big shells get softened edges (a bmesh bevel of edges sharper than 38 degrees, kept sharp where the bevel would
-    fold a tapered shell) and smooth shading by angle.
-  - **Colour is one baked atlas** (`shipyard/parts/parts_albedo.png` + `parts_emit.png`, 2048 px, UV1, mipmaps):
-    all 13 parts are unwrapped together and Cycles bakes position, normal, an edge mask and ambient occlusion; the
-    script then paints role colour (sand hull, darker hull, bone, bronze, steel, dark, grille, window band, glow,
-    crystal) x AO x staggered plate seams x edge wear x streaks and grain. Window bands get tiny lit windows (0.16 m
-    apart, some dark); grilles get fine lines. Lights sit in hooded slots (a brow, sill and jambs). One
-    StandardMaterial3D (`Parts.material()`). v1's palette, UV2 panel map and parts are retired in
-    `shipyard/art/retired_v1/`.
 - **Room check** (the coordinator: "Stop two parts overlapping by greying out a socket that has no room"): each
-  part's solid is written as a 0.2 m voxel grid (`shipyard/parts/<id>.vox.json`, Godot axes) by the build.
-  `ShipPlan.room(part, parent, socket, mirror)` places the part (and its mirror twin) and counts its filled cells
-  inside other parts, skipping the space round every joint (collars sit in their parents on purpose); 3 or more is
-  a clash. The builder draws such sockets small and grey and ignores taps and drops on them. `ShipPlan.clashes()`
-  lists the saved ships' clashes (`sheets.gd` prints them; the four examples have none).
+  part's solid is written as a 0.2 m voxel grid (`shipyard/parts/<id>.vox.json`, Godot axes) by the build, from a
+  nearest-surface inside test (the cut hulls are not watertight). `ShipPlan.room(part, parent, socket, mirror)`
+  places the part (and its mirror twin) and counts its filled cells inside other parts, skipping round every joint
+  and a thin slab across each flush joint; 3 or more is a clash. The builder draws such sockets small and grey and
+  ignores taps and drops on them. `ShipPlan.clashes()` lists the saved ships' clashes (`sheets.gd` prints them;
+  the six examples have none). With only nose, tail and engine joints the cut kit rarely has a clash.
 - **Files:**
-  - `shipyard/tools/build_parts.py` (Blender, ~3 min with the bake): builds the 13 parts into
-    `shipyard/parts/*.glb`, the atlas, the voxel grids and `shipyard/art/parts.blend`, then `--import`. It checks
-    every closed shell for open edges and inside-out faces by ray parity.
-  - `scripts/parts.gd` holds the data and loader, `scripts/ship_plan.gd` the assembly, mirror, undo data, stats and
-    merge.
+  - `shipyard/tools/build_cut_parts.py` (Blender, ~1 min): the 9 parts into `shipyard/parts/*.glb`, the atlas and
+    the voxel grids; then `--import` (the normal map's `.import` has `compress/normal_map=1` and mipmaps on).
+  - `scripts/parts.gd` holds the data and loader, `scripts/ship_plan.gd` the assembly, mirror, undo data, stats,
+    room check and merge.
   - `scripts/builder.gd` + `tray.gd` are the builder: portrait; the ship turns in the middle; parts sit in a
     scrolling tray; tap or drag a part up and its open sockets light; tap a part on the ship to remove it with
     everything on it; mirror is on by default; there is undo, the example ships, save to `user://shipyard/`, and
-    stat bars.
+    stat bars. The tray's pictures are lit with an ambient fill; parts that can't go on now are greyed but readable.
   - `shipyard/tools/sheets.gd` renders the parts and ships sheets and checks the joints (gap, facing) and clashes;
     `--compare=fleet:x,house:y,plan:z,part:w[@pitch@yaw@zoom]` renders any of them side by side in the same light.
   - `shipyard/tools/touch_drive.gd` drives the builder with fake touches at 390x844: tap a body on, scroll the
-    tray, drag a part up onto a socket, tap it off, undo, pinch, and a tap on a grey socket.
-  - The tray's pictures are lit with an ambient fill; parts that can't go on now are greyed but readable. The ship is
-    framed by its longest side.
+    tray, drag an engine up onto its socket, tap it off, undo, pinch.
 - **Known limits:**
   - Engines are meant for rear sockets only (the plume points aft).
 

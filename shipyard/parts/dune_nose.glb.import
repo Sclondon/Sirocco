@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://b1iyubpdtis8b"
-path="res://.godot/imported/engine_bell.glb-917f162a8dc263f120b28230c85eab25.scn"
+uid="uid://dbfwap7i6r2tw"
+path="res://.godot/imported/dune_nose.glb-2d72c1c29a27deb3801f74675882597e.scn"
 
 [deps]
 
-source_file="res://shipyard/parts/engine_bell.glb"
-dest_files=["res://.godot/imported/engine_bell.glb-917f162a8dc263f120b28230c85eab25.scn"]
+source_file="res://shipyard/parts/dune_nose.glb"
+dest_files=["res://.godot/imported/dune_nose.glb-2d72c1c29a27deb3801f74675882597e.scn"]
 
 [params]
 

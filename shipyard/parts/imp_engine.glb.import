@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bng6ei2g2ipoc"
-path="res://.godot/imported/weapon_rack.glb-ab8fbb1b49dd5a31ac81c4a31095f238.scn"
+uid="uid://c1jiopfpl3enp"
+path="res://.godot/imported/imp_engine.glb-a83f800787b93f33595f39f101671ced.scn"
 
 [deps]
 
-source_file="res://shipyard/parts/weapon_rack.glb"
-dest_files=["res://.godot/imported/weapon_rack.glb-ab8fbb1b49dd5a31ac81c4a31095f238.scn"]
+source_file="res://shipyard/parts/imp_engine.glb"
+dest_files=["res://.godot/imported/imp_engine.glb-a83f800787b93f33595f39f101671ced.scn"]
 
 [params]
 

@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://l6wbjge8etb0"
-path="res://.godot/imported/pod_sensor.glb-7fe02b3a1f4af113268f929d2d6a5729.scn"
+uid="uid://c0hhasmnie2x5"
+path="res://.godot/imported/dune_body.glb-3127cabd3f69bb6c5d93dad8994ebcbd.scn"
 
 [deps]
 
-source_file="res://shipyard/parts/pod_sensor.glb"
-dest_files=["res://.godot/imported/pod_sensor.glb-7fe02b3a1f4af113268f929d2d6a5729.scn"]
+source_file="res://shipyard/parts/dune_body.glb"
+dest_files=["res://.godot/imported/dune_body.glb-3127cabd3f69bb6c5d93dad8994ebcbd.scn"]
 
 [params]
 

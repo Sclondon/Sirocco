@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://o67kh6eva123"
-path="res://.godot/imported/fin_blade.glb-508395855907f75a8faba90fddcc388e.scn"
+uid="uid://3k3fn05v7ej2"
+path="res://.godot/imported/twin_nose.glb-0734a8bd896e7fbd982f8837069c8f30.scn"
 
 [deps]
 
-source_file="res://shipyard/parts/fin_blade.glb"
-dest_files=["res://.godot/imported/fin_blade.glb-508395855907f75a8faba90fddcc388e.scn"]
+source_file="res://shipyard/parts/twin_nose.glb"
+dest_files=["res://.godot/imported/twin_nose.glb-0734a8bd896e7fbd982f8837069c8f30.scn"]
 
 [params]
 

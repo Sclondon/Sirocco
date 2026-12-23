@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dbbgaasg7gouj"
-path="res://.godot/imported/hull_spine.glb-2a8a63fda1c038f9e4fb1f7c53520166.scn"
+uid="uid://cjql75owhosv2"
+path="res://.godot/imported/imp_nose.glb-60908f3528fb6c85f1dc7a13e6577db1.scn"
 
 [deps]
 
-source_file="res://shipyard/parts/hull_spine.glb"
-dest_files=["res://.godot/imported/hull_spine.glb-2a8a63fda1c038f9e4fb1f7c53520166.scn"]
+source_file="res://shipyard/parts/imp_nose.glb"
+dest_files=["res://.godot/imported/imp_nose.glb-60908f3528fb6c85f1dc7a13e6577db1.scn"]
 
 [params]
 

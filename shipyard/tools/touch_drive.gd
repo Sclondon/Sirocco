@@ -105,9 +105,9 @@ func _run() -> void:
 	b._rebuild()
 	await _frames(3)
 	# 1. tap the long body in the tray: it becomes the ship
-	await _tap(_item_pos("hull_spine"))
+	await _tap(_item_pos("dune_body"))
 	await _frames(5)
-	_check("body", plan.nodes.size() == 1, "parts %d after tapping the spine" % plan.nodes.size())
+	_check("body", plan.nodes.size() == 1, "parts %d after tapping a body" % plan.nodes.size())
 	# 2. scroll the tray sideways
 	var y: float = b.tray.get_global_rect().get_center().y
 	var s0: float = b.tray.scroll
@@ -116,16 +116,16 @@ func _run() -> void:
 	await _touch(0, Vector2(250, y), false)
 	await _frames(30)
 	_check("scroll", b.tray.scroll > s0 + 200.0, "tray scroll %.0f -> %.0f" % [s0, b.tray.scroll])
-	# 3. drag the sickle vane up out of the tray onto its lit socket (mirrored: both sides)
-	await _scroll_to("fin_blade")
-	var at := _item_pos("fin_blade")
+	# 3. drag an engine up out of the tray onto the lit socket at the body's stern
+	await _scroll_to("imp_engine")
+	var at := _item_pos("imp_engine")
 	b.idle = -999.0
 	await _touch(0, at, true)
 	await _drag(0, at, at + Vector2(0, -120), 6)
 	await _frames(3)
 	var target := -1
 	for i in b._marker_list.size():
-		if b._marker_list[i]["room"] and b._marker_list[i]["socket"].ends_with("_R"):
+		if b._marker_list[i]["room"]:
 			target = i
 	var n0: int = plan.nodes.size()
 	if target >= 0:
@@ -137,14 +137,15 @@ func _run() -> void:
 	else:
 		await _touch(0, at + Vector2(0, -120), false)
 	await _frames(5)
-	_check("drag on", plan.nodes.size() == n0 + 2, "parts %d -> %d (sickle and its mirror)" % [n0, plan.nodes.size()])
+	await _frames(3)
+	_check("drag on", plan.nodes.size() == n0 + 1, "parts %d -> %d (the engine)" % [n0, plan.nodes.size()])
 	await _shot("2_vanes_on")
-	# 4. tap a vane off (both go, mirror on): find a spot on it away from any lit socket
+	# 4. tap the engine off: find a spot on it
 	b._select("")
 	await _frames(3)
 	var vane := -1
 	for id in plan.nodes:
-		if plan.nodes[id]["part"] == "fin_blade":
+		if plan.nodes[id]["part"] == "imp_engine":
 			vane = id
 	var spot := Vector2(-1, -1)
 	if vane >= 0:
@@ -160,7 +161,7 @@ func _run() -> void:
 	if spot.x >= 0:
 		await _tap(spot)
 	await _frames(5)
-	_check("tap off", plan.nodes.size() == n1 - 2, "parts %d -> %d (tapped at %s)" % [n1, plan.nodes.size(), spot])
+	_check("tap off", plan.nodes.size() == n1 - 1, "parts %d -> %d (tapped at %s)" % [n1, plan.nodes.size(), spot])
 	# 5. undo brings them back
 	var undo_btn: Control = null
 	for c in b.ui.get_children():
@@ -223,6 +224,6 @@ func _run() -> void:
 				await _frames(3)
 				_check("grey tap", plan.nodes.size() == n2, "parts %d -> %d tapping a grey socket" % [n2, plan.nodes.size()])
 		b._select("")
-	_check("no room", greys > 0, "; ".join(tested))
+	print("INFO no room: %s" % ("; ".join(tested) if greys > 0 else "no grey sockets on the examples (the cut kit has only nose, tail and engine joints)"))
 	print("TOUCH DONE fails %d" % fails)
 	quit(1 if fails else 0)

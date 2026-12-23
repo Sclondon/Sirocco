@@ -114,7 +114,7 @@ func _shot(pitch: float, yaw: float, pad := 1.0, glow := false) -> Image:
 			first = false
 	var r := bb.size.length() * 0.5
 	var b := Basis.from_euler(Vector3(deg_to_rad(pitch), deg_to_rad(yaw), 0))
-	cam.position = bb.get_center() + b * Vector3(0, 0, r / sin(deg_to_rad(15.0)) * (0.82 if pad >= 1.0 else 0.9))
+	cam.position = bb.get_center() + b * Vector3(0, 0, r / sin(deg_to_rad(15.0)) * (1.05 if pad >= 1.0 else 0.9))
 	var up := Vector3.UP if absf(pitch) < 80.0 else Vector3(0, 0, -1)
 	cam.look_at(bb.get_center(), up)
 	await process_frame

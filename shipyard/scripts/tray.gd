@@ -123,7 +123,7 @@ func _draw() -> void:
 		draw_rect(r, bg)
 		draw_rect(Rect2(x, top + CELL - 8, CELL, 8), col * Color(1, 1, 1, 0.9 if ok else 0.25))
 		if it["tex"] != null:
-			draw_texture_rect(it["tex"], r.grow(-6), false, Color(1, 1, 1) if ok else Color(0.5, 0.5, 0.52, 0.75))
+			draw_texture_rect(it["tex"], r.grow(-6), false, Color(1, 1, 1) if ok else Color(0.62, 0.62, 0.64, 0.8))
 		if it["part"] == selected:
 			draw_rect(r, Color(1.0, 0.8, 0.4), false, 4.0)
 	# a hint of more to either side

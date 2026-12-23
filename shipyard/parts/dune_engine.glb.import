@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://doapt5q3cmf0p"
-path="res://.godot/imported/cockpit_spire.glb-efa5bc6a4967156c907d2493cb9fdb0c.scn"
+uid="uid://d0gd4rhn0cqdf"
+path="res://.godot/imported/dune_engine.glb-b327f1e5a9d09cf39eb8a18f2a894b88.scn"
 
 [deps]
 
-source_file="res://shipyard/parts/cockpit_spire.glb"
-dest_files=["res://.godot/imported/cockpit_spire.glb-efa5bc6a4967156c907d2493cb9fdb0c.scn"]
+source_file="res://shipyard/parts/dune_engine.glb"
+dest_files=["res://.godot/imported/dune_engine.glb-b327f1e5a9d09cf39eb8a18f2a894b88.scn"]
 
 [params]
 

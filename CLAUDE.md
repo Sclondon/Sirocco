@@ -755,8 +755,8 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   (alpha 0.95), lifted by the key light, a touch more saturated, the skin's glow only a thin rim and a faint sweep.
 - **Modular ships** (the user, 2026-12-22): a separate system in `shipyard/` (part kit, joints, builder scene
   `res://shipyard/builder.tscn`), not wired into the game and kept out of the export (`shipyard/*` in the exclude
-  filter). Everything is in DESIGN.md "Shipyard: modular ships". Rebuild the parts with
-  `shipyard/tools/build_parts.py` and then `--import`. Godot pulls textures out of a glb exported with materials,
+  filter). Everything is in DESIGN.md "Shipyard: modular ships". The parts are cut out of three fleet ships
+  (copies; the fleet models are untouched): rebuild them with `shipyard/tools/build_cut_parts.py` and then `--import`. Godot pulls textures out of a glb exported with materials,
   so the parts are exported with none (`export_materials="NONE"`; the UVs survive) and given the shared material in
   code.
 - **The ship viewer** (the user, 2026-12-21: "a shipviewer mode where you can check your components"):

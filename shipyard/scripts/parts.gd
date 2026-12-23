@@ -1,6 +1,6 @@
 extends RefCounted
 ## The shipyard's part kit: stats as data, and each part's mesh and joints read from its glb
-## (shipyard/parts/<id>.glb, built by shipyard/tools/build_parts.py). Not used by the game yet.
+## (shipyard/parts/<id>.glb, cut out of the fleet ships by shipyard/tools/build_cut_parts.py). Not used by the game yet.
 ##
 ## Joints (DESIGN.md "Shipyard: modular ships"): every part has one plug (Node3D "<id>__plug_<type>_<size>")
 ## and sockets ("<id>__sock_<type>_<size>_<n>[_R]"); basis.y points OUT of the part, basis.z is its ref (up or
@@ -14,22 +14,22 @@ const KINDS := ["body", "engine", "weapon", "cockpit", "wing", "utility"]
 ## thrust over mass (Ship.speed()). Numbers are Claude's picks, sized so a ship of 6-10 parts lands in the
 ## fleet's range (hold 20-90, tank 10-24, hull 100-200, speed 30-58, guns 8-18).
 const PARTS := {
-	"hull_spine": {"kind": "body", "mass": 30.0, "hold": 24, "tank": 8, "hull": 70},
-	"hull_wedge": {"kind": "body", "mass": 26.0, "hold": 14, "tank": 6, "hull": 85},
-	"hull_block": {"kind": "body", "mass": 46.0, "hold": 45, "tank": 12, "hull": 110},
-	"engine_bell": {"kind": "engine", "mass": 14.0, "thrust": 62.0, "burn": 1.6, "glow": {"style": "jet", "col": Color(1.0, 0.55, 0.25), "size": 0.9, "len": 7.0}},
-	"engine_twin": {"kind": "engine", "mass": 8.0, "thrust": 30.0, "burn": 0.9, "glow": {"style": "pulse", "col": Color(1.0, 0.42, 0.2), "size": 0.32, "len": 3.2}},
-	"engine_pod": {"kind": "engine", "mass": 3.0, "thrust": 13.0, "burn": 0.4, "glow": {"style": "jet", "col": Color(0.75, 0.5, 1.0), "size": 0.26, "len": 2.6}},
-	"weapon_lance": {"kind": "weapon", "mass": 7.0, "guns": 10},
-	"weapon_turret": {"kind": "weapon", "mass": 3.0, "guns": 4},
-	"weapon_rack": {"kind": "weapon", "mass": 3.0, "guns": 5},
-	"cockpit_visor": {"kind": "cockpit", "mass": 6.0, "hull": 20},
-	"cockpit_spire": {"kind": "cockpit", "mass": 4.0, "hull": 10, "tank": 1},
-	"fin_blade": {"kind": "wing", "mass": 4.0, "hull": 12, "tank": 2},
-	"pod_sensor": {"kind": "utility", "mass": 2.0, "tank": 3},
+	# cut from the Drifter (dune_ship), the Lancer (twin_hull_gunship) and the Regent (imperial)
+	"dune_nose": {"kind": "cockpit", "mass": 6.0, "hull": 25, "guns": 4},
+	"twin_nose": {"kind": "cockpit", "mass": 8.0, "hull": 30, "guns": 10},
+	"imp_nose": {"kind": "cockpit", "mass": 9.0, "hull": 40, "guns": 6},
+	"dune_body": {"kind": "body", "mass": 26.0, "hold": 22, "tank": 8, "hull": 60, "guns": 4},
+	"twin_body": {"kind": "body", "mass": 28.0, "hold": 20, "tank": 9, "hull": 80, "guns": 8},
+	"imp_body": {"kind": "body", "mass": 40.0, "hold": 45, "tank": 14, "hull": 100, "guns": 6},
+	"dune_engine": {"kind": "engine", "mass": 10.0, "thrust": 46.0, "burn": 1.2,
+		"glow": {"style": "flare", "col": Color(1.0, 0.55, 0.16), "core": Color(1.0, 0.9, 0.6), "size": 0.28, "len": 3.2}},
+	"twin_engine": {"kind": "engine", "mass": 10.0, "thrust": 50.0, "burn": 1.3,
+		"glow": {"style": "pulse", "col": Color(0.85, 0.3, 1.0), "core": Color(1.0, 0.85, 1.0), "size": 0.24, "len": 3.3}},
+	"imp_engine": {"kind": "engine", "mass": 12.0, "thrust": 60.0, "burn": 1.6,
+		"glow": {"style": "jet", "col": Color(1.0, 0.85, 0.5), "core": Color(1.0, 1.0, 0.92), "size": 0.24, "len": 3.3}},
 }
-const ORDER := ["hull_spine", "hull_wedge", "hull_block", "cockpit_visor", "cockpit_spire", "engine_bell",
-	"engine_twin", "engine_pod", "weapon_lance", "weapon_turret", "weapon_rack", "fin_blade", "pod_sensor"]
+const ORDER := ["dune_body", "twin_body", "imp_body", "dune_nose", "twin_nose", "imp_nose", "dune_engine",
+	"twin_engine", "imp_engine"]
 
 static var _cache := {}
 static var _mat: StandardMaterial3D = null
@@ -137,16 +137,14 @@ static func fits(id: String, s: Dictionary) -> bool:
 	return not p.is_empty() and p["type"] == s["type"] and p["size"] == s["size"]
 
 
-## The one material every part shares: the baked atlas (colour, shadowed corners, plate seams, wear) and its glow.
+## The one material every part shares: the fleet ships' own colour and normal maps packed in one atlas.
 static func material() -> StandardMaterial3D:
 	if _mat == null:
 		var m := StandardMaterial3D.new()
 		m.albedo_texture = load(DIR + "parts_albedo.png")
-		m.emission_enabled = true
-		m.emission = Color.BLACK
-		m.emission_texture = load(DIR + "parts_emit.png")
-		m.emission_energy_multiplier = 2.2
-		m.roughness = 0.82
+		m.normal_enabled = true
+		m.normal_texture = load(DIR + "parts_normal.png")
+		m.roughness = 0.8
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		_mat = m
 	return _mat
@@ -185,7 +183,10 @@ static func baked_arrays(id: String, xf: Transform3D) -> Array:
 
 
 static func mesh_of(arrays: Array) -> ArrayMesh:
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	# tangents for the normal map, worked out after the part is placed (so mirrored parts come out right)
+	var st := SurfaceTool.new()
+	st.create_from_arrays(arrays)
+	st.generate_tangents()
+	var m := st.commit()
 	m.surface_set_material(0, material())
 	return m

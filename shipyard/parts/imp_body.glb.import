@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://b48hxc0r05k6b"
-path="res://.godot/imported/hull_block.glb-681f16512be3e7504cccb57ba0822189.scn"
+uid="uid://8bmuuhy3aj6a"
+path="res://.godot/imported/imp_body.glb-65847194ea89ef39648d0e24bd50ae52.scn"
 
 [deps]
 
-source_file="res://shipyard/parts/hull_block.glb"
-dest_files=["res://.godot/imported/hull_block.glb-681f16512be3e7504cccb57ba0822189.scn"]
+source_file="res://shipyard/parts/imp_body.glb"
+dest_files=["res://.godot/imported/imp_body.glb-65847194ea89ef39648d0e24bd50ae52.scn"]
 
 [params]
 

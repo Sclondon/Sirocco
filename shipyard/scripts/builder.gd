@@ -176,7 +176,7 @@ func _rebuild() -> void:
 		focus = bb.get_center()
 		# fit the ship into the narrower of the view's two angles (portrait: the width); its box's longest side,
 		# not the diagonal, so a long ship fills the frame instead of floating small in it
-		var r := maxf(bb.size.x, maxf(bb.size.y, bb.size.z)) * 0.5 * 0.9
+		var r := maxf(bb.size.x, maxf(bb.size.y, bb.size.z)) * 0.5 * 1.2
 		var vs := get_viewport().get_visible_rect().size
 		var half_v := deg_to_rad(cam.fov * 0.5)
 		var half_h := atan(tan(half_v) * vs.x / vs.y)
@@ -581,7 +581,7 @@ func _make_thumbs() -> void:
 		var bb := mi.mesh.get_aabb()
 		var r := bb.size.length() * 0.5
 		var b := Basis.from_euler(Vector3(deg_to_rad(-25), deg_to_rad(35.0 if Parts.PARTS[p]["kind"] == "engine" else -140.0), 0))
-		c.position = bb.get_center() + b * Vector3(0, 0, r / tan(deg_to_rad(15)) * 1.05)
+		c.position = bb.get_center() + b * Vector3(0, 0, r / tan(deg_to_rad(15)) * 1.3)
 		c.look_at(bb.get_center(), Vector3.UP)
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw

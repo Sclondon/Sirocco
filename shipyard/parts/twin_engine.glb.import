@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cnr6wb3b0dtfr"
-path="res://.godot/imported/weapon_turret.glb-271fa3e030e33209e74f2141c56867b4.scn"
+uid="uid://l0wpk4swsyu6"
+path="res://.godot/imported/twin_engine.glb-d2f509cd7f4c85bb3b10d8c5462c1347.scn"
 
 [deps]
 
-source_file="res://shipyard/parts/weapon_turret.glb"
-dest_files=["res://.godot/imported/weapon_turret.glb-271fa3e030e33209e74f2141c56867b4.scn"]
+source_file="res://shipyard/parts/twin_engine.glb"
+dest_files=["res://.godot/imported/twin_engine.glb-d2f509cd7f4c85bb3b10d8c5462c1347.scn"]
 
 [params]
 
