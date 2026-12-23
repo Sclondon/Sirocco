@@ -5,6 +5,8 @@ extends SceneTree
 ##   --range   the chase camera at far, middle and docking distance from the single and the double
 ##   --dresses every dress on the single, close
 ##   --change  a live change of dress, frames through lights out and on
+##   --emblems each side's logo on the crest near, at docking, middling and far, one sheet (--fig=N the mip level
+##             the figure takes over from, StationWheel.emblem_fig_from)
 ## "$G" --path . --audio-driver Dummy --fixed-fps 30 --position 400,1500 --resolution 430x900 -s res://tools/wheel_shots.gd -- --out=<dir> [--side=ossuren] [--at=ossuren]
 
 var out := "user://wheel_shots"
@@ -23,6 +25,8 @@ func _initialize() -> void:
 			side = a.substr(7)
 		elif a.begins_with("--at="):
 			at = a.substr(5)
+		elif a.begins_with("--fig="):
+			StationWheel.emblem_fig_from = int(a.substr(6))
 		elif a.begins_with("--"):
 			mode = a.substr(2)
 	DirAccess.make_dir_recursive_absolute(out)
@@ -165,6 +169,52 @@ func _run() -> void:
 					_place(p, (sp - p).normalized())
 					await _frames(20)
 					await _shot("%s_%s_%s" % [kind, r[0], side])
+		"emblems":
+			# each side's logo on the crest (Corith on the double, a neutral waystation-style single), near, at docking
+			# distance and far, the camera on the ship's place (so the outposts' shrink applies), one sheet
+			var sheet := Image.create(6 * 240, 5 * 240, false, Image.FORMAT_RGBA8)
+			var col := 0
+			for s in ["ossuren", "vael", "karst", "nacre", "corith", "neutral"]:
+				w.queue_free()
+				wheels.erase(w)
+				w = _wheel_into(o, "double" if s == "corith" else "single", s)
+				(o["node"] as Node3D).look_at(sp + sun.rotated(Vector3.UP, 0.4), Vector3.UP)
+				await _frames(2)
+				var em := w.find_child("Emblem", true, false) as Node3D
+				var ec: Vector3 = em.global_position if em != null else sp
+				var en: Vector3 = em.global_basis.z.normalized() if em != null else -sun
+				var row := 0
+				for r in [["near", 16.0 * w.radius() / 15.0], ["dock", w.radius() + 60.0], ["mid", 250.0], ["far", 600.0]]:
+					var dir := en.rotated(Vector3.UP, 0.35)
+					var cp: Vector3 = ec + dir * float(r[1]) + Vector3(0, float(r[1]) * 0.15, 0)
+					_place(Vector3(cp.x, 0, cp.z), -dir)
+					main.ship.visible = false
+					await _frames(3)
+					main.set_process(false)
+					main.cam.global_position = cp
+					main.cam.look_at(ec, Vector3.UP)
+					await _frames(6)
+					await _shot("emb_%s_%s" % [s, r[0]])
+					var img := root.get_texture().get_image()
+					img.convert(Image.FORMAT_RGBA8)
+					var c := img.get_size() / 2   # (the camera looks at the emblem)
+					var px := 0.0
+					if em != null:
+						px = (main.cam.unproject_position(ec + em.global_basis.x * StationWheel.EMBLEM_SIZE * 0.5)
+								- main.cam.unproject_position(ec - em.global_basis.x * StationWheel.EMBLEM_SIZE * 0.5)).length()
+					print("EMB %s %s %.1f px" % [s, r[0], px])
+					var crop := img.get_region(Rect2i(c.x - 120, c.y - 120, 240, 240))
+					sheet.blit_rect(crop, Rect2i(0, 0, 240, 240), Vector2i(col * 240, row * 240))
+					if r[0] == "dock":   # and the same 3x, pixels kept, to judge what reads
+						var z := img.get_region(Rect2i(c.x - 40, c.y - 40, 80, 80))
+						z.resize(240, 240, Image.INTERPOLATE_NEAREST)
+						row += 1
+						sheet.blit_rect(z, Rect2i(0, 0, 240, 240), Vector2i(col * 240, row * 240))
+					main.set_process(true)
+					row += 1
+				col += 1
+			sheet.save_png("%s/emblems_sheet.png" % out)
+			print("SHEET ", out)
 		"change":
 			_place(sp + sun * 90.0, -sun)
 			await _frames(30)

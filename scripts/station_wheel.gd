@@ -18,11 +18,16 @@ const RADIUS := {"single": 15.0, "double": 20.0}   # outer ring radius as drawn 
 const DOUBLE_K := 4.0 / 3.0                        # the double's layout is built at the single's size
 const SPIN := 0.035                                # ring turn, radians a second (a turn in ~3 min)
 const DIM_TIME := 0.5                              # lights out, then on again, each this long
-## The holder's emblem on the crest over the bay (markers HeadEmblem, -Aim, -Up from the builder): the four sides'
-## bold small emblems (GoodsCard.SUITS order), the throne for Corith, none for neutral.
-const EMBLEM_SUIT := {"ossuren": 0, "vael": 1, "karst": 2, "nacre": 3}
-const EMBLEM_SIZE := 4.4    # metres across at scale 1 (the crest's face is ~5 wide, 4.4 down)
+## The holder's logo on the crest over the bay (markers HeadEmblem, -Aim, -Up from the builder): the four sides'
+## crests (GoodsCard.crest_rect, SUITS order), the Emperor's for Corith, none for neutral. Its mip levels drawn under
+## ~48 px are the simple figure instead (GoodsCard.figure_rect), so from far the bold shape reads, with no switch:
+## the filtering crossfades. On a dark slab cut to the cartouche's own outline.
+const EMBLEM_SUIT := {"ossuren": 0, "vael": 1, "karst": 2, "nacre": 3, "corith": GoodsCard.LOGO_EMPEROR}
+const EMBLEM_SIZE := 4.6    # the crest's square cell, metres at scale 1 (the cartouche fills ~0.92 of it; the crest's face is ~5 wide, 4.4 down)
 const EMBLEM_GLOW := 7.0    # the lit bed behind it, metres across
+const EMBLEM_PX := 256      # the crest's texture (the 160 px crest upscaled; ~160 px is the most it is drawn); mip 2 (64) the last crest, mip 3 (32) on the figure
+static var emblem_fig_from := 3  # (a var so tools can try other crossovers before the first emblem is made)
+const EMBLEM_FIG_K := 0.78  # the figure's share of the cell
 
 static var _part_meshes := {}  # name -> Mesh
 static var _markers := {}      # name -> [position, scale]
@@ -201,37 +206,96 @@ func _set_mat(m: Material) -> void:
 		mi.material_override = m
 
 
-## The side's emblem cut out of the cards' atlas (or the throne), mipmapped, kept per side.
+## The side's logo (GoodsCard's logos atlas), kept per side: the crest in the large mip levels, the figure from
+## emblem_fig_from down (the same cell, the figure centred at EMBLEM_FIG_K of it).
 static func emblem_tex(s: String) -> Texture2D:
 	if _emblems.has(s):
 		return _emblems[s]
 	var t: Texture2D = null
-	var src: Texture2D = null
-	var r := Rect2i()
-	if EMBLEM_SUIT.has(s):
-		src = GoodsCard.atlas()
-		r = GoodsCard.emblem_small_rect(EMBLEM_SUIT[s])
-	elif s == "corith":
-		src = GoodsCard.throne_tex()
-		r = GoodsCard.THRONE_SMALL
-	if src != null:
-		var img := src.get_image().get_region(r)
-		img.clear_mipmaps()
-		img.resize(r.size.x * 4, r.size.y * 4, Image.INTERPOLATE_CUBIC)  # (soft edges when big on screen)
-		img.generate_mipmaps()
-		t = ImageTexture.create_from_image(img)
+	var src := GoodsCard.logo_tex()
+	if EMBLEM_SUIT.has(s) and src != null:
+		var atlas := src.get_image()
+		var k: int = EMBLEM_SUIT[s]
+		var crest := atlas.get_region(GoodsCard.crest_rect(k))
+		crest.clear_mipmaps()
+		crest.resize(EMBLEM_PX, EMBLEM_PX, Image.INTERPOLATE_CUBIC)  # (soft edges when big on screen)
+		crest.generate_mipmaps()
+		var fig_px := int(EMBLEM_PX * EMBLEM_FIG_K)
+		var fig := atlas.get_region(GoodsCard.figure_rect(k))
+		fig.clear_mipmaps()
+		fig.resize(fig_px, fig_px, Image.INTERPOLATE_CUBIC)
+		var cell := Image.create(EMBLEM_PX, EMBLEM_PX, false, Image.FORMAT_RGBA8)
+		cell.blit_rect(fig, Rect2i(Vector2i.ZERO, fig.get_size()), Vector2i.ONE * ((EMBLEM_PX - fig_px) / 2))
+		cell.generate_mipmaps()
+		var data := crest.get_data()
+		var cut := crest.get_mipmap_offset(emblem_fig_from)
+		var tail := cell.get_data().slice(cut)
+		data = data.slice(0, cut)
+		data.append_array(tail)
+		t = ImageTexture.create_from_image(Image.create_from_data(EMBLEM_PX, EMBLEM_PX, true, Image.FORMAT_RGBA8, data))
 	_emblems[s] = t
 	return t
 
 
-## A soft-edged white disc (alpha), made once.
+## The dark slab behind the logo: the cartouche's own outline (read off the first crest: inside its frame line),
+## grown a little, soft-edged, white (alpha) in the same cell as the crest. Made once.
 static func _disc_tex() -> Texture2D:
 	if _disc == null:
-		var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
-		for y in 64:
-			for x in 64:
-				var d := Vector2(x + 0.5 - 32.0, y + 0.5 - 32.0).length() / 32.0
-				img.set_pixel(x, y, Color(1, 1, 1, 0.92 * clampf((1.0 - d) / 0.08, 0.0, 1.0)))
+		var src := GoodsCard.logo_tex()
+		if src == null:
+			return null
+		var r := GoodsCard.crest_rect(0)
+		var a := src.get_image().get_region(r)
+		a.clear_mipmaps()
+		a.convert(Image.FORMAT_RGBA8)
+		var ab := a.get_data()
+		var n := r.size.x
+		# outside = reached from the border through clear pixels; the slab is everything else
+		var out := PackedByteArray()
+		out.resize(n * n)
+		var todo: Array[int] = []
+		for i in n:
+			todo.append_array([i, (n - 1) * n + i, i * n, i * n + n - 1])
+		while not todo.is_empty():
+			var p: int = todo.pop_back()
+			if out[p] == 1 or ab[p * 4 + 3] > 89:
+				continue
+			out[p] = 1
+			var x := p % n
+			var y := p / n
+			if x > 0: todo.append(p - 1)
+			if x < n - 1: todo.append(p + 1)
+			if y > 0: todo.append(p - n)
+			if y < n - 1: todo.append(p + n)
+		# distance from the slab (3-4 chamfer, two passes), to grow it a few px with a soft edge
+		var dist := PackedFloat32Array()
+		dist.resize(n * n)
+		for p in n * n:
+			dist[p] = 0.0 if out[p] == 0 else 999.0
+		for y in n:
+			for x in n:
+				var p := y * n + x
+				if x > 0: dist[p] = minf(dist[p], dist[p - 1] + 1.0)
+				if y > 0:
+					dist[p] = minf(dist[p], dist[p - n] + 1.0)
+					if x > 0: dist[p] = minf(dist[p], dist[p - n - 1] + 1.4)
+					if x < n - 1: dist[p] = minf(dist[p], dist[p - n + 1] + 1.4)
+		for y in range(n - 1, -1, -1):
+			for x in range(n - 1, -1, -1):
+				var p := y * n + x
+				if x < n - 1: dist[p] = minf(dist[p], dist[p + 1] + 1.0)
+				if y < n - 1:
+					dist[p] = minf(dist[p], dist[p + n] + 1.0)
+					if x < n - 1: dist[p] = minf(dist[p], dist[p + n + 1] + 1.4)
+					if x > 0: dist[p] = minf(dist[p], dist[p + n - 1] + 1.4)
+		const GROW := 3.0  # px of the 160 cell past the frame line
+		var px := PackedByteArray()
+		px.resize(n * n * 4)
+		px.fill(255)
+		for p in n * n:
+			px[p * 4 + 3] = int(240.0 * clampf((GROW + 1.0 - dist[p]) / 1.5, 0.0, 1.0))
+		var img := Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, px)
+		img.resize(256, 256, Image.INTERPOLATE_CUBIC)
 		img.generate_mipmaps()
 		_disc = ImageTexture.create_from_image(img)
 	return _disc
@@ -244,11 +308,11 @@ func _build_emblem(head: Node3D) -> void:
 	var n: Vector3 = (_markers["HeadEmblemAim"][0] - at).normalized()
 	var up: Vector3 = (_markers["HeadEmblemUp"][0] - at).normalized()
 	var b := Basis(up.cross(n).normalized(), up, n)   # the quad faces +Z = out of the crest
-	# a glow of the side's light round a dark disc, the emblem on the disc: it reads on any body colour
+	# a glow of the side's light round a dark slab, the logo on the slab: it reads on any body colour
 	for k in 3:
 		var mi := MeshInstance3D.new()
 		var q := QuadMesh.new()
-		q.size = Vector2.ONE * [EMBLEM_GLOW, EMBLEM_SIZE * 1.08, EMBLEM_SIZE][k]
+		q.size = Vector2.ONE * [EMBLEM_GLOW, EMBLEM_SIZE, EMBLEM_SIZE][k]
 		mi.mesh = q
 		mi.transform = Transform3D(b, at + n * (0.02 + 0.03 * k))
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
