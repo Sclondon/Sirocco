@@ -624,6 +624,16 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   encounter, takes every choice and takes the phone stills. Words and layout Claude's.
   No timer (`Main.next_encounter` is unused, kept for old tools).
   `traffic.enabled = false` (tools) stops meetings and new ships. Numbers in DESIGN.md, Claude's picks.
+  **Hails are run into, not pop-ups** (the coordinator, 2026-12-23, after a release check met ~12 trader hails
+  in a row near Earth, from ships landing and lifting off; the user wants encounters to be something you run into):
+  `Traffic.may_hail(pos)` is the one rule for lane and Traffic traders: one shared pause after ANY encounter box
+  (`hail_days` 3 game days AND `hail_wait` 90 s of flight; `Traffic._process` notes every `S.POPUP`), never from a
+  ship landing or lifting off (`efwd` set), never within `hail_planet_clear` (250) of a planet's surface (landing,
+  or an orbit about to catch you), never the same ship twice (a group's `met`, a trader's `hailed`, never reset),
+  and only when flown up to on purpose (heading at it within `hail_aim` 25 degrees, or slowed under `hail_slow` 0.5
+  of top speed). Pirates keep their own rule but wait `pirate_pause` (20 s of flight) after another encounter.
+  `tools/hail_check.gd`: the bot flies to Earth from three sides with the pause run out (0 hails each; 2 each with
+  the old rule) and then flies up to a lane trader in open space (1 hail). Numbers Claude's.
 - **Other ships shrink with distance, never pop** (the user, 2026-12-22: "ships often pop in an out of existence,
   they should instead just shrink when they get too far away"). One curve, `scripts/far_size.gd` (`FarSize`), for
   every ship the player doesn't fly, by its distance from the player's ship (through a live gate mouth too,

@@ -892,10 +892,12 @@ func _process(delta: float) -> void:
 		# sized by the distance through a live gate mouth when that is shorter: then it is drawn for the portal's view
 		# only, so the main view doesn't show it full size far off beyond the mouth
 		_portal_only(n, float(e[0]) < (m["dp"] as Vector3).distance_to(me) - 1.0)
-		if g["kind"] == "trader" and not g["hailed"] and int(g["layer"]) == Data.current_layer and main.traffic != null \
-				and main.traffic.enabled and (m["pos"] as Vector3).distance_to(me) < main.traffic.hail * _reach_k() \
-				and main.traffic._free():
+		# hails: never from a ship landing or lifting off (efwd set), never the same group twice (met), and only by
+		# Traffic.may_hail's shared rules (a pause after any encounter, flown up to on purpose, clear of planets)
+		if g["kind"] == "trader" and not g.get("met", false) and m["efwd"] == null and int(g["layer"]) == Data.current_layer \
+				and main.traffic != null and main.traffic.may_hail(m["pos"]):
 			g["hailed"] = true
+			g["met"] = true
 			main.meet_trader(n)
 	_draw_lights(cam_p, me)
 	_draw_outposts(delta)
