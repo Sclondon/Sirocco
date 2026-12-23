@@ -156,6 +156,19 @@ shimmer is in the map, no shader change.
 - **Price**: 0.5x base on a spice world; anywhere else 1.3x plus 0.35x per 1000 units from the nearest spice world,
   up to 2.6x (`Data.spice_markup`), with the usual drift and the 2.5% per unit bought or sold. Spice is on no
   port's cheap or dear list but the three.
+- **Three grades** (the user, 2026-12-22: "we need 3 types of spice from teh 3 spice planets as well, of different
+  grades"; one grade per world is the coordinator's reading, the rest Claude's picks): **Spice** (good 1, Ochre, orange,
+  common: base 140, 1 tank unit a crate), **Rose** (good 7, Ember, magenta, finer: base 250, 1.6 a crate), **Azure**
+  (good 8, Cerule, iridescent blue, rarest: base 420, 2.5 a crate). Each is 0.5x base only on its own world and
+  priced elsewhere by distance from it (`Data.SPICE_CURVE`: next door 1.3 / 1.0 / 0.8x, +0.35 / 0.3 / 0.3 per 1000,
+  at most 2.6 / 2.1 / 1.75x), so better grades pay more per crate on a long haul but need more gold up front and
+  little next door. Sums over the real map (`tools/spice_sums.gd`, prices at rest): best single crate Spice Ochre to
+  Ember +294 (4.2x the gold), Rose Ember to Cress +400 (3.2x), Azure Cerule to Halde +525 (2.5x); 20 crates sold in a
+  row +4,028 / +5,195 / +6,380; next door +123 / +195 (Mirage) / +149 (Tarn). The best other good is Relics, +288 a
+  crate (2.2x). One tank, one number: a crate of any grade fills it by its strength. A fill uses hold spice first,
+  lowest grade first, whole crates while they fit, then buys the grade cheapest per tank unit at that port (Azure at
+  36 ports, Rose at 14, Spice at 1 on the map as it is), the last part pro rata; so no port leaves you stranded.
+  Runs are not saved, so no old saves to convert (only the best score is kept); good 1 keeps its number.
 - **Tank**: its own tank, not the hold (Claude's pick: cargo you carry to sell and fuel you burn are different
   decisions, and a separate gauge is clearer). Drifter 10, Lancer and Veil 10-12, Mantle 16, Regent 18, Barge 24;
   the tank upgrade (shipyard, after guns) adds 6 a level for 400 / 900 / 1800 / 3400. Starts full. At a port one
@@ -168,7 +181,7 @@ shimmer is in the map, no shader change.
 - The smoke bot fills its tank at every port and is never left dry.
 Numbers are Claude's picks.
 
-Base prices: Water 24, Spice 140, Ore 45, Silk 95, Parts 75, Glass 60, Relics 240. Cheap is about 0.55x, dear about
+Base prices: Water 24, Spice 140, Ore 45, Silk 95, Parts 75, Glass 60, Relics 240, Rose 250, Azure 420. Cheap is about 0.55x, dear about
 1.75x. Each planet's price per good also has a factor that drifts back toward 1 and wanders a little each day; each
 unit bought raises it 2.5%, each unit sold lowers it the same (so buying and selling in one port gains nothing).
 The star chart opens on all fourteen systems (stars, planets as dots, days away, the goods visited ports sell

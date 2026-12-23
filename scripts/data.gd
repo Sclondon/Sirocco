@@ -2,14 +2,18 @@ class_name Data
 extends RefCounted
 ## Fixed tables: goods, planets, upgrades. All names and numbers are placeholders (Claude's picks).
 
-const GOODS := [ # goods: 0 water, 1 spice, 2 ore, 3 silk, 4 parts, 5 glass, 6 relics
+const GOODS := [ # goods: 0 water, 1 spice, 2 ore, 3 silk, 4 parts, 5 glass, 6 relics, 7 rose, 8 azure (7-8 are spice too)
 	{"name": "Water", "base": 24, "color": Color(0.45, 0.75, 0.95)},
-	{"name": "Spice", "base": 140, "color": Color(0.95, 0.5, 0.12)},
+	{"name": "Spice", "base": 140, "color": Color(0.95, 0.5, 0.12), "fuel": 1.0, "grade": 1, "from": "Ochre"},
 	{"name": "Ore", "base": 45, "color": Color(0.62, 0.56, 0.5)},
 	{"name": "Silk", "base": 95, "color": Color(0.88, 0.42, 0.72)},
 	{"name": "Parts", "base": 75, "color": Color(0.5, 0.78, 0.55)},
 	{"name": "Glass", "base": 60, "color": Color(0.55, 0.95, 0.92)},
 	{"name": "Relics", "base": 240, "color": Color(0.98, 0.85, 0.3)},
+	# the finer spices (the user, 2026-12-22: "we need 3 types of spice from teh 3 spice planets as well, of different
+	# grades"): one grade per spice world, after the common Spice above (see SPICES below)
+	{"name": "Rose", "base": 250, "color": Color(0.92, 0.3, 0.72), "fuel": 1.6, "grade": 2, "from": "Ember"},
+	{"name": "Azure", "base": 420, "color": Color(0.35, 0.7, 1.0), "fuel": 2.5, "grade": 3, "from": "Cerule"},
 ]
 
 # The map: twelve great houses, the imperial world and our own Solar System (the user, 2026-12-21: "Lets have 12
@@ -386,7 +390,7 @@ const PLANETS := [
 			"caps": 0.0, "craters": 0,
 			"clouds": 0.15, "cloud_col": Color(1.0, 1.0, 1.0), "storms": [],
 			"atmo": Color(1.0, 0.85, 0.5), "atmo_k": 0.7, "atmo_thick": 0.07}},
-	{"name": "Ember", "system": 11, "angle": 230.0, "orbit": 520.0, "radius": 52.0, "spice": true, "cheap": [1], "dear": [2, 0],
+	{"name": "Ember", "system": 11, "angle": 230.0, "orbit": 520.0, "radius": 52.0, "spice": true, "cheap": [7], "dear": [2, 0],
 		"look": {"gen": {"type": "desert", "plates": 15, "cont": 0.5, "mountains": 0.4, "hills": 0.25, "relief": 0.1, "crags": 0.04, "erg": 0.0, "massif_at": 0.72, "canyon_at": 0.9, "draa_n": 16, "bend": 0.16, "dune_k": 0.35, "slip_k": 0.25, "reg": 0.42, "tone": 0.6, "tone_k": 0.22, "crescents": 0.0, "rock": Color(0.26, 0.04, 0.16), "salt": Color(1, 0.82, 0.92), "pans": 0.06},
 			"kind": "desert", "seed": 227, "dot": Color(1.0, 0.3, 0.75), "dunes": 1.0,
 			"land": [Color(0.36, 0.04, 0.24), Color(0.7, 0.1, 0.46), Color(0.94, 0.3, 0.68), Color(1.0, 0.62, 0.86)],
@@ -404,7 +408,7 @@ const PLANETS := [
 			"clouds": 0.4, "cloud_col": Color(0.7, 0.62, 0.85), "storms": [[22.0, 20.0, 32.0], [-18.0, 230.0, 26.0]],
 			"atmo": Color(0.7, 0.5, 1.0), "atmo_k": 0.9, "atmo_thick": 0.08}},
 	# a spice world (was Scald, a lava world with no port, until 2026-12-21): blue sand that shifts hue across its dunes
-	{"name": "Cerule", "system": 12, "angle": 320.0, "orbit": 540.0, "radius": 56.0, "spice": true, "cheap": [1], "dear": [0, 5],
+	{"name": "Cerule", "system": 12, "angle": 320.0, "orbit": 540.0, "radius": 56.0, "spice": true, "cheap": [8], "dear": [0, 5],
 		"look": {"gen": {"type": "desert", "plates": 11, "cont": 0.45, "mountains": 0.3, "hills": 0.2, "relief": 0.08, "crags": 0.03, "erg": 0.25, "massif_at": 0.86, "draa_n": 30, "bend": 0.07, "dune_k": 0.4, "slip_k": 0.3, "reg": 0.45, "tone": 0.6, "tone_k": 0.25, "crescents": 0.0, "star_f": 16.0, "rock": Color(0.04, 0.08, 0.26), "salt": Color(0.85, 0.95, 1)},
 			"kind": "desert", "seed": 233, "dot": Color(0.3, 0.6, 1.0), "dunes": 1.0, "iridescent": 1.0,
 			"land": [Color(0.04, 0.1, 0.34), Color(0.1, 0.3, 0.7), Color(0.26, 0.58, 0.95), Color(0.66, 0.86, 1.0)],
@@ -798,7 +802,16 @@ static func hull_stat(h: int, k: String) -> int:
 # "Spice should work as gas for ships and there's should only be 3 spice planets in the galaxy"). The ship has its
 # own tank (RunState.fuel, up to fuel_max: the hull's "tank" plus TANK_STEP per tank upgrade), filled at a port from
 # spice in the hold first, then bought at the port's spice price. Numbers Claude's picks.
-const SPICE := 1 # the good that is fuel
+const SPICE := 1 # the common grade (Ochre's), the good that stands for fuel (its colour is the tank's)
+## The three grades, one per spice world, lowest first (the user, 2026-12-22: "3 types of spice from teh 3 spice
+## planets as well, of different grades"). Each row of GOODS says its "grade" (1-3, pips on the stall), "fuel" (tank
+## units a crate gives: better grades burn longer) and "from" (the planet it is made on, the one place it is cheap).
+## One tank, one fuel number: any grade fills it by its strength. Numbers Claude's picks.
+const SPICES: Array[int] = [1, 7, 8]
+## Each grade's price away from its source: [share next door, rise per 1000 units from the source, most]. The better
+## grades start dearer (their base) but sell for less next door and stop lower, so a long haul of Azure pays most per crate but
+## costs the most gold up front, and no one run beats the rest (DESIGN.md "Three grades").
+const SPICE_CURVE := {1: [1.3, 0.35, 2.6], 7: [1.0, 0.3, 2.1], 8: [0.8, 0.3, 1.75]}
 const TANK_STEP := 6 # spice per tank upgrade
 const BURN_CRUISE := 0.025 # spice a second at full speed (times speed share; drifting or stopped burns nothing)
 const BURN_FOLD := 0.35 # spice a second while the fold drive runs (the big cost)
@@ -826,14 +839,37 @@ static func spice_worlds() -> Array[int]:
 	return out
 
 
-## Spice's price share at port p: cheap on a spice world, dearer with distance from the nearest one.
-static func spice_markup(p: int) -> float:
-	if bool(PLANETS[p].get("spice", false)):
+static func is_spice(g: int) -> bool:
+	return SPICES.has(g)
+
+
+## Tank units one crate of good g gives (0 for goods that are not spice).
+static func fuel_per(g: int) -> float:
+	return float(GOODS[g].get("fuel", 0.0))
+
+
+static func grade(g: int) -> int:
+	return int(GOODS[g].get("grade", 0))
+
+
+## The planet spice grade g is made on (-1 if none).
+static func spice_source(g: int) -> int:
+	var named := String(GOODS[g].get("from", ""))
+	for i in PLANETS.size():
+		if String(PLANETS[i]["name"]) == named:
+			return i
+	return -1
+
+
+## A spice grade's price share at port p: cheap on its own world, dearer with distance from it (SPICE_CURVE).
+## (g defaults to the common grade, for old callers.)
+static func spice_markup(p: int, g: int = SPICE) -> float:
+	var src := spice_source(g)
+	if p == src:
 		return SPICE_AT_SOURCE
-	var d := INF
-	for w in spice_worlds():
-		d = minf(d, planet_pos(p).distance_to(planet_pos(w)))
-	return minf(SPICE_NEAR + SPICE_PER_1000 * d / 1000.0, SPICE_MAX)
+	var c: Array = SPICE_CURVE.get(g, [SPICE_NEAR, SPICE_PER_1000, SPICE_MAX])
+	var d := planet_pos(p).distance_to(planet_pos(src)) if src >= 0 else 0.0
+	return minf(float(c[0]) + float(c[1]) * d / 1000.0, float(c[2]))
 
 
 ## How likely pirates are in system s, times the usual (Sable, pirate country round a spice world: 1.8).

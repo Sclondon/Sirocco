@@ -70,8 +70,8 @@ func fire_interval() -> float:
 func price(p: int, g: int) -> int:
 	var d: Dictionary = Data.PLANETS[p]
 	var m := 1.0
-	if g == Data.SPICE: # cheap only on the three spice worlds, dearer the further from them (Data.spice_markup)
-		m = Data.spice_markup(p)
+	if Data.is_spice(g): # each grade cheap only on its own spice world, dearer the further from it (Data.spice_markup)
+		m = Data.spice_markup(p, g)
 	elif (d["cheap"] as Array).has(g):
 		m = 0.55
 	elif (d["dear"] as Array).has(g):
@@ -207,68 +207,93 @@ func dry() -> bool:
 	return fuel <= 0.0
 
 
-## Whole units of spice the tank can still take.
-func fuel_room() -> int:
-	return floori(fuel_max() - fuel + 0.001)
-
-
 ## How much the tank can still take, fractions included (a tank at 9.4 of 10 still gets topped up).
 func fuel_gap() -> float:
 	return maxf(0.0, fuel_max() - fuel)
 
 
-## The part of a unit left after the whole ones (bought pro rata), or 0 when it is too small to bother with.
-func _fuel_frac() -> float:
-	var f := fuel_gap() - fuel_room()
-	return f if f > 0.01 else 0.0
+## The spice grade port p sells fuel cheapest in (gold per tank unit): what a fill buys there.
+func fuel_grade(p: int) -> int:
+	var best := Data.SPICE
+	var low := INF
+	for g in Data.SPICES:
+		var each := price(p, g) / Data.fuel_per(g)
+		if each < low:
+			low = each
+			best = g
+	return best
 
 
-## What filling the tank at port p would cost: spice from the hold first (already yours), the rest at the port's
-## spice price.
+## What filling the tank at port p would cost: the same walk as fill(), not applied.
 func fill_cost(p: int) -> int:
-	var buy_n := maxi(0, fuel_room() - cargo[Data.SPICE])
-	# walk fill()'s own loop (each unit bought raises the price by STEP), so the button shows what the tap charges
-	var keep: float = factors[p][Data.SPICE]
-	var total := 0
-	for k in buy_n:
-		total += price(p, Data.SPICE)
-		factors[p][Data.SPICE] = float(factors[p][Data.SPICE]) * STEP
-	if _fuel_frac() > 0.0:
-		total += ceili(price(p, Data.SPICE) * _fuel_frac())
-	factors[p][Data.SPICE] = keep
-	return total
+	return int(_fill(p, false)["cost"])
 
 
-## One tap fills the tank at port p: hold spice first, then as much as the gold buys (each unit bought raises the
-## price, as in the market). Returns how many units went in.
+## Would a fill at port p put anything in the tank (spice in the hold, or gold for some)?
+func can_fill(p: int) -> bool:
+	return float(_fill(p, false)["gain"]) > 0.001
+
+
+## One tap fills the tank at port p (Data.SPICES: any grade fills it by its strength):
+## 1. whole crates from the hold, lowest grade first, while each fits;
+## 2. then whole crates bought in the grade that is cheapest per tank unit here (each raises its price, as in the
+##    market);
+## 3. the last part of a crate bought pro rata, or, if the gold won't stretch, one more crate from the hold (its
+##    spare is lost).
+## Returns how many crates went in.
 func fill(p: int) -> int:
+	return int(_fill(p, true)["n"])
+
+
+func _fill(p: int, apply: bool) -> Dictionary:
+	var keep_fuel := fuel
+	var keep_gold := gold
+	var keep_cargo := cargo.duplicate()
+	var keep_paid := paid.duplicate()
+	var keep_f: Array = (factors[p] as Array).duplicate()
 	var n := 0
-	while fuel_room() > 0 and cargo[Data.SPICE] > 0:
-		var a := avg_paid(Data.SPICE)
-		cargo[Data.SPICE] -= 1
-		paid[Data.SPICE] = maxi(0, paid[Data.SPICE] - a)
-		fuel += 1.0
+	var cost := 0
+	for g in Data.SPICES:
+		while cargo[g] > 0 and fuel_gap() >= Data.fuel_per(g) - 0.001:
+			paid[g] = maxi(0, paid[g] - avg_paid(g))
+			cargo[g] -= 1
+			fuel += Data.fuel_per(g)
+			n += 1
+	var b := fuel_grade(p)
+	var per := Data.fuel_per(b)
+	while fuel_gap() >= per - 0.001 and gold >= price(p, b):
+		cost += price(p, b)
+		gold -= price(p, b)
+		factors[p][b] = float(factors[p][b]) * STEP
+		fuel += per
 		n += 1
-	while fuel_room() > 0 and gold >= price(p, Data.SPICE):
-		gold -= price(p, Data.SPICE)
-		factors[p][Data.SPICE] = float(factors[p][Data.SPICE]) * STEP
-		fuel += 1.0
-		n += 1
-	# the last part of a unit: bought pro rata, or a crate from the hold if the gold won't stretch
-	var f := _fuel_frac()
-	if fuel_room() <= 0 and f > 0.0:
-		var c := ceili(price(p, Data.SPICE) * f)
+	var f := fuel_gap() / per
+	if f > 0.01 and f < 1.0:
+		var c := ceili(price(p, b) * f)
 		if gold >= c:
+			cost += c
 			gold -= c
-			factors[p][Data.SPICE] = float(factors[p][Data.SPICE]) * pow(STEP, f)
+			factors[p][b] = float(factors[p][b]) * pow(STEP, f)
 			fuel = fuel_max()
-		elif cargo[Data.SPICE] > 0:
-			paid[Data.SPICE] = maxi(0, paid[Data.SPICE] - avg_paid(Data.SPICE))
-			cargo[Data.SPICE] -= 1
-			fuel = fuel_max()
-	if fuel_room() <= 0 and fuel_gap() < 0.01:
+		else:
+			for g in Data.SPICES:
+				if cargo[g] > 0:
+					paid[g] = maxi(0, paid[g] - avg_paid(g))
+					cargo[g] -= 1
+					fuel = fuel_max()
+					n += 1
+					break
+	if fuel_gap() < 0.01:
 		fuel = maxf(fuel, fuel_max() - 0.001)
-	return n
+	fuel = minf(fuel, fuel_max())
+	var gain := fuel - keep_fuel
+	if not apply:
+		fuel = keep_fuel
+		gold = keep_gold
+		cargo.assign(keep_cargo)
+		paid.assign(keep_paid)
+		factors[p] = keep_f
+	return {"n": n, "cost": cost, "gain": gain}
 
 
 ## What a tow to a port costs (dry or wrecked out there): a base and a share of the distance.

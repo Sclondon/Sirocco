@@ -385,7 +385,7 @@ func refresh() -> void:
 		var fc := run.fill_cost(main.docked_at) if docked else 0
 		_p_fix.visible = docked and run.fuel_gap() > 0.01
 		_p_fix_l.text = str(fc)
-		_p_fix.disabled = run.cargo[Data.SPICE] <= 0 and run.gold < run.price(main.docked_at, Data.SPICE)
+		_p_fix.disabled = not run.can_fill(main.docked_at)
 	else:
 		var rc := run.repair_cost()
 		_p_fix.visible = hull and docked and rc > 0

@@ -45,6 +45,7 @@ var _grid: GridContainer
 var _bay_group := ButtonGroup.new()
 var _bays: Array[Dictionary] = []
 var _dock: PanelContainer
+var _exchange: TradeExchange # the market page since 2026-12-22 (the old stall, _market and _dock, is retired: built, never shown)
 var _dock_name: Label
 var _dock_held: Label
 var _sell_b: Button
@@ -100,6 +101,11 @@ func _ready() -> void:
 	_pages.size_flags_stretch_ratio = 1.7
 	_pages.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_market()
+	_exchange = TradeExchange.new()
+	_exchange.name = "Exchange"
+	_exchange.port = self
+	_exchange.changed.connect(_refresh_header)
+	_pages.add_child(_exchange)
 	_build_yard()
 	_build_ships()
 	_build_dock()
@@ -578,6 +584,7 @@ func _process(delta: float) -> void:
 
 func open(p: int) -> void:
 	planet = p
+	_exchange.clear() # (a pending exchange is dropped on leaving; a new visit starts empty)
 	var s := Skins.for_planet(p)
 	if s != skin:
 		set_skin(s)
@@ -599,6 +606,7 @@ func set_skin(s: String) -> void:
 	_valance.texture = Skins.tex(s, "valance")
 	var pal := Skins.pal(s)
 	_stage.set_glow(pal["glow"])
+	_exchange.set_glow(pal["glow"])
 	_hold.back = pal["bar_back"]
 	_dots.col = pal["text"]
 	for b in _ship_bars:
@@ -620,8 +628,9 @@ func show_tab(t: int) -> void:
 	tab = t
 	for i in _tab_buttons.size():
 		_tab_buttons[i].set_pressed_no_signal(i == t)
-	_market.visible = t == 0
-	_dock.visible = t == 0
+	_market.visible = false # (retired: the exchange below)
+	_dock.visible = false
+	_exchange.visible = t == 0
 	_yard.visible = t == 1
 	_ships.visible = t == 2
 	if t == 0:
@@ -639,6 +648,20 @@ func refresh() -> void:
 		return
 	var run := main.run
 	var pal := Skins.pal(skin)
+	_refresh_header()
+	if tab == 0:
+		_exchange.refresh()
+	elif tab == 1:
+		_refresh_yard(run, pal)
+	else:
+		_refresh_ships(run, pal)
+
+
+## The header plate only (planet, day, money, hold, tank): cheap, run on every pending change of the exchange.
+func _refresh_header() -> void:
+	if main == null or main.run == null or planet < 0:
+		return
+	var run := main.run
 	_name.text = Data.planet_name(planet)
 	_gold.text = str(run.gold)
 	_day.text = str(mini(floori(run.day), RunState.DAYS))
@@ -650,15 +673,10 @@ func refresh() -> void:
 	_fuel_l.text = "%d/%d" % [floori(run.fuel + 0.001), int(run.fuel_max())]
 	_fill.visible = run.fuel_gap() > 0.01
 	_fill_l.text = str(run.fill_cost(planet))
-	_fill.disabled = run.cargo[Data.SPICE] <= 0 and run.gold < run.price(planet, Data.SPICE)
-	if tab == 0:
-		_refresh_market(run, pal)
-	elif tab == 1:
-		_refresh_yard(run, pal)
-	else:
-		_refresh_ships(run, pal)
+	_fill.disabled = not run.can_fill(planet)
 
 
+## Retired with the stall (2026-12-22): the exchange (TradeExchange) is the market page now.
 func _refresh_market(run: RunState, pal: Dictionary) -> void:
 	for g in _bays.size():
 		var b: Dictionary = _bays[g]
