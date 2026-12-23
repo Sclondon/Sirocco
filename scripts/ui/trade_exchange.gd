@@ -142,6 +142,7 @@ var _melds_were := {}
 var _prize_was := -1
 var _lit_parts := {} # fitted part id -> msec it last added to the deal's value (its roundel on the rim lights)
 var _letters: HBoxContainer # the great houses' demands this port takes, as sealed letters by its name
+var _fines: HBoxContainer # what you owe here: a key per fine (this port's side's, and a bounty anywhere)
 var _demand_card: DemandCard # the demand whose prize is already counted in
 
 var _down_kind := ""
@@ -335,6 +336,10 @@ func _build_shop() -> void:
 	_letters.add_theme_constant_override("separation", 0)
 	_letters.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_name_row.add_child(_letters)
+	_fines = HBoxContainer.new()
+	_fines.add_theme_constant_override("separation", 6)
+	_fines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_name_row.add_child(_fines)
 	_demand_card = DemandCard.new()
 	_demand_card.course = func(p: int) -> void: # (the chart's planner, gates and all: MapUI.course_to)
 		if port != null and port.main != null and port.main.hud != null and port.main.hud.map != null:
@@ -1211,6 +1216,7 @@ func refresh() -> void:
 		t.set_meta("hint", String(hints[i]) if i < hints.size() else "")
 	_place_l.text = port.place_name()
 	_refresh_letters(run, p)
+	_refresh_fines(run, p)
 	_want.w = Cards.want(p)
 	_want.spent = not run.want_ready(p)
 	_want.tooltip_text = Cards.want_text(_want.w)
@@ -1279,6 +1285,58 @@ func _refresh_letters(run: RunState, p: int) -> void:
 		l.faction = int(d.faction)
 		l.near = run.toward(d) >= 1.0
 		l.queue_redraw()
+
+
+## Fines due here (the wanted rules, RunState.fine / pay_fine): this port's side's while you are wanted by it (its
+## table is shut to you till paid), and a bounty, payable at any port. A key each by the planet's name: the side's
+## emblem on a red seal and the sum; a tap lights it, a second pays. Hidden when nothing is owed.
+func _refresh_fines(run: RunState, p: int) -> void:
+	var owed: Array = []
+	var f := Data.planet_faction(p)
+	if f >= 0 and float(run.wanted_by[f]) >= 1.0 and run.fine(f) > 0:
+		owed.append(f)
+	if run.bounty >= 1.0 and run.fine(-1) > 0:
+		owed.append(-1)
+	while _fines.get_child_count() > owed.size():
+		var c := _fines.get_child(_fines.get_child_count() - 1)
+		_fines.remove_child(c)
+		c.queue_free()
+	while _fines.get_child_count() < owed.size():
+		var k := _FineKey.new()
+		k.custom_minimum_size = Vector2(196, 96)
+		k.focus_mode = Control.FOCUS_NONE
+		k.flat = true
+		k.pressed.connect(_fine_pressed.bind(k))
+		_fines.add_child(k)
+	for i in owed.size():
+		var k := _fines.get_child(i) as _FineKey
+		if k.f != int(owed[i]):
+			k.armed = false
+		k.f = int(owed[i])
+		k.amount = run.fine(k.f)
+		k.short = run.gold < k.amount
+		k.queue_redraw()
+
+
+func _fine_pressed(k: _FineKey) -> void:
+	var run := _run()
+	if port == null or run == null:
+		return
+	if k.short:
+		k.shake()
+		return
+	if not k.armed:
+		k.armed = true
+		k.queue_redraw()
+		return
+	if run.pay_fine(k.f, port.planet):
+		_q = {}
+		_cue("fine")
+		port.refresh()
+		refresh()
+	else:
+		k.armed = false
+		k.shake()
 
 
 func set_glow(c: Color) -> void:
@@ -2084,6 +2142,57 @@ class _Marks extends Control:
 ## spices (a crown). Spent-looking (dim, grey, struck through) while it is sated.
 ## Who a sale helps on the map (RunState quote().sway, the user's influence): the faction's small emblem with a
 ## chevron rising over it in its colour. A symbol only (the coordinator: no number).
+class _FineKey extends Button:
+	var f := -1 # the side owed, -1 a bounty
+	var amount := 0
+	var short := false
+	var armed := false
+	var _shake := 0.0
+	const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
+
+	func shake() -> void:
+		_shake = 0.35
+		set_process(true)
+
+	func _process(delta: float) -> void:
+		_shake = maxf(0.0, _shake - delta)
+		queue_redraw()
+		if _shake <= 0.0:
+			set_process(false)
+
+	func _draw() -> void:
+		var s := size
+		var dx := sin(_shake * 60.0) * 6.0 * (_shake / 0.35)
+		var r := minf(s.y * 0.42, 40.0)
+		var c := Vector2(r + 8.0 + dx, s.y * 0.5)
+		# a red wax seal: the side's emblem pressed in (a bounty: a hunter's sight)
+		var red := Color(0.62, 0.1, 0.09) if not armed else Color(0.85, 0.16, 0.12)
+		draw_circle(c, r + 3.0, Color(0, 0, 0, 0.55), true, -1.0, true)
+		draw_circle(c, r, red, true, -1.0, true)
+		draw_arc(c, r * 0.84, 0.0, TAU, 40, red.lightened(0.25), 3.0, true)
+		if f >= 0 and GoodsCard.atlas() != null:
+			var e := r * 1.2
+			draw_texture_rect_region(GoodsCard.atlas(), Rect2(c - Vector2(e, e) * 0.5, Vector2(e, e)), GoodsCard.emblem_small_rect(f), Color(1.0, 0.85, 0.75))
+		else:
+			var ink := Color(1.0, 0.85, 0.75)
+			draw_arc(c, r * 0.42, 0.0, TAU, 32, ink, 5.0, true)
+			for k in 4:
+				var d := Vector2.RIGHT.rotated(k * PI * 0.5)
+				draw_line(c + d * r * 0.25, c + d * r * 0.68, ink, 5.0, true)
+		# the sum, or a tick when lit to pay
+		var x := c.x + r + 10.0
+		var col := Color(1.0, 0.45, 0.35) if short else Color(1.0, 0.86, 0.5)
+		if armed:
+			var t := Vector2(x + 18.0, s.y * 0.5)
+			var pts := PackedVector2Array([t + Vector2(-16, 0), t + Vector2(-4, 13), t + Vector2(20, -15)])
+			draw_polyline(pts, Color(0, 0, 0, 0.6), 12.0, true)
+			draw_polyline(pts, Color(0.45, 1.0, 0.85), 7.0, true)
+		else:
+			draw_circle(Vector2(x + 12.0, s.y * 0.5), 11.0, Color(0.95, 0.72, 0.3), true, -1.0, true)
+			draw_string_outline(FONT, Vector2(x + 28.0, s.y * 0.5 + 13.0), str(amount), HORIZONTAL_ALIGNMENT_LEFT, -1, 38, 10, Color(0, 0, 0, 0.6))
+			draw_string(FONT, Vector2(x + 28.0, s.y * 0.5 + 13.0), str(amount), HORIZONTAL_ALIGNMENT_LEFT, -1, 38, col)
+
+
 class _SwayMark extends Control:
 	var f := -1
 

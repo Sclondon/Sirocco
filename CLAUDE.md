@@ -1072,7 +1072,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   planet's name open a `DemandCard` (also the chart's): who asks, the set's name ("Pair of Silk"), the set as
   small goods cards (blank faces with a mark or emblem where any card will do, the ones your hand holds lit in
   teal), "Any <faction> port" (Corith for the throne), days left, the prize, and a key that sets course to the
-  nearest port that takes it (hidden when docked at one). **Parts page** (`PartsPage`, tab 1): your slots
+  nearest port that takes it (hidden when docked at one). **Fines**: by the planet's name a key per fine due (`_refresh_fines`): this port's side's while you are wanted by it (`run.wanted_by[f]` 1+, its table shut to you), and a bounty (`run.bounty` 1+) at any port; a red seal with the side's emblem (a hunter's sight for a bounty) and the sum (`run.fine`), a tap lights it, a second pays (`run.pay_fine`), shaking when short. **Parts page** (`PartsPage`, tab 1): your slots
   (sell "+n" in green, two taps), then the port's offers (the price from `run.part_price`, red when short; dim with
   no free slot), or "won't sell you parts" when its faction dislikes you; rows grow to fill the page (128-176) and
   leave a gap where PortUI's leave key stands (on tabs 1 and 2 at the deny key's place upright, above the tabs

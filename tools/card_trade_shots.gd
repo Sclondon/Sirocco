@@ -190,6 +190,34 @@ func _touch_run() -> void:
 		await _frames(4)
 		var sold := not run.parts.has("feeder") and run.gold > g0
 		_check("two taps sell a part", sold, "%d -> %d %s" % [g0, run.gold, "" if sold else await _under(_mid(key))])
+	# wanted here, and a bounty: the fine keys by the name; two taps pay this side's
+	port.show_tab(0)
+	var f := Data.planet_faction(port.planet)
+	if f >= 0:
+		run.wanted_by[f] = 1.6
+		run.bounty = 1.2
+		run.gold = maxi(run.gold, 2000)
+		port.refresh()
+		ex.refresh()
+		await _wait(0.6)
+		_check("fine keys shown", ex._fines.get_child_count() == 2 and ex._fines.is_visible_in_tree(), "%d keys" % ex._fines.get_child_count())
+		await _shot("%dx%d_fines" % [DisplayServer.window_get_size().x, DisplayServer.window_get_size().y])
+		var fk := ex._fines.get_child(0) as Control
+		var g1 := run.gold
+		var due := run.fine(f)
+		await _tap(_mid(fk))
+		_check("first tap only lights it", run.gold == g1 and float(run.wanted_by[f]) >= 1.0)
+		await _tap(_mid(fk))
+		await _frames(4)
+		var paid := float(run.wanted_by[f]) == 0.0 and run.gold == g1 - due
+		_check("second tap pays the fine", paid, "%d -> %d, due %d %s" % [g1, run.gold, due, "" if paid else await _under(_mid(fk))])
+		_check("bounty key left", ex._fines.get_child_count() == 1)
+		run.bounty = 0.0
+		ex.refresh()
+		await _frames(4)
+		_check("no key when nothing owed", ex._fines.get_child_count() == 0)
+		port.show_tab(1)
+		await _frames(10)
 	# the leave key leaves
 	await _wait(0.3)
 	await _tap(_mid(port._leave_b))
