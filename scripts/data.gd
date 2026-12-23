@@ -397,7 +397,7 @@ const PLANETS := [
 			"caps": 0.0, "craters": 0,
 			"clouds": 0.15, "cloud_col": Color(1.0, 1.0, 1.0), "storms": [],
 			"atmo": Color(1.0, 0.85, 0.5), "atmo_k": 0.7, "atmo_thick": 0.07}},
-	{"name": "Ember", "dev": 2, "res": 3, "system": 11, "angle": 230.0, "orbit": 520.0, "radius": 52.0, "spice": true, "cheap": [7], "dear": [2, 0],
+	{"name": "Ember", "dev": 2, "res": 3, "system": 3, "angle": 230.0, "orbit": 600.0, "radius": 52.0, "spice": true, "cheap": [7], "dear": [2, 0],
 		"look": {"gen": {"type": "desert", "plates": 15, "cont": 0.5, "mountains": 0.4, "hills": 0.25, "relief": 0.1, "crags": 0.04, "erg": 0.0, "massif_at": 0.72, "canyon_at": 0.9, "draa_n": 16, "bend": 0.16, "dune_k": 0.35, "slip_k": 0.25, "reg": 0.42, "tone": 0.6, "tone_k": 0.22, "crescents": 0.0, "rock": Color(0.26, 0.04, 0.16), "salt": Color(1, 0.82, 0.92), "pans": 0.06},
 			"kind": "desert", "seed": 227, "dot": Color(1.0, 0.3, 0.75), "dunes": 1.0,
 			"land": [Color(0.36, 0.04, 0.24), Color(0.7, 0.1, 0.46), Color(0.94, 0.3, 0.68), Color(1.0, 0.62, 0.86)],
@@ -414,8 +414,10 @@ const PLANETS := [
 			"caps": 0.0, "craters": 20,
 			"clouds": 0.4, "cloud_col": Color(0.7, 0.62, 0.85), "storms": [[22.0, 20.0, 32.0], [-18.0, 230.0, 26.0]],
 			"atmo": Color(0.7, 0.5, 1.0), "atmo_k": 0.9, "atmo_thick": 0.08}},
-	# a spice world (was Scald, a lava world with no port, until 2026-12-21): blue sand that shifts hue across its dunes
-	{"name": "Cerule", "dev": 2, "res": 3, "system": 12, "angle": 320.0, "orbit": 540.0, "radius": 56.0, "spice": true, "cheap": [8], "dear": [0, 5],
+	# a spice world (was Scald, a lava world with no port, until 2026-12-21): blue sand that shifts hue across its dunes.
+	# At Lirr (Vael) since one spice world per faction (the user, 2026-12-23: "There should be 4 spice producing planets
+	# one for each faction at the start"); it was at Sable, where Carmine (last row) now stands
+	{"name": "Cerule", "dev": 2, "res": 3, "system": 9, "angle": 320.0, "orbit": 560.0, "radius": 56.0, "spice": true, "cheap": [8], "dear": [0, 5],
 		"look": {"gen": {"type": "desert", "plates": 11, "cont": 0.45, "mountains": 0.3, "hills": 0.2, "relief": 0.08, "crags": 0.03, "erg": 0.25, "massif_at": 0.86, "draa_n": 30, "bend": 0.07, "dune_k": 0.4, "slip_k": 0.3, "reg": 0.45, "tone": 0.6, "tone_k": 0.25, "crescents": 0.0, "star_f": 16.0, "rock": Color(0.04, 0.08, 0.26), "salt": Color(0.85, 0.95, 1)},
 			"kind": "desert", "seed": 233, "dot": Color(0.3, 0.6, 1.0), "dunes": 1.0, "iridescent": 1.0,
 			"land": [Color(0.04, 0.1, 0.34), Color(0.1, 0.3, 0.7), Color(0.26, 0.58, 0.95), Color(0.66, 0.86, 1.0)],
@@ -703,6 +705,17 @@ const PLANETS := [
 			"caps": 0.0, "craters": 8,
 			"clouds": 0.3, "cloud_col": Color(0.95, 0.98, 1.0), "storms": [],
 			"atmo": Color(0.6, 0.8, 1), "atmo_k": 0.8, "atmo_thick": 0.07}},
+	# Carmine (placeholder name), Karst's spice world at Sable, in Cerule's old place (the user, 2026-12-23: "There should be
+	# 4 spice producing planets one for each faction at the start"): a crimson, near-black glassy desert. Its maps are a
+	# recoloured stand-in of Cerule's until they are baked from this look. Last in the table so no planet changes index.
+	{"name": "Carmine", "dev": 2, "res": 3, "system": 12, "angle": 320.0, "orbit": 540.0, "radius": 54.0, "spice": true, "cheap": [8], "dear": [0, 5],
+		"look": {"gen": {"type": "desert", "plates": 11, "cont": 0.45, "mountains": 0.3, "hills": 0.2, "relief": 0.08, "crags": 0.03, "erg": 0.25, "massif_at": 0.86, "draa_n": 30, "bend": 0.07, "dune_k": 0.4, "slip_k": 0.3, "reg": 0.45},
+			"kind": "desert", "seed": 541, "dot": Color(0.85, 0.12, 0.2), "dunes": 1.0, "iridescent": 1.0,
+			"land": [Color(0.05, 0.01, 0.02), Color(0.22, 0.03, 0.06), Color(0.55, 0.06, 0.12), Color(0.9, 0.3, 0.32)],
+			"dust": Color(0.3, 0.03, 0.06),
+			"sea": 0.0, "caps": 0.0, "craters": 0,
+			"clouds": 0.12, "cloud_col": Color(0.9, 0.6, 0.62), "storms": [[16.0, 120.0, 24.0]],
+			"atmo": Color(0.95, 0.25, 0.3), "atmo_k": 0.85, "atmo_thick": 0.07}},
 ]
 
 # the default reach of a system (each has its own "reach", Data.system_reach); kept for older code
