@@ -99,6 +99,15 @@ func _run() -> void:
 	await _deal(0, 0)
 	_desk().set_deal(0)
 	await _wait(0.5)
+	if "--nan" in OS.get_cmdline_user_args(): # (layouts not real yet, as a page's first frames: the desk must refuse them and come back)
+		for i in 3:
+			_desk().lay_wide(Rect2(0, 0, 0, 0), Rect2(0, 0, NAN, 10))
+			_desk().lay_portrait(NAN)
+			_desk().place(Vector2(NAN, NAN), Vector2.INF, NAN)
+			print("NAN lay_ok ", _desk().lay_ok)
+			await process_frame
+		await _wait(0.5)
+		print("NAN after lay_ok ", _desk().lay_ok)
 	await _shot("none")
 	await _deal(2, 0)
 	await _shot("gain")
