@@ -28,11 +28,11 @@ const PAL := {
 	"glass": {"text": Color(1.0, 0.88, 0.66), "dim": Color(0.7, 0.68, 0.62), "glow": Color(0.62, 0.84, 1.0),
 		"buy_text": Color(0.85, 1.0, 0.95), "sell_text": Color(1.0, 0.88, 0.66), "cheap": Color(0.6, 0.95, 0.55),
 		"dear": Color(1.0, 0.52, 0.45), "bar": Color(1.0, 0.76, 0.42), "bar_back": Color(0.07, 0.07, 0.07),
-		"tint": Color(0.9, 0.96, 1.04), "back": Color(0.8, 0.92, 1.1)},
+		"tint": Color(0.84, 0.93, 1.08), "metal": Color(0.84, 0.96, 1.16), "back": Color(0.72, 0.9, 1.2)},
 	"iron": {"text": Color(1.0, 0.8, 0.5), "dim": Color(0.68, 0.6, 0.5), "glow": Color(1.0, 0.55, 0.15),
 		"buy_text": Color(0.85, 1.0, 0.95), "sell_text": Color(1.0, 0.8, 0.5), "cheap": Color(0.62, 0.95, 0.45),
 		"dear": Color(1.0, 0.42, 0.3), "bar": Color(1.0, 0.62, 0.2), "bar_back": Color(0.07, 0.065, 0.06),
-		"tint": Color(0.78, 0.77, 0.76), "back": Color(0.85, 0.85, 0.9)},
+		"tint": Color(0.7, 0.7, 0.72), "metal": Color(0.78, 0.78, 0.82), "back": Color(0.78, 0.78, 0.84)},
 }
 
 const FONT_PATH := "res://assets/fonts/Rajdhani-Bold.ttf"
@@ -108,6 +108,7 @@ static func theme(skin: String) -> Theme:
 		return _themes[skin]
 	var p := pal(skin)
 	var tint: Color = p["tint"]
+	var metal: Color = p.get("metal", Color.WHITE) # the bronze pieces' shift: gunmetal blue at glass ports, steel at iron
 	var t := Theme.new()
 	t.default_font = font()
 	t.default_font_size = BASE_FONT
@@ -118,9 +119,10 @@ static func theme(skin: String) -> Theme:
 		var img: String = v[1]
 		if type != "Button":
 			t.set_type_variation(type, "Button")
-		t.set_stylebox("normal", type, Kit.box(img))
-		t.set_stylebox("hover", type, Kit.box(img, hover))
-		t.set_stylebox("pressed", type, Kit.box("btn_down") if img == "btn" else Kit.box(img, Color(0.75, 0.8, 0.8)))
+		var m := metal if img == "btn" else Color.WHITE
+		t.set_stylebox("normal", type, Kit.box(img, m))
+		t.set_stylebox("hover", type, Kit.box(img, hover * m))
+		t.set_stylebox("pressed", type, Kit.box("btn_down", metal) if img == "btn" else Kit.box(img, Color(0.75, 0.8, 0.8)))
 		t.set_stylebox("hover_pressed", type, t.get_stylebox("pressed", type))
 		t.set_stylebox("disabled", type, Kit.box("btn_off"))
 		t.set_stylebox("focus", type, StyleBoxEmpty.new())
@@ -129,22 +131,22 @@ static func theme(skin: String) -> Theme:
 		t.set_color("font_hover_color", type, v[2])
 		t.set_color("font_disabled_color", type, (v[2] as Color).darkened(0.45))
 	t.set_type_variation("Tab", "Button")
-	t.set_stylebox("normal", "Tab", Kit.box("btn", dim))
-	t.set_stylebox("hover", "Tab", Kit.box("btn", Color(0.85, 0.82, 0.78)))
-	t.set_stylebox("pressed", "Tab", Kit.box("tab_on"))
-	t.set_stylebox("hover_pressed", "Tab", Kit.box("tab_on"))
+	t.set_stylebox("normal", "Tab", Kit.box("btn", dim * metal))
+	t.set_stylebox("hover", "Tab", Kit.box("btn", Color(0.85, 0.82, 0.78) * metal))
+	t.set_stylebox("pressed", "Tab", Kit.box("tab_on", metal))
+	t.set_stylebox("hover_pressed", "Tab", Kit.box("tab_on", metal))
 	t.set_stylebox("disabled", "Tab", Kit.box("btn_off"))
 	t.set_stylebox("focus", "Tab", StyleBoxEmpty.new())
 	t.set_type_variation("Bay", "Button")
-	t.set_stylebox("normal", "Bay", Kit.box("slot"))
-	t.set_stylebox("hover", "Bay", Kit.box("slot", hover))
-	t.set_stylebox("pressed", "Bay", Kit.box("slot_on"))
-	t.set_stylebox("hover_pressed", "Bay", Kit.box("slot_on"))
-	t.set_stylebox("disabled", "Bay", Kit.box("slot", dim))
+	t.set_stylebox("normal", "Bay", Kit.box("slot", metal))
+	t.set_stylebox("hover", "Bay", Kit.box("slot", hover * metal))
+	t.set_stylebox("pressed", "Bay", Kit.box("slot_on", metal))
+	t.set_stylebox("hover_pressed", "Bay", Kit.box("slot_on", metal))
+	t.set_stylebox("disabled", "Bay", Kit.box("slot", dim * metal))
 	t.set_stylebox("focus", "Bay", StyleBoxEmpty.new())
 	t.set_type_variation("RoundButton", "Button")
-	t.set_stylebox("normal", "RoundButton", Kit.box("round"))
-	t.set_stylebox("hover", "RoundButton", Kit.box("round", hover))
+	t.set_stylebox("normal", "RoundButton", Kit.box("round", metal))
+	t.set_stylebox("hover", "RoundButton", Kit.box("round", hover * metal))
 	t.set_stylebox("pressed", "RoundButton", Kit.box("round", Color(0.7, 0.66, 0.62)))
 	t.set_stylebox("hover_pressed", "RoundButton", Kit.box("round", Color(0.7, 0.66, 0.62)))
 	t.set_stylebox("disabled", "RoundButton", Kit.box("round", Color(0.5, 0.48, 0.46)))
@@ -158,11 +160,11 @@ static func theme(skin: String) -> Theme:
 	t.set_stylebox("focus", "Seal", StyleBoxEmpty.new())
 	t.set_stylebox("panel", "PanelContainer", Kit.box("frame", tint))
 	t.set_type_variation("BayPanel", "PanelContainer")
-	t.set_stylebox("panel", "BayPanel", Kit.box("slot"))
+	t.set_stylebox("panel", "BayPanel", Kit.box("slot", metal))
 	t.set_type_variation("SlotLit", "PanelContainer")
-	t.set_stylebox("panel", "SlotLit", Kit.box("slot_on"))
+	t.set_stylebox("panel", "SlotLit", Kit.box("slot_on", metal))
 	t.set_type_variation("Inset", "PanelContainer")
-	t.set_stylebox("panel", "Inset", Kit.box("inset"))
+	t.set_stylebox("panel", "Inset", Kit.box("inset", metal))
 	t.set_stylebox("panel", "Panel", StyleBoxEmpty.new())
 	t.set_color("font_color", "Label", p["text"])
 	t.set_color("font_outline_color", "Label", Color(0, 0, 0, 0.75))
