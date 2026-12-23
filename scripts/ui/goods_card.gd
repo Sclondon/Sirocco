@@ -9,7 +9,7 @@ extends Control
 ##   set good (or kind), state, metal, price, price_color, count (0 hides), moved (0 hides), then place the model in
 ##   window_rect() (model_spot)
 ## As a playing card (the user, 2026-12-23: "A 2 is a low value common commodity, higher are rarer like gold or
-## relics"): each rank is one good (RANK_GOODS, 2 Water ... A Relics), the suit is the faction it comes from
+## relics"): each rank is one good (RANK_GOODS, 2 Water ... 10 Relics, the spices the courts, A Carmine), the suit is the faction it comes from
 ## (one of four houses, SUITS) and colours the whole card (its metal, small jewels, the emblem under the rank); the frame
 ## grows richer by rank (plain 2-9, more at 10, courts J Q K with a crown over the head, the Ace grandest). `deal()`
 ## sets all of it.
@@ -47,8 +47,10 @@ const EMB_SMALL_AT := Vector2i(500, 644)
 const EMB_SMALL_ON := Rect2(22, 74, 28, 28) # under the rank, hung on the left pendant: only while `covered`
 const EMB_SMALL_BED := Rect2(19, 71, 34, 34) # the dark card drawn again under it (hides the pendant's star there)
 ## Scenes by good name; a good not listed shows the window's plain night.
-const SCENES := ["Water", "Spice", "Ore", "Silk", "Parts", "Glass", "Relics", "Rose", "Azure", "Joker", "Salt",
-		"Grain", "Medicine", "Gold"]
+## (2026-12-23, the final deck: Organics, Xenon and Carmine took the places of the retired Parts, Medicine and Gold;
+## their scenes stay in the baker, not baked.)
+const SCENES := ["Water", "Spice", "Ore", "Silk", "Organics", "Glass", "Relics", "Rose", "Azure", "Joker", "Salt",
+		"Grain", "Xenon", "Carmine"]
 ## Playing-card suits (2026-12-23: "The suit should instead be the faction, maybe lets make only 4 factions"): four
 ## houses and the joker. THE ONE TABLE to change them: a suit's name, its frame metal and its jewels' accent here,
 ## its emblem in tools/bake_cards.gd `_emblem` (by the same index), then rebake. Emblems from DESIGN.md's houses.
@@ -72,8 +74,10 @@ const SUITS := [
 	{"name": "Joker", "metal": Color(1.0, 0.76, 0.66), "accent": Color(1.0, 0.24, 0.3), "deep": Color(0.4, 0.1, 0.1),
 		"tint": Color(0, 0, 0, 0)}, # contraband
 ]
-const RANK_GOODS := {2: "Water", 3: "Salt", 4: "Ore", 5: "Grain", 6: "Glass", 7: "Parts", 8: "Silk", 9: "Medicine",
-		10: "Gold", 11: "Spice", 12: "Rose", 13: "Azure", 14: "Relics"}
+## The final deck (the user, 2026-12-23: "Replace parts with salt", "Instead of medicine it should be organics, and
+## instead of gold it should be xenon", the new spice Carmine the Ace; the same order as Cards.RANK_GOOD).
+const RANK_GOODS := {2: "Water", 3: "Salt", 4: "Grain", 5: "Ore", 6: "Glass", 7: "Silk", 8: "Organics", 9: "Xenon",
+		10: "Relics", 11: "Spice", 12: "Rose", 13: "Azure", 14: "Carmine"}
 ## Where things sit, as fractions of the card (agreed with the trade screen)
 const WIN := Rect2(0.08, 0.07, 0.84, 0.63) # the picture window (an arch)
 const PLATE := Rect2(0.09, 0.72, 0.82, 0.14) # the name plate

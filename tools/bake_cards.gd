@@ -656,6 +656,9 @@ func _scene(p: Painter, name: String) -> void:
 		"Grain": _grain_field(p)
 		"Medicine": _medicine(p)
 		"Gold": _gold(p)
+		"Organics": _organics(p)
+		"Xenon": _xenon(p)
+		"Carmine": _carmine(p)
 		_: _crate(p)
 
 
@@ -1886,3 +1889,169 @@ func _closed(pts: PackedVector2Array) -> PackedVector2Array:
 	var out := pts.duplicate()
 	out.append(pts[0])
 	return out
+
+
+# ---------------------------------------------------------------- the deck's final three (2026-12-23)
+# The user: "Instead of medicine it should be organics, and instead of gold it should be xenon or some other more fun
+# exoctic element", and Carmine, Karst's spice, the Ace. Medicine's and Gold's scenes are retired (kept above, not
+# baked: not in GoodsCard.SCENES).
+const BIO := Color(0.5, 1.0, 0.56)
+const PALE := Color(0.9, 1.0, 0.82)
+const XE := Color(0.82, 0.68, 1.0) # lilac, kept off Azure's blue-teal and lighter than Nacre's amethyst
+const XE_HOT := Color(0.96, 0.92, 1.0)
+const CARMINE := Color(0.95, 0.08, 0.16)
+const CARMINE_DEEP := Color(0.42, 0.0, 0.05)
+
+
+## Organics: a seed opening into roots and spirals under a small ringed moon, cells about it like a star chart.
+func _organics(p: Painter) -> void:
+	_sky_stars(p, 6)
+	# the ringed moon
+	var mc := Vector2(92, 30)
+	p.draw_circle(mc, 11.0, Color(0.03, 0.04, 0.07), true, -1.0, true)
+	p.draw_arc(mc, 11.0, 0, TAU, 32, E, 2.0, true)
+	p.draw_arc(mc + Vector2(3, -2), 7.0, PI * 0.9, PI * 1.6, 12, PALE, 1.4, true)
+	var ring := PackedVector2Array()
+	for i in 41:
+		var a := TAU * i / 40.0
+		ring.append(mc + Vector2(cos(a) * 21.0, sin(a) * 5.0).rotated(-0.25))
+	p.draw_polyline(ring, BIO, 1.6, true)
+	# cells like a star chart: rings with a nucleus, joined by fine lines
+	var cells := [Vector2(22, 34), Vector2(44, 60), Vector2(24, 92), Vector2(150, 28), Vector2(166, 66), Vector2(140, 90)]
+	for i in [0, 1, 3, 4]:
+		p.draw_line(cells[i], cells[i + 1], Color(E, 0.7), 1.0, true)
+	for i in cells.size():
+		var r := 5.0 + (i % 3)
+		p.draw_arc(cells[i], r, 0, TAU, 18, E, 1.4, true)
+		p.draw_circle(cells[i] + Vector2(1, -1), 1.8, BIO, true, -1.0, true)
+	# the seed, split open
+	var sc := Vector2(92, 120)
+	for sx in [-1.0, 1.0]:
+		var half := PackedVector2Array()
+		for i in 13:
+			var t := float(i) / 12.0
+			half.append(sc + Vector2(sx * (4.0 + sin(t * PI) * 13.0), -14.0 + t * 30.0))
+		p.draw_colored_polygon(half + PackedVector2Array([sc + Vector2(sx * 4.0, 16.0)]), Color(0.04, 0.05, 0.06))
+		p.draw_polyline(half, E, 2.2, true)
+	# the shoot rising to the moon, and spirals unfurling from it
+	var stem := _qb(sc + Vector2(0, 2), sc + Vector2(-8, -36), sc + Vector2(0, -66))
+	p.draw_polyline(stem, BIO, 2.4, true)
+	for sx in [-1.0, 1.0]:
+		for k in 2:
+			var o: Vector2 = stem[4 + k * 4]
+			var sp := PackedVector2Array()
+			for i in 26:
+				var th := 2.6 * PI * i / 25.0
+				var r := 15.0 * exp(-0.3 * th) - (2.0 if k else 0.0)
+				sp.append(o + Vector2(sx * (16.0 - cos(th) * r), -sin(th) * r * 0.9) * (0.9 - k * 0.2))
+			p.draw_polyline(sp, BIO if k == 0 else E, 1.8, true)
+	_star4(p, sc + Vector2(0, -68), 4.0, PALE)
+	# roots spreading down to the foot, branching
+	var rnd := RandomNumberGenerator.new()
+	rnd.seed = 512
+	for k in 7:
+		var t := (k - 3.0) / 3.0
+		var a := sc + Vector2(t * 6.0, 14.0)
+		var b := Vector2(92 + t * 88.0, 226)
+		var pts := _qb(a, Vector2(92 + t * 20.0, 190), b)
+		p.draw_polyline(pts, E if k % 2 == 0 else BIO, 1.8 - absf(t) * 0.5, true)
+		for j in [4, 7]:
+			var q: Vector2 = pts[j]
+			var tip := q + Vector2((rnd.randf() - 0.5) * 24.0 + t * 10.0, rnd.randf_range(10, 20))
+			p.draw_line(q, tip, Color(E, 0.8), 1.0, true)
+			p.draw_circle(tip, 1.4, BIO, true, -1.0, true)
+	p.draw_line(Vector2(0, 150), Vector2(184, 150), E, 1.4, true)
+
+
+## Xenon: an atom drawn as a solar system, the grandest of the plain cards after Relics: a lilac nucleus in a burst of
+## rays, three tilted orbits with their electrons, a dotted ring, and lilac discharge arcing between two coils below.
+func _xenon(p: Painter) -> void:
+	_sky_stars(p, 12)
+	var c := Vector2(92, 56)
+	for i in 32:
+		var a := TAU * i / 32.0
+		var long := 50.0 if i % 4 == 0 else (40.0 if i % 2 == 0 else 33.0)
+		p.draw_line(c + Vector2(cos(a), sin(a)) * 18.0, c + Vector2(cos(a), sin(a)) * long, XE if i % 4 == 0 else E, 1.8 if i % 4 == 0 else 1.1, true)
+	for k in 3:
+		var rot := -0.5 + k * PI / 3.0
+		var orb := PackedVector2Array()
+		for i in 49:
+			var a := TAU * i / 48.0
+			orb.append(c + Vector2(cos(a) * 38.0, sin(a) * 12.0).rotated(rot))
+		p.draw_polyline(orb, E, 1.6, true)
+		var e: Vector2 = c + Vector2(cos(1.1 + k * 2.2) * 38.0, sin(1.1 + k * 2.2) * 12.0).rotated(rot)
+		p.draw_circle(e, 3.6, XE, true, -1.0, true)
+		p.draw_circle(e, 1.6, XE_HOT, true, -1.0, true)
+	p.draw_circle(c, 13.0, Color(0.05, 0.03, 0.1), true, -1.0, true)
+	p.draw_circle(c, 13.0, E, false, 2.2, true)
+	p.draw_circle(c, 8.5, XE, true, -1.0, true)
+	_star8(p, c, 7.0, XE_HOT)
+	for i in 40:
+		var a := TAU * i / 40.0
+		p.draw_circle(c + Vector2(cos(a), sin(a)) * 56.0, 1.2, E, true, -1.0, true)
+	# two coils at the foot and the discharge between them
+	for sx in [-1.0, 1.0]:
+		var x: float = 92.0 + sx * 70.0
+		p.draw_line(Vector2(x, 140), Vector2(x, 226), E, 2.4, true)
+		for j in 6:
+			var y := 150.0 + j * 9.0
+			p.draw_arc(Vector2(x, y), 7.0, PI * (0.0 if sx < 0 else 1.0) - 0.4, PI * (1.0 if sx < 0 else 2.0) + 0.4, 10, XE, 1.6, true)
+		p.draw_circle(Vector2(x, 140), 4.0, XE_HOT, true, -1.0, true)
+	var rnd := RandomNumberGenerator.new()
+	rnd.seed = 54
+	for k in 2:
+		var bolt := PackedVector2Array([Vector2(26, 140)])
+		for i in range(1, 12):
+			var t := float(i) / 12.0
+			bolt.append(Vector2(lerpf(26, 158, t), 140.0 - sin(t * PI) * (16.0 + k * 10.0) + rnd.randf_range(-5, 5)))
+		bolt.append(Vector2(158, 140))
+		p.draw_polyline(bolt, XE if k == 0 else Color(XE, 0.6), 1.8 - k * 0.6, true)
+	p.draw_line(Vector2(0, 214), Vector2(184, 214), E, 2.0, true)
+
+
+## Carmine: the summit of the spice suite (after _spice's sun and grains): a crowned black sun in eclipse, its crimson
+## corona flaring, the grains rising from the dunes as a storm wound round toward it.
+func _carmine(p: Painter) -> void:
+	_sky_stars(p, 20)
+	var c := Vector2(92, 54)
+	var rnd := RandomNumberGenerator.new()
+	rnd.seed = 1313
+	for i in 40: # the corona: uneven flames of crimson, longer on the long rays
+		var a := TAU * i / 40.0
+		var long := 22.0 + (18.0 if i % 4 == 0 else 6.0) + rnd.randf_range(0, 8)
+		p.draw_line(c + Vector2(cos(a), sin(a)) * 18.0, c + Vector2(cos(a), sin(a)) * long, CARMINE if i % 2 == 0 else E, 2.0 if i % 4 == 0 else 1.2, true)
+	p.draw_circle(c, 21.0, CARMINE_DEEP, true, -1.0, true)
+	p.draw_circle(c, 21.0, CARMINE, false, 2.6, true)
+	p.draw_circle(c, 17.0, Color(0.01, 0.0, 0.01), true, -1.0, true)
+	p.draw_arc(c, 17.0, -2.4, -0.7, 16, Color(1.0, 0.6, 0.6), 1.2, true) # the last bright edge
+	# the crown over it: five points with stars
+	for k in 5:
+		var a := -PI * 0.5 + (k - 2) * 0.34
+		var base := c + Vector2(cos(a), sin(a)) * 23.0
+		var tip := c + Vector2(cos(a), sin(a)) * (38.0 if k == 2 else 33.0)
+		p.draw_line(base, tip, E, 2.0, true)
+		_star4(p, tip, 3.6 if k == 2 else 2.8, CARMINE)
+	for k in 4: # the grade's stars, one more than Azure's
+		_star4(p, Vector2(92 + (k - 1.5) * 16.0, 10.0), 5.0, E)
+	# the storm: grains wound in two arms from the dunes up round the sun
+	for side in [-1.0, 1.0]:
+		for i in 34:
+			var t := float(i) / 33.0
+			var a: float = side * (PI * 0.5 + t * 3.0) + PI * 0.5
+			var rr := 86.0 * (1.0 - t * 0.72)
+			var q := c + Vector2(cos(a) * rr, sin(a) * rr * 0.62 + (1.0 - t) * 96.0)
+			var r := 2.6 * (1.0 - t * 0.5)
+			p.draw_circle(q, r, CARMINE if i % 3 else Color(1.0, 0.5, 0.45), true, -1.0, true)
+			if i % 2 == 0:
+				p.draw_circle(q + Vector2(side * 6.0, 5.0), r * 0.55, CARMINE_DEEP.lerp(CARMINE, 0.5), true, -1.0, true)
+	# wind lines in the storm
+	for k in 3:
+		var pts := PackedVector2Array()
+		for i in 17:
+			var t := float(i) / 16.0
+			pts.append(Vector2(lerpf(4, 180, t), 176.0 - k * 22.0 - sin(t * PI) * (14.0 + k * 6.0)))
+		p.draw_polyline(pts, Color(E, 0.55), 1.0, true)
+	_dunes(p, E)
+	for i in 26:
+		var q := Vector2(rnd.randf_range(6, 178), rnd.randf_range(196, 226))
+		p.draw_circle(q, 1.4, CARMINE, true, -1.0, true)

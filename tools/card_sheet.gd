@@ -54,6 +54,8 @@ func _build() -> void:
 		_suits(layer, cards)
 	elif "--flush" in OS.get_cmdline_user_args():
 		_flush(layer, cards)
+	elif "--final" in OS.get_cmdline_user_args():
+		_final(layer, cards)
 	elif "--deck" in OS.get_cmdline_user_args():
 		_deck(layer, cards)
 	else:
@@ -207,3 +209,17 @@ func _card(layer: CanvasLayer, g: int, at: Vector2, sz: Vector2) -> GoodsCard:
 		c.moved = 2
 		c.state = GoodsCard.PENDING
 	return c
+
+
+## --final: the final deck (2026-12-23): the thirteen of Nacre in order (Xenon's lilac on the purple), the four spices
+## large in Karst (Carmine on the maroon), 10 to Ace of Vael, and Carmine and Xenon of every house at phone size.
+func _final(layer: CanvasLayer, cards: Array) -> void:
+	for i in 13:
+		cards.append(_dealt(layer, GoodsCard.SUIT_D, i + 2, Vector2(20 + i * 136, 20), Vector2(130, 217)))
+	for i in 4:
+		cards.append(_dealt(layer, GoodsCard.SUIT_C, 11 + i, Vector2(20 + i * 244, 260), Vector2(228, 380)))
+	for i in 5:
+		cards.append(_dealt(layer, GoodsCard.SUIT_B, 10 + i, Vector2(1000 + i * 160, 260), Vector2(150, 250)))
+	for s in 4:
+		cards.append(_dealt(layer, s, 14, Vector2(1000 + s * 116, 530), SMALL))
+		cards.append(_dealt(layer, s, 9, Vector2(1000 + s * 116, 712), SMALL))

@@ -15,8 +15,10 @@
 #   crate  (any good without a model) a sealed ceramic cargo block
 #   salt   rough pale slabs stacked on an iron pallet, strapped, a cluster of salt cubes on top
 #   grain  an open ribbed ceramic vat on three legs, heaped with golden grain
-#   medicine three tall ampoules of glowing green tonic standing in a dark iron rack
-#   gold   ingots cross-stacked in a small pyramid on a dark stepped plinth with a gold line
+#   organics a sealed ceramic growth vessel, green liquid behind its glass, pale pods and coiled tendrils, a polyp rising
+#   xenon  a clear tube of the gas, lilac discharge inside, copper coils at the ends, in a heavy dark cradle
+#   carmine (Karst, the Ace of spices) blood-red, near-black crystals hovering in a dark reliquary under a gold halo
+#   (retired 2026-12-23, kept: parts a gyro core; medicine three ampoules of tonic; gold ingots on a plinth)
 # One family: about 1 m, standing on the origin, front toward -Y in Blender (+Z in Godot: the market camera's side),
 # readable from every side as it turns, 500-3,000 triangles.
 # Colour: each part has its own Blender material (colour, metal, roughness, a little noise, painted pictures for the
@@ -39,8 +41,9 @@ ART = os.path.join(ROOT, "art", "goods")
 PALETTE = os.path.join(OUT, "goods_palette.png")
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 LOOK = ARGS[ARGS.index("--look") + 1] if "--look" in ARGS else None
-ORDER = ["water", "spice", "rose", "azure", "ore", "silk", "parts", "glass", "relics", "crate",
-         "salt", "grain", "medicine", "gold"]  # (the last four added 2026-12-23 for the deck: ranks 3, 5, 9, 10)
+ORDER = ["water", "spice", "rose", "azure", "ore", "silk", "organics", "glass", "relics", "crate",
+         "salt", "grain", "xenon", "carmine"]  # (the deck, 2026-12-23: organics, xenon and carmine took the cells of the
+# retired parts, medicine and gold, kept with the palette as it was in art/goods/retired_deck_v1/; their builders stay below)
 ONLY = ARGS[ARGS.index("--only") + 1].split(",") if "--only" in ARGS else ORDER
 SAMPLES = int(ARGS[ARGS.index("--samples") + 1]) if "--samples" in ARGS else 96
 TEX = 1024
@@ -283,6 +286,7 @@ def make_mats():
     MATS["grain_g"] = grain_mat("grain_g", [(0.62, 0.42, 0.1), (0.5, 0.32, 0.06), (0.74, 0.54, 0.16), (0.42, 0.27, 0.05),
                                             (0.68, 0.48, 0.12)], scale=48.0)
     MATS["tonic"] = node_mat("tonic", (0.2, 0.9, 0.5), rough=0.05, emit=(0.15, 0.95, 0.45), emit_k=1.4, coat=1.0)
+    deck_mats()
 
 
 # ---------------------------------------------------------------- geometry
@@ -812,6 +816,190 @@ def gold():
 GOODS = {"water": water, "spice": spice, "rose": rose, "azure": azure, "ore": ore, "silk": silk, "parts": parts,
          "glass": glass, "relics": relics, "crate": crate, "salt": salt, "grain": grain, "medicine": medicine,
          "gold": gold}
+
+
+# ---------------------------------------------------------------- the deck's final three (2026-12-23)
+# The user: "Replace parts with salt", then "Instead of medicine it should be organics, and instead of gold it should be
+# xenon or some other more fun exoctic element", and the new spice Carmine as the Ace. They take the cells of the
+# goods they replace (parts 6, medicine 12, gold 13); those models and the palette as it was are kept in
+# art/goods/retired_deck_v1/.
+def vein_mat(name, base, glow, scale=7.0, width=0.05, emit_k=5.0, rough=0.08):
+    """Glass lit from inside by thin branching filaments: a Voronoi's cell edges, bent by noise, glow; the rest is the
+    pale tinted glass. (Xenon's discharge.)"""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    b.inputs["Base Color"].default_value = (*base, 1)
+    b.inputs["Roughness"].default_value = rough
+    b.inputs["Coat Weight"].default_value = 1.0
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    nz = nt.nodes.new("ShaderNodeTexNoise")
+    nz.inputs["Scale"].default_value = 2.5
+    nz.inputs["Detail"].default_value = 4.0
+    mix = nt.nodes.new("ShaderNodeMix")
+    mix.data_type = "VECTOR"
+    mix.inputs["Factor"].default_value = 0.35
+    nt.links.new(tc.outputs["Object"], mix.inputs[4])
+    nt.links.new(nz.outputs["Color"], mix.inputs[5])
+    vo = nt.nodes.new("ShaderNodeTexVoronoi")
+    vo.feature = "DISTANCE_TO_EDGE"
+    vo.inputs["Scale"].default_value = scale
+    nt.links.new(mix.outputs[1], vo.inputs["Vector"])
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    els = ramp.color_ramp.elements
+    els[0].position = 0.0
+    els[0].color = (1, 1, 1, 1)
+    els[1].position = width
+    els[1].color = (0, 0, 0, 1)
+    nt.links.new(vo.outputs["Distance"], ramp.inputs[0])
+    em = nt.nodes.new("ShaderNodeMix")
+    em.data_type = "RGBA"
+    em.inputs["A"].default_value = (base[0] * 0.18, base[1] * 0.18, base[2] * 0.18, 1)  # (only the filaments glow)
+    em.inputs["B"].default_value = (*glow, 1)
+    nt.links.new(ramp.outputs[0], em.inputs["Factor"])
+    nt.links.new(em.outputs["Result"], b.inputs["Emission Color"])
+    b.inputs["Emission Strength"].default_value = emit_k
+    return m
+
+
+def deck_mats():
+    MATS["bio"] = node_mat("bio", (0.12, 0.62, 0.22), rough=0.05, emit=(0.1, 0.7, 0.2), emit_k=0.9, coat=1.0,
+                           noise_k=0.25, noise_scale=8)
+    MATS["polyp"] = node_mat("polyp", (0.9, 0.93, 0.8), rough=0.35, emit=(0.75, 1.0, 0.7), emit_k=1.1, noise_k=0.12,
+                             noise_scale=22)
+    MATS["xe_glass"] = vein_mat("xe_glass", (0.42, 0.3, 0.72), (0.85, 0.7, 1.0), scale=5.0, width=0.045, emit_k=2.6)
+    MATS["xe_end"] = node_mat("xe_end", (0.75, 0.6, 1.0), emit=(0.7, 0.5, 1.0), emit_k=6.0)
+    MATS["copper"] = node_mat("copper", (0.8, 0.42, 0.24), metal=1.0, rough=0.3, noise_k=0.08, noise_scale=40)
+    MATS["carmine"] = node_mat("carmine", (0.09, 0.0, 0.01), rough=0.05, coat=1.0, emit=(0.6, 0.0, 0.04), emit_k=0.7)
+    MATS["carmine_core"] = node_mat("carmine_core", (0.9, 0.1, 0.12), emit=(1.0, 0.08, 0.1), emit_k=9.0)
+
+
+def _curve_rod(bm, pts, r0, r1, key, seg=6):
+    """A tapering rod along a polyline (each piece its own closed rod, joined end to end)."""
+    n = len(pts) - 1
+    for i in range(n):
+        rod(bm, pts[i], pts[i + 1], r0 + (r1 - r0) * i / n, r0 + (r1 - r0) * (i + 1) / n, seg, key)
+
+
+def organics():
+    """Living matter from strange worlds: a sealed growth vessel. A heavy ceramic foot and crown with dark collars round
+    a column of green growth liquid (between three iron mullions); pale glowing pods pressed against the inside of the
+    glass show through it; pale tendrils coil round the column; out of the crown rises a pale glowing polyp, its short
+    tendrils curling."""
+    bm = new_bm()
+    revolve(bm, [(0, 0.0, "iron"), (0.27, 0.0, "iron"), (0.28, 0.04, "iron"), (0.26, 0.07, "ceramic"), (0.27, 0.16, "ceramic"),
+                 (0.24, 0.19, "ceramic"), (0, 0.19, "ceramic")], 28)
+    R = 0.2
+    revolve(bm, [(0, 0.18, "bio"), (R, 0.18, "bio"), (R, 0.66, "bio"), (0, 0.66, "bio")], 28)
+    for z in (0.19, 0.42, 0.65):
+        revolve(bm, [(0, z - 0.016, "iron"), (R + 0.016, z - 0.016, "iron"), (R + 0.016, z + 0.016, "iron"), (0, z + 0.016, "iron")], 28)
+    for j in range(3):
+        a = j * 2 * math.pi / 3 + math.pi / 6
+        box(bm, (0, 0, 0.42), (0.028, 0.028, 0.48), "iron", Matrix.Rotation(a, 4, "Z") @ Matrix.Translation((R + 0.006, 0, 0)))
+    rnd = random.Random(21)
+    for k in range(7):  # pods against the glass, half showing
+        a = rnd.uniform(0, 2 * math.pi)
+        z = rnd.uniform(0.25, 0.6)
+        r = rnd.uniform(0.03, 0.05)
+        c = Vector((math.cos(a) * (R - r * 0.35), math.sin(a) * (R - r * 0.35), z))
+        revolve(bm, [(0, -r, "polyp"), (r * 0.7, -r * 0.7, "polyp"), (r, 0, "polyp"), (r * 0.7, r * 0.75, "polyp"),
+                     (0, r * 1.1, "polyp")], 10, Matrix.Translation(c))
+    for k in range(2):  # tendrils coiling round the column, pressed to the glass
+        pts = []
+        for i in range(25):
+            t = i / 24
+            a = k * math.pi + t * 3.2 * math.pi
+            pts.append((math.cos(a) * (R + 0.006), math.sin(a) * (R + 0.006), 0.22 + t * 0.4))
+        _curve_rod(bm, pts, 0.013, 0.007, "polyp", 6)
+    # the crown: a ceramic collar open at the top
+    revolve(bm, [(0, 0.66, "ceramic"), (0.23, 0.66, "ceramic"), (0.25, 0.7, "ceramic"), (0.2, 0.76, "ceramic"),
+                 (0.13, 0.76, "ceramic"), (0.12, 0.7, "ceramic"), (0, 0.7, "ceramic")], 28)
+    revolve(bm, [(0, 0.69, "bio"), (0.125, 0.69, "bio"), (0.125, 0.735, "bio"), (0, 0.735, "bio")], 20)
+    # the polyp: a pale glowing bulb on a short stalk
+    revolve(bm, [(0, 0.72, "polyp"), (0.05, 0.72, "polyp"), (0.045, 0.8, "polyp"), (0.075, 0.86, "polyp"), (0.08, 0.92, "polyp"),
+                 (0.06, 0.97, "polyp"), (0.03, 0.995, "polyp"), (0, 1.0, "polyp")], 16, jitter=0.06, seed=4)
+    for j in range(6):
+        a0 = j * math.pi / 3 + 0.3
+        pts = []
+        for i in range(9):
+            t = i / 8
+            a = a0 + t * 1.4
+            rr = 0.06 + t * 0.11
+            pts.append((math.cos(a) * rr, math.sin(a) * rr, 0.9 + math.sin(t * math.pi) * 0.07 - t * 0.06))
+        _curve_rod(bm, pts, 0.012, 0.004, "polyp", 5)
+    return bm
+
+
+def xenon():
+    """A noble gas that glows violet when charged: a clear tube of it, lilac discharge branching inside, coils of copper
+    at both ends, held in a heavy dark cradle on a stepped base."""
+    bm = new_bm()
+    box(bm, (0, 0, 0.05), (0.86, 0.36, 0.1), "obsidian", taper=0.94)
+    box(bm, (0, 0, 0.115), (0.74, 0.28, 0.03), "iron")
+    box(bm, (0, -0.181, 0.06), (0.6, 0.006, 0.012), "gold")
+    L, Rt, zc = 0.72, 0.12, 0.42
+    along = Matrix.Translation((0, 0, zc)) @ Matrix.Rotation(math.pi / 2, 4, "Y")
+    revolve(bm, [(0, -L / 2 + 0.06, "xe_glass"), (Rt * 0.9, -L / 2 + 0.06, "xe_glass"), (Rt, -L / 2 + 0.1, "xe_glass"),
+                 (Rt, L / 2 - 0.1, "xe_glass"), (Rt * 0.9, L / 2 - 0.06, "xe_glass"), (0, L / 2 - 0.06, "xe_glass")], 24, along)
+    for sx in (-1, 1):
+        # the end caps: dark metal with a glowing electrode face, a copper coil wound round
+        x0 = sx * (L / 2 - 0.08)
+        m = Matrix.Translation((x0, 0, zc)) @ Matrix.Rotation(math.pi / 2, 4, "Y")
+        revolve(bm, [(0, -0.07, "iron"), (Rt + 0.03, -0.07, "iron"), (Rt + 0.04, -0.04, "iron"), (Rt + 0.04, 0.07, "iron"),
+                     (Rt + 0.02, 0.09, "iron"), (0, 0.09, "iron")], 24, m)
+        revolve(bm, [(0, 0, "xe_end"), (Rt * 0.55, 0, "xe_end"), (Rt * 0.55, 0.012, "xe_end"), (0, 0.012, "xe_end")], 16,
+                Matrix.Translation((sx * (L / 2 + 0.012), 0, zc)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
+        for k in range(4):
+            torus(bm, Rt + 0.05, 0.011, 24, 5, "copper",
+                  Matrix.Translation((x0 - sx * 0.02 + sx * k * 0.026, 0, zc)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
+        # the cradle's tower under each end
+        box(bm, (x0, 0, 0.22), (0.12, 0.26, 0.2), "obsidian", taper=0.85)
+        box(bm, (x0, -0.12, 0.2), (0.05, 0.012, 0.03), "xe_end")
+    # a saddle under the middle
+    torus(bm, Rt + 0.03, 0.02, 14, 6, "iron", Matrix.Translation((0, 0, zc)) @ Matrix.Rotation(math.pi / 2, 4, "Y") @
+          Matrix.Rotation(math.pi / 2, 4, "Z"), arc=0.5, phase=math.pi)
+    box(bm, (0, 0, 0.2), (0.06, 0.18, 0.12), "iron")
+    return bm
+
+
+def carmine():
+    """The Ace of spices, Karst's: a few blood-red, almost black crystals hovering in a severe dark reliquary, their
+    hearts glowing. A stepped obsidian base, four tall dark posts with a thin gold line, a heavy lintel, a gold halo
+    over it; the crystals' red light is baked onto the posts (LIGHTS)."""
+    bm = new_bm()
+    q = math.pi / 4
+    k = 1 / math.cos(q)
+    revolve(bm, [(0, 0.0, "obsidian"), (0.3 * k, 0.0, "obsidian"), (0.3 * k, 0.06, "obsidian"), (0.26 * k, 0.08, "obsidian"),
+                 (0.26 * k, 0.09, "gold"), (0.25 * k, 0.1, "obsidian"), (0.21 * k, 0.16, "obsidian"), (0, 0.16, "obsidian")],
+            4, phase=q)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            box(bm, (sx * 0.19, sy * 0.19, 0.48), (0.036, 0.036, 0.64), "obsidian", taper=0.8)
+            box(bm, (sx * 0.19, sy * 0.19, 0.48), (0.042, 0.042, 0.012), "gold")
+    revolve(bm, [(0, 0.79, "obsidian"), (0.23 * k, 0.79, "obsidian"), (0.23 * k, 0.84, "obsidian"), (0.18 * k, 0.87, "obsidian"),
+                 (0, 0.87, "obsidian")], 4, phase=q)
+    torus(bm, 0.13, 0.009, 32, 5, "gold", Matrix.Translation((0, 0, 0.97)) @ Matrix.Rotation(math.pi / 2, 4, "X"))
+    for j in range(12):  # the halo's short rays
+        a = j * math.pi / 6
+        d = Vector((math.cos(a), 0, math.sin(a)))
+        p0 = Vector((0, 0, 0.97)) + d * 0.145
+        rod(bm, p0, p0 + d * (0.05 if j % 2 == 0 else 0.03), 0.006, 0.002, 4, "gold")
+    # the crystals: long bipyramids, tilted, hovering at three heights
+    for (x, y, z, h, r, tx, ty) in ((0.0, 0.0, 0.47, 0.25, 0.085, 0.1, -0.05), (-0.085, 0.05, 0.27, 0.12, 0.045, -0.4, 0.3),
+                                     (0.09, -0.04, 0.64, 0.11, 0.04, 0.5, 0.2)):
+        m = Matrix.Translation((x, y, z)) @ Matrix.Rotation(tx, 4, "X") @ Matrix.Rotation(ty, 4, "Y")
+        revolve(bm, [(0, -h, "carmine"), (r, -h * 0.1, "carmine"), (r * 0.9, h * 0.15, "carmine"), (0, h, "carmine")], 6, m,
+                phase=0.3)
+    revolve(bm, [(0, 0.44, "carmine_core"), (0.012, 0.47, "carmine_core"), (0, 0.5, "carmine_core")], 6)
+    return bm
+
+
+LIGHTS["carmine"] = [((0.0, 0.0, 0.47), (1.0, 0.06, 0.08), 3.0, 0.03), ((0.0, 0.0, 0.3), (1.0, 0.06, 0.08), 1.2, 0.03),
+                     ((0.0, 0.0, 0.64), (1.0, 0.06, 0.08), 1.2, 0.03)]
+LIGHTS["xenon"] = [((x, 0.0, 0.42), (0.7, 0.5, 1.0), 2.5, 0.05) for x in (-0.15, 0.15)]
+LIGHTS["organics"] = [((0.0, 0.0, 0.95), (0.7, 1.0, 0.6), 1.5, 0.04)]
+GOODS.update({"organics": organics, "xenon": xenon, "carmine": carmine})
 
 
 # ---------------------------------------------------------------- build, unwrap, bake, export
