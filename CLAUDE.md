@@ -682,8 +682,10 @@ regeneration (`git checkout -- <file>`, then `--import`).
   (met pirates move into `Main.pirates`). **The encounter box** (the user, 2026-12-22: "the encounters shouldnt just
   have a check or x button, we should have a character text box say something, or the game narrator describes the
   event and your options"): `scripts/ui/talk_box.gd` (`TalkBox`, `Main.talk`, `Main._talk()`) above the console, a
-  hologram screen projected from the radar (2026-12-23, the user's drawing; its header has the order): the speaker
-  (BustView's model, or a drawn stand-in) standing on the box's top edge, name and house in its top row, or the
+  hologram screen projected from the radar (2026-12-23, the user's drawing; its header has the order) by one straight
+  cone of light over the side panels (the user: "Why is the hologram trying to avoid the panel?"), the radar's picture
+  off while it projects (`Console.project`, the user's ask); the speaker
+  (BustView's model, or a drawn stand-in) rising out of the box's top edge as it unfolds and standing on it, name and house in its top row, or the
   narrator's symbol; lines typing in as Guild runes that turn into English (`RuneText`, the GuildScript font copied
   from GuildArchive), then the full-width choices unfolding in one by one, taking taps only once in; a reply line,
   then flight. `tools/holo_talk_v2.gd` (stills, `--clip`). Every word is in

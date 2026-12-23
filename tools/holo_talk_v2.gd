@@ -59,12 +59,29 @@ func _run() -> void:
 	await _fly()
 	var tb: TalkBox
 	if clip:
+		# a whole pirate box: opening, the line typing, the choices, the first taken, its reply typing, folding away.
+		# Every syllable the voice plans is logged by frame (SYL frame voice k pitch db) for tools/holo_talk_mix.js,
+		# which mixes the voice's own wavs into the film: nothing is played (--audio-driver Dummy).
+		var f := [0]
+		Voice.me.syllable.connect(func(v: String, k: int, p: float, _len: float) -> void:
+			print("SYL %d %s %d %.4f %.2f" % [f[0], v, k, p, float(Voice.VOICES[v]["db"])]))
 		main.meet_pirates([])
 		tb = main.talk
-		for i in 120:
+		var chose := -1
+		var gone := -1
+		for i in 600:
+			f[0] = i
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png("%s/f%03d.png" % [out, i])
-		print("CLIP done")
+			if chose < 0 and tb._opt_t >= 1.6:
+				chose = i
+				print("CHOOSE ", i)
+				tb.choose(0)
+			if chose >= 0 and gone < 0 and not tb.visible:
+				gone = i
+			if gone >= 0 and i - gone >= 20:
+				break
+		print("CLIP done ", f[0] + 1, " frames")
 		quit()
 		return
 	main.meet_pirates([])

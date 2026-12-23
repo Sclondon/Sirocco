@@ -19,6 +19,9 @@ uniform float mode = 0.0;
 uniform float glass = 0.6;     // the glass's alpha in its empty parts
 uniform float pad = 0.0;       // mode 0: pixels of outer glow round the glass (the rect is this much bigger each side)
 uniform float bright = 1.0;    // edges and beam
+uniform float tint = 0.0;      // mode 1: a faint dark under the light, so it reads over a bright world (0 none)
+uniform float ray_lo = 0.45;   // mode 1: the weakest ray's share of the strongest (lower: rays stand out more)
+uniform float side = 0.45;     // mode 1: where the soft sides start fading, as a share of the half width from the middle
 
 float hash(float n) {
 	return fract(sin(n) * 43758.5453);
@@ -31,16 +34,22 @@ void fragment() {
 		float y = UV.y;
 		float x = abs(UV.x - 0.5) * 2.0;
 		// soft sides fading out, no hard edge; brightest at the glass, thinning upward
-		float fill = (1.0 - smoothstep(0.45, 1.0, x)) * (0.55 + 0.45 * y);
+		float fill = (1.0 - smoothstep(side, 1.0, x)) * (0.55 + 0.45 * y);
 		// rays: a few broad ones of slowly changing strength, finer ones over them, light running up
 		float u = UV.x * 9.0;
 		float ray = 0.5 + 0.5 * sin(u * 2.3 + 1.7 * sin(TIME * 0.6 + u * 0.8));
-		ray = 0.45 + 0.55 * ray * ray;
+		ray = ray_lo + (1.0 - ray_lo) * ray * ray;
 		float fine = 0.8 + 0.2 * sin(UV.x * 61.0 + hash(floor(UV.x * 19.0)) * 6.0);
 		float run = 0.85 + 0.15 * sin(y * 11.0 + TIME * 7.0);
-		float a = fill * ray * fine * run * flick * bright;
-		a *= smoothstep(1.0 - open * 1.1, 1.05 - open * 1.1, y); // (rises out of the radar)
-		COLOR = vec4(lit, clamp(a, 0.0, 1.0) * col.a);
+		float rise = smoothstep(1.0 - open * 1.1, 1.05 - open * 1.1, y); // (rises out of the radar)
+		float a = clamp(fill * ray * fine * run * flick * bright * rise, 0.0, 1.0);
+		// a faint dark under the rays (as behind the box's text), so the light still reads over a bright planet
+		// (thinning toward the radar, where the beam crosses the desk's gauges rather than the sky)
+		float d = clamp(fill * tint * (1.0 - 0.75 * y) * rise, 0.0, 1.0);
+		float out_a = a + d * (1.0 - a);
+		vec3 dark = col.rgb * 0.04;
+		vec3 c = (lit * a + dark * d * (1.0 - a)) / max(out_a, 0.0001);
+		COLOR = vec4(c, out_a * col.a);
 	} else {
 		vec2 p = UV * px;
 		vec2 g = px - vec2(pad * 2.0); // the glass's own size

@@ -12,10 +12,10 @@ extends Control
 ## screens projected from the radar bubble"): see-through tinted glass with bright edges and a soft glow outside them,
 ## scanlines and a slight flicker (shaders/holo_screen.gdshader, one program for the screen and the beam), in the
 ## radar's teal, or in the speaker's light (`light_of`: pirates hot orange, a house its colour brightened, so pirates
-## and Karst's maroon are told apart). A fan of light with a bright line down each side rises from the radar's glass
-## (Console.housing("Screen")) to the screen's whole foot: a column no wider than the radar's glass up to the top of
-## the panels either side (the money panel, the gauges' pod), so it never washes over them, fanning out only above
-## them; the glass glows (the baked glow sprite, added) while it projects.
+## and Karst's maroon are told apart). One straight cone of light rises from the radar's glass
+## (Console.housing("Screen")) to the screen's whole foot, over the side panels where it crosses them, see-through
+## (the user: "Why is the hologram trying to avoid the panel?"). While it projects the radar's picture goes off and
+## its glass glows as the lens (the console's `project(amount, colour)`; the baked glow sprite only without it).
 ## The box's foot sits at the same height every time (above the desk and the gauges' pod), so choices don't move.
 ## World labels (Markers) fade out while it is open. The ship may be covered (the coordinator, relaying the user's
 ## drawing): `top_share` is 1, so the chase camera doesn't lift for it.
@@ -62,9 +62,15 @@ const STAGE := Vector2(390, 350) # the speaker's room above the box (units), at 
 const STAGE_MIN := 0.55 # below this share the box gives way by up to half its gap to the desk
 const TOP_KEEP_PX := 40.0 # kept clear at the top of the screen (the notices' projector)
 const HALO := 12.0 # px of soft glow round the glass
+const BEAM_TINT := 0.45 # the beam's dark under its light, for bright worlds
+const BEAM_BRIGHT := 1.0 # the beam's light (kept so the shield band and fuel globe read through it)
 
 var main: Main
 var stage: Control # where the speaker stands: its foot on the box's top edge
+var _stage_clip: Control # cut off at the box's drawn top edge, so the speaker rises out of it
+var _stage_at := Vector2.ZERO # the stage's place when open (units)
+var _beside := false
+var _projected := -1.0 # the last amount handed to the console's projector hook
 var _body: Control
 var _frame: Control # the screen: glass and contents, unfolded about its foot
 var _glass: ColorRect
@@ -108,6 +114,10 @@ func _ready() -> void:
 	_mat_beam = ShaderMaterial.new()
 	_mat_beam.shader = SHADER
 	_mat_beam.set_shader_parameter("mode", 1.0)
+	_mat_beam.set_shader_parameter("tint", BEAM_TINT)
+	_mat_beam.set_shader_parameter("ray_lo", 0.3)
+	_mat_beam.set_shader_parameter("side", 0.55)
+	_mat_beam.set_shader_parameter("bright", BEAM_BRIGHT)
 	_beam.material = _mat_beam
 	add_child(_beam)
 	_beam.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -124,10 +134,15 @@ func _ready() -> void:
 	_body = Control.new()
 	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_body)
+	_stage_clip = Control.new()
+	_stage_clip.name = "StageClip"
+	_stage_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage_clip.clip_contents = true
+	_body.add_child(_stage_clip)
 	stage = Control.new()
 	stage.name = "Stage"
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_body.add_child(stage)
+	_stage_clip.add_child(stage)
 	_portrait = Control.new()
 	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_portrait.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -560,18 +575,34 @@ func _on_tap(e: InputEvent) -> void:
 		_close()
 
 
-## The top of the panels either side of the radar (the flight pops, the gauges' pod), in screen pixels: the beam
-## stays a column below it.
-func panels_top() -> float:
-	var r := radar()
-	var y := r.position.y
+## The console's projector hook (af50922's `project(amount 0..1, colour)`): the radar's picture goes off and its glass
+## glows as the lens while a box is projected (the user: "The radar screen should go away while its projecting too").
+func _console() -> Node:
 	if main != null and main.hud != null and main.hud.console != null:
-		var con: Console = main.hud.console
-		if con.pops != null and con.pops.is_visible_in_tree():
-			y = minf(y, con.pops.top())
-		var bc := con.point("Bubble")
-		y = minf(y, bc.y - con.point("BubbleRim").distance_to(bc))
-	return y
+		return main.hud.console
+	return null
+
+
+func _has_projector() -> bool:
+	var con := _console()
+	return con != null and con.has_method("project")
+
+
+func _project(amount: float) -> void:
+	if absf(amount - _projected) < 0.001:
+		return
+	_projected = amount
+	var con := _console()
+	if con != null and con.has_method("project"):
+		con.call("project", amount, _holo)
+
+
+# (however the box goes, the radar gets its picture back: hidden by the run's end, freed with the HUD)
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree():
+		_project(0.0)
+	elif what == NOTIFICATION_EXIT_TREE:
+		_project(0.0)
 
 
 ## The radar's glass on the screen, or an empty rect when the desk isn't shown.
@@ -632,7 +663,8 @@ func _fit() -> void:
 	_mat_glass.set_shader_parameter("px", _glass.size * k)
 	_mat_glass.set_shader_parameter("pad", HALO)
 	stage.size = ss
-	stage.position = Vector2(x + (w - ss.x) * 0.5, top - ss.y) if not beside else Vector2(x + w + 4.0, top + h - ss.y)
+	_stage_at = Vector2(x + (w - ss.x) * 0.5, top - ss.y) if not beside else Vector2(x + w + 4.0, top + h - ss.y)
+	_beside = beside
 	stage.pivot_offset = Vector2(ss.x * 0.5, ss.y)
 	stage.visible = _bust != ""
 	_portrait.queue_redraw()
@@ -647,16 +679,25 @@ func _pose() -> void:
 	var stage_k := smoothstep(0.5, 1.0, _k)
 	_frame.scale = Vector2(lerpf(0.6, 1.0, screen_k), maxf(0.02, screen_k))
 	_frame.modulate.a = smoothstep(0.0, 0.3, screen_k)
-	stage.scale = Vector2(lerpf(0.8, 1.0, stage_k), maxf(0.02, stage_k))
-	stage.modulate = Color(1.0 + (1.0 - stage_k), 1.0 + (1.0 - stage_k), 1.0 + (1.0 - stage_k), smoothstep(0.0, 0.5, stage_k))
+	# the speaker rises out of the box's drawn top edge as it unfolds (beside the box: out of the line of its foot),
+	# cut off below that edge, and sinks back into it on the way down
+	var ss := stage.size
+	var edge := _frame.position.y + _frame.size.y * (1.0 - maxf(0.02, screen_k)) if not _beside else _stage_at.y + ss.y
+	_stage_clip.position = Vector2(_stage_at.x, minf(_stage_at.y, edge - ss.y) - 2.0)
+	_stage_clip.size = Vector2(ss.x, maxf(edge - _stage_clip.position.y, 0.0))
+	stage.scale = Vector2.ONE
+	stage.position = Vector2(0.0, _stage_clip.size.y - ss.y * stage_k)
+	var fl := 1.0 + (1.0 - stage_k) * 0.8 # (bright as it comes up)
+	stage.modulate = Color(fl, fl, fl, smoothstep(0.0, 0.35, stage_k))
 	if _bust_view != null and _bust_view.visible:
-		_bust_view.call("open_k", _k)
+		_bust_view.call("open_k", 1.0) # (the box places and cuts the figure; see the note to BustView's owner)
 	_mat_beam.set_shader_parameter("open", beam_k)
 	if main != null and main.hud != null and main.hud.markers != null:
 		main.hud.markers.modulate.a = (1.0 - smoothstep(0.0, 0.5, _k)) if visible else 1.0
 	var r := radar()
 	_beam.visible = visible and r.has_area() and beam_k > 0.0
-	_glow.visible = _beam.visible
+	_project(beam_k if visible else 0.0)
+	_glow.visible = _beam.visible and not _has_projector()
 	if r.has_area():
 		var c := r.get_center()
 		var pulse := (1.0 - smoothstep(0.0, 0.5, _k)) * 0.6 # (a flash as it starts)
@@ -667,9 +708,12 @@ func _pose() -> void:
 		_beam.queue_redraw()
 
 
-## The beam (the screen's shader, mode 1): as wide as the radar's glass at its near edge, widening a little up to
-## the top of the panels either side (passing behind their inner edges, off the gauges), then fanning out to the screen's whole foot; soft sides, rays, brightest at the glass.
+## The beam (the screen's shader, mode 1): one straight cone of light from the radar's glass (as wide as the glass)
+## to the screen's whole foot, drawn in front of the side panels and the shield band where it crosses them, see-through
+## so the gauges read through it (the user, 2026-12-23: "Why is the hologram trying to avoid the panel?"); soft sides,
+## rays, a faint dark under the light for bright worlds.
 class _Beam extends Control:
+	const SLICES := 14
 	var box: TalkBox
 
 	func _draw() -> void:
@@ -686,15 +730,22 @@ class _Beam extends Control:
 		var base := Vector2(c.x, r.position.y + r.size.y * 0.12)
 		if base.y - foot_y < 12.0: # (the screen stands beside the radar, not over it: no beam)
 			return
-		var mid_y := box.panels_top()
-		mid_y = clampf(mid_y, foot_y + 1.0, base.y - 1.0)
-		var t_mid := (mid_y - foot_y) / maxf(base.y - foot_y, 1.0) # (UV.y runs 0 at the screen to 1 at the radar)
-		var col := PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE])
-		draw_polygon(PackedVector2Array([Vector2(cx - w * 0.5, foot_y), Vector2(cx + w * 0.5, foot_y),
-				Vector2(c.x + half * 1.5, mid_y), Vector2(c.x + half, base.y), Vector2(c.x - half, base.y),
-				Vector2(c.x - half * 1.5, mid_y)]), col,
-			PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, t_mid), Vector2(1, 1), Vector2(0, 1),
-				Vector2(0, t_mid)]), _white())
+		# one straight cone in SLICES across: a trapezoid drawn as one polygon is two triangles, each stretching UV.x
+		# its own way, so the soft sides came out unlike (a8452's finding on the notice projector's beam)
+		var col := PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE])
+		var n := SLICES
+		for i in n:
+			var t0 := float(i) / n
+			var t1 := float(i + 1) / n # (UV.y runs 0 at the screen's foot to 1 at the radar)
+			var y0 := lerpf(foot_y, base.y, t0)
+			var y1 := lerpf(foot_y, base.y, t1)
+			var x0 := lerpf(cx, c.x, t0)
+			var x1 := lerpf(cx, c.x, t1)
+			var h0 := lerpf(w * 0.5, half, t0)
+			var h1 := lerpf(w * 0.5, half, t1)
+			draw_polygon(PackedVector2Array([Vector2(x0 - h0, y0), Vector2(x0 + h0, y0), Vector2(x1 + h1, y1),
+					Vector2(x1 - h1, y1)]), col,
+				PackedVector2Array([Vector2(0, t0), Vector2(1, t0), Vector2(1, t1), Vector2(0, t1)]), _white())
 
 	# (a polygon drawn without a texture gets no UVs in the shader: a 1 px white one carries them)
 	static var _w: ImageTexture
