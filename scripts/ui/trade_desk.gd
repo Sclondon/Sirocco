@@ -14,7 +14,11 @@ extends Control
 ## - the round keys, each in its own small view: the deal row's leave and accept, the lip's sets and sort.
 ## Upright they stack as modelled across the canvas (`lay_portrait`); held sideways the page puts the tray and the foot
 ## where it wants them (`lay_wide`), the tray stretched to its height.
-## Symbols (teal, inlaid), the money and the hold are drawn in 2D over the keys and glasses.
+## Symbols (teal, inlaid) are drawn in 2D over the keys. The money (the user, 2026-12-23: "There should be a spinning coin
+## here in the center under the deal value, and slightly under that should be your money"): the crest, a round dark
+## glass in a bronze ring set on the arch's rail at the middle, holds the flight desk's turning coin (Ledger's baked
+## strip, Ledger._Coin: faster and brighter as money comes in, a turn back as it goes) with the money over its lower
+## part, counting to a new sum, red while a pending deal (set_deal) would cost more than you have.
 ## The page's owner lays the rest out: the hand's feet on `lip_y()`, the deal keys' centres to `place`, and asks
 ## `key_at(point)` which key a touch is on (`press(key)` sinks it). Nothing here takes touches.
 
@@ -41,6 +45,15 @@ const SPLIT := 2.02 # m: the foot's view ends here, the tray's begins (just unde
 const GLOBE_EMPTY_OVER := 0.12 # m over the trade key's top (with its bezel) where the liquid stands with the tank empty
 ## A world's look on the ceramic (Skins: desert, glass, iron), as a tint
 const TINTS := {"desert": Color(1, 1, 1), "glass": Color(0.86, 0.93, 1.06), "iron": Color(0.74, 0.76, 0.8)}
+## The crest's coin and money, as shares of its glass's radius: the coin's radius and its middle's rise over the glass's,
+## the money's middle under it and its font size. COUNT: s a new sum takes to count in.
+const COIN_K := 0.9
+const COIN_UP := 0.12
+const MONEY_DOWN := 0.62
+const MONEY_FONT := 0.98
+const COUNT := 0.7
+const MONEY_INK := Color(1.0, 0.93, 0.78)
+const MONEY_SHORT := Color(1.0, 0.36, 0.28)
 
 var main: Main
 var layout: Dictionary
@@ -67,6 +80,12 @@ var _labels := {} # glass name -> [Label, Icon]
 var _money := -1
 var _hold := Vector2i(-1, -1)
 var _accept_on := false
+var _coin: _DeskCoin
+var _money_l: _Money
+var _shown := -1.0 # the money as drawn (counting toward _money)
+var _count_from := 0.0
+var _count_t := 1.0
+var _deal := 0
 
 
 func _init() -> void:
@@ -117,6 +136,10 @@ func _init() -> void:
 		ic.mouse_filter = MOUSE_FILTER_IGNORE
 		add_child(ic)
 		_labels[g] = [l, ic]
+	_coin = _DeskCoin.new()
+	add_child(_coin)
+	_money_l = _Money.new()
+	add_child(_money_l)
 
 
 func _view(nm: String, layer: int) -> void:
@@ -265,9 +288,52 @@ func press(k: String) -> void:
 
 
 func set_money(n: int) -> void:
-	if n != _money:
-		_money = n
+	if n == _money:
+		return
+	if _money >= 0 and _shown >= 0.0:
+		if n > _money:
+			_coin.gain()
+		else:
+			_coin.spend()
+		_count_from = _shown
+		_count_t = 0.0
+	else:
+		_shown = n
+	_money = n
+	_paint_money()
+	if _labels.has("GlassMoney"):
 		(_labels["GlassMoney"][0] as Label).text = str(n)
+
+
+## The pending deal's money: + it pays you, - it costs (0: none). The money turns red while it costs more than you have.
+func set_deal(v: int) -> void:
+	if v != _deal:
+		_deal = v
+		_paint_money()
+
+
+## The desk's highest point (the crest's ring's top), canvas y: the deal line stays above it.
+func top_y() -> float:
+	return crest_rect().position.y
+
+
+## The crest's ring (canvas units).
+func crest_rect() -> Rect2:
+	var c: Array = layout.get("crest", [])
+	if c.is_empty() or _xf.is_empty():
+		return Rect2()
+	var r := float(c[2]) + float(c[3])
+	var a := to_canvas(Vector2(float(c[0]) - r, float(c[1]) + r + _extra))
+	var b := to_canvas(Vector2(float(c[0]) + r, float(c[1]) - r + _extra))
+	return Rect2(a, b - a)
+
+
+func _paint_money() -> void:
+	if _money_l == null:
+		return
+	_money_l.text = str(roundi(_shown)) if _shown >= 0.0 else ""
+	_money_l.col = MONEY_SHORT if _money >= 0 and _money + _deal < 0 else MONEY_INK
+	_money_l.queue_redraw()
 
 
 ## The hold's count on its glass, and the lip's lamps: one a card (amber), dim for the room left, dark past it.
@@ -364,7 +430,11 @@ func _width() -> float:
 
 
 func _top0() -> float:
-	return float(layout["arch"][1]) + float(layout["rim"]) + 0.12
+	var t := float(layout["arch"][1]) + float(layout["rim"]) + 0.12
+	var c: Array = layout.get("crest", [])
+	if not c.is_empty(): # (the crest stands over the arch)
+		t = maxf(t, float(c[1]) + float(c[2]) + float(c[3]) + 0.06)
+	return t
 
 
 func _portrait_u() -> float:
@@ -457,8 +527,9 @@ func _stretch_tray() -> void:
 			var n: Node3D = _parts[nm]
 			n.scale = Vector3(1, k, 1)
 			n.position = Vector3(_home[nm].x, lip - lip * k, _home[nm].z)
-	if _parts.has("Rim"):
-		(_parts["Rim"] as Node3D).position = _home["Rim"] + Vector3(0, _extra, 0)
+	for nm in ["Rim", "Crest", "CrestRing"]:
+		if _parts.has(nm):
+			(_parts[nm] as Node3D).position = _home[nm] + Vector3(0, _extra, 0)
 
 
 func _place_marks() -> void:
@@ -487,6 +558,18 @@ func _place_marks() -> void:
 		l.add_theme_font_size_override("font_size", maxi(8, roundi(0.34 * foot_u())))
 		l.position = Vector2(ic.position.x + s, rect.position.y - 0.04 * foot_u())
 		l.size = Vector2(rect.end.x - ic.position.x - s, rect.size.y + 0.08 * foot_u())
+	var cr := crest_rect()
+	if _coin != null and cr.size.x > 0.0:
+		var c: Array = layout["crest"]
+		var gr := float(c[2]) / (float(c[2]) + float(c[3])) * cr.size.x * 0.5 # the glass's radius (canvas)
+		var mid := cr.get_center()
+		var cs := Vector2.ONE * gr * COIN_K * 2.0
+		_coin.size = cs
+		_coin.position = mid - Vector2(0.0, gr * COIN_UP) - cs * 0.5
+		_money_l.font_size = maxi(10, roundi(gr * MONEY_FONT))
+		_money_l.size = Vector2(gr * 6.0, gr)
+		_money_l.position = mid + Vector2(-gr * 3.0, gr * MONEY_DOWN - gr * 0.5)
+		_money_l.queue_redraw()
 
 
 func _light_keys() -> void:
@@ -521,6 +604,16 @@ func _process(delta: float) -> void:
 	if main.run != null:
 		set_money(main.run.gold)
 		set_hold(main.run.hand.size(), main.run.capacity())
+	if _coin != null and is_visible_in_tree():
+		_coin.step(delta)
+		if _count_t < 1.0:
+			_count_t = minf(1.0, _count_t + delta / COUNT)
+			var e := 1.0 - pow(1.0 - _count_t, 3.0)
+			_shown = lerpf(_count_from, float(_money), e)
+			_paint_money()
+		elif _shown != float(_money) and _money >= 0:
+			_shown = _money
+			_paint_money()
 
 
 ## The tank's share (0..1) as the ball's volume share, so that the liquid's surface moves evenly in height over the part
@@ -541,3 +634,35 @@ class _Glow:
 		var c := size * 0.5
 		for i in 6:
 			draw_circle(c, size.x * 0.5 * (1.0 - i * 0.14), Color(0.45, 0.97, 0.87, 0.035))
+
+
+## The crest's coin: Ledger's turning coin, drawn bright (it is the crest's own picture, not dimmed into a glass).
+class _DeskCoin:
+	extends Ledger._Coin
+
+	func _draw() -> void:
+		if _frame < 0:
+			return
+		var px := Ledger.COIN_TEX.get_width() / Ledger.COIN_COLS
+		var src := Rect2((_frame % Ledger.COIN_COLS) * px, (_frame / Ledger.COIN_COLS) * px, px, px)
+		draw_texture_rect_region(Ledger.COIN_TEX, Rect2(Vector2.ZERO, size), src, Color(0.92, 0.88, 0.8).lerp(Color(1.15, 1.08, 0.95), _lit))
+
+
+## The money over the coin's lower part: large figures with a dark edge, centred.
+class _Money:
+	extends Control
+	var text := ""
+	var col := Color.WHITE
+	var font_size := 24
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		if text == "":
+			return
+		var font := Skins.font()
+		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var at := Vector2((size.x - w) * 0.5, size.y * 0.5 + font_size * 0.36)
+		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, maxi(4, font_size / 5), Color(0.05, 0.03, 0.02, 0.85))
+		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, col)

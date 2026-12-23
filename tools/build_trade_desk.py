@@ -297,6 +297,11 @@ KEY_W = 0.16     # a key's height over its well
 LAMPS = 12
 SETS_C = (0.42, 2.22)  # the sets and sort keys at the lip's ends (mirrored)
 KEY_R = 0.3
+# the crest (the user, 2026-12-23: "There should be a spinning coin here in the center under the deal value, and slightly
+# under that should be your money"): a round dark glass in a polished bronze ring, centred on the arch's rail at the
+# middle, the rail running into the ring from either side; the coin and the money are drawn over it in 2D
+CREST_R = 0.44   # the glass's radius (the ring stands CREST_RING past it)
+CREST_RING = 0.06
 DEAL_C = {"KeyLeave": (0.65, 6.24, 0.44), "KeyAccept": (6.55, 6.24, 0.52)}  # (only their own views: placed in the game)
 
 # Blender: u across (X), v up (Z), w toward the viewer (-Y)
@@ -471,19 +476,42 @@ posts = make("Posts", _posts, root)
 bevel(posts, 0.03, 2, 35)
 
 
+CREST_C = (MID, ARCH_TOP + RIM * 0.5)
+RAIL = [(-RIM * 0.5, 0.0), (RIM * 0.5, 0.0), (RIM * 0.45, 0.06), (RIM * 0.2, 0.1), (-RIM * 0.2, 0.1), (-RIM * 0.45, 0.06)]
+
+
 def _rim(bm):
-    lo, hi = [], []
-    for i in range(61):
-        x = W * i / 60
-        lo.append((x, arch_v(x)))
-        hi.append((x, arch_v(x) + RIM))
-    # one rounded bronze rail along the arch, nothing else on it (the felt shows right up to it)
-    sweep_open(bm, [(x, v + RIM * 0.5) for x, v in lo], [(-RIM * 0.5, 0.0), (RIM * 0.5, 0.0), (RIM * 0.45, 0.06),
-                                                         (RIM * 0.2, 0.1), (-RIM * 0.2, 0.1), (-RIM * 0.45, 0.06)],
-               "bronze_p", PANEL_W - 0.06)
+    # one rounded bronze rail along the arch, nothing else on it (the felt shows right up to it), in two halves that run
+    # into the crest's ring (their ends tucked under it)
+    pts = [(W * i / 120, arch_v(W * i / 120) + RIM * 0.5) for i in range(121)]
+    cut = CREST_R + CREST_RING * 0.5
+    left = [p for p in pts if p[0] < MID and math.hypot(p[0] - CREST_C[0], p[1] - CREST_C[1]) > cut]
+    right = [p for p in pts if p[0] > MID and math.hypot(p[0] - CREST_C[0], p[1] - CREST_C[1]) > cut]
+    sweep_open(bm, left, RAIL, "bronze_p", PANEL_W - 0.06)
+    sweep_open(bm, right, RAIL, "bronze_p", PANEL_W - 0.06)
 
 
 rim = make("Rim", _rim, root)
+
+
+# the crest: dark glass domed a little, in a polished bronze ring a touch prouder than the rail
+def _crest(bm):
+    w0 = PANEL_W - 0.07
+    r = CREST_R
+    revolve(bm, [(0, w0), (r, w0), (r, w0 + 0.05), (r * 0.8, w0 + 0.085), (r * 0.4, w0 + 0.1), (0, w0 + 0.105)], 48,
+            at(*CREST_C), "glass_d")
+
+
+def _crest_ring(bm):
+    rr = CREST_R + CREST_RING * 0.5
+    loop = [(rr * math.cos(2 * math.pi * i / 48), rr * math.sin(2 * math.pi * i / 48)) for i in range(48)]
+    ring_sweep(bm, at(*CREST_C, PANEL_W - 0.08), loop, [(-CREST_RING * 0.5, 0.0), (CREST_RING * 0.5, 0.0), (CREST_RING * 0.5, 0.1),
+                                                       (CREST_RING * 0.15, 0.15), (-CREST_RING * 0.3, 0.14), (-CREST_RING * 0.5, 0.09)],
+               "bronze_p")
+
+
+make("Crest", _crest, root)
+make("CrestRing", _crest_ring, root)
 
 
 # ---- the keys, as the flight desk's under the radar: a dark recess, a polished bronze bezel, a domed bronze key whose
@@ -583,7 +611,7 @@ bevel(claws, 0.015, 1, 40)
 
 
 # ---- the money glass, left of the globe: dark glass in a bronze bezel (the hold is the lip's lamps)
-GLASS = {"GlassMoney": (0.95, 1.6, 2.35, 1.98)}
+GLASS = {}  # (the money glass left of the globe went into the crest, 2026-12-23)
 for nm, (x0, y0, x1, y1) in GLASS.items():
     blob_pts = [(c[0] + (x0 + x1) / 2, c[1] + (y0 + y1) / 2) for c in blob((x1 - x0) / 2, (y1 - y0) / 2, 6.0, 40)]
     make(nm, lambda bm, p=blob_pts: prism(bm, F, p, PANEL_W - 0.02, PANEL_W + 0.02, "glass_d"), root)
@@ -613,7 +641,8 @@ with open(LAYOUT, "w") as fh:
                          **{k: list(v) for k, v in DEAL_C.items()}},
                "globe": [*GLOBE_C, GLOBE_R], "dome": [MID, DOME_V, DOME_RX, DOME_RY],
                "lamps": [[lamp_x(i), LAMP_V] for i in range(LAMPS)],
-               "glass": {k: list(v) for k, v in GLASS.items()}}, fh, indent=1)
+               "glass": {k: list(v) for k, v in GLASS.items()},
+               "crest": [*CREST_C, CREST_R, CREST_RING]}, fh, indent=1)
 print("layout", LAYOUT)
 
 
