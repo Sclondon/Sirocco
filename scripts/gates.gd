@@ -373,6 +373,8 @@ func _free_at(p: Vector3, out: Vector3, own: int) -> bool:
 func _way_clear(p: Vector3, back: Vector3) -> bool:
 	var a0 := p + back * HALF
 	var a1 := p + back * (HALF + WAY_CLEAR)
+	if a1.length() > Data.WORLD_EDGE - 40.0:
+		return false # (the way in ran past the map's edge, where the ship is held back: it could never line up)
 	for sd: Array in _solid_cache:
 		var c0: Vector3 = sd[0]
 		var c1: Vector3 = sd[1]
