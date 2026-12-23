@@ -33,18 +33,26 @@ const HAND_MAX := 12 # never more cards than this, upgrades, parts and traits in
 const SPICE_HOME_K := 6.0 # a spice world deals face cards of its holder's suit this much more often
 const SPICE_OTHER_K := 0.3 # the other three spices at a spice world
 const SPICE_ELSE_K := 0.4 # a spice anywhere but a spice world
+const OCHRE_ELSE_K := 1.0 # ... but Ochre, the common fuel, as often as any good there
+static var TABLE_MAX := 6 # the most cards a table lays out (the user's 6; tools/card_sim.gd --table= tries others)
 static var days_total := DAYS # the run's length (a var so tools can try 110)
 
 var gold := START_GOLD
 var day := 1.0
-var hull := 100.0
+var hull: float: # (retired 2026-12-23: the shield is all; kept as its other name so old callers hit the shield)
+	get:
+		return shield
+	set(v):
+		shield = v
 var hand: Array[int] = [] # the hold: card ids (Cards)
 var hand_from: Array = [] # per hand card: [port bought at (-1 none), day, gold paid]
 var cargo: Array[int] = [] # per good: cards of it in the hand (kept in step by _sync, for readers by good)
 var paid: Array[int] = [] # per good: total paid for those cards
 var kind := 0 # which hull (Data.HULLS)
 var levels := {"hold": 0, "hull": 0, "engine": 0, "guns": 0, "tank": 0, "shield": 0}
-var fuel := 0.0 # the tank (refilled with gold at any port, or a spice card burnt)
+var fuel := 0.0 # the tank, filled only by consuming a spice card (consume_spice); starts full
+var fuel_mix := {} # Data good -> share of what is in the tank now (the gauge shows the mix); the start is Ochre
+var spice_used := 0 # spice cards consumed this run
 var factors: Array = [] # per planet, per good: supply and demand drift round 1.0
 var visited: Array[bool] = []
 # per good, the galaxy-wide demand: a slow drift shared by every port, so goods trend up and down across the galaxy
@@ -77,6 +85,7 @@ func _init(seed_ := 0, side_ := 0) -> void:
 		rng.seed = seed_
 	wing = Data.hull_bay(kind)
 	fuel = fuel_max()
+	fuel_mix = {Data.SPICE: 1.0}
 	for g in Data.GOODS.size():
 		cargo.append(0)
 		paid.append(0)
@@ -124,8 +133,9 @@ func space() -> int:
 	return capacity() - hand.size()
 
 
+## Retired with the hull (the shield is all): its old name for the shield's size.
 func max_hull() -> float:
-	return (Data.hull_stat(kind, "hull") + 40.0 * int(levels["hull"])) * (1.2 if my_trait() == "build" else 1.0)
+	return shield_max()
 
 
 func max_speed() -> float:
@@ -303,20 +313,45 @@ func approve(p: int, take: Array, give: Array) -> bool:
 	return true
 
 
-## Burns a spice card (J, Q, K, A) from the hand into the tank, only when the player chooses (the user's "Spice should
-## work as gas for ships"; never by itself). Returns the tank units added (0: not a spice card, or the tank is full).
-func burn_card(i: int) -> float:
-	if i < 0 or i >= hand.size():
+## Consumes a spice card from the hand into the tank (the user, 2026-12-23: "The fuel gauge should be a little bubble
+## filled with your spice melange fluid, and you should have to consume spice cards to fill it up"): the only way the tank
+## fills. In flight or at a port; the card is gone for good (counted in `destroyed`). Rarer spice fills more
+## (`SPICE_FILL`, shares of the tank, x1.5 with the feeder part); overfill is lost, and it is refused while the tank
+## is within `SPICE_REFUSE` of full. Returns the tank units added (0: not a spice card, or refused).
+func consume_spice(i: int) -> float:
+	if i < 0 or i >= hand.size() or Cards.is_joker(hand[i]):
 		return 0.0
-	var f := Cards.fuel_of(hand[i]) * (Cards.FEEDER_K if parts.has("feeder") else 1.0)
-	if f <= 0.0 or fuel_gap() < 0.01:
+	var g := Cards.good(hand[i])
+	if not SPICE_FILL.has(g) or fuel_gap() < fuel_max() * SPICE_REFUSE:
 		return 0.0
+	var f := float(SPICE_FILL[g]) * fuel_max() * (Cards.FEEDER_K if parts.has("feeder") else 1.0)
 	var add := minf(f, fuel_gap())
+	var was := fuel
 	fuel += add
+	for k in fuel_mix.keys():
+		fuel_mix[k] = float(fuel_mix[k]) * was / fuel
+	fuel_mix[g] = float(fuel_mix.get(g, 0.0)) + add / fuel
+	for k in fuel_mix.keys():
+		if float(fuel_mix[k]) < 0.005:
+			fuel_mix.erase(k)
 	hand.remove_at(i)
 	hand_from.remove_at(i)
+	destroyed += 1
+	spice_used += 1
 	_sync()
 	return add
+
+
+## What consuming hand card i would add to the tank now (0: refused), for the screens.
+func spice_fill(i: int) -> float:
+	if i < 0 or i >= hand.size() or Cards.is_joker(hand[i]) or not SPICE_FILL.has(Cards.good(hand[i])) or fuel_gap() < fuel_max() * SPICE_REFUSE:
+		return 0.0
+	return minf(float(SPICE_FILL[Cards.good(hand[i])]) * fuel_max() * (Cards.FEEDER_K if parts.has("feeder") else 1.0), fuel_gap())
+
+
+## Old name (the earlier burn button).
+func burn_card(i: int) -> float:
+	return consume_spice(i)
 
 
 # ---------------------------------------------------------------- ship parts (Cards.PARTS)
@@ -711,7 +746,7 @@ func _pulls_now() -> void:
 # CAMP_GUARD days) and the side rests a few days before the next. Pushes from sets sold (yours, traders') feed the
 # campaign there and, past CAMP_PLAYER, start one. Numbers Claude's, tools/territory_sim.gd.
 static var CAMP_DRIVE := 0.075 # a campaign's own gain a day, on top of pull against hold
-static var CAMP_K := [0.26, 1.58, 0.36, 1.8] # each side's drive, evened so each takes the throne about as often alone (tools/territory_sim.gd --tune)
+static var CAMP_K := [0.38, 1.48, 0.39, 1.75] # each side's drive, evened so each takes the throne about as often alone (tools/territory_sim.gd --tune)
 const CAMP_NOISE := 0.18 # chance's share a day in a campaign
 const CAMP_STRETCH := 5.0 # a side past this many systems presses less
 const CAMP_DAYS := [10, 16] # how long a side presses before giving up
@@ -1014,12 +1049,14 @@ func _order_met(p: int, f: int) -> void:
 const HOMES := ["Zahra", "Nefta", "Siwa", "Corvel"] # each faction's start: a port of its seat
 const TRAITS := ["haul", "fuel", "build", "patron"] # Ossuren, Vael, Karst, Nacre
 static var OSSUREN_TRAIT := "haul" # "haul" (cards carried far pay more) or "berth" (+1 card of hold): tools try both
-const VAEL_FUEL_K := 0.85 # Vael: fuel costs 15% less
+const VAEL_FUEL_K := 0.85 # Vael: spice lasts longer (burns at this share)
+const SPICE_FILL := {1: 0.5, 7: 0.7, 8: 0.95, 13: 1.3} # shares of the tank a spice card fills: Ochre, Amaranth, Cerule, Solferine
+const SPICE_REFUSE := 0.1 # a spice card is refused while the tank lacks less than this share
 const HAUL_PER := 0.08 # Ossuren: a card sells for 8% more per 1,000 carried from where it was bought
 const HAUL_MAX := 0.4 # up to +40% (5,000 or more)
 const NACRE_WANT_K := 2.5
 const BUILD_PART_K := 0.8
-static var ALONE_WIN := [0.28, 0.195, 0.255, 0.27] # each side's throne share with no player (tools/territory_sim.gd)
+static var ALONE_WIN := [0.25, 0.27, 0.24, 0.24] # each side's throne share with no player (tools/territory_sim.gd)
 static var FAC_K := [0.74, 1.08, 0.75, 1.46] # each faction's pull, evened so each takes the throne about as often alone (tools/territory_sim.gd --tune)
 var side := 0
 var past_sides: Array = [] # [faction, day left]
@@ -1040,9 +1077,9 @@ static func trait_text(f: int) -> String:
 		"berth":
 			return "+1 card of hold"
 		"fuel":
-			return "Fuel costs %d%% less" % roundi((1.0 - VAEL_FUEL_K) * 100.0)
+			return "Spice lasts longer"
 		"build":
-			return "Ships and parts 20% cheaper, hull 20% tougher"
+			return "Ships and parts 20% cheaper, shields 20% stronger"
 		"patron":
 			return "Planets' wants pay x%.1f" % NACRE_WANT_K
 	return ""
@@ -1465,7 +1502,7 @@ func _start_hand(home: int) -> void:
 	_sync()
 
 
-## Hand indices of the cards that can be burnt for fuel.
+## Hand indices of the spice cards (consume_spice).
 func burnable() -> Array:
 	var out: Array = []
 	for i in hand.size():
@@ -1510,7 +1547,7 @@ func _deal() -> void:
 
 ## How many cards port p lays out: one plus its development and resources (Data.port_dev, port_res), 3 to 6.
 static func table_size(p: int) -> int:
-	return clampi(1 + Data.port_dev(p) + Data.port_res(p), 3, 6) # at most 6 (the user: "6 should just be the max, depends on the development and resources of the planet")
+	return clampi(1 + Data.port_dev(p) + Data.port_res(p), mini(3, TABLE_MAX), TABLE_MAX) # at most 6 (the user: "6 should just be the max, depends on the development and resources of the planet")
 
 
 ## A port for card c: one that deals in its good, mostly of its own suit.
@@ -1527,7 +1564,7 @@ func _home_for(c: int, ports: Array) -> int:
 				# a spice world: only its holder's suit; its own spice most, the other three now and then
 				x = 0.0 if s != Cards.suit(c) else x * (SPICE_HOME_K if Data.spice_source(g) == p else SPICE_OTHER_K)
 			elif Data.is_spice(g):
-				x *= SPICE_ELSE_K # elsewhere spices turn up rarely
+				x *= OCHRE_ELSE_K if g == Data.SPICE else SPICE_ELSE_K # elsewhere spices turn up rarely (Ochre, the common fuel, less so)
 			if contested_by(Data.planet_system(p)) == Cards.suit(c):
 				x = maxf(x, OWN_SUIT * 0.6) # contested: the rival's suit comes in too
 		w.append(x)
@@ -1703,8 +1740,8 @@ func upgrade(k: String) -> bool:
 		return false
 	gold -= c
 	levels[k] = int(levels[k]) + 1
-	if k == "hull":
-		hull += 40.0
+	if k == "shield":
+		shield += SHIELD_STEP * (SHIELD_BUILD_K if my_trait() == "build" else 1.0)
 	return true
 
 
@@ -1718,14 +1755,13 @@ func can_change_hull(h: int) -> bool:
 	return h != kind and gold >= hull_cost(h) and cargo_count() <= hull_capacity(h)
 
 
-## Changes hull: keeps cargo (it must fit) and upgrades; damage carries over as a share.
+## Changes hull: keeps cargo (it must fit) and upgrades; the shield comes up full.
 func change_hull(h: int) -> bool:
 	if not can_change_hull(h):
 		return false
-	var share := hull / max_hull()
 	gold -= hull_cost(h)
 	kind = h
-	hull = max_hull() * share
+	shield = shield_max()
 	fuel = minf(fuel, fuel_max())
 	wing = Data.hull_bay(h) # a new hull comes with its full wing
 	return true
@@ -1751,7 +1787,7 @@ func fuel_max() -> float:
 
 ## Burns fuel for delta seconds of flight (Data.burn). Returns true while there is any left.
 func burn(delta: float, speed_share: float, folding: bool, fighters: int) -> bool:
-	fuel = maxf(0.0, fuel - Data.burn(speed_share, folding, kind, fighters) * delta)
+	fuel = maxf(0.0, fuel - Data.burn(speed_share, folding, kind, fighters) * delta * (VAEL_FUEL_K if my_trait() == "fuel" else 1.0))
 	return fuel > 0.0
 
 
@@ -1775,19 +1811,19 @@ func fuel_unit(p: int) -> int:
 
 
 ## What filling the tank at port p would cost.
-func fill_cost(p: int) -> int:
-	return int(_fill(p, false)["cost"])
+func fill_cost(_p: int) -> int:
+	return 0
 
 
 ## Would a fill at port p put anything in the tank?
-func can_fill(p: int) -> bool:
-	return float(_fill(p, false)["gain"]) > 0.001
+func can_fill(_p: int) -> bool:
+	return false
 
 
-## One tap fills the tank at port p with gold, as far as the gold reaches. It never uses cards (burning a spice card
-## is the player's own choice, burn_card). Returns tank units bought, rounded up.
-func fill(p: int) -> int:
-	return int(_fill(p, true)["n"])
+## Retired 2026-12-23 (the user: "you should have to consume spice cards to fill it up"): gold buys no fuel. These
+## stay so old callers read "nothing to fill" (0, false); `_fill` below is kept, unused.
+func fill(_p: int) -> int:
+	return 0
 
 
 func _fill(p: int, apply: bool) -> Dictionary:
@@ -1811,20 +1847,14 @@ func tow_cost(dist: float) -> int:
 	return 120 + roundi(dist * 0.08)
 
 
+## Retired with the hull (the user, 2026-12-23: "I think you should only have a shield gauge its just about protecting
+## the cards, if you get hit without shields thats it"): nothing to repair; docking tops the shield up for free.
 func repair_cost() -> int:
-	return ceili((max_hull() - hull) * 2.0)
+	return 0
 
 
 func repair() -> void:
-	var c := repair_cost()
-	if c <= 0:
-		return
-	if gold >= c:
-		gold -= c
-		hull = max_hull()
-	else:
-		hull = minf(max_hull(), hull + gold / 2.0)
-		gold = 0
+	shield = shield_max()
 
 
 func cargo_value() -> int:
@@ -1865,7 +1895,7 @@ func _tick_markets() -> void:
 
 
 func over() -> bool:
-	return day >= days_total + 1
+	return ended or day >= days_total + 1
 
 
 # ---------------------------------------------------------------- piracy and the books of loose cards
@@ -1876,8 +1906,15 @@ func over() -> bool:
 # are the flight's (Lanes, Traffic); these are the books and what a deed means. Every card is always somewhere: a
 # table, a back room, a hand (yours, a trader's), a book (a pirate's hold, a wreck, cards drifting), or destroyed for
 # good (`destroyed`). Numbers Claude's.
-const SHIELD_BASE := 20.0 # the player's shield (recharging, before the hull) with no upgrade
+const SHIELD_PER_HULL := 0.5 # a ship's base shield: this share of its hull row (Drifter 50, Barge and Regent 100)
 const SHIELD_STEP := 25.0 # per shield level (Data.UPGRADE_COSTS "shield")
+const SHIELD_BUILD_K := 1.2 # Karst: shields 20% stronger
+const SHIELD_REGEN := 4.0 # shield points a second, recharging out of fire (the flight waits SHIELD_WAIT first)
+const SHIELD_REGEN_STEP := 1.5 # ... more per shield level
+const SHIELD_WAIT := 3.0
+const END_ON_DOWN := false # true: shot down with the shield gone ends the run there and scores it (the other choice put to the user)
+const DOWN_GOLD := 250 # downed and towed, you keep at least this much gold
+const DOWN_CARDS := 2 # ... and are given this many cheap cards from the port's back room if your hand is gone
 const WANTED_FALL := 0.04 # wanted level a day, toward 0
 const WANTED_ACT := {"fire": 0.5, "kill": 1.5, "convoy": 2.0} # wanted level a seen deed adds with the victim's side
 const REP_ACT := {"fire": -6.0, "kill": -18.0, "convoy": -25.0} # standing a seen deed costs with the victim's side
@@ -1886,7 +1923,8 @@ const PERKS_OFF := 20.0
 const RIVAL_GLAD := 3.0 # the victim's chief rival is this much pleased by a seen kill
 const FINE_PER := 350 # gold to pay off a wanted level at one of that side's ports (or a bounty at any port)
 const CONVOY_PUSH := 0.06 # a convoy of a side killed in a contested system pushes against that side there
-var shield := SHIELD_BASE # (the flight runs it; kept here so a dock or a save sees it)
+var shield := 50.0 # (the flight runs it; RunState keeps it so a dock or a save sees it)
+var ended := false # the run ended early (END_ON_DOWN)
 var wanted_by := [0.0, 0.0, 0.0, 0.0] # per faction: 0 none; at 1 its tables are shut to you, at 2 its patrols attack
 var bounty := 0.0 # for free traders' deaths: bounty hunters (Traffic) come for you from 1
 var kills := 0 # traders and convoy ships you killed (for the end title)
@@ -1902,7 +1940,50 @@ func my_trait() -> String:
 
 
 func shield_max() -> float:
-	return SHIELD_BASE + SHIELD_STEP * int(levels.get("shield", 0))
+	return (Data.hull_stat(kind, "hull") * SHIELD_PER_HULL + SHIELD_STEP * int(levels.get("shield", 0))) * (SHIELD_BUILD_K if my_trait() == "build" else 1.0)
+
+
+func shield_regen() -> float:
+	return SHIELD_REGEN + SHIELD_REGEN_STEP * int(levels.get("shield", 0))
+
+
+## Hit with the shield down (the user: "if you get hit without shields thats it"). by "pirate" (the hand goes to
+## their book: they own it until killed or they sell) or anything else (the hand burns). Unless END_ON_DOWN ends the
+## run, you are towed to port p (its cost, never below DOWN_GOLD left) and, with no cards left, given DOWN_CARDS cheap
+## ones from its back room (none made). Returns {"book": pirate book id or -1, "lost": cards, "tow": gold paid, "given": cards}.
+func downed(by: String, p: int, dist := 0.0) -> Dictionary:
+	var lost: Array = hand.duplicate()
+	var book := -1
+	if by == "pirate":
+		book = book_new("pirate", lost)
+	else:
+		destroyed += lost.size()
+	hand.clear()
+	hand_from.clear()
+	if END_ON_DOWN:
+		ended = true
+		_sync()
+		return {"book": book, "lost": lost, "tow": 0, "given": []}
+	var tow := clampi(tow_cost(dist), 0, maxi(0, gold - DOWN_GOLD))
+	gold = maxi(gold - tow, DOWN_GOLD)
+	var given: Array = []
+	var room: Array = stocks[p]
+	for k in DOWN_CARDS:
+		var best := -1
+		for j in room.size():
+			if not Cards.is_joker(int(room[j])) and (best < 0 or Cards.rank(int(room[j])) < Cards.rank(int(room[best]))):
+				best = j
+		if best >= 0:
+			var c: int = room.pop_at(best)
+			hand.append(c)
+			hand_from.append([p, day, 0])
+			given.append(c)
+	fuel = maxf(fuel, fuel_max() * 0.25) # (a quarter tank; dry only means slow anyway)
+	if fuel_mix.is_empty():
+		fuel_mix = {Data.SPICE: 1.0}
+	shield = shield_max()
+	_sync()
+	return {"book": book, "lost": lost, "tow": tow, "given": given}
 
 
 ## A deed against a ship of faction f (-1 a free trader): "fire" (shot at it), "kill" (destroyed a trader), "convoy"

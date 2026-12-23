@@ -550,8 +550,16 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   (pairs only when it can't fill otherwise); sold cards go to its back room; back-room cards drift between ports.
   A card can't be sold back where it was bought until that port has restocked. The pool is 2.2x the cards on show,
   copies by rank 6 (2-5) down to 2 (K, A) per suit. Buying costs 1.05x the sale value there.
-- **Fuel**: filled with gold only. Burning a J, Q or K card (Spice 1, Rose 1.6, Azure 2.5 tank units) is always the
-  player's choice (`RunState.burn_card`), never done by itself.
+- **Fuel is spice cards** (the user, 2026-12-23: "The fuel gauge should be a little bubble filled with your spice
+  melange fluid, and you should have to consume spice cards to fill it up"; the rest is the coordinator's reading and
+  Claude's numbers). Gold buys no fuel (`fill` / `fill_cost` / `can_fill` retired to 0 / false). The tank fills only
+  by `RunState.consume_spice(i)`, a hand card, in flight or at port, gone for good (counted in `destroyed`): a share
+  of the tank by rarity (`SPICE_FILL`: Ochre 0.5, Amaranth 0.7, Cerule 0.95, Solferine 1.3; x1.5 with the feeder
+  part), overfill lost, refused while the tank lacks under 10%. `fuel_mix` keeps each spice's share in the tank for
+  the gauge. A run starts with a full tank of Ochre. Dry only means slow (reserve thrust, no fold): never a dead end,
+  also after being downed with an empty hand (a quarter tank, two cheap cards). Vael's trait: "Spice lasts longer"
+  (burns at 0.85). The bots consume their least worth spice card before a leg the tank can't cover, buy the
+  cheapest on the table to keep two while the tank is under 70%, and crawl when dry (`tools/card_sim.gd` SPICE line).
 - **The hold** is counted in cards (`RunState.HOLD_CARDS`: Drifter 8, Veil 8, Lancer 10, Mantle 12, Regent 14, Barge
   18), +1 a hold upgrade.
 - **Hull prices** (raised for the card economy): Mantle 4,000 (was 2,500), Lancer 6,000 (3,500), Barge 20,000
@@ -652,7 +660,7 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   Traits, as the game words them (`RunState.trait_text`, agreed with the faction screen):
   - Ossuren: "Cards carried far sell for more (+8% per 1,000 flown, up to +40%)": `haul_k`, from where the card was
     bought to where it is sold, shown in `sell_value(p, i)`. It replaced "singles and pairs x1.15", which wasn't hauling.
-  - Vael: "Fuel costs 15% less" (`VAEL_FUEL_K` 0.85).
+  - Vael: "Spice lasts longer" (`VAEL_FUEL_K` 0.85, the burn rate; was "Fuel costs 15% less" while gold bought fuel).
   - Karst: "Ships and parts 20% cheaper, hull 20% tougher".
   - Nacre: "Planets' wants pay x2.5". Sets sold push territory for the port's holder, more for your own side, double where contested, and on a
   front for your side. On the last day the faction holding most systems takes the throne. Score: gold x1 if your side
@@ -708,7 +716,16 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
     instead (bounty hunters from 1). Paid off at 350 a level at one of that side's ports (a bounty at any port).
     Seen loot is marked: contraband with that side's patrols until sold. Unseen kills leave clean cards.
   - A convoy killed in a contested system pushes against its side there (0.06), seen or not.
-  - Shields: 20 + 25 a level (`shield_max`, `levels.shield`, 700 / 1,500 / 3,000 / 5,500), recharging, before the hull.
+  - **Shields are all** (the user, 2026-12-23: "I think you should only have a shield gauge its just about protecting
+    the cards, if you get hit without shields thats it"). Hull and repair are gone from the rules (`run.hull` and
+    `max_hull()` remain only as other names for the shield; `repair()` refills it free when docked). Every ship's base
+    shield is half its old hull row (Drifter 50, Barge and Regent 100), +25 a level (the shipyard's shield row took
+    the hull row's place and prices: 400 / 900 / 1,900 / 3,600), recharging 4 a second +1.5 a level after 3 s out
+    of fire; Karst's are 20% stronger. Hit with the shield down: `run.downed(by, port, dist)` (the coordinator's
+    default until the user answers): the whole hand goes to the pirates' book (they own it) or burns, a tow to the
+    nearest port that never leaves you under 250 gold, and two cheap cards from its back room if you have none; play
+    goes on. `END_ON_DOWN` (false) is the switch for ending and scoring the run there instead. Repairs cost the bots
+    nothing before (they took no damage), so no prices moved for them.
   - Four or more kills and the end title is a pirate's: Raider, Corsair, Dread Corsair, Pirate King (with the throne).
   - The pirate bot (`card_sim.gd --styles=pirate`): trades as the captain and kills a lane trader about every second
     leg (seen 70% in a side's space, 35% outside), half the loot burnt in the fight, 350 in repairs, patrols and

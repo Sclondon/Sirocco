@@ -736,15 +736,15 @@ const SYSTEM_REACH := 560.0
 # the edge of the map, about Sagittarius A* (the origin): Betelgeuse sits ~6100 out
 const WORLD_EDGE := 6900.0
 
-const UPGRADE_KEYS := ["hold", "hull", "engine", "guns", "tank"]
-const UPGRADE_ICONS := {"hold": "crate", "hull": "hull", "engine": "engine", "guns": "fire", "tank": "fuel"}
+const UPGRADE_KEYS := ["hold", "shield", "engine", "guns", "tank"] # ("hull" retired 2026-12-23: the shield is all)
+const UPGRADE_ICONS := {"hold": "crate", "hull": "hull", "shield": "hull", "engine": "engine", "guns": "fire", "tank": "fuel"} # (shield wears the hull icon until it has its own)
 const UPGRADE_COSTS := {
 	"hold": [500, 1100, 2300, 4200],
 	"hull": [400, 900, 1900, 3600],
 	"engine": [600, 1300, 2600, 4800],
 	"guns": [450, 1000, 2100, 3900],
 	"tank": [400, 900, 1800, 3400], # +TANK_STEP spice each
-	"shield": [700, 1500, 3000, 5500], # +RunState.SHIELD_STEP each (not yet in UPGRADE_KEYS: the shipyard row waits for the flight shield)
+	"shield": [400, 900, 1900, 3600], # +RunState.SHIELD_STEP each and faster recharge (took the retired hull row's prices)
 }
 
 # Hulls you can fly, bought at any port's shipyard (Trade Winds style). Base values; the four upgrades stack on
@@ -849,7 +849,7 @@ const SPICES: Array[int] = [1, 7, 8, 13]
 const SPICE_CURVE := {1: [1.3, 0.35, 2.6], 7: [1.0, 0.3, 2.1], 8: [0.8, 0.3, 1.75], 13: [0.75, 0.3, 1.6]}
 const TANK_STEP := 6 # spice per tank upgrade
 const BURN_CRUISE := 0.025 # spice a second at full speed (times speed share; drifting or stopped burns nothing)
-const BURN_FOLD := 0.35 # spice a second while the fold drive runs (the big cost)
+const BURN_FOLD := 0.9 # spice a second while the fold drive runs (the big cost; 0.35 while gold bought fuel)
 const BURN_FIGHTER := 0.004 # spice a second for each fighter out
 const RESERVE_SPEED := 0.3 # dry: top speed falls to this share (reserve thrust); no fold
 const SPICE_AT_SOURCE := 0.5 # price share on a spice world

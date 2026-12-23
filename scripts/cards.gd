@@ -27,7 +27,7 @@ const RANK_GOOD := [0, 9, 10, 2, 5, 3, 11, 12, 6, 1, 7, 8, 13]
 ## rank: Water in the tens, Relics in the hundreds). Suits are equal.
 const LOT := 2.5 # so a Drifter's 8 cards carry about what its 20 crates did
 ## Copies of each rank per suit, 2 to A, before RunState scales the pool to the ports' tables: rarer up the ranks.
-const COPIES := [6, 6, 6, 6, 5, 5, 5, 4, 4, 3, 3, 2, 1] # the Ace (Solferine) the rarest
+const COPIES := [6, 6, 6, 6, 5, 5, 5, 4, 4, 5, 3, 2, 1] # the Ace (Solferine) the rarest; Ochre (J) 5 since spice cards are the only fuel (was 3)
 
 ## Set kinds: multiplier, and the want tag they answer.
 # (raised about 15% on 2026-12-23 when tables were capped at 6 cards: fewer cards on a table make fewer sets)
