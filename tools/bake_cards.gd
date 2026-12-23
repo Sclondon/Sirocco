@@ -442,30 +442,50 @@ func _grain(col: Color, grade: int, t: float) -> Color:
 
 func _ore(p: Painter) -> void:
 	_sky_stars(p, 10)
-	# a mountain, with strata, and a sun buried in it
-	var peak := Vector2(92, 58)
+	# (v2, 2026-12-23: the emblem up top in colour, where the model leaves it seen; the old buried sun sat behind it)
+	# a copper sun rising behind the peak, a cut crystal at the summit, glowing veins down both flanks
+	var copper := Color(1.0, 0.56, 0.26)
+	var gold := Color(1.0, 0.8, 0.38)
+	var peak := Vector2(92, 66)
 	var base_l := Vector2(-6, 228)
 	var base_r := Vector2(190, 228)
-	var buried := Vector2(92, 176)
-	for i in 12:
-		var a := TAU * i / 12.0
-		p.draw_line(buried + Vector2(cos(a), sin(a)) * 18.0, buried + Vector2(cos(a), sin(a)) * (34.0 if i % 2 == 0 else 26.0), Color(1.0, 0.72, 0.32), 2.0, true)
-	p.draw_circle(buried, 13.0, Color(1.0, 0.72, 0.32), true, -1.0, true)
-	for k in 4:
-		var y := 110.0 + k * 26.0
+	var sun := Vector2(92, 52)
+	for i in 14:
+		var a := PI + PI * i / 13.0
+		p.draw_line(sun + Vector2(cos(a), sin(a)) * 30.0, sun + Vector2(cos(a), sin(a)) * (48.0 if i % 2 == 0 else 39.0), E, 1.8, true)
+	p.draw_arc(sun, 26.0, PI, TAU, 32, copper, 3.0, true)
+	p.draw_arc(sun, 20.0, PI, TAU, 32, copper, 1.6, true)
+	# the mountain's face (dark, so the sun sits behind it), its outline and strata
+	var face := PackedVector2Array([base_l, peak, base_r])
+	p.draw_colored_polygon(face, Color(0.03, 0.03, 0.06))
+	for k in 5:
+		var y := 104.0 + k * 24.0
 		var t := (y - peak.y) / (base_l.y - peak.y)
 		var xl := peak.x + (base_l.x - peak.x) * t
 		var xr := peak.x + (base_r.x - peak.x) * t
 		var dash := 9.0
 		var x := xl + 4.0
 		while x < xr - 4.0:
-			if absf(x - buried.x) > 40.0 or absf(y - buried.y) > 40.0:
-				p.draw_line(Vector2(x, y), Vector2(minf(x + dash, xr - 4.0), y), E, 1.6, true)
+			p.draw_line(Vector2(x, y), Vector2(minf(x + dash, xr - 4.0), y), E if k % 2 == 0 else copper, 1.6, true)
 			x += dash * 1.8
-	p.draw_polyline(PackedVector2Array([base_l, peak, base_r]), E, 3.0, true)
-	p.draw_polyline(PackedVector2Array([Vector2(36, 228), Vector2(70, 150), Vector2(92, 170)]), E, 1.4, true)
-	# a crescent of the true sun over the peak
-	p.draw_arc(Vector2(92, 30), 12.0, PI * 0.15, PI * 0.85, 12, E, 2.2, true)
+	# veins: branching seams of gold from the summit out to the flanks
+	for sx in [-1.0, 1.0]:
+		var pts := PackedVector2Array()
+		for i in 9:
+			var t := float(i) / 8.0
+			pts.append(Vector2(92 + sx * (8.0 + t * 70.0) + sin(t * 9.0) * 4.0, 86.0 + t * 120.0))
+		p.draw_polyline(pts, gold, 2.4, true)
+		for j in [3, 6]:
+			var q: Vector2 = pts[j]
+			p.draw_line(q, q + Vector2(sx * 16.0, -10.0), gold, 1.6, true)
+			p.draw_circle(q + Vector2(sx * 16.0, -10.0), 2.4, gold, true, -1.0, true)
+	p.draw_polyline(face, E, 3.0, true)
+	# the crystal at the summit
+	var cr := PackedVector2Array([Vector2(92, 30), Vector2(103, 48), Vector2(92, 72), Vector2(81, 48), Vector2(92, 30)])
+	p.draw_colored_polygon(cr, copper)
+	p.draw_polyline(cr, E, 2.2, true)
+	p.draw_line(Vector2(81, 48), Vector2(103, 48), E, 1.6, true)
+	p.draw_line(Vector2(92, 30), Vector2(92, 72), Color(1.0, 0.85, 0.6), 1.2, true)
 
 
 func _silk(p: Painter) -> void:
@@ -492,32 +512,46 @@ func _silk(p: Painter) -> void:
 
 func _parts(p: Painter) -> void:
 	_sky_stars(p, 12)
-	var c := Vector2(92, 118)
-	var green := Color(0.55, 0.85, 0.6)
-	for k in 3:
-		var rx := 86.0 - k * 16.0
-		var ry := 26.0 + k * 6.0
-		var rot := -0.35 + k * 0.35
-		var pts := PackedVector2Array()
-		for i in 65:
-			var a := TAU * i / 64.0
-			pts.append(c + Vector2(cos(a) * rx, sin(a) * ry).rotated(rot))
-		p.draw_polyline(pts, E, 2.2 if k == 0 else 1.6, true)
-		var a2 := 0.6 + k * 2.1
-		p.draw_circle(c + Vector2(cos(a2) * rx, sin(a2) * ry).rotated(rot), 4.5, green, true, -1.0, true)
-	# a cog in the crown
-	var g := Vector2(92, 40)
-	var teeth := PackedVector2Array()
-	for i in 41:
-		var a := TAU * i / 40.0
-		var r := 17.0 if (i / 2) % 2 == 0 else 13.0
-		teeth.append(g + Vector2(cos(a), sin(a)) * r)
-	p.draw_polyline(teeth, E, 2.0, true)
-	p.draw_circle(g, 5.0, E, true, -1.0, true)
+	# (v2, 2026-12-23: the cogs moved up into the crown, larger and lit; the orbits used to sit behind the model)
+	var green := Color(0.55, 0.9, 0.62)
+	var g := Vector2(92, 50)
+	# one wide orbit round the crown, with a lit moon on it
+	var orbit := PackedVector2Array()
+	for i in 65:
+		var a := TAU * i / 64.0
+		orbit.append(g + Vector2(cos(a) * 80.0, sin(a) * 20.0).rotated(-0.12))
+	p.draw_polyline(orbit, E, 1.6, true)
+	p.draw_circle(g + Vector2(cos(2.7) * 80.0, sin(2.7) * 20.0).rotated(-0.12), 4.5, green, true, -1.0, true)
+	p.draw_circle(g + Vector2(cos(0.3) * 80.0, sin(0.3) * 20.0).rotated(-0.12), 3.0, E, true, -1.0, true)
+	# the big cog, its glowing hub, and two small cogs meshing either side
+	_cog(p, g, 26.0, 20.0, 14, E, 2.6)
+	p.draw_arc(g, 13.0, 0, TAU, 32, E, 1.6, true)
+	p.draw_circle(g, 8.0, green, true, -1.0, true)
+	p.draw_circle(g, 3.0, Color(0.02, 0.03, 0.06), true, -1.0, true)
+	for sx in [-1.0, 1.0]:
+		var c2 := g + Vector2(sx * 39.0, -16.0)
+		_cog(p, c2, 14.0, 10.5, 9, E, 2.0)
+		p.draw_circle(c2, 4.0, green, true, -1.0, true)
+	# sparks of green rising from the plates
+	var r2 := RandomNumberGenerator.new() # its own, so the scenes after this keep their stars
+	r2.seed = 4417
+	for i in 10:
+		var q := Vector2(r2.randf_range(10, 174), r2.randf_range(150, 206))
+		if absf(q.x - 92.0) > 38.0:
+			_star4(p, q, r2.randf_range(3.0, 5.0), green)
 	# a ground line of plates
 	p.draw_line(Vector2(0, 214), Vector2(184, 214), E, 2.4, true)
 	for i in 9:
 		p.draw_line(Vector2(10 + i * 21.0, 214), Vector2(10 + i * 21.0, 228), E, 1.4, true)
+
+
+func _cog(p: Painter, c: Vector2, r_out: float, r_in: float, teeth: int, col: Color, width: float) -> void:
+	var pts := PackedVector2Array()
+	for i in teeth * 4 + 1:
+		var a := TAU * i / (teeth * 4.0)
+		pts.append(c + Vector2(cos(a), sin(a)) * (r_out if (i / 2) % 2 == 0 else r_in))
+	p.draw_colored_polygon(pts, Color(0.03, 0.035, 0.07))
+	p.draw_polyline(pts, col, width, true)
 
 
 func _glass(p: Painter) -> void:

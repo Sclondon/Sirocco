@@ -74,6 +74,51 @@ func window_rect() -> Rect2:
 	return Rect2(size * WIN.position, size * WIN.size)
 
 
+## Where to stand good g's hologram in this card, for `HoloStage.place(i, card.position + spot[0], spot[1])`.
+## Each model is fitted by its own size (read from its glb once): its foot near the window's floor, at most
+## MODEL_TALL of the window high and MODEL_WIDE of it across while it turns, so tall ones (Relics, Glass) stand
+## lower than the scene's sky and its eye or sun stays in view.
+const MODEL_FOOT := 0.9 # foot, down the window
+const MODEL_TALL := 0.5
+const MODEL_WIDE := 0.8
+const MODEL_MAX := 0.62 # HoloStage size, in window heights, never larger than this
+static var _model_box := {}
+
+
+func model_spot(g: int) -> Array:
+	var w := window_rect()
+	var b := model_box(g)
+	var drawn := 0.85 # HoloStage draws a model `size` x 0.85 world units per unit
+	var s := w.size.y * MODEL_MAX
+	s = minf(s, w.size.y * MODEL_TALL / (drawn * maxf(b.y, 0.1)))
+	s = minf(s, w.size.x * MODEL_WIDE / (drawn * maxf(Vector2(b.x, b.z).length(), 0.1)))
+	var foot := w.position.y + w.size.y * MODEL_FOOT
+	return [Vector2(w.get_center().x, foot - s * 0.42), s] # HoloStage stands the foot 0.42 x size under the centre
+
+
+## A good's model size (width, height, depth) in its own units.
+static func model_box(g: int) -> Vector3:
+	if _model_box.has(g):
+		return _model_box[g]
+	var path := "res://assets/models/goods/%s.glb" % String(Data.GOODS[g].name).to_lower() if g >= 0 and g < Data.GOODS.size() else ""
+	if path == "" or not ResourceLoader.exists(path):
+		path = "res://assets/models/goods/crate.glb"
+	var n: Node3D = (load(path) as PackedScene).instantiate()
+	var box := AABB()
+	var first := true
+	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		var t := Transform3D()
+		var p: Node = mi
+		while p != n and p != null:
+			t = (p as Node3D).transform * t
+			p = p.get_parent()
+		box = (t * mi.get_aabb()) if first else box.merge(t * mi.get_aabb())
+		first = false
+	n.free()
+	_model_box[g] = box.size
+	return box.size
+
+
 static func atlas() -> Texture2D:
 	if _tex == null and ResourceLoader.exists(PATH):
 		var img: Image = (load(PATH) as Image).duplicate()

@@ -854,6 +854,21 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   0.72-0.76 ms, against 3.1 ms / GPU 0.76 with the old opaque port (the 3D scene drew under it before too; no traffic
   runs while docked). `tools/port_view_shots.gd` (`--at=Zahra,Kesh --tab=2 --land --bare --time --list`) takes the
   stills. Numbers Claude's.
+- **Decision: goods cards are space tarot cards** (the user, 2026-12-22: "The item cards need to look more like
+  space tarot cards"; approved 2026-12-23: "The cards looks great", so the style is locked: change it only on their
+  word). `scripts/ui/goods_card.gd` (`GoodsCard`, a Control, 3:5) draws a card from ONE baked atlas,
+  `assets/ui/cards/cards.png` (1024x816, imported as an Image, mipmapped in code; ~4.5 MB GPU): the dark card, an
+  engraved frame in white tinted by the world's metal (`metal`: gold desert, pale blue glass, steel iron), its
+  blurred glow when lit, and one engraved scene per good in the arch window (sun and rising grains by spice grade,
+  moon over waves, copper sun and veined mountain, threads to a star, cogs in an orbit, a prism's rays, the eye over
+  an altar; a constellation for any other good). Text is drawn live (name with grade lozenges, price, a count badge
+  top left, the deal's +n/-n in teal top right). States: NORMAL, PENDING (lit), DRAGGED (bigger, tilted), SHORT
+  (dimmed). The good's hologram stands in the window where `GoodsCard.model_spot(g)` says: fitted by the model's
+  own size (read from its glb) to at most half the window high and 0.8 of it across, foot near the floor, so tall
+  models stand lower and the scene's crown (eye, sun, star) stays seen. Each scene keeps its emblem in the top
+  third for that reason. Bake: `tools/bake_cards.gd` (needs a window), then `--import`; sheet: `tools/card_sheet.gd`
+  (all nine, true phone size, states, metals; `art/cards/card_sheet_v2.png`). Hook-up into the trade screen is
+  the trade screen's owner's (`TradeExchange._build_tile` / `_lit`). Art, scenes and numbers are Claude's picks.
 - UI is built in code in `scripts/ui/`. Use `set_anchors_and_offsets_preset`, not `set_anchors_preset`, on fresh
   controls (the latter keeps their zero size: the port list came out empty).
 - **Decision: the trade screens are a local bazaar with goods holograms** (the user, 2026-12-21: "The trading ui needs

@@ -1,11 +1,12 @@
 extends SceneTree
-## A picture of the goods cards (GoodsCard) over the home world on the title: five goods at 3x, the same five at
-## true phone size (104 x 173 px, a 390-wide phone), and Water in each state and metal.
+## A picture of the goods cards (GoodsCard) over the home world on the title: all nine goods large, the same nine at
+## true phone size (104 x 173 px, a 390-wide phone), and Water in each state and Spice in each metal. Holograms stand
+## where `GoodsCard.model_spot` puts them.
 ##   "$G" --audio-driver Dummy --position 400,1500 --resolution 1800x900 --path . -s res://tools/card_sheet.gd -- --out=<png>
 
-const GOODS := [1, 7, 8, 6, 0] # Spice, Rose, Azure, Relics, Water
+const GOODS := [1, 7, 8, 6, 0, 2, 3, 4, 5] # Spice, Rose, Azure, Relics, Water, Ore, Silk, Parts, Glass
 const SMALL := Vector2(104, 173)
-const BIG := Vector2(312, 520)
+const BIG := Vector2(180, 300)
 
 var main: Node
 var f := 0
@@ -44,23 +45,21 @@ func _build() -> void:
 	root.add_child(layer)
 	var cards: Array = []
 	var names: Array = []
-	# big row
 	for i in GOODS.size():
-		cards.append(_card(layer, GOODS[i], Vector2(60 + i * 340, 30), BIG))
-	# true size row
+		cards.append(_card(layer, GOODS[i], Vector2(20 + i * 196, 20), BIG))
 	for i in GOODS.size():
-		cards.append(_card(layer, GOODS[i], Vector2(60 + i * 124, 640), SMALL))
-	# states and metals on Water
-	var x := 760.0
+		cards.append(_card(layer, GOODS[i], Vector2(20 + i * 124, 350), SMALL))
+	# states on Water, metals on Spice
+	var x := 20.0
 	for st in [GoodsCard.NORMAL, GoodsCard.PENDING, GoodsCard.DRAGGED, GoodsCard.SHORT]:
-		var c := _card(layer, 0, Vector2(x, 640), SMALL)
+		var c := _card(layer, 0, Vector2(x, 560), SMALL)
 		c.state = st
 		if st == GoodsCard.PENDING:
 			c.moved = 2
 		cards.append(c)
 		x += 124
 	for m in [Color(0.8, 0.9, 1.0), Color(0.78, 0.8, 0.84)]:
-		var c := _card(layer, 1, Vector2(x, 640), SMALL)
+		var c := _card(layer, 1, Vector2(x, 560), SMALL)
 		c.metal = m
 		cards.append(c)
 		x += 124
@@ -73,8 +72,8 @@ func _build() -> void:
 	stage.set_goods(names, Color(1.0, 0.75, 0.4))
 	for i in cards.size():
 		var c: GoodsCard = cards[i]
-		var w := c.window_rect()
-		stage.place(i, c.position + w.get_center() + Vector2(0, w.size.y * 0.12), w.size.y * 0.62)
+		var spot := c.model_spot(c.good)
+		stage.place(i, c.position + spot[0], spot[1])
 
 
 func _card(layer: CanvasLayer, g: int, at: Vector2, sz: Vector2) -> GoodsCard:
