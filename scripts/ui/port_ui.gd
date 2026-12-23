@@ -142,7 +142,7 @@ const FREE_FAR := 1200.0 # m from every port's surface before the pages may go
 const FREE_WAIT := 8.0 # s that far off before they go
 const STEP_USEC := 3000 # a frame's building while warming (each piece is small, so a frame runs about this or a piece over)
 const RUSH_USEC := 4000 # while landing or docking at a station (~25 frames of the landing; open() finishes the rest)
-const STEPS := 12
+const STEPS := 13
 
 var _steps_done := 0
 var _shaped := false # the box and its slots exist (_arrange may run)
@@ -232,14 +232,16 @@ func _do_step(k: int, usec: int) -> bool:
 		8:
 			_build_ships()
 		9:
+			_pages.add_child(_ships)
+		10:
 			var dh: GDScript = load("res://scripts/ui/desk_hook.gd") # the 3D trade desk, behind its switch
 			if dh.wanted():
 				add_child(dh.new(self))
-		10:
+		11:
 			var hook := get_node_or_null("DeskHook")
 			if hook != null and hook.get("desk") != null and hook.desk.has_method("build_step"):
 				return _part(hook.desk.build_step(usec if usec >= 0 else 1 << 40)) # (all: it waits for its loads)
-		11:
+		12:
 			# (no _fit here: open() lays it out; laid out while hidden, the 3D views would hold full-size pictures)
 			if skin != "":
 				set_skin(skin) # (pages built after a skin was set: their colours)
@@ -263,7 +265,7 @@ func free_pages() -> void:
 			c.queue_free()
 	for c in _frame.get_children():
 		c.queue_free()
-	for c: Node in [_valance, _header, _tabs, _pages, _dock, _side, _leave_b]:
+	for c: Node in [_valance, _header, _tabs, _pages, _dock, _side, _leave_b, _exchange, _ships]:
 		if c != null and is_instance_valid(c) and c.get_parent() == null:
 			c.queue_free() # (the ones the layout left out of the tree)
 	_valance = null
@@ -626,7 +628,7 @@ func _build_ships() -> void:
 	_ships = VBoxContainer.new()
 	_ships.add_theme_constant_override("separation", 10)
 	_ships.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pages.add_child(_ships)
+	_ships.visible = false # (built off the tree, then added on its own: PortUI._do_step)
 	var frame := PanelContainer.new()
 	frame.theme_type_variation = "BayPanel"
 	frame.size_flags_vertical = Control.SIZE_EXPAND_FILL

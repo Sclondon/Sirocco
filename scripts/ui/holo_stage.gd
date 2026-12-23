@@ -68,6 +68,9 @@ func set_goods(names: Array, glow: Color) -> void:
 ## The same as set_goods, built a few at a time (the port is built over frames on the approach, PortUI.build_step):
 ## begin_goods notes the list and builds nothing; each goods_step(usec) builds goods until that much time has gone
 ## (at least one; -1 all) and says whether all are in. Until then place() skips the ones not yet made.
+## The palette and the models are read on a loader thread from begin_goods (the palette is a Basis map: read on the
+## main thread it took ~15 ms after the port had been freed, and each model's first read 3-8 ms); a step whose next
+## file is still loading returns at once (-1 waits for it).
 var _pending: Array = []
 var _palette: Texture2D
 
@@ -77,13 +80,40 @@ func begin_goods(names: Array, glow: Color) -> void:
 	_ship_mode = false
 	_glow = glow
 	_pending = names.duplicate()
-	_palette = load(PALETTE)
+	_palette = null
+	for p in [PALETTE] + _pending.map(_model_path):
+		if not ResourceLoader.has_cached(p):
+			ResourceLoader.load_threaded_request(p)
+
+
+static func _model_path(nm: String) -> String:
+	var path := "res://assets/models/goods/%s.glb" % nm.to_lower()
+	return path if ResourceLoader.exists(path) else "res://assets/models/goods/crate.glb"
+
+
+## The file, or null while it is still loading (usec >= 0); -1 waits for it.
+static func _got(path: String, usec: int) -> Resource:
+	var st := ResourceLoader.load_threaded_get_status(path)
+	if st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		if usec >= 0:
+			return null
+		return ResourceLoader.load_threaded_get(path)
+	if st == ResourceLoader.THREAD_LOAD_LOADED:
+		return ResourceLoader.load_threaded_get(path)
+	return load(path) # (cached, never requested, or failed: the plain way)
 
 
 func goods_step(usec: int) -> bool:
 	var until := Time.get_ticks_usec() + usec
+	if _palette == null:
+		_palette = _got(PALETTE, usec)
+		if _palette == null:
+			return false
 	while _items.size() < _pending.size():
-		_add_good(_items.size(), String(_pending[_items.size()]))
+		var scene := _got(_model_path(String(_pending[_items.size()])), usec) as PackedScene
+		if scene == null:
+			return false
+		_add_good(_items.size(), String(_pending[_items.size()]), scene)
 		if usec >= 0 and Time.get_ticks_usec() >= until:
 			break
 	return goods_done()
@@ -93,11 +123,8 @@ func goods_done() -> bool:
 	return _ship_mode or _items.size() >= _pending.size()
 
 
-func _add_good(i: int, nm: String) -> void:
-	var path := "res://assets/models/goods/%s.glb" % nm.to_lower()
-	if not ResourceLoader.exists(path):
-		path = "res://assets/models/goods/crate.glb"
-	var model: Node3D = (load(path) as PackedScene).instantiate()
+func _add_good(i: int, nm: String, scene: PackedScene) -> void:
+	var model: Node3D = scene.instantiate()
 	var pivot := Node3D.new()
 	var spin := Node3D.new()
 	spin.name = "Spin"
