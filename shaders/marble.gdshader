@@ -105,17 +105,18 @@ vec4 amaranth(vec3 p, float t) {
 }
 
 vec4 cerule(vec3 p, float t, float film) {
-	vec2 r2 = rot(p.xz, cyc(t, 120.0) * TAU + p.y * 1.2);
+	vec2 r2 = rot(p.xz, cyc(t, 60.0) * TAU + p.y * 1.2);
 	vec2 base = r2 * 0.5 + vec2(p.y * 0.37, -p.y * 0.21);
-	vec4 w = tex(base * 0.8 - vec2(0.0, cyc(t, 18.0)));
-	vec4 s = tex(base + (w.ga - 0.5) * 0.35 + vec2(cyc(t, 30.0), 0.0));
-	float h = s.r * 1.6 + p.y * 0.4 + cyc(t, 90.0) + film;
+	vec4 w = tex(base * 0.6 - vec2(0.0, cyc(t, 9.0)));
+	vec4 s = tex(base + (w.ga - 0.5) * 0.35 + vec2(cyc(t, 15.0), 0.0));
+	float h = s.r * 1.6 + p.y * 0.4 + cyc(t, 45.0) + film;
 	vec3 k = 0.5 + 0.5 * cos(TAU * (h + vec3(0.0, 0.333, 0.667)));
 	k *= k;
 	k /= k.x + k.y + k.z;
 	vec3 c = col_deep.rgb * k.x + col_main.rgb * k.y + col_hot.rgb * k.z;
-	float fil = (1.0 - smoothstep(0.0, 0.028, abs(s.g - 0.5))) * smoothstep(0.25, 0.6, w.r);
-	c = c * (0.55 + 0.55 * s.a) + col_glint.rgb * fil * 2.6;
+	// few broad slow filaments (thin ones glittered at card size): a contour of the larger, slower read
+	float fil = (1.0 - smoothstep(0.0, 0.07, abs(w.g - 0.5))) * smoothstep(0.45, 0.75, s.r);
+	c = c * (0.55 + 0.55 * s.a) + col_glint.rgb * fil * 1.8;
 	return vec4(c, 0.85 + fil * 2.0);
 }
 

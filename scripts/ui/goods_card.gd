@@ -222,7 +222,7 @@ const MODEL_MAX := 0.62 # HoloStage size, in window heights, never larger than t
 ## The four spices are glass marbles (tools/build_goods.py MARBLES, shaders/marble.gdshader), the picture itself:
 ## they stand bigger than the other goods.
 const MARBLES := ["ochre", "amaranth", "cerule", "solferine"]
-const MARBLE_TALL := 0.66
+const MARBLE_TALL := 0.56 # (0.66 hid the scene's sun behind the ball)
 const MARBLE_MAX := 0.9
 static var _model_box := {}
 

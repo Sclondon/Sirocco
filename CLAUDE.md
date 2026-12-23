@@ -1090,11 +1090,11 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   steps, one or two reads each of ONE 256 px tiling noise texture `marble_noise.png` from `tools/bake_marble.gd`), with
   grains, rising lights and embers from hashed cells and points, a dark glass edge, a sky band and two highlights
   fixed to the view. Ochre has a sandstorm streaming round over a dune floor with amber grains; Amaranth slow folding
-  magenta smoke with darker petals; Cerule iridescent liquid (blue, teal, violet) with hair-thin filaments and rising
+  magenta smoke with darker petals; Cerule iridescent liquid (blue, teal, violet) with a few broad slow filaments (hair-thin ones glittered at card size) and rising
   lights; Solferine near-black red round a black sun with a glowing rim, arcs and thrown embers. They are told apart
   in greyscale by their build. Every rate is whole cycles an hour and every hashed grid wraps, so the hourly TIME wrap
   is clean. `still` >= 0 freezes one (the market pictures use 3 s). HoloStage leaves meshes named "Marble..." alone (no scanlines;
-  agreed with its owner); `GoodsCard.model_spot` stands marbles bigger (`MARBLE_TALL` 0.66). Measured at 390x844
+  agreed with its owner); `GoodsCard.model_spot` stands marbles bigger (`MARBLE_TALL` 0.56: at 0.66 they hid the scene's sun). Measured at 390x844
   on the desktop, six spice cards against six plain goods: 5.5 against 6.5 ms a frame, the models' view 0.39 against
   0.47 ms GPU (within noise). Sheets: `card_sheet.gd --marbles` (`--clip` with `--fixed-fps 30` films the large
   row), `--perf [--marbles]`. The vessels they replaced (spice hopper, rose capsule, azure blades, carmine reliquary;
