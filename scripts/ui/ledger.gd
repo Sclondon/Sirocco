@@ -16,8 +16,9 @@ extends Control
 ## brighter with a thin dark edge. Money in: it spins faster and brightens for a moment; money out: one quick turn the
 ## other way. The money line has no small icon; the coin sits upper left, about two thirds of the glass high.
 ## The cards line (the user, 2026-12-23: "The cargo icon should be the back of the card i guess and it should be
-## staggered slightly down and to the right of the money label") is a small upright card back (GoodsCard.back_tex),
-## tilted a little, then the count, the whole line further right (INDENT) and lower than the money.
+## staggered slightly down and to the right of the money label"), then "The card should come up from off the bottom
+## of the screen") is a large card back (GoodsCard.back_tex) rising from the glass's foot under the coin, the count
+## over its right part, the line further right (INDENT) and lower than the money.
 
 const INK := ConsoleScreen.INK
 const WARN := Color(1.0, 0.3, 0.22)
@@ -30,11 +31,13 @@ const CAP := 0.2
 const FOOT := [0.42, 0.82]
 ## Of the glass's height: where each line's figures start, from the glass's left edge (the cards line further right
 ## for the stagger; its card before the figures).
-const INDENT := [0.2, 0.27]
-## The card back: its height over the digits' height, its width over its height, its tilt (radians).
-const CARD_H := 1.62
-const CARD_W := 0.62
-const CARD_TILT := 0.12
+const INDENT := [0.2, 0.42]
+## The card back (the user, drawing on the stills: "The card should come up from off the bottom of the screen"): of
+## the glass's height, its top-left corner from the glass's top-left and its width (3:5); its lower part runs off the
+## glass's foot. It rises a little when a card comes in, sinks when one goes, and shakes once when the hold fills.
+const CARD_AT := Vector2(0.14, 0.55)
+const CARD_WIDE := 0.45
+const CARD_BUMP := 0.06
 ## Of the digits' height: the margin round them, the gap between symbol and number. DIGIT: the font size over the
 ## height of its figures (Rajdhani Bold).
 const MARGIN := 0.45
@@ -47,8 +50,8 @@ const COIN_COLS := 8
 const COIN_TURN := 4.5 # s a turn at rest
 ## Of the glass's height: the coin's radius, and its middle from the glass's top-left corner (upper left, behind the
 ## money figures, partly behind the card). Dimmed only as much as reading the figures over it needs.
-const COIN_R := 0.33
-const COIN_AT := Vector2(0.4, 0.38)
+const COIN_R := 0.27
+const COIN_AT := Vector2(0.29, 0.32)
 const COIN_DIM := Color(0.68, 0.58, 0.46, 0.8)
 ## The figures: brighter than the coin under them (the radar's amber lifted toward cream).
 const FIGURES := Color(1.0, 0.88, 0.66)
@@ -59,6 +62,10 @@ var _quad := PackedVector2Array() # TL, TR, BR, BL in canvas units, relative to 
 var _text: Array[String] = []
 var _flash: Array[float] = []
 var _full := false
+var _count := -1
+var _card_y := 0.0 # the card's bump (of the glass's height: - up), and its speed
+var _card_v := 0.0
+var _shake := 0.0
 var _icons: Array[Icon] = []
 var _coin: _Coin
 var _gold := -1
@@ -118,6 +125,17 @@ func step(delta: float, quad: PackedVector2Array, run: RunState) -> void:
 		elif _gold >= 0 and run.gold < _gold:
 			_coin.spend()
 		_gold = run.gold
+	var n := run.cargo_count() if force.is_empty() else _count
+	if _count >= 0 and n != _count:
+		_card_v += -CARD_BUMP * 14.0 * signf(n - _count)
+	_count = n
+	if full and not _full:
+		_shake = 1.0
+	if absf(_card_y) > 0.0005 or absf(_card_v) > 0.001 or _shake > 0.0:
+		_card_v += (-_card_y * 160.0 - _card_v * 14.0) * delta
+		_card_y += _card_v * delta
+		_shake = maxf(0.0, _shake - delta * 2.5)
+		dirty = true
 	if full != _full:
 		_full = full
 		dirty = true
@@ -158,10 +176,7 @@ func _top() -> float:
 
 # Where line k's figures start.
 func _tx(k: int) -> float:
-	var x := _left() + _h() * float(INDENT[k])
-	if k == 1:
-		x += _h() * CAP * (CARD_H * CARD_W + GAP * 0.7)
-	return x
+	return _left() + _h() * float(INDENT[k])
 
 
 func _foot(k: int) -> float:
@@ -229,19 +244,25 @@ func _draw() -> void:
 		return
 	var c := _h() * CAP
 	var sz := _size()
-	# the card back before the cards line, tilted, a dark edge round it; red-tinted when the hold is full
+	# the card back: its top part, cut by the glass's foot, a dark edge and a gold one; red-tinted when the hold is full
 	var back := GoodsCard.back_tex()
 	if back != null:
-		var ch := c * CARD_H
-		var cw := ch * CARD_W
-		var mid := Vector2(_tx(1) - c * GAP * 0.7 - cw * 0.5, _foot(1) - c * 0.5)
-		draw_set_transform(mid, CARD_TILT, Vector2.ONE)
-		var r := Rect2(-cw * 0.5, -ch * 0.5, cw, ch)
-		draw_rect(r.grow(maxf(1.0, c * 0.06)), Color(0.05, 0.03, 0.02, 0.85))
-		# the back lifted (it is dark on the dark glass) and a thin bright gold edge, so it reads as a card
-		draw_texture_rect(back, r, false, Color(2.0, 1.4, 1.2) if _full else Color(1.9, 1.75, 1.45))
-		draw_rect(r, Color(1.0, 0.82, 0.45), false, maxf(1.0, c * 0.07))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var h := _h()
+		var cw := h * CARD_WIDE
+		var ch := cw * 5.0 / 3.0
+		var at := Vector2(_left(), _top()) + CARD_AT * h + Vector2(sin(_shake * 40.0) * _shake * h * 0.03, _card_y * h)
+		var foot := (_quad[2].y + _quad[3].y) * 0.5
+		var shown_h := clampf(foot - at.y, 0.0, ch)
+		if shown_h > 1.0:
+			var r := Rect2(at, Vector2(cw, shown_h))
+			var src := Rect2(Vector2.ZERO, Vector2(back.get_width(), back.get_height() * shown_h / ch))
+			var e := maxf(1.0, h * 0.012)
+			draw_rect(Rect2(r.position - Vector2(e, e), r.size + Vector2(e * 2.0, e)), Color(0.05, 0.03, 0.02, 0.85))
+			draw_texture_rect_region(back, r, src, Color(1.5, 1.2, 1.05) if _full else Color(1.45, 1.35, 1.15, 0.92))
+			var g := Color(1.0, 0.82, 0.45)
+			var gw := maxf(1.0, h * 0.014)
+			draw_polyline(PackedVector2Array([r.position + Vector2(0, shown_h), r.position, r.position + Vector2(cw, 0),
+				r.position + Vector2(cw, shown_h)]), g, gw)
 	for k in LINES.size():
 		var x := _tx(k)
 		if _text[k] == "":

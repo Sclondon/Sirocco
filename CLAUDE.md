@@ -1684,10 +1684,12 @@ regeneration (`git checkout -- <file>`, then `--import`).
   (`assets/ui/coin/coin_spin.png`, 1024x512, 128 px frames, ~2.7 MB GPU with mipmaps; `tools/bake_coin_spin.gd`, needs
   a window, then `--import`; rerun when the coin changes; lit by a bright warm sky and a ring of six lights so it is
   gold at every angle with a glint sweeping over), a turn in 4.5 s, its own canvas item redrawn ~7 times a second;
-  money in spins it faster and brighter, money out one quick turn back. Upper left, two thirds of the glass high,
-  behind the money. The cards line (the user: "The cargo icon should be the back of the card i guess and it should be
-  staggered slightly down and to the right of the money label") is a small tilted card back (`GoodsCard.back_tex`)
-  and the count, lower and further right (`INDENT`). Figures cream (`FIGURES`) with a thin dark edge, brightest of
+  money in spins it faster and brighter, money out one quick turn back. Upper left, behind the money. The cards line
+  (the user: "The cargo icon should be the back of the card i guess and it should be staggered slightly down and to
+  the right of the money label", then "The card should come up from off the bottom of the screen, then move the coin
+  up and to the left a few pixels") is a card back (`GoodsCard.back_tex`, gold edged) rising from the glass's foot
+  under the coin (`CARD_AT`, `CARD_WIDE`; its swirl shows), the count over its right part (`INDENT`); it bumps up
+  when a card comes in, down when one goes, and shakes once when the hold fills. Figures cream (`FIGURES`) with a thin dark edge, brightest of
   all. Claude's pick over a live 3D view (another viewport pass every frame). `bubble_shots.gd` takes the coin face
   on, half and edge on behind 405 and 123456 (`--coin-clip`: 5 s of frames) and the band at 75, 50 and 25
   (`ShieldBand.force`).

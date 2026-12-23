@@ -138,6 +138,10 @@ func _run() -> void:
 				run.gold += 120
 			if f == 30:
 				run.gold -= 80
+			if f == 20:
+				c.ledger._count -= 1 # (as if a card came in)
+			if f == 40:
+				c.ledger._shake = 1.0 # (as if the hold filled)
 			await _frames(6)
 			await _ledger_shot("%03d" % f)
 		out = base
