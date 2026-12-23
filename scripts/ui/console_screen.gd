@@ -277,11 +277,30 @@ func _draw_face() -> void:
 	face.draw_rect(Rect2(Vector2.ZERO, Vector2(SIZE)), Color(0.02, 0.016, 0.01))
 	face.draw_circle(c, 250.0, BG)
 	if main != null and main.run != null:
+		if hailing and _hail.is_empty():
+			hailing = false # (never a hail page with no hail on it)
 		if hailing:
 			_draw_hail()
 		else:
+			# Each part drawn by its own call, the plain ones first: a script error stops only the call it happens
+			# in, so whatever the marks and pages meet (a freed ship, an odd course), the sweep and the land key
+			# still draw and the player can always land (a158's release run, 2026-12-23: the glass went black).
+			_draw_base()
 			_draw_scan()
+			_draw_dock()
 	_glass()
+
+
+# The speed arc and, on the radar, its rings and sweep: nothing here reads the world but the ship's speed.
+func _draw_base() -> void:
+	var share := clampf(main.ship.speed / maxf(main.run.max_speed() * 1.15, 1.0), 0.0, 1.0)
+	var a0 := PI * 1.18
+	var a1 := PI * 0.82
+	face.draw_arc(Vector2(256, 256), 232.0, a1, a0, 24, Color(INK, 0.18), 10.0, true)
+	if share > 0.01:
+		face.draw_arc(Vector2(256, 256), 232.0, a1, lerpf(a1, a0, share), 24, INK, 10.0, true)
+	if shown_page() == RADAR:
+		_sweep(SCAN_C, SCAN_R)
 
 
 func _text(at: Vector2, s: String, sz: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0, f: Font = null) -> void:
@@ -289,23 +308,7 @@ func _text(at: Vector2, s: String, sz: int, col: Color, align := HORIZONTAL_ALIG
 
 
 func _draw_scan() -> void:
-	var run := main.run
-	# speed: an arc up the left rim
-	var share := clampf(main.ship.speed / maxf(run.max_speed() * 1.15, 1.0), 0.0, 1.0)
-	var a0 := PI * 1.18
-	var a1 := PI * 0.82
-	face.draw_arc(Vector2(256, 256), 232.0, a1, a0, 24, Color(INK, 0.18), 10.0, true)
-	if share > 0.01:
-		face.draw_arc(Vector2(256, 256), 232.0, a1, lerpf(a1, a0, share), 24, INK, 10.0, true)
-	# overflow module buttons
-	for k in _mod_at.size():
-		var id := String(_mods[k]["id"])
-		var hk: Dictionary = ShipModules.hooks.get(id, {})
-		var live: bool = not hk.is_empty() and (hk["can"] as Callable).call()
-		face.draw_circle(_mod_at[k], MOD_R, Color(INK, (0.12 if live else 0.03) + 0.3 * float(_pressed.get(id, 0.0))))
-		face.draw_arc(_mod_at[k], MOD_R, 0.0, TAU, 32, Color(INK, 0.8 if live else 0.18), 3.0, true)
-		if k < _mod_icons.size() and is_instance_valid(_mod_icons[k]):
-			_mod_icons[k].modulate.a = 1.0 if live else 0.22
+	_draw_mods()
 	match shown_page():
 		DAYS:
 			_draw_days()
@@ -317,7 +320,18 @@ func _draw_scan() -> void:
 			_scanner(SCAN_C, SCAN_R)
 	_draw_swap()
 	_draw_dots()
-	_draw_dock()
+
+
+# The overflow module buttons.
+func _draw_mods() -> void:
+	for k in mini(_mod_at.size(), _mods.size()):
+		var id := String(_mods[k]["id"])
+		var hk: Dictionary = ShipModules.hooks.get(id, {})
+		var live: bool = not hk.is_empty() and (hk["can"] as Callable).is_valid() and (hk["can"] as Callable).call()
+		face.draw_circle(_mod_at[k], MOD_R, Color(INK, (0.12 if live else 0.03) + 0.3 * float(_pressed.get(id, 0.0))))
+		face.draw_arc(_mod_at[k], MOD_R, 0.0, TAU, 32, Color(INK, 0.8 if live else 0.18), 3.0, true)
+		if k < _mod_icons.size() and is_instance_valid(_mod_icons[k]):
+			_mod_icons[k].modulate.a = 1.0 if live else 0.22
 
 
 # ---------------------------------------------------------------- the other screens
@@ -361,16 +375,18 @@ func _draw_course() -> void:
 	var d := 0.0
 	if has:
 		target = main.course_point()
-		named = Data.planet_name(main.course) if main.course >= 0 else ""
+		var known: bool = main.course >= 0 and main.course < Data.PLANETS.size()
+		named = Data.planet_name(main.course) if known else ""
 		d = ship.position.distance_to(target)
-		if main.course >= 0:
+		if known:
 			d = maxf(0.0, d - Data.planet_radius(main.course))
 	else:
 		var p := main.nearest_port()
-		target = Data.planet_pos(p)
-		named = Data.planet_name(p)
 		col = STATION
-		d = maxf(0.0, ship.position.distance_to(target) - Data.planet_radius(p))
+		if p >= 0 and p < Data.PLANETS.size():
+			target = Data.planet_pos(p)
+			named = Data.planet_name(p)
+			d = maxf(0.0, ship.position.distance_to(target) - Data.planet_radius(p))
 	var c := SCAN_C
 	face.draw_arc(c, SCAN_R, 0.0, TAU, 96, Color(col, 0.3), 2.0, true)
 	face.draw_arc(c, SCAN_R - 24.0, 0.0, TAU, 96, Color(col, 0.12), 2.0, true)
@@ -479,8 +495,8 @@ func _draw_dock() -> void:
 		Color(STATION.lerp(Color.WHITE, 0.35 * minf(1.0, dock_press * 3.0)), e), FlightGlyphs.loop(_land_t, 1.4))
 
 
-func _scanner(c: Vector2, rad: float) -> void:
-	var s := main.ship
+# The radar's rings and its slow sweep (a fading wedge behind the bright line).
+func _sweep(c: Vector2, rad: float) -> void:
 	for k in 3:
 		face.draw_arc(c, rad * (k + 1) / 3.0, 0.0, TAU, 64, Color(INK, 0.22 if k < 2 else 0.45), 2.0, true)
 	face.draw_line(c + Vector2(0, -rad), c + Vector2(0, rad), Color(INK, 0.12), 1.5)
@@ -491,6 +507,11 @@ func _scanner(c: Vector2, rad: float) -> void:
 		var pts := PackedVector2Array([c, c + Vector2.from_angle(a - 0.06 * (i + 1)) * rad, c + Vector2.from_angle(a - 0.06 * i) * rad])
 		face.draw_colored_polygon(pts, Color(INK, 0.16 * (1.0 - i / 14.0)))
 	face.draw_line(c, c + Vector2.from_angle(a) * rad, Color(INK, 0.7), 2.5, true)
+
+
+# The radar's marks (its rings and sweep are _sweep's, drawn first).
+func _scanner(c: Vector2, rad: float) -> void:
+	var s := main.ship
 	var fwd := s.forward()
 	var right := s.right()
 	var k_px := rad / RANGE
@@ -526,7 +547,8 @@ func _scanner(c: Vector2, rad: float) -> void:
 				"convoy":
 					col = CONVOY
 				"patrol":
-					col = g["members"][0]["col"]
+					if not (g["members"] as Array).is_empty():
+						col = g["members"][0].get("col", TRADER)
 			_blip(c, place.call(g["p"]), rad, col, 6.0)
 	if main.traffic:
 		for g: Dictionary in main.traffic.groups:
@@ -562,7 +584,7 @@ func _scanner(c: Vector2, rad: float) -> void:
 	var pz = main.lanes.piracy if main.lanes and "piracy" in main.lanes else null
 	if pz != null and not pz.stolen.is_empty():
 		var sh = pz.stolen.get("ship")
-		var at: Vector3 = sh.position if is_instance_valid(sh) else pz.stolen_at()
+		var at: Vector3 = (sh as Node3D).position if is_instance_valid(sh) and sh is Node3D else pz.stolen_at()
 		if at != Vector3.INF:
 			var v: Vector2 = place.call(at)
 			var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.006)
