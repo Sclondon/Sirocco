@@ -15,9 +15,22 @@ uniform float chroma = 0.6;     // how far red and blue part where the picture i
 uniform float squeeze = 0.45;   // brightening where the background is squeezed
 uniform int mask_count = 0;
 uniform vec4 masks[8];          // x, y: centre (screen share); z, w: half width and height (pixels), an ellipse
+uniform int line_count = 0;
+uniform vec4 lines[4];          // strips kept unbent (the pulsar's beams): both ends (screen share)
+uniform float line_w[4];        // and their half widths (pixels)
 
 float free_at(vec2 uv, vec2 px) {
 	float k = 1.0;
+	for (int i = 0; i < 4; i++) {
+		if (i >= line_count) {
+			break;
+		}
+		vec2 a = lines[i].xy * px;
+		vec2 ab = lines[i].zw * px - a;
+		vec2 p = uv * px - a;
+		float d = length(p - ab * clamp(dot(p, ab) / max(dot(ab, ab), 1.0), 0.0, 1.0));
+		k *= smoothstep(line_w[i], line_w[i] + 4.0, d); // (4 px of feather)
+	}
 	for (int i = 0; i < 8; i++) {
 		if (i >= mask_count) {
 			break;
@@ -48,7 +61,7 @@ void fragment() {
 	vec2 d = smooth_shift(uv, st);
 	vec2 px = 1.0 / SCREEN_PIXEL_SIZE;
 	float k = 1.0;
-	if (mask_count > 0) {
+	if (mask_count > 0 || line_count > 0) {
 		k = free_at(uv, px) * free_at(uv + d, px);
 	}
 	d *= k;

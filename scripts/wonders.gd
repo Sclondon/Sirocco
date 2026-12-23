@@ -47,6 +47,7 @@ var places: Array[Vector3] = [] # where each is now (comets move)
 var scales: Array[float] = []
 var _comet_t := 0.0
 var _spin: Array[Node3D] = [] # per destination: a part that turns (disc, beams), or null
+var beams: Array[MeshInstance3D] = [] # the pulsar's beams (a plume each, along +Z from its root): the wake lens keeps them unbent
 const LAZY := ["bh_disc", "bh_lens", "cats_eye"] # big maps loaded only while their destination is drawn
 var _held := {} # destination -> whether its LAZY maps are loaded (built loaded)
 
@@ -264,6 +265,7 @@ func _pulsar(root: Node3D, d: Dictionary, k: int, rng: RandomNumberGenerator) ->
 		var beam := Fx.plume("beam", Color(0.9, 0.95, 1.0), r * 9.0, 650.0)
 		beam.rotation_degrees = Vector3(-90 if side == 0 else 90, 0, 0)
 		axis.add_child(beam)
+		beams.append(beam)
 	_spin[k] = spin
 	_puffs(root, d, rng, 0.5)
 
