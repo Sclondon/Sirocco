@@ -2017,7 +2017,7 @@ func meet_pirates(group: Array) -> void:
 		{"text": EncounterLines.choice("pay", vars), "note": "-%d" % demand, "note_color": Icon.GOLD,
 			"enabled": run.gold >= demand, "reason": EncounterLines.REASONS["gold"],
 			"reply": _say("pirate_paid", "pirate"), "do": func() -> void: _pay_pirates(demand)},
-		{"text": EncounterLines.choice("fight"), "note": "Hull at risk", "note_color": Color(1.0, 0.45, 0.35),
+		{"text": EncounterLines.choice("fight"), "note": "Cards at risk", "note_color": Color(1.0, 0.45, 0.35),
 			"reply": _say("pirate_fight", "pirate"), "do": _resume},
 		{"text": EncounterLines.choice("fold"), "note": "Spice", "note_color": Color(1.0, 0.6, 0.2),
 			"enabled": can_fold and not run.dry(), "reason": EncounterLines.REASONS["no_fold" if not can_fold else "dry"],
@@ -2040,7 +2040,7 @@ func meet_patrol(g: Dictionary, mood: String) -> void:
 		var can_fold := ShipModules.components(run).has("fold")
 		spec["text"] = _say("patrol_attack", v)
 		spec["choices"] = [
-			{"text": EncounterLines.choice("fight"), "note": "Hull at risk", "note_color": Color(1.0, 0.45, 0.35),
+			{"text": EncounterLines.choice("fight"), "note": "Cards at risk", "note_color": Color(1.0, 0.45, 0.35),
 				"reply": _say("patrol_fight", "narrator"), "do": func() -> void:
 					if f >= 0:
 						run.rep_event(f, "fight_patrol")

@@ -1,35 +1,70 @@
 class_name TalkBox
 extends Control
 ## The encounter box (the user, 2026-12-22: "the encounters shouldnt just have a check or x button, we should have a
-## character text box say something, or the game narrator describes the event and your options"). In the lower part
-## of the screen, just above the console, so the ship and the other vessel stay in view: who is speaking (a bust in
-## their colour, a name, their house or band) or, when nobody is there, the event's symbol and no name (the
-## narrator); a few sentences that type out (a tap finishes them); then the choices as full-width keys at thumb
-## height, each with its known cost or risk at the right, or, dimmed, why it can't be taken. A choice shows a short
-## reply or outcome line, then the box closes (after a moment, or a tap) and its outcome runs. The game holds
-## meanwhile (Main.S.POPUP). Words come from EncounterLines.
+## character text box say something, or the game narrator describes the event and your options"): who is speaking
+## (their character, name and house or band) or, when nobody is there, the event's symbol and no name (the
+## narrator); a few sentences that type out; then the choices as full-width keys at thumb height, each with its known
+## cost or risk at the right, or, dimmed, why it can't be taken. A choice shows a short reply or outcome line, then
+## the box closes (after a moment, or a tap) and its outcome runs. The game holds meanwhile (Main.S.POPUP). Words
+## come from EncounterLines.
 ##
 ## **A hologram screen projected from the radar** (the user, 2026-12-23: "The even[t] popups need to be hologram
-## screens projected from the radar bubble"; the coordinator's brief): no ceramic panel; dark tinted glass with thin
-## bright edges, faint scanlines and a slight flicker (shaders/holo_screen.gdshader, one program: the screen and the
-## beam), in the radar's teal, or in the speaker's own colour when someone speaks (pirates red). A fan of light rises
-## from the radar's glass (Console.housing("Screen")) to the screen's lower edge, and the glass brightens (the baked
-## glow sprite, added) while it projects. Opening: the radar pulses, the beam rises, the screen unfolds upward from it
-## (OPEN_TIME), then the text types; closing collapses it back down into the radar (CLOSE_TIME), then the outcome runs.
-## A tap during either finishes it and still counts. The box's foot sits at the same height every time (the desk's
-## top, not the flight pop-ups'), so choices don't move from box to box. The old kit panel is retired in
-## scripts/ui/retired/talk_box_kit_v1.gd.txt. Layout, look and numbers are Claude's picks.
+## screens projected from the radar bubble"): see-through tinted glass with bright edges and a soft glow outside them,
+## scanlines and a slight flicker (shaders/holo_screen.gdshader, one program for the screen and the beam), in the
+## radar's teal, or in the speaker's light (`light_of`: pirates hot orange, a house its colour brightened, so pirates
+## and Karst's maroon are told apart). A fan of light with a bright line down each side rises from the radar's glass
+## (Console.housing("Screen")) to the screen's whole foot: a column no wider than the radar's glass up to the top of
+## the panels either side (the money panel, the gauges' pod), so it never washes over them, fanning out only above
+## them; the glass glows (the baked glow sprite, added) while it projects.
+## The box's foot sits at the same height every time (above the desk and the gauges' pod), so choices don't move.
+## World labels (Markers) fade out while it is open. The ship may be covered (the coordinator, relaying the user's
+## drawing): `top_share` is 1, so the chase camera doesn't lift for it.
+##
+## **The order** (the user, 2026-12-23: "The animated models should go here when they talk to you, the text needs to
+## type writer in with an animation using our rune alphabet, and then the options need to animate in after all the
+## text finishes"):
+## 1. Opening: the radar pulses, the beam rises, the screen unfolds upward from its foot and the speaker rises with it
+##    (OPEN_TIME). A press finishes the unfold.
+## 2. The speaker stands on the box's top edge, in the middle (`stage`, STAGE units, smaller when the screen is short).
+##    Name and house are in the box's top row. The text, name and house type in as Guild runes that turn into English
+##    a moment later (RuneText; TYPE_RATE, RUNE_BAND); laid out once, so nothing reflows. A tap finishes them.
+## 3. Only then the choices unfold in one after another from the top (OPT_GAP apart, OPT_TIME each), each taking taps
+##    only once it is in, so the tap that finished the text never presses one. Their room is kept from the start, so
+##    the box never changes height; after a choice they fade and the reply types in the same way.
+## 4. Closing folds it back down into the radar (CLOSE_TIME), then the outcome runs.
+##
+## **The speaker** (the models are a1d3509ba77e81030's `BustView`, scripts/ui/bust_view.gd, used when it is there):
+## `show_speaker(kind, light)` on opening (kind "pirate" or the house voice), `talking(on)` while text types,
+## `react()` on a choice, `open_k(k)` with the unfold, `clear()` when folded. Until a model is there (or for a kind
+## it has none of) the drawn bust stands in. Signals for others: speaker(spec), typing(on), chosen(option), folded.
+## The kit version is retired in scripts/ui/retired/talk_box_kit_v1.gd.txt. Layout, look and numbers Claude's.
 
-const TYPE_RATE := 70.0 # characters a second
-const REPLY_TIME := 1.8 # seconds a reply stays before the box closes by itself
+signal speaker(spec: Dictionary)
+signal typing(on: bool)
+signal chosen(option: Dictionary)
+signal folded
+
+const TYPE_RATE := 60.0 # letters a second (two lines in about 1.3 s)
+const RUNE_BAND := 8.0 # letters drawn as runes ahead of the readable text
+const REPLY_TIME := 1.8 # seconds a reply stays (once typed) before the box closes by itself
 const OPEN_TIME := 0.35
 const CLOSE_TIME := 0.3
+const OPT_GAP := 0.08 # between one choice unfolding and the next
+const OPT_TIME := 0.22 # one choice unfolding
 const TEAL := Color(0.36, 0.95, 0.9)
+const PIRATE := Color(1.0, 0.55, 0.16) # pirates' light: hot orange, as their engines (Karst's is maroon-red)
 const SHADER := preload("res://shaders/holo_screen.gdshader")
 const GLOW := preload("res://assets/fx/glow.png")
+const BUST_VIEW := "res://scripts/ui/bust_view.gd"
 const GAP := 14.0 # units between the screen's foot and the desk
+const PAD := 16.0 # inside the glass
+const STAGE := Vector2(390, 350) # the speaker's room above the box (units), at most
+const STAGE_MIN := 0.55 # below this share the box gives way by up to half its gap to the desk
+const TOP_KEEP_PX := 40.0 # kept clear at the top of the screen (the notices' projector)
+const HALO := 12.0 # px of soft glow round the glass
 
 var main: Main
+var stage: Control # where the speaker stands: its foot on the box's top edge
 var _body: Control
 var _frame: Control # the screen: glass and contents, unfolded about its foot
 var _glass: ColorRect
@@ -37,22 +72,26 @@ var _panel: PanelContainer
 var _beam: _Beam
 var _glow: TextureRect
 var _portrait: Control
+var _bust_view: Control # the speaker's model (BustView) when there is one
 var _icon: Icon
-var _name: Label
-var _who: Label
-var _text: Label
+var _name: RuneText
+var _who: RuneText
+var _text: RuneText
 var _choices: VBoxContainer
 var _spec := {}
 var _shown := 0.0
 var _reply_t := -1.0
+var _opt_t := -1.0 # time since the choices began coming in (-1 not yet)
+var _opt_out := -1.0 # time since they began fading after a choice
 var _then: Callable
 var _color := Color.WHITE
 var _holo := TEAL
 var _bust := ""
 var _k := 0.0 # 0 folded into the radar .. 1 open
 var _dir := 0 # 1 opening, -1 closing, 0 still
-var _top_px := 0.0
 var _zk := 1.0
+var _typing := false
+var _talk_t := 0.0
 var _mat_glass: ShaderMaterial
 var _mat_beam: ShaderMaterial
 
@@ -63,12 +102,13 @@ func _ready() -> void:
 	_beam = _Beam.new()
 	_beam.box = self
 	_beam.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_beam.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_mat_beam = ShaderMaterial.new()
 	_mat_beam.shader = SHADER
 	_mat_beam.set_shader_parameter("mode", 1.0)
 	_beam.material = _mat_beam
 	add_child(_beam)
+	_beam.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_beam.visible = false
 	_glow = TextureRect.new()
 	_glow.texture = GLOW
 	_glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -81,6 +121,15 @@ func _ready() -> void:
 	_body = Control.new()
 	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_body)
+	stage = Control.new()
+	stage.name = "Stage"
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_body.add_child(stage)
+	_portrait = Control.new()
+	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_portrait.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_portrait.draw.connect(_draw_bust)
+	stage.add_child(_portrait)
 	_frame = Control.new()
 	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_body.add_child(_frame)
@@ -93,57 +142,57 @@ func _ready() -> void:
 	_panel = PanelContainer.new()
 	var clear := StyleBoxEmpty.new()
 	for side in ["left", "right", "top", "bottom"]:
-		clear.set("content_margin_" + side, 22.0)
+		clear.set("content_margin_" + side, PAD)
+	clear.content_margin_top = PAD - 4.0
 	_panel.add_theme_stylebox_override("panel", clear)
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_panel.gui_input.connect(_on_tap)
 	_frame.add_child(_panel)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
+	col.add_theme_constant_override("separation", 6)
 	_panel.add_child(col)
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 28)
+	head.add_theme_constant_override("separation", 14)
 	col.add_child(head)
-	_portrait = Control.new()
-	_portrait.custom_minimum_size = Vector2(96, 112)
-	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_portrait.draw.connect(_draw_bust)
-	head.add_child(_portrait)
-	_icon = Icon.make("crate", 90)
+	_icon = Icon.make("crate", 64)
 	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_icon.position = Vector2(3, 11)
-	_portrait.add_child(_icon)
-	var names := VBoxContainer.new()
-	names.alignment = BoxContainer.ALIGNMENT_CENTER
-	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(names)
-	_name = Label.new()
-	_name.add_theme_font_size_override("font_size", 40)
-	names.add_child(_name)
-	_who = Label.new()
-	_who.add_theme_font_size_override("font_size", 34)
-	names.add_child(_who)
-	_text = Label.new()
-	_text.add_theme_font_size_override("font_size", 38)
-	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_icon.custom_minimum_size = Vector2(64, 64)
+	head.add_child(_icon)
+	_name = RuneText.new()
+	_name.wrap = false
+	_name.font_size = 40
+	_name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(_name)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(spacer)
+	_who = RuneText.new()
+	_who.wrap = false
+	_who.font_size = 34
+	_who.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(_who)
+	_text = RuneText.new()
+	_text.font_size = 38
+	_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_child(_text)
 	_choices = VBoxContainer.new()
-	_choices.add_theme_constant_override("separation", 10)
+	_choices.add_theme_constant_override("separation", 8)
 	col.add_child(_choices)
+	for r: RuneText in [_name, _who, _text]:
+		r.band = RUNE_BAND
 	resized.connect(_fit)
 	hide()
 
 
 ## Opens the box. spec: name (empty for the narrator), who (house or band), color, bust ("pirate", "trader" or "" for
-## the narrator), icon (the narrator's symbol), text, choices: [{text, note?, note_color?, enabled?, reason?, reply?,
-## do: Callable}].
+## the narrator), voice (the speaker's house, for its model; else the first word of who), icon (the narrator's
+## symbol), text, choices: [{text, note?, note_color?, enabled?, reason?, reply?, do: Callable}].
 func open(spec: Dictionary) -> void:
 	_spec = spec
 	_color = spec.get("color", Icon.AMBER)
 	_bust = String(spec.get("bust", ""))
-	# the light: the speaker's own colour, or the radar's teal for the narrator
-	_holo = _color.lerp(Color.WHITE, 0.12) if _bust != "" else TEAL
+	_holo = light_of(_bust, _color)
 	if main != null and main.hud != null and main.hud.popup != null:
 		theme = Skins.theme(main.hud.popup.skin) # (for the font)
 	_mat_glass.set_shader_parameter("col", _holo)
@@ -151,37 +200,88 @@ func open(spec: Dictionary) -> void:
 	_icon.visible = _bust == ""
 	if _bust == "":
 		_icon.set_kind(String(spec.get("icon", "crate")), _color)
-	_portrait.queue_redraw()
+	var lit := _holo.lerp(Color.WHITE, 0.55)
 	_name.text = String(spec.get("name", ""))
-	_name.add_theme_color_override("font_color", _holo.lerp(Color.WHITE, 0.55))
+	_name.color = lit
 	_name.visible = _name.text != ""
 	_who.text = String(spec.get("who", ""))
-	_who.add_theme_color_override("font_color", Color(_holo.lerp(Color.WHITE, 0.4), 0.75))
+	_who.color = Color(_holo.lerp(Color.WHITE, 0.4), 0.85)
 	_who.visible = _who.text != ""
-	_text.add_theme_color_override("font_color", _holo.lerp(Color.WHITE, 0.82))
+	_text.color = _holo.lerp(Color.WHITE, 0.85)
+	for r: RuneText in [_name, _who, _text]:
+		r.rune_color = _holo.lerp(Color.WHITE, 0.25)
 	_say(String(spec.get("text", "")))
 	_reply_t = -1.0
+	_opt_out = -1.0
 	for c in _choices.get_children():
+		_choices.remove_child(c)
 		c.queue_free()
 	var opts: Array = spec.get("choices", [])
 	for i in opts.size():
 		_choices.add_child(_choice_button(opts[i]))
+	_opt_t = -1.0
+	_pose_options()
 	var was_open := visible and _dir >= 0 and _k > 0.0
 	show()
+	_speaker_model()
 	_fit()
 	if not was_open:
 		_k = 0.0
 	_dir = 1
 	_pose()
+	speaker.emit(spec)
+
+
+## The speaker's model in the stage, when the models' script is there and has one for this kind.
+func _speaker_model() -> void:
+	if _bust_view == null and ResourceLoader.exists(BUST_VIEW):
+		var s: Script = load(BUST_VIEW)
+		if s != null:
+			_bust_view = s.new()
+			_bust_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			stage.add_child(_bust_view)
+			_bust_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var has := false
+	if _bust_view != null:
+		if _bust == "":
+			_bust_view.call("clear")
+		else:
+			var kind := "pirate" if _bust == "pirate" else String(spec_voice())
+			_bust_view.call("show_speaker", kind, _holo)
+			has = bool(_bust_view.call("has_model"))
+		_bust_view.visible = has
+	_portrait.visible = not has
+	_portrait.queue_redraw()
+
+
+## The speaker's house: spec.voice, else the first word of who ("Karst patrol").
+func spec_voice() -> String:
+	if _spec.has("voice"):
+		return String(_spec.voice)
+	var w := String(_spec.get("who", "")).split(" ", false)
+	return w[0] if w.size() > 0 else ""
+
+
+## The light a speaker is drawn in: pirates hot orange, a house its colour brightened to a hologram's, the narrator
+## the radar's teal.
+static func light_of(bust: String, c: Color) -> Color:
+	if bust == "":
+		return TEAL
+	if bust == "pirate":
+		return PIRATE
+	var m := maxf(c.r, maxf(c.g, c.b))
+	var lit := c / maxf(m, 0.01) * 0.95
+	lit.a = 1.0
+	return lit.lerp(Color.WHITE, 0.12)
 
 
 func is_open() -> bool:
 	return visible
 
 
-## The box's top as a share of the screen's height when fully open (Main keeps the ship drawn above it).
+## The share of the screen's height above which Main keeps the ship: the whole screen, as the box may cover it.
 func top_share() -> float:
-	return _top_px / maxf(size.y, 1.0)
+	return 1.0
 
 
 ## For the bot and tests: take choice i (or the last that can be taken); instant skips the reply line and the fold.
@@ -189,8 +289,8 @@ func choose(i: int, instant := false) -> void:
 	if _dir < 0: # (folding away: done at once)
 		_finish_close()
 		return
-	if not visible or _reply_t >= 0.0:
-		if instant and _reply_t >= 0.0:
+	if not visible or _reply_t >= 0.0 or _opt_out >= 0.0:
+		if instant and (_reply_t >= 0.0 or _opt_out >= 0.0):
 			_close(true)
 		return
 	var opts: Array = _spec.get("choices", [])
@@ -212,21 +312,22 @@ func choose(i: int, instant := false) -> void:
 func _choice_button(o: Dictionary) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 96) # (the smallest tap: 96 units)
+	b.custom_minimum_size = Vector2(0, 96) # (the smallest tap: 96 units, every choice the same)
 	var on := bool(o.get("enabled", true))
 	b.disabled = not on
+	b.set_meta("on", on)
 	for st in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
 		b.add_theme_stylebox_override(st, _key_style(st))
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.offset_left = 26
-	row.offset_right = -26
+	row.offset_left = 24
+	row.offset_right = -24
 	b.add_child(row)
 	var t := Label.new()
 	t.text = String(o.get("text", ""))
 	t.add_theme_font_size_override("font_size", 38)
-	t.add_theme_color_override("font_color", _holo.lerp(Color.WHITE, 0.82))
+	t.add_theme_color_override("font_color", _holo.lerp(Color.WHITE, 0.85))
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -238,45 +339,50 @@ func _choice_button(o: Dictionary) -> Button:
 	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(note)
-	if not on:
-		b.modulate = Color(1, 1, 1, 0.5)
 	b.pressed.connect(_take.bind(o))
 	return b
 
 
-## A choice key in the screen's light: tinted glass a little brighter than the screen, a thin bright rim; brighter
+## A choice key in the screen's light: dark tinted glass (the text on it reads over anything), a bright rim; brighter
 ## pressed, faint when it can't be taken.
 func _key_style(state: String) -> StyleBox:
 	var s := StyleBoxFlat.new()
-	var lit := 0.16
-	var rim := 0.75
+	var lit := 0.12
+	var rim := 0.85
+	var a := 0.72
 	match state:
 		"hover", "pressed", "hover_pressed":
-			lit = 0.34
+			lit = 0.32
 			rim = 1.0
+			a = 0.8
 		"disabled":
-			lit = 0.08
+			lit = 0.06
 			rim = 0.35
+			a = 0.55
 		"focus":
 			return StyleBoxEmpty.new()
-	s.bg_color = Color(_holo * lit, 0.55)
-	s.border_color = Color(_holo.lerp(Color.WHITE, 0.2), rim)
+	s.bg_color = Color(_holo * lit, a)
+	s.border_color = Color(_holo.lerp(Color.WHITE, 0.3), rim)
 	s.set_border_width_all(2)
 	s.set_corner_radius_all(6)
+	s.shadow_color = Color(_holo, 0.25 * rim)
+	s.shadow_size = 4
 	return s
 
 
 func _take(o: Dictionary, instant := false) -> void:
 	_then = o["do"]
-	for c in _choices.get_children():
-		c.queue_free()
+	chosen.emit(o)
+	if _bust_view != null and _bust_view.visible:
+		_bust_view.call("react")
+	_opt_out = 0.0 # (the choices fade where they are: the box keeps its height)
+	_pose_options()
 	var reply := String(o.get("reply", ""))
 	if reply == "":
 		_close(instant)
 		return
 	_say(reply)
 	_reply_t = REPLY_TIME
-	get_tree().process_frame.connect(_fit, CONNECT_ONE_SHOT) # (the box shrinks to the reply once the choices are freed)
 
 
 ## Folds the screen back into the radar, then runs the outcome (at once when instant: the bot and tests).
@@ -293,6 +399,13 @@ func _finish_close() -> void:
 	_dir = 0
 	_k = 0.0
 	_reply_t = -1.0
+	_opt_out = -1.0
+	_set_typing(false)
+	_pose()
+	_beam.visible = false
+	if _bust_view != null:
+		_bust_view.call("clear")
+	folded.emit()
 	var f := _then
 	_then = Callable()
 	if f.is_valid():
@@ -302,7 +415,29 @@ func _finish_close() -> void:
 func _say(s: String) -> void:
 	_text.text = s
 	_shown = 0.0
-	_text.visible_characters = 0
+	_text.shown = 0.0
+	if _opt_out < 0.0: # (a reply leaves the name and house as they are)
+		_name.shown = 0.0
+		_who.shown = 0.0
+
+
+func _set_typing(on: bool) -> void:
+	if on != _typing:
+		_typing = on
+		typing.emit(on)
+		if _bust_view != null and _bust_view.visible:
+			_bust_view.call("talking", on)
+
+
+## True while any of the name, house or text is still coming in.
+func _typing_now() -> bool:
+	return not (_text.done() and _name.done() and _who.done())
+
+
+## Everything typed at once (a tap, or tools).
+func finish_text() -> void:
+	for r: RuneText in [_name, _who, _text]:
+		r.shown = -1.0
 
 
 func _process(delta: float) -> void:
@@ -315,23 +450,57 @@ func _process(delta: float) -> void:
 	elif _dir < 0:
 		_k = maxf(0.0, _k - delta / CLOSE_TIME)
 		if _k <= 0.0:
-			_pose()
 			_finish_close()
 			return
 	_pose()
-	if absf(_panel.size.y - _frame.size.y) > 0.5: # (wrapped text settles its height after layout)
+	if absf(_panel.get_combined_minimum_size().y - _frame.size.y) > 0.5: # (wrapped text settles after layout)
 		_fit()
 	if _k < 1.0:
 		return
-	if _text.visible_characters >= 0:
+	if _typing_now():
+		_set_typing(true)
 		_shown += delta * TYPE_RATE
-		_text.visible_characters = int(_shown)
-		if _shown >= _text.text.length():
-			_text.visible_characters = -1
-	elif _reply_t >= 0.0:
-		_reply_t -= delta
-		if _reply_t < 0.0:
-			_close()
+		for r: RuneText in [_name, _who, _text]:
+			if r.shown >= 0.0:
+				r.shown = _shown
+				if r.done():
+					r.shown = -1.0
+	else:
+		_set_typing(false)
+		if _opt_out < 0.0:
+			_opt_t = maxf(_opt_t, 0.0) + delta
+		else:
+			_opt_out += delta
+			if _reply_t >= 0.0:
+				_reply_t -= delta
+				if _reply_t < 0.0:
+					_close()
+	if _opt_out >= 0.0 and _typing:
+		_opt_out += delta
+	_pose_options()
+	if _typing and _portrait.visible:
+		_talk_t += delta
+		_portrait.queue_redraw()
+
+
+## The choices unfold in one by one from the top once the text is done, each taking taps only once it is in; after a
+## choice they fade where they are.
+func _pose_options() -> void:
+	var kids := _choices.get_children()
+	for i in kids.size():
+		var b := kids[i] as Button
+		var e := 0.0
+		if _opt_t >= 0.0:
+			e = clampf((_opt_t - OPT_GAP * i) / OPT_TIME, 0.0, 1.0)
+		if _opt_out >= 0.0:
+			e = minf(e, 1.0 - clampf(_opt_out / 0.15, 0.0, 1.0))
+		var s := e * e * (3.0 - 2.0 * e)
+		b.pivot_offset = b.size * 0.5
+		b.scale = Vector2(lerpf(0.86, 1.0, s), maxf(0.02, s))
+		var flash := (1.0 - s) * 1.2 if _opt_out < 0.0 else 0.0 # (bright while it unfolds, like the screen)
+		var dim := 1.0 if bool(b.get_meta("on", true)) else 0.5
+		b.modulate = Color(1.0 + flash, 1.0 + flash, 1.0 + flash, smoothstep(0.0, 0.4, s) * dim)
+		b.mouse_filter = Control.MOUSE_FILTER_STOP if e >= 1.0 and _opt_out < 0.0 else Control.MOUSE_FILTER_IGNORE
 
 
 ## A press anywhere while the screen unfolds or folds finishes that first; the press then counts as usual.
@@ -349,18 +518,33 @@ func _input(e: InputEvent) -> void:
 		_finish_close()
 
 
-## A tap on the box: finish the text, or close a reply that is done.
+## A tap on the box: finish the text, or close a reply that is done. (Choices still coming in take no taps, so this
+## tap never presses one.)
 func _on_tap(e: InputEvent) -> void:
 	var down: bool = (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT)
 	if not down:
 		return
-	if _text.visible_characters >= 0:
-		_text.visible_characters = -1
+	if _typing_now():
+		finish_text()
 	elif _reply_t >= 0.0:
 		_close()
 
 
-## The radar's glass on the screen (pixels), or an empty rect when the desk isn't shown.
+## The top of the panels either side of the radar (the flight pops, the gauges' pod), in screen pixels: the beam
+## stays a column below it.
+func panels_top() -> float:
+	var r := radar()
+	var y := r.position.y
+	if main != null and main.hud != null and main.hud.console != null:
+		var con: Console = main.hud.console
+		if con.pops != null and con.pops.is_visible_in_tree():
+			y = minf(y, con.pops.top())
+		var bc := con.point("Bubble")
+		y = minf(y, bc.y - con.point("BubbleRim").distance_to(bc))
+	return y
+
+
+## The radar's glass on the screen, or an empty rect when the desk isn't shown.
 func radar() -> Rect2:
 	if main != null and main.hud != null and main.hud.console != null and main.hud.console.is_visible_in_tree():
 		return main.hud.console.housing("Screen")
@@ -368,14 +552,15 @@ func radar() -> Rect2:
 
 
 ## Sized like the other cards (a UI unit at least half a pixel), the box's foot sits just above the desk, always at the
-## same height.
+## same height; the speaker stands on its top edge in the middle, smaller when the screen is short (held sideways with
+## no room above, beside the box's right edge, standing level with its foot).
 func _fit() -> void:
 	var k := Skins.zoom(self)
 	_zk = k
 	_body.scale = Vector2(k, k)
 	_body.size = size / k
-	# held sideways the screen stands to the left of the ship (beside it, not over it), the beam slanting up to it
 	var wide := size.x > size.y
+	# held sideways the screen stands at the left (beside the ship), the beam slanting up to it
 	var w := minf(size.x / k - 32.0, 820.0) if not wide else minf(size.x / k * 0.46, 820.0)
 	var x := (size.x / k - w) * 0.5 if not wide else 16.0
 	var bottom := size.y
@@ -393,41 +578,67 @@ func _fit() -> void:
 	var h := _panel.get_combined_minimum_size().y
 	_panel.size = Vector2(w, h)
 	_frame.size = Vector2(w, h)
-	var ceiling := 8.0 # (never over the top bar)
+	var ceiling := TOP_KEEP_PX / k
 	if main != null and main.hud != null and main.hud.top_bar != null and main.hud.top_bar.is_visible_in_tree():
-		ceiling = main.hud.top_bar.get_global_rect().end.y / k + 6.0
-	_frame.position = Vector2(x, maxf(ceiling, bottom / k - GAP - h))
+		ceiling = maxf(ceiling, main.hud.top_bar.get_global_rect().end.y / k + 6.0)
+	var top := bottom / k - GAP - h
+	# the speaker's room: as big as fits between the box's top and the ceiling, at most STAGE
+	var sk := 0.0
+	if _bust != "":
+		sk = clampf((top - ceiling) / STAGE.y, 0.0, 1.0)
+		if sk < STAGE_MIN: # (a short screen: the box gives way a little, but never onto the desk)
+			sk = minf(STAGE_MIN, maxf(sk, (top + GAP * 0.5 - ceiling) / STAGE.y))
+	var beside := wide and _bust != "" and sk < STAGE_MIN # (held sideways with no room above: beside the box)
+	if beside:
+		sk = minf(1.0, h * 0.95 / STAGE.y)
+	var ss := STAGE * sk
+	if not beside:
+		top = maxf(top, ceiling + ss.y)
+	_frame.position = Vector2(x, top)
 	_frame.pivot_offset = Vector2(w * 0.5, h)
-	_glass.position = Vector2.ZERO
-	_glass.size = Vector2(w, h)
-	_mat_glass.set_shader_parameter("px", Vector2(w, h) * k)
-	_top_px = _frame.position.y * k if not wide else size.y # (sideways it stands beside the ship: no lift)
+	var hp := HALO / k
+	_glass.position = Vector2(-hp, -hp)
+	_glass.size = Vector2(w + hp * 2.0, h + hp * 2.0)
+	_mat_glass.set_shader_parameter("px", _glass.size * k)
+	_mat_glass.set_shader_parameter("pad", HALO)
+	stage.size = ss
+	stage.position = Vector2(x + (w - ss.x) * 0.5, top - ss.y) if not beside else Vector2(x + w + 4.0, top + h - ss.y)
+	stage.pivot_offset = Vector2(ss.x * 0.5, ss.y)
+	stage.visible = _bust != ""
+	_portrait.queue_redraw()
 	_pose()
 
 
-## Places the beam, the glow and the screen for how far it has opened (_k): the radar pulses and the beam rises over
-## the first 40%, the screen unfolds upward from its foot over the rest.
+## Places the beam, the glow, the screen and the speaker for how far it has opened (_k): the radar pulses and the beam
+## rises over the first 40%, the screen unfolds upward from its foot over the rest, the speaker rising last.
 func _pose() -> void:
 	var beam_k := smoothstep(0.0, 0.45, _k)
 	var screen_k := smoothstep(0.25, 1.0, _k)
+	var stage_k := smoothstep(0.5, 1.0, _k)
 	_frame.scale = Vector2(lerpf(0.6, 1.0, screen_k), maxf(0.02, screen_k))
 	_frame.modulate.a = smoothstep(0.0, 0.3, screen_k)
-	_mat_glass.set_shader_parameter("open", 1.0)
+	stage.scale = Vector2(lerpf(0.8, 1.0, stage_k), maxf(0.02, stage_k))
+	stage.modulate = Color(1.0 + (1.0 - stage_k), 1.0 + (1.0 - stage_k), 1.0 + (1.0 - stage_k), smoothstep(0.0, 0.5, stage_k))
+	if _bust_view != null and _bust_view.visible:
+		_bust_view.call("open_k", _k)
 	_mat_beam.set_shader_parameter("open", beam_k)
+	if main != null and main.hud != null and main.hud.markers != null:
+		main.hud.markers.modulate.a = (1.0 - smoothstep(0.0, 0.5, _k)) if visible else 1.0
 	var r := radar()
-	_beam.visible = r.has_area() and beam_k > 0.0
+	_beam.visible = visible and r.has_area() and beam_k > 0.0
 	_glow.visible = _beam.visible
 	if r.has_area():
 		var c := r.get_center()
 		var pulse := (1.0 - smoothstep(0.0, 0.5, _k)) * 0.6 # (a flash as it starts)
-		var g := minf(r.size.x, r.size.y) * (1.3 + pulse)
+		var g := minf(r.size.x, r.size.y) * (1.05 + pulse * 0.4)
 		_glow.size = Vector2(g, g)
 		_glow.position = c - _glow.size * 0.5
-		_glow.modulate = Color(_holo, (0.7 + pulse) * beam_k)
+		_glow.modulate = Color(_holo, (0.75 + pulse) * beam_k)
 		_beam.queue_redraw()
 
 
-## The fan of light from the radar's glass to the screen's foot (the screen's shader, mode 1).
+## The beam (the screen's shader, mode 1): a column the radar glass's width up from the glass to the top of the
+## panels either side, then a fan out to the screen's whole foot.
 class _Beam extends Control:
 	var box: TalkBox
 
@@ -440,14 +651,20 @@ class _Beam extends Control:
 		var w := f.size.x * k * f.scale.x
 		var foot_y := (f.position.y + f.size.y) * k
 		var cx := (f.position.x + f.size.x * 0.5) * k
-		var top_l := Vector2(cx - w * 0.5, foot_y)
-		var top_r := Vector2(cx + w * 0.5, foot_y)
 		var c := r.get_center()
-		var half := r.size.x * 0.28
-		var foot := Vector2(c.x, r.position.y + r.size.y * 0.3)
-		draw_polygon(PackedVector2Array([top_l, top_r, foot + Vector2(half, 0), foot - Vector2(half, 0)]),
-			PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE]),
-			PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]), _white())
+		var half := r.size.x * 0.32
+		var base := Vector2(c.x, r.position.y + r.size.y * 0.3)
+		if base.y - foot_y < 12.0: # (the screen stands beside the radar, not over it: no beam)
+			return
+		var mid_y := box.panels_top()
+		mid_y = clampf(mid_y, foot_y + 1.0, base.y - 1.0)
+		var t_mid := (mid_y - foot_y) / maxf(base.y - foot_y, 1.0) # (UV.y runs 0 at the screen to 1 at the radar)
+		var col := PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE])
+		draw_polygon(PackedVector2Array([Vector2(cx - w * 0.5, foot_y), Vector2(cx + w * 0.5, foot_y),
+				Vector2(c.x + half, mid_y), Vector2(c.x + half, base.y), Vector2(c.x - half, base.y),
+				Vector2(c.x - half, mid_y)]), col,
+			PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, t_mid), Vector2(1, 1), Vector2(0, 1),
+				Vector2(0, t_mid)]), _white())
 
 	# (a polygon drawn without a texture gets no UVs in the shader: a 1 px white one carries them)
 	static var _w: ImageTexture
@@ -459,33 +676,42 @@ class _Beam extends Control:
 		return _w
 
 
-## The speaker as a hologram in the screen's light: a faint field, the bust's silhouette in the light with a bright
-## edge, a lit visor for pirates, a hood and two eyes for traders, scanlines over it all.
+## The stand-in for the speaker's model: head and shoulders in the screen's light rising out of the box's top edge,
+## fading into light at the foot, a lit visor for pirates, a hood and two eyes for traders, scanlines; it bobs while
+## talking.
 func _draw_bust() -> void:
+	if _bust == "":
+		return
 	var pr := Rect2(Vector2.ZERO, _portrait.size)
 	var col := _holo
-	_portrait.draw_rect(pr, Color(col * 0.25, 0.35))
-	if _bust != "":
-		var s := pr.size.x / 186.0
-		var mid := pr.size.x * 0.5
-		var body := Color(col, 0.45)
-		var y0 := pr.size.y - 234.0 * s
-		var p := func(x: float, y: float) -> Vector2: return Vector2(x, y0 + y * s)
-		var shoulders := PackedVector2Array([p.call(8 * s, 234), p.call(22 * s, 204), p.call(mid - 30 * s, 180),
-			p.call(mid + 30 * s, 180), p.call(pr.size.x - 22 * s, 204), p.call(pr.size.x - 8 * s, 234)])
-		_portrait.draw_colored_polygon(shoulders, body)
-		_portrait.draw_polyline(shoulders, Color(col.lerp(Color.WHITE, 0.4), 0.9), 2.0, true)
-		_portrait.draw_rect(Rect2(p.call(mid - 16 * s, 154), Vector2(32, 34) * s), body)
-		_portrait.draw_circle(p.call(mid, 112), 50.0 * s, body)
-		_portrait.draw_arc(p.call(mid, 112), 50.0 * s, 0.0, TAU, 32, Color(col.lerp(Color.WHITE, 0.4), 0.9), 2.0, true)
-		if _bust == "pirate":
-			_portrait.draw_rect(Rect2(p.call(mid - 44 * s, 96), Vector2(88, 18) * s), Color(col.lerp(Color.WHITE, 0.5), 1.0))
-		else:
-			_portrait.draw_arc(p.call(mid, 112), 60.0 * s, PI * 1.05, PI * 1.95, 24, Color(col, 0.8), 16.0 * s)
-			_portrait.draw_circle(p.call(mid - 16 * s, 110), 5.0 * s, Color(col.lerp(Color.WHITE, 0.6), 1.0))
-			_portrait.draw_circle(p.call(mid + 16 * s, 110), 5.0 * s, Color(col.lerp(Color.WHITE, 0.6), 1.0))
-	var y := 2.0
-	while y < pr.size.y:
-		_portrait.draw_line(Vector2(0, y), Vector2(pr.size.x, y), Color(0, 0, 0, 0.28), 1.5)
-		y += 5.0
-	_portrait.draw_rect(pr, Color(col.lerp(Color.WHITE, 0.3), 0.85), false, 2.0)
+	var s := minf(pr.size.x / 260.0, pr.size.y / 300.0)
+	var mid := pr.size.x * 0.5
+	var bob := sin(_talk_t * 16.0) * 3.0 * s if _typing else 0.0
+	var body := Color(col, 0.35)
+	var edge := Color(col.lerp(Color.WHITE, 0.4), 0.9)
+	var y0 := pr.size.y - 300.0 * s
+	var p := func(xx: float, yy: float) -> Vector2: return Vector2(mid + xx * s, y0 + yy * s)
+	var shoulders := PackedVector2Array([p.call(-130, 300), p.call(-122, 252), p.call(-60, 216), p.call(60, 216),
+		p.call(122, 252), p.call(130, 300)])
+	_portrait.draw_colored_polygon(shoulders, body)
+	_portrait.draw_polyline(shoulders, edge, 2.5, true)
+	_portrait.draw_rect(Rect2(p.call(-20, 180), Vector2(40, 40) * s), body)
+	var head: Vector2 = p.call(0, 130) + Vector2(0, bob)
+	_portrait.draw_circle(head, 62.0 * s, body)
+	_portrait.draw_arc(head, 62.0 * s, 0.0, TAU, 40, edge, 2.5, true)
+	if _bust == "pirate":
+		_portrait.draw_rect(Rect2(head + Vector2(-54, -20) * s, Vector2(108, 22) * s), Color(col.lerp(Color.WHITE, 0.5), 1.0))
+	else:
+		_portrait.draw_arc(head, 74.0 * s, PI * 1.05, PI * 1.95, 28, Color(col, 0.8), 20.0 * s)
+		_portrait.draw_circle(head + Vector2(-20, -4) * s, 6.0 * s, Color(col.lerp(Color.WHITE, 0.6), 1.0))
+		_portrait.draw_circle(head + Vector2(20, -4) * s, 6.0 * s, Color(col.lerp(Color.WHITE, 0.6), 1.0))
+	var yy := y0 + 50.0 * s
+	while yy < pr.size.y:
+		_portrait.draw_line(Vector2(mid - 135.0 * s, yy), Vector2(mid + 135.0 * s, yy), Color(0, 0, 0, 0.22), 1.5)
+		yy += 5.0
+	# fading into light at the foot, where it rises out of the box
+	var fade := 60.0 * s
+	for i in 8:
+		var t := float(i) / 8.0
+		_portrait.draw_rect(Rect2(mid - 130.0 * s, pr.size.y - fade * (1.0 - t), 260.0 * s, fade / 8.0 + 1.0),
+			Color(col, 0.05 + 0.05 * t))

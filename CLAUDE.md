@@ -682,9 +682,11 @@ regeneration (`git checkout -- <file>`, then `--import`).
   (met pirates move into `Main.pirates`). **The encounter box** (the user, 2026-12-22: "the encounters shouldnt just
   have a check or x button, we should have a character text box say something, or the game narrator describes the
   event and your options"): `scripts/ui/talk_box.gd` (`TalkBox`, `Main.talk`, `Main._talk()`) above the console, a
-  speaker's bust (the console screen's code-drawn kinds: pirate visor, hooded trader, in their colour), name and
-  house or band, or the narrator's symbol when nobody is there; typed-out lines (a tap finishes them), full-width
-  choices with their cost or risk, dimmed with the reason; a reply line, then flight. Every word is in
+  hologram screen projected from the radar (2026-12-23, the user's drawing; its header has the order): the speaker
+  (BustView's model, or a drawn stand-in) standing on the box's top edge, name and house in its top row, or the
+  narrator's symbol; lines typing in as Guild runes that turn into English (`RuneText`, the GuildScript font copied
+  from GuildArchive), then the full-width choices unfolding in one by one, taking taps only once in; a reply line,
+  then flight. `tools/holo_talk_v2.gd` (stills, `--clip`). Every word is in
   `scripts/encounter_lines.gd` (`EncounterLines`: variants per encounter, a voice per house by the system the trader
   flies in, names). Pirates: pay / fight / fold away (new); traders: buy or sell / no; wrecks: board / leave (new: they
   used to be taken on contact; a left wreck is never asked again); dry tank: tow / crawl on; wrecked: go on. The game
