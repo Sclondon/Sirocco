@@ -211,14 +211,16 @@ def place(ob, loc=(0, 0, 0), rot=(0, 0, 0), scale=None):
 
 
 PARTS = []  # (object, value, glow, weights: bone or callable(z) -> {bone: w})
+GLASSES = []  # glass parts (same tuples): joined after the occlusion bake, so the face under a glass helm stays lit; vertex colour blue 0 marks glass for the shader
 BODY_W = 1.0
 PAINT = {}  # object name -> material colour (pose renders only; the game's bust is greyscale)
 COLS = {}   # the bust's colour by part-name prefix, longest first; "" is the default
 
 
-def part(ob, value, bone="chest", glow=0.0, lvl=1, hard=False, col=None):
+def part(ob, value, bone="chest", glow=0.0, lvl=1, hard=False, col=None, glass=False):
 	"""Adds a part: smoothed (subdivided lvl times) or, hard, kept crisp with small bevels on its edges. col: its
 	material colour for the pose renders (else by name from COLS)."""
+	# glass: see-through in the game (Vael's helms); kept out of the occlusion bake
 	if hard:
 		bevel(ob)
 	elif lvl:
@@ -229,7 +231,7 @@ def part(ob, value, bone="chest", glow=0.0, lvl=1, hard=False, col=None):
 				col = COLS[k]
 				break
 	PAINT[ob.name] = col or (value, value, value)
-	PARTS.append((ob, value, glow, bone))
+	(GLASSES if glass else PARTS).append((ob, value, glow, bone))
 	return ob
 
 
@@ -576,50 +578,63 @@ def ossuren_officer():
 	part(loft("tip", [sring(0.15, 0.13, z, r, r, 8, 2.0) for z, r in ((0.9, 0.012), (0.95, 0.008), (0.99, 0.001))]), 0.8, "chest", lvl=0)
 
 
+def glass_drop(name, prof, cy=0.0, deep=1.05, seg=28):
+	"""A glass drop over the head: round and wide at the cheeks, a short soft tip, open at the foot where it sits on the
+	collar. prof: (z, radius) from the foot up; the last ring small (the soft tip, capped)."""
+	return loft(name, [sring(0, cy, z, r, r * deep, seg, 2.0) for z, r in prof], cap0=False, cap1=True)
+
+
+def head_under_glass(face_c, face_r, skin=0.9, hair=0.16):
+	"""What the glass shows: a neck, a calm smooth mask of a face and dark hair drawn back over the crown."""
+	part(loft("neck", [sring(0, face_c[1] + 0.03, z, 0.045, 0.043, 20, 2.0) for z in (0.28, 0.33, 0.36)]), skin * 0.8, blend(0.28, 0.34), lvl=0)
+	part(ellipsoid("face", face_c, face_r, 20, 12), skin, "head")
+	part(ellipsoid("hair", (face_c[0], face_c[1] + 0.04, face_c[2] + 0.024), (face_r[0] * 1.1, face_r[1] * 0.95, face_r[2] * 1.03),
+		20, 12), hair, "head")
+	if face_c[1] <= -0.025:  # (a nose and brow on the mask, so it reads as a face under the glass)
+		face(skin, nose=True)
+
+
 def vael():
-	"""A Vael trader: a tall slender woman; a high smooth ceramic collar; a smooth glass hood drawn up into a teardrop's
-	point; a pale ceramic face with a silver line over the eyes; a thin silver ring standing behind her head (a drop in
-	a ring); a smooth sapphire mantle with few folds."""
-	COLS.update({"": SAPH, "torso": SAPH, "arm": SAPH, "mantle": SAPH, "collar": CERAM, "hood": GLASS, "face": CERAM,
-		"line": (0.7, 0.9, 1.0), "ring": SILVER, "trim": SILVER, "drop": GLASS})
+	"""A Vael trader: a tall slender woman; a high smooth ceramic collar; her head in a thin glass drop, round at the
+	cheeks with a short soft tip (2026-12-23: the old tall pointed glass hood read as a pointed hood, never glass), the
+	calm pale mask of her face with a silver line over the eyes and her dark hair plain inside it; a thin silver ring
+	standing behind her head (a drop in a ring); a smooth sapphire mantle with few folds."""
+	COLS.update({"": SAPH, "torso": SAPH, "arm": SAPH, "mantle": SAPH, "collar": CERAM, "glass": GLASS, "face": CERAM,
+		"hair": (0.08, 0.08, 0.12), "neck": CERAM, "line": (0.7, 0.9, 1.0), "ring": SILVER, "trim": SILVER})
 	body(0.86, 0.36)
 	mantle("mantle", 0.4, 0.9, folds=4, amp=0.03, jag=0.0)
 	part(loft("trim", [sring(0, 0.01, z, 0.1, 0.098, 32, 2.2) for z in (0.205, 0.218)]), 0.8, "chest", lvl=0)
 	part(loft("collar", [sring(0, 0.012, z, rx, ry, 32, 2.0) for z, rx, ry in
 		((0.21, 0.09, 0.086), (0.26, 0.08, 0.078), (0.3, 0.084, 0.082), (0.33, 0.098, 0.094), (0.345, 0.104, 0.1))]),
 		0.85, blend(0.24, 0.34), lvl=1)
-	# the hood: a teardrop over the head, open at the face, its point high above
-	spec = ((0.3, 0.106, 0.112, 0.012, 42), (0.36, 0.118, 0.128, 0.012, 50), (0.42, 0.122, 0.134, 0.014, 52),
-		(0.48, 0.116, 0.128, 0.02, 54), (0.54, 0.096, 0.108, 0.028, 58), (0.6, 0.07, 0.082, 0.036, 64),
-		(0.66, 0.042, 0.052, 0.044, 72), (0.705, 0.02, 0.026, 0.05, 80))
-	ob = loft("hood", [sring(0, cy, z, rx, ry, 33, 2.0, a0=-90 + half, a1=270 - half) for z, rx, ry, cy, half in spec],
-		closed=False)
-	solidify(ob, 0.01)
-	part(ob, 0.7, blend(0.3, 0.38), lvl=1)
-	part(ellipsoid("face", (0, -0.03, 0.41), (0.074, 0.075, 0.1), 20, 12), 0.9, "head")
-	line = loft("line", [sring(0, -0.03, z, 0.0755, 0.0765, 24, 2.0, a0=-140, a1=-40) for z in (0.418, 0.424)], closed=False)
+	part(torus("trim", (0, 0.012, 0.343), 0.104, 0.006), 0.85, "head", lvl=0)  # the glass's seat on the collar
+	head_under_glass((0, -0.03, 0.415), (0.068, 0.07, 0.092))
+	line = loft("line", [sring(0, -0.03, z, 0.0695, 0.0715, 24, 2.0, a0=-140, a1=-40) for z in (0.42, 0.426)], closed=False)
 	solidify(line, 0.003)
 	part(line, 0.95, "head", glow=0.8, lvl=0)
-	part(torus("ring", (0, 0.11, 0.46), 0.21, 0.008, (90, 0, 0)), 0.85, "head", lvl=0)
+	part(glass_drop("glass", ((0.34, 0.1), (0.37, 0.126), (0.41, 0.139), (0.45, 0.14), (0.49, 0.132), (0.525, 0.114),
+		(0.555, 0.09), (0.578, 0.062), (0.592, 0.035), (0.598, 0.01)), cy=-0.012), 0.75, blend(0.33, 0.38), lvl=1, glass=True)
+	part(torus("ring", (0, 0.11, 0.46), 0.21, 0.006, (90, 0, 0)), 0.85, "head", lvl=0)
 
 
 def vael_officer():
-	"""A Vael patrol officer: a broad man, smooth and pale; a closed glass helm drawn back into a teardrop's point, a
-	glowing band for eyes; a thin silver ring round the helm, tilted (the drop in a ring); smooth drop-shaped ceramic
-	shoulders over sapphire."""
-	COLS.update({"": SAPH, "torso": SAPH, "arm": SAPH, "collar": SAPH, "helm": GLASS, "band": (0.7, 0.92, 1.0),
-		"ring": SILVER, "pauld": CERAM, "trim": SILVER})
+	"""A Vael patrol officer: a broad man, smooth and pale; his head in a closed glass helm, smaller and rounder than the
+	trader's drop with a short soft tip, a glowing visor line across it and his face plain inside; a thin silver ring
+	round the helm, tilted (the drop in a ring); smooth drop-shaped ceramic shoulders over sapphire."""
+	COLS.update({"": SAPH, "torso": SAPH, "arm": SAPH, "collar": SAPH, "glass": GLASS, "band": (0.7, 0.92, 1.0),
+		"face": CERAM, "hair": (0.08, 0.08, 0.12), "neck": CERAM, "ring": SILVER, "pauld": CERAM, "trim": SILVER})
 	body(1.1, 0.36)
 	part(loft("collar", [sring(0, 0.012, z, rx, ry, 32, 2.0) for z, rx, ry in
 		((0.2, 0.12, 0.1), (0.25, 0.1, 0.09), (0.3, 0.085, 0.08))]), 0.5, blend(0.22, 0.32), lvl=1)
-	spec = ((0.3, 0.084, 0.092, 0.0), (0.34, 0.1, 0.112, 0.0), (0.4, 0.108, 0.124, 0.006), (0.46, 0.104, 0.124, 0.016),
-		(0.51, 0.09, 0.112, 0.032), (0.55, 0.068, 0.088, 0.05), (0.58, 0.044, 0.06, 0.07), (0.6, 0.022, 0.032, 0.09),
-		(0.61, 0.004, 0.006, 0.105))
-	part(loft("helm", [sring(0, cy, z, rx, ry, 32, 2.0) for z, rx, ry, cy in spec]), 0.7, "head", lvl=1)
-	band = loft("band", [sring(0, 0.0, z, 0.106, 0.1245, 28, 2.0, a0=-150, a1=-30) for z in (0.41, 0.426)], closed=False)
+	part(torus("trim", (0, 0.008, 0.3), 0.084, 0.007), 0.85, "head", lvl=0)  # the helm's seat
+	head_under_glass((0, -0.02, 0.405), (0.064, 0.066, 0.086), skin=0.85)
+	prof = ((0.3, 0.082), (0.335, 0.104), (0.375, 0.116), (0.415, 0.118), (0.455, 0.11), (0.49, 0.094), (0.517, 0.07),
+		(0.535, 0.044), (0.544, 0.012))
+	part(glass_drop("glass", prof, cy=0.006, deep=1.04), 0.75, "head", lvl=1, glass=True)
+	band = loft("band", [sring(0, 0.006, z, 0.1205, 0.1255, 28, 2.0, a0=-150, a1=-30) for z in (0.41, 0.424)], closed=False)
 	solidify(band, 0.004)
 	part(band, 0.95, "head", glow=1.0, lvl=0)
-	part(torus("ring", (0, 0.03, 0.5), 0.16, 0.007, (16, 0, 0)), 0.85, "head", lvl=0)
+	part(torus("ring", (0, 0.03, 0.47), 0.16, 0.006, (16, 0, 0)), 0.85, "head", lvl=0)
 	for sx in (-1, 1):  # drop-shaped shoulders, their points running down the arm
 		d = ellipsoid("pauld", (0, 0, 0), (0.075, 0.1, 0.12), 20, 12)
 		part(place(d, (sx * 0.215, 0.005, 0.12), (0, sx * 30, 0)), 0.85, "chest")
@@ -1026,7 +1041,7 @@ def inside_out(ob):
 	return bad, total
 
 
-def join(name):
+def join(name, budget=BUDGET):
 	"""Joins the parts into one mesh: the vertex colour from each part's value and glow, the bone weights."""
 	col_name = "Col"
 	for ob, value, glow, bone in PARTS:
@@ -1062,12 +1077,46 @@ def join(name):
 	body.name = name + "_bust"
 	body.data.name = name + "_bust"
 	tris = sum(len(p.vertices) - 2 for p in body.data.polygons)
-	if tris > BUDGET and not POSE:
+	if tris > budget and not POSE:
 		m = body.modifiers.new("d", "DECIMATE")
-		m.ratio = BUDGET / tris
+		m.ratio = budget / tris
 		bpy.ops.object.modifier_apply(modifier="d")
 	bpy.ops.object.shade_smooth_by_angle(angle=math.radians(35))
 	print("INSIDE-OUT faces in all parts: %d" % bad_all)
+	return body
+
+
+def join_glass(body):
+	"""Joins the glass parts onto the baked bust: value in red and green, blue 0 (the shader's glass mark), weights."""
+	for ob, value, glow, bone in GLASSES:
+		me = ob.data
+		ca = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+		for d in ca.data:
+			d.color = (value, value, 0.0, glow)
+		for b, _, _, _ in BONES:
+			ob.vertex_groups.new(name=b)
+		for v in me.vertices:
+			w = bone(ob.matrix_world @ v.co) if callable(bone) else {bone: 1.0}
+			for b, x in w.items():
+				if x > 0:
+					ob.vertex_groups[b].add([v.index], x, "REPLACE")
+		bad, total = inside_out(ob)
+		if bad:
+			print("INSIDE-OUT %s %d of %d" % (ob.name, bad, total))
+		bpy.ops.object.select_all(action="DESELECT")
+		bpy.context.view_layer.objects.active = ob
+		ob.select_set(True)
+		bpy.ops.object.shade_smooth()
+	bpy.ops.object.select_all(action="DESELECT")
+	for ob, *_ in GLASSES:
+		ob.select_set(True)
+	body.select_set(True)
+	bpy.context.view_layer.objects.active = body
+	bpy.ops.object.join()
+	me = body.data
+	me.color_attributes.active_color = me.color_attributes["Col"]
+	me.color_attributes.render_color_index = list(me.color_attributes).index(me.color_attributes["Col"])
+	print("GLASS joined, triangles now %d" % sum(len(p.vertices) - 2 for p in me.polygons))
 	return body
 
 
@@ -1153,11 +1202,13 @@ def look(name, body, arm, out):
 def build(name):
 	clear()
 	PARTS.clear()
+	GLASSES.clear()
 	PAINT.clear()
 	COLS.clear()
 	bpy.context.scene.render.fps = FPS
 	BUSTS[name]()
 	if POSE:
+		PARTS.extend(GLASSES)
 		pose(name)
 		body = join(name)
 		me = body.data
@@ -1168,10 +1219,16 @@ def build(name):
 		pose_render(name, POSE)
 		print("POSED", name)
 		return
-	body = join(name)
+	body = join(name, BUDGET - sum(sum(len(p.vertices) - 2 for p in g[0].data.polygons) for g in GLASSES))
 	tris = sum(len(p.vertices) - 2 for p in body.data.polygons)
 	print("BUST %s triangles %d" % (name, tris))
+	for g in GLASSES:  # (glass stays out of the bake: it would shade everything under it)
+		g[0].hide_render = True
 	bake_ao(body)
+	for g in GLASSES:
+		g[0].hide_render = False
+	if GLASSES:
+		body = join_glass(body)
 	arm = rig()
 	body.parent = arm
 	m = body.modifiers.new("arm", "ARMATURE")
