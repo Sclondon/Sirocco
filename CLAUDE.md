@@ -960,8 +960,10 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   leave at 60, 30 and uncapped: 2026-12-23 at 390x844 on the desktop, 60 fps one 34 ms frame at the start, else
   17 ms; 30 fps at most 35.5 ms; uncapped at most 7.5 ms entrance, 8.3 deal, 13.3 leave with the lift-off), `--clip`
   (frames of a landing, a deal and leaving; run with `--fixed-fps 30`). Beats and numbers Claude's.
-  **The ship and hold over the cargo** (`HoldView` v2, the hold agent's, agreed 2026-12-23) is on
-  (`PortUI.HOLD_SCENE`; false brings back the plain header): on the trade page held upright, the header's frame and
+  **The ship and hold over the cargo** (`HoldView` v2, the hold agent's) is OFF since the user, 2026-12-23:
+  "Havjng your ship up here doesnt make sense after you land" (`PortUI.HOLD_SCENE` false: the plain header is back, the
+  cards float above the line, no rail or clamps, HoldView is never made; the money on the header shows what you have
+  while a deal is pending and counts to the new sum after accept). When it was on: on the trade page held upright, the header's frame and
   readout rows hide (its strip reads money, hold and tank; the fill key stays), `layout(area)` gets the header and
   the cargo half (everything above the deal line), the cargo cards hang in its `card_rect()` at its card height
   (`TradeExchange.set_bay`; past the row's width they scroll as before), and each frame
