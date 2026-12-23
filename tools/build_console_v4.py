@@ -521,6 +521,10 @@ def grid_cut(bm, fs):
     """Cuts the broad faces into cells no bigger than about half a metre (finer near the middle), so a texture laid as
     the camera sees it bends with the view across them instead of sliding along long slivers."""
     xs = [-3.93 + x * 1.0 for x in range(9)] + [-6.0, -9.0, 6.0, 9.0]  # (off every control's centre: cuts there left slivers)
+    # finer toward the frame's ends: the tops are mapped as the camera sees them and squeezed past the frame's edge (not
+    # straight in x), so a cell running from inside the frame far out past it was laid across the squeeze as one flat
+    # triangle; those triangles' UVs overlapped in the bake and drew black wedges at the screen's edge (2026-12-23)
+    xs += [s * x for s in (-1.0, 1.0) for x in (4.3, 4.65, 5.05, 5.5, 7.0, 8.0, 11.0)]
     for x in xs:
         geom = list(bm.verts) + list(bm.edges) + list(bm.faces)
         bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(x, 0, 0), plane_no=(1, 0, 0))
@@ -1194,6 +1198,9 @@ print("INSIDE-OUT total", bad, "open", opened)
 from bpy_extras.object_utils import world_to_camera_view
 
 DESK_V = 0.55
+DESK_WIDE = 1.14  # the tops are mapped straight (unsqueezed) over this much the frame's width: a strip wider than
+# CAM_ASPECT shows past the frame's ends, and the squeeze there, laid over the shelf's big cells, drew black wedges
+# at the screen's edges (2026-12-23)
 casts = [s[0] for s in SECTIONS]
 others = [o for o in every if o not in casts]
 bpy.ops.object.select_all(action="DESELECT")
@@ -1250,7 +1257,7 @@ for o in casts:
         pts = [world_to_camera_view(scene, cam, c)] if away else None
         for i in p.loop_indices:
             q = pts[0] if away else world_to_camera_view(scene, cam, mw @ me.vertices[me.loops[i].vertex_index].co)
-            uv[i].uv = (_squeeze(q.x, 0.08), 1.0 - DESK_V + 0.003 + _squeeze(q.y, 0.05) * (DESK_V - 0.006))
+            uv[i].uv = (_squeeze(0.5 + (q.x - 0.5) / DESK_WIDE, 0.08), 1.0 - DESK_V + 0.003 + _squeeze(q.y, 0.05) * (DESK_V - 0.006))
 
 img = bpy.data.images.new("console_v4_atlas", ATLAS_SIZE, ATLAS_SIZE, alpha=False)
 img.generated_color = (0.3, 0.22, 0.14, 1)
