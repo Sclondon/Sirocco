@@ -459,6 +459,9 @@ func _closed_touch(e: InputEvent, idx: int) -> void:
 	var quick := Time.get_ticks_msec() / 1000.0 - _down_time <= TAP_TIME and at.distance_to(_down_at) <= TAP_MOVE
 	if not quick or not can_open():
 		return
+	var c: Console = main.hud.console
+	if c.has_method("plate_rect") and c.plate_rect().grow(12.0).has_point(e.position):
+		return # (the Leave plate standing out of the desk is its own key, even over the line)
 	var tow := _tow()
 	var k := tow.card_at(e.position, 48.0)
 	if k >= 0:
@@ -563,8 +566,8 @@ func _drink(i: int) -> void:
 	var add := run.consume_spice(i)
 	var b = _bubble()
 	if add <= 0.0:
-		if b != null and "_shake" in b:
-			b.set("_shake", 0.4) # (refused: not spice, or the tank is full)
+		if b != null and b.has_method("shake"):
+			b.shake() # (refused: not spice, or the tank is full)
 		return
 	var k := -1
 	for x in _cards.size():
@@ -599,9 +602,6 @@ func _step_gulp(delta: float) -> void:
 		if b != null:
 			if b.has_method("drank"):
 				b.drank(c)
-			elif b.has_method("_arrived"):
-				b._waiting[c] = Data.GOODS[Cards.good(c)].get("color", Color.WHITE)
-				b._arrived(c, Vector2.ZERO)
 		(_gulp.node as Node).queue_free()
 		_gulp = {}
 

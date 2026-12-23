@@ -140,6 +140,14 @@ var price := 0:
 	set(v):
 		price = v
 		queue_redraw()
+var price_text := "": # drawn in place of the price, without the coin (the swap view's dash for a card it won't bid on)
+	set(v):
+		price_text = v
+		queue_redraw()
+var bare := false: # no name or price (the start screen's dealt fan: the face alone)
+	set(v):
+		bare = v
+		queue_redraw()
 var price_color := Color(1, 0.96, 0.9):
 	set(v):
 		price_color = v
@@ -442,7 +450,8 @@ func _draw() -> void:
 		draw_texture_rect_region(tex, Rect2(s * CROWN_ON.position, s * CROWN_ON.size), crown_rect(rank - 11), lc)
 	_jewels(s, dim)
 	_marks(s, lc, dim * (1.25 if lit else 1.0))
-	_text(s, dim)
+	if not bare:
+		_text(s, dim)
 
 
 ## The rank and faction in their niches: engraved numerals in the frame's metal (lit with it), the emblems in colour.
@@ -539,15 +548,16 @@ func _text(s: Vector2, dim: Color) -> void:
 		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -pip * 1.3), c + Vector2(pip, 0), c + Vector2(0, pip * 1.3), c + Vector2(-pip, 0)]), ink)
 	# the price: a coin and the number
 	var pf := maxi(11, roundi(fs * 0.95))
-	var pt := str(price)
+	var pt := str(price) if price_text == "" else price_text
 	var pw := FONT.get_string_size(pt, HORIZONTAL_ALIGNMENT_LEFT, -1, pf).x
-	var r := pf * 0.26
+	var r := pf * 0.26 if price_text == "" else 0.0
 	var py := s.y * (PRICE.position.y + PRICE.size.y * 0.5)
 	var px := (s.x - pw - r * 2.6) * 0.5
 	var coin := Color(1.0, 0.78, 0.35) * dim
 	coin.a = 1.0
-	draw_circle(Vector2(px + r, py), r, coin, true, -1.0, true)
-	draw_circle(Vector2(px + r, py), r * 0.55, Color(0.35, 0.22, 0.08), false, maxf(1.0, r * 0.22), true)
+	if r > 0.0:
+		draw_circle(Vector2(px + r, py), r, coin, true, -1.0, true)
+		draw_circle(Vector2(px + r, py), r * 0.55, Color(0.35, 0.22, 0.08), false, maxf(1.0, r * 0.22), true)
 	var pc := price_color * dim
 	pc.a = 1.0
 	var pb := py + (FONT.get_ascent(pf) - FONT.get_descent(pf)) * 0.5 - pf * 0.06

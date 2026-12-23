@@ -690,7 +690,7 @@ func open(p: int) -> void:
 		set_skin(s)
 	_hulls.clear()
 	for h in Data.HULLS.size():
-		if Data.for_sale(h) or h == main.run.kind:
+		if Data.for_sale_at(h, p) or h == main.run.kind: # (house ships only at their own system's ports)
 			_hulls.append(h)
 	_page = maxi(0, _hulls.find(main.run.kind))
 	_shown_hull = -1

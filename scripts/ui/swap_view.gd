@@ -7,6 +7,10 @@ extends Control
 ## meeting (the trader's two deals). Cards it won't bid on are dimmed, as are its cards you can't pay for or stow.
 ## Accept buys then sells, through the trader's own calls, and the trader says its line. Deny with nothing pending
 ## leaves. Opened by Main.meet_lane_trader's "Trade" choice; the bot keeps the old choices.
+## Polish (the coordinator, 2026-12-23): the trader's bust, name and faction emblem top left of its row; cards as
+## large as the width allows, overlapping as in the hand tray past what fits side by side; dimmed cards stay readable
+## (darkened, not faded), a price you can't pay in red, a dash for a card it won't bid on; darker glass behind the
+## cards; the frame's top never above TOP_MIN of the screen, so it never cuts into the ship.
 ## Layout and numbers Claude's picks.
 
 const ON := true # false: Main.meet_lane_trader offers its cards as the encounter box's choices, as before
@@ -14,6 +18,11 @@ const CARD_W := 104.0 # a card at full size (3:5)
 const ROW_PAD := 18.0
 const DEAL_H := 96.0
 const MAX_W := 720.0
+const CARD_MAX := 200.0 # the widest a card gets
+const HEAD_H := 72.0 # the trader's bust, name and emblem
+const TOP_MIN := 0.3 # the frame's top never higher than this share of the screen (the ship sits above it)
+const DIM := Color(0.55, 0.55, 0.6) # a card that can't go into the deal: darker, still readable
+const DEAR := Color(1.0, 0.42, 0.35)
 
 var main: Main
 var trader := -1 # LaneTraders index
@@ -31,6 +40,10 @@ var _value: Label
 var _deny: Button
 var _ok: Button
 var _k := 1.0
+var _name := ""
+var _shade: ColorRect # darker glass behind the cards
+var _head: _Head
+var _floor := -1.0 # local y under the ship as drawn when the view opened (the frame stays below it)
 
 
 static func open_for(m: Main, i: int, v: String, deals: int) -> SwapView:
@@ -65,6 +78,13 @@ func _ready() -> void:
 	_panel = PanelContainer.new() # (the kit frame, see-through glass, as the encounter box)
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_panel)
+	_shade = ColorRect.new()
+	_shade.color = Color(0.0, 0.0, 0.02, 0.5)
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_shade)
+	_head = _Head.new()
+	_head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_head)
 	_deny = Icon.button("cross", Vector2(DEAL_H, DEAL_H))
 	_deny.theme_type_variation = "RoundButton"
 	_deny.pressed.connect(_on_deny)
@@ -98,10 +118,14 @@ func open(i: int, v: String, deals: int) -> void:
 	trader = i
 	voice = v
 	deals_left = maxi(0, 2 - deals)
+	_name = EncounterLines.name_for(voice, main.rng)
+	var side := int((_lt().list[trader] as Dictionary).get("side", -1))
+	_head.set_who(main._voice_color(voice), _name, side)
 	_buy.clear()
 	_sell.clear()
 	_build()
 	show()
+	_floor = -1.0
 	_refresh()
 	_lay()
 
@@ -182,18 +206,27 @@ func net() -> int:
 
 func _refresh() -> void:
 	var full := _buy.size() + _sell.size() >= deals_left
+	var gain := 0
+	for k in _sell:
+		gain += int(_bids[k].gold)
+	var cost := 0
+	for j in _buy:
+		cost += int(_offer[j].ask)
 	for j in _tcards.size():
 		var g := _tcards[j]
 		g.price = int(_offer[j].ask)
-		g.price_color = Color(1.0, 0.6, 0.45) if bool(_offer[j].need) else Color(1, 0.96, 0.9)
-		g.state = GoodsCard.PENDING if _buy.has(j) else (GoodsCard.SHORT if not _can_add(true, j) and not full else GoodsCard.NORMAL)
-		if full and not _buy.has(j):
-			g.state = GoodsCard.SHORT
+		var dear := not _buy.has(j) and main.run.gold + gain - cost - int(_offer[j].ask) < 0
+		g.price_color = DEAR if dear else Color(1, 0.96, 0.9)
+		g.state = GoodsCard.PENDING if _buy.has(j) else GoodsCard.NORMAL
+		g.modulate = Color.WHITE if (_buy.has(j) or (_can_add(true, j) and not full)) else DIM
 	for k in _hcards.size():
 		var g := _hcards[k]
-		g.price = int(_bids[k].gold)
+		var bid := int(_bids[k].gold)
+		g.price = bid
+		g.price_text = "-" if bid <= 0 else ""
 		g.price_color = GoodsCard.TEAL if bool(_bids[k].need) else Color(1, 0.96, 0.9)
-		g.state = GoodsCard.PENDING if _sell.has(k) else (GoodsCard.SHORT if int(_bids[k].gold) <= 0 or full else GoodsCard.NORMAL)
+		g.state = GoodsCard.PENDING if _sell.has(k) else GoodsCard.NORMAL
+		g.modulate = Color.WHITE if (_sell.has(k) or (bid > 0 and not full)) else DIM
 	var v := net()
 	var pending := not _buy.is_empty() or not _sell.is_empty()
 	_value.text = ("+%d" % v if v > 0 else str(v)) if pending else ""
@@ -208,50 +241,110 @@ func _lay() -> void:
 		return
 	var vp := size
 	var bottom: float = main.hud.console.top() - 12.0 if main.hud.console != null and main.hud.console.is_visible_in_tree() else vp.y - 12.0
-	var room := bottom - 110.0
-	var ch := CARD_W * 5.0 / 3.0
+	if _floor < 0.0:
+		_floor = _ship_floor()
+	var top_min := maxf(vp.y * TOP_MIN, _floor) # (the chase camera does not reliably lift the ship for a taller frame: measured)
 	var d := DEAL_H # (the keys keep their full 96: the smallest tap)
+	var gap := 8.0 # (rows close to the deal line)
 	if vp.x > vp.y:
-		# held sideways: its cards left, the deal upright in the middle, your hand right, one band
+		# held sideways: its cards left, the deal upright in the middle, your hand right, one band; the trader over
+		# its half
 		var w := minf(vp.x - 24.0, 1280.0)
-		_k = clampf((room - ROW_PAD * 2.0) / ch, 0.5, 1.0)
-		var h := ch * _k + ROW_PAD * 2.0
-		h = maxf(h, d * 2.0 + 60.0 + ROW_PAD * 2.0)
+		var mid := d + 40.0
+		var half := (w - mid) * 0.5
+		var ch := minf(bottom - top_min - HEAD_H - ROW_PAD * 2.0, _fit_w(half, maxi(_tcards.size(), _hcards.size())) * 5.0 / 3.0)
+		ch = maxf(ch, d * 2.0 + 60.0 - HEAD_H)
+		var cw := ch * 0.6
+		_k = cw / CARD_W
+		var h := HEAD_H + ch + ROW_PAD * 2.0
 		var x0 := (vp.x - w) * 0.5
 		var top := bottom - h
 		_panel.position = Vector2(x0, top)
 		_panel.size = Vector2(w, h)
-		var mid := d + 40.0
-		var half := (w - mid) * 0.5
-		var y := top + (h - ch * _k) * 0.5
-		_row(_tcards, x0, half, y, CARD_W * _k, _buy)
-		_row(_hcards, x0 + half + mid, half, y, CARD_W * _k, _sell)
+		_head.position = Vector2(x0 + ROW_PAD, top + ROW_PAD * 0.6)
+		_head.size = Vector2(half - ROW_PAD, HEAD_H - 8.0)
+		_head.bust = Rect2(Vector2.ZERO, Vector2(HEAD_H - 8.0, HEAD_H - 8.0))
+		_head.name_at = Vector2(HEAD_H + 6.0, (HEAD_H - 8.0) * 0.5)
+		_head.fs = 40
+		_head.queue_redraw()
+		var y := top + ROW_PAD + HEAD_H
+		_row(_tcards, x0, half, y, cw, _buy)
+		_row(_hcards, x0 + half + mid, half, y, cw, _sell)
 		var cx := x0 + half + mid * 0.5
 		_deny.position = Vector2(cx - d * 0.5, top + ROW_PAD)
 		_ok.position = Vector2(cx - d * 0.5, top + h - ROW_PAD - d)
 		_value.position = Vector2(cx - 90.0, top + h * 0.5 - 30.0)
 		_value.size = Vector2(180.0, 60.0)
+		_shade.position = Vector2(x0 + 10.0, y - 8.0)
+		_shade.size = Vector2(w - 20.0, ch + 16.0)
 	else:
+		# the keys stand in side columns between the rows, the trader's bust at the top of the left one, its name and
+		# emblem over its cards; the value line alone between the rows (the cards get the height)
 		var w := minf(vp.x - 24.0, MAX_W - 24.0)
-		var need := ROW_PAD * 4.0 + ch * 2.0
-		_k = clampf((room - d) / need, 0.5, 1.0)
-		var h := need * _k + d
+		var side := d + ROW_PAD
+		var wr := w - side * 2.0
+		var name_h := 44.0
+		var val_h := 64.0
+		var by_w := _fit_w(wr + ROW_PAD * 2.0, maxi(_tcards.size(), _hcards.size()))
+		var by_h := (bottom - top_min - name_h - val_h - ROW_PAD * 2.0 - gap * 2.0) * 0.5 * 0.6
+		var cw := maxf(60.0, minf(by_w, by_h))
+		var ch := cw * 5.0 / 3.0
+		_k = cw / CARD_W
+		var h := name_h + ROW_PAD * 2.0 + ch * 2.0 + gap * 2.0 + val_h
 		var x0 := (vp.x - w) * 0.5
 		var top := bottom - h
 		_panel.position = Vector2(x0, top)
 		_panel.size = Vector2(w, h)
-		var y := top + ROW_PAD * _k
-		_row(_tcards, x0, w, y, CARD_W * _k, _buy)
-		y += ch * _k + ROW_PAD * _k
-		_deny.position = Vector2(x0 + ROW_PAD, y)
-		_ok.position = Vector2(x0 + w - ROW_PAD - d, y)
-		_value.position = Vector2(x0 + d + ROW_PAD, y)
-		_value.size = Vector2(w - 2.0 * (d + ROW_PAD), d)
-		y += d + ROW_PAD * _k
-		_row(_hcards, x0, w, y, CARD_W * _k, _sell)
+		_head.position = Vector2(x0, top)
+		_head.size = Vector2(w, h)
+		var bs := minf(d, name_h + ch * 0.5)
+		_head.bust = Rect2(Vector2(ROW_PAD, ROW_PAD), Vector2(bs, bs))
+		_head.name_at = Vector2(side, ROW_PAD + name_h * 0.5)
+		_head.fs = 36
+		_head.queue_redraw()
+		var y := top + ROW_PAD + name_h
+		_row(_tcards, x0 + side - ROW_PAD, wr + ROW_PAD * 2.0, y, cw, _buy)
+		var y_shade := y
+		y += ch + gap
+		var mid_y := y + val_h * 0.5
+		_deny.position = Vector2(x0 + ROW_PAD, maxf(mid_y - d * 0.5, top + ROW_PAD + bs + 8.0))
+		_ok.position = Vector2(x0 + w - ROW_PAD - d, mid_y - d * 0.5)
+		_value.position = Vector2(x0 + side, y)
+		_value.size = Vector2(wr, val_h)
+		y += val_h + gap
+		_row(_hcards, x0 + side - ROW_PAD, wr + ROW_PAD * 2.0, y, cw, _sell)
+		_shade.position = Vector2(x0 + side - 8.0, y_shade - 8.0)
+		_shade.size = Vector2(wr + 16.0, y + ch + 8.0 - y_shade + 8.0)
 	_deny.size = Vector2(d, d)
 	_ok.size = Vector2(d, d)
 	_value.add_theme_font_size_override("font_size", 56)
+
+
+## Just under the ship as drawn now (its box's eight corners projected), local; read once a meeting, so the frame
+## and the chase camera (which keeps the ship above the frame, Main._clear_console) never chase each other.
+func _ship_floor() -> float:
+	var cam: Camera3D = main.cam
+	if cam == null or main.ship == null:
+		return 0.0
+	var h: Vector3 = main.ship_half()
+	var t: Transform3D = main.ship.global_transform
+	var low := -INF
+	for k in 8:
+		var c := Vector3(h.x * (1 if k & 1 else -1), h.y * (1 if k & 2 else -1), h.z * (1 if k & 4 else -1))
+		var w := t.origin + t.basis.orthonormalized() * c
+		if cam.is_position_behind(w):
+			continue
+		low = maxf(low, (get_global_transform_with_canvas().affine_inverse() * cam.unproject_position(w)).y)
+	return low + 16.0 if low > -INF else 0.0
+
+
+## The card width that fills a row of n across w: side by side for up to three, overlapping past that (each card
+## after the first showing 62%, as in the hand tray), never wider than CARD_MAX.
+func _fit_w(w: float, n: int) -> float:
+	var avail := w - 2.0 * ROW_PAD
+	if n <= 3:
+		return minf(CARD_MAX, (avail - 8.0 * (n - 1)) / maxf(1.0, n))
+	return minf(CARD_MAX, avail / (1.0 + 0.62 * (n - 1)))
 
 
 func _row(list: Array[GoodsCard], x0: float, w: float, y: float, cw: float, pend: Array) -> void:
@@ -277,7 +370,7 @@ func _on_deny() -> void:
 		_refresh()
 		return
 	close()
-	main._talk().open({"bust": "trader", "color": main._voice_color(voice), "name": EncounterLines.name_for(voice, main.rng),
+	main._talk().open({"bust": "trader", "color": main._voice_color(voice), "name": _name,
 		"who": voice if voice != "trader" else "Free trader", "text": main._say("trader_no", voice),
 		"choices": [{"text": EncounterLines.choice("done"), "do": main._resume}]})
 
@@ -308,6 +401,52 @@ func _on_accept() -> void:
 	if not approve():
 		return
 	close()
-	main._talk().open({"bust": "trader", "color": main._voice_color(voice), "name": EncounterLines.name_for(voice, main.rng),
+	main._talk().open({"bust": "trader", "color": main._voice_color(voice), "name": _name,
 		"who": voice if voice != "trader" else "Free trader", "text": main._say("trader_deal", voice),
 		"choices": [{"text": EncounterLines.choice("done"), "do": main._resume}]})
+
+## The trader: a hooded bust in its colour (as the encounter box paints traders), its name, its side's emblem.
+class _Head extends Control:
+	var col := Color.WHITE
+	var who := ""
+	var side := -1
+	var bust := Rect2() # where the bust is drawn, local
+	var name_at := Vector2() # the name's left middle, local
+	var fs := 40
+
+	func set_who(c: Color, n: String, s: int) -> void:
+		col = c
+		who = n
+		side = s
+		queue_redraw()
+
+	func _draw() -> void:
+		draw_set_transform(bust.position)
+		_draw_bust(bust.size.x)
+		draw_set_transform(Vector2.ZERO)
+		var x := name_at.x
+		var base := name_at.y + (GoodsCard.FONT.get_ascent(fs) - GoodsCard.FONT.get_descent(fs)) * 0.5
+		draw_string_outline(GoodsCard.FONT, Vector2(x, base), who, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.7))
+		draw_string(GoodsCard.FONT, Vector2(x, base), who, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.9, 0.7))
+		if side >= 0 and side < 4:
+			var e := fs * 1.25
+			var nx := x + GoodsCard.FONT.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 12.0
+			draw_texture_rect_region(GoodsCard.atlas(), Rect2(Vector2(nx, name_at.y - e * 0.5), Vector2(e, e)), GoodsCard.emblem_rect(side))
+
+	func _draw_bust(hh: float) -> void:
+		var pr := Rect2(Vector2.ZERO, Vector2(hh, hh))
+		draw_rect(pr, Color(col * 0.15, 1.0))
+		draw_rect(Rect2(pr.position, Vector2(hh, hh * 0.5)), Color(col, 0.35))
+		var s := hh / 186.0
+		var mid := hh * 0.5
+		var sil := Color(0.02, 0.03, 0.04)
+		var y0 := hh - 234.0 * s
+		var p := func(x: float, y: float) -> Vector2: return Vector2(x, y0 + y * s)
+		draw_colored_polygon(PackedVector2Array([p.call(8 * s, 234), p.call(22 * s, 204), p.call(mid - 30 * s, 180),
+			p.call(mid + 30 * s, 180), p.call(hh - 22 * s, 204), p.call(hh - 8 * s, 234)]), sil)
+		draw_rect(Rect2(p.call(mid - 16 * s, 154), Vector2(32, 34) * s), sil)
+		draw_circle(p.call(mid, 112), 50.0 * s, sil)
+		draw_arc(p.call(mid, 112), 60.0 * s, PI * 1.05, PI * 1.95, 24, Color(col * 0.4, 1.0), 16.0 * s)
+		draw_circle(p.call(mid - 16 * s, 110), 5.0 * s, Color(col, 0.9))
+		draw_circle(p.call(mid + 16 * s, 110), 5.0 * s, Color(col, 0.9))
+		draw_rect(pr, Color(col, 0.9), false, 3.0)
