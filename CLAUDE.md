@@ -585,12 +585,12 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   at least 2 px wide (blue inside, warm outside), so the V reads when there is nothing to bend. The galaxy's own bend
   (stirred stars stretched, haze read displaced: `stretch_k`, `haze_bend`) stays.
   **The small wake** (the user, 2026-12-23: "You should always leave a small wake"): the same ribbon at any speed,
-  from nothing at rest. The strength is speed / 320. At cruise (0.125) it is `SMALL_W` (0.22) of the fold's size,
-  with `SMALL_AMP` (0.45) of the light (`_small_alpha`). Each section carries its size share and its lens share in
+  from nothing at rest. The strength is speed / 320. At cruise (0.125) it is `SMALL_W` (0.085) of the fold's size (about four ship widths across at the foot of the screen),
+  with `SMALL_AMP` (0.4) of the light (`_small_alpha`). Each section carries its size share and its lens share in
   UV2 (`_shape`, `_lens_share`), so the fold's wave swells out of it and sinks back into it as one ribbon.
   **The lens pass runs only for a fold's wave** (`Galaxy.lens_on()`: the ship's own at `LENS_FROM` 0.25 or more, a
   let-go one from a fold, or a highliner's driven one). The small wake bends nothing. Its dust threads and crest edge
-  are brighter instead (`SMALL_DUST` 2, `SMALL_GLINT` 1.5 times, in wake.gdshader), so towed cards stay crisp.
+  are faint: hardly any dust, a faint edge (`SMALL_DUST` -0.7, `SMALL_GLINT` 1, in wake.gdshader), so the towed cards stand alone in it.
   It swells in hard turns (`TURN_W`) and on a dash (`DASH_W`, read from `main.dash._t`), and stays under `LENS_FROM`.
   In a cruise turn tighter than its width, only the cut inner side fades, so the outer arm stays.
   Cost: cruising at 390x844 on the desktop (vsync off) took 9.1-9.6 ms a frame without the lens, against 9.9-11.4 ms
