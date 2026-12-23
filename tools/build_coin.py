@@ -366,55 +366,51 @@ def check(name, me):
 # ---------------------------------------------------------------- wear: dents, scratches and dirt, baked once
 
 def wear_maps():
-    """A height field of dents, scratches and fine grain over a soft dirt mottle; its normal map and a colour
-    multiplier (dirt in the dents, scratches rubbed bright). Seeded, so the same every build."""
+    """Struck gold, mostly smooth (third pass, the coordinator: the second "reads as leather up close": an even
+    wrinkle and long creases all over): a few distinct small nicks and fine straight scratches in a height field, its
+    normal map, and a colour multiplier (a faint dirt mottle, dirt in the nicks, scratches a touch bright). No grain.
+    Seeded, so the same every build."""
     rng = np.random.default_rng(11)
     n = TEX
     h = np.zeros((n, n))
     scr = np.zeros((n, n))
     yy, xx = np.mgrid[0:n, 0:n]
     dents = np.zeros((n, n))
-    for _ in range(22):
+    for _ in range(9):
         cx, cy = rng.uniform(0, n, 2)
-        rad = rng.uniform(2.0, 7.0)
+        rad = rng.uniform(1.2, 2.6)
         dx = (xx - cx + n / 2) % n - n / 2
         dy = (yy - cy + n / 2) % n - n / 2
-        d = np.exp(-(dx * dx + dy * dy) / (rad * rad)) * rng.uniform(0.4, 1.0)
+        d = np.exp(-(dx * dx + dy * dy) / (rad * rad)) * rng.uniform(0.6, 1.0)
         dents = np.maximum(dents, d)
-    h -= dents * 1.1
-    for _ in range(70):
+    h -= dents * 1.2
+    for _ in range(26):
         x, y = rng.uniform(0, n, 2)
         ang = rng.uniform(0, math.tau)
-        bend = rng.uniform(-0.02, 0.02)
-        length = int(rng.uniform(8, 70))
-        deep = rng.uniform(0.3, 1.0)
+        length = int(rng.uniform(15, 90))
+        deep = rng.uniform(0.25, 0.6)
         for _s in range(length):
             ix, iy = int(x) % n, int(y) % n
             scr[iy, ix] = max(scr[iy, ix], deep)
             x += math.cos(ang)
             y += math.sin(ang)
-            ang += bend
-    # soften the scratches a touch (a 3-tap blur each way, wrapping)
+    # a light blur so the fine lines don't alias (a 3-tap each way, wrapping)
     s2 = (np.roll(scr, 1, 0) + np.roll(scr, -1, 0) + scr * 2) / 4
     s2 = (np.roll(s2, 1, 1) + np.roll(s2, -1, 1) + s2 * 2) / 4
-    h -= s2 * 0.9
-    grain = rng.normal(0, 1, (n, n))
-    for _ in range(2):
-        grain = (np.roll(grain, 1, 0) + np.roll(grain, -1, 0) + np.roll(grain, 1, 1) + np.roll(grain, -1, 1) + grain) / 5
-    h += grain * 0.25
+    h -= s2 * 0.7
     mott = rng.normal(0, 1, (n // 16, n // 16))
     mott = np.kron(mott, np.ones((16, 16)))
     for _ in range(10):
         mott = (np.roll(mott, 1, 0) + np.roll(mott, -1, 0) + np.roll(mott, 1, 1) + np.roll(mott, -1, 1) + mott) / 5
     mott /= max(1e-6, np.abs(mott).max())
     # normal map (tangent space, +y along v as Blender's pixel rows run)
-    k = 1.4
+    k = 1.0
     gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 0.5 * k
     gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 0.5 * k
     nz = 1.0 / np.sqrt(gx * gx + gy * gy + 1.0)
     nor = np.stack([-gx * nz * 0.5 + 0.5, -gy * nz * 0.5 + 0.5, nz * 0.5 + 0.5, np.ones((n, n))], -1)
     # colour multiplier: dirt in the dents and the mottle, scratches bright
-    c = np.clip(0.93 + mott * 0.06 - dents * 0.3 + s2 * 0.12, 0.0, 1.0)
+    c = np.clip(0.95 + mott * 0.03 - dents * 0.25 + s2 * 0.08, 0.0, 1.0)
     col = np.stack([c, c * 0.985, c * 0.96, np.ones((n, n))], -1)
     out = []
     for nm, arr, data in (("coin_wear", col, False), ("coin_normal", nor, True)):
@@ -444,12 +440,12 @@ tex_c.image = wear_img
 tex_n = nt.nodes.new("ShaderNodeTexImage")
 tex_n.image = normal_img
 nmap = nt.nodes.new("ShaderNodeNormalMap")
-nmap.inputs["Strength"].default_value = 0.55
+nmap.inputs["Strength"].default_value = 0.45
 nt.links.new(tex_c.outputs["Color"], bsdf.inputs["Base Color"])  # (the glb's COLOR_0 multiplies it in Godot)
 nt.links.new(tex_n.outputs["Color"], nmap.inputs["Color"])
 nt.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
 bsdf.inputs["Metallic"].default_value = 0.85
-bsdf.inputs["Roughness"].default_value = 0.45
+bsdf.inputs["Roughness"].default_value = 0.32  # (a soft polish)
 for ob in (coin, small):
     ob.data.materials.append(mat)
     bpy.context.view_layer.objects.active = ob

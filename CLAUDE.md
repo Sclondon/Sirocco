@@ -1783,9 +1783,12 @@ regeneration (`git checkout -- <file>`, then `--import`).
   face from `bake_backs.gd mark_polys(1)`'s sums (sloped, rounded sides), a slightly dished field, a raised rim with
   rounded shoulders, an edge reeded right across (72 grooves, flat shaded), the mark's star in a ring of studs on the
   back. Gold throughout in vertex colours (the field deeper and dirtier, the mark and rim rubbed bright, dark only in
-  the creases), times a 256 px wear colour and normal map baked by the script from a height field (dents, scratches,
-  dirt; `art/coin/coin_wear.png`, `coin_normal.png`, packed in the glb). 2.9k triangles, one material, no LODs or
-  shadow meshes (`art/coin/coin.blend`, `assets/models/coin/coin.glb`, face toward Godot +Z; Godot's import has
+  the creases), times a 256 px wear colour and normal map baked by the script from a height field: struck gold, mostly
+  smooth with a soft polish (roughness 0.32, normal 0.45), nine small nicks and fine straight scratches, no grain (the
+  coordinator, 2026-12-23: the second pass "reads as leather up close"; `art/coin/coin_wear.png`, `coin_normal.png`,
+  packed in the glb). Shown large and spinning behind the sum on the console's money screen (af509's): a polished metal
+  only glints where its surroundings are bright, so that view needs a light or bright reflection near the camera.
+  2.9k triangles, one material, no LODs or shadow meshes (`art/coin/coin.blend`, `assets/models/coin/coin.glb`, face toward Godot +Z; Godot's import has
   `vertex_color_use_as_albedo` on, so the vertex colours multiply the wear map). The same run renders the money icon
   from the front: `assets/ui/coin/coin.png` (256 px) and `coin_small.png` (64 px, from the .blend's `CoinSmall`: the
   mark struck bolder and coloured dark in a bright gold disc, so it reads as money first at 10-16 px).
