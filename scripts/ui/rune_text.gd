@@ -6,7 +6,8 @@ extends Control
 ## wrapped to the width), and each rune is fitted into its letter's box, so nothing moves or reflows while it types.
 ## The runes are the Guild alphabet font (assets/fonts/GuildScript-Regular.otf, one-to-one with English, copied from
 ## GuildArchive, whose scripts/guild_text.gd this follows). `visible_characters` works like a Label's (-1: all of it,
-## readable). Drawn with a dark outline so it reads over a sun.
+## readable). Runes are drawn nearly the letters' height (RUNE_MIN, rune_scale), a little wider than the letter if
+## need be. Drawn with a dark outline so it reads over a sun.
 
 const GUILD := preload("res://assets/fonts/GuildScript-Regular.otf")
 
@@ -23,6 +24,9 @@ var rune_color := Color(0.6, 1.0, 0.95)
 var outline := Color(0, 0, 0, 0.7)
 var outline_size := 10
 var wrap := true
+const RUNE_WIDE := 1.35 # a rune may be this much wider than its letter
+const RUNE_MIN := 0.85 # and never drawn under this share of the font size
+var rune_scale := 1.3 # the rune font's size against the text's (its glyphs run smaller: 1.3 brings them near cap height)
 var band := 8.0 # letters drawn as runes ahead of the readable ones
 var shown := -1.0: # letters arrived (runes included); -1 all of it, readable
 	set(v):
@@ -125,7 +129,9 @@ func _draw() -> void:
 			var age := (upto - float(i)) / band
 			var up := s.to_upper()
 			var gs := GUILD.get_char_size(up.unicode_at(0), font_size)
-			var k := minf(1.0, ch.adv * 0.96 / maxf(gs.x, 1.0))
+			# nearly the letter's height (the coordinator: tiny runes were easy to miss), up to RUNE_WIDE of the
+			# letter's width, so a wide rune may overlap its neighbours a little
+			var k := clampf(ch.adv * RUNE_WIDE / maxf(gs.x, 1.0), RUNE_MIN, 1.0) * rune_scale
 			var at := p + Vector2((ch.adv - gs.x * k) * 0.5, 0.0)
 			draw_set_transform(at, 0.0, Vector2(k, k))
 			var rc := rune_color.lerp(Color.WHITE, (1.0 - age) * 0.6)

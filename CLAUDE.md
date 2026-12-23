@@ -690,8 +690,9 @@ regeneration (`git checkout -- <file>`, then `--import`).
   `scripts/encounter_lines.gd` (`EncounterLines`: variants per encounter, a voice per house by the system the trader
   flies in, names). Pirates: pay / fight / fold away (new); traders: buy or sell / no; wrecks: board / leave (new: they
   used to be taken on contact; a left wreck is never asked again); dry tank: tow / crawl on; wrecked: go on. The game
-  holds (`S.POPUP`); the chase camera keeps the ship above the box (`_talk_lift` in `_clear_console`). The frame,
-  the bust's glass well (`Inset`) and the choices are the panel kit (below). `tools/encounter_check.gd` opens every
+  holds (`S.POPUP`); the box may cover the ship (`TalkBox.top_share` is 1, so `_talk_lift` lifts the camera only
+  for the swap view). The speaker mumbles as the runes type (`Voice.me.begin`, `shown` by runes arrived, `stop`;
+  the typing rests after commas and full stops, `Voice.pause_after`). `tools/encounter_check.gd` opens every
   encounter, takes every choice and takes the phone stills. Words and layout Claude's.
   No timer (`Main.next_encounter` is unused, kept for old tools).
   `traffic.enabled = false` (tools) stops meetings and new ships. Numbers in DESIGN.md, Claude's picks.

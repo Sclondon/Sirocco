@@ -44,8 +44,8 @@ signal typing(on: bool)
 signal chosen(option: Dictionary)
 signal folded
 
-const TYPE_RATE := 60.0 # letters a second (two lines in about 1.3 s)
-const RUNE_BAND := 8.0 # letters drawn as runes ahead of the readable text
+const TYPE_RATE := 64.0 # letters a second (two lines in about 1.3 s, rests included)
+const RUNE_BAND := 11.0 # letters drawn as runes ahead of the readable text (each up ~0.17 s)
 const REPLY_TIME := 1.8 # seconds a reply stays (once typed) before the box closes by itself
 const OPEN_TIME := 0.35
 const CLOSE_TIME := 0.3
@@ -91,6 +91,9 @@ var _k := 0.0 # 0 folded into the radar .. 1 open
 var _dir := 0 # 1 opening, -1 closing, 0 still
 var _zk := 1.0
 var _typing := false
+var _rest := 0.0 # the typing rests after a comma or full stop (Voice.pause_after), the voice with it
+var _rested := -1 # the last letter rested after
+var _voiced := false # a voice is speaking the line
 var _talk_t := 0.0
 var _mat_glass: ShaderMaterial
 var _mat_beam: ShaderMaterial
@@ -395,6 +398,7 @@ func _close(instant := false) -> void:
 
 
 func _finish_close() -> void:
+	_voice_stop()
 	hide()
 	_dir = 0
 	_k = 0.0
@@ -415,7 +419,15 @@ func _finish_close() -> void:
 func _say(s: String) -> void:
 	_text.text = s
 	_shown = 0.0
+	_rest = 0.0
+	_rested = -1
 	_text.shown = 0.0
+	# the speaker mumbles the line as it types (Voice, a39bb's: begin, shown as letters appear, stop)
+	_voice_stop()
+	var v := "pirate" if _bust == "pirate" else (spec_voice() if _bust != "" else "")
+	if Voice.me != null and Voice.has(v):
+		Voice.me.begin(v, s, String(_spec.get("name", "")))
+		_voiced = true
 	if _opt_out < 0.0: # (a reply leaves the name and house as they are)
 		_name.shown = 0.0
 		_who.shown = 0.0
@@ -438,6 +450,13 @@ func _typing_now() -> bool:
 func finish_text() -> void:
 	for r: RuneText in [_name, _who, _text]:
 		r.shown = -1.0
+	_voice_stop()
+
+
+func _voice_stop() -> void:
+	if _voiced and Voice.me != null:
+		Voice.me.stop()
+	_voiced = false
 
 
 func _process(delta: float) -> void:
@@ -459,14 +478,25 @@ func _process(delta: float) -> void:
 		return
 	if _typing_now():
 		_set_typing(true)
-		_shown += delta * TYPE_RATE
+		if _rest > 0.0:
+			_rest -= delta
+		else:
+			_shown += delta * TYPE_RATE
+			var at := int(_shown) - 1
+			if at > _rested and at < _text.text.length():
+				_rested = at
+				_rest = Voice.pause_after(_text.text[at])
 		for r: RuneText in [_name, _who, _text]:
 			if r.shown >= 0.0:
 				r.shown = _shown
 				if r.done():
 					r.shown = -1.0
+		if _voiced and Voice.me != null:
+			Voice.me.shown(mini(int(_shown), _text.text.length()))
 	else:
 		_set_typing(false)
+		if _voiced: # (the line has all arrived: let the voice finish its last syllable, then stop)
+			_voiced = false
 		if _opt_out < 0.0:
 			_opt_t = maxf(_opt_t, 0.0) + delta
 		else:
@@ -637,8 +667,8 @@ func _pose() -> void:
 		_beam.queue_redraw()
 
 
-## The beam (the screen's shader, mode 1): a column the radar glass's width up from the glass to the top of the
-## panels either side, then a fan out to the screen's whole foot.
+## The beam (the screen's shader, mode 1): as wide as the radar's glass at its near edge, widening a little up to
+## the top of the panels either side (passing behind their inner edges, off the gauges), then fanning out to the screen's whole foot; soft sides, rays, brightest at the glass.
 class _Beam extends Control:
 	var box: TalkBox
 
@@ -652,8 +682,8 @@ class _Beam extends Control:
 		var foot_y := (f.position.y + f.size.y) * k
 		var cx := (f.position.x + f.size.x * 0.5) * k
 		var c := r.get_center()
-		var half := r.size.x * 0.32
-		var base := Vector2(c.x, r.position.y + r.size.y * 0.3)
+		var half := r.size.x * 0.5 # (as wide as the radar's glass, from its near edge up)
+		var base := Vector2(c.x, r.position.y + r.size.y * 0.12)
 		if base.y - foot_y < 12.0: # (the screen stands beside the radar, not over it: no beam)
 			return
 		var mid_y := box.panels_top()
@@ -661,8 +691,8 @@ class _Beam extends Control:
 		var t_mid := (mid_y - foot_y) / maxf(base.y - foot_y, 1.0) # (UV.y runs 0 at the screen to 1 at the radar)
 		var col := PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE])
 		draw_polygon(PackedVector2Array([Vector2(cx - w * 0.5, foot_y), Vector2(cx + w * 0.5, foot_y),
-				Vector2(c.x + half, mid_y), Vector2(c.x + half, base.y), Vector2(c.x - half, base.y),
-				Vector2(c.x - half, mid_y)]), col,
+				Vector2(c.x + half * 1.5, mid_y), Vector2(c.x + half, base.y), Vector2(c.x - half, base.y),
+				Vector2(c.x - half * 1.5, mid_y)]), col,
 			PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, t_mid), Vector2(1, 1), Vector2(0, 1),
 				Vector2(0, t_mid)]), _white())
 

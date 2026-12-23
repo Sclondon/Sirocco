@@ -5,8 +5,8 @@
 //     outside them (the rect is `pad` pixels bigger than the glass all round for it), faint scanlines and a slow
 //     sweep; `open` reveals it upward from its lower edge with a bright line at the front. The dark behind text and
 //     choices is the box's own (outlined text, tinted keys), so the glass itself can be lighter.
-//   mode 1, the beam: a fan of light from the radar (UV.y 1) up to the screen's whole foot (UV.y 0): a bright line
-//     down each side, a soft fill between with streaks running up, brightest at the radar.
+//   mode 1, the beam: light from the radar (UV.y 1) up to the screen's whole foot (UV.y 0): soft sides fading out,
+//     broad rays of slowly changing strength with finer ones over them, light running up, brightest at the radar.
 // The flicker only touches the lines and the beam, never what sits behind the text. Others may use it (the notice
 // projector at the top): ask the box's owner before changing a uniform's meaning.
 shader_type canvas_item;
@@ -30,11 +30,15 @@ void fragment() {
 	if (mode > 0.5) {
 		float y = UV.y;
 		float x = abs(UV.x - 0.5) * 2.0;
-		float fill = (1.0 - smoothstep(0.6, 1.0, x)) * (0.3 + 0.4 * y);
-		float rail = smoothstep(0.86, 0.96, x) * (1.0 - smoothstep(0.96, 1.0, x)) * (0.7 + 0.3 * y);
-		float streak = 0.7 + 0.3 * sin(UV.x * 70.0 + hash(floor(UV.x * 24.0)) * 6.0)
-				* (0.5 + 0.5 * sin(y * 12.0 + TIME * 8.0));
-		float a = (fill * streak + rail) * flick * bright;
+		// soft sides fading out, no hard edge; brightest at the glass, thinning upward
+		float fill = (1.0 - smoothstep(0.45, 1.0, x)) * (0.55 + 0.45 * y);
+		// rays: a few broad ones of slowly changing strength, finer ones over them, light running up
+		float u = UV.x * 9.0;
+		float ray = 0.5 + 0.5 * sin(u * 2.3 + 1.7 * sin(TIME * 0.6 + u * 0.8));
+		ray = 0.45 + 0.55 * ray * ray;
+		float fine = 0.8 + 0.2 * sin(UV.x * 61.0 + hash(floor(UV.x * 19.0)) * 6.0);
+		float run = 0.85 + 0.15 * sin(y * 11.0 + TIME * 7.0);
+		float a = fill * ray * fine * run * flick * bright;
 		a *= smoothstep(1.0 - open * 1.1, 1.05 - open * 1.1, y); // (rises out of the radar)
 		COLOR = vec4(lit, clamp(a, 0.0, 1.0) * col.a);
 	} else {
