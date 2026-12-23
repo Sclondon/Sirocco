@@ -61,6 +61,10 @@ func _init() -> void:
 			RunState.CAMP_K = Array(a.substr(9).split(",")).map(func(x): return float(x))
 		elif a.begins_with("--drive="):
 			RunState.CAMP_DRIVE = float(a.substr(8))
+		elif a.begins_with("--stand="):
+			RunState.STAND_K = float(a.substr(8))
+		elif a.begins_with("--tire="):
+			RunState.TIRE_K = float(a.substr(7))
 		elif a.begins_with("--chest="):
 			RunState.WAR_CHEST_K = float(a.substr(8))
 		elif a.begins_with("--hold="):

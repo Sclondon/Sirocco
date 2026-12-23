@@ -20,6 +20,14 @@ func _init() -> void:
 			tune = int(a.substr(7))
 		if a.begins_with("--drive="):
 			RunState.CAMP_DRIVE = float(a.substr(8))
+		if a.begins_with("--stand="):
+			RunState.STAND_K = float(a.substr(8))
+		if a.begins_with("--stand_at="):
+			RunState.STAND_AT = int(a.substr(11))
+		if a.begins_with("--tire_at="):
+			RunState.TIRE_AT = int(a.substr(10))
+		if a.begins_with("--tire="):
+			RunState.TIRE_K = float(a.substr(7))
 		if a.begins_with("--hold="):
 			RunState.CAMP_HOLD = float(a.substr(7))
 		if a.begins_with("--reach="): # RunState.REACH_N (0 the old distance rule)
@@ -138,6 +146,7 @@ func _init() -> void:
 	margin.sort()
 	print("TERRITORY %d days, %d runs: changes median %d (%d-%d), by day 20 median %d max %d; biggest holder median %d; free share min %.2f" % [
 		RunState.days_total, runs, ch[runs / 2], ch[0], ch[-1], early[runs / 2], early[-1], lead[runs / 2], free_min[0]])
+	print("SEAT_ONLY (a side ends with its seat alone) in %d of %d runs; under 3 in %d" % [ends_sz.filter(func(e): return int(e[-1]) < 2).size(), runs, ends_sz.filter(func(e): return int(e[-1]) < 3).size()])
 	print("BOUNCES (a system back to the side it fell from within 20 days): %.1f a run" % [float(bounces) / runs])
 	print("THRONE wins (Ossuren, Vael, Karst, Nacre): %s of %d; lead over second median %d, ties or 1 in %d runs" % [
 		str(wins), runs, margin[runs / 2], margin.filter(func(m): return m <= 1).size()])

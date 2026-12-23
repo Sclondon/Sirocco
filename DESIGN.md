@@ -711,7 +711,9 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   dropped: counting only the nearest three, not the distance (the war swung to whoever was ahead: one side 70-100%),
   an unclaimed system (Tamsin) held by Nacre from the start (no gain for a Nacre player), sending a sale's push in an
   unpressed home system to the side's war (`WAR_CHEST_K`, off: every side rose alike). Still: ends are more lopsided
-  (often 7/6/2/1, a side down to its seat). Film v3: `art/territory/war_timelapse_v3.mp4` (seed 7, the ship's mark
+  (often 7/6/2/1, a side down to its seat: 90 of 120 runs alone). A brake for that is built and off
+  (`STAND_K`, `TIRE_K`): a side short of systems defending harder got that to 3-6 of 120 (ends like 5/4/4/3) but
+  threw the throne shares out (Karst alone 46%, player-side spread 35-66%); a tiring leader did little. Film v3: `art/territory/war_timelapse_v3.mp4` (seed 7, the ship's mark
   parked off the chart).
 - **The Emperor** (the user, 2026-12-23: "Sol should have its own territory as the emperor"; the rest is the
   coordinator's reading): a fifth holder, `Data.EMPEROR` (4), `EMPEROR_ROW`, holding Sol (the seat) and Corith (a

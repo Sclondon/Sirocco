@@ -812,6 +812,26 @@ func _press(s: int, f: int, held_n: Array) -> float:
 	return float(FAC_K[f]) * float(t.pull[f]) * CAMP_STRETCH / maxf(CAMP_STRETCH, held_n[f]) * (TERR_SPICE if _has_spice(s) else 1.0)
 
 
+# A gentle brake (the coordinator, 2026-12-23: ends like 7/6/2/1, a side down to its seat, are "a dull end for
+# whoever picked it"): the fewer systems a side holds, the harder it defends what is left, and a side past TIRE_AT
+# presses with less drive. Numbers Claude's, tools/territory_sim.gd (its SEAT_ONLY line). OFF (0): STAND_K 1 ended a side on its
+# seat alone in 3-6 of 120 runs (90 without) with ends like 5/4/4/3, but the captain's throne by side went 35-62 or
+# 37-66% (44-57 without) and moved a lot with small CAMP_K changes; 0.5 or a tiring leader alone did little. Kept for
+# a longer retune (the coordinator: "If it costs the balance, leave it and tell me").
+static var STAND_AT := 4 # a side holding fewer than this (its seat counted) defends harder ...
+static var STAND_K := 0.0 # ... its hold x (1 + this for each system under STAND_AT)
+static var TIRE_AT := 6 # a side holding more than this ...
+static var TIRE_K := 0.0 # ... has its campaigns' drive / (1 + this for each system over)
+
+
+func _last_stand(h: int, held_n: Array) -> float:
+	return 1.0 + STAND_K * maxi(0, STAND_AT - int(held_n[h]))
+
+
+func _tired(f: int, held_n: Array) -> float:
+	return 1.0 / (1.0 + TIRE_K * maxi(0, int(held_n[f]) - TIRE_AT))
+
+
 func _start_campaign(f: int, s: int) -> void:
 	campaigns[f].append({"s": s, "until": day + rng.randi_range(CAMP_DAYS[0], CAMP_DAYS[1])})
 	war_events.append({"kind": "move", "s": s, "to": int(territory[s].f), "from": f, "day": day})
@@ -877,8 +897,8 @@ func _tick_territory() -> void:
 			var t: Dictionary = territory[s]
 			aimed[s] = true
 			var h := int(t.f)
-			var hold := (TERR_HOLD + TERR_OWN * (float(FAC_K[h]) * float(t.pull[h]) + float(t.push[h]))) if h >= 0 else TERR_FREE
-			var g := float(t.gain) * TERR_EASE + TERR_RATE * (_press(s, f, held_n) + float(t.push[f]) - hold) + CAMP_DRIVE * float(CAMP_K[f]) \
+			var hold := (TERR_HOLD + TERR_OWN * (float(FAC_K[h]) * float(t.pull[h]) + float(t.push[h]))) * _last_stand(h, held_n) if h >= 0 else TERR_FREE
+			var g := float(t.gain) * TERR_EASE + TERR_RATE * (_press(s, f, held_n) + float(t.push[f]) - hold) + CAMP_DRIVE * float(CAMP_K[f]) * _tired(f, held_n) \
 				+ rng.randf_range(-1.0, 1.0) * CAMP_NOISE
 			t.gain = clampf(g, -1.0, 1.0)
 			if float(t.gain) > TERR_CONTEST:
