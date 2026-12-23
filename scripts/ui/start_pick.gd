@@ -25,7 +25,24 @@ signal back
 
 const START_CFG := "user://start.cfg"
 const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
-const GLOW := preload("res://assets/fx/glow.png")
+# a soft round glow, white to clear at its edge (Fx's glow.png is an additive sprite: drawn plainly here its square
+# edge showed over the galaxy's haze as a pale box)
+static var GLOW: Texture2D = _soft_glow()
+
+
+static func _soft_glow() -> Texture2D:
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 1))
+	g.set_color(1, Color(1, 1, 1, 0))
+	g.add_point(0.45, Color(1, 1, 1, 0.35))
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 0.5)
+	t.fill_to = Vector2(1.0, 0.5)
+	t.width = 128
+	t.height = 128
+	return t
 const PORTRAITS := "res://assets/ui/start/%s.png" # (by Data.planet_key)
 const SHIP_PICS := "res://assets/ui/start/ship_%s.png" # (by lower-case hull name)
 const SPIN := 0.45 # the hull's turn, radians a second
@@ -218,6 +235,11 @@ func setup(tv: TitleView) -> void:
 	_view.stretch = true
 	_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# the clear view holds colour already times its alpha (blended clouds at the limb, the added air), so it is laid
+	# over the screen premultiplied: drawn plainly, the thin edge of the clouds came out as a hard dark ring
+	var pm := CanvasItemMaterial.new()
+	pm.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+	_view.material = pm
 	add_child(_view)
 	_vp = SubViewport.new()
 	_vp.own_world_3d = true
@@ -329,7 +351,8 @@ func close() -> void:
 	hide()
 	if get_parent() != title:
 		reparent(title)
-	if title.main.state == Main.S.TITLE:
+	title.hide_home(false)
+	if title.main.state == Main.S.TITLE or title.main.state == Main.S.PORT:
 		title.main.ship.visible = true
 	_arcana = null
 	_portraits.clear()
@@ -395,8 +418,10 @@ func _set_page(p: int) -> void:
 	_back.visible = p != 2
 	_next.visible = p != 2
 	_view.visible = true
-	if p != 2:
-		title.main.ship.visible = false # (the title's own ship would sit in front of what is chosen; the deal leaves it to the glide)
+	# the title's own ship would sit in front of what is chosen, and in the deal it glided across the world: shown
+	# again on close. Behind the choosing pages only the galaxy and stars stay; the deal glides down to the real world.
+	title.main.ship.visible = false
+	title.hide_home(p != 2)
 	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_next_icon.set_kind("right" if p == 0 else "launch", Color(0.85, 1.0, 0.95))
 	if p == 1:
@@ -442,8 +467,9 @@ func _show_world() -> void:
 		var at := Data.planet_pos(p)
 		_world.position = at
 		_vp.add_child(_world)
+		_world.set_meta("tier", 2) # (the full maps, Models.set_detail's top tier: the world fills a third of the screen here)
 		Models.set_maps(_world, true)
-		var air := _world.find_child("Air", true, false) # (its added light turns to a dark ring on this view's clear ground: the glow behind stands in)
+		var air := _world.find_child("Air", true, false) # (added light on a clear view leaves its alpha as a dark ring: the glow behind stands in)
 		if air != null:
 			air.visible = false
 		_world_p = p
@@ -691,7 +717,7 @@ func _caption_y() -> float:
 	var s := _s()
 	if _portrait():
 		return _view_rect().end.y + 58.0 * s
-	return 190.0 * s
+	return 214.0 * s # (under the tab row, which ends at 136)
 
 
 ## The fan of faces (planet page) and the dealt hand: the band they fill.
@@ -704,6 +730,17 @@ func _fan_rect() -> Rect2:
 	var x0 := size.x * 0.52
 	var top2 := _caption_y() + 50.0 * s
 	return Rect2(Vector2(x0, top2), Vector2(size.x - x0 - 24.0 * s, nr.position.y - 16.0 * s - top2))
+
+
+## The dealt hand's band: under the world upright, beside it held sideways.
+func _deal_rect() -> Rect2:
+	var s := _s()
+	var vr := _view_rect()
+	if _portrait():
+		var top := vr.end.y + 28.0 * s
+		return Rect2(Vector2(20.0 * s, top), Vector2(size.x - 40.0 * s, size.y - 36.0 * s - top))
+	var x0 := vr.end.x + 32.0 * s
+	return Rect2(Vector2(x0, 32.0 * s), Vector2(size.x - x0 - 28.0 * s, size.y - 64.0 * s))
 
 
 ## The ship page's bars.
@@ -762,21 +799,32 @@ func _layout() -> void:
 		c.pivot_offset = Vector2(cw * 0.5, ch)
 		c.rotation = deg_to_rad((k - 1.5) * 5.0)
 		c.position = Vector2(fx + k * step_x, fr.position.y + (fr.size.y - ch) * 0.5)
-	# the dealt hand: one or two rows across the same band
+	# the dealt hand: as large as the band under the world allows, in whichever number of rows gives the biggest card,
+	# the block centred in the band
 	var n := _dealt.size()
 	if n > 0:
-		var rows := 1 if n <= 6 else 2
+		var dr := _deal_rect()
+		var g := 14.0 * s
+		var rows := 1
+		var dh := 0.0
+		for rr in range(1, 4):
+			var pr := ceili(n / float(rr))
+			var h := minf((dr.size.y - g * (rr - 1)) / rr, (dr.size.x - g * (pr - 1)) / pr / 0.6)
+			if h > dh:
+				dh = h
+				rows = rr
+		dh = minf(dh, 330.0 * s)
 		var per := ceili(n / float(rows))
-		var dh := minf((fr.size.y - 10.0 * s * (rows - 1)) / rows, 220.0 * s)
 		var dw := dh * 0.6
-		var sx := minf(dw * 1.04, (fr.size.x - dw) / maxf(per - 1, 1))
+		var sx := dw + g
+		var top := dr.position.y + (dr.size.y - (dh * rows + g * (rows - 1))) * 0.5
 		for k in n:
 			var r := k / per
 			var i := k % per
 			var in_row := mini(per, n - r * per)
 			var row_w2 := dw + sx * (in_row - 1)
-			var cx := fr.position.x + (fr.size.x - row_w2) * 0.5 + dw * 0.5 + i * sx
-			var cy := fr.position.y + dh * 0.5 + r * (dh + 10.0 * s)
+			var cx := dr.position.x + (dr.size.x - row_w2) * 0.5 + dw * 0.5 + i * sx
+			var cy := top + dh * 0.5 + r * (dh + g)
 			_dealt[k].set_meta("home", Vector2(cx, cy))
 			_dealt[k].set_meta("size", Vector2(dw, dh))
 			_dealt[k].set_meta("tilt", deg_to_rad((i - (in_row - 1) * 0.5) * 2.0))
@@ -924,8 +972,10 @@ func _draw_ship_page(s: float) -> void:
 			_crests = MapUI.new()
 		_crests._crest_on(self, String(Data.HULLS[h].house), Vector2(nx - nw * 0.5 - cr - 16.0 * s, cy), cr, _metal(Data.start_side(planet())).lerp(Color.WHITE, 0.3))
 		_star(Vector2(nx + nw * 0.5 + cr + 16.0 * s, cy), cr, RunState.house_won(h))
+	# (upright, the collection's grid runs down past the view, so its dots go under the grid)
+	var dot_y := _bars_rect().end.y + 24.0 * s if h == COLLECTION and _portrait() else vr.end.y + 14.0 * s
 	for k in hs.size(): # the dots: which ship, the ones you can't take hollow, the collection a ring of dots
-		var q := Vector2(gc.x + (k - (hs.size() - 1) * 0.5) * 30.0 * s, vr.end.y + 14.0 * s)
+		var q := Vector2(gc.x + (k - (hs.size() - 1) * 0.5) * 30.0 * s, dot_y)
 		var on := hs[k] == h
 		var r := (8.0 if on else 5.5) * s
 		var c := Color(1, 0.85, 0.6, 1.0 if on else 0.5)
@@ -983,9 +1033,11 @@ func _draw_ship_page(s: float) -> void:
 func _draw_collection(vr: Rect2, s: float, all: Array[int]) -> void:
 	var cols := 3 if _portrait() else 4
 	var rows := ceili(all.size() / float(cols))
-	var area := Rect2(vr.position + Vector2(100.0 * s, 0), vr.size - Vector2(200.0 * s, 0))
+	# (between the arrow keys, clear of them: their outer edge is 8 + 96 in from the view's sides)
+	var inset := 120.0 * s
+	var area := Rect2(vr.position + Vector2(inset, 0), vr.size - Vector2(inset * 2.0, 0))
 	if _portrait():
-		area = Rect2(Vector2(16.0 * s, vr.position.y), Vector2(size.x - 32.0 * s, _bars_rect().end.y - vr.position.y))
+		area = Rect2(Vector2(inset, vr.position.y), Vector2(size.x - inset * 2.0, _bars_rect().end.y - vr.position.y))
 	var cell := minf(area.size.x / cols, area.size.y / rows)
 	var o := area.get_center() - Vector2(cell * cols, cell * rows) * 0.5
 	var rim := maxf(1.5, 2.2 * s)

@@ -365,13 +365,44 @@ func _input(e: InputEvent) -> void:
 		return
 	if (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed):
 		_glide = GLIDE_TIME
+		if pick.visible and pick.page == 2: # (the same tap skips the deal over it: handled here, the pick never sees it)
+			pick._skip_deal()
 		get_viewport().set_input_as_handled()
+
+
+## The choosing screen draws its own world, so behind it the title's home system is left out (only the galaxy and the
+## stars stay): every drawn part of its planets is put on no render layer (Main sets layers once, at build, and
+## its visible each frame, so layers are the hook), and put back when off.
+var _hidden := {} # VisualInstance3D -> its layers
+var _hide_on := false
+
+
+func hide_home(on: bool) -> void:
+	_hide_on = on
+	for v: VisualInstance3D in _hidden:
+		if is_instance_valid(v):
+			v.layers = _hidden[v]
+	_hidden.clear()
+	if not on or main == null:
+		return
+	var s := Data.planet_system(home)
+	var roots: Array[Node] = [main.stars[s]] # (its sun too: held sideways it hung beside the chosen ship like a moon)
+	for i in main.planets.size():
+		if Data.planet_system(i) == s:
+			roots.append(main.planets[i])
+	for r in roots:
+		for v: VisualInstance3D in r.find_children("*", "VisualInstance3D", true, false):
+			_hidden[v] = v.layers
+			v.layers = 0
 
 
 ## Stands the title over world i instead: the old world's night and sphere put back, the light and layer moved.
 func set_home(i: int) -> void:
 	if i == home:
 		return
+	if _hide_on:
+		hide_home(false)
+		_hide_on = true
 	if not _night0.is_empty():
 		_set_night(1.0)
 	_fine_sphere(false)
@@ -380,6 +411,8 @@ func set_home(i: int) -> void:
 	home = i
 	_sun.light_color = (Data.SYSTEMS[Data.planet_system(home)]["col"] as Color).lerp(Color.WHITE, 0.45)
 	open()
+	if _hide_on:
+		hide_home(true)
 
 
 func _on_play() -> void:
