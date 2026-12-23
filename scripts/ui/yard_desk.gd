@@ -21,6 +21,8 @@ const INK := Color(1.0, 0.88, 0.62)
 const TEAL := Color(0.45, 0.97, 0.87)
 const PLATE_H := 112.0
 const SPIN := 0.25 # rad/s
+const RIM := 1.6 # the hologram ship's bright edge
+const BIG := 1.4 # the ship's size in its view (1: the first look's)
 
 var port: PortUI
 var mode := 1
@@ -34,6 +36,7 @@ var _pivot: Node3D
 var _spin: Node3D
 var _model: Node3D
 var _mats: Array = []
+var _hmats: Array = [] # the ship's own hologram materials (their rim pulses while a part is picked)
 var _shown := -2 # the hull on the hologram (-2 none)
 var _locked := false
 var _tray: Control # the plates (shipyard) or gauges (ships), over the desk's tray
@@ -48,8 +51,14 @@ var _at := 0 # the hull shown (index into _hulls)
 var _sig: Array = []
 var _holo_r := Rect2() # (local) the hologram's area
 var _line_y := 0.0 # (local) the deal line's height
+var _wide := false # held sideways: the tray a column on the left, leave and accept stacked beside it (as the trade page)
+var _mid_x := 0.0 # (local) the hologram's middle
+var _hx := Vector2.ZERO # (local) the hologram area's left and right
+var _keys: Array = [Vector2.ZERO, Vector2.ZERO] # (local) leave and accept
 var _top := 0.0 # (local) the screen's top, past the page's own (the hologram stands over the world above the page)
 var _swipe_x := INF
+var _held := {} # glb path -> the hull models loaded ahead on a loader thread (the one shown and its neighbours)
+var _pending := -1 # a hull waiting on its load before it is shown
 
 
 func _init(m: int) -> void:
@@ -140,11 +149,9 @@ func _build_over() -> void:
 	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_over)
 	if mode == 2:
-		_prev_b = Icon.button("left", Vector2(84, 84))
-		_next_b = Icon.button("right", Vector2(84, 84))
+		_prev_b = _Arrow.new(-1)
+		_next_b = _Arrow.new(1)
 		for b: Button in [_prev_b, _next_b]:
-			b.theme_type_variation = "RoundButton"
-			b.focus_mode = Control.FOCUS_NONE
 			add_child(b)
 		_prev_b.pressed.connect(func() -> void: _turn(-1))
 		_next_b.pressed.connect(func() -> void: _turn(1))
@@ -194,44 +201,79 @@ func _process(delta: float) -> void:
 		open_at(port.planet)
 	_spin.rotation.y += delta * SPIN
 	_lay()
+	if mode == 1: # the part picked glows on the hull: the ship's edge pulses in the confirming teal
+		var on := _sel != ""
+		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 200.0) if on else 0.0
+		var glow: Color = Skins.pal(port.skin)["glow"] if port.skin != "" else Color(1.0, 0.72, 0.3)
+		for m: ShaderMaterial in _hmats:
+			m.set_shader_parameter("rim_k", RIM + (1.5 + 2.5 * pulse if on else 0.0))
+			m.set_shader_parameter("rim_col", TEAL if on else glow)
 	var run := _run()
 	var sig: Array = [run.gold, run.parts.duplicate(), run.kind, _sel, _at, size, port.skin]
 	if sig != _sig:
 		_sig = sig
 		_refresh()
+	if _pending >= 0 and _loaded(_pending):
+		var h := _pending
+		_pending = -1
+		_show_hull(h, not (Data.for_sale_at(h, port.planet) or h == run.kind))
 	_over.queue_redraw()
 
 
-## Where things stand: the hologram over the planet down to the deal line, the line just over the desk's crest, the
-## tray's surface between the arch and the lip.
+## Where things stand. Upright: the hologram over the planet down to the deal line, the line just over the desk's crest,
+## the tray's surface between the arch and the lip. Sideways: the tray a column on the left (wide_tray), leave over
+## accept beside it with the price between, the hologram over the rest down to the desk's foot, its words under it.
 func _lay() -> void:
 	var d := _desk()
 	var inv := get_global_transform().affine_inverse()
 	var w := size.x
-	if d == null or not d.is_visible_in_tree():
-		_holo_r = Rect2(0, 0, w, size.y * 0.55)
+	var v := get_viewport_rect().size
+	_wide = v.x > v.y
+	_top = minf(0.0, (inv * Vector2(0, 16.0 if _wide else 40.0)).y)
+	var bottom := size.y * 0.55
+	_hx = Vector2(0.0, w)
+	var t: Array = d._xf.get("tray", []) if d != null and d.is_visible_in_tree() else []
+	if t.is_empty():
 		_line_y = size.y * 0.6
+		bottom = _line_y
 		_tray.position = Vector2(0, size.y * 0.65)
 		_tray.size = Vector2(w, size.y * 0.3)
 	else:
 		var dx := d.get_global_transform()
-		var top := (inv * (dx * Vector2(0, d.top_y()))).y
-		var arch := (inv * (dx * Vector2(d.size.x * 0.12, d.arch_y(d.size.x * 0.12)))).y
+		var tr: Rect2 = t[1]
+		var arch := (inv * (dx * Vector2(tr.position.x + tr.size.x * 0.12, d.arch_y(tr.position.x + tr.size.x * 0.12)))).y
 		var lip := (inv * (dx * Vector2(0, d.lip_y()))).y
-		var l := (inv * (dx * Vector2(d.size.x * 0.07, 0))).x
-		var r := (inv * (dx * Vector2(d.size.x * 0.93, 0))).x
-		_line_y = top - 50.0
-		_holo_r = Rect2(0, 0, w, _line_y - 60.0)
+		var l := (inv * (dx * Vector2(tr.position.x + tr.size.x * 0.07, 0))).x
+		var r := (inv * (dx * Vector2(tr.end.x - tr.size.x * 0.07, 0))).x
 		var crest_foot := (inv * (dx * d.crest_rect().end)).y
 		var t0 := maxf(arch + 14.0, crest_foot + 8.0)
 		_tray.position = Vector2(l, t0)
 		_tray.size = Vector2(r - l, maxf(40.0, lip - 12.0 - t0))
-	_top = minf(0.0, (inv * Vector2(0, 40.0)).y)
-	var vr := _holo_r
+		if not _wide:
+			_line_y = (inv * (dx * Vector2(0, d.top_y()))).y - 50.0
+			bottom = _line_y
+		else:
+			var wt := wide_tray()
+			var kx := (inv * Vector2(wt.end.x + v.x * 0.05, 0)).x
+			var y0 := (inv * Vector2(0, wt.position.y)).y
+			var y1 := (inv * Vector2(0, wt.end.y)).y
+			_keys = [Vector2(kx, y0 + 46.0), Vector2(kx, y1 - 46.0)]
+			var foot: Rect2 = d._wide_rects[1]
+			bottom = (inv * (dx * foot.position)).y - 10.0
+			for c: Control in [d._coin, d._money_l]: # (the coin and money stand over the foot sideways)
+				if c != null and c.visible:
+					bottom = minf(bottom, (inv * c.get_global_rect().position).y - 8.0)
+			_hx = Vector2(kx + 70.0, (inv * Vector2(v.x - 10.0, 0)).x)
+			_line_y = bottom - 30.0
+	if not _wide or t.is_empty():
+		_keys = [Vector2(64.0, _line_y), Vector2(w - 64.0, _line_y)]
+	_mid_x = (_hx.x + _hx.y) * 0.5
+	var hw := _hx.y - _hx.x
+	var vr: Rect2
 	if mode == 1: # (over the slots' arc)
-		vr = Rect2(w * 0.04, _top, w * 0.92, maxf(40.0, _line_y - 140.0 - _top))
+		vr = Rect2(_hx.x + hw * 0.04, _top, hw * 0.92, maxf(40.0, bottom - 140.0 - _top))
 	else: # (under the cartouche, between the arrows)
-		vr = Rect2(70.0, _top + 100.0, w - 140.0, maxf(40.0, _line_y - 24.0 - _top - 100.0))
+		vr = Rect2(_hx.x + 70.0, _top + 100.0, hw - 140.0, maxf(40.0, bottom - 24.0 - _top - 100.0))
 	if _view.position != vr.position or _view.size != vr.size:
 		_view.position = vr.position
 		_view.size = vr.size
@@ -243,18 +285,24 @@ func _lay() -> void:
 	_over.size = size
 	if mode == 2:
 		var cy := _view.position.y + _view.size.y * 0.5
-		_prev_b.position = Vector2(8.0, cy - 42.0)
-		_next_b.position = Vector2(w - 92.0, cy - 42.0)
+		_prev_b.position = Vector2(_hx.x + 8.0, cy - 42.0)
+		_next_b.position = Vector2(_hx.y - 92.0, cy - 42.0)
 		_gauges.position = Vector2.ZERO
 		_gauges.size = _tray.size
 	else:
 		_lay_plates()
 
 
+## (canvas) Held sideways: the desk's tray stands here, a column on the left (where the trade page's hand stands).
+func wide_tray() -> Rect2:
+	var v := get_viewport_rect().size
+	return Rect2(v.x * 0.01, v.y * 0.03, v.x * 0.27, v.y * 0.94)
+
+
 ## (canvas) Where the deal line's leave and accept keys stand.
 func keys_at() -> Array:
 	var g := get_global_transform()
-	return [g * Vector2(64.0, _line_y), g * Vector2(size.x - 64.0, _line_y)]
+	return [g * (_keys[0] as Vector2), g * (_keys[1] as Vector2)]
 
 
 # ---------------------------------------------------------------- the hologram
@@ -267,6 +315,7 @@ func _show_hull(h: int, locked: bool) -> void:
 	if _model != null:
 		_model.queue_free()
 		_model = null
+	_hmats.clear()
 	if h < 0:
 		return
 	_model = Models.hull_ship(h)
@@ -287,9 +336,13 @@ func _show_hull(h: int, locked: bool) -> void:
 		m.shader = HOLO
 		m.set_shader_parameter("albedo", tex)
 		m.set_shader_parameter("glow_col", glow)
-		m.set_shader_parameter("bright", 0.05 if locked else 1.0) # (not sold here: its outline only)
-		m.set_shader_parameter("alpha", 0.5 if locked else 0.92)
+		m.set_shader_parameter("bright", 0.05 if locked else 0.95) # (not sold here: its outline only)
+		m.set_shader_parameter("alpha", 0.4 if locked else 0.7) # (a little see-through, in light)
+		m.set_shader_parameter("scan_k", 0.2)
+		m.set_shader_parameter("rim_k", RIM)
+		m.set_shader_parameter("rim_col", glow)
 		mi.material_override = m
+		_hmats.append(m)
 	for m: ShaderMaterial in _mats:
 		m.set_shader_parameter("glow_col", glow)
 		m.set_shader_parameter("bright", 0.45 if locked else 1.0)
@@ -316,10 +369,16 @@ func _fit() -> void:
 		first = false
 	var longest := maxf(box.size.x, maxf(box.size.y, box.size.z))
 	var aspect := _view.size.x / maxf(1.0, _view.size.y)
-	var want := minf(_cam.size * 0.75, _cam.size * aspect * 0.8)
+	var want := minf(_cam.size * 0.75 * BIG, _cam.size * aspect * 0.92)
 	var k := want / maxf(0.01, longest)
 	_model.scale = Vector3.ONE * k
 	_model.position = -box.get_center() * k + Vector3(0, 0.15, 0)
+	var dr := minf(3.0, _cam.size * aspect * 0.5 * 0.86) # (the projector's disc inside the view on narrow screens)
+	for mi: MeshInstance3D in _pivot.get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D):
+		var beam := mi.position.y > -0.5
+		mi.scale = Vector3(dr, 2.4, dr) if beam else Vector3.ONE * dr
+		var foot := (box.position.y - box.get_center().y) * k + 0.15 # (just under the ship, whatever its size)
+		mi.position.y = foot + 1.15 if beam else maxf(-1.6, foot - 0.35)
 
 
 func _on_view_input(e: InputEvent) -> void:
@@ -341,6 +400,44 @@ func _turn(d: int) -> void:
 	_at = wrapi(_at + d, 0, _hulls.size())
 
 
+static func _glb(h: int) -> String:
+	var model := String(Data.HULLS[h]["model"])
+	return "res://assets/models/houses/%s.glb" % model.substr(6) if model.begins_with("house:") else "res://assets/models/ships/%s.glb" % model
+
+
+## True once hull h's model can be made without a load (asks a loader thread for it if not).
+func _loaded(h: int) -> bool:
+	var p := _glb(h)
+	if _held.has(p) and _held[p] != null:
+		return true
+	if ResourceLoader.has_cached(p):
+		_held[p] = load(p)
+		return true
+	if not _held.has(p):
+		_held[p] = null
+		ResourceLoader.load_threaded_request(p)
+		return false
+	match ResourceLoader.load_threaded_get_status(p):
+		ResourceLoader.THREAD_LOAD_LOADED:
+			_held[p] = ResourceLoader.load_threaded_get(p)
+			return true
+		ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return false
+	_held.erase(p) # (failed: made the plain way)
+	return true
+
+
+## Keeps the hull shown and its two neighbours loaded; lets the rest go.
+func _hold_near() -> void:
+	var want := {}
+	for d in [0, -1, 1]:
+		var h := _hulls[wrapi(_at + d, 0, _hulls.size())]
+		want[_glb(h)] = true
+		_loaded(h)
+	for p: String in _held.keys():
+		if not want.has(p) and _held[p] != null:
+			_held.erase(p)
+
 # ---------------------------------------------------------------- what is shown
 
 func _refresh() -> void:
@@ -349,8 +446,9 @@ func _refresh() -> void:
 		if _hulls.is_empty():
 			return
 		var h := _hulls[_at]
-		_show_hull(h, not (Data.for_sale_at(h, port.planet) or h == run.kind))
 		_gauges.set_hulls(run, h)
+		_pending = h # (shown once its model is in: a first load is ~30 ms, so it comes on a loader thread)
+		_hold_near()
 		return
 	_show_hull(run.kind, false)
 	var offers: Array = []
@@ -447,7 +545,7 @@ func slot_spots() -> Array:
 	var run := _run()
 	var n := run.part_slots() if run != null else 0
 	var out: Array = []
-	var c := Vector2(size.x * 0.5, _view.position.y + _view.size.y + 40.0)
+	var c := Vector2(_mid_x, _view.position.y + _view.size.y + 40.0)
 	var step := minf(116.0, size.x * 0.8 / maxf(1.0, n))
 	for k in n:
 		var x := (k - (n - 1) * 0.5) * step
@@ -530,9 +628,12 @@ class _Over extends Control:
 		var run := p._run()
 		var glow: Color = Skins.pal(p.port.skin)["glow"] if p.port.skin != "" else Color(1.0, 0.72, 0.3)
 		var y := p._line_y
-		var x0 := 120.0
-		var x1 := p.size.x - 120.0
-		draw_line(Vector2(x0, y), Vector2(x1, y), Color(1.0, 0.85, 0.6, 0.55), 3.0, true)
+		var x0 := p._hx.x + 120.0 if not p._wide else p._hx.x + 10.0
+		var x1 := p._hx.y - 120.0 if not p._wide else p._hx.y - 10.0
+		var k0: Vector2 = p._keys[0]
+		var k1: Vector2 = p._keys[1]
+		draw_line(k0 + (k1 - k0).normalized() * 56.0, k1 - (k1 - k0).normalized() * 56.0, Color(1.0, 0.85, 0.6, 0.55), 3.0, true) # (the deal line, between leave and accept)
+		var pc := (k0 + k1) * 0.5
 		var words := ""
 		var price := 0
 		var price_col := Color(1.0, 0.9, 0.72)
@@ -550,14 +651,21 @@ class _Over extends Control:
 				PartPlate.draw_roundel(self, id, spots[k], p.slot_r(), 1.0 if id != "" else 0.6, lit)
 			if buy != "":
 				words = String(Cards.PARTS[buy].say)
+				var sp: Vector2 = spots[mini(run.parts.size(), spots.size() - 1)] if not spots.is_empty() else Vector2.ZERO
+				_beam(sp, p._view.get_rect().get_center(), p.slot_r())
+			elif p._sel == "":
+				words = "Slots for parts"
 			elif p._sel.begins_with("sell:"):
 				var sid := p._sel.substr(5)
 				words = String(Cards.PARTS[sid].say)
 				price = -roundi(int(Cards.PARTS[sid].price) * RunState.PART_BACK)
 				price_col = Color(0.62, 0.95, 0.5)
+				var k := run.parts.find(sid)
+				if k >= 0 and k < spots.size():
+					_beam(spots[k], p._view.get_rect().get_center(), p.slot_r())
 		else:
 			var h: int = p._hulls[p._at] if not p._hulls.is_empty() else run.kind
-			_cartouche(String(Data.HULLS[h]["name"]), Vector2(p.size.x * 0.5, p._top + 50.0))
+			_cartouche(String(Data.HULLS[h]["name"]), Vector2(p._mid_x, p._top + 50.0))
 			if h != run.kind and not Data.for_sale_at(h, p.port.planet):
 				words = String(Data.HULLS[h].get("house", ""))
 			elif h != run.kind:
@@ -565,28 +673,37 @@ class _Over extends Control:
 				price_col = Color(1.0, 0.9, 0.72) if run.gold >= price else Color(1.0, 0.42, 0.34)
 			var n := p._hulls.size()
 			for k in n: # its place among the hulls: dots under the cartouche
-				var c := Vector2(p.size.x * 0.5 + (k - (n - 1) * 0.5) * 22.0, p._top + 104.0)
+				var c := Vector2(p._mid_x + (k - (n - 1) * 0.5) * 22.0, p._top + 104.0)
 				draw_circle(c, 5.0 if k == p._at else 3.5, Color(glow, 0.95 if k == p._at else 0.35), true, -1.0, true)
 		var tf := Fonts.text()
 		if price != 0:
 			var t := ("+%d" % -price) if price < 0 else str(price)
 			var fs := 44
 			var tw := tf.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-			var cx := p.size.x * 0.5 - (tw + 34.0) * 0.5
-			draw_rect(Rect2(cx - 14.0, y - 30.0, tw + 62.0, 60.0), Color(0.03, 0.025, 0.03, 0.9))
-			Icon.draw_coin(self, Vector2(cx + 13.0, y), 15.0)
-			draw_string_outline(tf, Vector2(cx + 34.0, y + fs * 0.34), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.7))
-			draw_string(tf, Vector2(cx + 34.0, y + fs * 0.34), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, price_col)
+			var cx := pc.x - (tw + 34.0) * 0.5
+			draw_rect(Rect2(cx - 14.0, pc.y - 30.0, tw + 62.0, 60.0), Color(0.03, 0.025, 0.03, 0.9))
+			Icon.draw_coin(self, Vector2(cx + 13.0, pc.y), 15.0)
+			draw_string_outline(tf, Vector2(cx + 34.0, pc.y + fs * 0.34), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.7))
+			draw_string(tf, Vector2(cx + 34.0, pc.y + fs * 0.34), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, price_col)
 		if words != "":
-			var fs := 28
-			while fs > 20 and tf.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > x1 - x0 - 20.0:
+			var fs := 42 # (as large as the deal's value leaves room for)
+			while fs > 22 and tf.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > x1 - x0 - 20.0:
 				fs -= 2
 			var tw := tf.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-			var wy := y - 46.0 if price != 0 else y + fs * 0.34
-			if price == 0:
-				draw_rect(Rect2(p.size.x * 0.5 - tw * 0.5 - 14.0, y - fs * 0.75, tw + 28.0, fs * 1.5), Color(0.03, 0.025, 0.03, 0.9))
-			draw_string_outline(tf, Vector2(p.size.x * 0.5 - tw * 0.5, wy), words, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.8))
-			draw_string(tf, Vector2(p.size.x * 0.5 - tw * 0.5, wy), words, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.92, 0.78))
+			var on_line := price == 0 and not p._wide # (upright with no price: on the line, in a box)
+			var wy := y + fs * 0.34 if on_line or p._wide else y - 40.0 - fs * 0.4
+			var wx := p._mid_x - tw * 0.5
+			if on_line:
+				draw_rect(Rect2(wx - 14.0, y - fs * 0.75, tw + 28.0, fs * 1.5), Color(0.03, 0.025, 0.03, 0.9))
+			draw_string_outline(tf, Vector2(wx, wy), words, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.8))
+			draw_string(tf, Vector2(wx, wy), words, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.92, 0.78))
+
+	## The picked part's light: from its slot up to the hull, pulsing.
+	func _beam(a: Vector2, b: Vector2, r: float) -> void:
+		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 200.0)
+		var from := a + (b - a).normalized() * r
+		for w in [14.0, 6.0, 2.0]:
+			draw_line(from, b, Color(YardDesk.TEAL, (0.06 if w > 10.0 else (0.16 if w > 3.0 else 0.6)) * (0.6 + 0.4 * pulse)), w, true)
 
 	## A name on a cartouche: a dark glass plate with a bronze rim and pointed ends, in the display face.
 	func _cartouche(t: String, c: Vector2) -> void:
@@ -629,11 +746,14 @@ class _Gauges extends Control:
 		if vals.is_empty():
 			return
 		var n := vals.size()
-		var w := size.x / n
-		var r := minf(w * 0.36, size.y * 0.36)
+		var cols := 2 if size.y > size.x * 0.8 else n # (sideways the tray is a column: two by two)
+		var rows := ceili(float(n) / cols)
+		var w := size.x / cols
+		var hh := size.y / rows
+		var r := minf(w * 0.34, hh * 0.3)
 		var tf := Fonts.text()
 		for i in n:
-			var c := Vector2(w * (i + 0.5), size.y * 0.42)
+			var c := Vector2(w * (i % cols + 0.5), hh * (i / cols) + hh * 0.37)
 			var v: float = vals[i][0]
 			var m: float = vals[i][1]
 			var most: float = vals[i][2]
@@ -644,27 +764,70 @@ class _Gauges extends Control:
 			draw_arc(c, r * 0.86, a0, a0 + sweep, 40, Color(1, 1, 1, 0.12), r * 0.16, true)
 			var col := Color(0.62, 0.95, 0.5) if v > m else (Color(1.0, 0.45, 0.36) if v < m else YardDesk.TEAL)
 			draw_arc(c, r * 0.86, a0, a0 + sweep * clampf(v / most, 0.0, 1.0), 40, col, r * 0.16, true)
-			var dm := Vector2.from_angle(a0 + sweep * clampf(m / most, 0.0, 1.0))
-			draw_line(c + dm * r * 0.66, c + dm * r * 1.06, YardDesk.BRONZE, 4.0, true)
+			var dm := Vector2.from_angle(a0 + sweep * clampf(m / most, 0.0, 1.0)) # yours: a bright needle across the arc and a pointer outside the ring
+			draw_line(c + dm * r * 0.6, c + dm * r * 1.06, Color(0, 0, 0, 0.7), 8.0, true)
+			draw_line(c + dm * r * 0.6, c + dm * r * 1.06, Color(1.0, 0.95, 0.85), 4.0, true)
+			var sd := Vector2(-dm.y, dm.x)
+			draw_colored_polygon(PackedVector2Array([c + dm * r * 1.14, c + dm * r * 1.42 + sd * r * 0.16, c + dm * r * 1.42 - sd * r * 0.16]), Color(1.0, 0.95, 0.85))
 			var t := str(int(v))
 			var fs := int(r * 0.62)
 			var tw := tf.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			draw_string(tf, c + Vector2(-tw * 0.5, fs * 0.36), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
-			_sym(KINDS[i], c + Vector2(0, r * 1.5), r * 0.36)
+			_sym(KINDS[i], c + Vector2(0, r * 1.66), r * 0.78)
 
-	## The stat's symbol under its dial.
+	## The stat's symbol under its dial: a card (the hold), the flight desk's shield, an engine flame (speed), a laser bolt
+	## (guns).
 	func _sym(k: String, c: Vector2, s: float) -> void:
+		var ink := YardDesk.INK
 		match k:
 			"crate":
-				draw_rect(Rect2(c - Vector2(s, s) * 0.5, Vector2(s, s)), YardDesk.INK, false, 2.5)
-				draw_line(c - Vector2(s, s) * 0.5, c + Vector2(s, s) * 0.5, YardDesk.INK, 2.0, true)
+				var r := Rect2(c - Vector2(s * 0.36, s * 0.55), Vector2(s * 0.72, s * 1.1))
+				var sb := StyleBoxFlat.new()
+				sb.bg_color = Color(0, 0, 0, 0)
+				sb.border_color = ink
+				sb.set_border_width_all(maxi(2, int(s * 0.09)))
+				sb.set_corner_radius_all(int(s * 0.12))
+				sb.anti_aliasing = true
+				draw_style_box(sb, r)
+				draw_circle(c, s * 0.14, ink, true, -1.0, true)
 			"hull":
-				draw_polyline(PackedVector2Array([c + Vector2(-s * 0.5, -s * 0.5), c + Vector2(s * 0.5, -s * 0.5), c + Vector2(s * 0.45, s * 0.1), c + Vector2(0, s * 0.6), c + Vector2(-s * 0.45, s * 0.1), c + Vector2(-s * 0.5, -s * 0.5)]), YardDesk.INK, 2.5, true)
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-0.45, -0.5) * s, c + Vector2(0.45, -0.5) * s,
+					c + Vector2(0.45, 0.02) * s, c + Vector2(0, 0.56) * s, c + Vector2(-0.45, 0.02) * s]), Color(ink, 0.9))
 			"engine":
-				for k2 in 3:
-					var x := -s * 0.5 + k2 * s * 0.35
-					draw_line(c + Vector2(x, s * 0.4), c + Vector2(x + s * 0.3, -s * 0.4), YardDesk.INK, 2.5, true)
+				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -0.58) * s, c + Vector2(0.32, 0.0) * s, c + Vector2(0.24, 0.42) * s,
+					c + Vector2(0, 0.56) * s, c + Vector2(-0.24, 0.42) * s, c + Vector2(-0.32, 0.0) * s]), Color(1.0, 0.55, 0.2))
+				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -0.12) * s, c + Vector2(0.14, 0.2) * s, c + Vector2(0, 0.46) * s,
+					c + Vector2(-0.14, 0.2) * s]), Color(1.0, 0.85, 0.4))
 			"fire":
-				draw_arc(c, s * 0.42, 0.0, TAU, 24, YardDesk.INK, 2.5, true)
-				draw_line(c - Vector2(s * 0.62, 0), c + Vector2(s * 0.62, 0), YardDesk.INK, 2.0, true)
-				draw_line(c - Vector2(0, s * 0.62), c + Vector2(0, s * 0.62), YardDesk.INK, 2.0, true)
+				var a := c + Vector2(-0.55, 0.3) * s
+				var b := c + Vector2(0.55, -0.3) * s
+				draw_line(a, b, Color(1.0, 0.4, 0.3, 0.35), s * 0.32, true)
+				draw_line(a, b, Color(1.0, 0.55, 0.45), s * 0.14, true)
+				draw_line(a, b, Color(1.0, 0.92, 0.85), s * 0.05, true)
+
+
+
+## The ships page's arrows in the desk's make: a dark glass disc in a bronze rim (as leave and accept), an amber point.
+class _Arrow extends Button:
+	var dir := 1
+
+	func _init(d: int) -> void:
+		dir = d
+		focus_mode = Control.FOCUS_NONE
+		custom_minimum_size = Vector2(84, 84)
+		size = custom_minimum_size
+		for st in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
+			add_theme_stylebox_override(st, StyleBoxEmpty.new())
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.46
+		var down := is_pressed() or button_pressed
+		draw_circle(c + Vector2(0, 3), r, Color(0, 0, 0, 0.45), true, -1.0, true)
+		draw_circle(c, r, Color(0.05, 0.035, 0.03, 0.92), true, -1.0, true)
+		draw_arc(c, r * 0.97, 0.0, TAU, 48, YardDesk.BRONZE, r * 0.11, true)
+		draw_arc(c, r * 0.8, PI * 1.1, PI * 1.9, 24, Color(1, 0.9, 0.7, 0.18), 2.0, true) # (the glass's top light)
+		var s := r * 0.42
+		var o := c + Vector2(dir * s * 0.12, 0)
+		var col := Color(1.0, 0.95, 0.8) if down else YardDesk.INK
+		draw_colored_polygon(PackedVector2Array([o + Vector2(dir * s, 0), o + Vector2(-dir * s * 0.7, -s * 0.9), o + Vector2(-dir * s * 0.7, s * 0.9)]), col)

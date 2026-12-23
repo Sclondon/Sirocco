@@ -45,7 +45,7 @@ func _ready() -> void:
 	ex.drop_globe = desk.bubble
 	ex.desk_on = true # (the line over the desk, the crest under it)
 	for k in ["KeySets", "KeySort"]:
-		var m: Control = TradeExchange._SetsMark.new() if k == "KeySets" else TradeExchange._SortMark.new()
+		var m: Control = Icon.make("desk_sets" if k == "KeySets" else "desk_sort", 8.0, TradeDesk.TEAL) # (the user's approved desk symbols, a190's DeskGlyphs)
 		m.name = "Mark" + k
 		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		desk.add_child(m)
@@ -88,6 +88,8 @@ func _process(_delta: float) -> void:
 	_lay()
 	for k in ["KeyYard", "KeyShips"]: # (a station only trades: those keys stay, dark and bare)
 		desk.key_bare(k, _station())
+	for k in ["KeySets", "KeySort"]: # (the lip's round keys serve the trade page only: dark and bare elsewhere)
+		desk.key_bare(k, port.tab != 0)
 	_place_marks()
 	_coin_aside()
 
@@ -128,9 +130,6 @@ func _place_marks() -> void:
 		m.position = at - sz * 0.5 + sunk
 		var lit: bool = ex._sets_panel.visible if k == "KeySets" else ex.sort_by_suit
 		m.modulate = Color(1.25, 1.25, 1.25) if lit else Color(1, 1, 1, 0.8)
-		if k == "KeySort" and bool(m.get("by_suit")) != ex.sort_by_suit:
-			m.set("by_suit", ex.sort_by_suit)
-			m.queue_redraw()
 
 
 func _lay() -> void:
@@ -147,6 +146,9 @@ func _lay() -> void:
 	if vsz.x > vsz.y: # (the tray behind the hand on the trade page; off the screen on the others)
 		var hold := ex._hold.get_global_rect()
 		var tr := Rect2(inv * hold.position, inv * hold.end - inv * hold.position) if trading else Rect2(-9999.0, -9999.0, 100.0, 100.0)
+		if _yard() != null: # (the shipyard and ships pages: the tray their column on the left)
+			var wt: Rect2 = _yard().wide_tray()
+			tr = Rect2(inv * wt.position, inv * wt.end - inv * wt.position)
 		var hr := port._header.get_global_rect()
 		var tb := port._tabs.get_global_rect()
 		var fx0 := (inv * hr.position).x
@@ -155,7 +157,7 @@ func _lay() -> void:
 		var fr := Rect2(fx0, fy1 - (fx1 - fx0) * 0.3, fx1 - fx0, (fx1 - fx0) * 0.3)
 		desk.lay_wide(tr, fr)
 		var m := vsz.y * 0.09 # (the crest whole on the screen, its ring's bulge too: the tray's top comes down)
-		if trading and desk.top_y() < (inv * Vector2.ZERO).y + m:
+		if (trading or _yard() != null) and desk.top_y() < (inv * Vector2.ZERO).y + m:
 			var dn := (inv * Vector2.ZERO).y + m - desk.top_y()
 			desk.lay_wide(Rect2(tr.position + Vector2(0.0, dn), tr.size - Vector2(0.0, dn)), fr)
 	elif trading: # (the crest's top just under the line's row)

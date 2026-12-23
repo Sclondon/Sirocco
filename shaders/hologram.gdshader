@@ -16,6 +16,7 @@ uniform float seed = 0.0;     // so the goods don't flicker together
 uniform float rim_k = 0.0;
 uniform vec4 rim_col : source_color = vec4(1.0, 0.72, 0.38, 1.0);
 uniform vec3 rim_dir = vec3(0.0);  // model space: the rim is strongest on faces turned this way (0: even all round)
+uniform float scan_k = 0.07; // scanline depth (the shipyard's ships: deeper, so they read as light)
 
 varying vec3 lpos;
 varying vec3 lnrm;
@@ -55,7 +56,7 @@ void fragment() {
 		float grey = dot(c, vec3(0.299, 0.587, 0.114));
 		c = mix(vec3(grey), c, 1.15); // a touch more saturation, so colours hold on the dark cards
 		float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-		float scan = 0.93 + 0.07 * sin(FRAGCOORD.y * 1.7 - TIME * 9.0);
+		float scan = 1.0 - scan_k + scan_k * sin(FRAGCOORD.y * 1.7 - TIME * 9.0);
 		float sweep = smoothstep(0.95, 1.0, fract(lpos.y * 0.9 - TIME * 0.45 + seed));
 		c = c * scan * flick * bright + glow_col.rgb * (fres * 0.3 + sweep * 0.12);
 		if (rim_k > 0.0) {
