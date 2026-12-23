@@ -46,6 +46,9 @@ G="/c/Program Files (x86)/Steam/steamapps/common/Godot Engine/godot.windows.opt.
 "$G" --path .                      # play
 "$G" --path . -- --dev             # with the dev panel (also F1, or five quick taps on the day readout)
 "$G" --path . -- --bot             # the bot flies, trades and fights by itself
+# web build: export, then ALWAYS patch (unpatched, the page's JS heap grows ~15 MB a minute; see the tool's header)
+"$G" --headless --path . --export-release "Web" build/index.html
+node tools/patch_web_gl.js build/index.js
 ```
 
 Dev panel: +1000 gold, repair, force each encounter (pirates, wreck, trader), next hull (paid for), +10 days, warp to course, end run;
