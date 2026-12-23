@@ -1153,68 +1153,52 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   few systems to see it. Legend rows: the four factions and Neutral (hiding one hides its wash). The place card
   shows the port's faction and, once visited, its want as symbols (`_want_on`, dim while sated). Look Claude's.
 - **The flight console** (the user, 2026-12-20: "The controls need to be an interactive spaceship controls kinda like
-  the gulp mobile controls"; v2, 2026-12-21: "The control ui needs to look more futuristic and needs a screen so
-  characters can hail you and other info and things can be shown there like a scanner maybe. You should only move
-  when you move your joystick rather than the lever that controls speed, which should instead control the fold jump",
-  and it "needs to be modular for the components you have installed on your ship (or otherwise on the ship's screen
-  HUD)"): a 3D cockpit console along the bottom of the screen, after Gulp's panel (`Gulp/docs/notes/panel-title-ui.md`).
-  Three housings: the helm (left: the stick, which leans; a red hull lamp that flashes under 30% hull; the two layer
-  keys), the centre (the screen, and under it the chart and ship-viewer keys), the rack (right: one socket per module kind). Look v2 (Claude's picks): dark glossy shells,
-  near-black face plates, bevels catching a gunmetal rim, amber strips along the tops and teal along the feet, glowing
-  teal symbols on dark keys, sand inlays on the cheeks. v1 (sand paint and brass) is retired in `art/console/retired_v1/`.
-  **Flight by the stick** (`Main._fly`): thrust = how far it is pushed (past a 0.12 dead zone), turn = its angle from
-  straight up (full at 45 degrees, pulled back comes about); let go and `Ship.coast` (1.4 s from top speed to a stop,
-  any hull) brings it to rest. The swoop out of orbit holds thrust at 0.9 and the exit leaves it at cruise to coast;
-  a running fold holds thrust at 1. `hud.lever` is no longer a control: a held cruise the bot and tools set. Climbing
-  over a planet moved to keys (R/C), since the stick's up now thrusts; on a phone the held height stays (Claude's call).
-  **The fold lever** (rack, its channel, five violet lamps beside it): flip it UP to charge and engage (the user: "The fold jump switch should flip up not down"), bring it back
-  down to drop out, a tap throws it; untouched it follows the drive (it drops back down when the drive drops out on its
-  own); refused, it knocks back (`ConsoleModel.nudge`). **The screen** (`scripts/ui/console_screen.gd`, `ConsoleScreen`,
-  a 512x389 2D SubViewport drawn on the centre's `Screen` quad by the same console shader): scanner (700 m, heading
-  up; blips by kind from `lanes.groups`, `traffic`, `pirates`, `wing.out`; stations, gates, worlds; the course as a rim
-  arrow), the course and days or the world to dock at, hull / fuel / speed bars, and buttons for modules that found no
-  socket. **Hails** (`ConsoleScreen.hail`, `PopupUI.hail`) are kept but unused since the encounter box (above) took
-  over pirates, traders, wrecks and the tow; the end-of-run card stays on `PopupUI`.
-  **Layer keys and pop-ups** (the user, 2026-12-23: "The land button should be context only button that pops up above
-  the radar ... And the leave button should pop up over the joystick", then "the current land and take off buttons
-  change to the layer switching buttons"). Since "The layer switch buttons should go where the map buttons are and the map buttons where the layer switch
-  are" (the user, same day) the two keys over the stick switch layers: left (the model's `Chart`) down, right
-  (`View`) up (`Console.LAYER_KEYS`), and the chart and ship-viewer keys are under the screen (`Dock` left, `Leave`
-  right; `Console.TOOL_KEYS`, Icon `map` and `ship` drawn over them, always lit: `ConsoleModel.ALWAYS`). The new
-  console model (v4) has the same swap built in under its own names, each lit when `Main.can_switch_layer` allows it, dim otherwise.
-  Their symbol is one bold caret up or down, teal or grey (the user: "The layer switch icons should just be simple
-  carots"; the chart's three layer keys keep their plates), drawn in 2D over the key; the model's own arrows are hidden (`ConsoleModel.hide_signs`) and painted over, and
-  the node names stay until the new console model; all four keys' baked
-  symbols are hidden and painted over. The screen's up/down pair is gone. `FlightPops`
-  (`scripts/ui/flight_pops.gd`, a child of Console, drawn in 2D, not part of the model): Land, a teal main-action
-  plate centred just over the screen housing, only while `_can_dock` (in orbit over a port or at a station: two
-  chevrons coming down onto a pad, a stall's awning in the corner), pulses once when it comes up;
-  Leave, a bronze plate over the stick, only while `Main.can_leave`. Each springs in (overshoot) and shrinks out;
-  touches go to them first. `Console.top()` includes them in flight, so the chase camera and the encounter box stay
-  clear. Symbols in `scripts/ui/flight_glyphs.gd` (`FlightGlyphs`): land and leave (two chevrons rising off a world's
-  curve) are the user's picks of three each (2026-12-23: "Just use these 2"; the rest retired in
-  `scripts/ui/retired/flight_glyphs_candidates_v1.gd.txt`); the port's launch key wears leave too (Icon `"leave"`).
-  E or Enter still docks; R past the top still climbs out of orbit. Look and symbols Claude's picks.
+  the gulp mobile controls"; 2026-12-21: "more futuristic", "a screen so characters can hail you", the stick flies and
+  the lever folds, "modular for the components you have installed"). **Since 2026-12-23 it is the approved v4 desk**
+  (the user approved the console, then "Yes lets remove layers and put everything in": no layer keys). One carved
+  ceramic and bronze desk seen from above, built by `tools/build_console_v4.py` (Blender, ~6 min with the Cycles
+  bake; its docstring lists every part) -> `assets/models/console_v4.glb` (its own camera `ConsoleEye`),
+  `assets/console/console_v4_atlas.png` (1024, lossy 0.85, no mipmaps: the desk is drawn at about one texel a pixel
+  and never moves), `art/console/console_v4.blend`. Left the stick (bronze base plate, collar, grip with finger
+  grooves and two thumb buttons) in a shallow dish; middle the round radar glass in a collar whose lamps are the
+  gauges (hull orange, red flashing under 30%; fuel; fold violet), under it the chart key (`Chart`) and ship-viewer
+  key (`View`), always lit; right fire (a red dome with a crosshair following its curve), the fold lever with five
+  violet lamps, and the launch key, only on ships with a bay (`BlankKeySocket1` otherwise). Land and leave are
+  FlightPops (`scripts/ui/flight_pops.gd`), over the glass's top rim and the stick's head.
+  **Code**: `ConsoleModel` (`scripts/ui/console_model.gd`): a SubViewport with its own world through the glb's
+  camera, MSAA off, at most `RENDER_PIXELS` (~800x450) pixels, scaled to the strip. **It draws a frame only when
+  something on it moves or lights** (`show_state` compares what it would show with the last frame and asks for
+  `UPDATE_ONCE`; gauge segments light in quarter steps, so fuel burning doesn't redraw it each frame; `draws` counts).
+  Parts move by their pivots (stick leans, fire and keys sink along their normals, the lever slides `FoldLo` to
+  `FoldHi`); every glowing part (names ending Glow or Sign, the gauge segments) has its own material copy.
+  `point(name)` / `to_strip` project through the camera, so touches match parts exactly. The glass is not drawn in
+  3D: `glass()` gives its triangles as drawn and `Console._draw` lays `ConsoleScreen`'s picture on them in 2D, so the
+  scanner can move every frame without drawing the desk. `Console` (`scripts/ui/console.gd`): the strip is the
+  screen's width at the camera's aspect upright (~26% of a 390x844 phone); held sideways 30% of the height on a phone
+  (24% desktop) and **split** (`ConsoleModel.pieces`): the one view cut at the centre shelf's seams, helm to the left
+  corner, rack to the right, the centre in the middle, the view open between (touches there pass through). All of it
+  is one canvas item. Touches: pop-ups first; keys within `R_KEY` (0.45 m); the glass and its collar (`on_glass`,
+  -1..1 across it, a tap on the collar counts at the rim); then left of the centre shelf the stick (home at the stick
+  if within 0.8 m, full at `STICK_FULL` 0.6 m), right of it the lever's band (`R_LEVER` either side of its grip, rest
+  to thrown) and otherwise fire. `point(name)` and `top()` keep working for older scripts ("Dock"/"Leave" are the
+  chart/viewer keys). `ConsoleScreen` (`scripts/ui/console_screen.gd`): the round glass, 512 units drawn at 384 px,
+  amber on near-black: scanner (700 m, heading up; blips, stations, gates with tolls, worlds, course arrow), the world
+  to dock at or course and days over it, a speed arc on the left rim, overflow module buttons round along the bottom,
+  hails (unused since the encounter box) with the caller's round portrait and reply plates. **Memory** (2026-12-23, a
+  3x phone, 1170 px across): render target 800x450 colour + depth 2.75 MB, atlas 4.0 MB, glass 0.56 MB, 7.3 MB in
+  all (the budget is ~8 MB; the old v2 console's MSAA target alone was ~9.4 MB). Check: `tools/console_check.gd`
+  (stills in flight, steering, fold, carrier, hail, orbit; a fake-touch run of every control; DRAWS at rest; MEM;
+  `--clip` frames of steering and folding; `--phone` for the sideways split). Look, layout and numbers Claude's,
+  the console's look the user's approval. **Retired, kept, out of the export** (`exclude_filter`): v2
+  (`assets/models/console.glb`, `console_atlas.png`, `tools/build_console.py`, `console_shots.gd`; v1 in
+  `art/console/retired_v1/`) and v3 (`console_v3.glb`, `console_v3_atlas.png`); v4's look tools
+  (`tools/console_v4_look.gd`, `console_v4_glass.gd`) stay as tools.
   **Modules** (`scripts/ship_modules.gd`, `ShipModules`): `components(run)` is the one list of what is fitted ("fold",
-  "guns", "bay", and "layers" on every ship, which lights the two layer keys; a hull row may say `"fold": false` / `"guns": false`); the ship viewer reads the same list. `LIST` maps
-  component -> control (socket kind, 3D part name in the glb, icon, rank, hold); `fit` fills `SOCKETS` by rank and
-  sends the rest to the screen; `hook(id, can, use, up)` wires a control. Console refits itself whenever the list
-  changes (a hull bought). To add a component: a row (or `register`), a hook, and a part at a socket in
-  `build_console.py` if it should be physical. Model `tools/build_console.py` (Blender, ~2 min with the Cycles
-  bake; housings, modules and blank covers baked as three groups) -> `assets/models/console.glb` (~6,450 triangles,
-  0 inside out), `assets/console/console_atlas.png`, `art/console/console.blend`; `tools/console_shots.gd
-  --kit=basic|carrier [--extra]` takes stills driven by fake touches. Code: `console_model.gd` (`ConsoleModel`, a
-  SubViewport with its own World3D, a far narrow-lens camera, so `to_screen` maps touches to parts by sum),
-  `console.gd` (`Console`: the touches, several fingers at once), `control_state.gd`. Paint: one unshaded shader
-  (`shaders/console.gdshader`), one material per paint name, own copies for lamps, key symbols and the fire cap; the
-  strips glow by the shared paint's `glow`. Numbers in CAPITALS are in both `build_console.py` and `ConsoleModel`:
-  change both. Layout: 720 units across a portrait phone (shrinks if narrower; about 22% of a 390x844 screen); on
-  wide screens sized by height (`Console.unit`: under a quarter on a desktop, about a third on a phone held sideways),
-  and there the centre housing stands beside the rack, not in the middle where it hid the ship. The housings stand
-  `ConsoleModel.LIFT` (0.14 m) off the bottom edge (the first live build was cut off at 1568x778). Decision (Claude's
-  pick, after Gulp's): SubViewport + own world, viewport only the bottom strip; the screen a second small 2D viewport
-  drawn by the same shader (no new program). Look, layout, the stick's mapping, the coast time and the screen's
-  contents are Claude's picks, not yet seen by the user.
+  "guns", "bay"; a hull row may say `"fold": false` / `"guns": false`); the ship viewer reads the same list. `LIST`
+  maps component -> control (socket kind, part name in the glb: `ModFire`, `ModFold`, `ModLaunch`, icon, rank, hold);
+  `fit` fills `SOCKETS` (`FireSocket`, `LeverSocket`, `KeySocket1`, each with a `Blank<socket>` cover) by rank and
+  sends the rest to the glass; `hook(id, can, use, up)` wires a control. To add one: a row, a hook, and a part at a
+  socket in `build_console_v4.py`.
 - **Decision: station, satellites and city miniatures are one-mesh models coloured by a role palette** (the user,
   2026-12-21: "concept art / models for a space station, satellites, and building minituares to put on the planets to
   represent cities"). `tools/build_stations.py` (Blender, ~2 min for all, `--only a,b`, `--look <dir>` renders four
