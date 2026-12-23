@@ -35,6 +35,7 @@ const VOICES := {
 }
 const MIN_GAP := 0.075 # seconds between two syllables at the least
 const PLAYERS := 3
+const AUTO_RATE := 64.0 # letters a second for say(), the encounter box's typing
 const SAVE := "user://settings.cfg" # [sound] muted
 
 static var me: Voice
@@ -44,6 +45,8 @@ var _unlocked := false # no sound before the first press (browsers allow audio o
 var _away := false # the page is hidden or the window has lost focus
 var _js_cb: JavaScriptObject # the page's visibilitychange listener (kept, or it is collected)
 var _fades := {}
+var _auto := -1.0 # say(): seconds into a line that shows whole, typed here at the box's pace (-1: off)
+var _auto_text := ""
 var _sets := {}
 var _pool: Array[AudioStreamPlayer] = []
 var _next := 0
@@ -200,9 +203,36 @@ func _apply() -> void:
 			p.stop()
 
 
+## A line that shows all at once (a card, a toast): spoken as if typed at the box's pace (AUTO_RATE letters a second,
+## pause_after at commas and stops). Call stop() if it goes away early. A faction index is turned into its name.
+func say(voice: Variant, text: String, who := "") -> void:
+	if voice is int:
+		voice = String(Data.FACTIONS[voice]["name"]) if voice >= 0 and voice < Data.FACTIONS.size() else "trader"
+	begin(String(voice), text, who)
+	_auto = 0.0
+	_auto_text = text
+
+
+func _process(dt: float) -> void:
+	if _auto < 0.0:
+		return
+	_auto += dt
+	var acc := 0.0
+	var n := 0
+	while n < _auto_text.length():
+		acc += 1.0 / AUTO_RATE + pause_after(_auto_text[n])
+		if acc > _auto:
+			break
+		n += 1
+	shown(n)
+	if n >= _auto_text.length():
+		_auto = -1.0
+
+
 ## A line starts typing.
 func begin(voice: String, text: String, who := "") -> void:
 	stop()
+	_auto = -1.0
 	_voice = key(voice)
 	_plan = plan(voice, text, who) if _sets.has(_voice) else []
 	_at = 0
@@ -242,6 +272,7 @@ func shown(n: int) -> void:
 ## clicks).
 func stop() -> void:
 	_plan = []
+	_auto = -1.0
 	_at = 0
 	for p in _pool:
 		if p.playing and not _fades.has(p):

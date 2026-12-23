@@ -110,6 +110,14 @@ func _run() -> void:
 	_ok(AudioServer.is_bus_mute(0), "away: muted")
 	v._set_away(false)
 	_ok(not AudioServer.is_bus_mute(0), "back: sound again")
+	# say(): a whole line spoken by itself, a faction by index
+	heard.clear()
+	v.say(1, "Take it. Let us go.")
+	await create_timer(0.6).timeout
+	_ok(heard.size() >= 2 and heard.all(func(h): return h[0] == "Vael"), "say() speaks a whole line by itself (%d)" % heard.size())
+	n = heard.size()
+	await create_timer(0.3).timeout
+	_ok(heard.size() == n, "say() ends with its line")
 	Voice.set_muted(was)
 	# the pauses keep two lines of the box short
 	var two := "You're heavy and slow. 60 in coin, and nobody has to aim. Wrong answer."
