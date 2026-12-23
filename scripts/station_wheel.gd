@@ -11,7 +11,7 @@ extends Node3D
 
 const PARTS := "res://assets/models/stations/wheel/wheel_parts.glb"
 const DRESS := "res://assets/models/stations/wheel/wheel_dress_%s.glb"
-const PALETTES := "res://assets/models/stations/palettes/%s"
+const PALETTES := "res://assets/models/stations/wheel/pal_%s"  # (the wheel's own muted palettes, 64 px)
 const DETAIL := "res://assets/models/stations/wheel/wheel_detail.png"
 const SIDES := ["ossuren", "vael", "karst", "nacre", "corith", "neutral"]
 const RADIUS := {"single": 15.0, "double": 20.0}   # outer ring radius as drawn at scale 1

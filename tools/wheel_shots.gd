@@ -120,6 +120,25 @@ func _run() -> void:
 				main.cam.look_at(shots[k][1], Vector3.UP)
 				await _frames(4)
 				await _shot("pair_%s_%d" % [side, k])
+		"compare":
+			# beside the player's carrier and a house ship, at docking distance and so far off the station is ~40 px
+			var hs: Node3D = Models.house_ship(String(Data.HOUSE_SHIPS["Vael"]["model"] if side == "vael" else Data.HOUSE_SHIPS.values()[0]["model"]))
+			lanes.add_child(hs)
+			var view := sun.rotated(Vector3.UP, 0.75)
+			(o["node"] as Node3D).look_at(sp + view.rotated(Vector3.UP, -0.5), Vector3.UP)
+			var side_v := view.cross(Vector3.UP).normalized()
+			hs.position = sp + view * 34.0 + side_v * 22.0 + Vector3(0, 3, 0)
+			hs.look_at(hs.position - side_v, Vector3.UP)
+			var dk := sp + view * 48.0
+			_place(dk, (sp - dk).normalized())
+			await _frames(40)
+			await _shot("cmp_dock_%s" % side)
+			for d in [260.0, 700.0]:
+				var far: Vector3 = sp + view * float(d)
+				_place(far, (sp - far).normalized())
+				hs.position = sp + view * 34.0 + side_v * 22.0
+				await _frames(40)
+				await _shot("cmp_far%d_%s" % [int(d), side])
 		"dresses":
 			_place(sp + sun * 90.0, -sun)
 			await _frames(30)

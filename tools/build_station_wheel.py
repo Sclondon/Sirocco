@@ -32,10 +32,9 @@ PAL = os.path.join(ROOT, "assets", "models", "stations", "palettes")
 ART = os.path.join(ROOT, "art", "stations", "wheel")
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 LOOK = ARGS[ARGS.index("--look") + 1] if "--look" in ARGS else None
-TEX, GRID = 256, 4
+TEX, GRID = 64, 4      # the wheel's own palettes: 16 px flat swatches (wheel/pal_<side>.png and _emit)
 SW = TEX // GRID
 ROLES = ["base", "base2", "accent", "trim", "dark", "glow", "window", "ground", "special"]
-PLATE_TEXEL = (40, 30)
 DEG = math.pi / 180
 SIDES = ["ossuren", "vael", "karst", "nacre", "corith", "neutral"]
 
@@ -53,38 +52,57 @@ DOUBLE = {"ring": [(4.2, 1.0), (-6.4, 0.68)], "spindle": (-13.4, 8.6), "head": 8
 _parts = []  # (object, role, closed, wanted normal or None)
 
 
-# ---------------------------------------------------------------- palette texels
-
-def find_window_texel():
-    idx = ROLES.index("window")
-    sx, sy = idx % GRID, idx // GRID
-    ok = np.ones((SW, SW), bool)
-    for f in sorted(os.listdir(PAL)):
-        if not f.endswith("_emit.png"):
-            continue
-        im = bpy.data.images.load(os.path.join(PAL, f))
-        px = np.array(im.pixels[:], np.float32).reshape(TEX, TEX, 4)[::-1]
-        sw = px[sy * SW:(sy + 1) * SW, sx * SW:(sx + 1) * SW, :3].sum(axis=2) > 0.6
-        lit = sw.copy()
-        lit[1:, :] &= sw[:-1, :]
-        lit[:-1, :] &= sw[1:, :]
-        lit[:, 1:] &= sw[:, :-1]
-        lit[:, :-1] &= sw[:, 1:]
-        ok &= lit
-        bpy.data.images.remove(im)
-    ys, xs = np.nonzero(ok)
-    k = int(np.argmin((xs - 32) ** 2 + (ys - 32) ** 2))
-    return int(xs[k]), int(ys[k])
+# ---------------------------------------------------------------- the palettes
+# The coordinator (2026-12-23, of the first wheels: "bright plastic toys next to the approved ships"): the body is the
+# ships' sand-worn, darker, muted plating on every side; the side's deep colour (base2) on about a quarter of it
+# (spokes, band, cheeks, dress); accent the side's own material (bone, glass, shell...). Linear-ish sRGB values.
+PLATE = (0.27, 0.25, 0.22)
+PALETTES = {
+    #          base     base2 (deep)          accent                trim                  glow               special
+    "ossuren": (PLATE, (0.42, 0.31, 0.13), (0.66, 0.6, 0.48), (0.28, 0.22, 0.14), (1.0, 0.72, 0.3), (0.3, 0.27, 0.22)),
+    "vael": (PLATE, (0.1, 0.17, 0.36), (0.2, 0.36, 0.62), (0.24, 0.25, 0.27), (0.35, 0.6, 1.0), (0.3, 0.3, 0.32)),
+    "karst": ((0.15, 0.14, 0.15), (0.3, 0.05, 0.06), (0.22, 0.2, 0.2), (0.09, 0.08, 0.09), (1.0, 0.16, 0.08), (0.2, 0.18, 0.18)),
+    "nacre": (PLATE, (0.27, 0.16, 0.34), (0.62, 0.58, 0.62), (0.26, 0.22, 0.26), (0.75, 0.45, 1.0), (0.3, 0.27, 0.3)),
+    "corith": ((0.5, 0.47, 0.41), (0.55, 0.42, 0.17), (0.66, 0.62, 0.54), (0.5, 0.38, 0.15), (1.0, 0.9, 0.62), (0.4, 0.38, 0.34)),
+    "neutral": (PLATE, (0.3, 0.26, 0.22), (0.4, 0.37, 0.33), (0.24, 0.22, 0.2), (1.0, 0.7, 0.35), (0.27, 0.26, 0.25)),
+}
+WINDOW = (1.0, 0.82, 0.52)
 
 
-WINDOW_TEXEL = None
+def write_png_rgb(arr, path):
+    a = (np.clip(arr, 0, 1) * 255 + 0.5).astype(np.uint8)
+    h, w, _ = a.shape
+    raw = b"".join(b"\x00" + a[r].tobytes() for r in range(h))
+
+    def chunk(t, data):
+        c = struct.pack(">I", len(data)) + t + data
+        return c + struct.pack(">I", zlib.crc32(t + data) & 0xFFFFFFFF)
+
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+    png += chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+    with open(path, "wb") as f:
+        f.write(png)
+
+
+def write_palettes():
+    for side, (base, base2, accent, trim, glow, special) in PALETTES.items():
+        col = {"base": base, "base2": base2, "accent": accent, "trim": trim, "dark": (0.05, 0.045, 0.04),
+               "glow": glow, "window": WINDOW, "ground": base, "special": special}
+        img = np.zeros((TEX, TEX, 3), np.float32)
+        emit = np.zeros((TEX, TEX, 3), np.float32)
+        for i, r in enumerate(ROLES):
+            sx, sy = i % GRID, i // GRID
+            img[sy * SW:(sy + 1) * SW, sx * SW:(sx + 1) * SW] = col[r]
+            if r in ("glow", "window"):
+                emit[sy * SW:(sy + 1) * SW, sx * SW:(sx + 1) * SW] = col[r]
+        write_png_rgb(img, os.path.join(OUT, "pal_%s.png" % side))
+        write_png_rgb(emit, os.path.join(OUT, "pal_%s_emit.png" % side))
 
 
 def role_uv(role):
     idx = ROLES.index(role)
     sx, sy = idx % GRID, idx // GRID
-    x, y = WINDOW_TEXEL if role == "window" else PLATE_TEXEL
-    return ((sx * SW + x + 0.5) / TEX, 1.0 - (sy * SW + y + 0.5) / TEX)
+    return ((sx * SW + SW / 2) / TEX, 1.0 - (sy * SW + SW / 2) / TEX)
 
 
 # ---------------------------------------------------------------- geometry (build frame)
@@ -222,53 +240,93 @@ RING_SEC = [(R_IN, -1.5), (R_IN + 0.5, -HALF_W), (R_OUT - 0.5, -HALF_W), (R_OUT,
             (R_OUT, 1.5), (R_OUT - 0.5, HALF_W), (R_IN + 0.5, HALF_W), (R_IN, 1.5)]
 
 
+def seg_bounds():
+    """Uneven segment ends round the ring (fixed: the same every build)."""
+    rng = np.random.RandomState(7)
+    w = rng.uniform(0.6, 1.5, SEGS)
+    a = np.concatenate([[0.0], np.cumsum(w)])
+    return list(a / a[-1] * 2 * math.pi + 4 * DEG)
+
+
+SLABS = [2, 7, 11, 16, 20]    # segments clad in a big plain raised slab
+
+
 def ring():
-    step = 2 * math.pi / SEGS
+    rng = np.random.RandomState(11)
+    b = seg_bounds()
+    claimed = lambda a: any(abs((a - c + math.pi) % (2 * math.pi) - math.pi) < CLAIM_HALF + 2 * DEG for c in CLAIM)
     for i in range(SEGS):
-        a0, a1 = i * step, (i + 1) * step
-        arc("base", RING_SEC, a0 + 0.55 * DEG, a1 - 0.55 * DEG, 2, "seg")
-        # the side's band round the outside, and two rows of windows either side of it
-        arc("base2", [(R_OUT - 0.1, -0.55), (R_OUT + 0.22, -0.55), (R_OUT + 0.22, 0.55), (R_OUT - 0.1, 0.55)],
-            a0 + 1.2 * DEG, a1 - 1.2 * DEG, 2, "band")
-        for k in range(5):
-            a = a0 + step * (k + 0.5) / 5
-            for z in (-1.1, 1.1):
-                quad("window", P(R_OUT, z, a), tangent(a) * 0.26, Vector((0, 0, 0.17)), radial(a), "win")
-        for k in range(3):
-            a = a0 + step * (k + 0.5) / 3
-            quad("window", P(R_IN, 0.0, a), tangent(a) * 0.4, Vector((0, 0, 0.2)), -radial(a), "win_in")
-        # the front and back faces: a recessed panel line in dark
+        a0, a1 = b[i], b[i + 1]
+        steps = max(2, int((a1 - a0) / (5 * DEG)))
+        arc("base", RING_SEC, a0 + 0.5 * DEG, a1 - 0.5 * DEG, steps, "seg")
+        mid = (a0 + a1) / 2
+        if i in SLABS and not claimed(mid):
+            # a heavy plain slab over the outside and both faces
+            arc("base", [(R_IN + 0.9, -HALF_W - 0.25), (R_OUT + 0.3, -HALF_W - 0.25), (R_OUT + 0.3, HALF_W + 0.25),
+                         (R_IN + 0.9, HALF_W + 0.25)], a0 + 1.6 * DEG, a1 - 1.6 * DEG, steps, "slab")
+        else:
+            # the side's band round the outside, and small windows in rows either side of it
+            arc("base2", [(R_OUT - 0.1, -0.6), (R_OUT + 0.18, -0.6), (R_OUT + 0.18, 0.6), (R_OUT - 0.1, 0.6)],
+                a0 + 1.0 * DEG, a1 - 1.0 * DEG, steps, "band")
+            n = int((a1 - a0) * R_OUT / 0.55)
+            for row in (-1.05, -1.4, 1.05, 1.4):
+                for k in range(n):
+                    if rng.rand() < 0.35:
+                        continue
+                    a = a0 + (a1 - a0) * (k + 0.5) / n
+                    quad("window", P(R_OUT, row, a), tangent(a) * 0.11, Vector((0, 0, 0.07)), radial(a), "win")
+        n = int((a1 - a0) * R_IN / 0.7)
+        for k in range(n):
+            if rng.rand() < 0.4:
+                continue
+            a = a0 + (a1 - a0) * (k + 0.5) / n
+            quad("window", P(R_IN, 0.0, a), tangent(a) * 0.13, Vector((0, 0, 0.08)), -radial(a), "win_in")
+        # front and back faces: recessed panel lines, and a few windows low on the faces
         for z in (-HALF_W, HALF_W):
-            quad("dark", P((R_IN + R_OUT) / 2, z, (a0 + a1) / 2), tangent((a0 + a1) / 2) * (R_OUT * step * 0.38),
-                 radial((a0 + a1) / 2) * 0.35, Vector((0, 0, 1 if z > 0 else -1)), "seam")
+            quad("dark", P((R_IN + R_OUT) / 2 + 0.4, z, mid), tangent(mid) * (R_OUT * (a1 - a0) * 0.4),
+                 radial(mid) * 0.06, Vector((0, 0, 1 if z > 0 else -1)), "seam")
+            quad("dark", P(R_IN + 1.1, z, mid), tangent(mid) * (R_IN * (a1 - a0) * 0.38),
+                 radial(mid) * 0.05, Vector((0, 0, 1 if z > 0 else -1)), "seam")
+            for k in range(int((a1 - a0) * R_OUT / 1.2)):
+                if rng.rand() < 0.5:
+                    continue
+                a = a0 + (a1 - a0) * (k + 0.5) / int((a1 - a0) * R_OUT / 1.2)
+                quad("window", P(R_OUT - 0.9, z, a), tangent(a) * 0.1, radial(a) * 0.07,
+                     Vector((0, 0, 1 if z > 0 else -1)), "win_face")
     # joints between segments: recessed dark collars
-    for i in range(SEGS):
-        a = i * step
-        arc("dark", [(R_IN + 0.3, -1.7), (R_OUT - 0.3, -1.7), (R_OUT - 0.3, 1.7), (R_IN + 0.3, 1.7)],
-            a - 0.7 * DEG, a + 0.7 * DEG, 1, "joint")
+    for a in b[:-1]:
+        arc("dark", [(R_IN + 0.3, -HALF_W + 0.3), (R_OUT - 0.3, -HALF_W + 0.3), (R_OUT - 0.3, HALF_W - 0.3),
+                     (R_IN + 0.3, HALF_W - 0.3)], a - 0.6 * DEG, a + 0.6 * DEG, 1, "joint")
     # heavy collars where the spokes meet the ring
     for a in SPOKES:
-        arc("trim", [(R_IN - 0.4, -2.4), (R_OUT + 0.5, -2.4), (R_OUT + 0.5, 2.4), (R_IN - 0.4, 2.4)],
-            a - 3.6 * DEG, a + 3.6 * DEG, 2, "collar")
-        for s in (-1, 1):
-            quad("glow", P(R_OUT + 0.5, s * 1.6, a), tangent(a) * 0.5, Vector((0, 0, 0.18)), radial(a), "collar_lamp")
-    # three massive spokes, tapering out from the hub, a light banner down each front face
+        arc("trim", [(R_IN - 0.5, -2.5), (R_OUT + 0.6, -2.5), (R_OUT + 0.6, 2.5), (R_IN - 0.5, 2.5)],
+            a - 4.2 * DEG, a + 4.2 * DEG, 2, "collar")
+        for s_ in (-1, 1):
+            quad("glow", P(R_OUT + 0.6, s_ * 1.7, a), tangent(a) * 0.3, Vector((0, 0, 0.1)), radial(a), "collar_lamp")
+    # three massive spokes in the side's colour, tapering out from the hub, a thin light line down each face
     for a in SPOKES:
         r0, r1 = HUB_R - 0.3, R_IN + 0.2
-        s0 = [P(r0, z, a) + tangent(a) * t for t, z in ((-1.3, -1.5), (1.3, -1.5), (1.3, 1.5), (-1.3, 1.5))]
+        s0 = [P(r0, z, a) + tangent(a) * t for t, z in ((-1.4, -1.6), (1.4, -1.6), (1.4, 1.6), (-1.4, 1.6))]
         s1 = [P(r1, z, a) + tangent(a) * t for t, z in ((-1.0, -1.2), (1.0, -1.2), (1.0, 1.2), (-1.0, 1.2))]
-        loft("base", [s0, s1], "spoke")
-        for z in (-1.5, 1.5):
+        loft("base2", [s0, s1], "spoke")
+        for z in (-1.6, 1.6):
             rr = (r0 + r1) / 2
-            quad("glow", P(rr, z * 0.92, a) + Vector((0, 0, 0.0)), radial(a) * (r1 - r0) * 0.36, tangent(a) * 0.22,
+            quad("glow", P(rr, z * 0.92, a), radial(a) * (r1 - r0) * 0.32, tangent(a) * 0.06,
                  Vector((0, 0, 1 if z > 0 else -1)), "banner")
+            quad("dark", P(rr, z * 0.92, a) + tangent(a) * 0.55, radial(a) * (r1 - r0) * 0.4, tangent(a) * 0.05,
+                 Vector((0, 0, 1 if z > 0 else -1)), "spoke_seam")
+            quad("dark", P(rr, z * 0.92, a) - tangent(a) * 0.55, radial(a) * (r1 - r0) * 0.4, tangent(a) * 0.05,
+                 Vector((0, 0, 1 if z > 0 else -1)), "spoke_seam")
     # the hub drum (turns with the ring)
     prism("base", (0, 0), HUB_R, -2.4, 2.4, seg=12, phase=math.pi / 12, name="hub")
     for z0, z1 in ((-2.6, -1.9), (1.9, 2.6)):
         prism("trim", (0, 0), HUB_R + 0.4, z0, z1, seg=12, phase=math.pi / 12, name="hub_collar")
-    for i in range(12):
-        a = 2 * math.pi * i / 12
-        quad("window", P(HUB_R * math.cos(math.pi / 12), 0.0, a), tangent(a) * 0.6, Vector((0, 0, 0.22)), radial(a), "hub_win")
+    for i in range(36):
+        a = 2 * math.pi * (i + 0.5) / 36
+        if i % 3 == 1:
+            continue
+        quad("window", P(HUB_R * math.cos(math.pi / 12) * 0.99, 0.5 * (1 if i % 2 else -1), a), tangent(a) * 0.12,
+             Vector((0, 0, 0.08)), radial(a), "hub_win")
 
 
 def ring_beacons():
@@ -289,42 +347,44 @@ def spindle(z0, z1):
 
 
 def head():
-    """The docking bay, still while the ring turns: a heavy head on the spindle's front end, its bay open forward."""
+    """The docking bay, still while the ring turns: a heavy bow on the spindle's front end, chamfered and tapering
+    forward, the bay a tunnel cut into its face (one closed solid: the outer sections, the face, the tunnel)."""
     W, H, D = 2.3, 1.35, 3.6   # the bay's half width, half height, depth
-    X, Y = 4.0, 3.5            # the head's half width and half height
     L = 6.6                    # length (from its back, z 0)
-    loft("trim", [[Vector((2.4 * math.cos(2 * math.pi * i / 8 + math.pi / 8), 2.4 * math.sin(2 * math.pi * i / 8 + math.pi / 8), 0.0)) for i in range(8)],
-                  [Vector((3.6 * math.cos(2 * math.pi * i / 8 + math.pi / 8), 3.4 * math.sin(2 * math.pi * i / 8 + math.pi / 8), 1.2)) for i in range(8)]], "neck")
-    # the frame round the bay: top, bottom, sides, chamfered toward the front
-    box("base", (-X, H, 1.2), (X, Y, L), "head_top")
-    box("base", (-X, -Y, 1.2), (X, -H, L), "head_bottom")
-    box("base", (-X, -H, 1.2), (-W, H, L), "head_left")
-    box("base", (W, -H, 1.2), (X, H, L), "head_right")
-    box("dark", (-W, -H, 1.2), (W, H, L - D), "bay_back")
-    # heavy cheeks and a brow: the side's colour
-    for s in (-1, 1):
-        box("base2", (min(s * X, s * (X + 0.6)), -2.4, 1.6), (max(s * X, s * (X + 0.6)), 2.4, L - 0.8), "cheek")
-    box("base2", (-X + 0.6, Y, 2.0), (X - 0.6, Y + 0.5, L - 0.6), "brow")
-    # the mouth's rim and the bay's lights
-    for (a, b) in [((-W - 0.25, H, L), (W + 0.25, H + 0.25, L + 0.25)), ((-W - 0.25, -H - 0.25, L), (W + 0.25, -H, L + 0.25)),
-                   ((-W - 0.25, -H, L), (-W, H, L + 0.25)), ((W, -H, L), (W + 0.25, H, L + 0.25))]:
-        box("accent", a, b, "rim")
-    quad("glow", (0, 0, L - D), Vector((W * 0.8, 0, 0)), Vector((0, H * 0.5, 0)), (0, 0, 1), "bay_light")
+
+    def octa(x, y, z, cx=0.62, cy=0.5):
+        return [Vector(p + (z,)) for p in ((x, cy * y), (cx * x, y), (-cx * x, y), (-x, cy * y), (-x, -cy * y),
+                                            (-cx * x, -y), (cx * x, -y), (x, -cy * y))]
+
+    loft("base", [octa(2.6, 2.4, 0.0), octa(4.2, 3.5, 1.0), octa(4.6, 3.8, 2.6), octa(4.3, 3.55, 4.8),
+                  octa(3.4, 2.75, L), octa(W, H, L, 0.75, 0.62), octa(W, H, L - D, 0.75, 0.62)], "bow")
+    # the bay's back and walls in shadow, its lights
+    quad("dark", (0, 0, L - D), Vector((W * 0.98, 0, 0)), Vector((0, H * 0.98, 0)), (0, 0, 1), "bay_back")
+    quad("glow", (0, 0, L - D), Vector((W * 0.7, 0, 0)), Vector((0, H * 0.35, 0)), (0, 0, 1), "bay_light")
     for x in (-1.2, 1.2):
-        quad("glow", (x, -H, L - D / 2), Vector((0.12, 0, 0)), Vector((0, 0, D * 0.45)), (0, 1, 0), "bay_floor")
-    for k in range(4):
-        quad("window", (-1.5 + k, H, L - D / 2), Vector((0.3, 0, 0)), Vector((0, 0, 0.5)), (0, -1, 0), "bay_ceiling")
-    for s in (-1, 1):
-        for k in range(3):
-            quad("window", (s * W, 0.0, L - 0.6 - k * 1.1), Vector((0, 0.5, 0)), Vector((0, 0, 0.3)), (-s, 0, 0), "bay_wall")
-    # the landing deck, out under the mouth, its edge lit
-    box("trim", (-W - 0.4, -H - 0.45, L), (W + 0.4, -H, L + 1.6), "deck")
+        quad("glow", (x, -H * 0.98, L - D / 2), Vector((0.08, 0, 0)), Vector((0, 0, D * 0.45)), (0, 1, 0), "bay_floor")
+    for k in range(6):
+        quad("window", (-1.25 + k * 0.5, H * 0.98, L - D / 2), Vector((0.12, 0, 0)), Vector((0, 0, 0.35)), (0, -1, 0), "bay_ceiling")
+    for s_ in (-1, 1):
+        for k in range(5):
+            quad("window", (s_ * W * 0.98, 0.0, L - 0.5 - k * 0.65), Vector((0, 0.35, 0)), Vector((0, 0, 0.12)), (-s_, 0, 0), "bay_wall")
+    # the mouth's rim and the landing deck, its edge lit
+    for (a, b) in [((-W - 0.3, H, L), (W + 0.3, H + 0.3, L + 0.3)), ((-W - 0.3, -H - 0.3, L), (W + 0.3, -H, L + 0.3)),
+                   ((-W - 0.3, -H, L), (-W, H, L + 0.3)), ((W, -H, L), (W + 0.3, H, L + 0.3))]:
+        box("trim", a, b, "rim")
+    box("trim", (-W - 0.4, -H - 0.5, L), (W + 0.4, -H - 0.05, L + 1.6), "deck")
     for x in (-1.6, -0.55, 0.55, 1.6):
-        quad("glow", (x, -H, L + 1.4), Vector((0.2, 0, 0)), Vector((0, 0, 0.1)), (0, 1, 0), "deck_lamp")
-    # rows of windows down the head's flanks
-    for s in (-1, 1):
-        for k in range(4):
-            quad("window", (s * (X + 0.6), 0.0, 2.4 + k * 0.95), Vector((0, 0.9, 0)), Vector((0, 0, 0.18)), (s, 0, 0), "flank_win")
+        quad("glow", (x, -H - 0.05, L + 1.45), Vector((0.16, 0, 0)), Vector((0, 0, 0.08)), (0, 1, 0), "deck_lamp")
+    # cheeks in the side's colour along the bow's flanks, a brow over the mouth
+    for s_ in (-1, 1):
+        box("base2", (min(s_ * 4.35, s_ * 4.85), -1.6, 1.4), (max(s_ * 4.35, s_ * 4.85), 1.6, 4.6), "cheek")
+        for k in range(10):
+            quad("window", (s_ * 4.86, 1.0 - (k % 2) * 0.3, 1.7 + (k // 2) * 0.6), Vector((0, 0.07, 0)),
+                 Vector((0, 0, 0.11)), (s_, 0, 0), "flank_win")
+    box("base2", (-2.6, 3.2, 1.6), (2.6, 3.75, 5.2), "brow")
+    # panel lines over the bow's top
+    for z in (1.8, 3.4):
+        quad("dark", (0, 3.78 + (z - 2.6) * -0.02, z), Vector((2.2, 0, 0)), Vector((0, 0, 0.05)), (0, 1, 0), "bow_seam")
 
 
 def head_beacons():
@@ -340,17 +400,27 @@ def claim_arcs():
 
 def dress_ring(side):
     if side == "ossuren":
-        # vertebrae: bone collars with a spine standing out, gold between
+        # a few huge curved bone arches over the ring (the coordinator: "a few huge curved bone arches"), a long bone
+        # saddle along the rim between them, gold light at their feet
         for a0, a1, c in claim_arcs():
-            for k in range(7):
-                a = a0 + (a1 - a0) * (k + 0.5) / 7
-                sec = [(R_IN - 0.35, -2.25), (R_OUT + 0.3, -2.25), (R_OUT + 2.4, -0.35), (R_OUT + 2.4, 0.35),
-                       (R_OUT + 0.3, 2.25), (R_IN - 0.35, 2.25)]
-                arc("base", sec, a - 1.1 * DEG, a + 1.1 * DEG, 1, "vertebra")
-            arc("accent", [(R_OUT - 0.05, -1.0), (R_OUT + 0.5, -1.0), (R_OUT + 0.5, 1.0), (R_OUT - 0.05, 1.0)], a0, a1, 6, "saddle")
-            for k in range(6):
-                a = a0 + (a1 - a0) * (k + 1) / 7
-                quad("glow", P(R_OUT + 0.5, 0.0, a), tangent(a) * 0.35, Vector((0, 0, 0.6)), radial(a), "gold")
+            for a in (c - 8 * DEG, c + 8 * DEG):
+                pts = []
+                for k in range(11):
+                    t = k / 10
+                    th = math.pi * t
+                    z = -(HALF_W + 1.3) * math.cos(th)
+                    r = R_OUT - 0.2 + 5.2 * math.sin(th) ** 0.85
+                    pts.append(P(r, z, a + 3 * DEG * math.sin(th)))
+                for k in range(10):
+                    w = 1.15 - 0.55 * math.sin(math.pi * (k + 0.5) / 10)
+                    rod("accent", pts[k], pts[k + 1], w, w * 0.85, "arch", up=tangent(a))
+                for z in (-(HALF_W + 1.3), HALF_W + 1.3):
+                    box("accent", P(R_OUT - 0.2, z, a) - Vector((0.8, 0.8, 0.8)), P(R_OUT - 0.2, z, a) + Vector((0.8, 0.8, 0.8)), "knuckle")
+                    quad("glow", P(R_OUT + 0.62, z * 0.75, a), tangent(a) * 0.4, Vector((0, 0, 0.12)), radial(a), "gold")
+            arc("accent", [(R_OUT - 0.05, -0.9), (R_OUT + 0.7, -0.5), (R_OUT + 0.7, 0.5), (R_OUT - 0.05, 0.9)],
+                a0, a1, 8, "saddle")
+            arc("base2", [(R_OUT - 0.1, -1.9), (R_OUT + 0.3, -1.9), (R_OUT + 0.3, 1.9), (R_OUT - 0.1, 1.9)],
+                a0 - 4 * DEG, a1 + 4 * DEG, 8, "claim")
     elif side == "vael":
         # tinted glass teardrops along the ring, held in white collars
         for a0, a1, c in claim_arcs():
@@ -383,17 +453,20 @@ def dress_ring(side):
             arc("base2", [(R_OUT + 1.0, -3.2), (R_OUT + 2.8, -3.2), (R_OUT + 2.8, 3.2), (R_OUT + 1.0, 3.2)],
                 c - 1.2 * DEG, c + 1.2 * DEG, 1, "anvil_band")
     elif side == "nacre":
-        # scallop shells: ridged fans standing out from the ring, pearl and purple
+        # two big ridged shell plates lying along the ring per claimed arc, hinged at one end, fanning along the rim
         for a0, a1, c in claim_arcs():
-            hinge = P(R_OUT + 0.2, 0.0, c)
-            for i in range(11):
-                t = i / 10 - 0.5
-                d = (radial(c) * math.cos(t * 2.6) + tangent(c) * math.sin(t * 2.6)).normalized()
-                ln = 4.2 * (1.0 - abs(t) * 0.45)
-                tip = hinge + d * ln
-                rod("base" if i % 2 else "base2", hinge, tip, 0.7 if i % 2 else 0.5, 3.2 - abs(t) * 2.2, "ridge", up=(0, 0, 1))
-            arc("base2", [(R_OUT - 0.1, -2.2), (R_OUT + 0.6, -2.2), (R_OUT + 0.6, 2.2), (R_OUT - 0.1, 2.2)], a0, a1, 6, "nacre_band")
-            box("glow", hinge - Vector((0.4, 0.4, 0.4)), hinge + Vector((0.4, 0.4, 0.4)), "pearl")
+            arc("base2", [(R_OUT - 0.1, -2.2), (R_OUT + 0.35, -2.2), (R_OUT + 0.35, 2.2), (R_OUT - 0.1, 2.2)], a0, a1, 8, "nacre_band")
+            for h, d in ((c - 15 * DEG, 1), (c + 15 * DEG, -1)):
+                for i in range(9):
+                    t = i / 8 - 0.5
+                    sweep = d * 13 * DEG * (1.0 - abs(t) * 0.5)
+                    tip_z = t * 6.2
+                    pts = [P(R_OUT + 0.4 + 1.6 * math.sin(math.pi * u) * (1 - abs(t)), tip_z * u, h + sweep * u)
+                           for u in [k / 5 for k in range(6)]]
+                    for k in range(5):
+                        rod("accent" if i % 2 else "base2", pts[k], pts[k + 1], 0.55 if i % 2 else 0.4,
+                            0.45, "shell", up=radial(h))
+                box("glow", P(R_OUT + 0.6, 0.0, h) - Vector((0.45, 0.45, 0.45)), P(R_OUT + 0.6, 0.0, h) + Vector((0.45, 0.45, 0.45)), "pearl")
     elif side == "corith":
         # white plates in gold bands, a spire out from each
         for a0, a1, c in claim_arcs():
@@ -582,11 +655,11 @@ def palette_material():
     nt = m.node_tree
     bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
     tex = nt.nodes.new("ShaderNodeTexImage")
-    tex.image = bpy.data.images.load(os.path.join(PAL, "neutral.png"), check_existing=True)
+    tex.image = bpy.data.images.load(os.path.join(OUT, "pal_neutral.png"), check_existing=True)
     tex.interpolation = "Closest"
     nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     em = nt.nodes.new("ShaderNodeTexImage")
-    em.image = bpy.data.images.load(os.path.join(PAL, "neutral_emit.png"), check_existing=True)
+    em.image = bpy.data.images.load(os.path.join(OUT, "pal_neutral_emit.png"), check_existing=True)
     em.interpolation = "Closest"
     nt.links.new(em.outputs["Color"], bsdf.inputs["Emission Color"])
     bsdf.inputs["Emission Strength"].default_value = 1.0
@@ -676,27 +749,50 @@ def pnoise(x, y, period, seed):
 
 
 def detail_map(res=512):
-    """8 m of plating, tiling: courses of plates (4 a side), seams, plate tones, vertical streaks, grain."""
+    """8 m of plating, tiling: courses of plates of uneven widths, dark grime soaked into the seams, tone per plate,
+    streaks running down, mottle and grain."""
     yy, xx = np.mgrid[0:res, 0:res].astype(np.float32) / res  # 0..1 = 8 m
-    course = np.floor(yy * 4)
-    uu = xx * 3 + 0.5 * (course % 2)
-    fu = np.abs(uu - np.round(uu)) / 3 * 8.0
-    fv = np.abs(yy * 4 - np.round(yy * 4)) / 4 * 8.0
-    seam = np.clip(1.0 - np.minimum(fu, fv) / 0.05, 0, 1)
-    pid = np.mod(np.floor(uu), 3) * 13.1 + course * 7.3
-    tone = np.sin(pid * 12.9898) * 43758.5453
+    rows = 5
+    course = np.floor(yy * rows)
+    # plates per course: uneven widths, shifted per course
+    cut = np.zeros_like(xx)
+    pid = np.zeros_like(xx)
+    edge = np.ones_like(xx)
+    for r in range(rows):
+        rng = np.random.RandomState(31 + r)
+        w = rng.uniform(0.6, 1.6, 4)
+        e = np.concatenate([[0], np.cumsum(w) / w.sum()]) + rng.rand()
+        m = course == r
+        x = xx[m]
+        best = np.full(x.shape, 9.0, np.float32)
+        idx = np.zeros(x.shape, np.float32)
+        for k, ek in enumerate(e):
+            for sh in (-1, 0, 1):
+                d = np.abs(x - (ek % 1.0 + sh))
+                best = np.minimum(best, d)
+        for k in range(4):
+            lo, hi = e[k] % 1.0, e[k + 1] % 1.0
+            inside = ((x >= lo) & (x < hi)) if lo < hi else ((x >= lo) | (x < hi))
+            idx[inside] = k + r * 7
+        edge[m] = best * 8.0
+        pid[m] = idx
+    fv = np.abs(yy * rows - np.round(yy * rows)) / rows * 8.0
+    dist = np.minimum(edge, fv)                      # metres to the nearest seam
+    seam = np.clip(1.0 - dist / 0.035, 0, 1)
+    grime = np.clip(1.0 - dist / 0.35, 0, 1) ** 2   # soaked in near the seams
+    tone = np.sin(pid * 12.9898 + 1.3) * 43758.5453
     tone = tone - np.floor(tone)
-    streak = pnoise(xx * 24, yy * 3, 24, 1.0) * 0.6 + pnoise(xx * 64, yy * 6, 64, 2.0) * 0.4
-    streak = np.clip((streak - 0.5) * 2.4, 0, 1)
-    mott = pnoise(xx * 8, yy * 8, 8, 3.0) * 0.6 + pnoise(xx * 20, yy * 20, 20, 4.0) * 0.4
+    streak = pnoise(xx * 30, yy * 2.5, 30, 1.0) * 0.6 + pnoise(xx * 80, yy * 5, 80, 2.0) * 0.4
+    streak = np.clip((streak - 0.45) * 2.2, 0, 1)
+    below = np.clip(1.0 - (yy * rows - course), 0, 1) ** 3  # grime gathers under each course's top seam
+    mott = pnoise(xx * 6, yy * 6, 6, 3.0) * 0.6 + pnoise(xx * 18, yy * 18, 18, 4.0) * 0.4
     grain = pnoise(xx * 128, yy * 128, 128, 5.0)
-    rivet = ((np.mod(xx * 3 * 8 + 0.5 * (course % 2) * 8, 8 / 3 * 3 / 3) < 0.12) & (np.abs(fv) < 0.25)).astype(np.float32)
-    d = 0.93 + 0.07 * tone
-    d *= 1.0 - 0.38 * seam
-    d *= 1.0 - 0.14 * streak
-    d *= 0.93 + 0.1 * mott
-    d *= 0.97 + 0.05 * grain
-    d *= 1.0 - 0.15 * rivet
+    d = 0.8 + 0.2 * tone
+    d *= 1.0 - 0.6 * seam
+    d *= 1.0 - 0.3 * grime
+    d *= 1.0 - 0.22 * streak * (0.5 + 0.5 * below)
+    d *= 0.85 + 0.22 * mott
+    d *= 0.94 + 0.08 * grain
     return np.clip(d, 0, 1)
 
 
@@ -723,11 +819,10 @@ def clear_scene():
 
 
 def main():
-    global WINDOW_TEXEL
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    WINDOW_TEXEL = find_window_texel()
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(ART, exist_ok=True)
+    write_palettes()
     mat = palette_material()
     problems = 0
     total = {}
