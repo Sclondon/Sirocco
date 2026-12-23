@@ -289,7 +289,7 @@ func _puffs(root: Node3D, d: Dictionary, rng: RandomNumberGenerator, spread: flo
 	var n: int = d["puffs"][0]
 	var cols: Array = d["puffs"][1]
 	var pillars := int(d.get("pillars", 0))
-	var per_pillar := 24
+	var per_pillar := 40 # (24 evenly spaced read as a chain of rings: more, overlapping, uneven, each fainter)
 	var total := n + pillars * per_pillar
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -304,18 +304,22 @@ func _puffs(root: Node3D, d: Dictionary, rng: RandomNumberGenerator, spread: flo
 		var c: Color = cols[rng.randi() % cols.size()]
 		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * s), p))
 		mm.set_instance_color(i, c * rng.randf_range(0.25, 0.5))
+	var pr := RandomNumberGenerator.new() # (its own stream, so the rest of the nebula keeps its places)
+	pr.seed = rng.seed + 7
 	for j in pillars:
-		# the Pillars of Creation: columns of small puffs rising and leaning, brightest at their tops
-		var base := Vector3(rng.randf_range(-0.3, 0.3) * size, -10.0, rng.randf_range(-0.3, 0.3) * size)
-		var lean := Vector3(rng.randf_range(-0.25, 0.25), 1.0, rng.randf_range(-0.25, 0.25)).normalized()
-		var tall := rng.randf_range(0.45, 0.8) * size
+		# the Pillars of Creation: columns of small puffs rising and leaning, brightest at their tops; places along the
+		# column uneven and sizes mixed, so the shared puff picture does not repeat in a row
+		var base := Vector3(pr.randf_range(-0.3, 0.3) * size, -10.0, pr.randf_range(-0.3, 0.3) * size)
+		var lean := Vector3(pr.randf_range(-0.25, 0.25), 1.0, pr.randf_range(-0.25, 0.25)).normalized()
+		var tall := pr.randf_range(0.45, 0.8) * size
 		for q in per_pillar:
-			var t := float(q) / (per_pillar - 1)
-			var p := base + lean * tall * t + Vector3(rng.randfn(0.0, 0.03), 0.0, rng.randfn(0.0, 0.03)) * size
-			var s := lerpf(0.34, 0.18, t) * size * rng.randf_range(0.8, 1.2)
+			var t := clampf((float(q) + pr.randf_range(-0.5, 0.5)) / (per_pillar - 1), 0.0, 1.0)
+			var wide := lerpf(0.06, 0.03, t)
+			var p := base + lean * tall * t + Vector3(pr.randfn(0.0, wide), pr.randfn(0.0, 0.01), pr.randfn(0.0, wide)) * size
+			var s := lerpf(0.34, 0.18, t) * size * pr.randf_range(0.6, 1.35)
 			var c := Color(0.85, 0.62, 0.3).lerp(Color(1.0, 0.85, 0.55), t)
 			mm.set_instance_transform(n + j * per_pillar + q, Transform3D(Basis().scaled(Vector3.ONE * s), p))
-			mm.set_instance_color(n + j * per_pillar + q, c * lerpf(0.18, 0.4, t))
+			mm.set_instance_color(n + j * per_pillar + q, c * lerpf(0.18, 0.4, t) * pr.randf_range(0.5, 0.8))
 	var m := ShaderMaterial.new()
 	m.shader = load("res://scripts/fx/wake.gdshader")
 	m.set_shader_parameter("tex", Fx.tex("neb_puff"))

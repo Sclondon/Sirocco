@@ -145,13 +145,20 @@ func step(delta: float) -> void:
 
 
 ## Can a meeting start now?
+const PIRATES_MAX := 3 # a band is two ships early, three at most later (the coordinator, 2026-12-23)
+const AMBUSH_OPEN := 500.0 # a band waits at least this far from any planet's or sun's surface
 const SAFE_DAYS := 5.0
 const SAFE_REACH := 2500.0
 
 
 func _free() -> bool:
 	return main.state == Main.S.FLY and not main.fold.busy() and main.near_planet < 0 and main.orbit_body < 0 \
-		and main.pirates.is_empty()
+		and main.pirates.is_empty() and not in_fight()
+
+
+## A fight going on (Fight.in_fight): no box of any kind opens during one (the coordinator, 2026-12-23).
+func in_fight() -> bool:
+	return main.lanes != null and main.lanes.piracy != null and main.lanes.piracy.fight.in_fight()
 
 
 func clear() -> void:
@@ -264,14 +271,13 @@ func _try_pirates() -> void:
 		return
 	if not lurk and rng.randf() * 2.2 > danger(p) * pirate_rate * (1.6 if not prey.is_empty() else 1.0):
 		return
-	var n := 1
+	# few ships, so a fight reads on a phone (the coordinator, 2026-12-23): two early, three at most later
+	var n := 2
 	if main.run.day > 40.0 and rng.randf() < 0.5:
-		n += 1
-	if main.run.day > 90.0 and rng.randf() < 0.5:
-		n += 1
+		n = 3
 	var ps := Data.system_at(p)
 	if not prey.is_empty() or (ps >= 0 and rng.randf() < Data.system_danger(ps) - 1.0):
-		n = mini(n + 1, 4) # bigger bands for a spice convoy, and in pirate country (Sable)
+		n = mini(n + 1, PIRATES_MAX) # bigger bands for a spice convoy, and in pirate country (Sable)
 	var posts: Array[Vector3] = [p]
 	var lane := _lane(p)
 	if not prey.is_empty():
@@ -291,6 +297,8 @@ func _try_pirates() -> void:
 		# a patrol up and down the lane
 		var along: Vector3 = lane[1]
 		posts = [p - along * 220.0, p + along * 220.0]
+	if not _clear(p, AMBUSH_OPEN): # (ambushes only in open space: nothing big sweeps through a fight)
+		return
 	_add_group(p, n, posts, false)
 	groups[groups.size() - 1]["prey"] = prey
 

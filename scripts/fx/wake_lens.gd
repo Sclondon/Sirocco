@@ -138,6 +138,26 @@ func _masks(c: Camera3D, sz: Vector2) -> void:
 				var fn = f.get("node") if f is Dictionary else f
 				if is_instance_valid(fn) and fn is Node3D:
 					fit.call(fn, Vector3(2.0, 1.0, 2.5))
+		# the hand towed behind the ship (CardTow.screen_cards, as drawn last frame): bent, a card tore along a crest
+		# (a highliner's wide swell rolls under the ship). One mask a card while there is room, else one round them all.
+		var lanes = main.get("lanes")
+		var tow = lanes.get("tow") if lanes != null else null
+		if tow != null and tow.get("screen_cards") is Array and not (tow.screen_cards as Array).is_empty():
+			var cards: Array = tow.screen_cards
+			var each := cards.size() <= MAX_MASKS - list.size()
+			var lo := Vector2(INF, INF)
+			var hi := Vector2(-INF, -INF)
+			for e: Dictionary in cards:
+				var p: Vector2 = e["pos"]
+				var h := (e["size"] as Vector2).length() * 0.5 # (a card turned any way stays inside this round)
+				if each:
+					list.append(Vector4(p.x / sz.x, p.y / sz.y, h * 1.1, h * 1.1))
+				lo = lo.min(p - Vector2.ONE * h)
+				hi = hi.max(p + Vector2.ONE * h)
+			if not each and list.size() < MAX_MASKS:
+				var m := (lo + hi) * 0.5
+				var r := (hi - lo) * 0.5 * 1.42
+				list.append(Vector4(m.x / sz.x, m.y / sz.y, r.x, r.y))
 	var arr := PackedVector4Array()
 	arr.resize(MAX_MASKS)
 	for i in list.size():

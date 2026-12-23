@@ -147,8 +147,7 @@ func _real(look: Dictionary, g: Dictionary) -> Image:
 		gr.convert(Image.FORMAT_RGB8)
 		gr.resize(W, H, Image.INTERPOLATE_LANCZOS)
 		var hue := img.duplicate() as Image # the colour map's broad hues only
-		hue.resize(64, 32, Image.INTERPOLATE_BILINEAR)
-		hue.resize(W, H, Image.INTERPOLATE_BILINEAR)
+		hue = _wrap_blur(hue, 64, 32)
 		for y in H:
 			for x in W:
 				var hc := hue.get_pixel(x, y)
@@ -169,8 +168,7 @@ func _real(look: Dictionary, g: Dictionary) -> Image:
 				mean += l
 		mean /= W * H
 		var eg := int(g.get("eq_grid", 48)) # finer: steps between mosaic tiles matched closer to the seam
-		lum.resize(eg, eg / 2, Image.INTERPOLATE_BILINEAR)
-		lum.resize(W, H, Image.INTERPOLATE_BILINEAR)
+		lum = _wrap_blur(lum, eg, eg / 2)
 		for j in W * H:
 			var lo := maxf(lum.get_pixel(j % W, j / W).r, 0.03)
 			var c := cols[j]
@@ -190,8 +188,7 @@ func _real(look: Dictionary, g: Dictionary) -> Image:
 		for j in range(0, W * H, 3):
 			gv += pow(cols[j].get_luminance() - gm, 2.0)
 		var gs := sqrt(gv / float((W * H + 2) / 3))
-		mu.resize(int(g.get("eq_grid", 48)) / 2, int(g.get("eq_grid", 48)) / 4, Image.INTERPOLATE_BILINEAR)
-		mu.resize(W, H, Image.INTERPOLATE_BILINEAR)
+		mu = _wrap_blur(mu, int(g.get("eq_grid", 48)) / 2, int(g.get("eq_grid", 48)) / 4)
 		for j in W * H:
 			var m := mu.get_pixel(j % W, j / W)
 			var sdv := sqrt(maxf(m.g - m.r * m.r, 1e-5))
@@ -203,9 +200,7 @@ func _real(look: Dictionary, g: Dictionary) -> Image:
 		var im := Image.create(W, H, false, Image.FORMAT_RGBF)
 		for j in W * H:
 			im.set_pixel(j % W, j / W, cols[j])
-		var sm := im.duplicate() as Image
-		sm.resize(W / 2, H / 2, Image.INTERPOLATE_BILINEAR)
-		sm.resize(W, H, Image.INTERPOLATE_BILINEAR)
+		var sm := _wrap_blur(im, W / 2, H / 2)
 		for j in W * H:
 			cols[j] = cols[j].lerp(sm.get_pixel(j % W, j / W), float(g["soften"]))
 	# grey maps: brightness normalised (2nd..98th percentile) and mapped onto a natural ramp
@@ -263,6 +258,7 @@ func _real(look: Dictionary, g: Dictionary) -> Image:
 		var cap := _moon(look, pg)
 		var at := deg_to_rad(float(g.get("poles_at", 66.0)))
 		var npn := _noise(int(look.get("seed", 1)) + 90, 3.0, 3)
+		var ps := String(g.get("poles_side", "both")) # "south" / "north": a cap on one pole only (the other has real imaging)
 		# match the cap's mean colour to the map's just equatorward of it
 		var sm := Color(0, 0, 0)
 		var sc := Color(0, 0, 0)
@@ -274,6 +270,29 @@ func _real(look: Dictionary, g: Dictionary) -> Image:
 					var c2 := cap.get_pixel(x, y)
 					sc += Color(c2.r, c2.g, c2.b)
 		var ratio := Color(sm.r / maxf(sc.r, 1e-3), sm.g / maxf(sc.g, 1e-3), sm.b / maxf(sc.b, 1e-3))
+		# and its spread of brightness (a bare cap next to a contrasty mosaic read as a pale smooth lid)
+		var ml_m := 0.0
+		var ml_c := 0.0
+		var sq_m := 0.0
+		var sq_c := 0.0
+		var nb := 0
+		for y in H:
+			var la := absf(PI * 0.5 - (y + 0.5) / H * PI)
+			if la > at - 0.25 and la < at - 0.1:
+				for x in range(0, W, 4):
+					var l1 := cols[y * W + x].get_luminance()
+					var l2 := cap.get_pixel(x, y).get_luminance() * (sm.get_luminance() / maxf(sc.get_luminance(), 1e-3))
+					ml_m += l1
+					sq_m += l1 * l1
+					ml_c += l2
+					sq_c += l2 * l2
+					nb += 1
+		ml_m /= maxf(nb, 1)
+		ml_c /= maxf(nb, 1)
+		if not pg.has("spread"): # off unless asked (pg.spread: 1 = the same spread as the map)
+			ml_m = 0.0
+			ml_c = 0.0
+		var spread := 1.0 if not pg.has("spread") else clampf(float(pg["spread"]) * sqrt(maxf(sq_m / maxf(nb, 1) - ml_m * ml_m, 1e-6)) / sqrt(maxf(sq_c / maxf(nb, 1) - ml_c * ml_c, 1e-6)), 0.5, 6.0)
 		# the same generator's fine detail laid over the whole map, so tiles of different sharpness and the painted caps
 		# share one grain (g.detail: strength)
 		var dk := float(g.get("detail", 0.0))
@@ -290,9 +309,14 @@ func _real(look: Dictionary, g: Dictionary) -> Image:
 			for x in W:
 				var j := y * W + x
 				var k := smoothstep(at - 0.2, at + 0.1, la + 0.06 * npn.get_noise_3dv(_dir(x, y, W, H)))
+				if (ps == "south" and y < H / 2) or (ps == "north" and y >= H / 2):
+					k = 0.0
 				if k > 0.0:
 					var pc := cap.get_pixel(x, y)
-					cols[j] = cols[j].lerp(Color(pc.r * ratio.r, pc.g * ratio.g, pc.b * ratio.b), k)
+					var pcm := Color(pc.r * ratio.r, pc.g * ratio.g, pc.b * ratio.b)
+					var pl := pcm.get_luminance()
+					pcm *= clampf(ml_m + (pl - ml_c) * spread, 0.0, 1.0) / maxf(pl, 1e-3)
+					cols[j] = cols[j].lerp(Color(clampf(pcm.r, 0, 1), clampf(pcm.g, 0, 1), clampf(pcm.b, 0, 1)), k)
 	return _pack(cols, liq)
 
 
@@ -324,6 +348,21 @@ func _fill_poles(cols: PackedColorArray, trim_top := 0, trim_bottom := 0, gaps :
 
 
 # ---------------------------------------------------------------- helpers
+
+## A blur by shrinking to cw x ch and back that wraps round the longitude: Image.resize clamps at the edges, so the
+## two sides of x = 0 were evened toward different means and the map showed a seam down the 0 meridian.
+static func _wrap_blur(im: Image, cw: int, ch: int) -> Image:
+	var w := im.get_width()
+	var h := im.get_height()
+	var pad := w / 8
+	var p := Image.create(w + 2 * pad, h, false, im.get_format())
+	p.blit_rect(im, Rect2i(w - pad, 0, pad, h), Vector2i(0, 0))
+	p.blit_rect(im, Rect2i(0, 0, w, h), Vector2i(pad, 0))
+	p.blit_rect(im, Rect2i(0, 0, pad, h), Vector2i(pad + w, 0))
+	p.resize(maxi(1, roundi(cw * float(w + 2 * pad) / w)), ch, Image.INTERPOLATE_BILINEAR)
+	p.resize(w + 2 * pad, h, Image.INTERPOLATE_BILINEAR)
+	return p.get_region(Rect2i(pad, 0, w, h))
+
 
 static func _dir(x: int, y: int, w: int, h: int) -> Vector3:
 	var lon := (x + 0.5) / w * TAU
@@ -513,30 +552,48 @@ static func _plates(sd: int, n: int, cont: float) -> Dictionary:
 	return {"c": cs, "base": base, "cont": is_cont, "conv": conv}
 
 
-## The two nearest plates to p and how far p is from their edge (0 on the edge).
+## exp(-e / k) with its point at e = 0 rounded off (same value there, no kink): a ridge, trench or rift along a plate
+## edge peaked in a one-texel line on the edge, which drew as a dotted, stair-stepped line once a world was large.
+static func _soft_exp(e: float, k: float) -> float:
+	var r := 1.0 * k
+	return exp(-(sqrt(e * e + r * r) - r) / k)
+
+
+## The two nearest plates to p, how far p is from their edge (0 on the edge), and how far the second is from being
+## overtaken by a third (0 where three plates meet: what the edge between the first two is changes there).
 static func _plate_at(pl: Dictionary, p: Vector3) -> Array:
 	var cs: Array[Vector3] = pl["c"]
 	var b1 := -2.0
 	var b2 := -2.0
+	var b3 := -2.0
 	var i1 := 0
 	var i2 := 0
+	var i3 := 0
 	for k in cs.size():
 		var d := p.dot(cs[k])
 		if d > b1:
+			b3 = b2
+			i3 = i2
 			b2 = b1
 			i2 = i1
 			b1 = d
 			i1 = k
 		elif d > b2:
+			b3 = b2
+			i3 = i2
 			b2 = d
 			i2 = k
-	return [i1, i2, b1 - b2]
+		elif d > b3:
+			b3 = d
+			i3 = k
+	return [i1, i2, b1 - b2, b2 - b3, i3]
 
 
 ## Heights for a rocky world from its plates. Returns [heights, plate edge distance, convergence at the edge].
 func _plate_heights(sd: int, g: Dictionary) -> Array:
 	var pl := _plates(sd, int(g.get("plates", 14)), float(g.get("cont", 0.4)))
 	var nwp := _noise(sd + 1, 1.1, 3)
+	var nwp2 := _noise(sd + 7, 4.5, 2)
 	var nh := _noise(sd + 2, 2.2, 6, 0.52)
 	var nhw := _noise(sd + 3, 1.6, 3)
 	var nr := _noise(sd + 4, 2.0, 4, 0.5)
@@ -554,33 +611,49 @@ func _plate_heights(sd: int, g: Dictionary) -> Array:
 	var ms := PackedFloat32Array()
 	ms.resize(W * H)
 	var base: PackedFloat32Array = pl["base"]
+	var cs: Array[Vector3] = pl["c"]
 	for y in H:
 		for x in W:
 			var p := _dir(x, y, W, H)
-			var pw := _warp(p, nwp, 0.22) # the plates' edges wander
+			var pw := _warp(_warp(p, nwp, 0.22), nwp2, 0.035) # the plates' edges wander (the finer warp keeps them from running dead straight)
 			var q := _plate_at(pl, pw.normalized())
 			var i1: int = q[0]
 			var i2: int = q[1]
 			var e: float = q[2]
+			# Everything below must be continuous across a plate edge (e = 0, where i1 and i2 swap) and where a third
+			# plate takes over as i2 (q[3] = 0): a value that jumps there is cut per texel in the map, a straight
+			# stair-stepped cliff or colour edge once a world is drawn large (Corvel on the title, 2026-12-23).
+			var jn := smoothstep(0.0, 0.04, float(q[3])) # (edge features fade out where three plates meet)
 			var b1 := base[i1]
 			var b2 := base[i2]
-			var h := lerpf((b1 + b2) * 0.5, b1, smoothstep(0.0, 0.16, e)) # shelves and slopes where plates meet
+			# shelves and slopes where plates meet: toward a soft mean of the plates by nearness (every plate weighted
+			# exp(dot / 0.03), so no swap of nearest, second or third plate makes it jump)
+			var pn := pw.normalized()
+			var ws := 0.0
+			var wb := 0.0
+			for k in cs.size():
+				var wk := exp((pn.dot(cs[k]) - 1.0) / 0.03)
+				ws += wk
+				wb += wk * base[k]
+			var h := lerpf(wb / maxf(ws, 1e-30), b1, smoothstep(0.0, 0.16, e))
 			var c: float = pl["conv"][mini(i1, i2) * 64 + maxi(i1, i2)]
 			# hills: warped fbm, stronger on land plates
 			var ph := _warp(p, nhw, 0.35)
-			h += nh.get_noise_3dv(ph) * hills * (1.0 if pl["cont"][i1] else 0.6)
+			var hk := lerpf((float(pl["cont"][i1]) + float(pl["cont"][i2])) * 0.2 + 0.6, 1.0 if pl["cont"][i1] else 0.6, smoothstep(0.0, 0.1, e))
+			h += nh.get_noise_3dv(ph) * hills * hk
 			# mountain belts along converging edges (ridged, broken up along their length), rifts along parting ones
-			var belt := exp(-e / 0.05)
+			var belt := _soft_exp(e, 0.05) * jn
 			if c > 0.1:
 				var r := 1.0 - absf(nr.get_noise_3dv(ph * 1.3))
 				var along := 0.55 + 0.45 * nh.get_noise_3dv(p * 2.7 + Vector3(3, 1, 2))
 				var mt := mtn * c * belt * (0.6 + 0.4 * r * r) * along
 				h += mt
 				ms[y * W + x] = mt / maxf(mtn, 0.01)
-				if pl["cont"][i1] != pl["cont"][i2] and not pl["cont"][i1]:
-					h -= 0.12 * c * exp(-e / 0.015) # trench on the oceanic side
+				if pl["cont"][i1] != pl["cont"][i2]: # trench on the oceanic side (half of it at the edge itself, from both sides)
+					var side := smoothstep(0.0, 0.03, e) * (1.0 if not pl["cont"][i1] else -1.0)
+					h -= 0.12 * c * _soft_exp(e, 0.015) * (0.5 + 0.5 * side) * jn
 			elif c < -0.1:
-				h -= 0.08 * -c * exp(-e / 0.02)
+				h -= 0.08 * -c * _soft_exp(e, 0.02) * jn
 			h += nd.get_noise_3dv(ph * 1.7) * float(g.get("fine", 0.012)) # fine relief
 			h += (1.0 - absf(nd.get_noise_3dv(ph * 3.1 + Vector3(2, 0, 5)))) * float(g.get("crags", 0.0)) * (0.3 + belt) # crags, most in the ranges
 			h += ncont.get_noise_3dv(ph) * contk # continent-scale shapes not tied to the plates
@@ -904,9 +977,9 @@ func _lava(look: Dictionary, g: Dictionary) -> Image:
 			# rifts: parting edges glow along a thin, wandering line, with a cooling halo
 			if cv[j] < -0.05:
 				var w := 0.006 + 0.012 * (0.5 + 0.5 * nfl.get_noise_3dv(p * 2.0))
-				heat = maxf(heat, exp(-es[j] / w) * smoothstep(-0.05, -0.35, cv[j]))
+				heat = maxf(heat, _soft_exp(es[j], w) * smoothstep(-0.05, -0.35, cv[j]))
 			elif cv[j] > 0.3:
-				heat = maxf(heat, 0.45 * exp(-es[j] / 0.01) * smoothstep(0.0, 0.4, nfl.get_noise_3dv(p * 3.0)))
+				heat = maxf(heat, 0.45 * _soft_exp(es[j], 0.01) * smoothstep(0.0, 0.4, nfl.get_noise_3dv(p * 3.0)))
 			# volcanoes: caldera glow and radial flows
 			for v in vols:
 				var c: Vector3 = v[0]
@@ -1362,6 +1435,8 @@ func _moon(look: Dictionary, g: Dictionary) -> Image:
 	var nm := _noise(sd + 70, 1.5, 5)
 	var nmw := _noise(sd + 71, 1.2, 3)
 	var nf := _noise(sd + 72, 10.0, 4)
+	var fine := float(g.get("fine", 0.0)) # speckle at a few texels (caps matched to a grainy mosaic)
+	var nfi := _noise(sd + 73, float(g.get("fine_f", 40.0)), 2) if fine > 0.0 else null
 	var cols := PackedColorArray()
 	cols.resize(W * H)
 	var shade := PackedFloat32Array()
@@ -1396,6 +1471,8 @@ func _moon(look: Dictionary, g: Dictionary) -> Image:
 			var p := _dir(x, y, W, H)
 			var pw := _warp(p, nmw, 0.35)
 			var t := float(g.get("base", 0.6)) + float(g.get("mottle", 0.15)) * nm.get_noise_3dv(pw) + 0.04 * nf.get_noise_3dv(pw)
+			if fine > 0.0:
+				t += fine * nfi.get_noise_3dv(p)
 			var col := _ramp(land, t)
 			# maria: dark smooth lava plains filling big basins (the Moon)
 			if maria > 0.0:

@@ -9,6 +9,9 @@ extends Control
 ## - the sets key groups the cards into the sets they make (Cards.partition at base values) and names each;
 ## - a spice card pulled onto the desk's fuel bubble (Console.bubble, af50922's) dissolves into the tank
 ##   (RunState.consume_spice); the bubble shows what it would add while one is held, if it can (`preview`).
+## - strong sets the hand is one card short of (NearSets: four of a kind, full house, run or flush of five, the four
+##   spices; the best two) show the missing card as a ghost beside its fellows, with the set's multiplier: in the sets
+##   view as a group of their own, named; in the plain view quietly, after the last of its fellows.
 ## A tap outside the cards (or on their place behind the ship) sweeps them back. No selling. An empty hand has
 ## nothing to tap. The first time the ship carries cards one soft pulse runs along the line (settings hand/hinted).
 ## Everything is hit-tested here (`_input`), so the stick, the dash and the console never see a touch while it is up.
@@ -33,6 +36,8 @@ var _cards: Array = [] # {node: GoodsCard, i: hand index, from: pose, cur: pose}
 var _home: Dictionary = {} # hand index -> pose where it hung in the line when opened
 var _raised := -1 # hand index raised large, -1 none
 var _labels: Array = [] # set names while sets_on
+var _ghosts: Array = [] # NearSets.Ghost, one a draw shown
+var _gpose: Array = [] # each ghost's pose now
 var _dim: ColorRect
 var _deck: Control # the cards' parent
 var _sort_b: Button
@@ -151,6 +156,10 @@ func _shut() -> void:
 		(c.node as Node).queue_free()
 	_cards.clear()
 	_clear_labels()
+	for gh: Control in _ghosts:
+		gh.visible = false
+	for d in _gpose.size():
+		_gpose[d] = {}
 	_sort_b.visible = false
 	_sets_b.visible = false
 	_dim.color.a = 0.0
@@ -207,21 +216,37 @@ func _order() -> Array:
 	return idx
 
 
-## Sets the hand makes: [[hand indices...], name] for each set of two or more, best first, then the singles.
-func _groups(order: Array) -> Array:
+## Sets the hand makes: [[hand indices...], name, draw] for each set of two or more, best first, then the singles.
+## The draws (NearSets) come first, each its cards and its ghost (-1 - draw index in the list) and the set's name;
+## the rest grouped by Cards.partition. draw: the draw's index, or -1.
+func _groups(order: Array, draws: Array) -> Array:
 	var hand: Array = main.run.hand
-	var vals: Array = []
-	for c in hand:
-		vals.append(Cards.base_value(int(c)))
-	var part := Cards.partition(hand, vals, {})
 	var out: Array = []
 	var used := {}
-	for m: Dictionary in part.get("melds", []):
+	for d in draws.size():
+		var cs: Array = []
+		for x: int in draws[d].cards:
+			if not used.has(x):
+				cs.append(x)
+				used[x] = true
+		cs.sort_custom(func(a: int, b: int) -> bool: return order.find(a) < order.find(b))
+		out.append([cs + [-1 - d], String(draws[d].name), d])
+	var left: Array = []
+	var vals: Array = []
+	for x: int in order:
+		if not used.has(x):
+			left.append(hand[x])
+			vals.append(Cards.base_value(int(hand[x])))
+	var idx: Array = order.filter(func(x: int) -> bool: return not used.has(x))
+	var part := Cards.partition(left, vals, {})
+	for m0: Dictionary in part.get("melds", []):
+		var m := m0.duplicate()
+		m.cards = (m0.cards as Array).map(func(k: int) -> int: return idx[k])
 		if (m.cards as Array).size() < 2:
 			continue
 		var cs: Array = (m.cards as Array).duplicate()
 		cs.sort_custom(func(a: int, b: int) -> bool: return order.find(a) < order.find(b))
-		out.append([cs, "%s x%s" % [String(Cards.KIND_NAME.get(m.kind, m.kind)), TradeExchange._num(float(m.mult))]])
+		out.append([cs, "%s x%s" % [String(Cards.KIND_NAME.get(m.kind, m.kind)), TradeExchange._num(float(m.mult))], -1])
 		for x: int in cs:
 			used[x] = true
 	var rest: Array = []
@@ -229,15 +254,29 @@ func _groups(order: Array) -> Array:
 		if not used.has(x):
 			rest.append(x)
 	if not rest.is_empty():
-		out.append([rest, ""])
+		out.append([rest, "", -1])
 	return out
+
+
+## The plain view: the order with each draw's ghost (-1 - d) after the last of its fellows.
+func _with_ghosts(order: Array, draws: Array) -> Array:
+	var seq := order.duplicate()
+	for d in draws.size():
+		var last := -1
+		for x: int in draws[d].cards:
+			last = maxi(last, seq.find(x))
+		seq.insert(last + 1, -1 - d)
+	return seq
 
 
 ## Target poses: {hand index: {pos, w, a}}, and the set names' places.
 func _targets() -> Dictionary:
 	var order := _order()
-	var groups: Array = _groups(order) if sets_on else [[order, ""]]
-	var n := order.size()
+	var draws := NearSets.find(main.run.hand, main.run.mods())
+	var groups: Array = _groups(order, draws) if sets_on else [[_with_ghosts(order, draws), "", -1]]
+	var n := 0
+	for g: Array in groups:
+		n += (g[0] as Array).size()
 	var wide := size.x > size.y
 	var rows := 1 if (n <= SPLIT or wide) else 2
 	var desk := _desk()
@@ -249,6 +288,13 @@ func _targets() -> Dictionary:
 		for k in (g[0] as Array).size():
 			seq.append([g[0][k], k == 0])
 	var per := ceili(float(n) / rows)
+	if sets_on and rows == 2: # (the rows part between sets, nearest the middle, so a set is never split)
+		var best := -1
+		for k in range(1, n):
+			if bool(seq[k][1]) and (best < 0 or absi(k * 2 - n) < absi(best * 2 - n)):
+				best = k
+		if best > 0:
+			per = best
 	var row_of: Array = []
 	for k in n:
 		row_of.append(mini(k / per, rows - 1))
@@ -269,6 +315,7 @@ func _targets() -> Dictionary:
 	w = minf(minf(h * 0.6, size.x * (0.4 if not wide else 0.2)), w)
 	h = w * 5.0 / 3.0
 	var out := {}
+	var ghosts := {} # draw index -> pose
 	var labels: Array = []
 	var bottom := room.end.y
 	for r in rows:
@@ -287,19 +334,25 @@ func _targets() -> Dictionary:
 			if j > 0:
 				x += w * (SHOW + (gap_k if sets_on and seq[k][1] else 0.0))
 			var f := (j - (m - 1) * 0.5) / maxf(1.0, (m - 1) * 0.5)
-			out[seq[k][0]] = {"pos": Vector2(x, cy + f * f * h * 0.05), "w": w, "a": f * 0.06, "z": r * 20 + j}
+			var pose := {"pos": Vector2(x, cy + f * f * h * 0.05), "w": w, "a": f * 0.06, "z": r * 20 + j}
+			if int(seq[k][0]) < 0:
+				pose["shown"] = 1.0 if j == m - 1 else SHOW + (gap_k if sets_on and seq[ks[j + 1]][1] else 0.0)
+				ghosts[-1 - int(seq[k][0])] = pose
+			else:
+				out[seq[k][0]] = pose
 		pass
 	if sets_on:
 		for g: Array in groups:
 			if String(g[1]) == "":
 				continue
-			var p0: Dictionary = out[g[0][0]]
-			labels.append([String(g[1]), p0.pos + Vector2(-w * 0.5, -h * 0.5 - 8.0)])
+			var first: int = g[0][0]
+			var p0: Dictionary = out[first] if first >= 0 else ghosts[-1 - first]
+			labels.append([String(g[1]), p0.pos + Vector2(-w * 0.5, -h * 0.5 - 8.0), int(g[2]) >= 0])
 	if _raised >= 0 and out.has(_raised):
 		var bw := minf(size.x * (0.62 if not wide else 0.3), (room.size.y - 20.0) * 0.6)
 		out[_raised] = {"pos": room.get_center(), "w": bw, "a": 0.0, "z": 100}
-	var keys_y := bottom - h - (rows - 1) * h * 0.6 - KEY * 0.5 - 12.0
-	return {"cards": out, "labels": labels, "keys": keys_y, "w": w}
+	var keys_y := bottom - h - (rows - 1) * h * 0.6 - KEY * 0.5 - 12.0 - (48.0 if sets_on else 0.0) # (over the set names)
+	return {"cards": out, "labels": labels, "keys": keys_y, "w": w, "ghosts": ghosts, "draws": draws}
 
 
 # ---------------------------------------------------------------- each frame
@@ -348,6 +401,7 @@ func _process(delta: float) -> void:
 		(c.node as GoodsCard).modulate.a = 1.0 if (_raised < 0 or _raised == i) else 0.55
 		(c.node as GoodsCard).state = GoodsCard.DRAGGED if (_dragging and i == _down_card) else (GoodsCard.PENDING if _raised == i else GoodsCard.NORMAL)
 		(c.node as GoodsCard).covered = false
+	_lay_ghosts(tg, delta)
 	_step_gulp(delta)
 	# keys over the row's left and right ends
 	var kv := _dir == 0 and _raised < 0
@@ -358,6 +412,42 @@ func _process(delta: float) -> void:
 	_sets_b.position = Vector2(24.0, ky - KEY * 0.5)
 	_lay_labels(tg.labels if _dir == 0 and _raised < 0 else [])
 	_bubble_preview()
+
+
+## The ghosts: one a draw, eased to its place; faded in and out with the sweep, faint while a card is raised.
+func _lay_ghosts(tg: Dictionary, delta: float) -> void:
+	var draws: Array = tg.draws
+	var gp: Dictionary = tg.ghosts
+	while _ghosts.size() < draws.size():
+		var gh := NearSets.Ghost.new()
+		_deck.add_child(gh)
+		_ghosts.append(gh)
+		_gpose.append({})
+	for d in _ghosts.size():
+		var gh: NearSets.Ghost = _ghosts[d]
+		if d >= draws.size() or not gp.has(d):
+			gh.visible = false
+			_gpose[d] = {}
+			continue
+		var want: Dictionary = gp[d]
+		var cur: Dictionary = _gpose[d]
+		if cur.is_empty() or str(gh.draw_.get("need", "")) != str(draws[d].need):
+			cur = want.duplicate()
+		else:
+			cur = _mix(cur, want, 1.0 - exp(-16.0 * delta))
+		cur["z"] = want.get("z", 0)
+		_gpose[d] = cur
+		gh.draw_ = draws[d]
+		gh.strong = sets_on
+		gh.shown = float(want.get("shown", SHOW))
+		gh.visible = true
+		var w: float = maxf(4.0, cur.w)
+		gh.size = Vector2(w, w * 5.0 / 3.0)
+		gh.pivot_offset = gh.size * 0.5
+		gh.position = (cur.pos as Vector2) - gh.size * 0.5
+		gh.rotation = cur.a
+		gh.z_index = int(cur.z)
+		gh.modulate.a = _ease(_t) * (1.0 if _raised < 0 else 0.4)
 
 
 static func _ease(u: float) -> float:
@@ -400,6 +490,7 @@ func _lay_labels(list: Array) -> void:
 	for k in list.size():
 		var l: Label = _labels[k]
 		l.text = String(list[k][0])
+		l.add_theme_color_override("font_color", GoodsCard.GOLD if list[k].size() > 2 and bool(list[k][2]) else GoodsCard.TEAL)
 		l.reset_size()
 		l.position = (list[k][1] as Vector2) - Vector2(0, l.size.y)
 
@@ -506,6 +597,9 @@ func _release(at: Vector2) -> void:
 		return
 	_dragging = false
 	var on := _card_at(at)
+	for gh: Control in _ghosts: # (a ghost is not a card: a tap on it does nothing, even over the card under it)
+		if gh.visible and _ghost_has(gh, at) and (on < 0 or gh.z_index > _z_of(on)):
+			return
 	if _raised >= 0:
 		_raised = -1
 		return
@@ -521,6 +615,18 @@ func _release(at: Vector2) -> void:
 		_raised = on
 		return
 	close()
+
+
+func _z_of(i: int) -> int:
+	for c: Dictionary in _cards:
+		if int(c.i) == i:
+			return int(c.cur.get("z", 0))
+	return -1
+
+
+func _ghost_has(gh: Control, at: Vector2) -> bool:
+	var q := (at - gh.position - gh.size * 0.5).rotated(-gh.rotation)
+	return absf(q.x) <= gh.size.x * 0.5 and absf(q.y) <= gh.size.y * 0.5
 
 
 func _end_drag() -> void:

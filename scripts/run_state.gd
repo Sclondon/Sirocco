@@ -36,7 +36,7 @@ static var HOLD_CARDS := {"Drifter": 7, "Veil": 6, "Lancer": 7, "Mantle": 8, "Re
 const HOLD_LEVELS := 1 # hold upgrades on offer (each +HOLD_STEP)
 const HAND_MAX := 12 # never more cards than this, upgrades, parts and traits included
 const SPICE_HOME_K := 6.0 # a spice world deals face cards of its holder's suit this much more often
-const SPICE_OTHER_K := 0.3 # the other three spices at a spice world
+static var SPICE_OTHER_K := 0.3 # the other three spices at a spice world
 const SPICE_ELSE_K := 0.4 # a spice anywhere but a spice world
 const OCHRE_ELSE_K := 1.0 # ... but Ochre, the common fuel, as often as any good there
 static var TABLE_MAX := 6 # the most cards a table lays out (the user's 6; tools/card_sim.gd --table= tries others)
@@ -723,6 +723,7 @@ static func _has_spice(s: int) -> bool:
 
 
 func _init_territory() -> void:
+	_reach.clear()
 	Data.held.clear()
 	_pull.clear()
 	territory.clear()
@@ -733,6 +734,9 @@ func _init_territory() -> void:
 		if has_port.has(s) and not fixed_system(s):
 			territory[s] = {"f": Data.start_faction(s), "rival": -1, "unrest": false, "gain": 0.0,
 				"push": [0.0, 0.0, 0.0, 0.0], "pull": [0.0, 0.0, 0.0, 0.0]}
+			if START_HELD.has(Data.system_name(s)) and territory.has(s):
+				territory[s].f = int(START_HELD[Data.system_name(s)])
+				Data.held[s] = territory[s].f
 	_pulls_now()
 
 
@@ -769,14 +773,15 @@ func _pulls_now() -> void:
 # CAMP_GUARD days) and the side rests a few days before the next. Pushes from sets sold (yours, traders') feed the
 # campaign there and, past CAMP_PLAYER, start one. Numbers Claude's, tools/territory_sim.gd.
 static var CAMP_DRIVE := 0.075 # a campaign's own gain a day, on top of pull against hold
-static var CAMP_K := [0.38, 1.48, 0.39, 1.75] # each side's drive, evened so each takes the throne about as often alone (tools/territory_sim.gd --tune)
-static var SIDE_PUSH_K := [0.8, 0.75, 1.6, 1.7] # the player's push for their own side, by side, so a strong captain takes the throne about as often on each (tools/card_sim.gd --side=all; under campaigns Ossuren's and Vael's ground gave the player more)
+static var CAMP_K := [0.72, 1.22, 1.06, 1.0] # each side's drive, evened so each takes the throne about as often (since the brake, STAND_K 1; [0.85, 1.1, 1.18, 0.97] before it; with REACH_N 3: near 1 each, where the old distance rule needed 0.38-1.75; [0.38, 1.48, 0.39, 1.75] before)
+static var SIDE_PUSH_K := [1.0, 1.0, 1.0, 1.0] # the player's push for their own side, by side: even since REACH_N 3 ([0.65, 0.55, 1.8, 4.5] before, which moved the lean weakly and noisily)
 const CAMP_NOISE := 0.18 # chance's share a day in a campaign
 const CAMP_STRETCH := 5.0 # a side past this many systems presses less
 const CAMP_DAYS := [10, 16] # how long a side presses before giving up
 const CAMP_REST := [3, 8] # days between a side's campaigns
 const CAMP_GUARD := 25.0 # after a push is thrown back, that side leaves the system alone this long
 const CAMP_LOST := 30.0 # a system lost this recently is the loser's first aim (the counter-push)
+static var CAMP_HOLD := 6.0 # days a system just taken is safe from the side that lost it (the coordinator: "a taken system could resist only its last owner for some days"); with REACH_N 3 it cut the take-backs within 20 days from 7.1 a run to 2.7, changes 20 to 18 (off before: 8 or 15 days under the distance rule tipped the throne to Vael)
 const CAMP_SHOW := 0.1 # the campaign shows (rival set, dashed on the chart) past this gain
 const CAMP_PLAYER := 1.5 # pushed influence this high in a system starts a campaign there (a second one at most)
 const HAND_GAIN := 0.15 # a set sold for the campaigning side moves the gain at once by this share of its push
@@ -805,6 +810,26 @@ func _free_count() -> int:
 func _press(s: int, f: int, held_n: Array) -> float:
 	var t: Dictionary = territory[s]
 	return float(FAC_K[f]) * float(t.pull[f]) * CAMP_STRETCH / maxf(CAMP_STRETCH, held_n[f]) * (TERR_SPICE if _has_spice(s) else 1.0)
+
+
+# A gentle brake (the coordinator, 2026-12-23: ends like 7/6/2/1, a side down to its seat, are "a dull end for
+# whoever picked it"): the fewer systems a side holds, the harder it defends what is left, and a side past TIRE_AT
+# presses with less drive. Numbers Claude's, tools/territory_sim.gd (its SEAT_ONLY line). ON: STAND_K 1 with CAMP_K
+# retuned in a calm region (single 0.04-0.05 steps of one side move shares about as much as the sampling noise, ~7
+# points), confirmed on fresh seeds: a side ends on its seat alone in 7 of 160 runs (90 of 120 without), ends like
+# 6/4/3/3; the captain's throne by side 57/47/50/41 (180 runs a side). TIRE_K did little, left 0.
+static var STAND_AT := 4 # a side holding fewer than this (its seat counted) defends harder ...
+static var STAND_K := 1.0 # ... its hold x (1 + this for each system under STAND_AT)
+static var TIRE_AT := 6 # a side holding more than this ...
+static var TIRE_K := 0.0 # ... has its campaigns' drive / (1 + this for each system over)
+
+
+func _last_stand(h: int, held_n: Array) -> float:
+	return 1.0 + STAND_K * maxi(0, STAND_AT - int(held_n[h]))
+
+
+func _tired(f: int, held_n: Array) -> float:
+	return 1.0 / (1.0 + TIRE_K * maxi(0, int(held_n[f]) - TIRE_AT))
 
 
 func _start_campaign(f: int, s: int) -> void:
@@ -872,8 +897,8 @@ func _tick_territory() -> void:
 			var t: Dictionary = territory[s]
 			aimed[s] = true
 			var h := int(t.f)
-			var hold := (TERR_HOLD + TERR_OWN * (float(FAC_K[h]) * float(t.pull[h]) + float(t.push[h]))) if h >= 0 else TERR_FREE
-			var g := float(t.gain) * TERR_EASE + TERR_RATE * (_press(s, f, held_n) + float(t.push[f]) - hold) + CAMP_DRIVE * float(CAMP_K[f]) \
+			var hold := (TERR_HOLD + TERR_OWN * (float(FAC_K[h]) * float(t.pull[h]) + float(t.push[h]))) * _last_stand(h, held_n) if h >= 0 else TERR_FREE
+			var g := float(t.gain) * TERR_EASE + TERR_RATE * (_press(s, f, held_n) + float(t.push[f]) - hold) + CAMP_DRIVE * float(CAMP_K[f]) * _tired(f, held_n) \
 				+ rng.randf_range(-1.0, 1.0) * CAMP_NOISE
 			t.gain = clampf(g, -1.0, 1.0)
 			if float(t.gain) > TERR_CONTEST:
@@ -886,6 +911,7 @@ func _tick_territory() -> void:
 				_rest[f] = day + rng.randi_range(CAMP_REST[0], CAMP_REST[1])
 				if h >= 0:
 					_lost[h * 1000 + s] = day
+					_guard[s * 10 + h] = day + CAMP_HOLD # (a fresh conquest is held a while before the loser can strike back: no ping-pong)
 					for c2: Dictionary in campaigns[h].duplicate(): # the loser turns to win it back
 						if float(territory[int(c2.s)].gain) < 0.3:
 							campaigns[h].erase(c2)
@@ -912,6 +938,7 @@ func _tick_territory() -> void:
 
 
 func _change(s: int, to: int) -> void:
+	_reach.clear()
 	var t: Dictionary = territory[s]
 	var was := int(t.f)
 	t.f = to
@@ -958,6 +985,8 @@ func front_open(s: int) -> bool:
 		return false
 	if int(territory[s].f) == side:
 		return false
+	if REACH_N > 0 and reach_set(side).has(s):
+		return true
 	for u in Data.SYSTEMS.size():
 		if u != s and Data.system_faction(u) == side and Data.system_pos(s).distance_to(Data.system_pos(u)) <= FRONT_DIST:
 			return true
@@ -1006,7 +1035,9 @@ func _sway(p: int, q: Dictionary) -> void:
 	var s := Data.planet_system(p)
 	if int(sw.f) >= 0 and territory.has(s):
 		var t: Dictionary = territory[s]
-		if int(sw.f) == int(t.f):
+		if int(sw.f) == int(t.f) and int(sw.f) == side and WAR_CHEST_K > 0.0 and _aimed(s) < 0:
+			_war_chest(side, float(sw.amount) * WAR_CHEST_K) # (your side's own system, nobody pressing it: to its war)
+		elif int(sw.f) == int(t.f):
 			t.gain = float(t.gain) - float(sw.amount) # the holder's hold
 		else:
 			t.push[int(sw.f)] = float(t.push[int(sw.f)]) + float(sw.amount)
@@ -1026,6 +1057,32 @@ func _sway(p: int, q: Dictionary) -> void:
 	if _along_f >= 0 and day <= _along_until and Data.system_faction(s) == _along_f and int(sw.f) >= 0:
 		_along_f = -1 # the hand sold in the briber's space: played along
 		_along_done()
+
+
+# The war chest (the coordinator, 2026-12-23: the throne leaned by side when a strong player played; "look at the
+# ground first"). A strong hand sold for your side in one of its own systems that nobody is pressing used to do
+# nothing (it only steadied a hold that wasn't in question), so how much of a player's trade reached the war
+# depended on the side's ground: whether its campaigns and the systems it must defend were near where the player
+# trades. Now that push goes to the side's war wherever it is: the system of its own most under attack (it steadies
+# the hold there), else its campaigns (shared), else nothing. Numbers Claude's, tools/card_sim.gd --side=all.
+static var WAR_CHEST_K := 0.0
+
+
+func _war_chest(f: int, a: float) -> void:
+	var worst := -1
+	for s: int in territory:
+		var r := _aimed(s)
+		if int(territory[s].f) == f and r >= 0 and r != f and (worst < 0 or float(territory[s].gain) > float(territory[worst].gain)):
+			worst = s
+	if worst >= 0:
+		territory[worst].gain = float(territory[worst].gain) - a
+		return
+	var cs: Array = campaigns[f]
+	for c: Dictionary in cs:
+		var t: Dictionary = territory[int(c.s)]
+		t.push[f] = float(t.push[f]) + a / cs.size()
+		t.gain = minf(0.999, float(t.gain) + a / cs.size() * HAND_GAIN)
+		_player_push[int(c.s)] = float(_player_push.get(int(c.s), 0.0)) + a / cs.size()
 
 
 ## A trader's set sold at port p pushes territory like the player's, weaker (LaneTraders.INF_SHARE): for its own side
@@ -1048,10 +1105,50 @@ func trader_sway(p: int, f: int, k: float) -> void:
 
 
 func _borders(s: int, f: int) -> bool:
+	if REACH_N > 0 and reach_set(f).has(s):
+		return true
 	for u in Data.SYSTEMS.size():
 		if u != s and Data.system_faction(u) == f and Data.system_pos(s).distance_to(Data.system_pos(u)) <= FRONT_DIST:
 			return true
 	return false
+
+
+# Reach by count, not distance (the coordinator, 2026-12-23: the throne leaned by side when a strong player played,
+# Karst 12 and Nacre 14 of 40 against Vael 25; "look at the ground first"). Within FRONT_DIST the sides' ground was
+# uneven: Karst bordered five systems, Vael three, Ossuren and Nacre two (both of Nacre's pressed by Vael too), and
+# Sedge bordered nobody, so it never changed hands; the drive weights evening that out (CAMP_K 0.38-1.75) made the
+# player's push worth more on some sides than others. Now a side's fronts are those within FRONT_DIST and, at least,
+# the REACH_N systems nearest to what it holds (not its own, not the Emperor's), however far: every side has at least
+# as many aims (Nacre and Ossuren gain Sedge, nobody's before), and a far one is still hard (its pull falls with
+# distance). With it the drive weights come out near 1 (CAMP_K) and the player's push needs none (SIDE_PUSH_K): a
+# captain (tools/card_sim.gd --start=all, 15 runs a start) took the throne 53/55/44/55% by side, against 64/55/48/33%
+# before with the weights. Only counting the nearest, not the distance, swung the war to whichever side was ahead
+# (tried, dropped). 0 brings back the distance rule alone. tools/ground_probe.gd prints the ground.
+static var REACH_N := 3
+static var START_HELD := {} # unclaimed systems a side holds from the start, by name -> faction (none: tools/territory_sim.gd --give= tries some)
+var _reach := {} # f -> {s: true}, worked out again when a system changes hands
+
+
+func reach_set(f: int) -> Dictionary:
+	if f < 0 or f > 3:
+		return {}
+	if not _reach.has(f):
+		var l: Array = []
+		for s: int in territory:
+			if Data.system_faction(s) == f:
+				continue
+			var d := INF
+			for u in Data.SYSTEMS.size():
+				if u != s and Data.system_faction(u) == f:
+					d = minf(d, Data.system_pos(s).distance_to(Data.system_pos(u)))
+			l.append([d, s])
+		l.sort()
+		var out := {}
+		for x: Array in l.slice(0, REACH_N):
+			out[int(x[1])] = true
+		_reach[f] = out
+	return _reach[f]
+
 
 func _order_met(p: int, f: int) -> void:
 	var s := Data.planet_system(p)
@@ -1080,7 +1177,7 @@ const HAUL_PER := 0.08 # Ossuren: a card sells for 8% more per 1,000 carried fro
 const HAUL_MAX := 0.4 # up to +40% (5,000 or more)
 const NACRE_WANT_K := 2.5
 const BUILD_PART_K := 0.8
-static var ALONE_WIN := [0.25, 0.27, 0.24, 0.24] # each side's throne share with no player (tools/territory_sim.gd)
+static var ALONE_WIN := [0.18, 0.2, 0.44, 0.18] # each side's throne share with no player (tools/territory_sim.gd)
 static var FAC_K := [0.74, 1.08, 0.75, 1.46] # each faction's pull, evened so each takes the throne about as often alone (tools/territory_sim.gd --tune)
 var side := 0
 var past_sides: Array = [] # [faction, day left]
@@ -1302,7 +1399,7 @@ func rep_event(f: int, d, text := "") -> void:
 		_log(f, text, dv)
 	if rep_step(f) != before:
 		step_changes.append([f, before, rep_step(f)])
-		news.append("%s: %s" % [Data.FACTIONS[f].name, REP_STEPS[rep_step(f)]])
+		pass # (the step shows on the reputation panel; FlightOverlay dropped the "<Side>: <step>" line)
 
 
 func _log(f: int, text: String, dv: float) -> void:

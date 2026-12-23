@@ -45,7 +45,8 @@ const OUTPOST_MODEL := {"station": "station", "waystation": "station", "relay": 
 # scaled to fit when loaded (_fit). The user, 2026-12-22: "the space stations also need to be smaller"; a capital
 # station was 79 (bigger than its planet, radius 48-72). Now a quarter of a planet's radius (30 m across: under the
 # Barge carrier's 35 m height, twice the Drifter carrier's 15 m length).
-const STATION_R := 15.0 # capital stations and waystations: their rim on the plane (push), docking reaches 70 past it
+const STATION_R := 15.0 # capital stations: their rim on the plane (push), docking reaches 70 past it
+const WAY_K := 0.75     # waystations: a smaller single wheel (rim 11.25)
 const SAT_R := {"relay": 3.0, "beacon": 1.2, "survey": 4.0} # half widths: the relay 6 m across (6.9 tall), the survey probe 8 (16 to its antenna tip; the user's favourite, doubled so its cameras read), the beacon a 15 m spindle: about the Drifter carrier as drawn in orbit (7.5 of its 15 m) or a little over
 const SAT_SCALE := 2.5 # retired, unused (the old satellites were drawn at this scale)
 # each house's engine glow (DESIGN.md, "Houses"), by the system it holds
@@ -575,6 +576,9 @@ func _redress(g: Dictionary) -> void:
 func refresh_factions() -> void:
 	for o in outposts:
 		if String(OUTPOST_MODEL.get(String(o["kind"]), "")) != "station" or int(o.get("market", -1)) < 0:
+			continue
+		if o.has("wheel"):
+			(o["wheel"] as StationWheel).dress(StationWheel.side_of(_palette(int(o["sys"])))) # (lights out, the new dress, lights on)
 			continue
 		var mats := _palette(int(o["sys"]))
 		for c in (o["node"] as Node3D).find_children("*", "MeshInstance3D", true, false):
@@ -1204,7 +1208,8 @@ func _process(delta: float) -> void:
 		else:
 			n.rotation = Vector3(0.0, atan2(-f.x, -f.z), 0.0)
 		_heat(n, float(m["heat"]))
-		var s := FarSize.model_k(float(e[0])) * float(m["cap"]) * float(g["ke"]) * float(m["dock"])
+		var s := FarSize.model_k(float(e[0])) * float(m["cap"]) * float(g["ke"]) * float(m["dock"]) \
+			* float(n.get_meta("fight_k", 1.0)) # (drawn larger while it is the fight's target: Fight._grow)
 		n.scale = Vector3.ONE * maxf(s, 0.001)
 		# sized by the distance through a live gate mouth when that is shorter: then it is drawn for the portal's view
 		# only, so the main view doesn't show it full size far off beyond the mouth
@@ -1515,13 +1520,20 @@ func _release(m: Dictionary) -> void:
 # ---------------------------------------------------------------- outposts
 
 ## The model for an outpost kind (assets/models/stations, the station agent's): capital stations and waystations
-## are station.glb, relays sat_comms, beacons sat_beacon, survey probes sat_survey. house: the palette it wears
+## are the wheel stations (StationWheel; station.glb is retired), relays sat_comms, beacons sat_beacon, survey probes sat_survey. house: the palette it wears
 ## (assets/models/stations/palettes/<house>.png and _emit.png; "neutral" if none). One material per house, shared
 ## by every outpost of that house (the models share the palette's layout), so a house is one material, not one per
 ## outpost.
-func _outpost_model(kind: String, house: String) -> Node3D:
+func _outpost_model(kind: String, house: String, big := false) -> Node3D:
 	var file: String = OUTPOST_MODEL.get(kind, "relay")
 	var root := Node3D.new()
+	if file == "station":
+		# the wheel stations (v3, StationWheel; the user: "single and double wheel"): the double for the four seats,
+		# Corith and Sol, the single elsewhere, smaller at waystations; dressed by the side holding the system
+		var w := StationWheel.make("double" if big else "single", StationWheel.side_of(house))
+		w.scale = Vector3.ONE * (STATION_R / StationWheel.RADIUS["single"]) * (WAY_K if kind == "waystation" else 1.0)
+		root.add_child(w)
+		return root
 	if file != "station":
 		# satellites (assets/models/satellites, 3dc560e): Guild-made, one shared material of their own, no house palette
 		var sm := (load("res://assets/models/satellites/%s.glb" % file) as PackedScene).instantiate() as Node3D
@@ -1564,14 +1576,32 @@ func _house_mat(house: String, base: Material, file := "") -> Material:
 	return mat
 
 
-func _add_outpost(kind: String, p: Vector3, market := -1, house := "neutral") -> void:
-	var n := _outpost_model(kind, house)
+func _add_outpost(kind: String, p: Vector3, market := -1, house := "neutral", big := false) -> void:
+	var n := _outpost_model(kind, house, big)
 	n.position = p
 	add_child(n)
 	outposts.append({"node": n, "pos": p, "kind": kind, "market": market, "spin": rng.randf_range(-0.1, 0.1),
 		"phase": rng.randf() * TAU, "sys": _sys_at(p), "k": -1.0, "own": -1.0,
-		"rim": STATION_R if String(OUTPOST_MODEL.get(kind, "")) == "station" else float(SAT_R.get(kind, 4.0)),
+		"rim": station_rim(kind, big) if String(OUTPOST_MODEL.get(kind, "")) == "station" else float(SAT_R.get(kind, 4.0)),
 		"lamp": n.find_child("Lamp", true, false) if kind == "beacon" else null})
+	if n.get_child(0) is StationWheel:
+		outposts[-1]["wheel"] = n.get_child(0)
+
+
+## A station's rim as drawn at true size: the single wheel STATION_R, the double 4/3 of it, a waystation WAY_K.
+static func station_rim(kind: String, big := false) -> float:
+	var r := STATION_R * (StationWheel.RADIUS["double"] / StationWheel.RADIUS["single"] if big else 1.0)
+	return r * (WAY_K if kind == "waystation" else 1.0)
+
+
+## The four seats, Corith and Sol have the double wheel.
+func _great_station(s: int) -> bool:
+	if Data.imperial_system(s):
+		return true
+	for f in Data.FACTIONS:
+		if String((f["systems"] as Array)[0]) == Data.system_name(s):
+			return true
+	return false
 
 
 func _build_outposts() -> void:
@@ -1585,8 +1615,15 @@ func _build_outposts() -> void:
 		out = out.normalized() if out.length() > 1.0 else Vector3.RIGHT
 		# the capital's station, off its far side from the star: dock there for the capital's market
 		var house := _palette(s) # (its side's palette: the faction's, Corith's own, else neutral)
-		_add_outpost("station", cp + out.rotated(Vector3.UP, 0.5) * (Data.planet_radius(cap) + 230.0 + STATION_R), cap, house) # (outside the patrol loop)
+		var big := _great_station(s)
+		var sp := cp + out.rotated(Vector3.UP, 0.5) * (Data.planet_radius(cap) + 230.0 + station_rim("station", big))
+		_add_outpost("station", sp, cap, house, big) # (outside the patrol loop)
 		outposts[-1]["sys"] = s # (it may sit past the system's reach: it is still that system's, drawn and opened with it)
+		# its bay (the wheel's -Z) faces in toward its star, where ships come from (the station is drawn only while
+		# its system is the active one, so from outside it is never seen)
+		var wn: Node3D = outposts[-1]["wheel"]
+		var inward := Vector3(c.x - sp.x, 0.0, c.z - sp.z).normalized()
+		wn.basis = Basis.looking_at(inward, Vector3.UP).scaled(wn.scale)
 		# satellites circling its planets (not moons): four round the capital, three round other ports, one elsewhere;
 		# every other one in the low band (one of each kind round a port)
 		var kinds := ["survey", "relay", "beacon"] # (a survey probe first, so every port has one on the low band)
@@ -1616,8 +1653,9 @@ func _build_outposts() -> void:
 	for r in routes:
 		if r["kind"] == "lane":
 			var mid: Vector3 = _at(r, float(r["len"]) * 0.5)[0]
-			if _sys_at(mid) < 0 and _clear_of_planets(mid + Vector3(0, 0, STATION_R + 40.0), 260.0):
-				_add_outpost("waystation", mid + Vector3(0, 0, STATION_R + 40.0), -1, "neutral") # (beside the lane, not in it)
+			var wr := station_rim("waystation")
+			if _sys_at(mid) < 0 and _clear_of_planets(mid + Vector3(0, 0, wr + 40.0), 260.0):
+				_add_outpost("waystation", mid + Vector3(0, 0, wr + 40.0), -1, "neutral") # (beside the lane, not in it; its bay faces the lane)
 	# (the beacons by each gate mouth ride with the highliners now: Gates._beacons)
 
 func _draw_outposts(delta: float) -> void:
@@ -1660,7 +1698,10 @@ func _draw_outposts(delta: float) -> void:
 			gl.visible = f > 0.02
 			if gl.visible:
 				gl.scale = Vector3.ONE * maxf(w * (0.5 + 0.5 * f), 0.01) / maxf(n.scale.x, 0.0001)
-		if k > 0.5 and cam_p.distance_to(n.position) < 1500.0 and not o.has("orbit"):
+		if o.has("wheel"):
+			if k > 0.5 and cam_p.distance_to(n.position) < 1500.0:
+				(o["wheel"] as StationWheel).spin(delta) # (the rings turn; the bay keeps facing its way)
+		elif k > 0.5 and cam_p.distance_to(n.position) < 1500.0 and not o.has("orbit"):
 			n.rotate_y(float(o["spin"]) * delta)
 			if o["lamp"] != null:
 				(o["lamp"] as Node3D).visible = fmod(t + float(o["phase"]), 1.4) < 0.3 # a blink
@@ -1725,7 +1766,7 @@ func _circle(o: Dictionary, t: float) -> void:
 ## holding off); -1 if none.
 func dock_market(p: Vector3) -> int:
 	for o in outposts:
-		if int(o["market"]) >= 0 and p.distance_to(o["pos"]) < STATION_R + 70.0:
+		if int(o["market"]) >= 0 and p.distance_to(o["pos"]) < float(o["rim"]) + 70.0:
 			return o["market"]
 	return -1
 
@@ -1739,7 +1780,7 @@ func push(n: Node3D, pad: float) -> void:
 			continue
 		var d: Vector3 = n.position - (o["pos"] as Vector3)
 		d.y = 0.0
-		var r := STATION_R + pad
+		var r := float(o["rim"]) + pad
 		var l := d.length()
 		if l < r:
 			n.position += (d / l if l > 0.01 else Vector3.RIGHT) * (r - l)

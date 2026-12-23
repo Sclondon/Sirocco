@@ -924,6 +924,14 @@ const BOW_FULL := 90.0 # a tube this fast (units a second) makes a full-strength
 const BOW_STRENGTH := 1.5 # its wave at full speed against a folding ship's (1; the wake caps at 1.5)
 const BOW_RUN_ON := 120.0 # a tube that stops: its wave rolls on past it at least this fast and settles
 const BOW_SETTLE := 3.0 # seconds a highliner's wave takes to settle (the ship's: Galaxy.FREE_SETTLE)
+const BOW_SIZE := 3.0 # its V this many times a fold's across (the coordinator: "the biggest wave in the game")
+# The swell under the player (the coordinator: it "rolls under the player and rocks the ship and its cards a little"):
+# where the wave's crests (and, fainter, the swell inside them) pass the ship, it is carried a little outward and
+# rolled; the towed hand follows the carried ship on its own links. Claude's numbers.
+const ROCK_PUSH := 9.0 # units a second outward on a crest
+const ROCK_ROLL := 0.14 # radians of roll on a crest
+const ROCK_BAND := 90.0 # how wide a crest is felt (units either side)
+var _rock := 0.0 # the roll now, eased
 var _bow_last := {} # gate -> its place last frame
 
 
@@ -943,7 +951,7 @@ func _bow(p: int, delta: float, holds: bool) -> void:
 			main.galaxy.wake_let_go(i, BOW_RUN_ON, BOW_SETTLE)
 			continue
 		var w := BOW_STRENGTH * smoothstep(0.0, BOW_FULL, speed)
-		main.galaxy.wake_drive(i, at, v.normalized(), speed, w, Vector3(OUTER, OUTER, HALF), delta)
+		main.galaxy.wake_drive(i, at, v.normalized(), speed, w, Vector3(OUTER, OUTER, HALF), delta, BOW_SIZE)
 
 
 func _bow_end(p: int, _leaving: bool) -> void:
@@ -979,6 +987,42 @@ func _engaged(p: int) -> bool:
 			if along <= -HALF and along >= -HALF - TOLL_AHEAD:
 				return true
 	return false
+
+
+## The swell of a moving tube's bow wave under the ship: where a crest passes, the ship is carried outward a little and
+## rolled toward it and back (the model's roll, after Ship.step set its bank). Felt only behind the tube's bow, by how
+## hard its engines burn.
+func _swell(s: Ship, delta: float) -> void:
+	var want := 0.0
+	if main.galaxy != null:
+		for i in gates.size():
+			if not moving(i):
+				continue
+			var g := gates[i]
+			var burn := float(g.get("burn", 0.0))
+			if burn < 0.05:
+				continue
+			var go: Vector3 = g.get("dir", g["axis"])
+			var r := _flat(s.position) - _flat(g["pos"])
+			var along := r.dot(go)
+			var back := HALF * 1.6 - along # (from the wave's point, a little ahead of the nose)
+			if back <= 0.0 or back > 1300.0:
+				continue
+			var off := r - go * along
+			var lat := off.length()
+			var hw: float = main.galaxy._ribbon_half(back, BOW_SIZE)
+			var k := exp(-pow((lat - hw * 0.74) / ROCK_BAND, 2.0)) + 0.4 * exp(-pow((lat - hw * 0.4) / ROCK_BAND, 2.0))
+			k *= burn * exp(-back / 900.0)
+			if k < 0.01:
+				continue
+			var side := off / lat if lat > 0.5 else Vector3(-go.z, 0.0, go.x)
+			s.position += side * ROCK_PUSH * k * delta
+			# rolled down toward the side the tube is on as the crest lifts it, then back
+			var right := s.basis.x
+			want += ROCK_ROLL * k * (1.0 if side.dot(right) > 0.0 else -1.0)
+	_rock = lerpf(_rock, want, 1.0 - exp(-4.0 * delta))
+	if absf(_rock) > 0.0005 and s.model != null:
+		s.model.rotation.z += _rock
 
 
 ## Ships in a moving tube's way (ahead of it within AHEAD, or beside it) are eased aside: the move to make this frame
@@ -1278,6 +1322,7 @@ func step_ship(was: Vector3, delta: float) -> void:
 	_assist(s, delta)
 	var pad: float = main.call("ship_beam") if main.has_method("ship_beam") else 3.0 * main.ship_size() # the hull's cross-section
 	s.position += nudge(s.position, pad, delta) # (a highliner on its way eases the ship aside, never a shove)
+	_swell(s, delta)
 	for i in gates.size():
 		var p := _wall_push(i, s.position, pad)
 		if moving(i): # (a moving hull slides the ship along, no bump)

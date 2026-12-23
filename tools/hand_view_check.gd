@@ -80,6 +80,17 @@ func _card(i: int) -> Vector2:
 	return Vector2.INF
 
 
+## The part of hand card i that shows in the overlapped row: its left strip (HandView.SHOW of it), not its middle,
+## which the next card covers.
+func _strip(i: int) -> Vector2:
+	for c: Dictionary in hv._cards:
+		if int(c.i) == i:
+			var p: Dictionary = c.cur
+			var local := (p.pos as Vector2) + Vector2(-float(p.w) * 0.25, 0.0).rotated(float(p.a))
+			return hv.get_global_transform_with_canvas() * local
+	return Vector2.INF
+
+
 func _hand(n: int) -> void:
 	var picks := [Cards.make(0, 7), Cards.make(2, 7), Cards.make(1, 4), Cards.make(1, 5), Cards.make(1, 6),
 		Cards.make(3, 11), Cards.make(0, 2), Cards.make(2, 13), Cards.make(3, 9), Cards.make(3, 3), Cards.make(3, 12),
@@ -137,9 +148,10 @@ func _run() -> void:
 	_check("days stand still", is_equal_approx(main.run.day, day0), "%.3f -> %.3f" % [day0, main.run.day])
 	# a tap raises a card large; a second lowers it
 	var i0: int = hv._order()[3]
-	await _tap(_card(i0))
+	var aim := _strip(i0)
+	await _tap(aim)
 	await _frames(12)
-	_check("a tap raises a card", hv._raised == i0, str(hv._raised))
+	_check("a tap raises a card", hv._raised == i0, "%d at %s (the card under it: %d)" % [hv._raised, str(aim), hv._card_at(hv.get_global_transform_with_canvas().affine_inverse() * aim)])
 	await _shot("raised")
 	await _tap(_card(i0))
 	await _frames(12)

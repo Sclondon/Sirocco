@@ -1,5 +1,6 @@
 extends SceneTree
-## Stills of the start screen (StartPick): the planet page for each side, the ship page for every hull.
+## Stills of the start screen (StartPick): the planet page for each side, the ship page for every entry of the last
+## side's seat, then launch in the Drifter and two frames of the deal. (Launching saves the choice to user://start.cfg.)
 ##   "$G" --audio-driver Dummy --position 400,1500 --resolution 390x844 --path . -s res://tools/start_shots.gd -- --out=<dir>
 
 var main: Node
@@ -35,7 +36,15 @@ func _process(_d: float) -> bool:
 				pick.hull_id = pick.ships()[k]
 				pick._show_hull()])
 			steps.append([at + 30, _save.bind("ship_%d" % k)])
-		steps.append([at + 40, func() -> void: quit()])
+		at += 50
+		steps.append([at, func() -> void:
+			pick.hull_id = Data.hull_index("Drifter")
+			pick._show_hull()
+			pick._on_next()])
+		steps.append([at + 40, _save.bind("deal_a")])
+		steps.append([at + 110, _save.bind("deal_b")])
+		steps.append([at + 260, _save.bind("deal_after")])
+		steps.append([at + 270, func() -> void: quit()])
 	for st: Array in steps:
 		if st[0] == f:
 			(st[1] as Callable).call()

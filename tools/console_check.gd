@@ -9,6 +9,8 @@ var out := "user://console_check"
 var main
 var c: Console
 var clip := false
+var stolen_mark := false # --stolen: stills of the thieves' mark on the scanner
+var timing := false # --time: the fuel bubble's frame cost (shown against hidden)
 var fails := 0
 
 
@@ -18,6 +20,10 @@ func _initialize() -> void:
 			out = a.substr(6)
 		if a == "--clip":
 			clip = true
+		if a == "--time":
+			timing = true
+		if a == "--stolen":
+			stolen_mark = true
 	DirAccess.make_dir_recursive_absolute(out)
 	_run()
 
@@ -73,6 +79,23 @@ func _run() -> void:
 	await _frames(150)
 	c = main.hud.console
 	await _shot("flight")
+	if stolen_mark:
+		# the thieves' mark on the scanner: one band ahead in range, then one far off (on the rim)
+		var pz: Piracy = main.lanes.piracy
+		var back: Vector3 = main.ship.position
+		main.ship.position = (Data.system_pos(0) + Data.system_pos(1)) * 0.5  # (open space: the scanner shows)
+		await _frames(30)
+		pz.process_mode = Node.PROCESS_MODE_DISABLED  # (a made-up book: Piracy would close it at once)
+		var s0: Vector3 = main.ship.position
+		for far in [false, true]:
+			var to: Vector3 = s0 + main.ship.forward() * (260.0 if not far else 5000.0) + main.ship.right() * 120.0
+			pz.stolen = {"book": -1, "from": to, "to": to + Vector3(1, 0, 0), "port": 0, "day": main.run.day, "until": main.run.day + 4, "ship": null}
+			await _frames(20)
+			await _shot("stolen_far" if far else "stolen_near")
+		pz.stolen = {}
+		pz.process_mode = Node.PROCESS_MODE_INHERIT
+		main.ship.position = back
+		await _frames(30)
 	# frames drawn while nothing moves (a frame is asked for by UPDATE_ONCE)
 	var d0 := c.model.draws
 	await _frames(60)
@@ -91,6 +114,19 @@ func _run() -> void:
 		pr.size.x * sc, pr.size.y * sc, pr.end.y * sc, gtop * sc, (pr.end.y + Console.PLATE_GAP) * sc,
 		100.0 * main.cam.unproject_position(main.ship.global_position).y / c.size.y])
 	_check("plate size", pr.size.x * sc >= 52.0 and pr.size.y * sc >= 52.0)
+	# the plate stands left of the radar: clear of the glass's glow (1.15 of its radius), the ship and the stick
+	var rim := INF
+	for i in 96:
+		var a := TAU * i / 96.0
+		var q: Vector2 = c.strip().position + c._glass["c"] + (c._glass["u"] * cos(a) + c._glass["v"] * sin(a)) * 1.15
+		rim = minf(rim, 0.0 if pr.has_point(q) else (q - q.clamp(pr.position, pr.end)).length())
+	var ship_at: Vector2 = main.cam.unproject_position(main.ship.global_position)
+	var stick_at := c.point("Stick")
+	print("PLATE x %.0f..%.0f px of %.0f, %.0f px from the glass's glow, %.0f px above the stick, ship at %.0f,%.0f" % [
+		pr.position.x * sc, pr.end.x * sc, c.size.x * sc, rim * sc, (stick_at.y - pr.end.y) * sc, ship_at.x * sc, ship_at.y * sc])
+	_check("plate clear of glass", rim * sc >= 4.0, "%.1f px" % (rim * sc))
+	_check("plate clear of ship", not pr.grow(10.0).has_point(ship_at))
+	_check("plate clear of stick", not pr.has_point(stick_at))
 	# the fuel bubble: its touch at least 48 px across, clear of the lever's band
 	var bb: FuelBubble = c.bubble
 	var grip: Vector2 = c.point("FoldGrip") if c.model.has_part("FoldGrip") else c.point("FoldLever")
@@ -277,8 +313,30 @@ func _run() -> void:
 	await _tap(8, c.point("Screen"))
 	await _frames(20)
 	_check("dock tap", main.state != Main.S.FLY or main._land >= 0, "state %d" % main.state)
+	if timing:
+		await _time_bubble(c)
 	print("FAILS %d" % fails)
 	quit()
+
+
+# The bubble's cost: frame and GPU time over 300 frames with it shown, then hidden, then shown (vsync off).
+func _time_bubble(c: Console) -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	var vp := root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	for shown in [true, false, true, false]:
+		c.bubble.visible = shown
+		await _frames(30)
+		var cpu := 0.0
+		var gpu := 0.0
+		var t0 := Time.get_ticks_usec()
+		for i in 300:
+			await process_frame
+			gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+			cpu += RenderingServer.viewport_get_measured_render_time_cpu(vp)
+		print("BUBBLE TIME shown %s: frame %.2f ms, render cpu %.3f ms, gpu %.3f ms" % [shown,
+			(Time.get_ticks_usec() - t0) / 300000.0, cpu / 300.0, gpu / 300.0])
+	c.bubble.visible = true
 
 
 # No envoy or other box over what is being checked: an offer pending is dropped, an open box refused.

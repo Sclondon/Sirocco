@@ -27,6 +27,25 @@ static func mat(c: Color, glow := 0.0, unshaded := false) -> StandardMaterial3D:
 	return m
 
 
+## One shared sphere of radius 1 per detail (radial segments, rings): every planet, cloud shell, air shell, scenery
+## moon and star scales its MeshInstance3D to its size instead of owning its own SphereMesh. Each SphereMesh is its own
+## GPU vertex and index buffer, and every body of every system is built at start: 230 spheres held ~16 MB of buffer
+## memory, the shared ones ~0.2 MB (2026-12-23, the mesh buffer audit).
+static var _spheres := {}
+
+
+static func unit_sphere(segments: int, rings: int) -> SphereMesh:
+	var k := Vector2i(segments, rings)
+	if not _spheres.has(k):
+		var sm := SphereMesh.new()
+		sm.radius = 1.0
+		sm.height = 2.0
+		sm.radial_segments = segments
+		sm.rings = rings
+		_spheres[k] = sm
+	return _spheres[k]
+
+
 static func _part(parent: Node3D, mesh: Mesh, m: Material, pos: Vector3, rot := Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
@@ -176,11 +195,6 @@ static func planet(i: int) -> Node3D:
 	var sun := Data.system_pos(Data.planet_system(i))
 	var sun_col: Color = Data.SYSTEMS[Data.planet_system(i)]["col"]
 	var root := Node3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = radius
-	sm.height = radius * 2.0
-	sm.radial_segments = 64
-	sm.rings = 32
 	var m := ShaderMaterial.new()
 	m.shader = PLANET_SHADER
 	_map(root, m, "surface", "res://assets/planets/%s_surface.png" % key)
@@ -203,7 +217,8 @@ static func planet(i: int) -> Node3D:
 	m.set_shader_parameter("atmo_strength", ak)
 	m.set_shader_parameter("sun_pos", sun)
 	m.set_shader_parameter("sun_color", sun_col)
-	var body := _part(root, sm, m, Vector3.ZERO)
+	var body := _part(root, unit_sphere(64, 32), m, Vector3.ZERO)
+	body.scale = Vector3.ONE * radius # (the shared unit sphere; its children, the cloud shells, are in its units)
 	body.name = "Body"
 	body.layers = 2 # out of reach of the far light meant for ships (Main)
 	if cover > 0.0:
@@ -213,11 +228,6 @@ static func planet(i: int) -> Node3D:
 			# latitude, longitude, size (radians) and a slow drift west, a little different for each
 			vs.append(Vector4(deg_to_rad(st[0]), deg_to_rad(st[1]), deg_to_rad(st[2]), 0.006 + 0.002 * vs.size()))
 		for layer in 2:
-			var cs := SphereMesh.new()
-			cs.radius = radius * (1.0 + (CLOUD_LOW if layer == 0 else CLOUD_HIGH))
-			cs.height = cs.radius * 2.0
-			cs.radial_segments = 64
-			cs.rings = 32
 			var cm := ShaderMaterial.new()
 			cm.shader = CLOUD_SHADER
 			_map(root, cm, "clouds", "res://assets/planets/%s_clouds.png" % key)
@@ -235,37 +245,29 @@ static func planet(i: int) -> Node3D:
 			while padded.size() < 4:
 				padded.append(Vector4.ZERO)
 			cm.set_shader_parameter("storms", padded)
-			var cl := _part(body, cs, cm, Vector3.ZERO) # on the turning body, so the shadows stay under the clouds
+			var cl := _part(body, unit_sphere(64, 32), cm, Vector3.ZERO) # on the turning body, so the shadows stay under the clouds
+			cl.scale = Vector3.ONE * (1.0 + (CLOUD_LOW if layer == 0 else CLOUD_HIGH)) # (in the body's units: 1 = its radius)
 			cl.name = "Clouds" if layer == 0 else "Tops"
 			cl.layers = 2
 			cl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			cl.sorting_offset = float(layer) # the tops draw after the deck
 	var thick := float(look.get("atmo_thick", 0.0))
 	if ak > 0.0 and thick > 0.0:
-		var shell := SphereMesh.new()
-		shell.radius = radius * (1.0 + thick)
-		shell.height = shell.radius * 2.0
-		shell.radial_segments = 48
-		shell.rings = 24
 		var am := ShaderMaterial.new()
 		am.shader = ATMO_SHADER
 		am.set_shader_parameter("atmo_color", atmo)
 		am.set_shader_parameter("strength", ak)
-		am.set_shader_parameter("inner", radius * 0.985)
-		am.set_shader_parameter("outer", shell.radius)
+		am.set_shader_parameter("inner", 0.985 / (1.0 + thick)) # (in the mesh's units: the shell is the unit sphere)
+		am.set_shader_parameter("outer", 1.0)
 		am.set_shader_parameter("sun_pos", sun)
-		var air := _part(root, shell, am, Vector3.ZERO)
+		var air := _part(root, unit_sphere(48, 24), am, Vector3.ZERO)
+		air.scale = Vector3.ONE * radius * (1.0 + thick)
 		air.name = "Air"
 		air.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# scenery moons (gas giants with many): small spheres on tilted orbits out of the plane, wearing a reachable
 	# moon's map with the same planet shader; children of the planet, so they shrink and grow with it. No catching,
 	# no labels, no collision (nothing in the game looks at them).
 	for sc: Array in Data.PLANETS[i].get("scenery", []):
-		var ms := SphereMesh.new()
-		ms.radius = float(sc[0])
-		ms.height = ms.radius * 2.0
-		ms.radial_segments = 24
-		ms.rings = 12
 		var mm := ShaderMaterial.new()
 		mm.shader = PLANET_SHADER
 		_map(root, mm, "surface", "res://assets/planets/%s_surface.png" % String(sc[4]), false) # (tiny always: the small map)
@@ -276,7 +278,8 @@ static func planet(i: int) -> Node3D:
 		mm.set_shader_parameter("sun_color", sun_col)
 		var a := deg_to_rad(float(sc[3]))
 		var t := deg_to_rad(float(sc[2]))
-		var moon := _part(root, ms, mm, Vector3(cos(a) * cos(t), sin(t), sin(a) * cos(t)) * float(sc[1]))
+		var moon := _part(root, unit_sphere(24, 12), mm, Vector3(cos(a) * cos(t), sin(t), sin(a) * cos(t)) * float(sc[1]))
+		moon.scale = Vector3.ONE * float(sc[0])
 		moon.name = "Scenery"
 		moon.layers = 2
 		moon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -333,38 +336,80 @@ static func _map(root: Node3D, m: Material, param: String, path: String, detail 
 
 ## Decision: planet maps by drawn size (the coordinator, 2026-12-23: "a small version for the far bodies of the
 ## active system, the full map only for the one or two you're near, eased in before it's noticeable"; no lower
-## resolution up close). Each surface and cloud map has copies at 256x128 (assets/planets/small/) and 512x256
-## (mid/), made by tools/bake_small_maps.gd. A body draws the smallest that still gives at least a texel a pixel
-## across its disc (Main._map_detail picks the tier, loads the next one in the background and puts it on here), so at
-## each switch the bigger map's mip level is the smaller map's size and nothing changes on screen; the full 1024x512
-## map only for the one or two you're near. Memory a map (RGBA8 with mips): 0.17 MB small, 0.67 mid, 2.8 full.
-## Mipmapping and on-demand loading of a lower level is the usual texture streaming; Godot 4 has none built in.
-const MAP_TIERS := ["small", "mid", ""] # 0, 1, 2 = full
+## resolution up close). A body draws the smallest of 256x128 (tier 0), 512x256 (1) or the full 1024x512 (2) that
+## still gives at least a texel a pixel across its disc (Main._map_detail picks the tier and puts it on here), so at
+## each switch the bigger map's mip level is the smaller map's size and nothing changes on screen. The smaller tiers
+## are read straight out of the full map's imported file: a lossy map's .ctex keeps every mip level as its own WebP,
+## so tier 1 is its levels from the second down, decoded into an ImageTexture with the same pixels (no copies in the
+## pck: the copies in assets/planets/small/ and mid/ cost 6.5 MB of download and are retired, .gdignore'd). A map
+## the file can't give that way (Basis: Ennedi) loads whole. Memory a map (RGBA8 with mips): 0.17 MB small, 0.67
+## mid, 2.8 full. Mipmapping and on-demand loading of a lower level is the usual texture streaming; Godot 4 has none
+## built in.
+static var _tiers := {} # "path|tier" -> WeakRef to the texture made (shared while anything holds it)
 
 
-## The map at tier t (0 small, 1 mid, 2 full) for a full map's path, or the full path when there is no copy.
-static func tier_path(path: String, t: int) -> String:
+## The map at tier t (0 small, 1 mid, 2 full) for a full map's path.
+static func tier_tex(path: String, t: int) -> Texture2D:
 	if t >= 2:
-		return path
-	var s := path.get_base_dir() + "/" + String(MAP_TIERS[t]) + "/" + path.get_file()
-	return s if ResourceLoader.exists(s) else path
+		return load(path)
+	var k := "%s|%d" % [path, t]
+	var w: WeakRef = _tiers.get(k)
+	var tex: Texture2D = w.get_ref() if w != null else null
+	if tex == null:
+		tex = _from_mips(path, 2 - t)
+		if tex == null:
+			return load(path)
+		_tiers[k] = weakref(tex)
+	return tex
 
 
-static func small_path(path: String) -> String:
-	return tier_path(path, 0)
+## The full map at path with its first `skip` mip levels left out, read from its imported .ctex (WebP levels), or null.
+static func _from_mips(path: String, skip: int) -> Texture2D:
+	var cf := ConfigFile.new()
+	if cf.load(path + ".import") != OK:
+		return null
+	var f := FileAccess.open(String(cf.get_value("remap", "path", "")), FileAccess.READ)
+	if f == null or f.get_buffer(4).get_string_from_ascii() != "GST2":
+		return null
+	f.seek(36)
+	if f.get_32() != 2: # (2: WebP levels; lossless PNG and Basis are stored otherwise)
+		return null
+	var w := f.get_16()
+	var h := f.get_16()
+	var levels := f.get_32() + 1
+	f.get_32()
+	var data := PackedByteArray()
+	var fmt := -1
+	for i in levels:
+		var n := f.get_32()
+		if i < skip:
+			f.seek(f.get_position() + n)
+			continue
+		var im := Image.new()
+		if im.load_webp_from_buffer(f.get_buffer(n)) != OK:
+			return null
+		if fmt < 0:
+			fmt = im.get_format()
+		elif im.get_format() != fmt:
+			im.convert(fmt)
+		data.append_array(im.get_data())
+	if fmt < 0:
+		return null
+	var out := Image.create_from_data(maxi(w >> skip, 1), maxi(h >> skip, 1), true, fmt, data)
+	return ImageTexture.create_from_image(out) if out != null else null
 
 
-## The maps of a planet node at tier t that set_detail would load (only those with smaller copies).
-static func tier_paths(root: Node3D, t: int) -> PackedStringArray:
+## The full maps of a planet node that set_detail would load at tier 2 (only those drawn by size).
+static func tier_paths(root: Node3D) -> PackedStringArray:
 	var out := PackedStringArray()
 	for e: Array in root.get_meta("maps", []):
-		if _tiered(e) and not out.has(tier_path(String(e[2]), t)):
-			out.append(tier_path(String(e[2]), t))
+		if _tiered(e) and not out.has(String(e[2])):
+			out.append(String(e[2]))
 	return out
 
 
 static func _tiered(e: Array) -> bool:
-	return e.size() > 3 and bool(e[3]) and small_path(String(e[2])) != String(e[2])
+	return e.size() > 3 and bool(e[3])
 
 
 ## The tier a planet node draws now (0 until Main raises it).
@@ -378,7 +423,7 @@ static func set_maps(root: Node3D, on: bool) -> void:
 		root.set_meta("tier", 0) # (back on, it starts small and Main decides again)
 	var t := tier(root)
 	for e: Array in root.get_meta("maps", []):
-		_put(e, load(tier_path(String(e[2]), t if _tiered(e) else 0)) if on else null)
+		_put(e, tier_tex(String(e[2]), t if _tiered(e) else 0) if on else null)
 
 
 ## Puts a planet's maps at tier t (only on a planet whose maps are on: its system is drawn).
@@ -388,7 +433,7 @@ static func set_detail(root: Node3D, t: int) -> void:
 	root.set_meta("tier", t)
 	for e: Array in root.get_meta("maps", []):
 		if _tiered(e):
-			_put(e, load(tier_path(String(e[2]), t)))
+			_put(e, tier_tex(String(e[2]), t))
 
 
 static func _put(e: Array, tex: Texture2D) -> void:
@@ -405,11 +450,6 @@ static func star(s: int) -> Node3D:
 	var radius := Data.star_radius(s)
 	var col: Color = d["col"]
 	var root := Node3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = radius
-	sm.height = radius * 2.0
-	sm.radial_segments = 48
-	sm.rings = 24
 	var m := ShaderMaterial.new()
 	m.shader = STAR_SHADER
 	m.set_shader_parameter("plasma", load("res://assets/stars/plasma.png"))
@@ -418,7 +458,8 @@ static func star(s: int) -> Node3D:
 	m.set_shader_parameter("cool", d["cool"])
 	m.set_shader_parameter("flow", float(d["flow"]))
 	m.set_shader_parameter("seed", fmod(s * 0.618034 + 0.13, 1.0)) # its own turn and mirror of the shared map
-	var disc := _part(root, sm, m, Vector3.ZERO)
+	var disc := _part(root, unit_sphere(48, 24), m, Vector3.ZERO)
+	disc.scale = Vector3.ONE * radius
 	disc.name = "Disc"
 	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var corona := _glow_quad(root, "res://assets/stars/corona.png", radius * 6.0, col * 1.2)
@@ -439,11 +480,6 @@ static func star(s: int) -> Node3D:
 		pair.name = "Pair"
 		pair.position = pr["at"]
 		root.add_child(pair)
-		var ps := SphereMesh.new()
-		ps.radius = float(pr["r"])
-		ps.height = ps.radius * 2.0
-		ps.radial_segments = 32
-		ps.rings = 16
 		var pm := ShaderMaterial.new()
 		pm.shader = STAR_SHADER
 		pm.set_shader_parameter("plasma", load("res://assets/stars/plasma.png"))
@@ -452,7 +488,8 @@ static func star(s: int) -> Node3D:
 		pm.set_shader_parameter("cool", pr["cool"])
 		pm.set_shader_parameter("flow", float(d["flow"]) * 1.3)
 		pm.set_shader_parameter("seed", fmod(s * 0.618034 + 0.61, 1.0))
-		var pd := _part(pair, ps, pm, Vector3.ZERO)
+		var pd := _part(pair, unit_sphere(32, 16), pm, Vector3.ZERO)
+		pd.scale = Vector3.ONE * float(pr["r"])
 		pd.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_glow_quad(pair, "res://assets/stars/corona.png", float(pr["r"]) * 6.0, (pr["col"] as Color) * 1.1)
 	return root

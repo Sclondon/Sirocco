@@ -23,9 +23,9 @@ extends Node
 ##   - Bounty hunters while run.bounty >= 1. No pirates near home in the first days (Traffic).
 ## Looks: Fx's rings and flashes, CardTow's cards. Numbers Claude's.
 
-const TRADER_SHIELD := 14.0
+const TRADER_SHIELD := 160.0 # ~5 s of your fire on day one: a fight to watch (the coordinator, 2026-12-23)
 const TRADER_HP := 22.0
-const FREIGHT_SHIELD := 24.0
+const FREIGHT_SHIELD := 230.0
 const FREIGHT_HP := 45.0
 const NPC_REST := 5.0 # seconds without a hit before a victim's shield comes back
 const NPC_CHARGE := 4.0 # its shield a second, then
@@ -38,7 +38,17 @@ const BUMP_K := 0.3 # share of a bump's force the shield takes (a bump never dow
 const WRECK_LIFE := 60.0
 const WRECK_LEAVE := 1200.0
 const HUNT_GAP := 90.0
-const DOWN_TIME := 1.2 # the hand seen leaving before the box: reeled in by the pirates, or burning card by card
+const DOWN_TIME := 2.6 # being robbed, from the hit to the box: the thief's line, the cards leaving, its getaway
+const CHASE_K := 0.72 # a trader you fire on runs at this share of your top speed, nearly straight ahead of you
+const WEAVE := 0.3 # ... weaving this much (rad) either side of its line
+const PLEA_SLOW := 3.0 # pleading it slows to a crawl this long: let it go, or fire
+const PLEA_GRACE := 1.0 # from its plea no shot ends it for this long
+const LET_GO := 5.0 # not fired on this long after its plea, it runs for good
+const OPEN_SPACE := 500.0 # a fleeing ship runs away from any planet or sun nearer than this to its surface
+const ANSWER_WAIT := 10.0 # a deed's patrols come this long after it is seen ...
+const ANSWER_MAX := 2 # ... at most this many, from GONE away, so you see them arrive
+const RING_R := 16.0 # a killed trader's cards hang in a ring this wide round where it died
+const DRAW_IN := 3.5 # loose cards are drawn in toward you within this many of your scoop reaches
 const STOLEN_DAYS := 4.0 # the band that took your hand can be caught this long
 const STOLEN_SPEED := 120.0 # ... flying on toward a lawless port at this many units a game day
 const STOLEN_MEET := 900.0 # it is put back in the world when you come this near where it is
@@ -69,6 +79,9 @@ var _broken := false # the shield broke and is not full again: the red edges sho
 var _down := {} # the hand leaving: {by, t, cards, thief, pts, h, next}
 var stolen := {} # the band with your hand: {book, from, to, port, day, until, ship}; empty when none
 var _dodge := {} # Pirate -> {tell, t, dir, done}
+var _answers: Array = [] # patrols on their way: {f, at, t}
+var fight: Fight
+var _cine: _Cine
 var _run: RunState
 var _eye: _Eye
 
@@ -81,6 +94,13 @@ func _ready() -> void:
 	_eye.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_eye.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(_eye)
+	fight = Fight.new()
+	fight.piracy = self
+	add_child(fight)
+	_cine = _Cine.new()
+	_cine.piracy = self
+	_cine.process_priority = 1000 # (after Main's chase camera: it holds the camera while you are robbed)
+	add_child(_cine)
 
 
 ## Is your shield refilling now?
@@ -124,9 +144,12 @@ func absorb(d: float, by := "") -> void:
 		_shield_down()
 
 
-## Hit with your shield down: the end of this flight. The hand is seen leaving first (DOWN_TIME): pirates (by
-## "pirate") reel the line in card by card toward the nearest band, which makes off with it; anyone else burns it
-## card by card. Then Main._wrecked(by) has RunState.downed settle it (the pirates' book, the tow, or the run's end).
+## Hit with your shield down: the end of this flight, played as one moment you understand at a glance (the
+## coordinator's brief): time stops for everything else (the game holds, every shot vanishes), the camera draws back;
+## ONE pirate, large, comes to the middle distance ahead and throws a line of light onto your hand's cable; the cards
+## leave as a line, one by one but all in view, and hang behind it; it turns and makes off with them (DOWN_TIME,
+## ~2.6 s); then the box (Main._wrecked: RunState.downed settles it). Shot down by anyone else (a patrol, a hunter) the
+## hand burns card by card instead.
 func player_downed(by: String) -> void:
 	if not _down.is_empty():
 		return
@@ -138,45 +161,125 @@ func player_downed(by: String) -> void:
 			if not pr.has_meta("kill") and (thief == null \
 					or pr.position.distance_to(main.ship.position) < thief.position.distance_to(main.ship.position)):
 				thief = pr
+	var me := main.ship.position
+	var f := main.ship.forward()
+	f.y = 0.0
+	f = f.normalized()
+	var side := 1.0 if thief == null or (thief.position - me).dot(Vector3(-f.z, 0.0, f.x)) >= 0.0 else -1.0
 	_down = {"by": by, "t": 0.0, "cards": run.hand.duplicate(), "thief": thief, "pts": (line.get("pts", []) as Array).duplicate(),
-		"h": float(line.get("h", 2.0)), "next": 0}
-	Fx.burst(main, main.ship.position, "flash", Color(1.0, 0.5, 0.3) * 2.0, main.ship_size() * 10.0, 0.5, 0.4, 1.4)
-	main.shake = 0.6
+		"h": float(line.get("h", 2.0)), "next": 0, "from": thief.position if thief != null else me, "f": f, "side": side,
+		"me": me, "flown": [], "heading": thief.heading if thief != null else 0.0}
+	# everything else stops: the game holds and the shots in the air vanish
+	for b in main.bullets:
+		(b.node as Node).queue_free()
+	main.bullets.clear()
+	main.state = Main.S.POPUP
+	main.ship.speed = 0.0
+	Fx.burst(main, me, "flash", Color(1.0, 0.5, 0.3) * 2.0, main.ship_size() * 10.0, 0.5, 0.4, 1.4)
+	main.shake = 0.4
 	downed.emit(by)
+
+
+## Where the thief stands while it takes the hand: ahead of you and to its side, in the middle distance.
+func _thief_spot() -> Vector3:
+	var d := _down
+	var f: Vector3 = d.f
+	return (d.me as Vector3) + f * (60.0 + main.ship_size() * 6.0) + Vector3(-f.z, 0.0, f.x) * float(d.side) * 28.0
 
 
 func _downing(delta: float) -> void:
 	var d := _down
 	d.t = float(d.t) + delta
-	main.ship.speed = move_toward(main.ship.speed, 0.0, main.ship.max_speed * delta) # (dead in space)
+	var t := float(d.t)
 	var cards: Array = d.cards
 	var n := cards.size()
 	var thief: Pirate = d.thief if is_instance_valid(d.thief) else null
-	# one card a step, from the tail (nearest the camera) in
-	var due := int(ceil(clampf(float(d.t) / (DOWN_TIME * 0.85), 0.0, 1.0) * n))
+	var f: Vector3 = d.f
+	if thief != null:
+		# 0-0.6 s: it comes round to the middle distance, large, nose ahead the way you were going
+		var spot := _thief_spot()
+		var u := smoothstep(0.0, 0.6, t)
+		thief.position = (d.from as Vector3).lerp(spot, u)
+		var want_h := atan2(-f.x, -f.z)
+		thief.heading = lerp_angle(float(d.heading), want_h, u)
+		thief.scale = Vector3.ONE * lerpf(thief.scale.x, maxf(Fight.K * 1.25, fight.fight_k(thief) * 1.3), minf(1.0, delta * 4.0)) # (large: the star of the moment)
+		if t > 1.7: # its getaway: off ahead and a little aside, faster and faster
+			var go := t - 1.7
+			thief.position = spot + (f + Vector3(-f.z, 0.0, f.x) * float(d.side) * 0.25).normalized() * (40.0 * go * go + 25.0 * go)
+		thief.rotation.y = thief.heading
+		if thief.glow != null:
+			thief.glow.power = 0.6 if t < 1.7 else 1.0
+		# its line of light onto your cable, while the cards leave
+		var pts: Array = d.pts
+		var mid: Vector3 = pts[pts.size() / 2] if not pts.is_empty() else main.ship.position
+		var a := smoothstep(0.45, 0.65, t) * (1.0 - smoothstep(1.6, 1.8, t))
+		fight.beam = {"from": thief, "to": mid, "a": a} if a > 0.0 else {}
+	# the cards: one by one from the tail, all within 0.7-1.5 s, each flying to its place in a line behind the thief
+	var due := int(ceil(clampf((t - 0.7) / 0.8, 0.0, 1.0) * n)) if thief != null else int(ceil(clampf((t - 0.3) / 1.4, 0.0, 1.0) * n))
 	while int(d.next) < due:
 		var k: int = n - 1 - int(d.next)
-		var pts: Array = d.pts
-		var at: Vector3 = pts[k] if k < pts.size() else main.ship.position
+		var pts2: Array = d.pts
+		var at: Vector3 = pts2[k] if k < pts2.size() else main.ship.position
 		if thief != null:
-			lanes.tow.fly(int(cards[k]), at, thief.position, 0.35, float(d.h))
+			var slot := _thief_spot() - f * (14.0 + 9.0 * (d.flown as Array).size())
+			lanes.tow.fly(int(cards[k]), at, slot, 0.45, float(d.h))
+			(d.flown as Array).append(int(cards[k]))
 		else:
 			lanes.tow.burn(int(cards[k]), at, float(d.h))
 		d.next = int(d.next) + 1
 	lanes.tow.cut_tail = int(d.next)
-	if float(d.t) < DOWN_TIME:
+	# once the last has arrived they hang behind it as its line and go with it
+	if thief != null and t > 1.55 and not lanes.tow.attached.has("rob"):
+		var flown: Array = (d.flown as Array).duplicate()
+		lanes.tow.attached["rob"] = {"node": thief, "hand": flown, "model": Data.PIRATE_MODEL, "k": 2.0}
+	if t < DOWN_TIME and (thief != null or t < 1.8):
 		return
 	lanes.tow.cut_tail = 0
+	lanes.tow.gone_line = true # (the hand stays gone through the box; cleared in _process once it has closed)
+	lanes.tow.attached.erase("rob")
+	fight.beam = {}
 	var by: String = d.by
 	var from: Vector3 = thief.position if thief != null else main.ship.position
 	_down = {}
 	_broken = false
+	main.state = Main.S.FLY # (Main._wrecked opens the box from flight)
 	var books0: Array = main.run.books.keys()
 	main._wrecked(by)
 	if by == "pirate" and not main.run.over():
 		for id in main.run.books.keys():
 			if not books0.has(id):
 				_stolen_begin(int(id), from)
+
+
+## Holds the camera while you are robbed (after Main's chase camera, process_priority 1000): drawn back from where
+## it was to frame your ship and the thief, eased in over 0.6 s.
+class _Cine extends Node:
+	var piracy: Piracy
+	var _k := 0.0
+	var _from := Transform3D()
+
+	func _process(delta: float) -> void:
+		if piracy == null or piracy.main == null or piracy.main.cam == null:
+			return
+		var d: Dictionary = piracy._down
+		var cam := piracy.main.cam
+		if d.is_empty():
+			_k = 0.0
+			return
+		if _k == 0.0:
+			_from = cam.global_transform
+		_k = minf(1.0, _k + delta / 0.6)
+		var me: Vector3 = d.me
+		var f: Vector3 = d.f
+		var thief: Pirate = d.thief if is_instance_valid(d.thief) else null
+		var look := me + f * 30.0
+		if thief != null:
+			look = me.lerp(piracy._thief_spot(), 0.5)
+		var back := (_from.origin - me)
+		var eye := me + back * 1.55 + Vector3.UP * 6.0
+		var want := Transform3D(Basis(), eye).looking_at(look, Vector3.UP)
+		var e := _k * _k * (3.0 - 2.0 * _k)
+		cam.global_transform = _from.interpolate_with(want, e)
 
 
 func _shield_down() -> void:
@@ -222,13 +325,15 @@ func strike(p: Pirate, dmg: float) -> void:
 # ---------------------------------------------------------------- your shots
 
 ## One of your shots at p: a victim, a peaceful lane ship (which turns its group), a card hanging off a ship with
-## its shield down, or a loose card. True if it hit something.
-func hit(p: Vector3, dmg: float) -> bool:
+## its shield down, or a loose card. True if it hit something. An aimed shot (Fight's aim help, locked on the
+## target) passes over the target's own towed cards to its hull: in a chase the cards stream back between you, and
+## shots meant for the ship burned the prize; burning cards is for shots fired with no target marked.
+func hit(p: Vector3, dmg: float, aimed := false) -> bool:
 	for v in victims:
 		var n: Pirate = v.node
 		if not is_instance_valid(n):
 			continue
-		if _on_line(v.key, p) >= 0:
+		if not (aimed and fight.target == n) and _on_line(v.key, p) >= 0:
 			if v.shield > 0.0:
 				_damage(v, dmg, p)
 			else:
@@ -320,10 +425,14 @@ func _damage(v: Dictionary, dmg: float, at: Vector3) -> void:
 		var take := minf(v.shield, dmg)
 		v.shield -= take
 		dmg -= take
-		Fx.burst(main, at, "ring", Color(0.5, 0.8, 1.0) * 1.3, _radius(n, String(v.model)) * 2.5, 0.3, 0.5, 1.1)
+		var on: Vector3 = n.position + (at - n.position).limit_length(_radius(n, String(v.model)) * 0.8) # (a spark on the shield where it was hit)
+		Fx.burst(main, on, "flash", Color(0.55, 0.85, 1.0) * 1.8, _radius(n, String(v.model)) * 0.7, 0.18, 0.5, 1.2)
+		Fx.burst(main, on, "ring", Color(0.5, 0.8, 1.0) * 1.2, _radius(n, String(v.model)) * 0.9, 0.25, 0.4, 1.0)
 		if v.shield <= 0.0 and v.kind == "trader" and v.call_t < 0.0:
 			v.call_t = CALL_DELAY # (its call for help goes out unless it dies first)
 		return
+	if _now - float(v.get("plea_at", -100.0)) < PLEA_GRACE:
+		return # (a moment to see it plead before a shot can end it)
 	n.hp = 0.0 # (its shield down: the hit ends it)
 
 
@@ -362,6 +471,9 @@ func _engage(g: Dictionary) -> void:
 		pr.speed = float(g["speed"])
 		main.add_child(pr)
 		if m["node"] != null:
+			if fight.target == m["node"]:
+				fight.target = pr # (the mark goes with it)
+				fight._tap_pin = true
 			lanes._release(m)
 		if warship:
 			main.pirates.append(pr)
@@ -376,7 +488,7 @@ func _engage(g: Dictionary) -> void:
 		v.hp_max = pr.hp
 		victims.append(v)
 		if int(v.lt) >= 0:
-			lanes.tow.attached[v.key] = {"node": pr, "hand": main.run.traders.list[int(v.lt)].hand, "model": model}
+			lanes.tow.attached[v.key] = {"node": pr, "hand": main.run.traders.list[int(v.lt)].hand, "model": model, "k": 1.6}
 	g["away"] = true
 	g["struck"] = true # (hidden until you are far off: _process)
 	main.run.act(f, "fire", seen, sys)
@@ -384,20 +496,46 @@ func _engage(g: Dictionary) -> void:
 		_answer(f, p)
 
 
-## A deed seen against side f near p: its patrols in sight turn on you.
+## A deed seen against side f near p: ANSWER_WAIT later, at most ANSWER_MAX of its warships come for you, from
+## out of sight ahead and to one side, so you see them arrive (a fight stays few ships: the coordinator's brief).
 func _answer(f: int, p: Vector3) -> void:
 	if f < 0:
 		return
-	var told := false
-	for g in lanes.groups:
-		if g["kind"] != "patrol" or int(g.get("fac", -1)) != f or g.get("away", false):
+	for a in _answers:
+		if int(a.f) == f:
+			return
+	_answers.append({"f": f, "at": p, "t": ANSWER_WAIT})
+
+
+func _answers_step(delta: float) -> void:
+	for i in range(_answers.size() - 1, -1, -1):
+		var a: Dictionary = _answers[i]
+		a.t = float(a.t) - delta
+		if float(a.t) > 0.0:
 			continue
-		if (g["p"] as Vector3).distance_to(p) > FarSize.GONE:
+		_answers.remove_at(i)
+		var f := int(a.f)
+		var near := 0
+		for pr: Pirate in main.pirates:
+			if pr.has_meta("kill") and int(pr.get_meta("fac", -1)) == f:
+				near += 1
+		var n := ANSWER_MAX - near
+		if n <= 0:
 			continue
-		main.pirates.append_array(lanes.turn_hostile(g))
-		if not told:
-			told = true
-			main.hud.toast("warn", "%s patrol" % String(Data.FACTIONS[f].name), Data.FACTIONS[f].col)
+		var fw := main.ship.forward()
+		fw.y = 0.0
+		var dir := (fw.normalized() + Vector3(-fw.z, 0.0, fw.x) * (1.0 if main.rng.randf() < 0.5 else -1.0) * 0.8).normalized()
+		var model := Data.navy_model(String((Data.FACTIONS[f]["systems"] as Array)[0]))
+		for k in n:
+			var pr := lanes.warship(model, Data.FACTIONS[f].col)
+			pr.set_meta("kill", true)
+			pr.set_meta("fac", f)
+			pr.position = main.ship.position + dir * (FarSize.SPECK + 40.0) + Vector3(-dir.z, 0.0, dir.x) * (k * 24.0 - 12.0)
+			pr.heading = atan2(dir.x, dir.z)
+			pr.rotation.y = pr.heading
+			main.add_child(pr)
+			main.pirates.append(pr)
+		main.hud.toast("warn", "%s patrol" % String(Data.FACTIONS[f].name), Data.FACTIONS[f].col)
 
 
 ## Would a deed at p be seen? Inside a side's or the Emperor's space, or any other ship drawn near (not group g's).
@@ -426,9 +564,13 @@ func _process(delta: float) -> void:
 	if main.run != _run:
 		_reset()
 		_run = main.run
-	var flying := main.state == Main.S.FLY
+	if lanes.tow.gone_line and _down.is_empty() and main.state == Main.S.FLY and (main.talk == null or not main.talk.is_open()):
+		lanes.tow.gone_line = false
+	var flying := main.state == Main.S.FLY or not _down.is_empty()
 	_eye.target = Vector2.INF
 	_eye.edge = 0.0
+	if fight.main == null:
+		fight.main = main
 	if not flying:
 		_eye.queue_redraw()
 		return
@@ -463,6 +605,7 @@ func _process(delta: float) -> void:
 		_broken = false # (filled some other way: a port, the tow)
 	_victims(delta)
 	_pirates(delta)
+	_answers_step(delta)
 	_scoop(delta)
 	_hunters(delta)
 	_unhide()
@@ -470,6 +613,8 @@ func _process(delta: float) -> void:
 
 
 func _reset() -> void:
+	if lanes != null and lanes.tow != null:
+		lanes.tow.gone_line = false
 	for v in victims:
 		if is_instance_valid(v.node):
 			(v.node as Node).queue_free()
@@ -479,6 +624,8 @@ func _reset() -> void:
 	_broken = false
 	stolen = {}
 	_dodge.clear()
+	_answers.clear()
+	fight.reset()
 	_wrecks.clear()
 	_shield_hit = -100.0
 
@@ -492,7 +639,7 @@ func _victims(delta: float) -> void:
 			victims.remove_at(i)
 			continue
 		n.leaving = true
-		n.step(delta, me, Vector3.ZERO)
+		_flee(v, n, delta)
 		main._push_out(n, 5.0)
 		if main.traffic != null:
 			main.traffic._size_ship(n, n.model, main.traffic._from(), main.cam.global_position, 1.0)
@@ -509,9 +656,12 @@ func _victims(delta: float) -> void:
 				main.run.act(int(v.f), "fire", true, int(v.sys)) # (its call names you)
 				_answer(int(v.f), n.position)
 		# a plea: a card dropped to be let go
-		if int(v.lt) >= 0 and not v.pleaded and v.shield <= 0.0 and _now - float(v.last_hit) > 0.6:
+		if int(v.lt) >= 0 and not v.pleaded and v.shield <= 0.0:
 			v.pleaded = true
 			var t: Dictionary = main.run.traders.list[int(v.lt)]
+			v.slow_t = PLEA_SLOW
+			v.plea_at = _now
+			Fx.burst(main, n.position, "ring", Color(0.95, 0.9, 0.6) * 1.4, 26.0, 0.8, 0.3, 1.0)
 			if t.hand.size() >= 2:
 				var j: int = t.hand.size() - 1
 				var c: int = t.hand[j]
@@ -531,21 +681,92 @@ func _victims(delta: float) -> void:
 			victims.remove_at(i)
 
 
+## A victim's run (a robbery is a chase): nearly straight ahead of you, a little slower than you, weaving, its
+## cards streaming back toward you; away from any planet or sun nearer than OPEN_SPACE. Pleading it slows to a crawl
+## for PLEA_SLOW; left alone LET_GO after that, it runs for good.
+func _flee(v: Dictionary, n: Pirate, delta: float) -> void:
+	var me := main.ship.position
+	if not v.has("dir"):
+		var away := n.position - me
+		away.y = 0.0
+		var f := main.ship.forward()
+		f.y = 0.0
+		v.dir = (away.normalized() * 0.4 + f.normalized() * 0.6).normalized() if away.length() > 1.0 else f.normalized()
+		v.phase = main.rng.randf() * TAU
+		v.slow_t = 0.0
+	var dir: Vector3 = v.dir
+	# keep running from you: if you get round it, it turns away again (slowly)
+	var away2 := n.position - me
+	away2.y = 0.0
+	if away2.length() > 1.0 and dir.dot(away2.normalized()) < 0.2:
+		dir = _toward(dir, away2.normalized(), minf(1.0, delta * 0.8))
+	var b := _body_near(n.position)
+	if b != Vector3.INF:
+		var off := n.position - b
+		off.y = 0.0
+		dir = _toward(dir, off.normalized(), minf(1.0, delta * 1.2))
+	v.dir = dir
+	var weave := sin(_now * 0.9 + float(v.phase)) * WEAVE
+	var frac := 1.0
+	v.slow_t = maxf(0.0, float(v.slow_t) - delta)
+	if float(v.slow_t) > 0.0:
+		frac = 0.25
+	elif v.pleaded and _now - float(v.last_hit) > LET_GO:
+		frac = 1.35 # (let go: it runs for good)
+	n.max_speed = main.run.max_speed() * CHASE_K
+	n.cruise(delta, n.position + dir.rotated(Vector3.UP, weave) * 120.0, frac)
+
+
+## a eased toward b by t, kept a unit (a lerp: a slerp between opposite ways has no axis).
+static func _toward(a: Vector3, b: Vector3, t: float) -> Vector3:
+	var c := a.lerp(b, t)
+	return c.normalized() if c.length() > 0.001 else b
+
+
+## The nearest planet's or sun's centre within OPEN_SPACE of its surface from p, or Vector3.INF.
+func _body_near(p: Vector3) -> Vector3:
+	for i in Data.PLANETS.size():
+		var c := Data.planet_pos(i)
+		if p.distance_to(c) < Data.planet_radius(i) + OPEN_SPACE:
+			return c
+	for s in Data.SYSTEMS.size():
+		var c := Data.system_pos(s)
+		if p.distance_to(c) < Data.star_radius(s) * main.star_big + OPEN_SPACE:
+			return c
+	return Vector3.INF
+
+
 func _kill(v: Dictionary) -> void:
 	var n: Pirate = v.node
-	main._blast(n.position, 9.0, Color(1.0, 0.55, 0.2))
+	# a clear blast: the fireball, a white flash and a ring of fire
+	main._blast(n.position, 9.0 * n.scale.x, Color(1.0, 0.55, 0.2))
+	Fx.burst(main, n.position, "flash", Color(1.0, 0.85, 0.6) * 2.4, 30.0 * n.scale.x, 0.35, 0.4, 1.5)
+	Fx.burst(main, n.position, "ring", Color(1.0, 0.6, 0.3) * 1.8, 40.0 * n.scale.x, 0.6, 0.2, 1.0)
+	main.shake = maxf(main.shake, 0.25)
 	lanes.tow.attached.erase(v.key)
 	if int(v.lt) >= 0:
 		var cards := main.run.traders.lose(int(v.lt))
 		var marked := main.run.act(int(v.f), "kill", bool(v.seen), int(v.sys))
 		var id := main.run.book_new("wreck", cards, int(v.f) if marked else -1)
-		lanes.tow.drift(id, n.position, WRECK_LIFE)
+		_ring(id, n.position, cards.size())
 		_wrecks[id] = {"at": n.position, "warned": false}
 	else:
 		main.run.act(int(v.f), "convoy", bool(v.seen), int(v.sys))
 	if bool(v.seen):
 		_answer(int(v.f), n.position)
+	if fight.target == n:
+		fight.target = null
 	n.queue_free()
+
+
+## A book's loose cards hanging in a loose ring round at, glowing (CardTow.drift with the ring's places set).
+func _ring(id: int, at: Vector3, count: int) -> void:
+	lanes.tow.drift(id, at, WRECK_LIFE)
+	var offs: Array = []
+	for k in count:
+		var a := TAU * float(k) / maxf(1.0, float(count)) + main.rng.randf_range(-0.2, 0.2)
+		offs.append(Vector3(cos(a), 0.0, sin(a)) * RING_R * main.rng.randf_range(0.85, 1.15))
+	lanes.tow.loose[id].offs = offs
 
 
 ## Groups you struck stay hidden until you are well away (a lane trader's own data puts it back on its way).
@@ -566,7 +787,7 @@ func _pirates(delta: float) -> void:
 			var w := {"pos": pr.position, "hp": pr.hp, "fac": int(pr.get_meta("fac", -1)), "book": -1, "kill": pr.has_meta("kill")}
 			if not pr.has_meta("kill"):
 				w.book = run.pirate_hand(main.rng.randi_range(0, 2))
-				lanes.tow.attached["p%d" % int(w.book)] = {"node": pr, "hand": run.books[w.book].cards if run.books.has(w.book) else [], "model": Data.PIRATE_MODEL}
+				lanes.tow.attached["p%d" % int(w.book)] = {"node": pr, "hand": run.books[w.book].cards if run.books.has(w.book) else [], "model": Data.PIRATE_MODEL, "k": 1.6}
 			_watch[pr] = w
 	for pr in _watch.keys():
 		var w: Dictionary = _watch[pr]
@@ -627,6 +848,14 @@ func _scoop(_delta: float) -> void:
 			_wrecks.erase(id)
 			continue
 		var pts: Array = lw.pts
+		# drawn in toward you as you fly near (each card's place in the ring eased toward you)
+		var offs: Array = lw.offs
+		var rel := (me - (w.at as Vector3)).rotated(Vector3.UP, -float(lw.t) * 0.15)
+		rel.y = 0.0
+		for k in mini(offs.size(), pts.size()):
+			var q0: Vector3 = pts[k]
+			if Vector2(q0.x - me.x, q0.z - me.z).length() < reach * DRAW_IN:
+				offs[k] = (offs[k] as Vector3).move_toward(rel, 60.0 * _delta)
 		for k in pts.size():
 			var q: Vector3 = pts[k]
 			if Vector2(q.x - me.x, q.z - me.z).length() > reach:
@@ -637,8 +866,14 @@ func _scoop(_delta: float) -> void:
 					main.hud.toast("warn", "Hold full", Icon.AMBER)
 				break
 			var got := run.book_take(id, k)
+			var line: Dictionary = lanes.tow.line_of(-1)
+			var tail: Vector3 = (line.pts as Array)[-1] if not line.is_empty() and not (line.pts as Array).is_empty() else me
 			for c: int in got:
-				lanes.tow.fly(c, q, me, 0.3, 4.0)
+				# in an arc to the tail of your line, a small flash where it leaves and where it joins
+				Fx.burst(main, q, "flash", Color(1.0, 0.9, 0.6) * 1.6, 6.0, 0.2, 0.4, 1.2)
+				lanes.tow.fly(c, q, tail, 0.45, 4.0, false, 10.0)
+				var fx_at := tail
+				get_tree().create_timer(0.45).timeout.connect(func(): Fx.burst(main, fx_at, "flash", Color(1.0, 0.9, 0.6) * 1.6, 7.0, 0.22, 0.4, 1.3))
 				main.hud.toast("check", "+1", Color(0.5, 0.95, 0.7))
 			(lw.offs as Array).remove_at(k)
 			break

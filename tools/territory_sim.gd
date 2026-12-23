@@ -5,6 +5,9 @@ extends SceneTree
 ##   "$G" --headless --path . --audio-driver Dummy -s res://tools/territory_sim.gd -- --runs=40 [--days=110]
 
 
+var SEED0 := 1000 # --seed0=N: first seed (fresh seeds for a check)
+
+
 func _init() -> void:
 	var runs := 40
 	var tune := 0
@@ -18,6 +21,29 @@ func _init() -> void:
 			tune_exp = float(a.substr(6))
 		if a.begins_with("--tune="):
 			tune = int(a.substr(7))
+		if a.begins_with("--drive="):
+			RunState.CAMP_DRIVE = float(a.substr(8))
+		if a.begins_with("--seed0="):
+			SEED0 = int(a.substr(8))
+		if a.begins_with("--stand="):
+			RunState.STAND_K = float(a.substr(8))
+		if a.begins_with("--stand_at="):
+			RunState.STAND_AT = int(a.substr(11))
+		if a.begins_with("--tire_at="):
+			RunState.TIRE_AT = int(a.substr(10))
+		if a.begins_with("--tire="):
+			RunState.TIRE_K = float(a.substr(7))
+		if a.begins_with("--hold="):
+			RunState.CAMP_HOLD = float(a.substr(7))
+		if a.begins_with("--reach="): # RunState.REACH_N (0 the old distance rule)
+			RunState.REACH_N = int(a.substr(8))
+		if a.begins_with("--camp_k="): # four numbers, comma separated
+			RunState.CAMP_K = Array(a.substr(9).split(",")).map(func(x): return float(x))
+		if a.begins_with("--give="): # e.g. --give=Tamsin:3,Sedge:0 (RunState.START_HELD)
+			for kv in a.substr(7).split(","):
+				RunState.START_HELD[kv.get_slice(":", 0)] = int(kv.get_slice(":", 1))
+		if a.begins_with("--fac_k="):
+			RunState.FAC_K = Array(a.substr(8).split(",")).map(func(x): return float(x))
 	for r in tune:
 		var w := _wins(runs)
 		var mean := 0.0
@@ -43,8 +69,9 @@ func _init() -> void:
 	var sworn_fl: Array = []
 	var spice_fl: Array = []
 	var ends_sz: Array = []
+	var bounces := 0 # a system taken back by the side it fell from within 20 days
 	for k in runs:
-		var run := RunState.new(1000 + k)
+		var run := RunState.new(SEED0 + k)
 		var lo := 1.0
 		var top := 0
 		var e := 0
@@ -53,6 +80,8 @@ func _init() -> void:
 		var open := {}
 		var was := {}
 		var sw := 0
+		var prev := {}
+		var when := {}
 		var sp := 0
 		for s in run.territory:
 			was[s] = int(run.territory[s].f)
@@ -70,6 +99,10 @@ func _init() -> void:
 					ends["taken" if fnow != int(open[s][1]) else "held"] += 1
 					open.erase(s)
 				if fnow != int(was[s]):
+					if prev.has(s) and int(prev[s]) == fnow and run.day - float(when[s]) <= 20.0:
+						bounces += 1
+					prev[s] = int(was[s])
+					when[s] = run.day
 					sw += 1 if int(was[s]) >= 0 and fnow >= 0 else 0
 					sp += 1 if RunState._has_spice(s) else 0
 					was[s] = fnow
@@ -118,6 +151,8 @@ func _init() -> void:
 	margin.sort()
 	print("TERRITORY %d days, %d runs: changes median %d (%d-%d), by day 20 median %d max %d; biggest holder median %d; free share min %.2f" % [
 		RunState.days_total, runs, ch[runs / 2], ch[0], ch[-1], early[runs / 2], early[-1], lead[runs / 2], free_min[0]])
+	print("SEAT_ONLY (a side ends with its seat alone) in %d of %d runs; under 3 in %d" % [ends_sz.filter(func(e): return int(e[-1]) < 2).size(), runs, ends_sz.filter(func(e): return int(e[-1]) < 3).size()])
+	print("BOUNCES (a system back to the side it fell from within 20 days): %.1f a run" % [float(bounces) / runs])
 	print("THRONE wins (Ossuren, Vael, Karst, Nacre): %s of %d; lead over second median %d, ties or 1 in %d runs" % [
 		str(wins), runs, margin[runs / 2], margin.filter(func(m): return m <= 1).size()])
 	for l: Array in [cmax, cmean, spans, free60, free90, sworn_fl, spice_fl]:

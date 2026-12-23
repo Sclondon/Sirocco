@@ -63,38 +63,58 @@ func _surface(c: Vector2, r: float, f: float, t: float) -> float:
 func _fluid(c: Vector2, r: float, f: float, t: float, col: Color) -> void:
 	if f <= 0.001:
 		return
-	var pts := PackedVector2Array()
 	var y0 := _surface(c, r, f, t)
+	var dy := y0 - c.y
+	if dy >= r * 0.999:
+		return
+	var w := sqrt(r * r - dy * dy) * 0.999 # the surface's half width: its ends lie on the glass
+	var pts := PackedVector2Array()
 	var n := 28
-	for k in n + 1: # the surface, left to right, with a slosh
-		var x := c.x - r + 2.0 * r * k / n
-		var dx := x - c.x
-		var h := sqrt(maxf(0.0, r * r - dx * dx))
-		var y := y0 + sin(t * 2.3 + k * 0.5) * r * 0.05
-		y = clampf(y, c.y - h, c.y + h)
-		pts.append(Vector2(x, y))
-	for k in range(n, -1, -1): # the bowl, right to left
-		var x := c.x - r + 2.0 * r * k / n
-		var dx := x - c.x
-		pts.append(Vector2(x, c.y + sqrt(maxf(0.0, r * r - dx * dx))))
-	if pts.size() >= 3:
-		draw_colored_polygon(pts, col)
+	for k in n + 1: # the surface, left to right, a slosh that dies out at the glass
+		var x := -w + 2.0 * w * k / n
+		var taper := 1.0 - (x / w) * (x / w)
+		var y := y0 + sin(t * 2.3 + k * 0.5) * r * 0.05 * taper
+		var h := sqrt(maxf(0.0, r * r - x * x))
+		pts.append(Vector2(c.x + x, clampf(y, c.y - h, c.y + h)))
+	var a1 := atan2(dy, w)
+	var m := 24
+	for k in range(1, m): # the bowl, from the right end of the surface round under to its left end
+		var a := lerpf(a1, PI - a1, float(k) / m)
+		pts.append(c + Vector2(cos(a), sin(a)) * r)
+	_poly(pts, col)
 
 
 func _band(c: Vector2, r: float, a: float, b: float, t: float, col: Color) -> void:
+	var ya := _surface(c, r, a, t) # the lower edge (from fill a)
+	var yb := _surface(c, r, b, t) # the upper edge (to fill b)
+	if ya - yb < 0.5:
+		return
+	var da := minf(ya - c.y, r * 0.999)
+	var db := maxf(yb - c.y, -r * 0.999)
+	var wa := sqrt(r * r - da * da)
+	var wb := sqrt(r * r - db * db)
 	var pts := PackedVector2Array()
-	var ya := _surface(c, r, a, t)
-	var yb := _surface(c, r, b, t)
-	var n := 24
+	var n := 12
+	var ra := atan2(da, wa) # right side, from the upper edge down to the lower
+	var rb := atan2(db, wb)
 	for k in n + 1:
-		var x := c.x - r + 2.0 * r * k / n
-		var dx := x - c.x
-		var h := sqrt(maxf(0.0, r * r - dx * dx))
-		pts.append(Vector2(x, clampf(yb, c.y - h, c.y + h)))
-	for k in range(n, -1, -1):
-		var x := c.x - r + 2.0 * r * k / n
-		var dx := x - c.x
-		var h := sqrt(maxf(0.0, r * r - dx * dx))
-		pts.append(Vector2(x, clampf(ya, c.y - h, c.y + h)))
-	if pts.size() >= 3:
-		draw_colored_polygon(pts, col)
+		var q := lerpf(rb, ra, float(k) / n)
+		pts.append(c + Vector2(cos(q), sin(q)) * r)
+	for k in n + 1: # left side, back up
+		var q := lerpf(PI - ra, PI - rb, float(k) / n)
+		pts.append(c + Vector2(cos(q), sin(q)) * r)
+	_poly(pts, col)
+
+
+## Draws pts filled, dropping repeated points; skipped when it has no area to triangulate (a band of no height, a
+## sliver at the bowl's foot: draw_colored_polygon logged "Invalid polygon data" for those).
+func _poly(pts: PackedVector2Array, col: Color) -> void:
+	var clean := PackedVector2Array()
+	for p in pts:
+		if clean.is_empty() or clean[clean.size() - 1].distance_squared_to(p) > 0.0001:
+			clean.append(p)
+	if clean.size() >= 2 and clean[0].distance_squared_to(clean[clean.size() - 1]) <= 0.0001:
+		clean.remove_at(clean.size() - 1)
+	if clean.size() < 3 or Geometry2D.triangulate_polygon(clean).is_empty():
+		return
+	draw_colored_polygon(clean, col)

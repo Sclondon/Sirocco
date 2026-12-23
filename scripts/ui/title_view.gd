@@ -273,25 +273,26 @@ func _exit_tree() -> void:
 	if not _night0.is_empty():
 		_set_night(1.0)
 	_fine_sphere(false)
-var _spheres := {} # the home world's sphere meshes on the title: [their own radial_segments, rings]
+var _spheres := {} # the home world's sphere instances on the title -> the mesh each had
 
 
-## The home world drawn with a finer sphere on the title (a smooth limb), its own put back once play starts.
+## The home world drawn with a finer sphere on the title (a smooth limb), its own put back once play starts. The
+## spheres are Models.unit_sphere, shared by every body (scaled per instance), so each instance is given a finer
+## shared one rather than the shared mesh being changed.
 func _fine_sphere(on: bool) -> void:
 	if on and _spheres.is_empty():
 		for mi: MeshInstance3D in main.planets[home].find_children("*", "MeshInstance3D", true, false):
 			var sm := mi.mesh as SphereMesh
-			if sm == null or _spheres.has(sm):
+			if sm == null:
 				continue
-			_spheres[sm] = [sm.radial_segments, sm.rings]
 			var k := float(sphere_segments) / float(sm.radial_segments)
 			if k > 1.0:
-				sm.radial_segments = sphere_segments
-				sm.rings = int(sm.rings * k)
+				_spheres[mi] = sm
+				mi.mesh = Models.unit_sphere(sphere_segments, int(sm.rings * k))
 	elif not on and not _spheres.is_empty():
-		for sm: SphereMesh in _spheres:
-			sm.radial_segments = _spheres[sm][0]
-			sm.rings = _spheres[sm][1]
+		for mi: MeshInstance3D in _spheres:
+			if is_instance_valid(mi):
+				mi.mesh = _spheres[mi]
 		_spheres.clear()
 
 
@@ -343,9 +344,13 @@ func _on_chosen(p: int, _h: int) -> void:
 	var f := Data.start_side(p)
 	if f >= 0 and f < 4:
 		FactionPick.save_side(f) # (the old side file, still read by the faction screen kept retired)
-	pick.close()
+	main.ship.visible = true # (the pick hid it; the glide flies it down)
 	set_home(p)
 	_on_play()
+	if main.run != null and main.state == Main.S.PORT:
+		pick.deal_hand(main.run.hand) # the hand out of the world while the view glides down; the pick closes itself
+	else:
+		pick.close()
 
 
 ## Back to the choosing screen (a restart at the end of a run): the title scene, then the picker over it.
@@ -360,13 +365,44 @@ func _input(e: InputEvent) -> void:
 		return
 	if (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed):
 		_glide = GLIDE_TIME
+		if pick.visible and pick.page == 2: # (the same tap skips the deal over it: handled here, the pick never sees it)
+			pick._skip_deal()
 		get_viewport().set_input_as_handled()
+
+
+## The choosing screen draws its own world, so behind it the title's home system is left out (only the galaxy and the
+## stars stay): every drawn part of its planets is put on no render layer (Main sets layers once, at build, and
+## its visible each frame, so layers are the hook), and put back when off.
+var _hidden := {} # VisualInstance3D -> its layers
+var _hide_on := false
+
+
+func hide_home(on: bool) -> void:
+	_hide_on = on
+	for v: VisualInstance3D in _hidden:
+		if is_instance_valid(v):
+			v.layers = _hidden[v]
+	_hidden.clear()
+	if not on or main == null:
+		return
+	var s := Data.planet_system(home)
+	var roots: Array[Node] = [main.stars[s]] # (its sun too: held sideways it hung beside the chosen ship like a moon)
+	for i in main.planets.size():
+		if Data.planet_system(i) == s:
+			roots.append(main.planets[i])
+	for r in roots:
+		for v: VisualInstance3D in r.find_children("*", "VisualInstance3D", true, false):
+			_hidden[v] = v.layers
+			v.layers = 0
 
 
 ## Stands the title over world i instead: the old world's night and sphere put back, the light and layer moved.
 func set_home(i: int) -> void:
 	if i == home:
 		return
+	if _hide_on:
+		hide_home(false)
+		_hide_on = true
 	if not _night0.is_empty():
 		_set_night(1.0)
 	_fine_sphere(false)
@@ -375,6 +411,8 @@ func set_home(i: int) -> void:
 	home = i
 	_sun.light_color = (Data.SYSTEMS[Data.planet_system(home)]["col"] as Color).lerp(Color.WHITE, 0.45)
 	open()
+	if _hide_on:
+		hide_home(true)
 
 
 func _on_play() -> void:

@@ -14,10 +14,22 @@ func _initialize() -> void:
 	_run()
 
 
+## A box met on the way (a house's offer, an envoy, a hail, a patrol) answered as a player would, by its last
+## choice: closed without an answer it held the game (POPUP) or came straight back, and the cases after it stood still.
+func _answer() -> void:
+	if main.talk != null and main.talk.is_open():
+		main.talk.choose(99, true)
+
+
 func _place(pos: Vector3, f: Vector3) -> void:
 	main.orbit_planet = -1
 	main.ship.sphere = false
 	main._ride = -1
+	main._leaving = -1 # (an orbit that caught it last case: its leave and swoop held the ship still for the rest)
+	main._just_left = -1
+	main._orbit_t = 0.0
+	_answer()
+	main.fold.stop() # (a fold engaged after a climb out would carry on into this case)
 	main.ship.basis = Basis()
 	main.ship.position = pos
 	main.ship.heading = atan2(-f.x, -f.z)
@@ -68,6 +80,7 @@ func _try(name: String, kind: String, idx: int, aim: Vector3, from: float, fold:
 	var dropped := false
 	var was: Vector3 = main.ship.position
 	for f in 1500:
+		_answer()
 		await process_frame
 		if main.ship.sphere:
 			caught = true
@@ -165,7 +178,13 @@ func _run() -> void:
 			["capital station", "station", station, st_pos, st_dir],
 			["tube outside wall", "gate", gate, main.gates.gates[gate]["pos"], gate_dir],
 			["waystation", "station", way, lanes.outposts[way]["pos"], Vector3(0.6, 0, -0.8)]]
+		var only := ""
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--only="):
+				only = arg.substr(7) # (one target by a word of its name, e.g. --only=tube)
 		for t in targets:
+			if only != "" and not String(t[0]).contains(only):
+				continue
 			var near: float = 250.0 + (sr if t[1] == "sun" else 0.0)
 			await _try(t[0], t[1], t[2], t[3], near, false, t[4])
 			await _try(t[0], t[1], t[2], t[3], near + 350.0, true, t[4])

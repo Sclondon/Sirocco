@@ -210,6 +210,11 @@ func _run() -> void:
 			await process_frame # (past the grace and the wait; the shield refills)
 		print("REFILL %.1f/%.1f after 4.3 s" % [run.shield, run.shield_max()])
 		run.shield = run.shield_max()
+		pir._answers.clear() # (the trader's patrols, due later, are not this test)
+		for pr0 in main.pirates.duplicate():
+			main.pirates.erase(pr0)
+			pr0.queue_free()
+		var band: Array = []
 		for j in 3:
 			var pr := Pirate.new()
 			pr.setup(Models.fleet(Data.PIRATE_MODEL))
@@ -218,13 +223,17 @@ func _run() -> void:
 			pr.damage = 5.0 + run.day / 25.0
 			main.add_child(pr)
 			main.pirates.append(pr)
+			band.append(pr)
 		var first := -1.0
 		var broke := -1.0
 		var t := 0.0
 		var books0: int = run.books.size()
 		while t < 40.0 and main.state == Main.S.FLY:
-			if main.pirates.size() > 3:
-				print("EXTRA hostile ships joined: %d" % main.pirates.size())
+			for pr1 in main.pirates.duplicate():
+				if not band.has(pr1):
+					print("EXTRA hostile ship joined, removed")
+					main.pirates.erase(pr1)
+					pr1.queue_free()
 			main.ship.speed = 0.0
 			if broke >= 0.0:
 				_frame("down")
@@ -236,6 +245,10 @@ func _run() -> void:
 				broke = t
 			if is_equal_approx(t, 1.0):
 				pass
+		if clip: # (being robbed, to the box)
+			for i in 200:
+				_frame("down")
+				await process_frame
 		await _shot("downed")
 		print("BAND first hit %.2f s, shield gone %.2f s (%.2f s under fire), downed %.2f s; state %d, hand %d, books %d -> %d" % [first, broke, broke - first, t, main.state, run.hand.size(), books0, run.books.size()])
 		if broke - first < 6.0:

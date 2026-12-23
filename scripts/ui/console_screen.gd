@@ -365,6 +365,23 @@ func _scanner(c: Vector2, rad: float) -> void:
 		for f: Dictionary in main.wing.out:
 			if is_instance_valid(f["node"]):
 				_blip(c, place.call(f["node"].position), rad, STATION, 4.5)
+	# the band that stole your hand (Piracy.stolen): a red mark with a small card behind it, on the rim when out of range
+	var pz = main.lanes.piracy if main.lanes and "piracy" in main.lanes else null
+	if pz != null and not pz.stolen.is_empty():
+		var sh = pz.stolen.get("ship")
+		var at: Vector3 = sh.position if is_instance_valid(sh) else pz.stolen_at()
+		if at != Vector3.INF:
+			var v: Vector2 = place.call(at)
+			var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.006)
+			if v.length() > rad - 14.0:
+				v = v.normalized() * (rad - 14.0)
+			var q := c + v
+			face.draw_set_transform(q + Vector2(9, -6), 0.25, Vector2.ONE * 1.4)
+			face.draw_rect(Rect2(Vector2(-7, -10), Vector2(14, 20)), Color(0.95, 0.9, 0.8, 0.85))
+			face.draw_rect(Rect2(Vector2(-7, -10), Vector2(14, 20)), Color(PIRATE, 0.9), false, 2.0)
+			face.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			face.draw_circle(q, 17.0, Color(PIRATE, 0.3 * pulse))
+			face.draw_circle(q, 11.0, Color(PIRATE, pulse))
 	# the course, as an arrow on the rim
 	if _goal() != Vector3.INF:
 		var v: Vector2 = place.call(_goal())

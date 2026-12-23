@@ -37,14 +37,13 @@ Parts by name (moving parts are empties on their pivots, meshes under them):
   ShelfHelm, ShelfMid, ShelfRack, DropHelm, DropMid, DropRack, DeskUnder (the body),
   Stick (pivot: on its base plate; > StickCollar, StickGrip, StickRidge0..2, StickThumb0, StickThumb2; StickPlate and StickScrew0..3 stay put), Chart, View, Launch (keys: push in along their
   normal; > <Key>Glow),
-  Screen (round glass, own 0..1 UV, material "screen"), GaugeHull1..4, GaugeFuel1..4, GaugeFold1..4 (lit segments,
-  left to right) and GaugeHullSign, GaugeFuelSign, GaugeFoldSign,
+  Screen (round glass, own 0..1 UV, material "screen"), Tanks (the shield tube and the fuel bubble's claw: GaugeShieldGlow,
+  GaugeShieldSign, GaugeCrackGlow), Plate (the leave plate: PlateGlow, PlateDimGlow; PlateHi, PlateLo, PlateShutter),
   BlankFireSocket, BlankLeverSocket, BlankKeySocket1 (covers where nothing is fitted),
   ModFire > Fire (the button: pressed in along its normal; > FireGlow, the red dome, FireCross),
   ModFold > FoldLamp1..5 (> FoldLamp<n>Glow), FoldLo, FoldHi (markers; the lever rests at FoldLo, flips UP = back to
   FoldHi), FoldLever (> FoldCollar, FoldGrip), ModLaunch > Launch.
-Materials in the glb: "ceramic", "bronze" (one atlas) and "screen". Glow parts: names ending Glow, Sign,
-and the Gauge segments.
+Materials in the glb: "ceramic", "bronze" (one atlas) and "screen". Glow parts: names ending Glow or Sign.
 """
 import bpy
 import bmesh
@@ -522,6 +521,10 @@ def grid_cut(bm, fs):
     """Cuts the broad faces into cells no bigger than about half a metre (finer near the middle), so a texture laid as
     the camera sees it bends with the view across them instead of sliding along long slivers."""
     xs = [-3.93 + x * 1.0 for x in range(9)] + [-6.0, -9.0, 6.0, 9.0]  # (off every control's centre: cuts there left slivers)
+    # finer toward the frame's ends: the tops are mapped as the camera sees them and squeezed past the frame's edge (not
+    # straight in x), so a cell running from inside the frame far out past it was laid across the squeeze as one flat
+    # triangle; those triangles' UVs overlapped in the bake and drew black wedges at the screen's edge (2026-12-23)
+    xs += [s * x for s in (-1.0, 1.0) for x in (4.3, 4.65, 5.05, 5.5, 7.0, 8.0, 11.0)]
     for x in xs:
         geom = list(bm.verts) + list(bm.edges) + list(bm.faces)
         bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(x, 0, 0), plane_no=(1, 0, 0))
@@ -661,50 +664,8 @@ screen = bpy.data.objects.new("Screen", me)
 coll.objects.link(screen)
 screen.parent = desk_root
 
-# the gauges: three arcs of lit segments on the collar's front crest (hull, fuel, fold, left to right)
-
-
-def collar_w(r):
-    """The collar's height (along the axis) at radius r, from its profile."""
-    pts = [(rr, zz) for rr, zz in COLLAR[1:-2]]
-    pts.sort()
-    for (r0, z0), (r1, z1) in zip(pts, pts[1:]):
-        if r0 <= r <= r1:
-            return z0 + (z1 - z0) * (r - r0) / (r1 - r0)
-    return 0.0
-
-
-GR = 1.33 * R / 1.05
-GAUGE_SIGNS = {  # little raised symbols (x along the arc, y up the slope)
-    "Hull": [([(-0.05, 0.05), (0.05, 0.05), (0.05, -0.01), (0.0, -0.06), (-0.05, -0.01)], True)],  # a shield
-    "Fuel": [([(0.0, 0.06), (0.045, -0.01), (0.03, -0.05), (-0.03, -0.05), (-0.045, -0.01)], True)],  # a drop
-    "Fold": [([(-0.05, 0.05), (0.0, 0.0), (0.05, 0.05)], False), ([(-0.05, -0.0), (0.0, -0.05), (0.05, -0.0)], False)],
-}
-
-
-def on_collar(a):
-    """A frame lying on the collar's front slope at angle a (radians) and radius GR: x along the arc, z out of it."""
-    rd = Vector((math.cos(a), math.sin(a), 0.0))
-    t = Vector((-math.sin(a), math.cos(a), 0.0))
-    e = 0.02
-    dz = (collar_w(GR + e) - collar_w(GR - e)) / (2 * e)
-    n = (rd * -dz + Vector((0, 0, 1))).normalized()
-    y = n.cross(t).normalized()
-    m = Matrix((t, y, n)).transposed().to_4x4()
-    m.translation = rd * GR + Vector((0, 0, collar_w(GR)))
-    return F_GLASS @ m
-
-
-for g, (nm, a0) in enumerate((("Fold", 248),)):  # (hull and fuel off the collar: the gauge tubes, 2026-12-23)
-    for k in range(5):
-        Fg = on_collar(math.radians(a0 + (0 if k == 0 else 7.5 + k * 9.0)))
-        if k == 0:
-            make("Gauge%sSign" % nm, lambda bm, Fg=Fg, nm=nm: strokes(bm, Fg, [([(x * 2.1, y * 2.1) for x, y in p], c)
-                                                                      for p, c in GAUGE_SIGNS[nm]], 0.042, -0.04, 0.04,
-                                                                      "bronze_b"), desk_root)
-            continue
-        make("Gauge%s%d" % (nm, k),
-             lambda bm, Fg=Fg: prism(bm, Fg, blob(0, 0, 0.096, 0.062, 4.0, 12), -0.05, 0.035, "lamp", 0.85), desk_root)
+# (the collar's fold gauge is retired, 2026-12-23: tools/retired/console_collar_gauge_v1.py.txt; the five lamps
+# by the fold lever show the charge)
 
 # ---------------------------------------------------------------- the helm: stick, keys, hull lamp
 
@@ -795,15 +756,20 @@ make("CarveRackFront", lambda bm: strokes(bm, desk_frame(TOP_SIDE), [([(3.15, -1
 # (the red hull lamp is gone: fire is the only red thing on the desk; the collar's hull lamps warn instead)
 
 
-def key(name, F, parent, symbol):
-    """A bronze key in its well: pushed in along its normal; its raised symbol is <name>Glow."""
+def key(name, F, parent, symbol, fill=None):
+    """A bronze key in its well: pushed in along its normal; its raised symbol is <name>Glow (strokes, or filled
+    shapes given as `fill`, in key units like the strokes)."""
     pivot = empty(name, F, parent)
     cap = make(name + "Cap", lambda bm: prism(bm, F, blob(0, 0, KEY / 2, KEY / 2, 3.2, 20), -0.12, 0.1, "bronze",
                                               0.9), pivot)
     bevel(cap, 0.03, 1)
     k = KEY / 0.5
-    make(name + "Glow", lambda bm: strokes(bm, F, [([(x * k, z * k) for x, z in pts], c) for pts, c in symbol], 0.055 * k,
-                                           0.08, 0.125, "bronze_b"), pivot)
+    if fill:
+        make(name + "Glow", lambda bm: [prism(bm, F, [(x * k, z * k) for x, z in poly], 0.08, 0.125, "bronze_b")
+                                        for poly in fill], pivot)
+    else:
+        make(name + "Glow", lambda bm: strokes(bm, F, [([(x * k, z * k) for x, z in pts], c) for pts, c in symbol],
+                                               0.055 * k, 0.08, 0.125, "bronze_b"), pivot)
     return pivot
 
 
@@ -811,8 +777,35 @@ def circle(r, n=16):
     return [(r * math.cos(t), r * math.sin(t)) for t in [2 * math.pi * i / n for i in range(n)]]
 
 
-key("Chart", F_CHART, desk_root, [(circle(0.16), True), ([(-0.03, 0.0), (0.03, 0.0)], False),
-                                  ([(0.13, 0.08), (0.17, 0.12)], False)])
+# the chart key wears the game's logo (the user, 2026-12-23: "The map button icon should look lile the sirocco logo"):
+# Gust, the mark of the card back and the title, from the same sums as tools/bake_backs.gd mark_polys(1) (arm, rot180,
+# star4), filled, not redrawn; drawn y-down there, so v = -y here keeps it the way it is seen. GUST_KEY its reach.
+GUST_KEY = 0.2
+
+
+def _gust_arm(r0, r1, a0, sweep, w0, n=80):  # bake_backs.gd arm()
+    left, right = [], []
+    for i in range(n + 1):
+        t = i / n
+        r = r0 + (r1 - r0) * t ** 0.85
+        a = a0 + sweep * t
+        d = (math.cos(a), math.sin(a))
+        x = min(max(t / 0.14, 0.0), 1.0)
+        grow = x * x * (3 - 2 * x) * 0.45 + 0.55
+        w = w0 * grow * (1.0 - t) ** 0.75 * 0.5
+        left.append((d[0] * (r + w), d[1] * (r + w)))
+        right.append((d[0] * max(r - w, 0.0), d[1] * max(r - w, 0.0)))
+    return left + right[::-1][1:]  # (the tip's two points are one)
+
+
+def _gust():
+    a = _gust_arm(0.36, 1.0, math.pi * 0.02, math.pi * 1.42, 0.27)
+    star = [(math.cos(-math.pi / 2 + math.pi / 4 * i) * (0.22 if i % 2 == 0 else 0.06),
+             math.sin(-math.pi / 2 + math.pi / 4 * i) * (0.22 if i % 2 == 0 else 0.06)) for i in range(8)]
+    return [[(x * GUST_KEY, -y * GUST_KEY) for x, y in poly] for poly in (a, [(-x, -y) for x, y in a], star)]
+
+
+key("Chart", F_CHART, desk_root, [], _gust())
 # the overlay key (the user, 2026-12-23; the symbol agreed with the overlay's owner; made simpler and bolder on the
 # coordinator's "a muddle at phone size"): one route curving up across the key with a big dot at each end (ViewGlow,
 # lit for routes), over one border line along the bottom (ViewBorderGlow, lit for territory)
@@ -823,33 +816,40 @@ _kk = KEY / 0.5
 make("ViewBorderGlow", lambda bm: strokes(bm, F_VIEW, [([(-0.19 * _kk, -0.13 * _kk), (0.19 * _kk, -0.13 * _kk)], False)],
                                           0.075 * _kk, 0.08, 0.125, "bronze_b"), view_key)
 
-# ---------------------------------------------------------------- the pop-up plate (behind the radar)
+# ---------------------------------------------------------------- the pop-up plate (left of the radar)
 # The user, 2026-12-23: "The leave button then instead should pop up above the radar, and not just a disembodied button
-# but like a digetic panel pops up out of rhe controls". A slot in the centre shelf behind the collar, closed by a
-# bronze shutter (PlateShutter, hinged at its back edge); a ceramic plate in a bronze frame on two bronze arms with a
-# dark glass face carrying the leave symbol (PlateGlow: a planet's limb, an arrow climbing off it). The plate is built
-# standing up (PlateHi) and exported folded away under the desk (PlateLo); ConsoleModel moves "Plate" between the two.
+# but like a digetic panel pops up out of rhe controls"; then, on a phone in orbit: "The exit button should pop up right
+# here, not block your ship" (circled at the back of the helm shelf, between the stick and the radar, as high as the
+# gauges on the right). A slot at the back of the helm shelf, closed by a bronze shutter (PlateShutter, hinged at its
+# back edge); a ceramic plate in a bronze frame on two bronze arms with a dark glass face carrying the leave symbol, the
+# user's pick (FlightGlyphs.LEAVE, scripts/ui/flight_glyphs.gd: two chevrons rising off a world's curve; PlateGlow the
+# curve and the near chevron, PlateDimGlow the far one at 0.55). The plate is built standing up (PlateHi) and exported
+# folded away under the desk (PlateLo); ConsoleModel moves "Plate" between the two.
 # General: another symbol on the same plate later is one more <X>Glow under "Plate".
-SLOT = (0.0, 2.2)
-PLATE_ARM = 1.1        # along the plate's up from the slot to its foot: clears the collar on screen by ~12 px
-PLATE_W, PLATE_H = 1.5, 1.3
+SLOT = (-1.9, 1.72)
+SLOT_W = 0.3           # the slot's half width
+PLATE_ARM = 0.36       # along the plate's up from the slot to its foot
+PLATE_W, PLATE_H = 1.3, 1.2
 _P0 = Vector((SLOT[0], SLOT[1], H(*SLOT)))
 _pn = (Vector((0.0, -6.69, 6.14)) - (_P0 + Vector((0, 0.5, 1.5)))).normalized()  # its face toward the camera
 _pn = Vector((0, _pn.y, _pn.z)).normalized()
 _pv = Vector((0, _pn.z, -_pn.y))  # up the plate, leaning back (x cross up = the face's normal)
 F_PLATE = Matrix((Vector((1, 0, 0)), _pv, _pn)).transposed().to_4x4()
 F_PLATE.translation = _P0 + _pv * PLATE_ARM
-make("PlateSlot", lambda bm: prism(bm, desk_frame(TOP_MID), rounded_rect(-0.86, SLOT[1] - 0.2, 0.86, SLOT[1] + 0.17, 0.08),
+_sx0, _sx1 = SLOT[0] - SLOT_W, SLOT[0] + SLOT_W
+make("PlateSlot", lambda bm: prism(bm, desk_frame(TOP_SIDE), rounded_rect(_sx0, SLOT[1] - 0.2, _sx1, SLOT[1] + 0.17, 0.08),
                                    -0.02, 0.008, "glass_d"), desk_root)
-make("PlateSlotLip", lambda bm: strokes(bm, desk_frame(TOP_MID), [(rounded_rect(-0.9, SLOT[1] - 0.24, 0.9, SLOT[1] + 0.21, 0.1),
-                                                                    True)], 0.05, -0.02, 0.03, "bronze"), desk_root)
-_hinge = Vector((0.0, SLOT[1] + 0.17, H(0.0, SLOT[1] + 0.17) + 0.012))
+make("PlateSlotLip", lambda bm: strokes(bm, desk_frame(TOP_SIDE), [(rounded_rect(_sx0 - 0.04, SLOT[1] - 0.24, _sx1 + 0.04,
+                                                                                  SLOT[1] + 0.21, 0.1), True)],
+                                        0.05, -0.02, 0.03, "bronze"), desk_root)
+_hinge = Vector((SLOT[0], SLOT[1] + 0.17, H(SLOT[0], SLOT[1] + 0.17) + 0.012))
 shutter = empty("PlateShutter", Matrix.Translation(_hinge), desk_root)
-make("PlateShutterLeaf", lambda bm: prism(bm, desk_frame(TOP_MID), rounded_rect(-0.84, SLOT[1] - 0.19, 0.84, SLOT[1] + 0.16, 0.07),
+make("PlateShutterLeaf", lambda bm: prism(bm, desk_frame(TOP_SIDE),
+                                          rounded_rect(_sx0 + 0.02, SLOT[1] - 0.19, _sx1 - 0.02, SLOT[1] + 0.16, 0.07),
                                           0.008, 0.04, "bronze"), shutter)
 plate_pivot = empty("Plate", Matrix.Translation(_P0), desk_root)
 empty("PlateHi", Matrix.Translation(_P0), desk_root)
-empty("PlateLo", Matrix.Translation(_P0 - Vector((0, 0, 2.8))) @ Matrix.Rotation(math.radians(-30), 4, "X"), desk_root)
+empty("PlateLo", Matrix.Translation(_P0 - Vector((0, 0, 2.2))) @ Matrix.Rotation(math.radians(-30), 4, "X"), desk_root)
 _pr = rounded_rect(-PLATE_W / 2, 0.0, PLATE_W / 2, PLATE_H, 0.14)
 make("PlateBody", lambda bm: prism(bm, F_PLATE, _pr, -0.07, 0.05, "ceramic"), plate_pivot)
 make("PlateFrame", lambda bm: strokes(bm, F_PLATE, [(rounded_rect(-PLATE_W / 2 + 0.075, 0.075, PLATE_W / 2 - 0.075,
@@ -857,16 +857,30 @@ make("PlateFrame", lambda bm: strokes(bm, F_PLATE, [(rounded_rect(-PLATE_W / 2 +
      plate_pivot)
 make("PlateFace", lambda bm: prism(bm, F_PLATE, rounded_rect(-PLATE_W / 2 + 0.17, 0.17, PLATE_W / 2 - 0.17, PLATE_H - 0.17, 0.08),
                                    0.03, 0.06, "glass_d"), plate_pivot)
-_cy = PLATE_H / 2
-_limb = [(0.62 * math.cos(a), _cy - 0.9 + 0.62 * math.sin(a)) for a in [math.radians(55 + 70 * k / 10) for k in range(11)]]
-make("PlateGlow", lambda bm: strokes(bm, F_PLATE, [(_limb, False), ([(0.0, _cy - 0.2), (0.0, _cy + 0.32)], False),
-                                                   ([(-0.17, _cy + 0.14), (0.0, _cy + 0.32), (0.17, _cy + 0.14)], False)],
-                                     0.085, 0.06, 0.1, "bronze_b"), plate_pivot)
-for _sx in (-0.5, 0.5):
+# FlightGlyphs.LEAVE, point for point: drawn in a unit square (y down), here GLYPH_S across, its middle on the face's
+GLYPH_S = 0.8
+_gm = (0.5, 0.57)  # (the glyph's own middle: the curve runs to y 0.99, the far chevron's tip to y 0.06)
+
+
+def _g(x, y):
+    return ((x - _gm[0]) * GLYPH_S, PLATE_H / 2 - (y - _gm[1]) * GLYPH_S)
+
+
+def _chev_line(x, y, w, h, t=0.09):  # FlightGlyphs._chev (rising): the band's middle line
+    return [_g(x - w, y + h * 0.5 - t / 2), _g(x, y - h * 0.5 - t / 2), _g(x + w, y + h * 0.5 - t / 2)]
+
+
+_curve = [_g(0.5 + 1.04 * math.cos(a), 1.9 + 1.04 * math.sin(a))
+          for a in [-math.pi / 2 - 0.5 + 1.0 * k / 16 for k in range(17)]]
+make("PlateGlow", lambda bm: strokes(bm, F_PLATE, [(_curve, False), (_chev_line(0.5, 0.42, 0.24, 0.14), False)],
+                                     0.09 * GLYPH_S, 0.06, 0.1, "bronze_b"), plate_pivot)
+make("PlateDimGlow", lambda bm: strokes(bm, F_PLATE, [(_chev_line(0.5, 0.22, 0.24, 0.14), False)],
+                                        0.09 * GLYPH_S, 0.06, 0.1, "bronze_b"), plate_pivot)
+for _sx in (-0.2, 0.2):
     make("PlateArm%d" % (1 if _sx > 0 else 0), lambda bm, _sx=_sx: rod(bm, _P0 + Vector((_sx, 0, 0)) - _pv * 0.7,
                                                                         F_PLATE @ Vector((_sx, 0.22, -0.07)), 0.06, 0.05, 10,
                                                                         "bronze"), plate_pivot)
-make("PlateBar", lambda bm: rod(bm, F_PLATE @ Vector((-0.56, 0.1, -0.08)), F_PLATE @ Vector((0.56, 0.1, -0.08)), 0.055, 0.055, 10,
+make("PlateBar", lambda bm: rod(bm, F_PLATE @ Vector((-0.46, 0.1, -0.08)), F_PLATE @ Vector((0.46, 0.1, -0.08)), 0.055, 0.055, 10,
                                 "bronze"), plate_pivot)
 
 # ---------------------------------------------------------------- the gauges (shield, fuel) over the fold lever
@@ -881,8 +895,8 @@ make("PlateBar", lambda bm: rod(bm, F_PLATE @ Vector((-0.56, 0.1, -0.08)), F_PLA
 # it up") is a bronze claw holding an empty dark socket: the glass bubble and its fluid are drawn in 2D over it
 # (Console's FuelBubble), at the marker Bubble, its radius to BubbleRim. The whole stands on the pivot "Tanks" (scaled up held
 # sideways, like the plate). Static otherwise: baked with the desk.
-TANK_AT = (2.36, 2.02)
-TANK_W, TANK_H = 1.7, 1.14
+TANK_AT = (2.3, 2.02)
+TANK_W, TANK_H = 2.1, 1.32  # (the gauges a quarter larger, 2026-12-23)
 _T0 = Vector((TANK_AT[0], TANK_AT[1], H(*TANK_AT)))
 _tn = (Vector((0.0, -6.69, 6.14)) - (_T0 + Vector((0, 0.4, 0.8)))).normalized()
 _tn = Vector((0, _tn.y, _tn.z)).normalized()
@@ -890,8 +904,8 @@ _tv = Vector((0, _tn.z, -_tn.y))
 F_TANK = Matrix((Vector((1, 0, 0)), _tv, _tn)).transposed().to_4x4()
 F_TANK.translation = _T0 + _tv * 0.22
 tanks = empty("Tanks", Matrix.Translation(_T0), desk_root)
-make("TankPlinth", lambda bm: prism(bm, desk_frame(TOP_SIDE), rounded_rect(TANK_AT[0] - 0.9, TANK_AT[1] - 0.2,
-                                                                          TANK_AT[0] + 0.9, TANK_AT[1] + 0.3, 0.12),
+make("TankPlinth", lambda bm: prism(bm, desk_frame(TOP_SIDE), rounded_rect(TANK_AT[0] - 1.1, TANK_AT[1] - 0.2,
+                                                                          TANK_AT[0] + 1.1, TANK_AT[1] + 0.3, 0.12),
                                     -0.02, 0.1, "ceramic", 0.94), tanks)
 make("TankBody", lambda bm: prism(bm, F_TANK, rounded_rect(-TANK_W / 2, 0.0, TANK_W / 2, TANK_H, 0.13), -0.09, 0.05,
                                   "ceramic"), tanks)
@@ -899,10 +913,10 @@ make("TankFrame", lambda bm: strokes(bm, F_TANK, [(rounded_rect(-TANK_W / 2 + 0.
                                                                 0.09), True)], 0.06, 0.03, 0.08, "bronze"), tanks)
 make("TankStrut", lambda bm: rod(bm, F_TANK @ Vector((0.0, 0.4, -0.09)), _T0 + Vector((0, 0.3, 0.05)), 0.09, 0.1, 10,
                                  "bronze"), tanks)
-TANKS_ = {"Shield": (-0.3, 0.25, 0.175)}  # x, tube half width, fluid half width
-BUBBLE = (0.45, 0.68)  # the fuel bubble's middle on the panel
-BUBBLE_R = 0.34
-TUBE_Y0, TUBE_Y1 = 0.36, 1.0
+TANKS_ = {"Shield": (-0.45, 0.31, 0.22)}  # x, tube half width, fluid half width
+BUBBLE = (0.5, 0.74)  # the fuel bubble's middle on the panel
+BUBBLE_R = 0.42
+TUBE_Y0, TUBE_Y1 = 0.38, 1.16
 TANK_SIGNS = {  # (x across, y up), about the sign's middle, half size ~0.1
     "Shield": [([(-0.09, 0.1), (0.09, 0.1), (0.09, 0.0), (0.0, -0.11), (-0.09, 0.0)], True)],
 }
@@ -923,7 +937,7 @@ for _ck, _cang in enumerate((-90, 30, 150)):  # three claws gripping the bubble'
         (_bx + c.x * BUBBLE_R * 1.34 - t.x * 0.07, _by + c.y * BUBBLE_R * 1.34 - t.y * 0.07)], 0.03, 0.13, "bronze_b"), tanks)
 empty("Bubble", F_TANK @ Vector((_bx, _by, 0.1)), tanks)
 empty("BubbleRim", F_TANK @ Vector((_bx + BUBBLE_R, _by, 0.1)), tanks)
-make("TankDivider", lambda bm: strokes(bm, F_TANK, [([(0.17, 0.18), (0.17, TANK_H - 0.18)], False)], 0.035, 0.03, 0.07,
+make("TankDivider", lambda bm: strokes(bm, F_TANK, [([(0.03, 0.18), (0.03, TANK_H - 0.18)], False)], 0.035, 0.03, 0.07,
                                        "bronze_b"), tanks)
 for nm, (x, tr, fr) in TANKS_.items():
     make("Tank%sGlass" % nm, lambda bm, x=x, tr=tr: prism(bm, F_TANK, rounded_rect(x - tr, TUBE_Y0 - 0.05, x + tr,
@@ -934,7 +948,7 @@ for nm, (x, tr, fr) in TANKS_.items():
     make("Tank%sRim" % nm, lambda bm, x=x, tr=tr: strokes(bm, F_TANK, [(rounded_rect(x - tr, TUBE_Y0 - 0.05, x + tr,
                                                                                      TUBE_Y1 + 0.05, tr * 0.9), True)],
                                                           0.045, 0.04, 0.1, "bronze_b"), tanks)
-    sk = 1.0 if nm == "Shield" else 0.8
+    sk = 1.25 if nm == "Shield" else 0.8
     make("Gauge%sSign" % nm, lambda bm, x=x, nm=nm, sk=sk: strokes(bm, F_TANK, [([(x + u * sk, 0.19 + v * sk) for u, v in pts], c)
                                                                                 for pts, c in TANK_SIGNS[nm]],
                                                                    0.04, 0.04, 0.085, "bronze_b"), tanks)
@@ -1184,6 +1198,9 @@ print("INSIDE-OUT total", bad, "open", opened)
 from bpy_extras.object_utils import world_to_camera_view
 
 DESK_V = 0.55
+DESK_WIDE = 1.14  # the tops are mapped straight (unsqueezed) over this much the frame's width: a strip wider than
+# CAM_ASPECT shows past the frame's ends, and the squeeze there, laid over the shelf's big cells, drew black wedges
+# at the screen's edges (2026-12-23)
 casts = [s[0] for s in SECTIONS]
 others = [o for o in every if o not in casts]
 bpy.ops.object.select_all(action="DESELECT")
@@ -1240,7 +1257,7 @@ for o in casts:
         pts = [world_to_camera_view(scene, cam, c)] if away else None
         for i in p.loop_indices:
             q = pts[0] if away else world_to_camera_view(scene, cam, mw @ me.vertices[me.loops[i].vertex_index].co)
-            uv[i].uv = (_squeeze(q.x, 0.08), 1.0 - DESK_V + 0.003 + _squeeze(q.y, 0.05) * (DESK_V - 0.006))
+            uv[i].uv = (_squeeze(0.5 + (q.x - 0.5) / DESK_WIDE, 0.08), 1.0 - DESK_V + 0.003 + _squeeze(q.y, 0.05) * (DESK_V - 0.006))
 
 img = bpy.data.images.new("console_v4_atlas", ATLAS_SIZE, ATLAS_SIZE, alpha=False)
 img.generated_color = (0.3, 0.22, 0.14, 1)

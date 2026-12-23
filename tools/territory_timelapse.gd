@@ -38,6 +38,7 @@ func _run() -> void:
 	for k in ["front", "order", "you", "ships"]: # the war alone: no player's fronts, letters or ship
 		main.hud.map.hidden_kinds[k] = true
 	await _frames(100) # the swoop up and the opening view
+	main.ship.position = Vector3(1e6, 0.0, 1e6) # (the chart always draws "you": parked far off the film)
 	var run: RunState = main.run
 	run.demands.clear()
 	var layer := CanvasLayer.new()

@@ -12,6 +12,8 @@ var build := false
 var timing := false
 var touch := false
 var fails := 0
+var clip := false # --clip: 5 s of fake thumbs (three sold, two bought, one sent back, sealed), frames into <out>/clip at 30 fps (run with --fixed-fps 30)
+var pending := false # --pending: stills of cards lying across the line (1, 3, 5 sold; 2 bought; 5 sold and 2 bought)
 var main: Main
 var port: PortUI
 var ex: TradeExchange
@@ -31,6 +33,10 @@ func _initialize() -> void:
 			timing = true
 		elif a == "--touch":
 			touch = true
+		elif a == "--clip":
+			clip = true
+		elif a == "--pending":
+			pending = true
 	DirAccess.make_dir_recursive_absolute(out + "/build")
 	_run()
 
@@ -113,6 +119,27 @@ func _touch_run() -> void:
 	await _wait(TradeExchange.KEY_LOCK + 0.1)
 	await _tap(_mid(ex._clear_b))
 	await _frames(4)
+	await _wait(0.4) # (the cards settle home after the clear)
+	# pending cards lie across the line at once: a tapped hand card on the planet's side, a tapped planet card in the hand
+	var mid_y := ex._strip.get_global_rect().get_center().y if ex.stacked else -ex._strip.get_global_rect().get_center().x # (sideways: the hand left, so -x)
+	var hk2 := ex._order.size() - 1 # (the top card of an overlap)
+	var hi2 := ex._order[hk2]
+	await _tap(_mid(ex._hcards[hk2]))
+	await _wait(0.5)
+	var hy := _ax(ex._hcards[hk2])
+	_check("a tapped hand card lies over the line", ex.give.has(hi2) and (hy < mid_y), "y %.0f line %.0f give %s hi %d u %.2f" % [hy, mid_y, str(ex.give), hi2, ex._u])
+	await _tap(_mid(ex._tcards[1]))
+	await _wait(0.5)
+	var ty := _ax(ex._tcards[1])
+	_check("a tapped planet card lies in the hand", ex.take.has(1) and (ty > mid_y), "y %.0f line %.0f" % [ty, mid_y])
+	await _tap(_mid(ex._hcards[hk2]))
+	await _wait(0.5)
+	_check("tapping a pending card sends it back", not ex.give.has(hi2) and (_ax(ex._hcards[hk2]) > mid_y))
+	await _wait(TradeExchange.KEY_LOCK + 0.1)
+	await _tap(_mid(ex._clear_b))
+	await _wait(0.5)
+	_check("deny sends all back", not ex.any() and (_ax(ex._tcards[1]) < mid_y))
+	await _wait(TradeExchange.KEY_LOCK + 0.1)
 	# sort and sets keys (in the rim's band)
 	var was: bool = ex.sort_by_suit
 	await _tap(_mid(ex._sort_b))
@@ -121,6 +148,32 @@ func _touch_run() -> void:
 	_check("sets key opens the sets", ex._sets_panel.visible, "" if ex._sets_panel.visible else await _under(_mid(ex._sets_b)))
 	ex.show_sets(false)
 	await _frames(4)
+	# a card bought at this port: marked in the hand, and dealing it lights it and says why; the seal stays shut
+	var hk := ex._order.size() - 1
+	var hi := ex._order[hk]
+	run.hand_from[hi] = [port.planet, run.day, 0]
+	ex.refresh()
+	await _frames(4)
+	_check("bought-here card can't be sold", not run.can_sell_here(port.planet, hi))
+	ex._here_at = -100000
+	var hc := _mid(ex._hcards[hk])
+	var line2 := ex._clear_b.get_global_rect().get_center()
+	await _pull(hc, Vector2(hc.x, line2.y + 120.0) if ex.stacked else Vector2(line2.x + 120.0, hc.y))
+	await _wait(0.3)
+	var lit := Time.get_ticks_msec() - ex._here_at < TradeExchange.HERE_SHOW
+	_check("dealing a bought-here card lights the reason", ex.give.has(hi) and lit, "give %s" % str(ex.give))
+	_check("the seal is shut for it", ex._ok_b.disabled and String(ex._q.get("why", "")) == "here", str(ex._q.get("why", "")))
+	await _shot("%dx%d_bought_here" % [DisplayServer.window_get_size().x, DisplayServer.window_get_size().y])
+	ex._here_at = -100000
+	await _tap(_mid(ex._ok_b))
+	await _frames(3)
+	_check("tapping the shut seal shows the reason again", Time.get_ticks_msec() - ex._here_at < TradeExchange.HERE_SHOW and ex.give.has(hi))
+	await _wait(TradeExchange.KEY_LOCK + 0.1)
+	await _tap(_mid(ex._clear_b))
+	await _frames(4)
+	run.hand_from[hi] = [-1, -10.0, 0]
+	ex.refresh()
+	await _frames(2)
 	# a spice card pulled onto the tank's bubble dissolves into it (the bubble swells while it is held)
 	run.fuel = run.fuel_max() * 0.3
 	port.refresh()
@@ -257,6 +310,74 @@ func _touch_run() -> void:
 	print("TOUCH fails ", fails)
 
 
+func _ax(c: Control) -> float: # (along the axis across the line: y upright, -x sideways)
+	var p := c.get_global_rect().get_center()
+	return p.y if ex.stacked else -p.x
+
+
+func _clip_run() -> void:
+	DirAccess.make_dir_recursive_absolute(out + "/clip")
+	main.run.gold = 20000
+	_set_hand(9)
+	ex.enter(TradeExchange.ENTER_TIME)
+	await _wait(TradeExchange.ENTER_TIME + 0.3)
+	ex.finish()
+	await _frames(3)
+	var rec := [true]
+	var n := [0]
+	var film := func() -> void:
+		while rec[0]:
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png("%s/clip/f%04d.png" % [out, n[0]])
+			n[0] += 1
+	film.call()
+	await _frames(12)
+	for k in [1, 2, 3]: # three sold, each tapped on its strip that shows (the cards overlap)
+		var t := ex._hcards[k]
+		var r := t.get_global_rect()
+		await _tap(Vector2(r.position.x + r.size.x * 0.12, r.get_center().y))
+		await _frames(14)
+	for j in [0, 4]: # two bought
+		await _tap(_mid(ex._tcards[j]))
+		await _frames(14)
+	var back := ex.give[ex.give.size() - 1] as int # one sent back (the top of the sold row)
+	await _tap(_mid(ex._hcards[ex._order.find(back)]))
+	await _frames(14)
+	await _tap(_mid(ex._hcards[ex._order.find(back)])) # and sold again
+	await _frames(18)
+	ex._finish_build()
+	await _tap(_mid(ex._ok_b))
+	await _frames(39)
+	rec[0] = false
+	print("CLIP frames ", n[0])
+
+
+func _pending_run(tag: String) -> void:
+	var full: Array = (main.run.tables[port.planet] as Array).duplicate()
+	var tb: Array = []
+	for k in 6:
+		tb.append(full[k % full.size()] if not full.is_empty() else Cards.make(k % 4, 2 + k))
+	main.run.tables[port.planet] = tb
+	main.run.gold = 20000
+	for c: Array in [[1, 0], [3, 0], [5, 0], [0, 2], [5, 2]]:
+		_set_hand(9)
+		ex.enter(TradeExchange.ENTER_TIME)
+		await _wait(TradeExchange.ENTER_TIME + 0.3)
+		ex.finish()
+		await _frames(3)
+		var idx: Array = []
+		for k in int(c[0]):
+			idx.append(ex._order[k + 1])
+		if not idx.is_empty():
+			ex.deal_cards(idx)
+		for j in int(c[1]):
+			ex.toggle_take(j * 2)
+		ex._finish_build()
+		await _wait(0.6)
+		await _shot("%s_pending_s%d_b%d" % [tag, c[0], c[1]])
+	main.run.tables[port.planet] = full
+
+
 func _wait(sec: float) -> void:
 	var t := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t < sec * 1000.0:
@@ -312,6 +433,16 @@ func _run() -> void:
 	ex.show_sets(false)
 	var size := DisplayServer.window_get_size()
 	var tag := "%dx%d" % [size.x, size.y]
+	if clip:
+		await _clip_run()
+		print("DONE")
+		quit()
+		return
+	if pending:
+		await _pending_run(tag)
+		print("DONE")
+		quit()
+		return
 	if touch:
 		await _touch_run()
 		print("DONE")

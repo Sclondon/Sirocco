@@ -54,6 +54,7 @@ var _prefetch_from := Vector3.INF # where the ship was last frame (how fast it c
 var detail_up := 0.8
 var detail_down := 0.55
 var _detail_wait := {} # planet -> [tier, its map paths still loading]
+var _maps_fresh := {} # planets whose maps came on this frame: their size is put on at once, not loaded behind
 var point_far := 1500.0 # at or beyond this, a system is only a glowing point
 var point_size := 0.06 # the point's width as a share of its distance from the camera (a steady size on screen)
 var system_points: Array[MeshInstance3D] = []
@@ -418,6 +419,8 @@ func _scale_systems() -> void:
 			for i in planets.size():
 				if Data.planet_system(i) == s:
 					Models.set_maps(planets[i], whole)
+					if whole:
+						_maps_fresh[i] = true # (its size is picked at once this frame: _map_detail)
 			if whole:
 				map_load_ms = (Time.get_ticks_usec() - t0) / 1000.0
 		if not whole: # a point only: nothing else of it is drawn or worked out
@@ -461,9 +464,11 @@ func _scale_systems() -> void:
 	_map_detail()
 
 
-## Full or small maps for each drawn body by how big it is on screen (Models.small_path, set_detail).
+## Small, mid or full maps for each drawn body by how big it is on screen (Models.tier_tex, set_detail). The smaller
+## two are decoded from the full map's own mip levels on the spot (a few ms); the full one loads in the background.
 func _map_detail() -> void:
 	var px := get_viewport().get_visible_rect().size.y / (2.0 * tan(deg_to_rad(cam.fov) * 0.5))
+	var ups := 1 # (stepping up to mid: one body a frame, so two decodes never land in one frame)
 	for i in planets.size():
 		var p := planets[i]
 		if not p.visible or not bool(stars[Data.planet_system(i)].get_meta("maps_on", false)):
@@ -478,15 +483,21 @@ func _map_detail() -> void:
 			want += 1
 		while want > 0 and across < 256.0 * (1 << (want - 1)) / PI * detail_down:
 			want -= 1
-		if want < t: # stepping down: at once (the smaller map is in memory or quick)
+		# at once: small and mid (decoded here); just come on; or already twice too big for its map (a camera cut, a new
+		# start world)
+		var urgent := _maps_fresh.has(i) or across > 256.0 * (1 << t) / PI * 2.0
+		if urgent or want < t or (want == 1 and ups > 0):
+			if want > t and not urgent:
+				ups -= 1
+			_maps_fresh.erase(i)
 			Models.set_detail(p, want)
 			_detail_wait.erase(i)
 			continue
-		if want == t:
+		if want == t or want < 2:
 			_detail_wait.erase(i)
 			continue
 		if not _detail_wait.has(i) or int(_detail_wait[i][0]) != want:
-			var paths := Models.tier_paths(p, want)
+			var paths := Models.tier_paths(p)
 			for path in paths:
 				ResourceLoader.load_threaded_request(path)
 			_detail_wait[i] = [want, paths]
@@ -601,7 +612,7 @@ func _prefetch_step(from: Vector3) -> void:
 			for i in planets.size():
 				if Data.planet_system(i) == want:
 					for e: Array in planets[i].get_meta("maps", []):
-						_prefetch_queue.append(Models.small_path(String(e[2]))) # (the small maps: a body loads its full ones when near)
+						_prefetch_queue.append(String(e[2])) # (the small maps: a body loads its full ones when near)
 	# enough a frame to finish before it opens at the speed the ship is closing (at least one; all at once if no time)
 	var step := from.distance_to(_prefetch_from) if _prefetch_from != Vector3.INF else 0.0
 	_prefetch_from = from
@@ -612,7 +623,7 @@ func _prefetch_step(from: Vector3) -> void:
 	while n > 0 and not _prefetch_queue.is_empty():
 		var path: String = _prefetch_queue.pop_back()
 		if not _prefetch.has(path):
-			_prefetch[path] = load(path)
+			_prefetch[path] = Models.tier_tex(path, 0) # (held here, so set_maps finds it made)
 		n -= 1
 
 
@@ -1417,13 +1428,17 @@ func end_run() -> void:
 		return
 	_clear_space()
 	state = S.END
+	_close_boxes()
 	var nw := run.net_worth()
 	if nw > best:
 		best = nw
 		_save_best()
 	hud.show_flight()
 	hud.flight.hide()
-	hud.popup.open("star", Icon.GOLD, [["coin", str(nw)], ["star", str(best)]], [
+	var rows: Array = [["coin", str(nw)], ["star", str(best)]]
+	for n in run.note_unlocks(): # a ship won this run (afd3's unlocks; saved there): shown as now yours to start in
+		rows.append(["ship", String(n)])
+	hud.popup.open("star", Icon.GOLD, rows, [
 		{"icon": "restart", "do": func() -> void: restart()},
 	])
 
@@ -1601,6 +1616,10 @@ func _follow_cam(delta: float, snap: bool) -> void:
 	var k := pow(ship_size(), 0.75) * 0.88
 	var pitch := deg_to_rad(clampf(cam_pitch if portrait else cam_pitch - 10.0, 2.0, 85.0))
 	var dist: float = CAM_DIST[0 if portrait else 1] * k
+	var fr := lanes.piracy.fight.frame() if lanes != null and lanes.piracy != null and not ship.sphere else Vector2(1.0, 0.0)
+	dist *= fr.x # (a fight: drawn back a little and turned toward the target, so both are in view: Fight.frame)
+	if lanes != null and lanes.piracy != null and not ship.sphere: # (a fight: lower behind you, so the target ahead is nearer the eye)
+		pitch = maxf(pitch - deg_to_rad(lanes.piracy.fight.pitch_drop()), deg_to_rad(8.0))
 	var down := minf(pitch + deg_to_rad(cam_below if portrait else CAM_BELOW_WIDE), deg_to_rad(89.0))
 	var back := dist * cos(down)
 	var up := gates.cam_up(dist * sin(down), ship.position) # low enough to pass through a gate
@@ -1608,6 +1627,8 @@ func _follow_cam(delta: float, snap: bool) -> void:
 	cam.keep_aspect = Camera3D.KEEP_WIDTH if portrait else Camera3D.KEEP_HEIGHT
 	cam.fov = 62.0 + (fold.fov_add() if fold != null else 0.0)
 	var f := _lagged_forward(delta, snap)
+	if fr.y != 0.0:
+		f = f.rotated(Vector3.UP, fr.y)
 	# over a planet the camera's up is the ship's (eased to the planet's radius), so it rides behind and above
 	# with the planet's curve filling the lower view
 	var cu := ship.up if ship.sphere else Vector3.UP
@@ -1780,28 +1801,16 @@ func _spawn_bullet(pos: Vector3, vel: Vector3, mine: bool, dmg: float) -> void:
 func _fire_player() -> void:
 	var f := ship.forward()
 	var dir := f
-	var target: Pirate = null
-	var best_a := 0.4
-	var marks: Array = pirates.duplicate()
-	if lanes != null and lanes.skirmish != null:
-		marks.append_array(lanes.skirmish.ships()) # (a skirmish near you: the player may join in)
-	if lanes != null and lanes.piracy != null:
-		marks.append_array(lanes.piracy.ships()) # (ships you have fired on; aim never picks a peaceful one)
-	for p: Pirate in marks:
-		var to := p.position - ship.position
-		if to.length() > 230.0:
-			continue
-		var a := f.angle_to(to)
-		if a < best_a:
-			best_a = a
-			target = p
 	var shot_speed := 150.0 + ship.speed
-	if target != null:
-		var t := target.position.distance_to(ship.position) / shot_speed
-		dir = (target.position + target.forward() * target.speed * t - ship.position).normalized()
 	var side := ship.right() * (1.0 if rng.randf() < 0.5 else -1.0)
 	# (from the carrier's bow, off to one side of its beam)
-	_spawn_bullet(ship.position + f * _half.z * 0.9 + side * _half.x * 0.6, dir * shot_speed, true, run.gun_damage())
+	var from := ship.position + f * _half.z * 0.9 + side * _half.x * 0.6
+	# aim help (Fight): led to the target within a wide cone of the nose, so the stick needs only rough aim
+	var aimed := lanes.piracy.fight.aim(from, shot_speed) if lanes != null and lanes.piracy != null else Vector3.ZERO
+	if aimed != Vector3.ZERO:
+		dir = aimed
+	_spawn_bullet(from, dir * shot_speed, true, run.gun_damage())
+	bullets[-1]["aimed"] = aimed != Vector3.ZERO # (it bends a little toward the target on its way: Fight.bend)
 
 
 ## A fighter's shot (scripts/wing.gd): an ordinary bullet of the player's side.
@@ -1820,12 +1829,14 @@ func _step_bullets(delta: float) -> void:
 	for i in range(bullets.size() - 1, -1, -1):
 		var b: Dictionary = bullets[i]
 		var n: Node3D = b["node"]
+		if b["mine"] and lanes != null and lanes.piracy != null:
+			lanes.piracy.fight.bend(b, delta)
 		n.position += (b["vel"] as Vector3) * delta
 		b["life"] = float(b["life"]) - delta
 		var hit := false
 		if b["mine"]:
 			for p in pirates:
-				if p.position.distance_to(n.position) < 4.5:
+				if p.position.distance_to(n.position) < Fight.hit_reach(p):
 					if lanes != null and lanes.piracy != null:
 						lanes.piracy.strike(p, float(b["dmg"])) # (its shield first, then the hit ends it)
 					else:
@@ -1834,7 +1845,7 @@ func _step_bullets(delta: float) -> void:
 					break
 			if not hit and lanes != null and lanes.skirmish != null and lanes.skirmish.hit(n.position, float(b["dmg"])):
 				hit = true
-			if not hit and lanes != null and lanes.piracy != null and lanes.piracy.hit(n.position, float(b["dmg"])):
+			if not hit and lanes != null and lanes.piracy != null and lanes.piracy.hit(n.position, float(b["dmg"]), bool(b.get("aimed", false))):
 				hit = true # (any ship, its towed cards, a wreck's loose cards: Piracy)
 		elif wing.hit(n.position, float(b["dmg"])):
 			hit = true # (a fighter in the way)
@@ -1870,9 +1881,20 @@ func _step_pirates(delta: float) -> void:
 			mark.y = 0.0
 			mark_vel = f["vel"]
 			p.gap = 8.0
-		var fire := p.step(delta, mark, mark_vel)
+		var may_fire := true
+		var turns := f.is_empty() and lanes != null and lanes.piracy != null
+		if turns:
+			# raiders attack in turns from ahead, a run-in and a break, the rest waiting where you can see them (Fight)
+			var mk: Array = lanes.piracy.fight.mark_for(p, delta)
+			mark = mk[0]
+			mark_vel = mk[1]
+			may_fire = mk[2]
+		var fire := p.step(delta, mark, mark_vel) and may_fire
+		if turns:
+			fire = lanes.piracy.fight.fires(p, delta) # (only the raider on its run, at its own rate: Fight)
 		_push_out(p, 5.0)
 		if fire:
+			mark = ship.position # (a run-in fires at you)
 			var t := p.position.distance_to(mark) / 130.0
 			var aim := (mark + mark_vel * t * 0.7 - p.position).normalized()
 			_spawn_bullet(p.position + p.forward() * 3.0, aim * 130.0, false, p.damage)
@@ -2131,7 +2153,23 @@ func _tow(port: int, cost: int) -> void:
 	_dock(port, false)
 
 
+## The run's end wins over any open box: the encounter box is shut without taking its choice (its Done would
+## resume flight over the end card), the swap view, the trade screen's letters and sets, the chart's order; the
+## hand view sweeps itself back when the state leaves POPUP.
+func _close_boxes() -> void:
+	if talk != null and talk.visible:
+		talk.hide()
+	if has_meta("swap_view"):
+		(get_meta("swap_view") as SwapView).close()
+	if hud != null and hud.port != null and hud.port._exchange != null:
+		hud.port._exchange.close_boxes()
+	if hud != null and hud.map != null and hud.map._dcard != null:
+		hud.map._dcard.hide()
+
+
 func _resume() -> void:
+	if state == S.END: # (a box closing after the run ended: the end card stays)
+		return
 	state = S.FLY
 	hud.show_flight()
 
@@ -2220,7 +2258,12 @@ func meet_lane_trader(i: int, v := "trader", deals := 0) -> void:
 		"run":
 			want = "a run"
 	var choices: Array = []
-	if deals < 2 and not bot and SwapView.ON:
+	var bids_any := false # (nothing to swap with an empty-handed trader that bids on none of yours: no "Trade cards")
+	for c: int in run.hand:
+		bids_any = bids_any or int(lt.bid(i, c).gold) > 0
+	if deals < 2 and not bot and SwapView.ON and ((t.hand as Array).is_empty() and not bids_any):
+		pass # nothing to trade: only the parting choice below
+	elif deals < 2 and not bot and SwapView.ON:
 		# its cards above, your hand below, the deal between (scripts/ui/swap_view.gd); the bot keeps the choices
 		choices.append({"text": EncounterLines.choice("swap"), "do": func() -> void: SwapView.open_for(self, i, v, deals)})
 	elif deals < 2:
@@ -2402,7 +2445,7 @@ func _bot_port(delta: float) -> void:
 ## The territory game's news (RunState.news): one line each, a toast, never a pop-up; and when a system changed hands,
 ## its capital station is repainted (Lanes.refresh_factions; fleets re-dress on their own at trip ends).
 func _take_news() -> void:
-	if state == S.FLY and not run.bribe_offer().is_empty():
+	if state == S.FLY and not (traffic != null and traffic.in_fight()) and not run.bribe_offer().is_empty(): # (never during a fight)
 		meet_envoy(run.offer)
 	if run.news.is_empty():
 		return

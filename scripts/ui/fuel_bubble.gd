@@ -80,9 +80,13 @@ func step(delta: float, at: Vector2, r: float, main: Main) -> void:
 		brake = (ship.speed - _last_speed) / delta
 		_last_heading = ship.heading
 		_last_speed = ship.speed
-	var push := clampf(turn * 0.012, -0.7, 0.7)
+	var push := clampf(turn * 0.02, -0.8, 0.8)
 	if main.dash != null and main.dash._t >= 0.0 and main.cam != null:
 		push += clampf(main.dash.dir.dot(main.cam.global_basis.x) * 0.6, -0.6, 0.6)
+	# the engines' rumble keeps it jostling a little while moving (the user: "The fluid should jostle as you fly about")
+	var share := clampf(ship.speed / maxf(run.max_speed(), 1.0), 0.0, 1.5) if ship != null else 0.0
+	_tilt_v += randf_range(-1.0, 1.0) * (1.5 + 5.0 * _swirl) * share * sqrt(delta)
+	_bob_v += randf_range(-1.0, 1.0) * (0.35 + 1.2 * _swirl) * share * sqrt(delta)
 	_tilt_v += ((push - _tilt) * 38.0 - _tilt_v * 3.2) * delta
 	_tilt += _tilt_v * delta
 	_bob_v += (clampf(-brake * 0.0015, -0.25, 0.25) - _bob * 30.0 - _bob_v * 3.0) * delta
