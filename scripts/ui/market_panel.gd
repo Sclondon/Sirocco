@@ -13,8 +13,8 @@ extends Control
 ## Touching the graph shows that day's prices.
 ## Data: RunState.history (MarketHistory), today's point the live price, so the graph's end is the shop's price.
 ## Prices are seen live everywhere (Claude's pick, the coordinator's default: the panel is there to show the economy).
-## The frame is a plain flat box (`_frame`), to be swapped when the panel art is approved. Layout, spans and the
-## picks above are Claude's.
+## The frame is the panel kit's (Kit "frame", tinted by the market's skin), the graph sits in a glass well. Layout,
+## spans and the picks above are Claude's.
 
 const SPANS := [30, 90, 0] # days shown; 0 = everything kept
 const OVERVIEW_DAYS := 14 # the change the overview ranks by
@@ -63,6 +63,7 @@ var _seen_day := -1
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS # (the panel kit's art is 2x, mipmapped)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
@@ -87,8 +88,14 @@ func _ready() -> void:
 	hide()
 
 
-## The panel's frame: a plain flat box for now (the guild panel art is at the concept stage).
+## The panel's frame: the kit's, in the skin's ceramic. (The flat box it replaced is kept below, unused.)
 func _frame() -> StyleBox:
+	if Skins.use_v1:
+		return _frame_v1()
+	return Kit.box("frame", Skins.pal(skin)["tint"])
+
+
+func _frame_v1() -> StyleBox:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(SURFACE, 0.97)
 	sb.border_color = Color(1.0, 0.8, 0.5, 0.35)
@@ -153,7 +160,7 @@ func _key(icon: String, name_: String, c: Color, g := -1) -> Button:
 	var b := Button.new()
 	b.toggle_mode = true
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(104, 112)
+	b.custom_minimum_size = Vector2(88, 112)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var v := VBoxContainer.new()
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -197,7 +204,7 @@ func _build_overview() -> VBoxContainer:
 	head.add_child(n)
 	var sp := _label(32, INK2, HORIZONTAL_ALIGNMENT_CENTER)
 	sp.text = "%dd" % SPARK_DAYS
-	head.add_child(_fixed(sp, 170))
+	head.add_child(_fixed(sp, 140))
 	head.add_child(_fixed(Control.new(), 110))
 	var ch := _label(32, INK2, HORIZONTAL_ALIGNMENT_RIGHT)
 	ch.text = "%dd" % OVERVIEW_DAYS
@@ -206,7 +213,7 @@ func _build_overview() -> VBoxContainer:
 	for g in Data.GOODS.size():
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(0, 96)
+		b.custom_minimum_size = Vector2(0, 88)
 		b.pressed.connect(func() -> void: pick(g))
 		var row := HBoxContainer.new()
 		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -224,7 +231,7 @@ func _build_overview() -> VBoxContainer:
 		row.add_child(name_l)
 		var spark := Spark.new()
 		spark.color = Data.good_color(g)
-		row.add_child(_fixed(spark, 170))
+		row.add_child(_fixed(spark, 140))
 		var price_l := _label(34, INK, HORIZONTAL_ALIGNMENT_RIGHT)
 		row.add_child(_fixed(price_l, 110))
 		var move := HBoxContainer.new()
@@ -282,8 +289,11 @@ func _build_detail() -> VBoxContainer:
 		_span_btns.append(b)
 	v.add_child(spans)
 	_graph = MarketGraph.new()
-	_graph.custom_minimum_size = Vector2(0, 470)
-	v.add_child(_graph)
+	_graph.custom_minimum_size = Vector2(0, 430)
+	var well := PanelContainer.new() # (the kit's glass well round the graph)
+	well.theme_type_variation = "Inset"
+	well.add_child(_graph)
+	v.add_child(well)
 	var sort_row := HBoxContainer.new()
 	sort_row.add_theme_constant_override("separation", 10)
 	_sort_btn = Icon.button("tri_down", Vector2(96, 88))
@@ -296,8 +306,8 @@ func _build_detail() -> VBoxContainer:
 	sort_row.add_child(_sort_l)
 	var dh := _label(32, INK2, HORIZONTAL_ALIGNMENT_CENTER)
 	dh.text = "%dd" % SPARK_DAYS
-	sort_row.add_child(_fixed(dh, 150))
-	sort_row.add_child(_fixed(Control.new(), 96 + 110 + 96 + 24))
+	sort_row.add_child(_fixed(dh, 120))
+	sort_row.add_child(_fixed(Control.new(), 96 + 90 + 96 + 24))
 	v.add_child(sort_row)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -333,11 +343,11 @@ func _make_port_row(p: int) -> Dictionary:
 	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(name_l)
 	var spark := Spark.new()
-	row.add_child(_fixed(spark, 150))
+	row.add_child(_fixed(spark, 120))
 	var price_l := _label(36, INK, HORIZONTAL_ALIGNMENT_RIGHT)
 	row.add_child(_fixed(price_l, 96))
 	var days_l := _label(32, INK2, HORIZONTAL_ALIGNMENT_RIGHT)
-	row.add_child(_fixed(days_l, 110))
+	row.add_child(_fixed(days_l, 90))
 	var go := Icon.button("course", Vector2(96, 96))
 	go.pressed.connect(func() -> void: set_course(p))
 	row.add_child(go)
@@ -351,6 +361,7 @@ func _make_port_row(p: int) -> Dictionary:
 func open(g: int, s: String) -> void:
 	skin = s
 	theme = Skins.theme(s)
+	_panel.add_theme_stylebox_override("panel", _frame())
 	good = g
 	lines.clear()
 	_days.clear()
@@ -379,9 +390,9 @@ func _fit() -> void:
 	_body.scale = Vector2(k, k)
 	_body.size = size / k
 	var w := _body.size
-	var pw := minf(w.x - 24.0, 900.0)
-	_panel.position = Vector2((w.x - pw) * 0.5, 12)
-	_panel.custom_minimum_size = Vector2(pw, w.y - 24)
+	var pw := minf(w.x - 8.0, 900.0)
+	_panel.position = Vector2((w.x - pw) * 0.5, 4)
+	_panel.custom_minimum_size = Vector2(pw, w.y - 8)
 	_panel.size = _panel.custom_minimum_size
 
 
