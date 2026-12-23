@@ -22,6 +22,7 @@ var _down_id := -1
 var _down_at := Vector2.ZERO # (viewport) where the held key was pressed
 var _skin := "?"
 var _lift_k := 0 # frames the hand's lift has been settling
+var _sig: Array = [] # what the last layout was laid from (laid again only when it changes: laying each frame cost ~4.5 ms)
 
 
 static func wanted() -> bool:
@@ -62,12 +63,15 @@ func _process(_delta: float) -> void:
 		return
 	for c: CanvasItem in _old():
 		c.modulate.a = 0.0
-		_deaf(c)
+		if not c.has_meta(&"desk_deaf") or int(c.get_meta(&"desk_deaf")) != c.get_child_count():
+			c.set_meta(&"desk_deaf", c.get_child_count())
+			_deaf(c)
 	if port.skin != _skin:
 		_skin = port.skin
 		desk.set_skin(_skin if _skin != "" else "desert")
 	var run := port.main.run
-	desk.set_page(port.tab)
+	if desk.page != port.tab or _sig.is_empty():
+		desk.set_page(port.tab) # (only on a change: it redraws the desk)
 	desk.set_money(run.gold)
 	desk.set_hold(run.hand.size(), run.capacity())
 	desk.accept_lit(_live("KeyAccept")) # (lit whenever a deal can be made)
@@ -82,6 +86,13 @@ func _lay() -> void:
 	var inv := desk.get_global_transform().affine_inverse()
 	var vsz := desk.get_viewport().get_visible_rect().size
 	var trading := port.tab == 0 and ex.is_visible_in_tree()
+	var lv := port._leave_b
+	var sig: Array = [vsz, trading, inv, ex._hold.get_global_rect(), ex._tray.get_global_rect(), port._header.get_global_rect(),
+		port._tabs.get_global_rect(), ex._clear_b.get_global_rect(), ex._ok_b.get_global_rect(), lv.get_global_rect() if lv != null else Rect2(),
+		lv != null and lv.is_visible_in_tree(), port._body.scale, ex._feet, ex.feet_lift, ex.flip()]
+	if sig == _sig and (_lift_k == 0 or _lift_k >= 8): # (settled, or given up settling)
+		return
+	_sig = sig
 	if vsz.x > vsz.y: # (the tray behind the hand on the trade page; off the screen on the others)
 		var hold := ex._hold.get_global_rect()
 		var tr := Rect2(inv * hold.position, inv * hold.end - inv * hold.position) if trading else Rect2(-9999.0, -9999.0, 100.0, 100.0)
@@ -102,7 +113,6 @@ func _lay() -> void:
 		desk.place(inv * ex._clear_b.get_global_rect().get_center(), inv * ex._ok_b.get_global_rect().get_center(), u)
 		_stand_hand()
 	else:
-		var lv := port._leave_b
 		desk.place(inv * lv.get_global_rect().get_center() if lv != null and lv.is_visible_in_tree() else Vector2.INF,
 			Vector2.INF, u)
 
@@ -117,7 +127,7 @@ func _stand_hand() -> void:
 	var d := (feet.y - lip.y) / maxf(xf.get_scale().y, 0.001)
 	if absf(d) > 0.5 and _lift_k < 8:
 		_lift_k += 1
-		ex.feet_lift = maxf(0.0, ex.feet_lift + d)
+		ex.feet_lift = clampf(ex.feet_lift + d, -60.0, 400.0) # (down too: on taller screens the lip sits under the feet)
 		ex._lay_hand()
 	elif absf(d) <= 0.5:
 		_lift_k = 0
