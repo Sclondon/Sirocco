@@ -697,6 +697,11 @@ func open(p: int) -> void:
 			_hulls.append(h)
 	_page = maxi(0, _hulls.find(main.run.kind))
 	_shown_hull = -1
+	# a station's market only trades (afd3's rules, c9b1ac9): no shipyard or ships tabs there
+	for k in [1, 2]:
+		_tab_buttons[k].visible = not Data.is_station(p)
+	if Data.is_station(p):
+		tab = 0
 	show()
 	_fit()
 	show_tab(tab)
@@ -726,6 +731,8 @@ func set_skin(s: String) -> void:
 
 
 func show_tab(t: int) -> void:
+	if t != 0 and planet >= 0 and Data.is_station(planet):
+		t = 0 # (a station only trades)
 	_stop_hold()
 	if t == 0 and tab != 0 and visible:
 		_exchange.enter(TradeExchange.ENTER_TAB) # (a short version coming back from another tab)
