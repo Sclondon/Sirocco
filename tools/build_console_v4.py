@@ -15,18 +15,25 @@ growing out of the desk, the gauges (hull, fuel, fold) off the glass as lit segm
 fire a heavy bronze trigger block with a red glowing slot; stranger, sculpted by wind like the ships, no plain
 rectangles. About 22-25% of a 390x844 screen, touch targets their present size.
 
-Blender: Z up, the viewer toward -Y. The desk's surface is a height field H(x, y); controls stand on it along its
-normal. The camera the game draws it with is in the glb: ConsoleEye (looking down CAM_PITCH degrees, framing the desk
+v5 (the coordinator, 2026-12-23: the v4 body "looks like melted sand or dough"): three crisp cast shelves (Helm, Mid,
+Rack: closed slabs over rounded plans, broad nearly flat tops rising toward the back, a firm bevel, narrow dark seams
+between them, the middle a step lower and jutting forward, a dark drop under each front lip); wells cut by booleans,
+wear in the texture only. Lighter cream ceramic with brown in the creases, near-neutral light. Rockers stacked beside
+the stick, Chart and View on the middle's front; the rack in order launch, lever (tall T in its channel, lamps on its
+outer side), fire biggest. Collar lamps in three groups of four, each with its symbol.
+
+Blender: Z up, the viewer toward -Y. The shelves' tops are H(x, y) (flat planes, a step for the middle); controls stand on them along the normal. The camera the game draws it with is in the glb: ConsoleEye (looking down CAM_PITCH degrees, framing the desk
 CAM_FRAME wide at the aspect CAM_ASPECT); a strip of screen wider than that aspect shows more of the desk's ends.
 Parts by name (moving parts are empties on their pivots, meshes under them):
-  Stick (pivot: the ball in its bowl), HullLamp (> HullLampGlow), Chart, View, Launch (keys: push in along their
+  ShelfHelm, ShelfMid, ShelfRack, DropHelm, DropMid, DropRack, DeskUnder (the body),
+  Stick (pivot: the ball in its bowl; > StickRidge0..2, StickCap), HullLamp (> HullLampGlow), Chart, View, Launch (keys: push in along their
   normal; > <Key>Glow), LayerDown, LayerUp (rockers hinged along X; > <Key>Plate0..2 top to bottom, <Key>Sign),
   Screen (round glass, own 0..1 UV, material "screen"), GaugeHull1..4, GaugeFuel1..4, GaugeFold1..4 (lit segments,
-  left to right),
+  left to right) and GaugeHullSign, GaugeFuelSign, GaugeFoldSign,
   BlankFireSocket, BlankLeverSocket, BlankKeySocket1 (covers where nothing is fitted),
   ModFire > Fire (the trigger block: hinged along X at its back foot; > FireGlow, the red slot),
   ModFold > FoldLamp1..5 (> FoldLamp<n>Glow), FoldLo, FoldHi (markers; the lever rests at FoldLo, flips UP = back to
-  FoldHi), FoldLever, ModLaunch > Launch.
+  FoldHi), FoldLever (> FoldCollar, FoldGrip), ModLaunch > Launch.
 Materials in the glb: "ceramic", "bronze" (one atlas) and "screen". Glow parts: names ending Glow, Plate<n>, Sign,
 and the Gauge segments.
 """
@@ -51,30 +58,38 @@ ATLAS_SIZE = 1024
 # the view (shared with the game: the camera is in the glb)
 CAM_PITCH = 40.0      # degrees the camera looks down
 CAM_DIST = 9.0
-CAM_AT = (0.0, 0.8, 0.55)
-CAM_FRAME = 7.3       # metres across at CAM_AT's distance
+CAM_AT = (0.0, 0.2, 0.35)
+CAM_FRAME = 8.0       # metres across at CAM_AT's distance
 CAM_ASPECT = 390.0 / 205.0  # the strip: 205 px tall on a 390 x 844 phone (24%)
 
 # where things stand on the desk (x, y)
-STICK = (-2.5, 0.2)
-CHART = (-0.52, -0.55)  # the map pair under the radar, the layer pair above the stick (the user, 2026-12-23)
-VIEW = (0.52, -0.55)
-HULL = (-3.45, 0.05)
+STICK = (-2.78, -0.25)
+CHART = (-0.56, -1.2)  # the map pair under the radar, the layer pair beside the stick (the user, 2026-12-23)
+VIEW = (0.56, -1.2)
+HULL = (-3.05, 0.95)
 RADAR = (0.0, 1.0)
 RADAR_R = 1.05        # the glass's radius
 RADAR_UP = 0.62       # how high the glass's middle stands over the desk
 RADAR_TILT = 32.0     # degrees the glass leans back from facing the camera square (it faces up-and-toward)
-ROCK_DOWN = (-3.05, 1.05)
-ROCK_UP = (-1.95, 1.1)
+ROCK_DOWN = (-2.0, -0.85)  # stacked beside the stick, toward the radar: down in front, up behind
+ROCK_UP = (-2.0, 0.2)
 ROCKER = 0.56
-FIRE = (1.85, -0.15)
-LEVER_X = 2.95
+FIRE = (2.1, -0.85)
+LEVER_X = 2.72
 LEVER_LO = -0.35
-LEVER_HI = 1.05
-LAMP_X = 2.62
-LAUNCH = (2.15, 1.1)
-KEY = 0.5
-BOWL = 0.5
+LEVER_HI = 1.1
+LAMP_X = 3.03  # the lamps on the lever's outer side, clear of fire and launch
+LAUNCH = (2.05, 0.62)
+KEY = 0.56
+BOWL = 0.52
+
+# the shelves: three cast sections with narrow seams, plan outlines (x, y) rounded by corner cutting
+TOP_SIDE = 0.3        # the side shelves' top at y 0 (they rise 0.1 per metre toward the back)
+TOP_MID = 0.1         # the centre shelf sits a step lower and juts forward
+SLOPE = 0.1
+SLAB = 0.34           # the cast top's thickness; under it the dark drop
+HELM_PLAN = [(-14.0, -1.25), (-13.2, -1.55), (-1.58, -1.55), (-1.64, 0.2), (-1.64, 2.4), (-14.0, 2.4)]
+MID_PLAN = [(-1.28, -1.9), (1.28, -1.9), (1.44, -0.4), (1.48, 2.4), (-1.48, 2.4), (-1.44, -0.4)]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -88,37 +103,9 @@ def _smooth(a, b, t):
     return t * t * (3 - 2 * t)
 
 
-MOUNDS = [  # (cx, cy, rx, ry, height, skew): wind-swept plateaus, leaning back and out
-    (-2.5, 0.5, 1.1, 1.15, 0.72, -0.2),
-    (0.0, 0.45, 1.28, 1.25, 0.5, 0.0),
-    (2.5, 0.5, 1.1, 1.15, 0.72, 0.2),
-]
-
-
-def mound(x, y, m):
-    cx, cy, rx, ry, a, sk = m
-    dx = (x - cx) / rx
-    dy = (y - cy - sk * (x - cx)) / ry
-    th = math.atan2(dy, dx)
-    s = (abs(dx) ** 4 + abs(dy) ** 4) ** 0.25
-    s *= 1.0 + 0.06 * math.sin(5 * th + cx) + 0.04 * math.sin(9 * th - cx * 2)  # scalloped, carved edges
-    return a * (1.0 - _smooth(0.72, 1.12, s)), s
-
-
 def H(x, y):
-    h = 0.12 * y
-    best = 0.0
-    for m in MOUNDS:
-        v, s = mound(x, y, m)
-        h += v
-        best = max(best, 1.0 - _smooth(0.4, 1.0, s))
-    # wind flutes over the low ground (yardang grooves running back and to the side)
-    h += 0.03 * math.sin(10.0 * x + 2.6 * math.sin(1.6 * y + x * 0.3) + 2.2 * y) * (1.0 - best) * _smooth(-1.6, -0.6, y)
-    # the rounded front edge running off the bottom, the back rolling away, the far ends
-    h -= 1.8 * _smooth(-0.75, -1.9, y) ** 1.4
-    h -= 1.8 * _smooth(1.75, 2.45, y) ** 1.6
-    h -= 2.2 * _smooth(6.0, 7.0, abs(x)) ** 1.5
-    return h
+    """The top of the shelf at (x, y): flat cast panels rising gently toward the back, the centre a step lower."""
+    return (TOP_MID if abs(x) < 1.5 else TOP_SIDE) + SLOPE * y
 
 
 def normal(x, y):
@@ -223,8 +210,8 @@ def surface(name, base, worn=None, grime=None, streak=None, metal=0.0, rough=0.6
 
 
 M = {
-    "ceramic": surface("ceramic", (0.58, 0.41, 0.24), worn=(0.24, 0.15, 0.08), grime=(0.07, 0.04, 0.02),
-                       streak=(0.42, 0.27, 0.14), rough=0.7, noise=2.5, edge_w=0.06, cavity=1.1),
+    "ceramic": surface("ceramic", (0.74, 0.62, 0.45), worn=(0.40, 0.27, 0.15), grime=(0.16, 0.09, 0.04),
+                       streak=(0.62, 0.50, 0.34), rough=0.7, noise=2.5, edge_w=0.06, cavity=1.1),
     "ceramic_d": surface("ceramic_d", (0.13, 0.085, 0.05), grime=(0.03, 0.02, 0.012), rough=0.85, noise=5.0),
     "bronze": surface("bronze", (0.15, 0.085, 0.04), worn=(0.62, 0.40, 0.2), grime=(0.03, 0.02, 0.012), metal=1.0,
                       rough=0.3, noise=8.0, edge_w=0.025, cavity=0.15),
@@ -427,8 +414,30 @@ def cut(ob, builds):
         except Exception:
             pass
         _active(ob)
+        before = ob.data.copy()
         bpy.ops.object.modifier_apply(modifier=mod.name)
+        if len(ob.data.polygons) < len(before.polygons) * 0.5:  # the exact solver gave up: the fast one, else say so
+            ob.data = before.copy()
+            mod = ob.modifiers.new("cut%d" % k, "BOOLEAN")
+            mod.operation = "DIFFERENCE"
+            mod.solver = "FAST"
+            mod.object = c
+            bpy.ops.object.modifier_apply(modifier=mod.name)
+            if len(ob.data.polygons) < len(before.polygons) * 0.5:
+                print("CUT FAILED", ob.name, k, len(before.polygons), "->", len(ob.data.polygons))
+                ob.data = before
+            else:
+                print("CUT FAST", ob.name, k)
         bpy.data.objects.remove(c, do_unlink=True)
+    # (a cut that leaves the piece wound inward as a whole has gone wrong: say so)
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)  # the solver's zero-length crumbs where cuts graze a bevel
+    bmesh.ops.dissolve_degenerate(bm, dist=1e-4, edges=bm.edges)
+    bm.to_mesh(ob.data)
+    if signed_volume(bm.faces) < 0:
+        print("CUT INSIDE-OUT", ob.name)
+    bm.free()
     for p in ob.data.polygons:
         p.use_smooth = True
     ob.data.set_sharp_from_angle(angle=math.radians(40))
@@ -449,42 +458,86 @@ def well(M_, loop, depth):
 desk_root = empty("Desk", (0.0, 0.0, 0.0))
 
 
-def desk(bm):
-    xs = []
-    x = -7.0
-    while x < 7.0 - 1e-6:
-        xs.append(x)
-        x += 0.08 if abs(x) < 3.95 else 0.25
-    xs.append(7.0)
-    ys = [-2.1 + i * 0.08 for i in range(int(4.6 / 0.08) + 1)]
-    floor = -2.6
-    top = [[bm.verts.new((x, y, H(x, y))) for x in xs] for y in ys]
-    bot = [[bm.verts.new((x, y, floor)) for x in xs] for y in (ys[0], ys[-1])]
-    fs = []
-    for j in range(len(ys) - 1):
-        for i in range(len(xs) - 1):
-            fs.append(bm.faces.new((top[j][i], top[j][i + 1], top[j + 1][i + 1], top[j + 1][i])))
-    # sides: front, back, left, right, and the floor
-    front, back = top[0], top[-1]
-    bf, bb = bot
-    for i in range(len(xs) - 1):
-        fs.append(bm.faces.new((front[i + 1], front[i], bf[i], bf[i + 1])))
-        fs.append(bm.faces.new((back[i], back[i + 1], bb[i + 1], bb[i])))
-    left = [top[j][0] for j in range(len(ys))]
-    right = [top[j][-1] for j in range(len(ys))]
-    fs.append(bm.faces.new([bf[0]] + left + [bb[0]]))
-    fs.append(bm.faces.new([bb[-1]] + list(reversed(right)) + [bf[-1]]))
-    fs.append(bm.faces.new(list(reversed(bf)) + bb))
-    tag(fs, "ceramic")
-    bmesh.ops.recalc_face_normals(bm, faces=fs)  # a closed piece: wound consistently outward
+def _round(poly, k=4):
+    """Corner cutting (Chaikin): long clean curves from a few control points."""
+    pts = [Vector(p) for p in poly]
+    for _ in range(k):
+        out = []
+        n = len(pts)
+        for i in range(n):
+            a, b = pts[i], pts[(i + 1) % n]
+            out += [a.lerp(b, 0.25), a.lerp(b, 0.75)]
+        pts = out
+    return [(p.x, p.y) for p in pts]
+
+
+def _ccw(poly):
+    s = sum(poly[i][0] * poly[(i + 1) % len(poly)][1] - poly[(i + 1) % len(poly)][0] * poly[i][1] for i in range(len(poly)))
+    return poly if s > 0 else list(reversed(poly))
+
+
+def _inset(poly, d):
+    """Each point moved d inward along the outline's normal (the outline counter-clockwise)."""
+    n = len(poly)
+    out = []
+    for i in range(n):
+        p0, p1, p2 = Vector(poly[i - 1]), Vector(poly[i]), Vector(poly[(i + 1) % n])
+        t = ((p1 - p0).normalized() + (p2 - p1).normalized()).normalized()
+        inward = Vector((-t.y, t.x))
+        out.append(tuple(p1 + inward * d))
+    return out
+
+
+def slab(bm, poly, top, bottom, key):
+    """A closed slab over the plan outline: its top following top(x, y), its floor flat at bottom."""
+    a = [bm.verts.new((x, y, bottom)) for x, y in poly]
+    b = [bm.verts.new((x, y, top(x, y))) for x, y in poly]
+    n = len(poly)
+    caps = [bm.faces.new(list(reversed(a))), bm.faces.new(b)]
+    sides = [bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i])) for i in range(n)]
+    res = bmesh.ops.triangulate(bm, faces=caps, quad_method="BEAUTY", ngon_method="EAR_CLIP")
+    fs = list(res["faces"]) + sides
+    tag(fs, key)
     outward(bm, fs)
+    return fs
 
 
-body = make("DeskBody", desk, desk_root, smooth=60)
-dec = body.modifiers.new("dec", "DECIMATE")
-dec.ratio = 0.5
-_active(body)
-bpy.ops.object.modifier_apply(modifier="dec")
+def grid_cut(bm, fs):
+    """Cuts the broad faces into cells no bigger than about half a metre (finer near the middle), so a texture laid as
+    the camera sees it bends with the view across them instead of sliding along long slivers."""
+    xs = [-3.93 + x * 1.0 for x in range(9)] + [-6.0, -9.0, 6.0, 9.0]  # (off every control's centre: cuts there left slivers)
+    for x in xs:
+        geom = list(bm.verts) + list(bm.edges) + list(bm.faces)
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(x, 0, 0), plane_no=(1, 0, 0))
+    for y in [-1.13, -0.37, 0.43, 1.17, 1.97]:
+        geom = list(bm.verts) + list(bm.edges) + list(bm.faces)
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, y, 0), plane_no=(0, 1, 0))
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+
+
+SECTIONS = []  # (name, plan, x range): the cast tops, each with its dark drop under it
+for nm, plan in (("Helm", HELM_PLAN), ("Mid", MID_PLAN), ("Rack", [(-x, y) for x, y in HELM_PLAN])):
+    plan = _ccw(_round(_ccw(plan), 3))
+    h = TOP_MID if nm == "Mid" else TOP_SIDE
+    top = (lambda x, y, h=h: h + SLOPE * y)
+    cast = make("Shelf" + nm, lambda bm, plan=plan, top=top, h=h: slab(bm, plan, top, -SLAB + h - 0.1, "ceramic"), desk_root,
+                smooth=50)
+    # firm rounded edges, modelled: a wide bevel of several segments round the top and the foot of the cast
+    mod = cast.modifiers.new("edge", "BEVEL")
+    mod.width = 0.13
+    mod.segments = 5
+    mod.limit_method = "ANGLE"
+    mod.angle_limit = math.radians(40)
+    mod.profile = 0.6
+    _active(cast)
+    bpy.ops.object.modifier_apply(modifier="edge")
+    drop = make("Drop" + nm, lambda bm, plan=plan, h=h: slab(bm, _inset(plan, 0.14), lambda x, y: h - SLAB + 0.02 + SLOPE * y,
+                                                                -2.4, "ceramic_d"), desk_root)
+    xs = [p[0] for p in plan]
+    SECTIONS.append((cast, drop, min(xs), max(xs)))
+# the floor of the seams and under everything: dark
+under = make("DeskUnder", lambda bm: slab(bm, _ccw(_round([(-13.9, -1.3), (13.9, -1.3), (13.9, 2.3), (-13.9, 2.3)], 2)),
+                                          lambda x, y: -0.12 + SLOPE * y, -2.5, "ceramic_d"), desk_root)
 
 # frames of everything set into the desk
 F_STICK = frame(*STICK)
@@ -499,7 +552,7 @@ _along = (_b - _a).normalized()
 _n = Vector((1, 0, 0)).cross(_along).normalized()
 F_LEVER = Matrix.Translation((_a + _b) / 2) @ Matrix((Vector((1, 0, 0)), _along, _n)).transposed().to_4x4()
 LLEN = (_b - _a).length
-lamp_ys = [LEVER_LO + 0.05 + (LEVER_HI - LEVER_LO - 0.1) * k / 4 for k in range(5)]
+lamp_ys = [LEVER_LO + 0.1 + (LEVER_HI - LEVER_LO - 0.2) * k / 4 for k in range(5)]  # beside the lever
 KEYLOOP = blob(0, 0, KEY / 2 + 0.04, KEY / 2 + 0.04, 3.2, 24, 0.0)
 
 
@@ -507,23 +560,36 @@ def bowl_cut(bm):
     revolve(bm, [(0, -0.36), (0.25, -0.33), (0.42, -0.22), (BOWL, -0.05), (BOWL, 1.5), (0, 1.5)], 32, F_STICK, "ceramic_d")
 
 
-cut(body, [bowl_cut,
-           well(F_CHART, KEYLOOP, 0.14), well(F_VIEW, KEYLOOP, 0.14), well(F_LAUNCH, KEYLOOP, 0.14),
-           well(F_RD, blob(0, 0, ROCKER / 2 + 0.05, ROCKER / 2 + 0.05, 3.5, 24), 0.22),
-           well(F_RU, blob(0, 0, ROCKER / 2 + 0.05, ROCKER / 2 + 0.05, 3.5, 24), 0.22),
-           well(F_FIRE, blob(0, 0, 0.47, 0.36, 3.0, 28), 0.25),
-           well(F_LEVER, blob(0, 0, 0.1, LLEN / 2 + 0.16, 6.0, 28), 0.5),
-           well(F_HULL, blob(0, 0, 0.1, 0.1, 2.0, 14), 0.06)]
-    + [well(frame(LAMP_X, y), blob(0, 0, 0.065, 0.065, 2.0, 12), 0.05) for y in lamp_ys]
-    + [lambda bm: prism(bm, frame(LAMP_X, (LEVER_LO + LEVER_HI) / 2), blob(0, 0, 0.025, (LEVER_HI - LEVER_LO) / 2, 6.0, 12),
-                        -0.03, 1.5, "ceramic_d")])
+CUTS = [(STICK[0], bowl_cut),
+        (CHART[0], well(F_CHART, KEYLOOP, 0.14)), (VIEW[0], well(F_VIEW, KEYLOOP, 0.14)),
+        (LAUNCH[0], well(F_LAUNCH, KEYLOOP, 0.14)),
+        (ROCK_DOWN[0], well(F_RD, blob(0, 0, ROCKER / 2 + 0.05, ROCKER / 2 + 0.05, 3.5, 24), 0.22)),
+        (ROCK_UP[0], well(F_RU, blob(0, 0, ROCKER / 2 + 0.05, ROCKER / 2 + 0.05, 3.5, 24), 0.22)),
+        (FIRE[0], well(F_FIRE, blob(0, 0, 0.47, 0.44, 3.0, 28), 0.25)),
+        (LEVER_X, well(F_LEVER, blob(0, 0, 0.13, LLEN / 2 + 0.18, 6.0, 28), 0.5)),
+        (HULL[0], well(F_HULL, blob(0, 0, 0.13, 0.13, 2.0, 14), 0.06))]
+CUTS += [(LAMP_X, well(frame(LAMP_X, y), blob(0, 0, 0.1, 0.1, 2.0, 14), 0.05)) for y in lamp_ys]
+CUTS += [(LAMP_X, lambda bm: prism(bm, frame(LAMP_X, (lamp_ys[0] + lamp_ys[-1]) / 2),
+                                   blob(0, 0, 0.03, (lamp_ys[-1] - lamp_ys[0]) / 2, 6.0, 12), -0.03, 1.5, "ceramic_d"))]
+for cast, drop, x0, x1 in SECTIONS:
+    mine = [b for x, b in CUTS if x0 < x < x1]
+    cut(cast, mine)
+    cut(drop, mine)
+    _bm = bmesh.new()  # the grid after the cuts: booleans on the gridded tops went wrong
+    _bm.from_mesh(cast.data)
+    grid_cut(_bm, None)
+    _bm.to_mesh(cast.data)
+    _bm.free()
+    for p in cast.data.polygons:  # the broad panels flat-shaded: smooth normals fanned streaks across them
+        if p.normal.z > 0.985:
+            p.use_smooth = False
 
-# lips round the wells (rolled, like a cast with the sand worn off)
-lip("StickLip", F_STICK, blob(0, 0, BOWL, BOWL, 2.0, 32), desk_root, 0.16, 0.12)
+# frames round the wells: thin bronze bezels for keys, rockers and the lever's channel, a rolled lip round the bowl
+lip("StickLip", F_STICK, blob(0, 0, BOWL, BOWL, 2.0, 32), desk_root, 0.12, 0.07)
 for nm, F in (("ChartLip", F_CHART), ("ViewLip", F_VIEW)):
-    lip(nm, F, KEYLOOP, desk_root, 0.08, 0.06)
+    lip(nm, F, KEYLOOP, desk_root, 0.07, 0.05, "bronze")
 for nm, F in (("RockDownLip", F_RD), ("RockUpLip", F_RU)):
-    lip(nm, F, blob(0, 0, ROCKER / 2 + 0.05, ROCKER / 2 + 0.05, 3.5, 24), desk_root, 0.09, 0.07)
+    lip(nm, F, blob(0, 0, ROCKER / 2 + 0.05, ROCKER / 2 + 0.05, 3.5, 24), desk_root, 0.08, 0.05, "bronze")
 
 # ---------------------------------------------------------------- the radar: a hill growing out of the desk
 
@@ -532,7 +598,7 @@ axis = (Matrix.Rotation(math.radians(-RADAR_TILT), 3, "X") @ cam_dir).normalized
 GC = Vector((RADAR[0], RADAR[1], H(*RADAR) + RADAR_UP))
 F_GLASS = aim(GC, axis)
 R = RADAR_R
-COLLAR = [(0, -1.6), (1.95, -1.6), (1.75, -0.9), (1.52, -0.42), (1.33, -0.05), (1.22, 0.1), (1.12, 0.1), (R, -0.02),
+COLLAR = [(0, -1.6), (1.62, -1.6), (1.5, -0.9), (1.38, -0.42), (1.28, -0.08), (1.2, 0.08), (1.12, 0.1), (R, -0.02),
           (R - 0.01, -0.07), (0, -0.07)]
 make("RadarHill", lambda bm: revolve(bm, COLLAR, 48, F_GLASS, "ceramic"), desk_root)
 make("RadarBezel", lambda bm: ring_sweep(bm, F_GLASS, blob(0, 0, R, R, 2.0, 48),
@@ -573,19 +639,36 @@ def collar_w(r):
     return 0.0
 
 
-GR = 1.4
-for g, (nm, a0) in enumerate((("Hull", 208), ("Fuel", 252), ("Fold", 296))):
-    for k in range(4):
-        a = math.radians(a0 + k * 9.0 + 4.0)
-        t = Vector((-math.sin(a), math.cos(a)))
-        c = Vector((math.cos(a), math.sin(a))) * GR
-        w = collar_w(GR)
-        pts = [tuple(c + t * s1 + Vector((math.cos(a), math.sin(a))) * s2) for s1, s2 in
-               ((-0.07, -0.04), (0.07, -0.04), (0.07, 0.04), (-0.07, 0.04))]
-        # tilted with the collar's slope there: sit the segment on the surface by sampling inner and outer heights
-        make("Gauge%s%d" % (nm, k + 1),
-             lambda bm, pts=pts: prism(bm, F_GLASS, pts, collar_w(GR) - 0.06, collar_w(GR) + 0.03, "lamp", 0.85),
-             desk_root)
+GR = 1.33
+GAUGE_SIGNS = {  # little raised symbols (x along the arc, y up the slope)
+    "Hull": [([(-0.05, 0.05), (0.05, 0.05), (0.05, -0.01), (0.0, -0.06), (-0.05, -0.01)], True)],  # a shield
+    "Fuel": [([(0.0, 0.06), (0.045, -0.01), (0.03, -0.05), (-0.03, -0.05), (-0.045, -0.01)], True)],  # a drop
+    "Fold": [([(-0.05, 0.05), (0.0, 0.0), (0.05, 0.05)], False), ([(-0.05, -0.0), (0.0, -0.05), (0.05, -0.0)], False)],
+}
+
+
+def on_collar(a):
+    """A frame lying on the collar's front slope at angle a (radians) and radius GR: x along the arc, z out of it."""
+    rd = Vector((math.cos(a), math.sin(a), 0.0))
+    t = Vector((-math.sin(a), math.cos(a), 0.0))
+    e = 0.02
+    dz = (collar_w(GR + e) - collar_w(GR - e)) / (2 * e)
+    n = (rd * -dz + Vector((0, 0, 1))).normalized()
+    y = n.cross(t).normalized()
+    m = Matrix((t, y, n)).transposed().to_4x4()
+    m.translation = rd * GR + Vector((0, 0, collar_w(GR)))
+    return F_GLASS @ m
+
+
+for g, (nm, a0) in enumerate((("Hull", 198), ("Fuel", 252), ("Fold", 306))):
+    for k in range(5):
+        Fg = on_collar(math.radians(a0 + (0 if k == 0 else 4.0 + k * 9.5)))
+        if k == 0:
+            make("Gauge%sSign" % nm, lambda bm, Fg=Fg, nm=nm: strokes(bm, Fg, GAUGE_SIGNS[nm], 0.026, -0.04, 0.03,
+                                                                      "bronze_b"), desk_root)
+            continue
+        make("Gauge%s%d" % (nm, k),
+             lambda bm, Fg=Fg: prism(bm, Fg, blob(0, 0, 0.078, 0.05, 4.0, 12), -0.05, 0.035, "lamp", 0.85), desk_root)
 
 # ---------------------------------------------------------------- the helm: stick, keys, hull lamp
 
@@ -604,11 +687,22 @@ make("StickGrip", lambda bm: revolve(bm, [(0, 0.0), (0.17, 0.0), (0.24, 0.09), (
                                      aim(SP + UP * 0.96, GRIP_D), "bronze"), stick)
 make("StickThumb", lambda bm: rod(bm, SP + UP * 0.96 + GRIP_D * 0.76 + Vector((0.07, -0.08, 0)),
                                   SP + UP * 0.96 + GRIP_D * 0.9 + Vector((0.07, -0.08, 0)), 0.07, 0.06, 10, "bronze_b"), stick)
+# finger ridges down the front of the grip (the concept's sculpted handle) and a cap on top
+for k in range(3):
+    make("StickRidge%d" % k, lambda bm, k=k: revolve(bm, [(0, -0.05), (0.11, -0.03), (0.12, 0.0), (0.11, 0.03), (0, 0.05)], 12,
+                                                     aim(SP + UP * 0.96 + GRIP_D * (0.14 + k * 0.13) + Vector((0, -0.17, 0)),
+                                                         (0, -1, 0.15)), "bronze"), stick)
+make("StickCap", lambda bm: revolve(bm, [(0, 0), (0.2, 0), (0.21, 0.04), (0.15, 0.08), (0, 0.09)], 14,
+                                    aim(SP + UP * 0.96 + GRIP_D * 0.84, GRIP_D), "bronze_b"), stick)
+STICK_K = 1.15
+_sm = Matrix.Translation(SP) @ Matrix.Scale(STICK_K, 4) @ Matrix.Translation(-SP)
+for ob in stick.children:
+    ob.data.transform(_sm)  # (meshes hold world places: make() parents with the inverse)
 
 lamp = empty("HullLamp", F_HULL, desk_root)
-make("HullLampGlow", lambda bm: revolve(bm, [(0, -0.06), (0.09, -0.06), (0.09, 0.02), (0.06, 0.07), (0, 0.09)], 12,
+make("HullLampGlow", lambda bm: revolve(bm, [(0, -0.06), (0.12, -0.06), (0.12, 0.02), (0.08, 0.08), (0, 0.1)], 12,
                                         F_HULL, "lamp"), lamp)
-lip("HullLip", F_HULL, blob(0, 0, 0.1, 0.1, 2.0, 16), desk_root, 0.06, 0.06)
+lip("HullLip", F_HULL, blob(0, 0, 0.13, 0.13, 2.0, 16), desk_root, 0.05, 0.04, "bronze")
 
 
 def key(name, F, parent, symbol):
@@ -686,7 +780,7 @@ rocker("LayerUp", F_RU, True)
 # ---------------------------------------------------------------- the rack: sockets, fire block, fold lever, launch
 
 blank = empty("BlankFireSocket", F_FIRE, desk_root)
-b = make("BlankFireCap", lambda bm: prism(bm, F_FIRE, blob(0, 0, 0.46, 0.35, 3.0, 24), -0.2, 0.06, "ceramic", 0.9), blank)
+b = make("BlankFireCap", lambda bm: prism(bm, F_FIRE, blob(0, 0, 0.46, 0.42, 3.0, 24), -0.2, 0.06, "ceramic", 0.9), blank)
 bevel(b, 0.04, 1)
 blank = empty("BlankLeverSocket", F_LEVER, desk_root)
 b = make("BlankLeverSlab", lambda bm: prism(bm, F_LEVER, blob(-(LEVER_X - LAMP_X) / 2, 0, 0.27, LLEN / 2 + 0.22, 5.0, 24),
@@ -698,19 +792,19 @@ bevel(b, 0.03, 1)
 
 # guns: the trigger block, a heavy bronze wedge with a red slot across its face, between two swept bronze horns
 mod = empty("ModFire", F_FIRE, desk_root)
-lip("FireLip", F_FIRE, blob(0, 0, 0.47, 0.36, 3.0, 28), mod, 0.1, 0.08)
+lip("FireLip", F_FIRE, blob(0, 0, 0.47, 0.44, 3.0, 28), mod, 0.09, 0.06, "bronze")
 for s in ():  # the horns read as loose flaps: dropped
     make("FireHorn%d" % (s + 1), lambda bm, s=s: prism(bm, F_FIRE, [(s * 0.5, -0.32), (s * 0.62, -0.25), (s * 0.66, 0.1),
                                                                     (s * 0.6, 0.38), (s * 0.52, 0.2)], -0.1, 0.42, "bronze",
                                                        0.7), mod)
-fire = empty("Fire", F_FIRE @ Matrix.Translation((0, 0.3, -0.1)), mod)  # hinged at its back foot
+fire = empty("Fire", F_FIRE @ Matrix.Translation((0, 0.38, -0.1)), mod)  # hinged at its back foot
 
 
 def trigger(bm):
     # side profile (v, w): low at the front, high at the back, the top a long slope toward the viewer
-    prof = [(-0.3, -0.18), (0.3, -0.18), (0.3, 0.42), (0.18, 0.47), (-0.24, 0.28), (-0.3, 0.2)]
-    a = [bm.verts.new(F_FIRE @ Vector((-0.38, v, w))) for v, w in prof]
-    b = [bm.verts.new(F_FIRE @ Vector((0.38, v, w))) for v, w in prof]
+    prof = [(-0.38, -0.18), (0.38, -0.18), (0.38, 0.55), (0.24, 0.62), (-0.3, 0.36), (-0.38, 0.26)]
+    a = [bm.verts.new(F_FIRE @ Vector((-0.4, v, w))) for v, w in prof]
+    b = [bm.verts.new(F_FIRE @ Vector((0.4, v, w))) for v, w in prof]
     caps = [bm.faces.new(a), bm.faces.new(list(reversed(b)))]
     n = len(prof)
     sides = [bm.faces.new((a[i], b[i], b[(i + 1) % n], a[(i + 1) % n])) for i in range(n)]
@@ -722,16 +816,16 @@ def trigger(bm):
 
 t = make("FireBlock", trigger, fire)
 bevel(t, 0.05, 2, 30)
-# the slot: a red bar sunk along the top slope (the top runs from (v -0.24, w 0.28) to (0.18, 0.47))
-_t0, _t1 = Vector((-0.24, 0.28)), Vector((0.18, 0.47))
+# the slot: a red bar sunk along the top slope (the top runs from (v -0.3, w 0.36) to (0.24, 0.62))
+_t0, _t1 = Vector((-0.3, 0.36)), Vector((0.24, 0.62))
 _dir = (_t1 - _t0).normalized()
 _nrm = Vector((-_dir.y, _dir.x))
 F_SLOT = F_FIRE @ Matrix.Translation(((0.0), *((_t0 + _t1) / 2 + _nrm * 0.0))) @ Matrix.Rotation(math.atan2(_dir.y, _dir.x), 4, "X")
-make("FireGlow", lambda bm: prism(bm, F_SLOT, blob(0, 0, 0.27, 0.06, 6.0, 20), -0.05, 0.012, "enamel"), fire)
+make("FireGlow", lambda bm: prism(bm, F_SLOT, blob(0, 0, 0.29, 0.08, 6.0, 20), -0.05, 0.012, "enamel"), fire)
 
 # the fold drive: a lever in a deep channel, five lamps in a groove beside it
 mod = empty("ModFold", F_LEVER, desk_root)
-lip("FoldLip", F_LEVER, blob(0, 0, 0.1, LLEN / 2 + 0.16, 6.0, 32), mod, 0.09, 0.08)
+lip("FoldLip", F_LEVER, blob(0, 0, 0.13, LLEN / 2 + 0.18, 6.0, 32), mod, 0.1, 0.07, "bronze")
 F_LO = frame(LEVER_X, LEVER_LO, 0.0, _n)
 F_HI = frame(LEVER_X, LEVER_HI, 0.0, _n)
 empty("FoldLo", Matrix.Translation(_a), mod)
@@ -739,22 +833,24 @@ empty("FoldHi", Matrix.Translation(_b), mod)
 for k, y in enumerate(lamp_ys):
     Fl = frame(LAMP_X, y)
     lp = empty("FoldLamp%d" % (k + 1), Fl, mod)
-    make("FoldLamp%dGlow" % (k + 1), lambda bm, Fl=Fl: revolve(bm, [(0, -0.05), (0.06, -0.05), (0.06, 0.01), (0.045, 0.045),
-                                                                    (0, 0.06)], 12, Fl, "lamp"), lp)
+    make("FoldLamp%dGlow" % (k + 1), lambda bm, Fl=Fl: revolve(bm, [(0, -0.05), (0.09, -0.05), (0.09, 0.01), (0.07, 0.05),
+                                                                    (0, 0.07)], 14, Fl, "lamp"), lp)
 F_LV = Matrix.Translation(_a) @ F_LEVER.to_3x3().to_4x4()
 lever = empty("FoldLever", F_LV, mod)
-c = make("FoldCarriage", lambda bm: prism(bm, F_LV, blob(0, 0, 0.08, 0.13, 4.0, 16), -0.3, 0.05, "bronze"), lever)
-STEM_TOP = F_LV @ Vector((0, -0.08, 1.1))
-make("FoldStem", lambda bm: rod(bm, F_LV @ Vector((0, 0, 0.0)), STEM_TOP, 0.07, 0.055, 12, "bronze"), lever)
-make("FoldGrip", lambda bm: rod(bm, STEM_TOP + Vector((-0.27, 0, 0)), STEM_TOP + Vector((0.27, 0, 0)), 0.085, 0.085, 12,
+c = make("FoldCarriage", lambda bm: prism(bm, F_LV, blob(0, 0, 0.11, 0.2, 4.0, 16), -0.3, 0.08, "bronze"), lever)
+STEM_TOP = F_LV @ Vector((0, -0.1, 1.5))
+make("FoldStem", lambda bm: rod(bm, F_LV @ Vector((0, 0, 0.0)), STEM_TOP, 0.095, 0.075, 12, "bronze"), lever)
+make("FoldCollar", lambda bm: rod(bm, F_LV @ Vector((0, 0, 0.05)), F_LV @ Vector((0, -0.01, 0.22)), 0.13, 0.11, 12,
+                                  "bronze_b"), lever)
+make("FoldGrip", lambda bm: rod(bm, STEM_TOP + Vector((-0.34, 0, 0)), STEM_TOP + Vector((0.34, 0, 0)), 0.12, 0.12, 14,
                                 "bronze"), lever)
 for s in (-1, 1):
-    make("FoldKnob%d" % (s + 1), lambda bm, s=s: revolve(bm, [(0, 0), (0.105, 0.0), (0.11, 0.05), (0.08, 0.09), (0, 0.1)], 12,
-                                                         aim(STEM_TOP + Vector((s * 0.25, 0, 0)), (s, 0, 0)), "bronze"), lever)
+    make("FoldKnob%d" % (s + 1), lambda bm, s=s: revolve(bm, [(0, 0), (0.14, 0.0), (0.15, 0.06), (0.11, 0.11), (0, 0.12)], 14,
+                                                         aim(STEM_TOP + Vector((s * 0.32, 0, 0)), (s, 0, 0)), "bronze"), lever)
 
 # the fighter bay: the launch key
 mod = empty("ModLaunch", F_LAUNCH, desk_root)
-lip("LaunchLip", F_LAUNCH, KEYLOOP, mod, 0.08, 0.06)
+lip("LaunchLip", F_LAUNCH, KEYLOOP, mod, 0.07, 0.05, "bronze")
 key("Launch", F_LAUNCH, mod, [([(-0.15, -0.13), (0.0, 0.17), (0.15, -0.13), (0.0, -0.05)], True),
                               ([(0.0, -0.2), (0.0, -0.27)], False)])
 
@@ -841,11 +937,15 @@ print("INSIDE-OUT total", bad, "open", opened)
 
 # ---------------------------------------------------------------- one atlas, baked under a strong side light
 
-# The desk's top is one island mapped from above (no seams across it: the smart-project seams baked as dark cracks),
-# in the top DESK_V of the atlas; everything else is unwrapped and packed into the rest.
+# The cast shelves' tops are mapped as the game's camera sees them (each texel about the same size on screen, no seams
+# across a panel: smart-project seams baked as dark cracks), into the top DESK_V of the atlas; past the portrait frame
+# (the ends a wide screen shows) squeezed into a margin. Faces turned from the camera get no room. Everything else is
+# unwrapped and packed into the rest.
+from bpy_extras.object_utils import world_to_camera_view
+
 DESK_V = 0.55
-DESK_U_HALF = 4.3     # |x| mapped at full density; past it (wide screens' ends) squeezed into the last strip
-others = [o for o in every if o is not body]
+casts = [s[0] for s in SECTIONS]
+others = [o for o in every if o not in casts]
 bpy.ops.object.select_all(action="DESELECT")
 for o in others:
     o.select_set(True)
@@ -877,44 +977,30 @@ for o in others:
     for l in o.data.uv_layers.active.data:
         l.uv = (l.uv[0], l.uv[1] * (1.0 - DESK_V - 0.01))
 
-# the desk: u from x (squeezed past DESK_U_HALF), v from the length along the surface front to back (at x 0), so
-# the front roll is not stretched
-_ys = [-2.1 + i * 0.02 for i in range(231)]
-_s = [0.0]
-for y0, y1 in zip(_ys, _ys[1:]):
-    _s.append(_s[-1] + math.hypot(y1 - y0, H(0.0, y1) - H(0.0, y0)))
-Y_SEEN = (-1.9, 2.3)
+
+def _squeeze(t, m):
+    """0..1 kept (shrunk into m..1-m); outside it folded softly into the margins."""
+    if t < 0.0:
+        return m * math.exp(t / (m * 4.0)) * 0.98
+    if t > 1.0:
+        return 1.0 - m * math.exp((1.0 - t) / (m * 4.0)) * 0.98
+    return m + t * (1.0 - 2 * m)
 
 
-def _arc(y):
-    i = max(0, min(len(_ys) - 2, int((y - _ys[0]) / 0.02)))
-    t = (y - _ys[i]) / 0.02
-    return _s[i] + (_s[i + 1] - _s[i]) * max(0.0, min(1.0, t))
-
-
-_s0, _s1 = _arc(Y_SEEN[0]), _arc(Y_SEEN[1])
-
-
-def _u(x):
-    ax = abs(x)
-    k = 0.94 * min(ax, DESK_U_HALF) / DESK_U_HALF + 0.06 * max(0.0, min(1.0, (ax - DESK_U_HALF) / (7.0 - DESK_U_HALF)))
-    return 0.5 + 0.5 * math.copysign(k, x) * 0.998
-
-
-me = body.data
-uv = me.uv_layers.active.data if me.uv_layers else me.uv_layers.new().data
-for p in me.polygons:
-    floor = p.normal.z < -0.7  # the underside: one line on the bottom edge
-    for i in p.loop_indices:
-        v = me.vertices[me.loops[i].vertex_index].co
-        if floor:
-            uv[i].uv = (_u(v.x), 1.0 - DESK_V + 0.002)
-            continue
-        if v.z < -1.3:  # under the desk and the foot of the walls: squeezed onto the bottom edge, no area
-            uv[i].uv = (_u(v.x), (1.0 - DESK_V + 0.002) if v.y < 0.2 else 0.998)  # front foot: bottom edge; back: top
-            continue
-        t = (max(_s0, min(_s1, _arc(v.y))) - _s0) / (_s1 - _s0)
-        uv[i].uv = (_u(v.x), 1.0 - DESK_V + 0.004 + t * (DESK_V - 0.008))
+bpy.context.view_layer.update()
+for o in casts:
+    me = o.data
+    uv = me.uv_layers.active.data if me.uv_layers else me.uv_layers.new().data
+    mw = o.matrix_world
+    nm = mw.to_3x3()
+    for p in me.polygons:
+        c = mw @ p.center
+        n = (nm @ p.normal).normalized()
+        away = n.dot((cam_pos - c).normalized()) < 0.02
+        pts = [world_to_camera_view(scene, cam, c)] if away else None
+        for i in p.loop_indices:
+            q = pts[0] if away else world_to_camera_view(scene, cam, mw @ me.vertices[me.loops[i].vertex_index].co)
+            uv[i].uv = (_squeeze(q.x, 0.08), 1.0 - DESK_V + 0.003 + _squeeze(q.y, 0.05) * (DESK_V - 0.006))
 
 img = bpy.data.images.new("console_v4_atlas", ATLAS_SIZE, ATLAS_SIZE, alpha=False)
 img.generated_color = (0.3, 0.22, 0.14, 1)
@@ -970,7 +1056,7 @@ if BAKE:
     sun_data = bpy.data.lights.new("sun", "SUN")
     sun_data.energy = 5.0
     sun_data.angle = math.radians(5)
-    sun_data.color = (1.0, 0.86, 0.66)
+    sun_data.color = (1.0, 0.95, 0.88)  # near neutral: the planet view must not tint it brown
     sun = bpy.data.objects.new("BakeSun", sun_data)
     coll.objects.link(sun)
     L = Vector((-0.72, -0.3, 0.85)).normalized()  # from the upper left, a little in front: long shadows to the right

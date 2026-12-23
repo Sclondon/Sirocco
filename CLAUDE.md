@@ -1136,8 +1136,8 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   (`View`) up (`Console.LAYER_KEYS`), and the chart and ship-viewer keys are under the screen (`Dock` left, `Leave`
   right; `Console.TOOL_KEYS`, Icon `map` and `ship` drawn over them, always lit: `ConsoleModel.ALWAYS`). The new
   console model (v4) has the same swap built in under its own names, each lit when `Main.can_switch_layer` allows it, dim otherwise.
-  Their symbol is the chart's stack of three plates with the layer flown filled and a chevron, drawn in 2D over the
-  key (`FlightGlyphs.layers`); the model's own arrows are hidden (`ConsoleModel.hide_signs`) and painted over, and
+  Their symbol is one bold caret up or down, teal or grey (the user: "The layer switch icons should just be simple
+  carots"; the chart's three layer keys keep their plates), drawn in 2D over the key; the model's own arrows are hidden (`ConsoleModel.hide_signs`) and painted over, and
   the node names stay until the new console model; all four keys' baked
   symbols are hidden and painted over. The screen's up/down pair is gone. `FlightPops`
   (`scripts/ui/flight_pops.gd`, a child of Console, drawn in 2D, not part of the model): Land, a teal main-action

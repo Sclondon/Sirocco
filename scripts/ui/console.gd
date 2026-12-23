@@ -12,8 +12,8 @@ extends Control
 ##   red hull lamp and the layer keys (the user, 2026-12-23: "the current land and take off buttons change to the layer
 ##   switching buttons", then "The layer switch buttons should go where the map buttons are and the map buttons where the
 ##   layer switch are"): the model's "Chart" key (left) goes down a layer, its "View" key (right) up one, each lit when
-##   that switch can be made, its symbol the chart's stack of plates with the one flown filled (FlightGlyphs.layers,
-##   drawn over the key; the model's own symbols are hidden and painted over).
+##   that switch can be made, its symbol one bold caret up or down (the user: "The layer switch icons should just be
+##   simple carots"), drawn over the key; the model's own symbols are hidden and painted over).
 ## - The centre, always there: the screen (scanner, course, readouts, hails: ConsoleScreen; its touches go there), and
 ##   under it the chart key (the model's "Dock", left) and the ship-viewer key ("Leave", right), their symbols Icons
 ##   drawn over the keys (TOOL_KEYS). Landing and leaving orbit are
@@ -358,7 +358,11 @@ func _draw() -> void:
 		# (the model's arrow is baked into the cap's paint too: a plate of the cap's grey covers it)
 		draw_rect(Rect2(at - Vector2(0.185, 0.185) * px, Vector2(0.37, 0.37) * px), Color(0.3, 0.32, 0.35))
 		var col := Color(0.35, 1.0, 0.9) if lit else Color(0.5, 0.55, 0.58)
-		FlightGlyphs.layers(self, Rect2(at - Vector2(half, half), Vector2(half, half) * 2.0), LAYER_KEYS[k], Data.current_layer, col)
+		# one bold caret, up or down (the user, 2026-12-23: "The layer switch icons should just be simple carots";
+		# the chart's three layer keys keep their plates, since they pick a layer rather than step)
+		var u := Vector2(0.0, -half * 0.42) * float(LAYER_KEYS[k])
+		draw_polyline(PackedVector2Array([at - u + Vector2(-half * 0.8, 0.0), at + u, at - u + Vector2(half * 0.8, 0.0)]),
+			col, half * 0.3, true)
 	# the chart and ship-viewer keys' symbols the same way (Icons, children, so drawn over the plate)
 	for k: String in TOOL_KEYS:
 		var at := point(k) + Vector2(0.0, 0.03 * px * float(_press[k]))
