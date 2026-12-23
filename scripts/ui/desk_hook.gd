@@ -19,6 +19,7 @@ var ex: TradeExchange
 var desk: TradeDesk
 var _down := "" # the key held
 var _down_id := -1
+var _down_at := Vector2.ZERO # (viewport) where the held key was pressed
 var _skin := "?"
 var _lift_k := 0 # frames the hand's lift has been settling
 
@@ -71,6 +72,10 @@ func _process(_delta: float) -> void:
 	desk.set_hold(run.hand.size(), run.capacity())
 	desk.accept_lit(_live("KeyAccept")) # (lit whenever a deal can be made)
 	_lay()
+	for k in ["KeyYard", "KeyShips"]: # (a station only trades: those keys stay, dark and bare)
+		var ic: Control = desk._icons.get(k)
+		if ic != null:
+			ic.visible = not _station()
 
 
 func _lay() -> void:
@@ -129,10 +134,19 @@ func _input(e: InputEvent) -> void:
 			ex.burn_mode(true)
 			desk.get_viewport().set_input_as_handled()
 			return
+		if (k == "KeyYard" or k == "KeyShips") and _station():
+			Sound.play("refused", -8.0) # (a soft no: a station has no shipyard)
+			desk.get_viewport().set_input_as_handled()
+			return
+		if k == "KeyAccept" and port.tab == 0 and ex._ok_b.disabled and String(ex._q.get("why", "")) == "here":
+			ex._here_at = Time.get_ticks_msec() # (the shut seal shows why again, as the old one did)
+			desk.get_viewport().set_input_as_handled()
+			return
 		if k == "" or not _live(k):
 			return
 		_down = k
 		_down_id = t.index
+		_down_at = t.position
 		desk.press(k)
 		desk.get_viewport().set_input_as_handled()
 	elif t.index == _down_id and _down != "":
@@ -141,8 +155,13 @@ func _input(e: InputEvent) -> void:
 		_down_id = -1
 		desk.press("")
 		desk.get_viewport().set_input_as_handled()
-		if desk.key_at(at) == k:
+		if desk.key_at(at) == k or t.position.distance_to(_down_at) < 24.0: # (a tap stays a tap if the desk moved under it: a page's entrance)
 			_act(k)
+
+
+## Docked at a station's market (only trading there: afd3's rules).
+func _station() -> bool:
+	return port.planet >= 0 and Data.is_station(port.planet)
 
 
 func _on_globe(at: Vector2) -> bool:

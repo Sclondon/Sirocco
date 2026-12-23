@@ -3,7 +3,9 @@ extends SceneTree
 ## the deal's value building (frames into <out>/build/).
 ## "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tools/card_trade_shots.gd -- --out=<dir> [--hands=7,9] [--build] [--time] [--touch]
 ## --touch: a fake-finger run over every control (take, deal, pull, deny, sort, sets, a letter, accept, the parts page's
-## sell, the leave key); prints TOUCH lines and "TOUCH fails N".
+## sell, the leave key); prints TOUCH lines and "TOUCH fails N". With the 3D trade desk on (`-- --desk`, or DeskHook.ON)
+## the keys are the desk's (leave/clear, accept, sets, sort, the three page keys) and the spice goes into its globe;
+## the run also walks all three pages and back by the desk's page keys.
 
 var out := "user://card_trade_shots"
 var hands := [8]
@@ -84,6 +86,31 @@ func _mid(c: Control) -> Vector2:
 	return c.get_global_rect().get_center()
 
 
+## The 3D trade desk if DeskHook put one in (else null).
+func _desk() -> TradeDesk:
+	return port.get_node_or_null("TradeDesk") as TradeDesk
+
+
+## Where to tap for a key: the desk's key k when the desk is on, else the old control's middle.
+func _key(old: Control, k: String) -> Vector2:
+	var d := _desk()
+	if d == null:
+		return _mid(old)
+	return d.get_global_transform_with_canvas() * d.symbol_at(k)
+
+
+## Shows page i: by the desk's page key when the desk is on.
+func _page(i: int) -> void:
+	if _desk() == null:
+		port.show_tab(i)
+		await _frames(10)
+		return
+	await _tap(_key(null, TradeDesk.PAGE_KEYS[i]))
+	await _frames(10)
+	var d := _desk()
+	_check("desk page key %d" % i, port.tab == i, "tab %d key there %s" % [port.tab, d.key_at(d.symbol_at(TradeDesk.PAGE_KEYS[i]))])
+
+
 ## What the GUI would hand a touch at a to (for a failed check).
 func _under(a: Vector2) -> String:
 	var m := InputEventMouseMotion.new()
@@ -113,7 +140,7 @@ func _touch_run() -> void:
 	_check("tap a planet card takes it", ex.take.has(0), str(ex.take))
 	# deny clears
 	await _wait(TradeExchange.KEY_LOCK + 0.1)
-	await _tap(_mid(ex._clear_b))
+	await _tap(_key(ex._clear_b, "KeyLeave"))
 	await _frames(4)
 	_check("deny clears the deal", not ex.any())
 	# a hand card pulled down past the line goes out
@@ -124,7 +151,7 @@ func _touch_run() -> void:
 	await _wait(0.5)
 	_check("pull a hand card down deals it", not ex.give.is_empty(), str(ex.give))
 	await _wait(TradeExchange.KEY_LOCK + 0.1)
-	await _tap(_mid(ex._clear_b))
+	await _tap(_key(ex._clear_b, "KeyLeave"))
 	await _frames(4)
 	await _wait(0.4) # (the cards settle home after the clear)
 	# pending cards lie across the line at once: a tapped hand card on the planet's side, a tapped planet card in the hand
@@ -143,16 +170,16 @@ func _touch_run() -> void:
 	await _wait(0.5)
 	_check("tapping a pending card sends it back", not ex.give.has(hi2) and (_ax(ex._hcards[hk2]) > mid_y))
 	await _wait(TradeExchange.KEY_LOCK + 0.1)
-	await _tap(_mid(ex._clear_b))
+	await _tap(_key(ex._clear_b, "KeyLeave"))
 	await _wait(0.5)
 	_check("deny sends all back", not ex.any() and (_ax(ex._tcards[1]) < mid_y))
 	await _wait(TradeExchange.KEY_LOCK + 0.1)
 	# sort and sets keys (in the rim's band)
 	var was: bool = ex.sort_by_suit
-	await _tap(_mid(ex._sort_b))
-	_check("sort key toggles", ex.sort_by_suit != was, "" if ex.sort_by_suit != was else await _under(_mid(ex._sort_b)))
-	await _tap(_mid(ex._sets_b))
-	_check("sets key opens the sets", ex._sets_panel.visible, "" if ex._sets_panel.visible else await _under(_mid(ex._sets_b)))
+	await _tap(_key(ex._sort_b, "KeySort"))
+	_check("sort key toggles", ex.sort_by_suit != was, "" if ex.sort_by_suit != was else await _under(_key(ex._sort_b, "KeySort")))
+	await _tap(_key(ex._sets_b, "KeySets"))
+	_check("sets key opens the sets", ex._sets_panel.visible, "" if ex._sets_panel.visible else await _under(_key(ex._sets_b, "KeySets")))
 	ex.show_sets(false)
 	await _frames(4)
 	# a card bought at this port: marked in the hand, and dealing it lights it and says why; the seal stays shut
@@ -172,11 +199,11 @@ func _touch_run() -> void:
 	_check("the seal is shut for it", ex._ok_b.disabled and String(ex._q.get("why", "")) == "here", str(ex._q.get("why", "")))
 	await _shot("%dx%d_bought_here" % [DisplayServer.window_get_size().x, DisplayServer.window_get_size().y])
 	ex._here_at = -100000
-	await _tap(_mid(ex._ok_b))
+	await _tap(_key(ex._ok_b, "KeyAccept"))
 	await _frames(3)
 	_check("tapping the shut seal shows the reason again", Time.get_ticks_msec() - ex._here_at < TradeExchange.HERE_SHOW and ex.give.has(hi))
 	await _wait(TradeExchange.KEY_LOCK + 0.1)
-	await _tap(_mid(ex._clear_b))
+	await _tap(_key(ex._clear_b, "KeyLeave"))
 	await _frames(4)
 	run.hand_from[hi] = [-1, -10.0, 0]
 	ex.refresh()
@@ -190,21 +217,61 @@ func _touch_run() -> void:
 		if run.spice_fill(x) > 0.0:
 			si = x
 			break
-	if si >= 0 and port.bubble != null:
+	var bub: Control = _desk().bubble if _desk() != null else port.bubble
+	if si >= 0 and bub != null:
 		var n0 := run.hand.size()
 		var f0 := run.fuel
 		var sa := _mid(ex._hcards[ex._order.find(si)])
-		var sb := _mid(port.bubble)
+		var sb := bub.get_global_transform_with_canvas() * (bub.size * 0.5)
 		_touch(sa, true)
 		await _frames(2)
 		for q in 10:
 			_drag(sa.lerp(sb, (q + 1.0) / 10.0))
 			await _frames(1)
-		_check("a held spice card swells the bubble", port.bubble.preview > 0.0, str(port.bubble.preview))
+		_check("a held spice card swells the bubble", bub.preview > 0.0, str(bub.preview))
+		if _desk() != null:
+			await _frames(8)
+			_check("the desk's globe glows as the target", bub.modulate.r > 1.05, "%.2f" % bub.modulate.r)
 		_touch(sb, false)
 		await _frames(6)
 		_check("a spice card dropped on the bubble fills the tank", run.hand.size() == n0 - 1 and run.fuel > f0, "hand %d fuel %.1f -> %.1f" % [run.hand.size(), f0, run.fuel])
-		_check("the bubble settles after", port.bubble.preview == 0.0 and not ex.any())
+		_check("the bubble settles after", bub.preview == 0.0 and not ex.any())
+		if _desk() != null:
+			# a tap on the globe lights the cards to burn; a spice card then asks, and the burn fills the tank
+			for c in [Cards.make(1, 12), Cards.make(2, 13)]: # (two more spices: one to burn, one for the full tank)
+				run.hand.append(c)
+				run.hand_from.append([-1, -10.0, 0])
+			run._sync()
+			ex.refresh()
+			port.refresh()
+			await _frames(20)
+			await _tap(sb)
+			await _frames(4)
+			_check("a tap on the globe opens burning", ex._burning, "can %s fuel %.1f/%.1f burnable %s" % [ex.can_burn(), run.fuel, run.fuel_max(), str(run.burnable())])
+			var bi := -1
+			for x in run.hand.size():
+				if Cards.fuel_of(run.hand[x]) > 0.0:
+					bi = x
+			if ex._burning and bi >= 0:
+				var f1 := run.fuel
+				await _tap(_mid(ex._hcards[ex._order.find(bi)]))
+				await _frames(6)
+				_check("a spice card then asks to burn", ex._burn_panel.visible)
+				ex._burn_confirm()
+				await _frames(6)
+				_check("the burn fills the tank", run.fuel > f1, "%.1f -> %.1f" % [f1, run.fuel])
+			# a full tank refuses: the card stays and the globe shakes
+			run.fuel = run.fuel_max() * 0.97
+			await _frames(4)
+			var fi := -1
+			for x in run.hand.size():
+				if Cards.fuel_of(run.hand[x]) > 0.0:
+					fi = x
+			if fi >= 0:
+				var n2 := run.hand.size()
+				await _pull(_mid(ex._hcards[ex._order.find(fi)]), sb)
+				_check("a full tank refuses kindly", run.hand.size() == n2 and (_desk().bubble._shake > 0.0), "hand %d shake %.2f" % [run.hand.size(), _desk().bubble._shake])
+			ex.clear()
 		_set_hand(7)
 		await _frames(6)
 	else:
@@ -255,13 +322,16 @@ func _touch_run() -> void:
 		port.refresh()
 		await _frames(4)
 	# take and accept
+	run.gold = maxi(run.gold, 5000) # (so the buy is never refused for gold)
+	port.refresh()
+	await _frames(2)
 	var before := run.hand.size()
 	await _tap(_mid(ex._tcards[0]))
 	await _wait(0.6)
 	ex._finish_build()
 	await _frames(4)
 	if bool(ex._q.get("ok", false)):
-		await _tap(_mid(ex._ok_b))
+		await _tap(_key(ex._ok_b, "KeyAccept"))
 		await _wait(1.2)
 		_check("accept buys", run.hand.size() == before + 1, "%d -> %d" % [before, run.hand.size()])
 	else:
@@ -269,8 +339,7 @@ func _touch_run() -> void:
 	# parts page: sell a part with two taps
 	run.parts.clear()
 	run.parts.append("feeder")
-	port.show_tab(1)
-	await _frames(10)
+	await _page(1)
 	var g0 := run.gold
 	var key: Control = port._parts.find_child("Sell_feeder", true, false)
 	_check("sell key there", key != null)
@@ -282,7 +351,7 @@ func _touch_run() -> void:
 		var sold := not run.parts.has("feeder") and run.gold > g0
 		_check("two taps sell a part", sold, "%d -> %d %s" % [g0, run.gold, "" if sold else await _under(_mid(key))])
 	# wanted here, and a bounty: the fine keys by the name; two taps pay this side's
-	port.show_tab(0)
+	await _page(0)
 	var f := Data.planet_faction(port.planet)
 	if f >= 0:
 		run.wanted_by[f] = 1.6
@@ -307,14 +376,62 @@ func _touch_run() -> void:
 		ex.refresh()
 		await _frames(4)
 		_check("no key when nothing owed", ex._fines.get_child_count() == 0)
-		port.show_tab(1)
-		await _frames(10)
+		await _page(1)
 	# the leave key leaves
 	await _wait(0.3)
-	await _tap(_mid(port._leave_b))
+	if _desk() != null:
+		await _page(2)
+		await _page(0)
+		await _page(2)
+		await _page(1)
+	await _tap(_key(port._leave_b, "KeyLeave"))
 	await _wait(1.5)
 	_check("leave key undocks", main.state != Main.S.PORT, "state %d" % main.state)
+	await _station_run()
 	print("TOUCH fails ", fails)
+
+
+## A station's market (only trading there): no shipyard or ships page by any key; a card sold by the accept key; leave.
+func _station_run() -> void:
+	var st := Data.PLANETS.size() # (the first station: stations are numbered after the planets)
+	if not Data.is_station(st):
+		_check("a station's market exists", false)
+		return
+	await _wait(1.0)
+	main._dock(st, false)
+	await _wait(TradeExchange.ENTER_TIME + 1.0)
+	ex.finish()
+	await _frames(6)
+	_check("docked at a station", main.state == Main.S.PORT and main.docked_at == st, Data.planet_name(st))
+	var d := _desk()
+	if d == null:
+		_check("station: no shipyard or ships tab", not port._tab_buttons[1].visible and not port._tab_buttons[2].visible)
+	else:
+		for k in ["KeyYard", "KeyShips"]:
+			await _tap(_key(null, k))
+			await _frames(6)
+			_check("station: %s stays dark, bare and refuses" % k, port.tab == 0 and not (d._icons[k] as Control).visible, "tab %d" % port.tab)
+	port.show_tab(1)
+	await _frames(4)
+	_check("station: no page but trade even when asked", port.tab == 0, "tab %d" % port.tab)
+	_set_hand(7)
+	await _frames(6)
+	var n0 := main.run.hand.size()
+	var g0 := main.run.gold
+	await _tap(_mid(ex._hcards[ex._order.size() - 1]))
+	await _wait(0.6)
+	ex._finish_build()
+	await _frames(4)
+	if bool(ex._q.get("ok", false)):
+		await _tap(_key(ex._ok_b, "KeyAccept"))
+		await _wait(1.2)
+		_check("station: accept sells", main.run.hand.size() == n0 - 1 and main.run.gold > g0, "hand %d -> %d gold %d -> %d" % [n0, main.run.hand.size(), g0, main.run.gold])
+	else:
+		print("TOUCH skip station sale: ", ex._q.get("why", ""))
+	await _wait(TradeExchange.KEY_LOCK + 0.1)
+	await _tap(_key(ex._clear_b, "KeyLeave"))
+	await _wait(1.5)
+	_check("station: leave key undocks", main.state != Main.S.PORT, "state %d" % main.state)
 
 
 func _ax(c: Control) -> float: # (along the axis across the line: y upright, -x sideways)
@@ -353,7 +470,7 @@ func _clip_run() -> void:
 	await _tap(_mid(ex._hcards[ex._order.find(back)])) # and sold again
 	await _frames(18)
 	ex._finish_build()
-	await _tap(_mid(ex._ok_b))
+	await _tap(_key(ex._ok_b, "KeyAccept"))
 	await _frames(39)
 	rec[0] = false
 	print("CLIP frames ", n[0])
