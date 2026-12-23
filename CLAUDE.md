@@ -158,7 +158,7 @@ regeneration (`git checkout -- <file>`, then `--import`).
   because the near galaxy is drawn added over the sky there and stays the main show. Nebulae are worked out by
   direction with 3D noise, so they keep their shape at the poles. Imported Lossy (WebP 0.8, like the ship textures; ~0.1 MB in the pck), no mipmaps. Placement, hues and
   strengths are Claude's picks. The old code-drawn sky (`Main._star_texture`, a warm band and stars) is retired,
-  unused, left in main.gd.
+  unused, in `scripts/retired/main_retired.gd.txt` (out of what the game loads since 2026-12-23).
 - **Decision: planets and stars are baked maps + three shared shaders** (four since the cloud layer, below) (2026-12-20; the user asked for planets with
   "different atmospheres, oceans, etc.", better stars, and in-system resizing; the approach follows their rule that
   colour lives in textures and only live effects in shaders). Each planet's look is its `look` in `Data.PLANETS`

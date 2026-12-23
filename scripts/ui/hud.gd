@@ -14,7 +14,7 @@ var fire_btn := ControlState.new()
 var console: Console
 ## The hand opened in flight by a tap on the towed line (HandView, the trade screen's owner's).
 var hand_view: HandView
-## Retired with the flat controls (see _build_flat_controls): dock, leave and chart are keys on the console now.
+## Retired with the flat controls (_build_flat_controls, in scripts/ui/retired/hud_retired.gd.txt): dock, leave and chart are keys on the console now.
 var dock_btn: Button
 var leave_btn: Button
 var map_btn: Button
@@ -115,7 +115,7 @@ func setup(m: Main) -> void:
 	_build_flight()
 	# (no top strip: the user, 2026-12-23, "Thought I told you to removed the panel up top?"; only the notice projector
 	# hangs there. Money, cards, days, the ship key and the dev panel's five taps are on the console. _build_top is
-	# retired, not called; top_bar stays null, which every reader checks)
+	# retired to scripts/ui/retired/hud_retired.gd.txt; top_bar stays null, which every reader checks)
 	hand_view = HandView.new()
 	hand_view.name = "HandView"
 	hand_view.main = m
@@ -185,65 +185,6 @@ func market_panel(skin := "desert") -> MarketPanel:
 	return market
 
 
-## RETIRED (2026-12-23), not called: the top strip (day, money, hold, the ship viewer key). See setup.
-func _build_top() -> void:
-	top_bar = PanelContainer.new()
-	top_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top_bar.offset_bottom = 92
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.04, 0.03, 0.75)
-	sb.set_content_margin_all(12)
-	if not Skins.use_v1:
-		# the panel kit: its keys and hull bar, an amber line under the strip (the full frame is too heavy for a bar)
-		top_bar.theme = Skins.theme("desert")
-		top_bar.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		sb.border_color = Color(Icon.AMBER, 0.55)
-		sb.border_width_bottom = 2
-		sb.bg_color = Color(0.03, 0.025, 0.02, 0.8)
-	top_bar.add_theme_stylebox_override("panel", sb)
-	root.add_child(top_bar)
-	var row := HBoxContainer.new()
-	# kept narrow enough for 720 units (a portrait phone) with both keys: the market key was pushed off the edge
-	row.add_theme_constant_override("separation", 4)
-	top_bar.add_child(row)
-	var day_box := HBoxContainer.new()
-	day_box.mouse_filter = Control.MOUSE_FILTER_STOP
-	day_box.gui_input.connect(_on_day_input)
-	day_box.add_child(Icon.make("day", 40))
-	day_label = Label.new()
-	day_box.add_child(day_label)
-	row.add_child(day_box)
-	row.add_child(_spacer())
-	row.add_child(Icon.make("coin", 40))
-	gold_label = Label.new()
-	row.add_child(gold_label)
-	row.add_child(_spacer())
-	row.add_child(Icon.make("crate", 40))
-	cargo_label = Label.new()
-	row.add_child(cargo_label)
-	row.add_child(_spacer())
-	# no hull any more (the user, 2026-12-23: "I think you should only have a shield gauge its just about protecting the
-	# cards"): the shield is a gauge on the desk (Console); the bar is kept, hidden, for old callers
-	var hull_icon := Icon.make("hull", 40)
-	hull_icon.visible = false
-	row.add_child(hull_icon)
-	hull_bar = ProgressBar.new()
-	hull_bar.show_percentage = false
-	hull_bar.custom_minimum_size = Vector2(40, 26)
-	hull_bar.size_flags_stretch_ratio = 6.0 # takes most of the spare width (the spacers share the rest)
-	hull_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hull_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(hull_bar)
-	hull_bar.visible = false
-	# the ship viewer (until the console has a key for it)
-	view_btn = Icon.button("ship", Vector2(96, 92))
-	view_btn.name = "ShipView"
-	view_btn.pressed.connect(func() -> void: open_viewer())
-	row.add_child(view_btn)
-	# (the galactic market's key is on the star chart now: the user, 2026-12-22, "The market button should be on the
-	# map screen instead")
-
-
 func _spacer() -> Control:
 	var s := Control.new()
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -274,35 +215,6 @@ func _build_flight() -> void:
 	flight.add_child(toasts)
 
 
-## RETIRED (2026-12-20), not called: the flat on-screen controls (TouchPad stick, lever and fire button; the dock,
-## leave and chart buttons) that the console replaced. Kept, unused, as the house rule asks.
-func _build_flat_controls() -> void:
-	var stick_pad := TouchPad.new()
-	stick_pad.mode = TouchPad.Mode.STICK
-	place(stick_pad, Vector2(0, 1), Vector2(24, -324), Vector2(280, 280))
-	flight.add_child(stick_pad)
-	var lever_pad := TouchPad.new()
-	lever_pad.mode = TouchPad.Mode.LEVER
-	place(lever_pad, Vector2(1, 1), Vector2(-134, -400), Vector2(110, 360))
-	flight.add_child(lever_pad)
-	var fire_pad := TouchPad.new()
-	fire_pad.mode = TouchPad.Mode.HOLD
-	place(fire_pad, Vector2(1, 1), Vector2(-344, -244), Vector2(196, 196))
-	flight.add_child(fire_pad)
-	dock_btn = Icon.button_text("dock", "", Vector2(320, 104))
-	place(dock_btn, Vector2(0.5, 0), Vector2(-214, 108), Vector2(320, 104))
-	dock_btn.pressed.connect(func() -> void: main.dock_near())
-	flight.add_child(dock_btn)
-	leave_btn = Icon.button("launch", Vector2(104, 104))
-	place(leave_btn, Vector2(0.5, 0), Vector2(118, 108), Vector2(104, 104))
-	leave_btn.pressed.connect(func() -> void: main.leave_orbit())
-	flight.add_child(leave_btn)
-	map_btn = Icon.button("map", Vector2(100, 100))
-	place(map_btn, Vector2(1, 0), Vector2(-124, 108), Vector2(100, 100))
-	map_btn.pressed.connect(func() -> void: main.open_map())
-	flight.add_child(map_btn)
-
-
 ## The title: a live scene from the game with carved title art (scripts/ui/title_view.gd).
 func _build_title() -> void:
 	var tv := TitleView.new()
@@ -310,35 +222,6 @@ func _build_title() -> void:
 	tv.setup(main)
 	title = tv
 	best_label = tv.best_label
-
-
-## Retired, unused: the first title (the name in the UI font over the galaxy, a play button and the best score).
-func _build_title_v1() -> void:
-	title = Control.new()
-	title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_child(title)
-	var col := VBoxContainer.new()
-	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_theme_constant_override("separation", 40)
-	title.add_child(col)
-	var name_l := Label.new()
-	name_l.text = "SIROCCO"
-	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_l.add_theme_font_size_override("font_size", 96)
-	name_l.add_theme_color_override("font_color", Color(1.0, 0.8, 0.5))
-	col.add_child(name_l)
-	var play := Icon.button("play", Vector2(220, 220))
-	play.name = "Play"
-	play.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	play.pressed.connect(func() -> void: main.start_run())
-	col.add_child(play)
-	var best_row := HBoxContainer.new()
-	best_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	best_row.add_child(Icon.make("star", 48))
-	best_label = Label.new()
-	best_row.add_child(best_label)
-	col.add_child(best_row)
 
 
 func show_title(best: int) -> void:
@@ -422,19 +305,6 @@ func flash() -> void:
 	flash_rect.color.a = 0.35
 	var tw := flash_rect.create_tween()
 	tw.tween_property(flash_rect, "color:a", 0.0, 0.3)
-
-
-func _on_day_input(event: InputEvent) -> void:
-	# five quick taps on the day opens the dev panel
-	if event is InputEventMouseButton and event.pressed:
-		var now := Time.get_ticks_msec() / 1000.0
-		if now - _tap_time > 0.6:
-			_taps = 0
-		_tap_time = now
-		_taps += 1
-		if _taps >= 5:
-			_taps = 0
-			toggle_dev()
 
 
 ## Opens the ship viewer: at port it sells upgrades in the market's skin; in flight it pauses the game.
