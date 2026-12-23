@@ -65,6 +65,7 @@ const HAND_MAX_FLIP := 0.37 # (planet on top: the hand near the thumbs; the plan
 const ROW_OVERLAP := 0.07 # (planet on top) the planet's second row may cover this share of the first's foot
 const BOT_BAND := LIP_KEY + 10.0 # (planet on top) the sets and sort keys' band under the lip, over the rim
 const TOP_SAFE := 40.0 # (planet on top) clear over the planet's cards: a phone's status bar or notch
+const GHOST_SHOW := 0.5 # a ghost in the tray keeps this share of its width clear of the next card
 const HAND_STEP := 0.36 # the tray is sized so a full hold's cards stand this share of a card apart
 const GAP := 10.0
 const STRIP_H := 112.0
@@ -99,6 +100,8 @@ var _hand_sig: Array = []
 var _table_sig: Array = []
 var _hcards: Array[GoodsCard] = [] # tile k shows hand index _order[k]
 var _tcards: Array[GoodsCard] = [] # tile i shows table index i
+var _ghosts: Array = [] # NearSets.Ghost in the tray, one a draw shown (the row's strong sets one card short)
+var _draws: Array = [] # NearSets.find on the row as it lies (the hand kept plus the cards being bought)
 var _hand_ch := 100.0
 var _table_ch := 100.0
 var _hscroll := 0.0 # the hand scrolled sideways (when even two rows would make the cards smaller than HAND_MIN)
@@ -630,6 +633,21 @@ func _lay_hand() -> void:
 		if int(a[1]) != int(b[1]):
 			return int(a[1]) < int(b[1])
 		return int(a[2]) < int(b[2]))
+	# strong sets the row is one card short of: the missing card's ghost after the last of its fellows (NearSets)
+	_draws = NearSets.find(row.map(func(e: Array) -> int: return int(e[0])), run.mods())
+	if not _draws.is_empty():
+		var at := {} # row position -> ghosts after it
+		for d in _draws.size():
+			var last := -1
+			for q: int in _draws[d].cards:
+				last = maxi(last, q)
+			at[last] = (at.get(last, []) as Array) + [d]
+		var with: Array = []
+		for q in row.size():
+			with.append(row[q])
+			for d: int in at.get(q, []):
+				with.append([-1, 2, d])
+		row = with
 	var n := row.size()
 	# the sets and sort keys in the rim's band under its readouts (the coordinator: "the band under money, hold and
 	# fuel is empty"), the cards just under them; held sideways at the tray's top; else under the lip's ends
@@ -665,6 +683,14 @@ func _lay_hand() -> void:
 	var per := maxi(1, ceili(float(n) / rows))
 	var cw: float = fit[0]
 	var step: float = fit[1]
+	# a ghost keeps GHOST_SHOW of its width clear of the next card (its rank and multiplier stand there)
+	var g_extra := 0.0
+	if not _draws.is_empty() and rows == 1 and n > 1 and step < GHOST_SHOW * cw:
+		g_extra = GHOST_SHOW * cw - step
+		var span := cw + (n - 1) * step + _draws.size() * g_extra
+		if span > inner:
+			step = maxf(MIN_STEP * cw, (inner - cw - _draws.size() * g_extra) / (n - 1))
+			g_extra = maxf(0.0, minf(g_extra, (inner - cw - (n - 1) * step) / _draws.size()))
 	var ch := cw / CARD_W
 	_hscroll_max = 0.0
 	_hscroll = 0.0
@@ -681,15 +707,25 @@ func _lay_hand() -> void:
 		_hcards[k].visible = k < _order.size()
 		_hcards[k].set_meta("order", k)
 	_buy_rect.clear()
+	var shift := 0.0 # the ghosts' room so far in this row
+	for gh: Control in _ghosts:
+		gh.visible = false
 	for q in n:
 		var e: Array = row[q]
-		var bought := int(e[1]) == 1
-		var i: int = -1 if bought else _order[int(e[2])]
 		var rw := q / per
 		var kk := q % per
 		var cnt := mini(per, n - rw * per)
-		var x0 := TRAY_PAD + (inner - (cw + (cnt - 1) * step)) * 0.5
+		if kk == 0:
+			shift = 0.0
+		var x0 := TRAY_PAD + (inner - (cw + (cnt - 1) * step + (_draws.size() * g_extra if rows == 1 else 0.0))) * 0.5
 		var y := y_top + rw * pitch
+		if int(e[1]) == 2:
+			_lay_ghost(int(e[2]), Rect2(Vector2(x0 + kk * step + shift, y), Vector2(cw, ch)), 1 + mini(q, 12),
+				1.0 if kk == cnt - 1 else (step + g_extra) / cw)
+			shift += g_extra
+			continue
+		var bought := int(e[1]) == 1
+		var i: int = -1 if bought else _order[int(e[2])]
 		if bought: # (pending: a little up toward the line, a small tilt)
 			y -= RAISE * ch * 0.4
 		elif raised.has(i):
@@ -697,7 +733,7 @@ func _lay_hand() -> void:
 		elif shown.has(i):
 			y -= RAISE * ch * (0.25 if flip() else 0.5)
 		var last := kk == cnt - 1
-		var place := {"r": Rect2(Vector2(x0 + kk * step, y), Vector2(cw, ch)), "z": 1 + mini(q, 12),
+		var place := {"r": Rect2(Vector2(x0 + kk * step + shift, y), Vector2(cw, ch)), "z": 1 + mini(q, 12),
 			"tilt": deg_to_rad(-2.5 if q % 2 == 0 else 2.5) if bought else 0.0,
 			"covered": (bought or not raised.has(i)) and _overlap and not last, "whole": not _overlap or last}
 		if bought:
@@ -721,6 +757,39 @@ func _lay_hand() -> void:
 	_burn_panel.reset_size()
 	_burn_panel.position = Vector2((w - _burn_panel.size.x) * 0.5, maxf(0.0, y_top - _burn_panel.size.y - 8.0))
 	_lay_cross()
+	_glints()
+
+
+## A draw's ghost in the tray, quiet (the plain view): at r in the hold's units, z among the cards.
+func _lay_ghost(d: int, r: Rect2, z: int, shown: float) -> void:
+	while _ghosts.size() <= d:
+		var gh := NearSets.Ghost.new()
+		_hold.add_child(gh)
+		_ghosts.append(gh)
+	var gh: NearSets.Ghost = _ghosts[d]
+	gh.draw_ = _draws[d]
+	gh.strong = false
+	gh.shown = shown
+	gh.visible = true
+	gh.position = r.position
+	gh.size = r.size
+	gh.z_index = z
+
+
+## The planet's cards that would complete a draw get a small glint (NearSets.Glint, a child of the card).
+func _glints() -> void:
+	var tb: Array = _run().table(port.planet) if port != null and port.planet >= 0 else []
+	for j in _tcards.size():
+		var t := _tcards[j]
+		var on := j < tb.size() and not take.has(j) and not _burning and NearSets.completes(_draws, int(tb[j]))
+		var gl: Control = t.get_node_or_null("Glint")
+		if on and gl == null:
+			gl = NearSets.Glint.new()
+			gl.name = "Glint"
+			gl.phase = j * 0.37
+			t.add_child(gl)
+		if gl != null:
+			gl.visible = on
 
 
 ## [card width, step] for count cards in a row of width inner, cards at most ch high.

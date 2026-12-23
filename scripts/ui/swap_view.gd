@@ -323,6 +323,31 @@ func _lay() -> void:
 	_deny.size = Vector2(d, d)
 	_ok.size = Vector2(d, d)
 	_value.add_theme_font_size_override("font_size", 56)
+	_glints()
+
+
+## The trader's cards that would complete a strong set your row is one card short of (NearSets) get a small glint.
+func _glints() -> void:
+	var t: Dictionary = _lt().list[trader] if trader >= 0 else {"hand": []}
+	var mine: Array = []
+	for k in _hcards.size():
+		if not _sell.has(k) and k < main.run.hand.size():
+			mine.append(main.run.hand[k])
+	for j: int in _buy:
+		if j < (t.hand as Array).size():
+			mine.append(int(t.hand[j]))
+	var draws := NearSets.find(mine, main.run.mods())
+	for j in _tcards.size():
+		var g := _tcards[j]
+		var on := not _buy.has(j) and j < (t.hand as Array).size() and NearSets.completes(draws, int(t.hand[j]))
+		var gl: Control = g.get_node_or_null("Glint")
+		if on and gl == null:
+			gl = NearSets.Glint.new()
+			gl.name = "Glint"
+			gl.phase = j * 0.37
+			g.add_child(gl)
+		if gl != null:
+			gl.visible = on
 
 
 ## Just under the ship as drawn now (its box's eight corners projected), local; read once a meeting, so the frame
