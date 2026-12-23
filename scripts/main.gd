@@ -729,6 +729,8 @@ func start_run() -> void:
 	course = -1
 	course_via.clear()
 	course_goal = Vector3.INF
+	if hud != null and hud.map != null:
+		hud.map.clear_pick() # (the chart's pick and its route belong to the run: a new run opens the chart with none)
 	refit_ship()
 	_set_layer(Data.system_layer(Data.planet_system(0))) # (the home world's layer)
 	ship.show()

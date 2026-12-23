@@ -467,6 +467,14 @@ func open() -> void:
 	queue_redraw()
 
 
+## Forgets the picked place, its route and its card (Main.start_run: a new run opens the chart with no pick).
+func clear_pick() -> void:
+	sel = {}
+	route = {}
+	if _card != null:
+		_card.hide()
+
+
 ## Main.close_map asks first: true while the camera flies back down to the ship (Main.close_map is called again
 ## when it lands), false when the chart can close now.
 func swoop_back() -> bool:
