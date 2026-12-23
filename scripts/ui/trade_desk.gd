@@ -61,6 +61,7 @@ var _parts := {} # mesh name -> MeshInstance3D
 var _home := {} # mesh name -> its rest position
 var _pressed := ""
 var _icons := {} # key -> Icon
+var _bare := {} # keys shown dark with no symbol (key_bare)
 var _glow: Control # the lit page key's soft glow under its symbol
 var _labels := {} # glass name -> [Label, Icon]
 var _money := -1
@@ -231,7 +232,22 @@ func place(leave_c: Vector2, accept_c: Vector2, u := 0.0) -> void:
 
 ## Lights the open page's key (PortUI's tab number: 0 trade, 1 shipyard, 2 ships).
 func set_page(i: int) -> void:
+	if i == page:
+		return
 	page = i
+	_light_keys()
+
+
+## Key k dark and without its symbol (on), or back as usual: the yard and ships keys at a station. Kept through
+## every layout; redraws only on a change.
+func key_bare(k: String, on: bool) -> void:
+	if on == _bare.has(k):
+		return
+	if on:
+		_bare[k] = true
+	else:
+		_bare.erase(k)
+	_place_marks()
 	_light_keys()
 
 
@@ -448,7 +464,7 @@ func _stretch_tray() -> void:
 func _place_marks() -> void:
 	for k in _icons:
 		var ic: Icon = _icons[k]
-		var on: bool = not _round_at.has(k) or _round_at[k] != Vector2.INF
+		var on: bool = (not _round_at.has(k) or _round_at[k] != Vector2.INF) and not _bare.has(k)
 		ic.visible = on
 		if not on:
 			continue
@@ -476,11 +492,12 @@ func _place_marks() -> void:
 func _light_keys() -> void:
 	var lit: String = PAGE_KEYS[clampi(page, 0, 2)]
 	for k in PAGE_KEYS:
-		var c := KEY_LIT if k == lit else Color.BLACK
+		var c := KEY_LIT if k == lit and not _bare.has(k) else Color.BLACK
 		for m: ShaderMaterial in _mats.get(k, []):
 			m.set_shader_parameter(&"glow", Vector3(c.r, c.g, c.b))
 		if _icons.has(k):
 			_icons[k].modulate = Color(1, 1, 1, 1.0 if k == lit else 0.72)
+	_glow.visible = _icons.has(lit) and not _bare.has(lit)
 	if _icons.has(lit):
 		var ic: Icon = _icons[lit]
 		var s := ic.size.x * 1.5
