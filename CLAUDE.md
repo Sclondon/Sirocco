@@ -250,7 +250,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   so ship, nose and camera tilt together by only as much as the up turns; the flydown starts exactly where the ship is.
   Why a drift north (Claude's pick): the ship arrives on the plane at the equator, where "down" to the planet is
   sideways, so settling there turned the view a quarter turn; drifting up over the top turns it less. In orbit, the camera sits close to the cruise camera's place with that up
-  (`orbit_cam_back` 16, `orbit_cam_up` 15, `orbit_cam_pitch` 30 degrees, vs cruise 20 / 19 / ~23; landscape 1.3x back,
+  (`orbit_cam_back` 16, `orbit_cam_up` 15, `orbit_cam_pitch` 30 degrees, vs cruise ~17 / ~22 / 33; landscape 1.3x back,
   0.6x up, 10 degrees less), so arriving barely moves the view; the horizon sits about mid-screen. All four (and the
   catch distance and arrival latitude) are on the dev panel.
   **Suns can be orbited too** (the user: "you should be able to orbit suns"): bodies are numbered planets first, then
@@ -435,6 +435,12 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `Main._lagged_forward` eases the heading the camera follows over `cam_lag` (0.3 s, dev slider "camera lag"; the
   position's ease rate is 1.2 / cam_lag, 4 a second as before), frame-rate free; the orbit frame blends the lag
   out, and snaps take the ship's heading at once. Numbers Claude's picks.
+  **Cruise pitch** (the user, 2026-12-23: "The camera needs to be a tad more top down as well"): `Main.cam_pitch`
+  (33 degrees, sideways 10 less; dev slider "camera pitch"; it was ~23.4) is the one number. The camera keeps its
+  distance from the ship (`CAM_DIST` 27.6 / 24.2 sideways, times k) and the ship its place on screen (`CAM_BELOW`
+  20.1 / 11 degrees under the view's centre), so raising the pitch raises and tilts the camera and only the angle
+  changes; the look point is where the view's centre meets the plane. Gates still lower it (`gates.cam_up`).
+  `tools/cam_shots.gd` (`--pitch=23.4` the old view) takes stills in open space, by a lane, at a planet and folding.
 - **House ships** (bb634a2): one model per approved v2 house sheet, flown by that house's patrols and escorts; glbs in
   `assets/models/houses/`, the house-to-model table `Data.HOUSE_SHIPS` (others fall back to `NAVY_FALLBACK`), loaded
   by `Models.house_ship(name)`; pipeline settings in `tools/house_ships.py`. All 13 houses have one: the seven v2

@@ -157,6 +157,14 @@ var shake := 0.0
 # bit behind movements"): how long it takes to catch up, in seconds (a time constant: after it, about two thirds of
 # the way). 0: locked to the ship. Over a planet the orbit camera blends it out.
 var cam_lag := 0.3
+# How far the cruise chase camera looks down, degrees (sideways 10 less). The user, 2026-12-23: "The camera needs to
+# be a tad more top down as well" (it was about 23.4: 20 back, 19 up, looking 24 ahead). Raised and tilted, not moved
+# away: the camera keeps its distance from the ship and the ship its place on screen (CAM_DIST, CAM_BELOW), so only
+# the angle changes; the horizon sits about a quarter down a phone held upright. Close to orbit's 30, so the swoop
+# into orbit turns the view less.
+var cam_pitch := 33.0
+const CAM_DIST := [27.59, 24.17] # (portrait, sideways) the camera's distance from the ship, times the hull factor
+const CAM_BELOW := [20.1, 11.0] # degrees the ship is drawn below the view's centre (as before the change)
 var _cam_f := Vector3.ZERO # the heading the camera follows: the ship's, eased by cam_lag
 var _title_angle := 0.0
 var _bot_wait := 0.0
@@ -1532,8 +1540,12 @@ func _follow_cam(delta: float, snap: bool) -> void:
 	# bigger hulls: the camera sits further back, though by less than the hull grows, so a carrier fills more of
 	# the view than a small ship would (k 1.7 for the Drifter, 3.3 for the Barge; was 1-1.8 before the carriers)
 	var k := pow(ship_size(), 0.75) * 0.88
-	var back := (20.0 if portrait else 22.0) * k
-	var up := gates.cam_up((19.0 if portrait else 10.0) * k, ship.position) # low enough to pass through a gate
+	var pitch := deg_to_rad(clampf(cam_pitch if portrait else cam_pitch - 10.0, 2.0, 85.0))
+	var dist: float = CAM_DIST[0 if portrait else 1] * k
+	var down := minf(pitch + deg_to_rad(CAM_BELOW[0 if portrait else 1]), deg_to_rad(89.0))
+	var back := dist * cos(down)
+	var up := gates.cam_up(dist * sin(down), ship.position) # low enough to pass through a gate
+	var ahead := dist * sin(down) / tan(pitch) - back # (the look point: the view's centre ray meets the plane there)
 	cam.keep_aspect = Camera3D.KEEP_WIDTH if portrait else Camera3D.KEEP_HEIGHT
 	cam.fov = 62.0 + (fold.fov_add() if fold != null else 0.0)
 	var f := _lagged_forward(delta, snap)
@@ -1541,7 +1553,7 @@ func _follow_cam(delta: float, snap: bool) -> void:
 	# with the planet's curve filling the lower view
 	var cu := ship.up if ship.sphere else Vector3.UP
 	var want := ship.position - f * back + cu * up
-	var look := ship.position + f * (24.0 if portrait else 20.0) * k
+	var look := ship.position + f * ahead
 	if ship.sphere:
 		# skimming a body: behind and over the ship along its radius, pitched a little further down than the cruise
 		# camera, so the surface fills the play area above the console (the user: "you cant even see it behind the
