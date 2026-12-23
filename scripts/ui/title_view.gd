@@ -343,9 +343,13 @@ func _on_chosen(p: int, _h: int) -> void:
 	var f := Data.start_side(p)
 	if f >= 0 and f < 4:
 		FactionPick.save_side(f) # (the old side file, still read by the faction screen kept retired)
-	pick.close()
+	main.ship.visible = true # (the pick hid it; the glide flies it down)
 	set_home(p)
 	_on_play()
+	if main.run != null and main.state == Main.S.PORT:
+		pick.deal_hand(main.run.hand) # the hand out of the world while the view glides down; the pick closes itself
+	else:
+		pick.close()
 
 
 ## Back to the choosing screen (a restart at the end of a run): the title scene, then the picker over it.

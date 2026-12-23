@@ -1423,7 +1423,10 @@ func end_run() -> void:
 		_save_best()
 	hud.show_flight()
 	hud.flight.hide()
-	hud.popup.open("star", Icon.GOLD, [["coin", str(nw)], ["star", str(best)]], [
+	var rows: Array = [["coin", str(nw)], ["star", str(best)]]
+	for n in run.note_unlocks(): # a ship won this run (afd3's unlocks; saved there): shown as now yours to start in
+		rows.append(["ship", String(n)])
+	hud.popup.open("star", Icon.GOLD, rows, [
 		{"icon": "restart", "do": func() -> void: restart()},
 	])
 
