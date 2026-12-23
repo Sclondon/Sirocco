@@ -12,10 +12,8 @@ extends Node
 ## `syllable(voice, k, pitch, length)` fires as each one plays, for the speaker's mouth.
 ## The narrator has no voice (`has(voice)` false). Voices, syllables and numbers are Claude's picks.
 ## The autoload `Voices` (project.godot) is `Voice.me`; call through `Voice.me` (`Voice` is the class, for its statics).
-## Sound on the web: nothing before the first press (browsers start audio only after one); the master bus is muted
-## while the player has sound off (`set_muted`, kept in user://settings.cfg [sound] muted), while the window has lost
-## focus and while the page is hidden (the page's visibilitychange and pagehide: another tab, a locked phone, the
-## arcade hiding or closing the game), back on return. At most PLAYERS sounds at once.
+## Plays on the "Voices" bus. When anything may sound (the first press, mute, a hidden page) is Sound's (sound.gd).
+## At most PLAYERS syllables at once.
 
 signal syllable(voice: String, k: int, pitch: float, length: float)
 
@@ -36,14 +34,9 @@ const VOICES := {
 const MIN_GAP := 0.075 # seconds between two syllables at the least
 const PLAYERS := 3
 const AUTO_RATE := 64.0 # letters a second for say(), the encounter box's typing
-const SAVE := "user://settings.cfg" # [sound] muted
 
 static var me: Voice
 
-var muted := false # the player's setting (kept in SAVE)
-var _unlocked := false # no sound before the first press (browsers allow audio only after one)
-var _away := false # the page is hidden or the window has lost focus
-var _js_cb: JavaScriptObject # the page's visibilitychange listener (kept, or it is collected)
 var _fades := {}
 var _auto := -1.0 # say(): seconds into a line that shows whole, typed here at the box's pace (-1: off)
 var _auto_text := ""
@@ -54,6 +47,7 @@ var _plan: Array = [] # [char index, k, pitch] in order
 var _at := 0
 var _voice := ""
 var _last := -10.0
+var _clock := 0.0 # seconds of play (frame time)
 
 
 ## The voice key for an encounter speaker ("pirate", a faction or house name, "keeper", "Corith"...): houses that
@@ -133,74 +127,29 @@ func _ready() -> void:
 			_sets[vk] = set
 	for i in PLAYERS:
 		var p := AudioStreamPlayer.new()
+		p.bus = "Voices"
 		add_child(p)
 		_pool.append(p)
-	var cfg := ConfigFile.new()
-	if cfg.load(SAVE) == OK:
-		muted = bool(cfg.get_value("sound", "muted", false))
-	# the page hidden (another tab, the phone locked, the arcade hiding or closing the game): Godot's focus
-	# notifications don't cover a hidden tab everywhere, so listen to the page itself
-	if OS.has_feature("web"):
-		_js_cb = JavaScriptBridge.create_callback(_on_visibility)
-		var doc := JavaScriptBridge.get_interface("document")
-		doc.addEventListener("visibilitychange", _js_cb)
-		var win := JavaScriptBridge.get_interface("window")
-		win.addEventListener("pagehide", _js_cb)
-	_apply()
 
 
-## The player's sound setting (the mute key's): kept in SAVE.
+## The player's sound setting (the mute key's): all sound, kept by Sound. (Kept here for old callers.)
 static func set_muted(value: bool) -> void:
-	if me == null:
-		return
-	me.muted = value
-	var cfg := ConfigFile.new()
-	cfg.load(SAVE)
-	cfg.set_value("sound", "muted", value)
-	cfg.save(SAVE)
-	me._apply()
+	Sound.set_muted(value)
 
 
 static func is_muted() -> bool:
-	return me != null and me.muted
+	return Sound.is_muted()
 
 
-## Browsers start audio only after a press; nothing plays before one.
-func _input(e: InputEvent) -> void:
-	if _unlocked:
-		return
-	if (e is InputEventScreenTouch or e is InputEventMouseButton or e is InputEventKey) and e.is_pressed():
-		_unlocked = true
-		_apply()
+## Someone spoke within the last moment (Sound lowers the music under it).
+func speaking() -> bool:
+	return _clock - _last < 0.35
 
 
-func _notification(what: int) -> void:
-	match what:
-		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT:
-			_set_away(true)
-		NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_WM_WINDOW_FOCUS_IN:
-			_set_away(false)
-
-
-func _on_visibility(_args: Array) -> void:
-	var doc := JavaScriptBridge.get_interface("document")
-	_set_away(String(doc.visibilityState) != "visible")
-
-
-func _set_away(v: bool) -> void:
-	if v == _away:
-		return
-	_away = v
-	_apply()
-
-
-## Every sound in the game goes through the master bus: silent while muted, away or not yet unlocked.
-func _apply() -> void:
-	var off := muted or _away or not _unlocked
-	AudioServer.set_bus_mute(0, off)
-	if off: # the plan goes on (the mouths still move), only the sound stops
-		for p in _pool:
-			p.stop()
+## Sound went off (muted, the page hidden): the plan goes on (the mouths still move), only the sound stops.
+func silence() -> void:
+	for p in _pool:
+		p.stop()
 
 
 ## A line that shows all at once (a card, a toast): spoken as if typed at the box's pace (AUTO_RATE letters a second,
@@ -214,6 +163,7 @@ func say(voice: Variant, text: String, who := "") -> void:
 
 
 func _process(dt: float) -> void:
+	_clock += dt
 	if _auto < 0.0:
 		return
 	_auto += dt
@@ -241,7 +191,7 @@ func begin(voice: String, text: String, who := "") -> void:
 ## `n` characters of the line are shown: speak every syllable due by then (at most one a frame, never closer than
 ## MIN_GAP: a skipped one is dropped, not queued).
 func shown(n: int) -> void:
-	var now := Time.get_ticks_msec() / 1000.0
+	var now := _clock
 	var due := -1
 	while _at < _plan.size() and int(_plan[_at][0]) < n:
 		due = _at
@@ -255,7 +205,7 @@ func shown(n: int) -> void:
 	var st: AudioStreamWAV = set[int(e[1]) % set.size()]
 	var length := st.get_length() / float(e[2])
 	syllable.emit(_voice, int(e[1]), float(e[2]), length)
-	if muted or _away or not _unlocked:
+	if Sound.off():
 		return
 	var p := _pool[_next]
 	_next = (_next + 1) % _pool.size()

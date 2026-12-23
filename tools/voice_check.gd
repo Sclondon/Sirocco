@@ -71,7 +71,7 @@ func _run() -> void:
 	e.pressed = true
 	root.push_input(e)
 	await process_frame
-	_ok(v._unlocked and not AudioServer.is_bus_mute(0), "a press unlocks sound")
+	_ok(Sound.me._unlocked and not AudioServer.is_bus_mute(0), "a press unlocks sound")
 	heard.clear()
 	v.begin("Karst", "Overrun at the foundry. 3 Ore, 120.", "Foreman Ruhl")
 	await _type(v, "Overrun at the foundry. 3 Ore, 120.")
@@ -98,7 +98,7 @@ func _run() -> void:
 	# muted: the mouths still get syllables, no sound; kept
 	Voice.set_muted(true)
 	var cfg := ConfigFile.new()
-	cfg.load(Voice.SAVE)
+	cfg.load(Sound.SAVE)
 	_ok(bool(cfg.get_value("sound", "muted", false)), "the setting is kept")
 	v.begin("Vael", "Still your engines.", "Ione")
 	n = heard.size()
@@ -106,9 +106,9 @@ func _run() -> void:
 	_ok(heard.size() > n and _playing(v) == 0 and AudioServer.is_bus_mute(0), "muted: syllables, no sound")
 	Voice.set_muted(false)
 	# away (focus lost / page hidden)
-	v._set_away(true)
+	Sound.me._set_away(true)
 	_ok(AudioServer.is_bus_mute(0), "away: muted")
-	v._set_away(false)
+	Sound.me._set_away(false)
 	_ok(not AudioServer.is_bus_mute(0), "back: sound again")
 	# say(): a whole line spoken by itself, a faction by index
 	heard.clear()

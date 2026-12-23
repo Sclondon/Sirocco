@@ -20,6 +20,7 @@ config/icon="res://assets/ui/icon.png"
 
 [autoload]
 
+Sounds="*res://scripts/sound.gd"
 Voices="*res://scripts/voice.gd"
 
 [display]

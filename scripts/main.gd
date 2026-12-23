@@ -1959,6 +1959,7 @@ func _wrecked(by := "") -> void:
 
 
 func _blast(pos: Vector3, size: float, c: Color) -> void:
+	Sound.blast(pos, size) # (the bang: scripts/sound.gd)
 	var b := Models.blast(c)
 	add_child(b)
 	b.position = pos
