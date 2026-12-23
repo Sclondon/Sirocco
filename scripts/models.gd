@@ -45,6 +45,37 @@ static func fleet(model_name: String) -> Node3D:
 	return root
 
 
+## Gives a fleet model its full 1024 px colour maps for a close look (the ship viewer, the ships page). In play the
+## maps import at 512 (GPU memory on phones); copies of the flyable hulls' 1024 JPEGs sit in assets/models/ships/full/
+## as plain files (importer "keep", exported as is) and are read here into textures owned by this model's own material
+## copies, so they leave GPU memory when the model is freed. Does nothing for a map with no copy there. A new hull:
+## copy its _color.jpg there with the same one-line .import.
+static func full_maps(root: Node) -> void:
+	var done := {}
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		for s in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(s) as StandardMaterial3D
+			if m == null or m.albedo_texture == null:
+				continue
+			var path := m.albedo_texture.resource_path
+			if not path.ends_with("_color.jpg"):
+				continue
+			if not done.has(m):
+				var full := path.get_base_dir() + "/full/" + path.get_file()
+				if not FileAccess.file_exists(full):
+					continue
+				var img := Image.load_from_file(full)
+				if img == null or img.is_empty():
+					continue
+				img.generate_mipmaps()
+				var c := m.duplicate() as StandardMaterial3D
+				c.albedo_texture = ImageTexture.create_from_image(img)
+				done[m] = c
+			mi.set_surface_override_material(s, done[m])
+
+
 ## A great house's own warship (Data.HOUSE_SHIPS, e.g. "vael"), from assets/models/houses/ (tools/house_ships.py).
 ## Real size, nose -Z, like fleet(): the glb is child 0 so lanes can hang the engine glow on it.
 static func house_ship(model_name: String) -> Node3D:
