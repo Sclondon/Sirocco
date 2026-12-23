@@ -73,7 +73,7 @@ var _glass := {}
 
 ## Touch reach (m on the desk): a key's circle, the lever's band either side of its line, the stick's push for full.
 const R_KEY := 0.45
-const R_LEVER := 0.5
+const R_LEVER := 0.62 # (grown with the big grip, 2026-12-23)
 const STICK_FULL := 0.6
 ## Old names of the keys (before the v4 desk), for scripts that still ask for them.
 const OLD_NAMES := {"Dock": "Chart", "Leave": "View"}

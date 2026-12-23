@@ -88,9 +88,8 @@ RADAR_TILT = 32.0     # degrees the glass leans back from facing the camera squa
 # bevel round its ring on every side; above it, left to right, the launch socket, the five lamps and the fold lever's
 # channel at the outer side (the user, 2026-12-23: "Lever should go on the outside"), ~0.14 m apart and from the
 # piece's inner edge, the lamps 0.1 from the channel they belong to, the channel ~0.2 short of the gauges' plinth.
-# The lever is short (STEM_H) with a narrow T (GRIP_HALF) so that, this near the screen's edge, its grip stays on
-# screen at rest (its outer knob ~0.025 of the frame's width in from the edge, the nearest it comes) and, thrown,
-# stands below the shield and fuel gauges' glass; the travel starts a little back (LEVER_LO) for the same reason.
+# The lever is short (STEM_H) so that, thrown, it stands below the fuel globe's glass; its big T-grip (GRIP_IN,
+# GRIP_OUT) may run past the screen's edge (the user's word); the travel starts a little back (LEVER_LO).
 FIRE = (2.45, -0.95)  # large and alone at the front
 FIRE_R = 0.5         # the fire button's radius
 LEVER_X = 3.36       # at the outer side
@@ -101,8 +100,14 @@ SHIPKEY = (2.28, 0.8)  # the ship key (the viewer: your components), in the sock
 # the fighters' launch key, on hulls with a bay only: raised on the helm right of the stick, clear of its grip at rest
 LAUNCH = (-2.08, 0.72)
 SLOT_HALF = 0.1   # the lever's channel, half its width
-STEM_H = 0.55     # the lever's stem, carriage to grip
-GRIP_HALF = 0.12  # half the T-grip's bar (its knobs reach ~0.1 past)
+STEM_H = 0.62     # the lever's stem, carriage to grip
+# the T-grip (the user, 2026-12-23: "The hyperspace jump toggle needs a bigger handle (its okay if it goes off the
+# screen a bit to the right)"): about twice the old bar, a ceramic wrapped middle in bronze rings between heavy
+# bronze end knobs; its outer end may run past the screen's edge. GRIP_IN / GRIP_OUT: the bar's reach toward the
+# lamps and outward, GRIP_R its radius.
+GRIP_IN = 0.2
+GRIP_OUT = 0.3
+GRIP_R = 0.15
 KEY = 0.62
 BOWL = 0.64
 
@@ -1182,15 +1187,25 @@ lever = empty("FoldLever", F_LV, mod)
 c = make("FoldCarriage", lambda bm: prism(bm, F_LV, blob(0, 0, SLOT_HALF - 0.02, 0.18, 4.0, 16), -0.3, 0.08, "bronze"),
          lever)
 STEM_TOP = F_LV @ Vector((0, -0.06, STEM_H))
-make("FoldStem", lambda bm: rod(bm, F_LV @ Vector((0, 0, 0.0)), STEM_TOP, 0.07, 0.06, 12, "bronze"), lever)
+make("FoldStem", lambda bm: rod(bm, F_LV @ Vector((0, 0, 0.0)), STEM_TOP, 0.1, 0.085, 12, "bronze"), lever)
 make("FoldCollar", lambda bm: rod(bm, F_LV @ Vector((0, 0, 0.05)), F_LV @ Vector((0, -0.005, 0.16)), 0.095, 0.08, 12,
                                   "bronze_b"), lever)
-make("FoldGrip", lambda bm: rod(bm, STEM_TOP + Vector((-GRIP_HALF, 0, 0)), STEM_TOP + Vector((GRIP_HALF, 0, 0)), 0.1, 0.1,
-                                14, "bronze"), lever)
+make("FoldGrip", lambda bm: rod(bm, STEM_TOP + Vector((-GRIP_IN, 0, 0)), STEM_TOP + Vector((GRIP_OUT, 0, 0)), GRIP_R,
+                                GRIP_R, 16, "ceramic"), lever)
+make("FoldHub", lambda bm: rod(bm, STEM_TOP + Vector((-0.07, 0, 0)), STEM_TOP + Vector((0.07, 0, 0)), GRIP_R + 0.03,
+                               GRIP_R + 0.03, 16, "bronze"), lever)
+for _gk in range(6):  # the wrap's rings
+    _gx = -GRIP_IN + 0.06 + (GRIP_IN + GRIP_OUT - 0.12) * _gk / 5
+    if abs(_gx) < 0.1:
+        continue
+    make("FoldRib%d" % _gk, lambda bm, x=_gx: rod(bm, STEM_TOP + Vector((x - 0.015, 0, 0)), STEM_TOP + Vector((x + 0.015, 0, 0)),
+                                                GRIP_R + 0.015, GRIP_R + 0.015, 16, "bronze_b"), lever)
 for s in (-1, 1):
-    make("FoldKnob%d" % (s + 1), lambda bm, s=s: revolve(bm, [(0, 0), (0.12, 0.0), (0.13, 0.05), (0.095, 0.095), (0, 0.1)],
-                                                         14, aim(STEM_TOP + Vector((s * (GRIP_HALF - 0.02), 0, 0)), (s, 0, 0)),
-                                                         "bronze"), lever)
+    _gend = GRIP_OUT if s > 0 else GRIP_IN
+    make("FoldKnob%d" % (s + 1), lambda bm, s=s, e=_gend: revolve(bm, [(0, 0), (0.2, 0.0), (0.21, 0.06), (0.17, 0.13),
+                                                                       (0.08, 0.16), (0, 0.165)],
+                                                                 16, aim(STEM_TOP + Vector((s * (e - 0.03), 0, 0)), (s, 0, 0)),
+                                                                 "bronze"), lever)
 
 # the ship key (the user, 2026-12-23, circling the blank socket: "This should become the ship component button"): always
 # there, the top bar's ship symbol (Icon "ship": a long hull between two engine pods) filled, opening the ship viewer
