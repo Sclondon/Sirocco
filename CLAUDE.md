@@ -432,6 +432,14 @@ regeneration (`git checkout -- <file>`, then `--import`).
   than WebP, the sea mask off by up to 100/255 at a few coast pixels; but ~440 KB a map against ~100-200 KB WebP, so
   ~+35 MB in the pck, which the page keeps in its JS heap, to save ~5 MB of GPU memory with the sizes above: not
   done, except Ennedi), one 512 cut for all (lower up close: refused). Numbers Claude's.
+- **Mesh buffers** (2026-12-23, the coordinator's "what's in the 57 MB"): every planet, cloud shell, air shell,
+  scenery moon and star disc draws one shared sphere of radius 1 per detail (`Models.unit_sphere(segments, rings)`),
+  scaled per instance; each had its own SphereMesh, and all 230 bodies are built at start (~16 MB of GPU buffers).
+  Children of a Body are in its units (1 = the radius); the air shader's `inner` / `outer` are in the shell's units.
+  Never change a shared sphere's segments (the title gives its world a finer shared one per instance). Every glb
+  imports with `meshes/create_shadow_meshes=false`: nothing in the game casts shadows (no light has them on), and
+  the copies were ~2 MB; set it in a new glb's `.import`. Near Earth at 390x844 the buffer monitor went 45 -> 27 MB:
+  ~6 MB is the engine's own, ~5 MB the galaxy's star instances (79,430 x 64 bytes), ~6 MB every mesh in the tree.
 - **The ships in play are the fleet** (2026-12-20; the user: "The 9 are much better looking, lets add them, the player
   ship should be the top left", then "Actually we dont need the ornithopter though"). The player starts in
   `dune_ship` (00, top left of the sheet grid); every hull is a row of `Data.HULLS` (name, model, size, base stats,

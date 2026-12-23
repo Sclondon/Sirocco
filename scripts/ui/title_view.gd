@@ -273,25 +273,26 @@ func _exit_tree() -> void:
 	if not _night0.is_empty():
 		_set_night(1.0)
 	_fine_sphere(false)
-var _spheres := {} # the home world's sphere meshes on the title: [their own radial_segments, rings]
+var _spheres := {} # the home world's sphere instances on the title -> the mesh each had
 
 
-## The home world drawn with a finer sphere on the title (a smooth limb), its own put back once play starts.
+## The home world drawn with a finer sphere on the title (a smooth limb), its own put back once play starts. The
+## spheres are Models.unit_sphere, shared by every body (scaled per instance), so each instance is given a finer
+## shared one rather than the shared mesh being changed.
 func _fine_sphere(on: bool) -> void:
 	if on and _spheres.is_empty():
 		for mi: MeshInstance3D in main.planets[home].find_children("*", "MeshInstance3D", true, false):
 			var sm := mi.mesh as SphereMesh
-			if sm == null or _spheres.has(sm):
+			if sm == null:
 				continue
-			_spheres[sm] = [sm.radial_segments, sm.rings]
 			var k := float(sphere_segments) / float(sm.radial_segments)
 			if k > 1.0:
-				sm.radial_segments = sphere_segments
-				sm.rings = int(sm.rings * k)
+				_spheres[mi] = sm
+				mi.mesh = Models.unit_sphere(sphere_segments, int(sm.rings * k))
 	elif not on and not _spheres.is_empty():
-		for sm: SphereMesh in _spheres:
-			sm.radial_segments = _spheres[sm][0]
-			sm.rings = _spheres[sm][1]
+		for mi: MeshInstance3D in _spheres:
+			if is_instance_valid(mi):
+				mi.mesh = _spheres[mi]
 		_spheres.clear()
 
 

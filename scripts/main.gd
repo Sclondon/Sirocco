@@ -54,6 +54,7 @@ var _prefetch_from := Vector3.INF # where the ship was last frame (how fast it c
 var detail_up := 0.8
 var detail_down := 0.55
 var _detail_wait := {} # planet -> [tier, its map paths still loading]
+var _maps_fresh := {} # planets whose maps came on this frame: their size is put on at once, not loaded behind
 var point_far := 1500.0 # at or beyond this, a system is only a glowing point
 var point_size := 0.06 # the point's width as a share of its distance from the camera (a steady size on screen)
 var system_points: Array[MeshInstance3D] = []
@@ -418,6 +419,8 @@ func _scale_systems() -> void:
 			for i in planets.size():
 				if Data.planet_system(i) == s:
 					Models.set_maps(planets[i], whole)
+					if whole:
+						_maps_fresh[i] = true # (its size is picked at once this frame: _map_detail)
 			if whole:
 				map_load_ms = (Time.get_ticks_usec() - t0) / 1000.0
 		if not whole: # a point only: nothing else of it is drawn or worked out
@@ -478,7 +481,9 @@ func _map_detail() -> void:
 			want += 1
 		while want > 0 and across < 256.0 * (1 << (want - 1)) / PI * detail_down:
 			want -= 1
-		if want < t: # stepping down: at once (the smaller map is in memory or quick)
+		# at once: stepping down; just come on; or already twice too big for its map (a camera cut, a new start world)
+		if _maps_fresh.has(i) or want < t or across > 256.0 * (1 << t) / PI * 2.0:
+			_maps_fresh.erase(i)
 			Models.set_detail(p, want)
 			_detail_wait.erase(i)
 			continue
