@@ -150,6 +150,11 @@ def build_atlas():
             # the same light and dark (a plain gain would only lift its noise)
             k = np.clip(tstd / np.maximum(stds[key], 1e-3), 0, 3.0)
             c = np.clip(target + (c - means[key]) * k, 0, 1)
+            # then half way to the sand's hue: its brightness kept, its colour taken from the Drifter's (alone it read
+            # grey-violet beside the sand parts)
+            lum = c.mean(axis=2, keepdims=True)
+            sand = np.clip(lum * (target / target.mean())[None, None, :], 0, 1)
+            c = c * 0.25 + sand * 0.75
             how = "spread x %s" % (tuple(round(float(v), 2) for v in k),)
         else:
             # channel gains that bring the ship's mean to the Drifter's (a white hull turns sand but keeps its own
@@ -179,16 +184,31 @@ def build_atlas():
     capc = target * 0.78  # a step darker than the hull: a seam plate, not a light band
     put(Q_CAP, capc[None, None, :] * (0.94 + 0.08 * grain[..., None]) * (1.0 - 0.25 * lines[..., None]))
     put(Q_DARK, np.array((0.07, 0.065, 0.06))[None, None, :] * (0.85 + 0.3 * grain[..., None]))
-    for q, key in ((Q_PATCH_A, "dune"), (Q_PATCH_B, "imp")):
-        c, n = tiles[key]
-        r, k = best_block(c)
-        blk = c[r:r + 512, k:k + 512]
-        m = blk.reshape(-1, 3).mean(axis=0)
-        # the hull's sand with its plate lines and a trace of the patch's wear: the patch at full strength read as
-        # camouflage at the guns' small size
-        plates = target[None, None, :] * (0.95 + 0.06 * grain[..., None]) * (1.0 - 0.22 * lines[..., None])
-        put(q, plates + (blk - m) * 0.3, n[r:r + 512, k:k + 512])
-        print("PATCH", key, "block at", r, k)
+    # the guns' plating: the hull's sand in clean plates with the fleet's panel lines (thin dark seams, a few
+    # plates a step lighter or darker), soft broad wear (no smeared paint: a patch of the hulls' own maps read as
+    # camouflage at this size), seams pressed into the normal map
+    for q, seed in ((Q_PATCH_A, 5), (Q_PATCH_B, 9)):
+        rg = np.random.default_rng(seed)
+        cell = 128
+        tone = rg.uniform(0.86, 1.1, (512 // cell, 512 // cell)).astype(np.float32)
+        tone = np.kron(tone, np.ones((cell, cell), np.float32))
+        # broad wear: smooth noise from a coarse grid blown up
+        coarse = rg.random((9, 9)).astype(np.float32)
+        ix = np.linspace(0, 8, 512)
+        a = np.floor(ix).astype(int).clip(0, 7)
+        t = (ix - a)[:, None]
+        rows = coarse[a] * (1 - t) + coarse[a + 1] * t
+        t2 = (ix - a)[None, :]
+        wear = rows[:, a] * (1 - t2) + rows[:, a + 1] * t2
+        seam = ((xx % cell < 2) | (yy % cell < 2)).astype(np.float32)
+        half = (((xx + 64) % cell < 2) & (yy % 256 < 128)).astype(np.float32)  # a few offset joints
+        k = tone * (0.93 + 0.1 * wear) * (0.97 + 0.04 * grain) * (1.0 - 0.32 * np.maximum(seam, half))
+        img = target[None, None, :] * 1.4 * k[..., None]  # the hulls read lighter than their map's mean (their dark detail pulls it down)
+        nm = np.zeros((512, 512, 3), np.float32)
+        nm[...] = (0.5, 0.5, 1.0)
+        nm[..., 0] += 0.18 * (((xx % cell) == 0).astype(np.float32) - ((xx % cell) == 1).astype(np.float32))
+        nm[..., 1] += 0.18 * (((yy % cell) == 0).astype(np.float32) - ((yy % cell) == 1).astype(np.float32))
+        put(q, img, nm)
     write_png(alb[::-1], os.path.join(OUT, "parts_albedo.png"))
     write_png(nrm[::-1], os.path.join(OUT, "parts_normal.png"))
 
@@ -601,67 +621,82 @@ class Kit:
                 l[uv].uv = quad_uv(q, pa + off_a, pb + off_b)
 
 
-def gun_cannon():
+def gun_rail():
+    """A long rail laid in a split ridge: two low sloped ridges along the back, the rail and a dark slot between."""
     k = Kit(Q_PATCH_A)
-    # a long armoured housing, its base sunk, a sloped front; the barrel comes out of a slot in a mantlet
-    def prof(y, sx=1.0, top=1.0):
-        pts = [(0.55, -SINK), (0.52, 0.16), (0.34, 0.4 * top), (-0.34, 0.4 * top), (-0.52, 0.16), (-0.55, -SINK)]
-        return [Vector((x * sx, y, z)) for x, z in pts]
-    k.loft([prof(-1.05, 0.86, 0.7), prof(-0.88), prof(0.25), prof(0.6, 0.9, 0.55)])
-    k.box((-0.2, 0.45, 0.02), (0.2, 0.78, 0.3))
-    k.box((-0.42, -0.7, 0.4), (-0.26, 0.05, 0.47))
-    k.bar(0.0, 0.16, 0.7, 1.55, 0.095, 8)
-    k.loft([k.ring(0.0, 0.16, 1.32, 0.135, 0.135, 8), k.ring(0.0, 0.16, 1.55, 0.135, 0.135, 8)])
-    k.loft([k.ring(0.0, 0.16, 1.552, 0.07, 0.07, 8), k.ring(0.0, 0.16, 1.562, 0.07, 0.07, 8)], dark=True)
-    # dark vents along the flanks
-    for x in (-0.535, 0.505):
-        k.box((x, -0.6, -0.05), (x + 0.03, 0.05, 0.08), dark=True)
-    muzzles = [(0.0, 1.57, 0.16)]
-    return k, muzzles
+    for side in (-1, 1):
+        def ring(y, h, inset=0.0):
+            pts = [(0.1 + inset, -SINK), (0.62 - inset, -SINK), (0.62 - inset, -0.02), (0.2 + inset, 0.3 * h),
+                   (0.1 + inset, 0.3 * h)]
+            return [Vector((x * side, y, z)) for x, z in pts]
+        k.loft([ring(-1.35, 0.15, 0.08), ring(-1.0, 0.85), ring(0.55, 1.0), ring(1.05, 0.25, 0.1)])
+    k.box((-0.1, -1.1, -0.1), (0.1, 1.0, 0.02), dark=True)          # the slot's floor
+    # the rail: a flat faceted bar, its tip a little past the ridges, sloped down at the back
+    k.loft([k.rect(-0.05, 0.05, -0.05, 0.03, -0.95), k.rect(-0.055, 0.055, -0.05, 0.13, -0.6),
+            k.rect(-0.055, 0.055, -0.05, 0.13, 1.1), k.rect(-0.03, 0.03, -0.03, 0.08, 1.3)])
+    return k, [(0.0, 1.31, 0.03)], (0, 1, 0)
 
 
-def gun_turret():
+def gun_eye():
+    """A flush, eye-like dome with a dark slit across its front."""
     k = Kit(Q_PATCH_B)
-    k.loft([k.ring_z(0, 0, -SINK, 0.8, 6, math.pi / 6), k.ring_z(0, 0, 0.08, 0.8, 6, math.pi / 6),
-            k.ring_z(0, 0, 0.3, 0.62, 6, math.pi / 6), k.ring_z(0, 0, 0.37, 0.46, 6, math.pi / 6)])
-    k.box((-0.3, 0.4, 0.06), (0.3, 0.78, 0.3))
-    for x in (-0.15, 0.15):
-        k.bar(x, 0.18, 0.7, 1.42, 0.06, 8)
-    k.box((-0.34, -0.36, 0.36), (-0.1, -0.06, 0.46))
-    k.box((-0.33, -0.35, 0.46), (-0.11, -0.07, 0.465), dark=True)
-    muzzles = [(-0.15, 1.44, 0.18), (0.15, 1.44, 0.18)]
-    return k, muzzles
+    n = 16
+    prof = [(-SINK, 0.82), (0.0, 0.82), (0.1, 0.76), (0.18, 0.62), (0.24, 0.42), (0.27, 0.2)]
+    k.loft([k.ring_z(0, 0, z, r, n, math.pi / n) for z, r in prof])
+    # the slit: a thin curved band of dark glass round the front, set in the dome's flank
+    arc = []
+    a0, a1, m = math.radians(55), math.radians(125), 9
+    for zz, ro, ri in ((0.085, 0.785, 0.62), (0.145, 0.71, 0.55)):
+        outer = [Vector((math.cos(a0 + (a1 - a0) * i / (m - 1)) * ro, math.sin(a0 + (a1 - a0) * i / (m - 1)) * ro, zz))
+                 for i in range(m)]
+        inner = [Vector((math.cos(a1 - (a1 - a0) * i / (m - 1)) * ri, math.sin(a1 - (a1 - a0) * i / (m - 1)) * ri, zz))
+                 for i in range(m)]
+        arc.append(outer + inner)
+    k.loft(arc, dark=True)
+    return k, [(0.0, 0.79, 0.115)], (0, 1, 0)
 
 
-def gun_missiles():
+def gun_hatch():
+    """A row of angled launch hatches in a sloped fairing that rises toward the back."""
     k = Kit(Q_PATCH_A)
-    def r(y, top, w=0.58):
-        return k.rect(-w, w, -SINK, top, y)
-    k.loft([r(-0.85, 0.12, 0.5), r(-0.7, 0.28), r(0.5, 0.28), r(0.78, 0.06, 0.5)])
+
+    def top(y):
+        return 0.34 - (y + 1.0) * 0.13
+
+    def r(y, w, z):
+        # sloped sides, so it rises out of the hull rather than sitting on it as a box
+        t = max(z, 0.0)
+        return [Vector((w + 0.06, y, -SINK)), Vector((w - 0.18 * t / 0.34, y, z)), Vector((-w + 0.18 * t / 0.34, y, z)),
+                Vector((-w - 0.06, y, -SINK))]  # the same order as Kit.rect
+    k.loft([r(-1.2, 0.48, 0.16), r(-1.0, 0.6, top(-1.0)), r(0.65, 0.6, top(0.65)), r(0.95, 0.44, 0.0)])
     muzzles = []
-    for y in (-0.42, -0.02, 0.38):
-        for x in (-0.24, 0.24):
-            k.loft([k.ring_z(x, y, 0.26, 0.16, 6), k.ring_z(x, y, 0.31, 0.16, 6)])
-            k.loft([k.ring_z(x, y, 0.311, 0.115, 6), k.ring_z(x, y, 0.318, 0.115, 6)], dark=True)
-            muzzles.append((x, y, 0.32))
-    return k, muzzles
+    for y0, y1 in ((-0.9, -0.56), (-0.48, -0.14), (-0.06, 0.28), (0.36, 0.6)):
+        z0, z1 = top(y0), top(y1)
+        # a hatch plate lifted at its front edge, and the dark opening under the lip
+        rings = []
+        for x in (-0.4, 0.4):
+            rings.append([Vector((x, y0, z0 - 0.01)), Vector((x, y1, z1 - 0.01)), Vector((x, y1, z1 + 0.08)),
+                          Vector((x, y0, z0 + 0.025))])
+        k.loft(rings)
+        k.box((-0.38, y1 - 0.015, z1 - 0.01), (0.38, y1 + 0.004, z1 + 0.07), dark=True)
+        muzzles.append((0.0, (y0 + y1) * 0.5, (z0 + z1) * 0.5 + 0.06))
+    return k, muzzles, (0, 0.5, 0.87)
 
 
-GUNS = {"gun_cannon": gun_cannon, "gun_turret": gun_turret, "gun_missiles": gun_missiles}
+GUNS = {"gun_rail": gun_rail, "gun_eye": gun_eye, "gun_hatch": gun_hatch}
 
 
 def build_gun(name):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    k, muzzles = GUNS[name]()
+    k, muzzles, aim = GUNS[name]()
     k.finish_uv()
     vol = piece_volumes(k.bm)
     js = [("%s__plug_top_S" % name, axes_matrix((0, 0, 0), (0, 0, -1), (0, 1, 0)))]
-    up = name == "gun_missiles"
     for i, m in enumerate(muzzles):
-        js.append(("%s__muzzle_%d" % (name, i), axes_matrix(m, (0, 0, 1) if up else (0, 1, 0), (0, 1, 0) if up else (0, 0, 1))))
+        js.append(("%s__muzzle_%d" % (name, i), axes_matrix(m, aim, (0, 0, 1) if aim[2] < 0.5 else (0, 1, 0))))
     print("GUN %s pieces %d, inside-out pieces %d (signed volume)" % (name, len(vol), sum(1 for v in vol if v <= 0)))
     # its pieces overlap (a barrel goes into its housing), so ray parity means nothing here: signed volumes instead
-    finish(name, k.bm, js, 0, smooth=False, parity=False)
+    finish(name, k.bm, js, 0, smooth=True, parity=False)
     REPORT[-1] = (name, REPORT[-1][1], sum(1 for v in vol if v <= 0), len(vol))
 
 

@@ -224,8 +224,9 @@ start, and `shipyard/*` is in the web export's exclude filter. Open `res://shipy
     - keeping each part a separate node in play (a draw call per part).
   - Phone cost: the six examples are 7.2-14.6k triangles (the fleet models are 7-10k; the long hauler and the
     winged and podded ships are over). Two 3072x2048 textures are shared by every part (colour and normal map,
-    with mipmaps, uncompressed: ~67 MB of GPU memory together, fine for the shipyard, too much for phones in play:
-    compress or shrink them before ships built here fly in the game). The builder adds a per-part mesh copy for
+    with mipmaps). They import GPU-compressed (VRAM compressed: BC1 colour, RGTC normal map on desktop, ETC2 on
+    phones, `textures/vram_compression/import_etc2_astc` on in project.godot): ~4.2 MB + ~8.4 MB = ~12.6 MB of GPU
+    memory, against ~67 MB uncompressed before (2048 px uncompressed would have been ~30 MB). The builder adds a per-part mesh copy for
     tapping, and part pictures rendered once (one frame each at start).
 - **Decision: the parts are cut out of the approved fleet ships** (the coordinator, 2026-12-22, after hand-made
   kits v1 and v2 came out as "thin sticks with parts bolted on" beside the fleet's "thick, single sculpted masses
@@ -240,11 +241,14 @@ start, and `shipyard/*` is in the web export's exclude filter. Open `res://shipy
   - **Side parts** (plug `side_M`): the Mantle's wing with its nacelle (`wing_delta`, `flying_wing_dropship` cut
     along x = 1.0) and the pirate's intake pod (`hark_pod`, cut along x = 1.55). Each root is sunk 0.3 m into the
     flank it plugs into. Every body has a side socket (`side_M_N_R`, mirrored to `_L`) on its skin, found by a ray.
-  - **Guns** (plug `top_S`): none of the fleet has separate guns, so three are modelled in the script, low and
-    sunk 0.3 m into the body's back, no stalks: `gun_cannon` (a long armoured housing, the barrel out of a
-    mantlet), `gun_turret` (a low faceted hexagonal dome, twin barrels), `gun_missiles` (a low hatch block, six
-    tube mouths). Their paint is the hull's sand with plate lines and a trace of a patch of the Drifter's and the
-    Regent's own paint (box-projected), bores and tubes dark gunmetal. Top sockets (`top_S_N`) sit on the highest
+  - **Guns** (plug `top_S`, v5 2026-12-22): none of the fleet has separate guns, so three are modelled in the
+    script, low, half buried (sunk 0.3 m into the body's back), no barrels or upright boxes (the coordinator: v4's
+    "read as tank turrets and a box with camouflage-like smears"): `gun_rail` (a long rail laid in a split ridge,
+    two sloped ridges with a dark slot between), `gun_eye` (a flush dome with a dark curved slit across its
+    front), `gun_hatch` (four angled hatches lifted out of a sloped fairing, dark openings under their lips, aimed
+    up and forward). Paint: clean sand plates (the hull's sand, a few plates a step lighter or darker, thin dark
+    seams pressed into the normal map, soft broad wear), box-projected; slots and openings dark gunmetal. The v4
+    guns (`gun_cannon`, `gun_turret`, `gun_missiles`) are retired in `shipyard/art/retired_v4_guns/`. Top sockets (`top_S_N`) sit on the highest
     point of the skin under a gun's footprint, so guns stand on ribs, not inside them.
   - **The joint section, v4:** each spine PART is scaled on its own (x and y by one factor, z kept within 0.75-1.15
     of it) so its cut sections are about the standard 3.3 x 1.9 m. Then, over half the part's length (at most
@@ -263,9 +267,9 @@ start, and `shipyard/*` is in the web export's exclude filter. Open `res://shipy
     `parts_normal.png`), a 1024 tile each; the sixth tile holds the seam colour, dark gunmetal and the guns' two
     paint patches. Each ship's colour is scaled by channel so its mean matches the Drifter's sand (the Regent's white
     turns sand); the pirate's near-black is moved to the Drifter's mean AND spread (a gain only lifted its noise),
-    so it reads a little greyer than the rest. One StandardMaterial3D with the normal map (`Parts.material()`);
+    then three quarters of the way to the sand's hue (its brightness kept), so it reads only a little cooler. One StandardMaterial3D with the normal map (`Parts.material()`);
     tangents are made after each part is placed (`Parts.mesh_of`).
-  - Parts are cut down to at most 2,600 triangles (the long body 3,600, side parts 2,200; guns 190-270).
+  - Parts are cut down to at most 2,600 triangles (the long body 3,600, side parts 2,200; guns 110-260).
   - **Inside-out checks:** the build prints, per cut part, faces whose normal points into the part (a ray from the
     face along its normal, and a second slightly turned, both crossing the skin an odd number of times; the joint
     faces left out). The fleet sources give 0-2 of 9,000-9,500; the parts 0 to 15 of ~1,300-3,300 except the
@@ -274,9 +278,10 @@ start, and `shipyard/*` is in the web export's exclude filter. Open `res://shipy
     renders every part and example from behind, front, both sides, above and below with back faces culled (no holes),
     and close-ups at every joint.
   - Examples (`shipyard/ships/`, as different as the kit allows): corsair (pirate nose, long body, engine, a pair
-    of pods, cannon and turret), dart (Lancer nose, Drifter body and engine, a pair of wings, missiles), hauler
-    (Regent nose, two Regent bodies, Regent engine, pods on the rear body, turret), lancer (all Lancer, cannon),
-    regent (Regent nose and engine on the long body, wings, missiles and turret), skiff (all Drifter, turret).
+    of pods, rail and eye), dart (Lancer nose, Drifter body and engine, a pair of wings, hatches), hauler
+    (Regent nose, two Regent bodies, Regent engine, pods on the rear body, eye), lancer (all Lancer, rail),
+    regent (Regent nose and engine on the long body, wings, hatches and eye), skiff (all Drifter, eye).
+  - Part pictures (tray and sheets) look at each kind's outside, not its cut faces (`Parts.view_yaw`).
   - Retired: the hand-made v1 kit in `shipyard/art/retired_v1/`; v2 in `shipyard/art/retired_v2/`; v3 (the nine
     first cut parts, their atlas and voxels, `build_cut_parts_v3.py` and its six examples) in
     `shipyard/art/retired_v3/`.

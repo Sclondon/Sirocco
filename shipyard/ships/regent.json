@@ -38,14 +38,14 @@
   },
   {
    "id": 5,
-   "part": "gun_missiles",
+   "part": "gun_hatch",
    "parent": 0,
    "socket": "sock_top_S_0",
    "twin": -1
   },
   {
    "id": 6,
-   "part": "gun_turret",
+   "part": "gun_eye",
    "parent": 0,
    "socket": "sock_top_S_1",
    "twin": -1

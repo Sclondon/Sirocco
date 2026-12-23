@@ -24,7 +24,7 @@
   },
   {
    "id": 3,
-   "part": "gun_cannon",
+   "part": "gun_rail",
    "parent": 0,
    "socket": "sock_top_S_0",
    "twin": -1

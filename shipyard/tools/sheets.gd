@@ -53,7 +53,7 @@ func _run() -> void:
 	var shots := []
 	for p in Parts.ORDER:
 		_show_part(p)
-		shots.append(await _shot(-28.0, 35.0 if Parts.PARTS[p]["kind"] == "engine" else -140.0))
+		shots.append(await _shot(-28.0, Parts.view_yaw(p)))
 	_save_grid(shots, 5, out_dir + "/parts_sheet.png")
 	# each part from five sides
 	shots.clear()

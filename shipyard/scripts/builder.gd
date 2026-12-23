@@ -567,7 +567,7 @@ func _make_thumbs() -> void:
 	env.ambient_light_color = Color(0.62, 0.6, 0.58)
 	env.ambient_light_energy = 1.0
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.25
+	env.tonemap_exposure = 1.4
 	we.environment = env
 	vp.add_child(we)
 	var c := Camera3D.new()
@@ -580,7 +580,7 @@ func _make_thumbs() -> void:
 		mi.mesh = Parts.mesh_of(Parts.baked_arrays(p, Transform3D.IDENTITY))
 		var bb := mi.mesh.get_aabb()
 		var r := bb.size.length() * 0.5
-		var b := Basis.from_euler(Vector3(deg_to_rad(-25), deg_to_rad(35.0 if Parts.PARTS[p]["kind"] == "engine" else -140.0), 0))
+		var b := Basis.from_euler(Vector3(deg_to_rad(-25), deg_to_rad(Parts.view_yaw(p)), 0))
 		c.position = bb.get_center() + b * Vector3(0, 0, r / tan(deg_to_rad(15)) * 1.3)
 		c.look_at(bb.get_center(), Vector3.UP)
 		await RenderingServer.frame_post_draw

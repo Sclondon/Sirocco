@@ -36,13 +36,13 @@ const PARTS := {
 	"wing_delta": {"kind": "wing", "mass": 7.0, "hull": 18, "tank": 3},
 	"hark_pod": {"kind": "utility", "mass": 10.0, "hold": 12, "hull": 22},
 	# guns (plug top_S, sunk into the bodies' backs)
-	"gun_cannon": {"kind": "weapon", "mass": 3.0, "guns": 7},
-	"gun_turret": {"kind": "weapon", "mass": 3.0, "guns": 5},
-	"gun_missiles": {"kind": "weapon", "mass": 4.0, "guns": 9},
+	"gun_rail": {"kind": "weapon", "mass": 3.0, "guns": 7},
+	"gun_eye": {"kind": "weapon", "mass": 3.0, "guns": 5},
+	"gun_hatch": {"kind": "weapon", "mass": 4.0, "guns": 9},
 }
 const ORDER := ["dune_body", "twin_body", "imp_body", "hark_body", "dune_nose", "twin_nose", "imp_nose", "hark_nose",
-	"dune_engine", "twin_engine", "imp_engine", "hark_engine", "wing_delta", "hark_pod", "gun_cannon", "gun_turret",
-	"gun_missiles"]
+	"dune_engine", "twin_engine", "imp_engine", "hark_engine", "wing_delta", "hark_pod", "gun_rail", "gun_eye",
+	"gun_hatch"]
 
 static var _cache := {}
 static var _mat: StandardMaterial3D = null
@@ -136,6 +136,12 @@ static func _find_mesh(n: Node) -> MeshInstance3D:
 static func mirror_frame(xf: Transform3D) -> Transform3D:
 	var m := Basis.from_scale(Vector3(-1, 1, 1))
 	return Transform3D(m * xf.basis * m, m * xf.origin)
+
+
+## Which way to look at a part on its own (yaw in degrees, nose -z): at its outside, not its cut faces.
+static func view_yaw(id: String) -> float:
+	return {"body": 110.0, "cockpit": 145.0, "engine": 35.0, "wing": 100.0, "utility": 100.0, "weapon": 140.0}.get(
+		PARTS[id]["kind"], 140.0)
 
 
 static func socket(id: String, sname: String) -> Dictionary:
