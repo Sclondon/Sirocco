@@ -16,6 +16,7 @@ const BAR_COL := {"hold": Color(0.95, 0.78, 0.45), "tank": Color(1.0, 0.6, 0.25)
 	"speed": Color(0.55, 0.85, 1.0), "guns": Color(1.0, 0.4, 0.32), "burn": Color(0.95, 0.35, 0.2)}
 const TEAL := Color(0.35, 1.0, 0.9)
 const GOLD := Color(1.0, 0.8, 0.35)
+const GREY := Color(0.42, 0.42, 0.42)
 
 var plan := ShipPlan.new()
 var mirror := true
@@ -137,6 +138,9 @@ func _process(delta: float) -> void:
 		var hot := i == _hot
 		var k := 0.75 + 0.25 * sin(t * 5.0 + i)
 		var c := (GOLD if hot else TEAL) * (1.6 if hot else k * 1.2)
+		if not m["room"]:
+			c = GREY
+		m["node"].visible = true
 		(m["ring"].material_override as StandardMaterial3D).albedo_color = c
 		(m["dot"].material_override as StandardMaterial3D).albedo_color = c * 0.8
 		m["node"].scale = Vector3.ONE * (1.25 if hot else 1.0)
@@ -170,12 +174,13 @@ func _rebuild() -> void:
 	if not plan.is_empty():
 		var bb := plan.bounds()
 		focus = bb.get_center()
-		# fit the ship's sphere into the narrower of the view's two angles (portrait: the width), with room
-		var r := bb.size.length() * 0.5
+		# fit the ship into the narrower of the view's two angles (portrait: the width); its box's longest side,
+		# not the diagonal, so a long ship fills the frame instead of floating small in it
+		var r := maxf(bb.size.x, maxf(bb.size.y, bb.size.z)) * 0.5 * 0.9
 		var vs := get_viewport().get_visible_rect().size
 		var half_v := deg_to_rad(cam.fov * 0.5)
 		var half_h := atan(tan(half_v) * vs.x / vs.y)
-		dist = clampf(r / sin(minf(half_v, half_h)) * 0.9, 8.0, 120.0)
+		dist = clampf(r / sin(minf(half_v, half_h)) , 6.0, 120.0)
 	_refresh_markers()
 	_refresh_stats()
 
@@ -192,6 +197,9 @@ func _refresh_markers() -> void:
 		var s: Dictionary = e[1]
 		var xf := plan.socket_xf(id, s)
 		var r: float = {"S": 0.42, "M": 0.72, "L": 1.12}[s["size"]]
+		# no room: the part (or its mirrored twin) would run into another part; shown grey, can't be used
+		var room := plan.room(selected, id, s["name"], mirror)
+		var col := TEAL if room else GREY
 		var node := Node3D.new()
 		node.transform = xf
 		markers.add_child(node)
@@ -205,16 +213,17 @@ func _refresh_markers() -> void:
 		ring.position = Vector3(0, 0.06, 0)
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.albedo_color = TEAL
+		mat.albedo_color = col
 		mat.no_depth_test = true
 		mat.render_priority = 3
 		ring.material_override = mat
 		node.add_child(ring)
-		var dot := Fx.sprite("glow", TEAL, r * 2.2)
+		var dot := Fx.sprite("glow", col, r * (2.2 if room else 1.2))
 		dot.position = Vector3(0, 0.15, 0)
 		node.add_child(dot)
 		(dot.material_override as StandardMaterial3D).no_depth_test = true
-		_marker_list.append({"node": node, "ring": ring, "dot": dot, "id": id, "socket": s["name"], "pos": xf.origin})
+		_marker_list.append({"node": node, "ring": ring, "dot": dot, "id": id, "socket": s["name"], "pos": xf.origin,
+			"room": room})
 
 
 func _refresh_stats() -> void:
@@ -323,7 +332,7 @@ func _marker_near(sp: Vector2, radius: float) -> int:
 	var bd := radius
 	for i in _marker_list.size():
 		var p: Vector3 = _marker_list[i]["pos"]
-		if cam.is_position_behind(p):
+		if not _marker_list[i]["room"] or cam.is_position_behind(p):
 			continue
 		var d := cam.unproject_position(p).distance_to(sp)
 		if d < bd:
@@ -402,6 +411,9 @@ func _tap(sp: Vector2) -> void:
 		if mi >= 0:
 			_put_on(mi)
 			return
+		for m in _marker_list:
+			if not m["room"] and not cam.is_position_behind(m["pos"]) and cam.unproject_position(m["pos"]).distance_to(sp) < 70.0:
+				return # a grey socket: no room there, and the tap must not take off the part under it
 	var id := _part_at(sp)
 	if id >= 0:
 		_take_off(id)
@@ -547,6 +559,17 @@ func _make_thumbs() -> void:
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(vp)
 	_lights(vp)
+	# the tray's pictures get the same soft fill as the ship view (lights alone left them nearly black)
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.62, 0.6, 0.58)
+	env.ambient_light_energy = 1.0
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.25
+	we.environment = env
+	vp.add_child(we)
 	var c := Camera3D.new()
 	c.fov = 30.0
 	vp.add_child(c)

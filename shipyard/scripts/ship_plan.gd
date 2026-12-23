@@ -75,14 +75,86 @@ func _place(id: int) -> Transform3D:
 	var n: Dictionary = nodes[id]
 	if n["parent"] < 0:
 		return Transform3D.IDENTITY
-	var par: Dictionary = nodes[n["parent"]]
+	return xf_for(n["part"], n["parent"], n["socket"])
+
+
+## Where a part would sit on that socket of a placed part, ship space.
+func xf_for(part: String, parent: int, sname: String) -> Transform3D:
+	var par: Dictionary = nodes[parent]
 	var P: Transform3D = par["xf"]
-	var plug: Transform3D = Parts.info(n["part"])["plug"]["xf"]
-	var s := Parts.socket(par["part"], n["socket"])
+	var plug: Transform3D = Parts.info(part)["plug"]["xf"]
+	var s := Parts.socket(par["part"], sname)
 	if s["side"] == "L":
 		var r := Parts.socket(par["part"], s["twin"])
 		return P * Transform3D(Basis.from_scale(Vector3(-1, 1, 1)), Vector3.ZERO) * r["xf"] * F * plug.affine_inverse()
 	return P * s["xf"] * F * plug.affine_inverse()
+
+
+const CLASH_CELLS := 3 # filled cells of a part inside another before it counts as running into it
+
+
+## How many of a part's filled cells, placed at xf, lie inside other parts (not counting its own collar, which
+## sits in the parent's cap on purpose, nor the parts listed in skip).
+func overlap(part: String, xf: Transform3D, skip: Array = []) -> int:
+	var v: Dictionary = Parts.info(part)["vox"]
+	if v.is_empty():
+		return 0
+	var plug_at: Vector3 = xf * Parts.info(part)["plug"]["xf"].origin
+	var keep := _keep(part)
+	var box: AABB = xf * v["box"]
+	var others := []
+	for id in nodes:
+		if id in skip:
+			continue
+		var ov: Dictionary = Parts.info(nodes[id]["part"])["vox"]
+		if ov.is_empty():
+			continue
+		var ob: AABB = nodes[id]["xf"] * ov["box"]
+		if ob.intersects(box):
+			others.append([nodes[id]["xf"].affine_inverse(), ov, ob, nodes[id]["xf"] * Parts.info(nodes[id]["part"])["plug"]["xf"].origin,
+				_keep(nodes[id]["part"])])
+	if others.is_empty():
+		return 0
+	var hits := 0
+	for c in v["cells"]:
+		var p: Vector3 = xf * c
+		if p.distance_to(plug_at) < keep:
+			continue
+		for o in others:
+			if not (o[2] as AABB).grow(0.01).has_point(p):
+				continue
+			if p.distance_to(o[3]) < o[4]:
+				continue # round the other part's own joint: its collar sits in its parent on purpose
+			if Parts.solid_at(o[1], o[0] * p):
+				hits += 1
+				break
+	return hits
+
+
+## How far round a part's plug its collar and neck reach into the part it is plugged into.
+func _keep(part: String) -> float:
+	return {"S": 0.42, "M": 0.72, "L": 1.12}[Parts.info(part)["plug"]["size"]] * 1.35 + 0.3
+
+
+## True when the part fits on that socket without running into anything (and its mirrored twin too, with mirror).
+func room(part: String, parent: int, sname: String, mirror: bool) -> bool:
+	if overlap(part, xf_for(part, parent, sname)) >= CLASH_CELLS:
+		return false
+	if mirror:
+		var m := mirror_of(parent, sname)
+		if not m.is_empty() and overlap(part, xf_for(part, m[0], m[1])) >= CLASH_CELLS:
+			return false
+	return true
+
+
+## Pairs of placed parts that run into each other: [[id, id, cells]].
+func clashes() -> Array:
+	var out := []
+	for id in nodes:
+		var n := overlap(nodes[id]["part"], nodes[id]["xf"], [id])
+		if n >= CLASH_CELLS:
+			out.append([id, nodes[id]["part"], n])
+	return out
 
 
 ## Where a socket of a placed part is, in ship space.
@@ -200,7 +272,6 @@ func merged_mesh() -> ArrayMesh:
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
 	var u := PackedVector2Array()
-	var u2 := PackedVector2Array()
 	var ix := PackedInt32Array()
 	for id in nodes:
 		var a := Parts.baked_arrays(nodes[id]["part"], nodes[id]["xf"])
@@ -208,13 +279,11 @@ func merged_mesh() -> ArrayMesh:
 		v.append_array(a[Mesh.ARRAY_VERTEX])
 		n.append_array(a[Mesh.ARRAY_NORMAL])
 		u.append_array(a[Mesh.ARRAY_TEX_UV])
-		u2.append_array(a[Mesh.ARRAY_TEX_UV2])
 		for i in a[Mesh.ARRAY_INDEX]:
 			ix.append(base + i)
 	all[Mesh.ARRAY_VERTEX] = v
 	all[Mesh.ARRAY_NORMAL] = n
 	all[Mesh.ARRAY_TEX_UV] = u
-	all[Mesh.ARRAY_TEX_UV2] = u2
 	all[Mesh.ARRAY_INDEX] = ix
 	return Parts.mesh_of(all)
 

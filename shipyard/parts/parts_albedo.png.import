@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://se7onmd2ec84"
-path="res://.godot/imported/panel_detail.png-9990c87dae58bce741c8547fcd53bfdc.ctex"
+uid="uid://bw0xwk1bri1u3"
+path="res://.godot/imported/parts_albedo.png-4ed4bddd1a72dd42d553cedcac5cb06d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://shipyard/parts/panel_detail.png"
-dest_files=["res://.godot/imported/panel_detail.png-9990c87dae58bce741c8547fcd53bfdc.ctex"]
+source_file="res://shipyard/parts/parts_albedo.png"
+dest_files=["res://.godot/imported/parts_albedo.png-4ed4bddd1a72dd42d553cedcac5cb06d.ctex"]
 
 [params]
 
@@ -24,7 +24,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

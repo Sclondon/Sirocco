@@ -8,7 +8,6 @@ extends RefCounted
 ## reflection, so mirrored pairs always match.
 
 const DIR := "res://shipyard/parts/"
-const TILE := 6.0 # metres per repeat of the panel detail (UV2), the same on every part
 const KINDS := ["body", "engine", "weapon", "cockpit", "wing", "utility"]
 
 ## Stats in the game's names: hold, tank, hull, guns, burn (spice a day at full thrust); speed comes from
@@ -72,8 +71,42 @@ static func info(id: String) -> Dictionary:
 		elif tag.begins_with("muzzle_"):
 			d["muzzles"].append(xf)
 	root.free()
+	d["vox"] = _load_vox(id)
 	_cache[id] = d
 	return d
+
+
+## The part's solid as a grid (shipyard/parts/<id>.vox.json, written by build_parts.py): {origin, dims, cell,
+## bytes, cells (centres of the filled cells, part space), box (AABB)}.
+static func _load_vox(id: String) -> Dictionary:
+	var f := FileAccess.open(DIR + id + ".vox.json", FileAccess.READ)
+	if f == null:
+		return {}
+	var j: Dictionary = JSON.parse_string(f.get_as_text())
+	var o := Vector3(j["origin"][0], j["origin"][1], j["origin"][2])
+	var dims := Vector3i(int(j["dims"][0]), int(j["dims"][1]), int(j["dims"][2]))
+	var cell := float(j["cell"])
+	var bytes := Marshalls.base64_to_raw(j["bits"])
+	var cells := PackedVector3Array()
+	for k in dims.x * dims.y * dims.z:
+		if bytes[k >> 3] & (1 << (k & 7)):
+			var ix := k % dims.x
+			var iy := (k / dims.x) % dims.y
+			var iz := k / (dims.x * dims.y)
+			cells.append(o + (Vector3(ix, iy, iz) + Vector3(0.5, 0.5, 0.5)) * cell)
+	return {"origin": o, "dims": dims, "cell": cell, "bytes": bytes, "cells": cells,
+		"box": AABB(o, Vector3(dims) * cell)}
+
+
+## Is a point (part space) inside the part's solid?
+static func solid_at(v: Dictionary, p: Vector3) -> bool:
+	var q: Vector3 = (p - v["origin"]) / float(v["cell"])
+	var i := Vector3i(floori(q.x), floori(q.y), floori(q.z))
+	var dims: Vector3i = v["dims"]
+	if i.x < 0 or i.y < 0 or i.z < 0 or i.x >= dims.x or i.y >= dims.y or i.z >= dims.z:
+		return false
+	var k := i.x + dims.x * (i.y + dims.y * i.z)
+	return (v["bytes"][k >> 3] & (1 << (k & 7))) != 0
 
 
 static func _find_mesh(n: Node) -> MeshInstance3D:
@@ -104,28 +137,22 @@ static func fits(id: String, s: Dictionary) -> bool:
 	return not p.is_empty() and p["type"] == s["type"] and p["size"] == s["size"]
 
 
-## The one material every part shares: the role palette on UV1, the panel detail on UV2 (multiplied).
+## The one material every part shares: the baked atlas (colour, shadowed corners, plate seams, wear) and its glow.
 static func material() -> StandardMaterial3D:
 	if _mat == null:
 		var m := StandardMaterial3D.new()
-		m.albedo_texture = load(DIR + "palette.png")
+		m.albedo_texture = load(DIR + "parts_albedo.png")
 		m.emission_enabled = true
 		m.emission = Color.BLACK
-		m.emission_texture = load(DIR + "palette_emit.png")
-		m.emission_energy_multiplier = 1.6
-		m.roughness = 0.78
-		m.metallic = 0.08
-		m.detail_enabled = true
-		m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
-		m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
-		m.detail_albedo = load(DIR + "panel_detail.png")
+		m.emission_texture = load(DIR + "parts_emit.png")
+		m.emission_energy_multiplier = 2.2
+		m.roughness = 0.82
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		_mat = m
 	return _mat
 
 
-## A part's mesh arrays carried into ship space by xf: winding turned back where xf mirrors, and UV2 laid by
-## box projection in ship space, so the panels line up across parts at one scale.
+## A part's mesh arrays carried into ship space by xf, winding turned back where xf mirrors.
 static func baked_arrays(id: String, xf: Transform3D) -> Array:
 	var src: Array = info(id)["arrays"]
 	var vs: PackedVector3Array = src[Mesh.ARRAY_VERTEX]
@@ -135,22 +162,13 @@ static func baked_arrays(id: String, xf: Transform3D) -> Array:
 	var nb := xf.basis.inverse().transposed()
 	var ov := PackedVector3Array()
 	var on := PackedVector3Array()
-	var uv2 := PackedVector2Array()
 	ov.resize(vs.size())
 	on.resize(vs.size())
-	uv2.resize(vs.size())
 	for i in vs.size():
 		var p := xf * vs[i]
 		var n := (nb * ns[i]).normalized()
 		ov[i] = p
 		on[i] = n
-		var a := n.abs()
-		if a.x >= a.y and a.x >= a.z:
-			uv2[i] = Vector2(p.z, p.y) / TILE
-		elif a.y >= a.z:
-			uv2[i] = Vector2(p.x, p.z) / TILE
-		else:
-			uv2[i] = Vector2(p.x, p.y) / TILE
 	var oi := ix.duplicate()
 	if xf.basis.determinant() < 0.0:
 		for t in range(0, oi.size(), 3):
@@ -162,7 +180,6 @@ static func baked_arrays(id: String, xf: Transform3D) -> Array:
 	out[Mesh.ARRAY_VERTEX] = ov
 	out[Mesh.ARRAY_NORMAL] = on
 	out[Mesh.ARRAY_TEX_UV] = uv.duplicate()
-	out[Mesh.ARRAY_TEX_UV2] = uv2
 	out[Mesh.ARRAY_INDEX] = oi
 	return out
 

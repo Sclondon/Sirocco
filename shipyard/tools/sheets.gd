@@ -41,7 +41,14 @@ func _run() -> void:
 	holder = Node3D.new()
 	w.add_child(holder)
 	await process_frame
-	var cell := root.get_visible_rect().size
+	var cmp := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--compare="):
+			cmp = a.substr(10)
+	if cmp != "":
+		await _compare(cmp.split(","))
+		quit()
+		return
 	# every part, three-quarter view
 	var shots := []
 	for p in Parts.ORDER:
@@ -153,26 +160,8 @@ func _check(plan, name: String) -> void:
 			po = (n["xf"].basis * Parts.info(n["part"])["plug"]["xf"].basis.y).normalized()
 		worst_dot = maxf(worst_dot, so.dot(po))
 	var pokes := []
-	for a_id in plan.nodes:
-		var plug_at: Vector3 = (plan.nodes[a_id]["xf"] * Parts.info(plan.nodes[a_id]["part"])["plug"]["xf"]).origin
-		for b_id in plan.nodes:
-			if a_id == b_id:
-				continue
-			var inside := 0
-			var vs: PackedVector3Array = pts[a_id]
-			for i in range(0, vs.size(), 2):
-				var p: Vector3 = vs[i]
-				# the collar and neck sit in the parent's pad on purpose
-				if plan.nodes[a_id]["parent"] == b_id and p.distance_to(plug_at) < 1.35:
-					continue
-				if plan.nodes[b_id]["parent"] == a_id:
-					var cplug: Vector3 = (plan.nodes[b_id]["xf"] * Parts.info(plan.nodes[b_id]["part"])["plug"]["xf"]).origin
-					if p.distance_to(cplug) < 1.35:
-						continue
-				if _inside(tms[b_id], p):
-					inside += 1
-			if inside > 0:
-				pokes.append("%s#%d in %s#%d: %d pts" % [plan.nodes[a_id]["part"], a_id, plan.nodes[b_id]["part"], b_id, inside])
+	for c in plan.clashes():
+		pokes.append("%s#%d runs into another part: %d cells" % [c[1], c[0], c[2]])
 	print("SHIP %-8s parts %2d tris %5d  joint gap max %.4f m  facing dot max %.3f (want -1)  pokes %d" % [
 		name, plan.nodes.size(), plan.tris(), worst_gap, worst_dot, pokes.size()])
 	for p in pokes:
@@ -193,3 +182,50 @@ func _inside(tm: TriangleMesh, p: Vector3) -> bool:
 			at = h["position"] + dir * 0.002
 		votes += hits % 2
 	return votes == 2
+
+
+## --compare=fleet:dune_ship,house:karst,plan:courier,part:hull_spine[@pitch@yaw@zoom] : one picture each, same light,
+## written as <out>/compare.png in a row (zoom < 1 goes closer).
+func _compare(items: PackedStringArray) -> void:
+	var shots := []
+	for it in items:
+		var bits := it.split("@")
+		var kv := bits[0].split(":")
+		_clear()
+		match kv[0]:
+			"fleet":
+				holder.add_child(Models.fleet(kv[1]))
+			"house":
+				holder.add_child(Models.house_ship(kv[1]))
+			"plan":
+				var plan := ShipPlan.new()
+				plan.load_file("res://shipyard/ships/%s.json" % kv[1])
+				_show_plan(plan)
+			"part":
+				_show_part(kv[1])
+		var pitch := float(bits[1]) if bits.size() > 1 else -22.0
+		var yaw := float(bits[2]) if bits.size() > 2 else -145.0
+		var zoom := float(bits[3]) if bits.size() > 3 else 1.0
+		shots.append(await _shot_any(pitch, yaw, zoom))
+	_save_grid(shots, mini(shots.size(), 4), out_dir + "/compare.png")
+
+
+func _shot_any(pitch: float, yaw: float, zoom: float) -> Image:
+	var bb := AABB()
+	var first := true
+	for mi in holder.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null or m.mesh is QuadMesh or not (m.mesh is ArrayMesh):
+			continue
+		var a: AABB = m.global_transform * m.get_aabb()
+		bb = a if first else bb.merge(a)
+		first = false
+	var r := bb.size.length() * 0.5
+	var b := Basis.from_euler(Vector3(deg_to_rad(pitch), deg_to_rad(yaw), 0))
+	cam.position = bb.get_center() + b * Vector3(0, 0, r / sin(deg_to_rad(15.0)) * 0.82 * zoom)
+	cam.look_at(bb.get_center(), Vector3.UP)
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	return root.get_texture().get_image()
