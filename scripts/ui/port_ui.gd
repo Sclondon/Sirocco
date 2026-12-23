@@ -278,6 +278,9 @@ func _build_tabs() -> void:
 		b.pressed.connect(func() -> void: show_tab(idx))
 		_tabs.add_child(b)
 		_tab_buttons.append(b)
+	# shown as shipyard, trade, ships: trade in the centre (the user, 2026-12-23, drawing the port's foot); the tab
+	# numbers stay (0 trade, 1 shipyard, 2 ships)
+	_tabs.move_child(_tab_buttons[1], 0)
 	# (no galactic market key here: it opens from the star chart only, the user, 2026-12-23: "I thiught ainsaid the
 	# market button should be on the map screen")
 	_launch = Icon.button("leave", Vector2(150, 100)) # (the flight's leave symbol, so leaving always looks the same)

@@ -108,6 +108,7 @@ func _run() -> void:
 		tb._beam.material = null
 		await _frames(2)
 		await _shot("plainbeam")
+	_stage_line(tb, "pirate")
 	print("BOX frame ", tb._frame.get_global_rect(), " stage ", tb.stage.get_global_rect(), " screen ", tb.size)
 	tb.choose(1, true)
 	await _fly()
@@ -120,6 +121,7 @@ func _run() -> void:
 	tb.finish_text()
 	await _until(func() -> bool: return tb._opt_t >= 0.8)
 	await _shot("6_trader")
+	_stage_line(tb, "trader")
 	tb.choose(1, true)
 	await _fly()
 	await _cards()
@@ -160,3 +162,9 @@ func _cards() -> void:
 		layer.add_child(l)
 	await _frames(3)
 	await _shot("7_cards")
+
+
+## The speaker's room: the stage (its foot on the box's top edge, its top where the figure is cut), in units and px.
+func _stage_line(tb: TalkBox, who: String) -> void:
+	var px := (root.get_final_transform() * tb.stage.get_global_transform_with_canvas()).basis_xform(tb.stage.size)
+	print("STAGE %s units %.0fx%.0f px %.0fx%.0f sk %.2f" % [who, tb.stage.size.x, tb.stage.size.y, px.x, px.y, tb.stage.size.y / TalkBox.STAGE.y])

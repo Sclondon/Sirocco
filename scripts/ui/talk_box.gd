@@ -58,10 +58,11 @@ const GLOW := preload("res://assets/fx/glow.png")
 const BUST_VIEW := "res://scripts/ui/bust_view.gd"
 const GAP := 14.0 # units between the screen's foot and the desk
 const PAD := 16.0 # inside the glass
-const STAGE := Vector2(390, 350) # the speaker's room above the box (units), at most
+const STAGE := Vector2(390, 400) # the speaker's room above the box (units), at most (tall headdresses: a1d3509's)
 const STAGE_MIN := 0.55 # below this share the box gives way by up to half its gap to the desk
 const TOP_KEEP_PX := 40.0 # kept clear at the top of the screen (the notices' projector)
 const HALO := 12.0 # px of soft glow round the glass
+const KEY_PAD := 10.0 # px round a choice key's cartouche (its halo, the buds past its tips)
 ## The frame's design (holo_screen.gdshader's shape: 0 the old cut corners, 1 restrained, 2 richer); per shape the
 ## arch's height and the corners' scoop in units (the user, 2026-12-23: "more curved and Indian looking design")
 static var frame_shape := 2
@@ -88,7 +89,7 @@ var _icon: Icon
 var _name: RuneText
 var _who: RuneText
 var _text: RuneText
-var _choices: VBoxContainer
+var _choices: GridContainer # one column upright; held sideways side by side (the box is wide and low there)
 var _spec := {}
 var _shown := 0.0
 var _reply_t := -1.0
@@ -204,8 +205,9 @@ func _ready() -> void:
 	_text.font_size = 38
 	_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_child(_text)
-	_choices = VBoxContainer.new()
-	_choices.add_theme_constant_override("separation", 8)
+	_choices = GridContainer.new()
+	_choices.add_theme_constant_override("v_separation", 8)
+	_choices.add_theme_constant_override("h_separation", 12)
 	col.add_child(_choices)
 	for r: RuneText in [_name, _who, _text]:
 		r.band = RUNE_BAND
@@ -246,7 +248,9 @@ func open(spec: Dictionary) -> void:
 		c.queue_free()
 	var opts: Array = spec.get("choices", [])
 	for i in opts.size():
-		_choices.add_child(_choice_button(opts[i]))
+		var cb := _choice_button(opts[i])
+		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_choices.add_child(cb)
 	_opt_t = -1.0
 	_pose_options()
 	var was_open := visible and _dir >= 0 and _k > 0.0
@@ -275,6 +279,9 @@ func _speaker_model() -> void:
 			_bust_view.call("clear")
 		else:
 			var kind := "pirate" if _bust == "pirate" else String(spec_voice())
+			var who := String(_spec.get("who", ""))
+			if _bust != "pirate" and who.ends_with(" patrol"): # (patrol officers have their own models: "Karst patrol")
+				kind = who
 			_bust_view.call("show_speaker", kind, _holo)
 			has = bool(_bust_view.call("has_model"))
 		_bust_view.visible = has
@@ -355,12 +362,12 @@ func _choice_button(o: Dictionary) -> Button:
 		m.set_shader_parameter("mode", 2.0)
 		m.set_shader_parameter("shape", float(frame_shape))
 		m.set_shader_parameter("col", _holo)
-		m.set_shader_parameter("pad", 4.0)
+		m.set_shader_parameter("pad", KEY_PAD)
 		plate.material = m
 		b.add_child(plate)
-		var fit := func() -> void:
-			plate.position = Vector2(-4.0, -4.0) / _zk
-			plate.size = b.size + Vector2(8.0, 8.0) / _zk
+		var fit := func() -> void: # (KEY_PAD px round it: the halo and the buds past the tips stay whole)
+			plate.position = Vector2(-KEY_PAD, -KEY_PAD) / _zk
+			plate.size = b.size + Vector2(KEY_PAD, KEY_PAD) * 2.0 / _zk
 			m.set_shader_parameter("px", plate.size * _zk)
 		b.resized.connect(fit)
 		var look := func(down: bool) -> void:
@@ -660,9 +667,12 @@ func _fit() -> void:
 	_body.scale = Vector2(k, k)
 	_body.size = size / k
 	var wide := size.x > size.y
-	# held sideways the screen stands at the left (beside the ship), the beam slanting up to it
-	var w := minf(size.x / k - 32.0, 820.0) if not wide else minf(size.x / k * 0.46, 820.0)
-	var x := (size.x / k - w) * 0.5 if not wide else 16.0
+	# held sideways the box is wide and low, its choices side by side, so the speaker has room in the arch over it
+	# (the coordinator, 2026-12-23: "the speaker behind the arch for every size of box, sideways too")
+	var w := minf(size.x / k - 32.0, 820.0) if not wide else minf(size.x / k - 32.0, 1300.0)
+	var x := (size.x / k - w) * 0.5
+	var n_opt := _choices.get_child_count()
+	_choices.columns = 1 if not wide else (n_opt if n_opt <= 3 else 2)
 	var bottom := size.y
 	if main != null and main.hud != null and main.hud.console != null and main.hud.console.is_visible_in_tree():
 		var con: Console = main.hud.console
@@ -672,6 +682,9 @@ func _fit() -> void:
 		var rim := con.point("BubbleRim").distance_to(bc)
 		if bc.x + rim * 2.0 > x * k and bc.x - rim * 2.0 < (x + w) * k:
 			bottom = minf(bottom, bc.y - rim * 1.45)
+		var band = con.get("band") # (the shield band over the radar, af50922's: the box's foot stays clear of it)
+		if band is Control and (band as Control).visible and (band as Control).size.y > 0.0:
+			bottom = minf(bottom, (band as Control).position.y - 4.0)
 	_panel.custom_minimum_size = Vector2(w, 0)
 	_panel.size = Vector2(w, 0)
 	_panel.reset_size()
@@ -688,10 +701,13 @@ func _fit() -> void:
 		sk = clampf((top - ceiling) / STAGE.y, 0.0, 1.0)
 		if sk < STAGE_MIN: # (a short screen: the box gives way a little, but never onto the desk)
 			sk = minf(STAGE_MIN, maxf(sk, (top + GAP * 0.5 - ceiling) / STAGE.y))
-	var beside := wide and _bust != "" and sk < STAGE_MIN # (held sideways with no room above: beside the box)
+	# (held sideways with no room above and room at the side: beside the box; the wide box leaves none, so this is
+	# only a fallback)
+	var beside := wide and _bust != "" and sk < STAGE_MIN and x + w + STAGE.x * 0.5 < size.x / k
 	if beside:
 		sk = minf(1.0, h * 0.95 / STAGE.y)
 	var ss := STAGE * sk
+	ss.x = minf(ss.x, w * 0.6) # (no wider than the arch: the speaker stands within it)
 	if not beside:
 		top = maxf(top, ceiling + ss.y)
 	_frame.position = Vector2(x, top)
@@ -716,11 +732,12 @@ func _fit() -> void:
 
 
 ## Places the beam, the glow, the screen and the speaker for how far it has opened (_k): the radar pulses and the beam
-## rises over the first 40%, the screen unfolds upward from its foot over the rest, the speaker rising last.
+## rises over the first 40%, the screen unfolds upward from its foot to 80%, the speaker rising last, once the arch is
+## whole (and folding the other way: the speaker sinks first, then the screen folds).
 func _pose() -> void:
 	var beam_k := smoothstep(0.0, 0.45, _k)
-	var screen_k := smoothstep(0.25, 1.0, _k)
-	var stage_k := smoothstep(0.5, 1.0, _k)
+	var screen_k := smoothstep(0.25, 0.8, _k)
+	var stage_k := smoothstep(0.72, 1.0, _k)
 	_frame.scale = Vector2(lerpf(0.6, 1.0, screen_k), maxf(0.02, screen_k))
 	_frame.modulate.a = smoothstep(0.0, 0.3, screen_k)
 	# the speaker rises out of the box's drawn top edge as it unfolds (beside the box: out of the line of its foot),
@@ -778,6 +795,9 @@ class _Beam extends Control:
 			var gr: float = con.call("glass_radius")
 			half = gr * 0.85
 			base = c - Vector2(0.0, gr * 0.35)
+			var band = con.get("band") # (the shield band over the radar: the light comes up from behind it)
+			if band is Control and (band as Control).visible and (band as Control).size.y > 0.0:
+				base.y = minf(base.y, (band as Control).position.y + 2.0)
 		if base.y - foot_y < 12.0: # (the screen stands beside the radar, not over it: no beam)
 			return
 		# (its top meets the box's lower edge between the scooped corners)

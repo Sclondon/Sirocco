@@ -695,7 +695,13 @@ regeneration (`git checkout -- <file>`, then `--import`).
   hologram screen projected from the radar (2026-12-23, the user's drawing; its header has the order) by one straight
   cone of light over the side panels (the user: "Why is the hologram trying to avoid the panel?"), the radar's picture
   off while it projects (`Console.project`, the user's ask); the speaker
-  (BustView's model, or a drawn stand-in) rising out of the box's top edge as it unfolds and standing on it, name and house in its top row, or the
+  (BustView's model, or a drawn stand-in) behind the frame's arch, rising out of the box's top edge once the arch has
+  unfolded (and sinking before it folds), standing in a stage of at most 390x400 units, no wider than the arch (a1d3509
+  frames the figure to the stage's height); **the ornate frame** (the user's pick of two, 2026-12-23, after "more
+  curved and Indian looking": `TalkBox.frame_shape` 2): an ogee arch with lobes and buds over the box, scooped
+  corners, a jali lattice in the arch, the choices as cartouches with buds past their tips (`KEY_PAD` px of room);
+  held sideways the box is wide and low, its choices side by side, so the speaker has room in the arch above it.
+  Name and house in its top row, or the
   narrator's symbol; lines typing in as Guild runes that turn into English (`RuneText`, the GuildScript font copied
   from GuildArchive), then the full-width choices unfolding in one by one, taking taps only once in; a reply line,
   then flight. `tools/holo_talk_v2.gd` (stills, `--clip`). Every word is in
@@ -1273,7 +1279,7 @@ regeneration (`git checkout -- <file>`, then `--import`).
   a lot of work", "you cant scroll the ships menu", picked a bazaar look that "needs to reflect the local to some
   degree", "shouldnt use that exact layout just the vibe" of `art/concept/ui/01_bazaar_skins.png`, then "little 3d
   models that are colored holograms", "the holograms should be full color"). `scripts/ui/port_ui.gd`: a header plate
-  (planet, day, money, the hold as one bar coloured by good), one page per job, then tabs (trade, shipyard, ships)
+  (planet, day, money, the hold as one bar coloured by good), one page per job, then tabs (shown shipyard, trade, ships: trade in the centre, the user's drawing; still tab 0 trade)
   and launch along the bottom (the user, 2026-12-23: "the different shop buttons should go on the bottom"; held
   sideways they stay at the foot of the right column). On the trade page the name row is hidden (the name stands on
   the planet) and money and hold preview the pending deal, red when short (`PortUI._refresh_header`). Market: a stall of bays (2 across, 4 held sideways), each with its good's buy (up) and sell (down) price and

@@ -97,7 +97,16 @@ func _run() -> void:
 		main.add_child(t)
 		var s := k % Data.SYSTEMS.size()
 		t.position = Data.system_pos(s)
-		await _case("trader %s" % Data.system_name(s), func() -> void: main.meet_trader(t), k % 2, F)
+		# ("Trade cards" opens the swap view, which holds the game; its deny key with nothing in the deal leaves)
+		await _case("trader %s" % Data.system_name(s), func() -> void: main.meet_trader(t), k % 2, F if k % 2 == 1 else Main.S.POPUP)
+		if k % 2 == 0 and main.has_meta("swap_view"):
+			(main.get_meta("swap_view") as SwapView)._on_deny()
+			await _frames(2)
+			main.talk.choose(0, true) # (the trader's parting line)
+			await _frames(3)
+			if main.state != F:
+				print("FAIL trader %s: the swap view's leave: state %d" % [Data.system_name(s), main.state])
+				fails += 1
 		seen[main._trader_voice(t)] = true
 		t.queue_free()
 	print("trader voices heard: ", seen.keys())

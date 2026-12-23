@@ -127,12 +127,12 @@ void fragment() {
 		float d = cart_d(q, g);
 		float bud = 0.0;
 		if (shape > 1.5) {
-			float br = max(1.6, g.y * 0.035);
+			float br = max(2.2, g.y * 0.04);
 			bud = max(1.0 - smoothstep(br - 0.8, br + 0.8, length(q - vec2(-br * 2.6, hh))),
 				1.0 - smoothstep(br - 0.8, br + 0.8, length(q - vec2(g.x + br * 2.6, hh))));
 		}
 		if (d < 0.0) {
-			float halo = exp(d / max(pad * 0.5, 0.5)) * 0.3 * bright; // (d is negative out here)
+			float halo = exp(d / max(min(pad, 4.0) * 0.5, 0.5)) * 0.3 * bright; // (d is negative out here; pad past 4 px is room for the buds)
 			COLOR = vec4(lit, max(halo, bud * 0.9 * bright) * col.a);
 		} else {
 			float edge = 1.0 - smoothstep(1.0, 2.6, d);
