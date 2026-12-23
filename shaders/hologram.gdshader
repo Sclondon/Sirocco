@@ -12,11 +12,19 @@ uniform float bright = 1.0;   // raised while the good is picked
 uniform float alpha = 0.95;  // nearly solid: see-through over a dark card read as grey-brown
 uniform float mode = 0.0;     // 0 model, 1 base disc, 2 beam
 uniform float seed = 0.0;     // so the goods don't flicker together
+// an optional rim light round the parts a good marks in its vertex colour (Labor's worker, a silhouette): rim_k 0 is off
+uniform float rim_k = 0.0;
+uniform vec4 rim_col : source_color = vec4(1.0, 0.72, 0.38, 1.0);
+uniform vec3 rim_dir = vec3(0.0);  // model space: the rim is strongest on faces turned this way (0: even all round)
 
 varying vec3 lpos;
+varying vec3 lnrm;
+varying float rmask;
 
 void vertex() {
 	lpos = VERTEX;
+	lnrm = NORMAL;
+	rmask = COLOR.r;
 }
 
 float hash(float n) {
@@ -50,6 +58,11 @@ void fragment() {
 		float scan = 0.93 + 0.07 * sin(FRAGCOORD.y * 1.7 - TIME * 9.0);
 		float sweep = smoothstep(0.95, 1.0, fract(lpos.y * 0.9 - TIME * 0.45 + seed));
 		c = c * scan * flick * bright + glow_col.rgb * (fres * 0.3 + sweep * 0.12);
+		if (rim_k > 0.0) {
+			float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0); // a thin line, the body left dark
+			float side = length(rim_dir) > 0.0 ? 0.35 + 0.65 * clamp(dot(normalize(lnrm), normalize(rim_dir)) * 0.5 + 0.5, 0.0, 1.0) : 1.0;
+			c += rim_col.rgb * (rim_k * edge * side * rmask * flick * bright);
+		}
 		ALBEDO = c;
 		ALPHA = alpha * (0.94 + 0.06 * scan) + fres * 0.05;
 	}

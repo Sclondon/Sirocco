@@ -713,6 +713,31 @@ regeneration (`git checkout -- <file>`, then `--import`).
   of top speed). Pirates keep their own rule but wait `pirate_pause` (20 s of flight) after another encounter.
   `tools/hail_check.gd`: the bot flies to Earth from three sides with the pause run out (0 hails each; 2 each with
   the old rule) and then flies up to a lane trader in open space (1 hail). Numbers Claude's.
+- **Sound** (the user, 2026-12-23: voices "banjo kazooie style", then music and effects; the first samples approved:
+  "The voices sound good", "The audio sounds good"). Two autoloads: `Sounds` (`scripts/sound.gd`, `Sound.me`) and
+  `Voices` (`scripts/voice.gd`, `Voice.me`).
+  - **Voices**: 7 synthesised syllables per voice (pirate, trader, Ossuren, Vael, Karst, Nacre, keeper, Corith), made
+    by `tools/render_voices.gd`, no samples. The encounter box calls `begin` / `shown(n)` (a letter counts when its
+    rune appears) / `stop`, and rests `Voice.pause_after(c)` at commas and stops; `say()` is for lines that show
+    whole (the plea card). `syllable` fires for mouths, muted or not. The narrator is silent.
+  - **Music and effects** come from the sound agent's workshop (`C:\Projects\AudioWorkshop\sirocco`, LIST.md says
+    what each is for, SOURCES.md the credits, all CC0). The balance is baked into the files: everything plays at 0 dB.
+    Three buses under Master (Music, Effects, Voices), each with a level kept in `user://settings.cfg` [sound], plus
+    one mute for all (the speaker key on the ship viewer, `MuteKey`, self-contained so it can move).
+  - **Rules**: no sound before the first press, and the master is muted while the page is hidden or unfocused.
+    Effects are loaded at start and handed to the browser as samples (no first-play stall), at most 10 at once.
+    Music is streamed (`PLAYBACK_TYPE_STREAM`, never decoded whole into the page) and loaded when first wanted. It
+    only fades (`Sound._change`, the workshop's notes): battle comes 1.667 s into its sting; after battle_end,
+    flying returns from 5 s; flying resumes where it stopped; shops play by the port's faction (Ossuren's for the
+    rest). The music dips 5 dB while someone speaks.
+  - **Engine**: low and high loops crossfaded and pitched by speed (x0.75 for the Barge), plus the fold's charge,
+    open, loop and drop.
+  - **Hooks** read the game without editing other agents' files: signals from Piracy, TalkBox, TradeExchange and
+    CardTow; each frame's Main state and bullets, the fold drive, and the console's keys, lever, fire dome and notice
+    projector. Every button is a tap. One line in `Main._blast` calls `Sound.blast`.
+  - `tools/voice_check.gd` (0 fails); `tools/sound_tour.gd` is about a minute of play with each sound printed, and
+    can be recorded with `--write-movie` to hear the mix.
+  - Picks and numbers are Claude's.
 - **Other ships shrink with distance, never pop** (the user, 2026-12-22: "ships often pop in an out of existence,
   they should instead just shrink when they get too far away"). One curve, `scripts/far_size.gd` (`FarSize`), for
   every ship the player doesn't fly, by its distance from the player's ship (through a live gate mouth too,
@@ -1237,7 +1262,7 @@ regeneration (`git checkout -- <file>`, then `--import`).
   (`tools/build_goods.py`, Blender: `assets/models/goods/<good>.glb` by lower-case good name, a crate for any good
   without one; colours painted into ONE shared palette texture, `goods_palette.png`; `.blend` in `art/goods/`),
   drawn by ONE shader, `shaders/hologram.gdshader` (the model's colours a little see-through, scanlines, flicker, a
-  rising sweep, an edge glow; modes for the projector disc and beam in the skin's glow colour), all in ONE
+  rising sweep, an edge glow; modes for the projector disc and beam in the skin's glow colour); optional per good, both in  by model name:  a warm rim light on the parts the glb marks in its colour attribute ( RIM; the shader's , 0 off) and  a to-and-fro swing about the front instead of turning round (Labor's miner: a silhouette, read in profile, 35 degrees either way), all in ONE
   SubViewport over the stall (`scripts/ui/holo_stage.gd`, `HoloStage`; an orthographic camera, each hologram placed
   over its bay's spot every frame). The ships page uses a second HoloStage with the hull solid and lit. Why: the
   user's asks; one view and one shader program keep a phone to one extra pass and one compile. Alternatives: a

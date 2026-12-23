@@ -1040,34 +1040,34 @@ def labor():
         f = Vector(foot) + Vector((0, sy * 0.06, 0))
         kn = Vector(knee) + Vector((0, sy * 0.06, 0))
         h = hip + Vector((0, sy * W, 0))
-        rod(bm, h, kn, 0.064, 0.05, 10, S)
-        rod(bm, kn, f, 0.05, 0.036, 10, S)
-        _ball(bm, kn, 0.05, S)
+        rod(bm, h, kn, 0.056, 0.044, 10, S)
+        rod(bm, kn, f, 0.044, 0.032, 10, S)
+        _ball(bm, kn, 0.044, S)
         box(bm, (f.x + 0.035, f.y, 0.075), (0.14, 0.075, 0.06), S, taper=0.85)  # the boot, toe forward
     # pelvis to chest: a heavy trunk leaning forward
     neck = Vector((0.03, 0.0, 0.65))
     revolve(bm, [(0, -0.04, S), (0.085, -0.03, S), (0.09, 0.05, S), (0.1, 0.14, S), (0.115, 0.21, S), (0.075, 0.27, S),
-                 (0, 0.28, S)], 14, aim(hip, neck - hip) @ Matrix.Diagonal((1.0, 1.45, 1.0, 1.0)))
-    _ball(bm, neck + Vector((0.0, 0, 0.065)), 0.06, S, sx=0.95, sz=1.1)  # the head, bowed a little toward the work
+                 (0, 0.28, S)], 14, aim(hip, neck - hip) @ Matrix.Diagonal((0.9, 1.3, 1.0, 1.0)))
+    _ball(bm, neck + Vector((0.045, 0, 0.06)), 0.062, S, sx=0.95, sz=1.1)  # the head, forward of the arms, toward the work
     # arms raised, both hands on the haft over and behind the head
-    grip = Vector((-0.08, 0.0, 0.92))
+    grip = Vector((-0.12, 0.0, 0.97))
     for sy in (1, -1):
-        sh = neck + Vector((-0.01, sy * 0.13, -0.04))
-        el = Vector((0.02, sy * 0.13, 0.8))
-        _ball(bm, sh, 0.058, S)
-        rod(bm, sh, el, 0.05, 0.04, 10, S)
-        _ball(bm, el, 0.04, S)
-        rod(bm, el, grip + Vector((0, sy * 0.025, 0)), 0.04, 0.032, 10, S)
-    _ball(bm, grip + Vector((0, 0, 0)), 0.035, S, sy=1.6)
-    # the pick: the haft from the grip back and down, the curved head crosswise at its end
-    end = Vector((-0.44, 0.0, 0.72))
-    rod(bm, grip + (grip - end).normalized() * 0.03, end, 0.02, 0.022, 8, S)
+        sh = neck + Vector((-0.03, sy * 0.12, -0.045))
+        el = Vector((-0.05, sy * 0.11, 0.8))  # (behind the head, so the head stands clear)
+        _ball(bm, sh, 0.05, S)
+        rod(bm, sh, el, 0.042, 0.034, 10, S)
+        _ball(bm, el, 0.034, S)
+        rod(bm, el, grip + Vector((0, sy * 0.025, 0)), 0.034, 0.028, 10, S)
+    _ball(bm, grip, 0.032, S, sy=1.6)
+    # the pick: a long plain haft from the grip back and a little up, against the sky; the curved head crosswise at its end
+    end = Vector((-0.5, 0.0, 0.93))
+    rod(bm, grip + (grip - end).normalized() * 0.03, end, 0.018, 0.02, 8, S)
     d = (end - grip).normalized()
     n = Vector((d.z, 0, -d.x))  # square to the haft, in the swing's plane (points up and toward the back)
     pts = []  # one bar tip to tip, thick at the haft, curving back at both points
     for i in range(11):
         t = i / 5 - 1
-        ln = 0.2 if t > 0 else 0.17
+        ln = 0.17 if t > 0 else 0.15
         pts.append((end + n * (ln * t) + d * (-0.05 * t * t), 0.03 - 0.024 * abs(t)))
     for i in range(10):
         p0, p1 = Vector(pts[i][0]), Vector(pts[i + 1][0])  # (each turned its own way, so no two rings share a point)
@@ -1076,6 +1076,7 @@ def labor():
     return bm
 
 
+RIM = {"labor": ["shade"]}  # goods whose parts get the hologram's rim light (the worker, not the rock)
 LIGHTS["labor"] = [((0.27, 0.0, 0.5), (1.0, 0.6, 0.2), 1.5, 0.04)]
 GOODS["labor"] = labor
 
@@ -1404,6 +1405,14 @@ def main():
             p.use_smooth = True
         me.set_sharp_from_angle(angle=math.radians(40))
         bad += check(ob)
+        if name in RIM:  # the parts the hologram outlines (its rim_k): a colour attribute, 1 on them, 0 elsewhere
+            ca = me.color_attributes.new("rim", "BYTE_COLOR", "CORNER")
+            on = {_mi[k] for k in RIM[name] if k in _mi}
+            for p in me.polygons:
+                v = 1.0 if p.material_index in on else 0.0
+                for li in p.loop_indices:
+                    ca.data[li].color = (v, v, v, 1.0)
+            me.color_attributes.active_color = ca
         bpy.ops.object.select_all(action="DESELECT")
         ob.select_set(True)
         bpy.context.view_layer.objects.active = ob
@@ -1447,7 +1456,8 @@ def main():
         ob.select_set(True)
         bpy.context.view_layer.objects.active = ob
         bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + ".glb"), use_selection=True, export_apply=True,
-                                  export_yup=True, export_image_format="NONE")
+                                  export_yup=True, export_image_format="NONE",
+                                  export_vertex_color="ACTIVE" if name in RIM else "MATERIAL")
     for name in MARBLES:  # the spices: one glass mesh each, no palette
         if name not in ONLY:
             continue

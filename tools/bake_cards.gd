@@ -1036,6 +1036,10 @@ func _labor(p: Painter) -> void:
 	p.draw_arc(sun, 23.5, 0, TAU, 40, EMBER, 2.4, true)
 	p.draw_circle(sun, 21.0, Color(0.02, 0.02, 0.04), true, -1.0, true)
 	p.draw_arc(sun, 21.0, 0, TAU, 40, E, 1.8, true)
+	# the pit's light: a soft warm glow where the hologram stands, so its dark worker reads against it
+	for k in 14:
+		var r := 78.0 - k * 5.0
+		p.draw_circle(Vector2(92, 168), r, Color(EMBER.r, EMBER.g * 0.85, EMBER.b * 0.6, 0.035 + k * 0.006), true, -1.0, true)
 	# the pit: steps cut down and inward from the rim to the floor
 	var rim := 100.0
 	var steps := 5
