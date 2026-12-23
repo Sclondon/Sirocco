@@ -1129,6 +1129,8 @@ func open_map() -> void:
 
 
 func close_map() -> void:
+	if hud.map.visible and hud.map.swoop_back():
+		return # the chart flies the camera back down to the ship first, then calls close_map again (MapCamera)
 	hud.map.hide()
 	if state == S.MAP:
 		state = S.FLY

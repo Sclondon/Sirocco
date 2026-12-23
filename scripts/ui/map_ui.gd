@@ -16,6 +16,10 @@ extends Control
 ##     you can't make it, and a set-course key that hands the gate passages and the goal to Main.set_route.
 ## Look after the console's screen (its ink on dark glass, scanlines, Rajdhani). Layout, glyphs and numbers are
 ## Claude's picks (2026-12-21).
+## Since the user's "rather than being a different screen, it should just zoom out and look down on the real galaxy"
+## (2026-12-22) there is no drawn backdrop: opening flies the game's own camera up (MapCamera) and these marks are
+## drawn over the real view, placed through that camera. The baked backdrop, grid and scanlines are retired (kept in
+## the file, not drawn).
 
 signal picked(i: int) # kept for old callers; the chart now sets routes itself (Main.set_route)
 signal closed
@@ -69,6 +73,8 @@ var _theme: Theme
 var _layer := 0 # the layer shown (Data.LAYERS); opens on the one flown
 var _layer_keys: Array[Button] = []
 var _switch_i: Icon
+var _mcam := MapCamera.new() # flies main.cam up to look down on the galaxy, and back
+var _plane_y := 0.0 # the height of the plane the camera looks at (the shown layer's, eased)
 
 
 func _ready() -> void:
@@ -92,15 +98,10 @@ func _ready() -> void:
 	_build_layer_keys()
 	_build_card()
 	resized.connect(_fit)
-	# the console under the chart takes its touches in _input, before any button here: off while the chart is open
+	# hidden by anyone (Hud._hide_all too): the camera, console and markers are given back at once
 	visibility_changed.connect(func() -> void:
-		# the 2048 px galaxy picture (~21 MB on the GPU) is held only while the chart is open (phone memory)
-		if visible and _tex == null and ResourceLoader.exists(MAP_TEX):
-			_tex = load(MAP_TEX)
-		elif not visible:
-			_tex = null
-		if main != null and main.hud != null and main.hud.console != null:
-			main.hud.console.visible = not visible)
+		if not visible:
+			_give_back())
 	hide()
 
 
@@ -282,9 +283,66 @@ func open() -> void:
 	_easing = false
 	_touches.clear()
 	show_layer(Data.current_layer)
+	_plane_y = Data.layer_y(_layer, main.layer_f)
 	if not sel.is_empty():
 		_pick(sel, false)
+	_mcam.main = main
+	_mcam.begin()
+	modulate.a = 0.0
 	queue_redraw()
+
+
+## Main.close_map asks first: true while the camera flies back down to the ship (Main.close_map is called again
+## when it lands), false when the chart can close now.
+func swoop_back() -> bool:
+	if not _mcam.engaged:
+		return false
+	_mcam.back()
+	_touches.clear()
+	_easing = false
+	return true
+
+
+## The camera exactly as it was, and the console and markers back.
+func _give_back() -> void:
+	_mcam.release()
+	if main == null or main.hud == null:
+		return
+	if main.hud.console != null:
+		main.hud.console.position.y = 0.0
+		main.hud.console.modulate.a = 1.0
+		main.hud.console.visible = true
+	if main.hud.markers != null:
+		main.hud.markers.visible = true
+	if main.hud.top_bar != null:
+		main.hud.top_bar.modulate.a = 1.0
+
+
+## The move up or down: the camera, the chart fading in over it, the console sliding off the bottom.
+func _swoop(delta: float) -> void:
+	var cam: Camera3D = main.cam
+	var side := size.x if cam.keep_aspect == Camera3D.KEEP_WIDTH else size.y
+	_plane_y = lerpf(_plane_y, Data.layer_y(_layer, main.layer_f), 1.0 - exp(-delta * 6.0))
+	if _mcam.step(delta, Vector3(_vc.x, _plane_y, _vc.y), MapCamera.height_for(side / _vs)):
+		main.close_map() # landed back on the ship
+		return
+	var e := _mcam.ease_t()
+	# the marks come in over the last part of the move up, and go over the first part of the move down
+	modulate.a = clampf((e - 0.55) / 0.4, 0.0, 1.0)
+	var con: Console = main.hud.console
+	if con != null:
+		con.visible = _mcam.t < 1.0 # (hidden it takes no touches: it reads them before any button here)
+		con.position.y = (con.size.y - con.top()) * 1.15 * e
+		con.modulate.a = 1.0 - e
+	if main.hud.markers != null:
+		main.hud.markers.visible = false
+	if main.hud.top_bar != null:
+		main.hud.top_bar.modulate.a = 1.0 - e # (the readouts go with the console)
+
+
+## Taking touches only while the camera is still over the chart (not mid-move).
+func _settled() -> bool:
+	return _mcam.engaged and _mcam.dir == 0
 
 
 ## Kept for old tools: s >= 0 eases onto system s, -1 back to the whole map.
@@ -349,8 +407,17 @@ func _ease_to(c: Vector2, sc: float) -> void:
 	_easing = true
 
 
-func _to_screen(p: Vector3) -> Vector2:
-	return size * 0.5 + (Vector2(p.x, p.z) - _vc) * _vs
+## Where a place shows on the chart: through the camera at its layer's height (`l`; 99 is the shown layer), so the
+## marks sit on the real view and other layers show their depth. Behind the camera: far off screen.
+func _to_screen(p: Vector3, l := 99) -> Vector2:
+	if not _mcam.engaged:
+		return size * 0.5 + (Vector2(p.x, p.z) - _vc) * _vs
+	var cam: Camera3D = main.cam
+	var q := p
+	q.y += Data.layer_y(_layer if l == 99 else l, main.layer_f)
+	if cam.is_position_behind(q):
+		return Vector2(-1e5, -1e5)
+	return get_global_transform_with_canvas().affine_inverse() * cam.unproject_position(q)
 
 
 func _to_world(sp: Vector2) -> Vector2:
@@ -367,6 +434,9 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	_t += delta
+	_swoop(delta)
+	if not visible:
+		return
 	if _easing:
 		var k := 1.0 - exp(-delta * 7.0)
 		# ease the scale in log space and keep the centre moving with it
@@ -384,6 +454,9 @@ func _process(delta: float) -> void:
 # ---------------------------------------------------------------- touches
 
 func _gui_input(event: InputEvent) -> void:
+	if not _settled():
+		accept_event()
+		return
 	if event is InputEventScreenTouch:
 		var e := event as InputEventScreenTouch
 		if e.pressed:
@@ -639,16 +712,12 @@ func _on_screen(p: Vector2, pad: float) -> bool:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), BG)
 	if main == null or main.run == null:
 		return
 	_hits.clear()
 	var ci := _close_in()
-	# the galaxy, dimmer as the chart closes in on a system
-	if _tex != null:
-		var tl := _to_screen(Vector3(MAP_MID.x - MAP_SIZE * 0.5, 0.0, MAP_MID.y - MAP_SIZE * 0.5))
-		draw_texture_rect(_tex, Rect2(tl, Vector2.ONE * MAP_SIZE * _vs), false, Color(0.9, 1.0, 1.0, lerpf(1.0, 0.35, ci) * (1.0 if _layer == 0 else 0.45)))
-	_grid()
+	# (retired with the drawn screen: the BG fill, the baked galaxy picture MAP_TEX, _grid and _scan; the real galaxy
+	# is under the chart now)
 	_danger()
 	_lanes(ci)
 	_gates()
@@ -660,7 +729,6 @@ func _draw() -> void:
 	_traffic()
 	_ship()
 	_selection()
-	_scan()
 
 
 ## A faint holo grid: rings round the core and spokes, finer as you zoom in.
@@ -818,7 +886,7 @@ func _wonders(ci: float) -> void:
 	if main.wonders == null:
 		return
 	for k in main.wonders.count():
-		var p := _to_screen(main.wonders.pos(k))
+		var p := _to_screen(main.wonders.pos(k), Wonders.layer(k))
 		if not _on_screen(p, 80.0 * _k):
 			continue
 		var s := {"kind": "wonder", "i": k, "pos": main.wonders.pos(k), "name": main.wonders.wonder_name(k),
@@ -835,7 +903,7 @@ func _wonders(ci: float) -> void:
 func _systems(ci: float) -> void:
 	var spice := Data.spice_worlds()
 	for s in Data.SYSTEMS.size():
-		var p := _to_screen(Data.system_pos(s))
+		var p := _to_screen(Data.system_pos(s), _sys_layer(s))
 		if not _on_screen(p, Data.system_reach(s) * _vs + 80.0 * _k):
 			continue
 		if _sys_layer(s) != _layer:
@@ -954,7 +1022,7 @@ func _traffic() -> void:
 
 
 func _ship() -> void:
-	var p := _to_screen(main.ship.position)
+	var p := _to_screen(main.ship.position, Data.current_layer)
 	if _layer != Data.current_layer: # you fly another layer: a faint mark and which way it is
 		draw_arc(p, 12.0 * _k, 0.0, TAU, 24, Color(1, 1, 1, 0.35), 2.0 * _k, true)
 		_chevron(p + Vector2(0, -22.0) * _k, signi(Data.current_layer - _layer), 7.0 * _k, Color(1, 1, 1, 0.45))
