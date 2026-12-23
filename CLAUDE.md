@@ -13,6 +13,13 @@ the tab: Emscripten's GL id tables all grow with one shared counter; the tool's 
 is GameCommon's `web/patch_web_gl.js`; `tools/rc_check/serve.js` refuses an unpatched build), commit `build/` with the
 source, then bump `?v=` on SIROCCO_URL in the site's games.tsx (`arcade-publish` skill). Godot 4.8's export templates
 are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contained mode), not %APPDATA%.
+**.import files** (2026-12-23): every `--import` or editor run rewrites all of them with LF line endings;
+`.gitattributes` keeps them LF so that no longer shows hundreds as changed. A `.import` with a new uid,
+`mipmaps/generate=false`, `compress/mode=0` and no `size_limit` is Godot's default regeneration, not anyone's edit:
+it happens when Godot imports while the file is missing or half-written (a run during a merge or checkout), and
+for textures extracted from a glb (`generator_parameters` md5) when the glb reimports (the cities). Never run Godot
+in a tree mid-merge or mid-checkout; after one, `git diff --ignore-cr-at-eol -- '*.import'` and restore what is only
+regeneration (`git checkout -- <file>`, then `--import`).
 
 ## Whose calls
 - The user's: Trade Winds-style trading between planets you fly up to; encounters like pirates; ships are spaceships,
