@@ -499,7 +499,9 @@ func _sched_step(delta: float) -> void:
 				if not holds:
 					sh["t"] = float(sh["t"]) + delta
 				_move(p, float(sh["t"]) / LEAVE_TIME, true)
+				_bow(p, delta, true, holds)
 				if float(sh["t"]) >= LEAVE_TIME:
+					_bow_end(p, true)
 					sh["phase"] = P.AWAY
 					sh["arrive"] = day + float(sh["travel"])
 			P.AWAY:
@@ -515,11 +517,53 @@ func _sched_step(delta: float) -> void:
 				if not holds:
 					sh["t"] = float(sh["t"]) + delta
 				_move(p, 1.0 - float(sh["t"]) / ARRIVE_TIME, false)
+				_bow(p, delta, false, holds)
 				if float(sh["t"]) >= ARRIVE_TIME:
 					_move(p, 0.0, false)
+					_bow_end(p, false)
 					sh["phase"] = P.PARKED
 					sh["since"] = day
 					sh["until"] = day + float(sh.get("park", PARK_MIN))
+
+
+## The bow wave of a tube on the move (the coordinator's brief: "folds away with a short bow wave in the wake-lens
+## style"): each tube of pair p on the layer flown and within BOW_NEAR of the ship drives a wave in the galaxy's wake
+## (Galaxy.wake_drive), as strong as it is fast, the size of the tube as it folds. Claude's numbers.
+const BOW_NEAR := 4000.0
+const BOW_FULL := 150.0 # a tube this fast (units a second) makes a full-strength wave
+const BOW_STRENGTH := 1.5 # its wave at full speed against a folding ship's (1; the wake caps at 1.5)
+const BOW_RUN_ON := 120.0 # an arriving tube stops: its wave rolls on past it at least this fast and settles
+const BOW_SETTLE := 2.5 # seconds a highliner's wave takes to settle (the ship's: Galaxy.FREE_SETTLE)
+var _bow_last := {} # gate -> its place last frame
+
+
+func _bow(p: int, delta: float, leaving: bool, holds: bool) -> void:
+	if main.galaxy == null or holds or delta <= 0.0:
+		return
+	for k in 2:
+		var i := p * 2 + k
+		var g := gates[i]
+		var at: Vector3 = g["pos"]
+		var last: Vector3 = _bow_last.get(i, at)
+		_bow_last[i] = at
+		var near: bool = int(g["layer"]) == Data.current_layer and main.ship != null 				and _flat(main.ship.position).distance_to(at) < BOW_NEAR
+		if not near:
+			main.galaxy.wake_let_go(i, 0.0, 0.4)
+			continue
+		var v := (at - last) / delta
+		var out := (g["axis"] as Vector3) * (1.0 if k == 0 else -1.0)
+		var dir := out if leaving else -out
+		var fold := float(g.get("fold", 1.0))
+		var w := BOW_STRENGTH * smoothstep(0.0, BOW_FULL, v.length()) * clampf(fold * 1.5, 0.0, 1.0)
+		var half := Vector3(OUTER, OUTER, HALF) * maxf(fold, 0.1)
+		main.galaxy.wake_drive(i, at, dir, v.length(), w, half, delta)
+
+
+func _bow_end(p: int, leaving: bool) -> void:
+	for k in 2:
+		_bow_last.erase(p * 2 + k)
+		if main.galaxy != null:
+			main.galaxy.wake_let_go(p * 2 + k, 0.0 if leaving else BOW_RUN_ON, BOW_SETTLE)
 
 
 ## Leaving (u 0..1) or arriving (u 1..0): each tube runs out along its axis, away from its own end, and folds away
