@@ -823,8 +823,8 @@ func _want_on(ci: CanvasItem, p: int, box: Rect2) -> void:
 	var ink := Color(INK, a)
 	var card := func(c: Vector2, hh: float) -> Rect2:
 		var r := Rect2(c - Vector2(cw, hh) * 0.5, Vector2(cw, hh))
-		ci.draw_rect(r, Color(PLATE, 0.9 * a))
-		ci.draw_rect(r, ink, false, 2.0)
+		_c_rect(ci, r, Color(PLATE, 0.9 * a))
+		_c_rect(ci, r, ink, false, 2.0)
 		return r
 	match String(w.get("kind", "")):
 		"suit": # a fan of that faction's cards
@@ -842,7 +842,7 @@ func _want_on(ci: CanvasItem, p: int, box: Rect2) -> void:
 		"sets": # two alike, side by side
 			for k in 2:
 				var r: Rect2 = card.call(mid + Vector2((k - 0.5) * cw * 1.15, 0), h)
-				ci.draw_circle(r.get_center(), cw * 0.16, ink, true, -1.0, true)
+				_c_circle(ci, r.get_center(), cw * 0.16, ink, true, -1.0, true)
 		"faces": # the spices
 			var r: Rect2 = card.call(mid, h)
 			_good_icon(ci, 1, r.get_center(), cw * 0.95, a)
@@ -855,9 +855,9 @@ func _good_icon(ci: CanvasItem, g: int, at: Vector2, size_px: float, a: float) -
 		_goods_tex[name] = load(path) if ResourceLoader.exists(path) else null
 	var tex: Texture2D = _goods_tex[name]
 	if tex != null:
-		ci.draw_texture_rect(tex, Rect2(at - Vector2(size_px, size_px) * 0.5, Vector2(size_px, size_px)), false, Color(1, 1, 1, a))
+		_c_texture_rect(ci, tex, Rect2(at - Vector2(size_px, size_px) * 0.5, Vector2(size_px, size_px)), false, Color(1, 1, 1, a))
 	else:
-		ci.draw_circle(at, size_px * 0.2, Color(INK, a), true, -1.0, true)
+		_c_circle(ci, at, size_px * 0.2, Color(INK, a), true, -1.0, true)
 
 func _num(v: float) -> String:
 	return str(ceili(v)) if v >= 10.0 else "%.1f" % v
@@ -1279,7 +1279,7 @@ func _draw_territory(ci: CanvasItem) -> void:
 		var mid := Color(col, a * 0.75)
 		var rim := Color(col, a * 0.3)
 		for n in PROV_N:
-			ci.draw_primitive(PackedVector2Array([c, pts[n], pts[(n + 1) % PROV_N]]),
+			_c_primitive(ci, PackedVector2Array([c, pts[n], pts[(n + 1) % PROV_N]]),
 				PackedColorArray([mid, rim, rim]), PackedVector2Array())
 
 
@@ -1308,12 +1308,12 @@ func _draw_borders() -> void:
 				var gap := bool(p["dash"]) and (n / 3) % 2 == 1
 				if skip or gap:
 					if run.size() > 1:
-						draw_polyline(run, Color(col, (0.8 if ring == 0 else 0.3) * kk), (1.6 if ring == 0 else 1.0) * _k, true)
+						_c_polyline(self, run, Color(col, (0.8 if ring == 0 else 0.3) * kk), (1.6 if ring == 0 else 1.0) * _k, true)
 					run = PackedVector2Array()
 				else:
 					run.append(pts[m])
 			if run.size() > 1:
-				draw_polyline(run, Color(col, (0.8 if ring == 0 else 0.3) * kk), (1.6 if ring == 0 else 1.0) * _k, true)
+				_c_polyline(self, run, Color(col, (0.8 if ring == 0 else 0.3) * kk), (1.6 if ring == 0 else 1.0) * _k, true)
 
 
 ## With the chart open and pulled out, the galaxy's own colour eases down (less saturated, a little darker, space
@@ -1342,15 +1342,15 @@ func _contest_on(ci: CanvasItem, at: Vector2, r: float, w: float, hold: Dictiona
 	var h := _poly(at, r, 6, PI / 6.0) # 1 bottom, 4 top
 	var left := PackedVector2Array([h[1], h[2], h[3], h[4]])
 	var right := PackedVector2Array([h[4], h[5], h[0], h[1]])
-	ci.draw_colored_polygon(left, Color(hc, 0.25))
-	ci.draw_colored_polygon(right, Color(rc, 0.25))
-	ci.draw_polyline(left, hc, w * 1.6, true)
-	ci.draw_polyline(right, rc, w * 1.6, true)
+	_c_colored_polygon(ci, left, Color(hc, 0.25))
+	_c_colored_polygon(ci, right, Color(rc, 0.25))
+	_c_polyline(ci, left, hc, w * 1.6, true)
+	_c_polyline(ci, right, rc, w * 1.6, true)
 	var g := float(hold.get("gain", 0.0))
 	var gc := rc if g > 0.0 else hc
 	var s := r * (0.42 + 0.25 * absf(g))
 	var tip := at + Vector2(-r * 1.15, -r * 1.05) # (top left: the spice flask sits top right)
-	ci.draw_colored_polygon(PackedVector2Array([tip + Vector2(0, -s), tip + Vector2(s * 0.85, s * 0.6),
+	_c_colored_polygon(ci, PackedVector2Array([tip + Vector2(0, -s), tip + Vector2(s * 0.85, s * 0.6),
 		tip + Vector2(-s * 0.85, s * 0.6)]), Color(gc, 0.6 + 0.4 * absf(g)))
 
 
@@ -1362,7 +1362,7 @@ func _emblem_on(ci: CanvasItem, f: int, at: Vector2, size_px: float, a := 1.0) -
 		return
 	var rect := Rect2(at - Vector2(size_px, size_px) * 0.5, Vector2(size_px, size_px))
 	var src := Rect2(GoodsCard.THRONE_SMALL) if f == Data.EMPEROR else Rect2(GoodsCard.emblem_small_rect(f))
-	ci.draw_texture_rect_region(tex, rect, src, Color(1, 1, 1, a))
+	_c_texture_rect_region(ci, tex, rect, src, Color(1, 1, 1, a))
 
 
 
@@ -1370,8 +1370,8 @@ func _text(at: Vector2, t: String, fs: float, c: Color) -> void:
 	var font := Skins.font()
 	var f := int(fs * _k)
 	var w := 600.0 * _k
-	draw_string_outline(font, at - Vector2(w * 0.5, 0), t, HORIZONTAL_ALIGNMENT_CENTER, w, f, int(6 * _k), Color(0, 0, 0, 0.85))
-	draw_string(font, at - Vector2(w * 0.5, 0), t, HORIZONTAL_ALIGNMENT_CENTER, w, f, c)
+	_c_string_outline(self, font, at - Vector2(w * 0.5, 0), t, HORIZONTAL_ALIGNMENT_CENTER, w, f, int(6 * _k), Color(0, 0, 0, 0.85))
+	_c_string(self, font, at - Vector2(w * 0.5, 0), t, HORIZONTAL_ALIGNMENT_CENTER, w, f, c)
 
 
 func _on_screen(p: Vector2, pad: float) -> bool:
@@ -1381,6 +1381,7 @@ func _on_screen(p: Vector2, pad: float) -> bool:
 func _draw() -> void:
 	if main == null or main.run == null:
 		return
+	_batching = true
 	_hits.clear()
 	_present.clear()
 	var ci := _close_in()
@@ -1394,21 +1395,31 @@ func _draw() -> void:
 		if c.visible:
 			_blocked.append(_local_rect(c).grow(6.0 * _k))
 	_draw_borders()
+	_flush()
 	_draw_lanes(ci, span)
+	_flush()
 	_draw_gates(span)
+	_flush()
 	_draw_danger()
+	_flush()
 	_fronts = _best_fronts() if _shown("front") else []
 	var marks := _marks(ci, span)
 	if ci > 0.0:
 		_draw_chart(ci, marks)
+		_flush()
 	for m: Dictionary in marks:
 		_draw_mark(m, ci)
+	_flush()
 	_draw_route()
 	_draw_ships(span)
 	_draw_pick()
+	_flush()
 	_draw_orders(marks)
 	_draw_stolen()
+	_flush()
 	_draw_labels(marks)
+	_flush()
+	_batching = false
 
 
 # ---------------------------------------------------------------- the chart over the real view (2026-12-22)
@@ -1517,10 +1528,10 @@ func _draw_mark(m: Dictionary, ci: float) -> void:
 		# zoomed into a system: the real sun shows; a thin ring round it, the name beside
 		var s := int(m["sel"]["i"])
 		var rr := maxf(Data.star_radius(s) * _vs * 1.3, 14.0 * _k)
-		draw_arc(p, rr, 0.0, TAU, 48, Color(m["col"], 0.7 * ci), 2.0 * _k, true)
+		_c_arc(self, p, rr, 0.0, TAU, 48, Color(m["col"], 0.7 * ci), 2.0 * _k, true)
 		m["r"] = rr
 	elif m.get("far", false):
-		draw_circle(p, m["r"], Color(m["col"], 0.8), true, -1.0, true)
+		_c_circle(self, p, m["r"], Color(m["col"], 0.8), true, -1.0, true)
 	else:
 		_icon_on(self, kind, p, m["r"], m["col"], m)
 		if m.get("spice", false):
@@ -1591,8 +1602,8 @@ func _draw_labels(marks: Array) -> void:
 			elif rank >= 3:
 				col = Color(col, 0.85)
 			var base := tl + Vector2(0, font.get_ascent(fs))
-			draw_string_outline(font, base, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(7 * _k), Color(0, 0, 0, 0.9))
-			draw_string(font, base, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+			_c_string_outline(self, font, base, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(7 * _k), Color(0, 0, 0, 0.9))
+			_c_string(self, font, base, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 			break
 
 
@@ -1621,7 +1632,7 @@ func _draw_lanes(ci: float, span: float) -> void:
 			pts.append(pts[0])
 		if pts.size() > 1:
 			_present["lane"] = true
-			draw_polyline(pts, c, 1.4 * _k, true)
+			_c_polyline(self, pts, c, 1.4 * _k, true)
 
 
 ## Gate mouths (portal rings) and a faint dashed tie between a pair; only from SPAN_SIGHTS in.
@@ -1641,7 +1652,7 @@ func _draw_gates(span: float) -> void:
 				continue
 			var qs0 := _to_screen(nx0["pa"] if (i & 1) == 0 else nx0["pb"])
 			_dashed(p, qs0, Color(FOLD_COL, 0.55), 1.5 * _k, 6.0 * _k)
-			draw_arc(qs0, 9.0 * _k, 0.0, TAU, 20, Color(FOLD_COL, 0.6), 2.0 * _k, true)
+			_c_arc(self, qs0, 9.0 * _k, 0.0, TAU, 20, Color(FOLD_COL, 0.6), 2.0 * _k, true)
 			if (i & 1) == 0: # (the link it will make, once a pair)
 				_dashed(qs0, _to_screen(nx0["pb"]), Color(FOLD_COL, 0.18), 1.5 * _k, 10.0 * _k)
 			if not _on_screen(p, 30.0 * _k):
@@ -1666,7 +1677,7 @@ func _draw_gates(span: float) -> void:
 			var q: Vector3 = nx["pa"] if (i & 1) == 0 else nx["pb"]
 			var qs := _to_screen(q)
 			_dashed(p, qs, Color(FOLD_COL, 0.4), 1.5 * _k, 5.0 * _k)
-			draw_arc(qs, 9.0 * _k, 0.0, TAU, 20, Color(FOLD_COL, 0.5), 2.0 * _k, true)
+			_c_arc(self, qs, 9.0 * _k, 0.0, TAU, 20, Color(FOLD_COL, 0.5), 2.0 * _k, true)
 
 
 ## Danger: a broken red ring round the worst systems.
@@ -1689,7 +1700,7 @@ func _dashed_ring(c: Vector2, r: float, col: Color, w: float) -> void:
 	var n := 24
 	for k in n:
 		var a := TAU * k / n
-		draw_arc(c, r, a, a + TAU / n * 0.55, 6, col, w, true)
+		_c_arc(self, c, r, a, a + TAU / n * 0.55, 6, col, w, true)
 
 
 ## Zoomed into a system: thin rings on its worlds (the real ones show inside them for the system you are in),
@@ -1706,12 +1717,12 @@ func _draw_chart(ci: float, marks: Array) -> void:
 			var moon := Data.planet_parent(i) >= 0
 			var pp := Data.planet_pos(i)
 			var oc := Data.planet_pos(Data.planet_parent(i)) if moon else Data.system_pos(s)
-			draw_arc(_to_screen(oc), (pp - oc).length() * _vs, 0.0, TAU, 96, Color(INK, 0.1 * ci), 1.2 * _k, true)
+			_c_arc(self, _to_screen(oc), (pp - oc).length() * _vs, 0.0, TAU, 96, Color(INK, 0.1 * ci), 1.2 * _k, true)
 			# the real world where it is drawn (the system you are in), else where it is
 			var p := _project(main.planets[i].global_position) if live else _to_screen(pp)
 			var wr := Data.planet_radius(i) * (main.planet_scale(i) if live else 1.0) * _vs
 			if not live:
-				draw_circle(p, maxf(wr, 3.0 * _k), Color(Data.planet_color(i), ci), true, -1.0, true)
+				_c_circle(self, p, maxf(wr, 3.0 * _k), Color(Data.planet_color(i), ci), true, -1.0, true)
 			if not _shown("world"):
 				continue
 			_present["world"] = true
@@ -1724,7 +1735,7 @@ func _draw_chart(ci: float, marks: Array) -> void:
 					"col": Color(0.9, 1.0, 0.97) if Data.is_market(i) else Color(0.6, 0.75, 0.75), "label": Data.planet_name(i),
 					"label_at": INF})
 				if main.course == i:
-					draw_arc(p, rr + 6.0 * _k, 0.0, TAU, 40, Color(GOLD, ci), 2.5 * _k, true)
+					_c_arc(self, p, rr + 6.0 * _k, 0.0, TAU, 40, Color(GOLD, ci), 2.5 * _k, true)
 	if main.lanes == null or not _shown("station"):
 		return
 	for o: Dictionary in main.lanes.outposts:
@@ -1758,12 +1769,12 @@ func _draw_route() -> void:
 		var seg := (l["a"] as Vector3).distance_to(l["b"])
 		var m := a.lerp(b, 1.0 - float(l["tail"]) / maxf(seg, 0.01))
 		if bool(l["fold"]):
-			draw_line(a, m, Color(FOLD_COL, 0.35), 14.0 * _k, true)
-			draw_line(a, m, Color(GOLD, 0.55), 8.0 * _k, true)
-			draw_line(a, m, core, 3.5 * _k, true)
+			_c_line(self, a, m, Color(FOLD_COL, 0.35), 14.0 * _k, true)
+			_c_line(self, a, m, Color(GOLD, 0.55), 8.0 * _k, true)
+			_c_line(self, a, m, core, 3.5 * _k, true)
 		else:
 			m = a
-		draw_line(m, b, Color(GOLD, 0.3), 10.0 * _k, true)
+		_c_line(self, m, b, Color(GOLD, 0.3), 10.0 * _k, true)
 		_dashed(m, b, core, 4.0 * _k, 9.0 * _k)
 		var vk := k
 		if vk >= 0 and vk < via.size():
@@ -1775,7 +1786,7 @@ func _draw_route() -> void:
 				var t := j / 24.0
 				pts.append(e.lerp(x, t) + n * 4.0 * t * (1.0 - t))
 			for j in range(0, 24, 2):
-				draw_line(pts[j], pts[j + 1], core, 3.0 * _k, true)
+				_c_line(self, pts[j], pts[j + 1], core, 3.0 * _k, true)
 
 
 ## Traffic (zoomed in only) and your ship.
@@ -1796,9 +1807,9 @@ func _draw_ships(span: float) -> void:
 					c = Data.good_color(Data.SPICE)
 				"patrol":
 					c = INK
-			draw_circle(p, 3.0 * _k, Color(c, 0.85), true, -1.0, true)
+			_c_circle(self, p, 3.0 * _k, Color(c, 0.85), true, -1.0, true)
 		for pr in main.pirates:
-			draw_circle(_to_screen(pr.position), 3.5 * _k, DANGER, true, -1.0, true)
+			_c_circle(self, _to_screen(pr.position), 3.5 * _k, DANGER, true, -1.0, true)
 	_present["you"] = true
 	var p := _to_screen(main.ship.position)
 	var f3 := main.ship.forward()
@@ -1814,7 +1825,7 @@ func _draw_pick() -> void:
 	var r := (30.0 + 3.0 * sin(_t * 4.0)) * _k
 	for k in 4:
 		var a := TAU * k / 4.0 + PI * 0.25
-		draw_arc(p, r, a - 0.3, a + 0.3, 10, GOLD, 3.5 * _k, true)
+		_c_arc(self, p, r, a - 0.3, a + 0.3, 10, GOLD, 3.5 * _k, true)
 
 
 # ---------------------------------------------------------------- the symbol set (map, legend and card)
@@ -1832,7 +1843,7 @@ func _poly(at: Vector2, r: float, n: int, a0: float) -> PackedVector2Array:
 func _outline(ci: CanvasItem, pts: PackedVector2Array, c: Color, w: float) -> void:
 	var q := pts.duplicate()
 	q.append(pts[0])
-	ci.draw_polyline(q, c, w, true)
+	_c_polyline(ci, q, c, w, true)
 
 
 ## One symbol, told apart by shape: house (hexagon with its emblem), star (four-point sparkle), spice (flask), world
@@ -1847,7 +1858,7 @@ func _icon_on(ci: CanvasItem, kind: String, at: Vector2, r: float, c: Color, m :
 			# throne and Sol plain with a gold edge; a contested one split (_contest_on). The houses' strokes
 			# (_crest_on) are retired.
 			var hex := _poly(at, r, 6, PI / 6.0)
-			ci.draw_colored_polygon(hex, PLATE)
+			_c_colored_polygon(ci, hex, PLATE)
 			var hold: Dictionary = m.get("hold", {})
 			if int(hold.get("rival", -1)) >= 0 and r >= 8.0:
 				_contest_on(ci, at, r, w, hold)
@@ -1859,45 +1870,45 @@ func _icon_on(ci: CanvasItem, kind: String, at: Vector2, r: float, c: Color, m :
 			if f >= 0 and r >= 8.0:
 				_emblem_on(ci, f, at, r * 1.2)
 			elif kind != "neutral":
-				ci.draw_circle(at, r * 0.3, c, true, -1.0, true)
+				_c_circle(ci, at, r * 0.3, c, true, -1.0, true)
 		"star": # an unclaimed system: a plain hexagon, dimmer than a faction's, its star a dot
 			var hx := _poly(at, r, 6, PI / 6.0)
-			ci.draw_colored_polygon(hx, PLATE)
+			_c_colored_polygon(ci, hx, PLATE)
 			_outline(ci, hx, Color(0.85, 0.82, 0.75, 0.55), maxf(1.2, w * 0.8))
-			ci.draw_circle(at, r * 0.22, Color(c, 0.8), true, -1.0, true)
+			_c_circle(ci, at, r * 0.22, Color(c, 0.8), true, -1.0, true)
 		"spice":
 			var sc := Data.good_color(Data.SPICE)
 			var fl := PackedVector2Array([at + Vector2(-0.22, -1.0) * r, at + Vector2(0.22, -1.0) * r, at + Vector2(0.22, -0.4) * r,
 				at + Vector2(0.7, 0.2) * r, at + Vector2(0.55, 0.9) * r, at + Vector2(-0.55, 0.9) * r, at + Vector2(-0.7, 0.2) * r,
 				at + Vector2(-0.22, -0.4) * r])
-			ci.draw_colored_polygon(fl, Color(0.08, 0.03, 0.0, 0.9))
-			ci.draw_colored_polygon(PackedVector2Array([at + Vector2(-0.6, 0.2) * r, at + Vector2(0.6, 0.2) * r,
+			_c_colored_polygon(ci, fl, Color(0.08, 0.03, 0.0, 0.9))
+			_c_colored_polygon(ci, PackedVector2Array([at + Vector2(-0.6, 0.2) * r, at + Vector2(0.6, 0.2) * r,
 				at + Vector2(0.5, 0.82) * r, at + Vector2(-0.5, 0.82) * r]), sc)
 			_outline(ci, fl, sc.lightened(0.3), maxf(1.2, w * 0.8))
 		"world":
-			ci.draw_arc(at, r, 0.0, TAU, 40, c, maxf(1.5, 2.0 * _k), true)
+			_c_arc(ci, at, r, 0.0, TAU, 40, c, maxf(1.5, 2.0 * _k), true)
 		"station":
 			var dm := _poly(at, r, 4, -PI * 0.5)
-			ci.draw_colored_polygon(dm, PLATE)
+			_c_colored_polygon(ci, dm, PLATE)
 			_outline(ci, dm, c, w)
-			ci.draw_circle(at, r * 0.25, c, true, -1.0, true)
+			_c_circle(ci, at, r * 0.25, c, true, -1.0, true)
 		"gate":
-			ci.draw_line(at - Vector2(r * 1.1, 0), at + Vector2(r * 1.1, 0), Color(c, 0.7), w, true)
+			_c_line(ci, at - Vector2(r * 1.1, 0), at + Vector2(r * 1.1, 0), Color(c, 0.7), w, true)
 			for x in [-0.45, 0.45]:
 				_ell_on(ci, at + Vector2(x * r, 0), Vector2(r * 0.25, 0), Vector2(0, r * 0.8), c, w)
 		"lane":
-			ci.draw_line(at - Vector2(r * 1.2, r * 0.3), at + Vector2(r * 1.2, -r * 0.3), Color(INK, 0.6), 2.0, true)
+			_c_line(ci, at - Vector2(r * 1.2, r * 0.3), at + Vector2(r * 1.2, -r * 0.3), Color(INK, 0.6), 2.0, true)
 		"route":
-			ci.draw_line(at - Vector2(r * 1.2, 0), at + Vector2(r * 0.6, 0), Color(GOLD, 0.4), r * 0.5, true)
-			ci.draw_line(at - Vector2(r * 1.2, 0), at + Vector2(r * 0.6, 0), Color(1.0, 0.95, 0.8), r * 0.18, true)
-			ci.draw_colored_polygon(PackedVector2Array([at + Vector2(r * 1.2, 0), at + Vector2(r * 0.4, -r * 0.45), at + Vector2(r * 0.4, r * 0.45)]), Color(1.0, 0.95, 0.8))
+			_c_line(ci, at - Vector2(r * 1.2, 0), at + Vector2(r * 0.6, 0), Color(GOLD, 0.4), r * 0.5, true)
+			_c_line(ci, at - Vector2(r * 1.2, 0), at + Vector2(r * 0.6, 0), Color(1.0, 0.95, 0.8), r * 0.18, true)
+			_c_colored_polygon(ci, PackedVector2Array([at + Vector2(r * 1.2, 0), at + Vector2(r * 0.4, -r * 0.45), at + Vector2(r * 0.4, r * 0.45)]), Color(1.0, 0.95, 0.8))
 		"danger":
 			for k in 12:
 				var a := TAU * k / 12.0
-				ci.draw_arc(at, r, a, a + TAU / 12.0 * 0.55, 4, DANGER, w, true)
+				_c_arc(ci, at, r, a, a + TAU / 12.0 * 0.55, 4, DANGER, w, true)
 		"ships":
 			for q: Vector2 in [Vector2(0, -0.45), Vector2(-0.5, 0.35), Vector2(0.5, 0.35)]:
-				ci.draw_circle(at + q * r, r * 0.2, Color(0.85, 0.95, 1.0), true, -1.0, true)
+				_c_circle(ci, at + q * r, r * 0.2, Color(0.85, 0.95, 1.0), true, -1.0, true)
 		"order": # a great house's open order: its sealed letter
 			DemandLetter.draw_letter(ci, at, r, int(m.get("faction", 0)))
 		"front": # an arrow pointing down-left into the system it marks
@@ -1905,36 +1916,36 @@ func _icon_on(ci: CanvasItem, kind: String, at: Vector2, r: float, c: Color, m :
 			var sd := Vector2(-d.y, d.x)
 			var tip := at + d * r * 0.9
 			var head := PackedVector2Array([tip, tip - d * r * 0.9 + sd * r * 0.6, tip - d * r * 0.9 - sd * r * 0.6])
-			ci.draw_line(at - d * r * 0.9, tip - d * r * 0.6, Color(0, 0, 0, 0.7), r * 0.5, true)
-			ci.draw_line(at - d * r * 0.9, tip - d * r * 0.6, c, r * 0.3, true)
-			ci.draw_colored_polygon(head, c)
+			_c_line(ci, at - d * r * 0.9, tip - d * r * 0.6, Color(0, 0, 0, 0.7), r * 0.5, true)
+			_c_line(ci, at - d * r * 0.9, tip - d * r * 0.6, c, r * 0.3, true)
+			_c_colored_polygon(ci, head, c)
 			_outline(ci, head, Color(0, 0, 0, 0.7), maxf(1.0, w * 0.5))
 		"you":
 			var f: Vector2 = m.get("dir", Vector2.UP)
 			var sd := Vector2(-f.y, f.x)
-			ci.draw_circle(at, r * 1.25, Color(INK, 0.18), true, -1.0, true)
+			_c_circle(ci, at, r * 1.25, Color(INK, 0.18), true, -1.0, true)
 			var arrow := PackedVector2Array([at + f * r, at - f * r * 0.6 + sd * r * 0.7, at - f * r * 0.25, at - f * r * 0.6 - sd * r * 0.7])
-			ci.draw_colored_polygon(arrow, Color.WHITE)
+			_c_colored_polygon(ci, arrow, Color.WHITE)
 			_outline(ci, arrow, Color(0, 0, 0, 0.7), maxf(1.0, w * 0.5))
 		"black_hole":
-			ci.draw_circle(at, r * 0.95, PLATE, true, -1.0, true)
+			_c_circle(ci, at, r * 0.95, PLATE, true, -1.0, true)
 			_ell_on(ci, at, Vector2(r * 1.25, 0), Vector2(0, r * 0.42), Color(1.0, 0.62, 0.25), w)
-			ci.draw_circle(at, r * 0.45, Color.BLACK, true, -1.0, true)
-			ci.draw_arc(at, r * 0.5, 0.0, TAU, 24, Color(1.0, 0.85, 0.6), w * 0.8, true)
+			_c_circle(ci, at, r * 0.45, Color.BLACK, true, -1.0, true)
+			_c_arc(ci, at, r * 0.5, 0.0, TAU, 24, Color(1.0, 0.85, 0.6), w * 0.8, true)
 		"pulsar":
 			var d := Vector2.from_angle(-PI * 0.3)
-			ci.draw_line(at - d * r * 1.2, at + d * r * 1.2, Color(c, 0.85), w * 1.2, true)
-			ci.draw_circle(at, r * 0.42, PLATE, true, -1.0, true)
-			ci.draw_circle(at, r * 0.28, Color.WHITE, true, -1.0, true)
+			_c_line(ci, at - d * r * 1.2, at + d * r * 1.2, Color(c, 0.85), w * 1.2, true)
+			_c_circle(ci, at, r * 0.42, PLATE, true, -1.0, true)
+			_c_circle(ci, at, r * 0.28, Color.WHITE, true, -1.0, true)
 		"nebula":
 			for q in [[-0.45, 0.1, 0.5], [0.35, 0.15, 0.48], [0.0, -0.25, 0.55]]:
-				ci.draw_circle(at + Vector2(q[0], q[1]) * r, r * q[2], Color(c, 0.35), true, -1.0, true)
-				ci.draw_arc(at + Vector2(q[0], q[1]) * r, r * q[2], 0.0, TAU, 20, Color(c.lightened(0.3), 0.9), w * 0.7, true)
+				_c_circle(ci, at + Vector2(q[0], q[1]) * r, r * q[2], Color(c, 0.35), true, -1.0, true)
+				_c_arc(ci, at + Vector2(q[0], q[1]) * r, r * q[2], 0.0, TAU, 20, Color(c.lightened(0.3), 0.9), w * 0.7, true)
 		"dying_star":
-			ci.draw_circle(at, r, PLATE, true, -1.0, true)
-			ci.draw_arc(at, r, 0.0, TAU, 32, Color(c, 0.9), w * 0.8, true)
-			ci.draw_arc(at, r * 0.62, 0.0, TAU, 24, Color(c, 0.9), w * 0.8, true)
-			ci.draw_circle(at, r * 0.2, Color.WHITE, true, -1.0, true)
+			_c_circle(ci, at, r, PLATE, true, -1.0, true)
+			_c_arc(ci, at, r, 0.0, TAU, 32, Color(c, 0.9), w * 0.8, true)
+			_c_arc(ci, at, r * 0.62, 0.0, TAU, 24, Color(c, 0.9), w * 0.8, true)
+			_c_circle(ci, at, r * 0.2, Color.WHITE, true, -1.0, true)
 		"comet":
 			var away := Vector2(1, 1).normalized()
 			if m.has("sel"):
@@ -1942,10 +1953,10 @@ func _icon_on(ci: CanvasItem, kind: String, at: Vector2, r: float, c: Color, m :
 				var sp3: Vector3 = m["sel"]["pos"]
 				away = (Vector2(sp3.x, sp3.z) - Vector2(sun.x, sun.z)).normalized()
 			var side := away.orthogonal()
-			ci.draw_colored_polygon(PackedVector2Array([at + side * r * 0.35, at + away * r * 1.7, at - side * r * 0.35]), Color(c, 0.6))
-			ci.draw_circle(at, r * 0.35, Color.WHITE, true, -1.0, true)
+			_c_colored_polygon(ci, PackedVector2Array([at + side * r * 0.35, at + away * r * 1.7, at - side * r * 0.35]), Color(c, 0.6))
+			_c_circle(ci, at, r * 0.35, Color.WHITE, true, -1.0, true)
 		_:
-			ci.draw_circle(at, r * 0.5, c, true, -1.0, true)
+			_c_circle(ci, at, r * 0.5, c, true, -1.0, true)
 
 
 ## A faint holo grid: rings round the core and spokes, finer as you zoom in.
@@ -1960,12 +1971,12 @@ func _grid() -> void:
 	var n := 0
 	while r < far and n < 60:
 		if (o - size * 0.5).length() - r * _vs < size.length():
-			draw_arc(o, r * _vs, 0.0, TAU, 128, c, w, true)
+			_c_arc(self, o, r * _vs, 0.0, TAU, 128, c, w, true)
 		r += step
 		n += 1
 	for k in 12:
 		var d := Vector2.from_angle(TAU * k / 12.0)
-		draw_line(o, o + d * far * _vs, c, w)
+		_c_line(self, o, o + d * far * _vs, c, w)
 
 
 func _danger() -> void:
@@ -1977,8 +1988,8 @@ func _danger() -> void:
 		var r := Data.system_reach(s) * 1.7 * _vs
 		for k in 6:
 			var f := 1.0 - k / 6.0
-			draw_circle(c, r * f, Color(DANGER, 0.05 * (dg - 0.8)), true, -1.0, true)
-		draw_arc(c, r, 0.0, TAU, 96, Color(DANGER, 0.5), 2.0 * _k, true)
+			_c_circle(self, c, r * f, Color(DANGER, 0.05 * (dg - 0.8)), true, -1.0, true)
+		_c_arc(self, c, r, 0.0, TAU, 96, Color(DANGER, 0.5), 2.0 * _k, true)
 
 
 func _lanes(ci: float) -> void:
@@ -2004,7 +2015,7 @@ func _lanes(ci: float) -> void:
 		if bool(r.get("loop", false)) and pts.size() > 1:
 			pts.append(pts[0])
 		if pts.size() > 1:
-			draw_polyline(pts, c, 2.0 * _k, true)
+			_c_polyline(self, pts, c, 2.0 * _k, true)
 
 
 func _gates() -> void:
@@ -2024,11 +2035,11 @@ func _gates() -> void:
 		# the tube along its axis and the portal ring across it
 		var ax := Vector2((g["axis"] as Vector3).x, (g["axis"] as Vector3).z).normalized()
 		var half := maxf(Gates.HALF * _vs, 10.0 * _k)
-		draw_line(p - ax * half, p + ax * half, Color(FOLD_COL, 0.8), 5.0 * _k, true)
+		_c_line(self, p - ax * half, p + ax * half, Color(FOLD_COL, 0.8), 5.0 * _k, true)
 		var side := Vector2(-ax.y, ax.x)
 		var rr := 13.0 * _k
 		var pulse := 0.6 + 0.4 * sin(_t * 3.0 + i)
-		draw_circle(p, rr * 1.6, Color(FOLD_COL, 0.15 * pulse), true, -1.0, true)
+		_c_circle(self, p, rr * 1.6, Color(FOLD_COL, 0.15 * pulse), true, -1.0, true)
 		_ellipse(p, ax * rr * 0.45, side * rr, Color(FOLD_COL, 0.95), 3.0 * _k)
 		_ellipse(p, ax * rr * 0.25, side * rr * 0.55, Color(1, 1, 1, 0.6 * pulse), 2.0 * _k)
 
@@ -2038,7 +2049,7 @@ func _ellipse(c: Vector2, a: Vector2, b: Vector2, col: Color, w: float) -> void:
 	for k in 33:
 		var t := TAU * k / 32.0
 		pts.append(c + a * cos(t) + b * sin(t))
-	draw_polyline(pts, col, w, true)
+	_c_polyline(self, pts, col, w, true)
 
 
 func _dashed(a: Vector2, b: Vector2, c: Color, w: float, dash: float) -> void:
@@ -2049,7 +2060,7 @@ func _dashed(a: Vector2, b: Vector2, c: Color, w: float, dash: float) -> void:
 	var s := 0.0
 	var n := 0
 	while s < l and n < 400:
-		draw_line(a + d * s, a + d * minf(s + dash, l), c, w, true)
+		_c_line(self, a + d * s, a + d * minf(s + dash, l), c, w, true)
 		s += dash * 2.0
 		n += 1
 
@@ -2067,8 +2078,8 @@ func _route_lines() -> void:
 		var tail := float(l["tail"])
 		var m := a.lerp(b, 1.0 - tail / maxf(seg, 0.01))
 		if bool(l["fold"]):
-			draw_line(a, m, Color(FOLD_COL, 0.3), 18.0 * _k, true)
-			draw_line(a, m, FOLD_COL.lightened(0.2), 7.0 * _k, true)
+			_c_line(self, a, m, Color(FOLD_COL, 0.3), 18.0 * _k, true)
+			_c_line(self, a, m, FOLD_COL.lightened(0.2), 7.0 * _k, true)
 		else:
 			m = a
 		_dashed(m, b, CRUISE_COL, 6.0 * _k, 10.0 * _k)
@@ -2083,8 +2094,8 @@ func _route_lines() -> void:
 				var t := j / 24.0
 				pts.append(e.lerp(x, t) + n * 4.0 * t * (1.0 - t))
 			for j in range(0, 24, 2):
-				draw_line(pts[j], pts[j + 1], Color(FOLD_COL, 0.9), 3.0 * _k, true)
-			draw_circle(mid + n, 6.0 * _k, FOLD_COL)
+				_c_line(self, pts[j], pts[j + 1], Color(FOLD_COL, 0.9), 3.0 * _k, true)
+			_c_circle(self, mid + n, 6.0 * _k, FOLD_COL)
 
 
 func _wonders(ci: float) -> void:
@@ -2114,17 +2125,17 @@ func _systems(ci: float) -> void:
 		var big := bool(Data.SYSTEMS[s].get("imperial", false)) or bool(Data.SYSTEMS[s].get("sol", false))
 		var rr := (19.0 if big else 15.0) * _k
 		# its reach, faint; the star; the house ring and emblem
-		draw_arc(p, Data.system_reach(s) * _vs, 0.0, TAU, 96, Color(hc, 0.16 + 0.1 * ci), 2.0 * _k, true)
+		_c_arc(self, p, Data.system_reach(s) * _vs, 0.0, TAU, 96, Color(hc, 0.16 + 0.1 * ci), 2.0 * _k, true)
 		var star_r := maxf(5.0 * _k, Data.star_radius(s) * _vs)
-		draw_circle(p, star_r * 2.2, Color(star, 0.18), true, -1.0, true)
-		draw_circle(p, star_r, star, true, -1.0, true)
+		_c_circle(self, p, star_r * 2.2, Color(star, 0.18), true, -1.0, true)
+		_c_circle(self, p, star_r, star, true, -1.0, true)
 		if ci < 0.85:
 			var a := 1.0 - ci
 			var at := p + Vector2(0, -rr - star_r - 6.0 * _k)
-			draw_circle(at, rr, Color(0.0, 0.04, 0.05, 0.85 * a), true, -1.0, true)
-			draw_arc(at, rr, 0.0, TAU, 40, Color(hc, a), 3.0 * _k, true)
+			_c_circle(self, at, rr, Color(0.0, 0.04, 0.05, 0.85 * a), true, -1.0, true)
+			_c_arc(self, at, rr, 0.0, TAU, 40, Color(hc, a), 3.0 * _k, true)
 			if big:
-				draw_arc(at, rr + 6.0 * _k, 0.0, TAU, 40, Color(GOLD, a), 3.0 * _k, true)
+				_c_arc(self, at, rr + 6.0 * _k, 0.0, TAU, 40, Color(GOLD, a), 3.0 * _k, true)
 			var fs := _fac(s)
 			if fs >= 0:
 				_emblem_on(self, fs, at, rr * 1.3, a)
@@ -2140,7 +2151,7 @@ func _systems(ci: float) -> void:
 ## A small chevron pointing up (dir > 0) or down.
 func _chevron(at: Vector2, dir: int, r: float, c: Color) -> void:
 	var u := Vector2(0, -r) * float(dir)
-	draw_polyline(PackedVector2Array([at - u + Vector2(-r, 0), at + u, at - u + Vector2(r, 0)]), c, maxf(2.0, r * 0.35), true)
+	_c_polyline(self, PackedVector2Array([at - u + Vector2(-r, 0), at + u, at - u + Vector2(r, 0)]), c, maxf(2.0, r * 0.35), true)
 
 
 func _system_chart(ci: float) -> void:
@@ -2156,13 +2167,13 @@ func _system_chart(ci: float) -> void:
 			var p := _to_screen(pp)
 			var moon := Data.planet_parent(i) >= 0
 			var oc := _to_screen(Data.planet_pos(Data.planet_parent(i))) if moon else sp
-			draw_arc(oc, (pp - (Data.planet_pos(Data.planet_parent(i)) if moon else Data.system_pos(s))).length() * _vs, 0.0, TAU, 96, Color(INK, 0.16 * ci), 1.5 * _k, true)
+			_c_arc(self, oc, (pp - (Data.planet_pos(Data.planet_parent(i)) if moon else Data.system_pos(s))).length() * _vs, 0.0, TAU, 96, Color(INK, 0.16 * ci), 1.5 * _k, true)
 			var r := maxf((5.0 if moon else 9.0) * _k, Data.planet_radius(i) * _vs)
 			var pc := Data.planet_color(i)
-			draw_circle(p, r + 3.0 * _k, Color(pc, 0.25 * ci), true, -1.0, true)
-			draw_circle(p, r, Color(pc, ci), true, -1.0, true)
+			_c_circle(self, p, r + 3.0 * _k, Color(pc, 0.25 * ci), true, -1.0, true)
+			_c_circle(self, p, r, Color(pc, ci), true, -1.0, true)
 			if main.course == i:
-				draw_arc(p, r + 9.0 * _k, 0.0, TAU, 40, Color(GOLD, ci), 3.0 * _k, true)
+				_c_arc(self, p, r + 9.0 * _k, 0.0, TAU, 40, Color(GOLD, ci), 3.0 * _k, true)
 			if spice.has(i):
 				_vial(p + Vector2(r + 18.0 * _k, -r * 0.5), 13.0 * _k, ci)
 			var sel_p := _sel_planet(i)
@@ -2181,7 +2192,7 @@ func _system_chart(ci: float) -> void:
 				continue
 			var h := (9.0 if kind == "station" else 6.0) * _k
 			var col := Color(0.3, 0.95, 0.85, ci)
-			draw_colored_polygon(PackedVector2Array([p + Vector2(0, -h), p + Vector2(h, 0), p + Vector2(0, h), p + Vector2(-h, 0)]), col)
+			_c_colored_polygon(self, PackedVector2Array([p + Vector2(0, -h), p + Vector2(h, 0), p + Vector2(0, h), p + Vector2(-h, 0)]), col)
 			if kind == "station":
 				var mk := int(o["market"])
 				var nm := Data.planet_name(mk) if mk >= 0 else ""
@@ -2206,11 +2217,11 @@ func _traffic() -> void:
 			"spice":
 				c = Data.good_color(Data.SPICE)
 		var p := _to_screen(at)
-		draw_circle(p, 6.0 * _k, Color(c, 0.25), true, -1.0, true)
-		draw_circle(p, 3.0 * _k, c, true, -1.0, true)
+		_c_circle(self, p, 6.0 * _k, Color(c, 0.25), true, -1.0, true)
+		_c_circle(self, p, 3.0 * _k, c, true, -1.0, true)
 	for pr in main.pirates:
 		var p := _to_screen(pr.position)
-		draw_circle(p, 4.0 * _k, DANGER, true, -1.0, true)
+		_c_circle(self, p, 4.0 * _k, DANGER, true, -1.0, true)
 
 
 func _ship() -> void:
@@ -2221,8 +2232,8 @@ func _ship() -> void:
 	var side := Vector2(-f.y, f.x)
 	var s := 18.0 * _k
 	_dashed(p, p + f * 90.0 * _k, Color(INK, 0.6), 2.0 * _k, 8.0 * _k)
-	draw_circle(p, s * 1.6, Color(INK, 0.12 + 0.08 * sin(_t * 4.0)), true, -1.0, true)
-	draw_colored_polygon(PackedVector2Array([p + f * s, p - f * s * 0.6 + side * s * 0.65, p - f * s * 0.25, p - f * s * 0.6 - side * s * 0.65]), Color.WHITE)
+	_c_circle(self, p, s * 1.6, Color(INK, 0.12 + 0.08 * sin(_t * 4.0)), true, -1.0, true)
+	_c_colored_polygon(self, PackedVector2Array([p + f * s, p - f * s * 0.6 + side * s * 0.65, p - f * s * 0.25, p - f * s * 0.6 - side * s * 0.65]), Color.WHITE)
 
 
 func _picked(s: Dictionary) -> bool:
@@ -2237,7 +2248,7 @@ func _selection() -> void:
 	var c := GOLD
 	for k in 4: # brackets
 		var a := TAU * k / 4.0 + PI * 0.25
-		draw_arc(p, r, a - 0.35, a + 0.35, 10, c, 4.0 * _k, true)
+		_c_arc(self, p, r, a - 0.35, a + 0.35, 10, c, 4.0 * _k, true)
 
 
 ## Scanlines and a sheen, as on the console's glass.
@@ -2245,9 +2256,9 @@ func _scan() -> void:
 	var y := 0.0
 	var step := 4.0 * _k
 	while y < size.y:
-		draw_line(Vector2(0, y), Vector2(size.x, y), Color(0, 0, 0, 0.14), 1.0)
+		_c_line(self, Vector2(0, y), Vector2(size.x, y), Color(0, 0, 0, 0.14), 1.0)
 		y += step
-	draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x * 0.4, 0), Vector2(0, size.y * 0.45)]), Color(INK, 0.03))
+	_c_colored_polygon(self, PackedVector2Array([Vector2.ZERO, Vector2(size.x * 0.4, 0), Vector2(0, size.y * 0.45)]), Color(INK, 0.03))
 
 
 # ---------------------------------------------------------------- glyphs
@@ -2266,42 +2277,42 @@ func _glyph_on_v1(ci: CanvasItem, s: Dictionary, at: Vector2, r: float) -> void:
 	var c: Color = s["col"]
 	match String(s["kind"]):
 		"system":
-			ci.draw_circle(at, r, Color(0.0, 0.04, 0.05, 0.85), true, -1.0, true)
-			ci.draw_arc(at, r, 0.0, TAU, 40, c, r * 0.12, true)
+			_c_circle(ci, at, r, Color(0.0, 0.04, 0.05, 0.85), true, -1.0, true)
+			_c_arc(ci, at, r, 0.0, TAU, 40, c, r * 0.12, true)
 			_crest_on(ci, Data.system_name(int(s["i"])), at, r * 0.72, c.lightened(0.2))
 		"planet":
-			ci.draw_circle(at, r * 0.8, c, true, -1.0, true)
-			ci.draw_arc(at, r, 0.0, TAU, 40, Color(INK, 0.6), r * 0.08, true)
+			_c_circle(ci, at, r * 0.8, c, true, -1.0, true)
+			_c_arc(ci, at, r, 0.0, TAU, 40, Color(INK, 0.6), r * 0.08, true)
 		"station":
-			ci.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)]), c)
+			_c_colored_polygon(ci, PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)]), c)
 		"wonder":
 			var k := int(s["i"])
 			var kind := String(Wonders.LIST[k]["kind"])
 			match kind:
 				"black_hole":
 					_ell_on(ci, at, Vector2(r * 1.3, 0), Vector2(0, r * 0.45), Color(1.0, 0.6, 0.25), r * 0.18)
-					ci.draw_circle(at, r * 0.55, Color(0, 0, 0), true, -1.0, true)
-					ci.draw_arc(at, r * 0.62, 0.0, TAU, 32, Color(1.0, 0.85, 0.6), r * 0.1, true)
+					_c_circle(ci, at, r * 0.55, Color(0, 0, 0), true, -1.0, true)
+					_c_arc(ci, at, r * 0.62, 0.0, TAU, 32, Color(1.0, 0.85, 0.6), r * 0.1, true)
 				"pulsar":
 					var d := Vector2.from_angle(_t * 2.0)
-					ci.draw_line(at - d * r * 1.3, at + d * r * 1.3, Color(c, 0.8), r * 0.16, true)
-					ci.draw_circle(at, r * 0.35, Color.WHITE, true, -1.0, true)
+					_c_line(ci, at - d * r * 1.3, at + d * r * 1.3, Color(c, 0.8), r * 0.16, true)
+					_c_circle(ci, at, r * 0.35, Color.WHITE, true, -1.0, true)
 				"nebula":
 					for q in [[-0.4, -0.1, 0.6], [0.35, -0.25, 0.5], [0.1, 0.3, 0.55], [-0.15, 0.1, 0.7]]:
-						ci.draw_circle(at + Vector2(q[0], q[1]) * r, r * q[2], Color(c, 0.35), true, -1.0, true)
-					ci.draw_circle(at, r * 0.12, Color.WHITE, true, -1.0, true)
+						_c_circle(ci, at + Vector2(q[0], q[1]) * r, r * q[2], Color(c, 0.35), true, -1.0, true)
+					_c_circle(ci, at, r * 0.12, Color.WHITE, true, -1.0, true)
 				"dying_star":
-					ci.draw_arc(at, r, 0.0, TAU, 32, Color(c, 0.8), r * 0.1, true)
+					_c_arc(ci, at, r, 0.0, TAU, 32, Color(c, 0.8), r * 0.1, true)
 					_ell_on(ci, at, Vector2(r * 0.7, 0), Vector2(0, r * 0.45), Color(c, 0.9), r * 0.1)
-					ci.draw_circle(at, r * 0.18, Color.WHITE, true, -1.0, true)
+					_c_circle(ci, at, r * 0.18, Color.WHITE, true, -1.0, true)
 				"comet":
 					var sun := Data.sun_pos()
 					var away := (Vector2(s["pos"].x, s["pos"].z) - Vector2(sun.x, sun.z)).normalized()
 					var side := away.orthogonal()
-					ci.draw_colored_polygon(PackedVector2Array([at + side * r * 0.3, at + away * r * 1.8, at - side * r * 0.3]), Color(c, 0.5))
-					ci.draw_circle(at, r * 0.3, Color.WHITE, true, -1.0, true)
+					_c_colored_polygon(ci, PackedVector2Array([at + side * r * 0.3, at + away * r * 1.8, at - side * r * 0.3]), Color(c, 0.5))
+					_c_circle(ci, at, r * 0.3, Color.WHITE, true, -1.0, true)
 				_:
-					ci.draw_circle(at, r * 0.5, c, true, -1.0, true)
+					_c_circle(ci, at, r * 0.5, c, true, -1.0, true)
 
 
 func _ell_on(ci: CanvasItem, c: Vector2, a: Vector2, b: Vector2, col: Color, w: float) -> void:
@@ -2309,18 +2320,18 @@ func _ell_on(ci: CanvasItem, c: Vector2, a: Vector2, b: Vector2, col: Color, w: 
 	for k in 33:
 		var t := TAU * k / 32.0
 		pts.append(c + a * cos(t) + b * sin(t))
-	ci.draw_polyline(pts, col, w, true)
+	_c_polyline(ci, pts, col, w, true)
 
 
 ## The spice vial: a small glowing flask (the fuel symbol).
 func _vial(at: Vector2, r: float, a: float) -> void:
 	var sp := Data.good_color(Data.SPICE)
-	draw_circle(at, r * 1.15, Color(sp, 0.2 * a), true, -1.0, true)
+	_c_circle(self, at, r * 1.15, Color(sp, 0.2 * a), true, -1.0, true)
 	var pts := PackedVector2Array([at + Vector2(-0.2, -1.0) * r, at + Vector2(0.2, -1.0) * r, at + Vector2(0.2, -0.45) * r,
 		at + Vector2(0.6, 0.1) * r, at + Vector2(0.6, 0.85) * r, at + Vector2(-0.6, 0.85) * r, at + Vector2(-0.6, 0.1) * r,
 		at + Vector2(-0.2, -0.45) * r])
-	draw_colored_polygon(pts, Color(sp.darkened(0.5), a))
-	draw_colored_polygon(PackedVector2Array([at + Vector2(-0.5, 0.2) * r, at + Vector2(0.5, 0.2) * r, at + Vector2(0.5, 0.75) * r,
+	_c_colored_polygon(self, pts, Color(sp.darkened(0.5), a))
+	_c_colored_polygon(self, PackedVector2Array([at + Vector2(-0.5, 0.2) * r, at + Vector2(0.5, 0.2) * r, at + Vector2(0.5, 0.75) * r,
 		at + Vector2(-0.5, 0.75) * r]), Color(sp.lightened(0.2), a))
 
 
@@ -2334,62 +2345,62 @@ func _crest_on(ci: CanvasItem, house: String, at: Vector2, r: float, c: Color) -
 	var P := func(x: float, y: float) -> Vector2: return at + Vector2(x, y) * r
 	match house:
 		"Vael": # a drop inside a ring
-			ci.draw_arc(at, r, 0.0, TAU, 32, c, w, true)
-			ci.draw_colored_polygon(PackedVector2Array([P.call(0, -0.6), P.call(0.32, 0.05), P.call(0.25, 0.32), P.call(0, 0.45), P.call(-0.25, 0.32), P.call(-0.32, 0.05)]), c)
+			_c_arc(ci, at, r, 0.0, TAU, 32, c, w, true)
+			_c_colored_polygon(ci, PackedVector2Array([P.call(0, -0.6), P.call(0.32, 0.05), P.call(0.25, 0.32), P.call(0, 0.45), P.call(-0.25, 0.32), P.call(-0.32, 0.05)]), c)
 		"Ossuren": # a rib arch over a star
-			ci.draw_arc(P.call(0, 0.35), r * 0.75, PI, TAU, 20, c, w, true)
-			ci.draw_arc(P.call(0, 0.35), r * 0.45, PI, TAU, 16, c, w, true)
-			ci.draw_circle(P.call(0, 0.2), r * 0.14, c, true, -1.0, true)
+			_c_arc(ci, P.call(0, 0.35), r * 0.75, PI, TAU, 20, c, w, true)
+			_c_arc(ci, P.call(0, 0.35), r * 0.45, PI, TAU, 16, c, w, true)
+			_c_circle(ci, P.call(0, 0.2), r * 0.14, c, true, -1.0, true)
 		"Aurelline": # a sunburst crown
-			ci.draw_colored_polygon(PackedVector2Array([P.call(-0.7, 0.5), P.call(-0.7, -0.2), P.call(-0.35, 0.1), P.call(0, -0.6), P.call(0.35, 0.1), P.call(0.7, -0.2), P.call(0.7, 0.5)]), c)
+			_c_colored_polygon(ci, PackedVector2Array([P.call(-0.7, 0.5), P.call(-0.7, -0.2), P.call(-0.35, 0.1), P.call(0, -0.6), P.call(0.35, 0.1), P.call(0.7, -0.2), P.call(0.7, 0.5)]), c)
 		"Karst": # a square anvil
-			ci.draw_colored_polygon(PackedVector2Array([P.call(-0.8, -0.45), P.call(0.6, -0.45), P.call(0.8, -0.2), P.call(0.25, -0.05), P.call(0.25, 0.3), P.call(0.55, 0.55), P.call(-0.55, 0.55), P.call(-0.25, 0.3), P.call(-0.25, -0.05), P.call(-0.8, -0.2)]), c)
+			_c_colored_polygon(ci, PackedVector2Array([P.call(-0.8, -0.45), P.call(0.6, -0.45), P.call(0.8, -0.2), P.call(0.25, -0.05), P.call(0.25, 0.3), P.call(0.55, 0.55), P.call(-0.55, 0.55), P.call(-0.25, 0.3), P.call(-0.25, -0.05), P.call(-0.8, -0.2)]), c)
 		"Verdane": # a sprouting seed in a circle
-			ci.draw_arc(at, r, 0.0, TAU, 32, c, w, true)
-			ci.draw_circle(P.call(0, 0.3), r * 0.25, c, true, -1.0, true)
-			ci.draw_line(P.call(0, 0.1), P.call(0, -0.5), c, w, true)
-			ci.draw_line(P.call(0, -0.25), P.call(0.35, -0.5), c, w, true)
-			ci.draw_line(P.call(0, -0.15), P.call(-0.32, -0.4), c, w, true)
+			_c_arc(ci, at, r, 0.0, TAU, 32, c, w, true)
+			_c_circle(ci, P.call(0, 0.3), r * 0.25, c, true, -1.0, true)
+			_c_line(ci, P.call(0, 0.1), P.call(0, -0.5), c, w, true)
+			_c_line(ci, P.call(0, -0.25), P.call(0.35, -0.5), c, w, true)
+			_c_line(ci, P.call(0, -0.15), P.call(-0.32, -0.4), c, w, true)
 		"Sable": # a closed eye
-			ci.draw_arc(P.call(0, -0.5), r * 0.85, PI * 0.2, PI * 0.8, 20, c, w, true)
+			_c_arc(ci, P.call(0, -0.5), r * 0.85, PI * 0.2, PI * 0.8, 20, c, w, true)
 			for x in [-0.45, 0.0, 0.45]:
-				ci.draw_line(P.call(x, 0.32 - absf(x) * 0.2), P.call(x * 1.2, 0.62 - absf(x) * 0.2), c, w * 0.8, true)
+				_c_line(ci, P.call(x, 0.32 - absf(x) * 0.2), P.call(x * 1.2, 0.62 - absf(x) * 0.2), c, w * 0.8, true)
 		"Rhime": # a six-pointed frost star
 			for k in 3:
 				var d := Vector2.from_angle(PI * k / 3.0 + PI * 0.5) * r
-				ci.draw_line(at - d, at + d, c, w, true)
+				_c_line(ci, at - d, at + d, c, w, true)
 		"Solenne": # a sun disc with long rays
-			ci.draw_circle(at, r * 0.38, c, true, -1.0, true)
+			_c_circle(ci, at, r * 0.38, c, true, -1.0, true)
 			for k in 8:
 				var d := Vector2.from_angle(TAU * k / 8.0)
-				ci.draw_line(at + d * r * 0.55, at + d * r * (1.05 if k % 2 == 0 else 0.8), c, w * 0.8, true)
+				_c_line(ci, at + d * r * 0.55, at + d * r * (1.05 if k % 2 == 0 else 0.8), c, w * 0.8, true)
 		"Rusk": # a broken chain
 			_ell_on(ci, P.call(-0.38, 0.12), Vector2(r * 0.36, 0), Vector2(0, r * 0.22), c, w)
-			ci.draw_arc(P.call(0.38, -0.12), r * 0.3, -PI * 0.6, PI * 0.9, 16, c, w, true)
+			_c_arc(ci, P.call(0.38, -0.12), r * 0.3, -PI * 0.6, PI * 0.9, 16, c, w, true)
 		"Lirr": # a faceted crystal
-			ci.draw_colored_polygon(PackedVector2Array([P.call(0, -0.95), P.call(0.45, -0.3), P.call(0.3, 0.8), P.call(-0.3, 0.8), P.call(-0.45, -0.3)]), c)
-			ci.draw_line(P.call(0, -0.95), P.call(0, 0.8), Color(0, 0, 0, 0.5), w * 0.6, true)
+			_c_colored_polygon(ci, PackedVector2Array([P.call(0, -0.95), P.call(0.45, -0.3), P.call(0.3, 0.8), P.call(-0.3, 0.8), P.call(-0.45, -0.3)]), c)
+			_c_line(ci, P.call(0, -0.95), P.call(0, 0.8), Color(0, 0, 0, 0.5), w * 0.6, true)
 		"Nacre": # a spiral shell
 			var pts := PackedVector2Array()
 			for k in 40:
 				var t := k / 39.0
 				pts.append(at + Vector2.from_angle(t * TAU * 2.2) * r * (0.1 + 0.85 * t))
-			ci.draw_polyline(pts, c, w, true)
+			_c_polyline(ci, pts, c, w, true)
 		"Astrel": # an astrolabe ring
-			ci.draw_arc(at, r, 0.0, TAU, 32, c, w, true)
+			_c_arc(ci, at, r, 0.0, TAU, 32, c, w, true)
 			_ell_on(ci, at, Vector2(r, 0), Vector2(0, r * 0.35), c, w * 0.8)
-			ci.draw_line(P.call(-0.7, 0.7), P.call(0.7, -0.7), c, w * 0.8, true)
+			_c_line(ci, P.call(-0.7, 0.7), P.call(0.7, -0.7), c, w * 0.8, true)
 		"Corith": # a crowned eight-pointed star
 			var star := PackedVector2Array()
 			for k in 16:
 				star.append(P.call(0, 0.15) + Vector2.from_angle(TAU * k / 16.0 - PI * 0.5) * r * (0.75 if k % 2 == 0 else 0.32))
-			ci.draw_colored_polygon(star, c)
-			ci.draw_colored_polygon(PackedVector2Array([P.call(-0.4, -0.65), P.call(-0.2, -0.85), P.call(0, -0.7), P.call(0.2, -0.85), P.call(0.4, -0.65)]), GOLD)
+			_c_colored_polygon(ci, star, c)
+			_c_colored_polygon(ci, PackedVector2Array([P.call(-0.4, -0.65), P.call(-0.2, -0.85), P.call(0, -0.7), P.call(0.2, -0.85), P.call(0.4, -0.65)]), GOLD)
 		"Sol": # the sun's old sign
-			ci.draw_arc(at, r * 0.85, 0.0, TAU, 32, c, w, true)
-			ci.draw_circle(at, r * 0.2, c, true, -1.0, true)
+			_c_arc(ci, at, r * 0.85, 0.0, TAU, 32, c, w, true)
+			_c_circle(ci, at, r * 0.2, c, true, -1.0, true)
 		_:
-			ci.draw_circle(at, r * 0.4, c, true, -1.0, true)
+			_c_circle(ci, at, r * 0.4, c, true, -1.0, true)
 
 
 # ---------------------------------------------------------------- the great houses' open orders
@@ -2415,7 +2426,8 @@ func _draw_orders(marks: Array) -> void:
 			var at: Vector2 = m["p"] + Vector2(-r * 0.8, -r - s * 1.6) # (above, left of the flask: the name keeps its places)
 			var near := run.toward(d) >= 1.0
 			if near:
-				draw_circle(at, s * 1.35, Color(DemandLetter.colours(f)[1], 0.18 + 0.12 * sin(_t * 4.0)), true, -1.0, true)
+				_c_circle(self, at, s * 1.35, Color(DemandLetter.colours(f)[1], 0.18 + 0.12 * sin(_t * 4.0)), true, -1.0, true)
+			_flush() # (DemandLetter draws straight onto the chart)
 			DemandLetter.draw_letter(self, at, s, f, 0.0, (0.5 + 0.5 * sin(_t * 4.0)) if near else 0.0)
 			var box := Rect2(at - Vector2(s, s * 0.7), Vector2(s, s * 0.7) * 2.0)
 			_blocked.append(box)
@@ -2472,9 +2484,9 @@ func _draw_stolen() -> void:
 		var dash := 14.0 * _k
 		var d := 0.0
 		while d < L:
-			draw_line(a.lerp(b, d / L), a.lerp(b, minf(d + dash, L) / L), Color(red, 0.85), 3.0 * _k, true)
+			_c_line(self, a.lerp(b, d / L), a.lerp(b, minf(d + dash, L) / L), Color(red, 0.85), 3.0 * _k, true)
 			d += dash * 2.0
-		draw_arc(b, 12.0 * _k, 0.0, TAU, 24, Color(red, 0.9), 2.5 * _k, true)
+		_c_arc(self, b, 12.0 * _k, 0.0, TAU, 24, Color(red, 0.9), 2.5 * _k, true)
 	var s := 22.0 * _k
 	# its cards, fanned behind the mark
 	for i in 3:
@@ -2484,23 +2496,23 @@ func _draw_stolen() -> void:
 		var corners := PackedVector2Array()
 		for q: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 			corners.append(c + (q * w).rotated(t) + Vector2(s * 0.25 * (i - 1), 0))
-		draw_colored_polygon(corners, Color(0.1, 0.08, 0.06))
+		_c_colored_polygon(self, corners, Color(0.1, 0.08, 0.06))
 		corners.append(corners[0])
-		draw_polyline(corners, Icon.GOLD, 2.0 * _k, true)
+		_c_polyline(self, corners, Icon.GOLD, 2.0 * _k, true)
 	# the mark: a skull on a red disc, pulsing
-	draw_circle(a, s * (0.95 + 0.08 * sin(_t * 4.0)), Color(red, 0.9), true, -1.0, true)
-	draw_circle(a + Vector2(0, -s * 0.16), s * 0.5, Color(0.08, 0.04, 0.03), true, -1.0, true)
-	draw_rect(Rect2(a + Vector2(-s * 0.3, s * 0.12), Vector2(s * 0.6, s * 0.4)), Color(0.08, 0.04, 0.03))
-	draw_circle(a + Vector2(-s * 0.2, -s * 0.18), s * 0.13, red, true, -1.0, true)
-	draw_circle(a + Vector2(s * 0.2, -s * 0.18), s * 0.13, red, true, -1.0, true)
+	_c_circle(self, a, s * (0.95 + 0.08 * sin(_t * 4.0)), Color(red, 0.9), true, -1.0, true)
+	_c_circle(self, a + Vector2(0, -s * 0.16), s * 0.5, Color(0.08, 0.04, 0.03), true, -1.0, true)
+	_c_rect(self, Rect2(a + Vector2(-s * 0.3, s * 0.12), Vector2(s * 0.6, s * 0.4)), Color(0.08, 0.04, 0.03))
+	_c_circle(self, a + Vector2(-s * 0.2, -s * 0.18), s * 0.13, red, true, -1.0, true)
+	_c_circle(self, a + Vector2(s * 0.2, -s * 0.18), s * 0.13, red, true, -1.0, true)
 	# days left
 	var left := maxi(0, ceili(float(pir.stolen.until) - main.run.day))
 	var txt := "%dd" % left
 	var font := Skins.font()
 	var fs := int(30.0 * _k)
 	var tp := a + Vector2(-font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * 0.5, s * 1.0 + fs)
-	draw_string_outline(font, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(6 * _k), Color(0, 0, 0, 0.85))
-	draw_string(font, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, red)
+	_c_string_outline(self, font, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(6 * _k), Color(0, 0, 0, 0.85))
+	_c_string(self, font, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, red)
 	_thief_box = Rect2(a - Vector2(s, s) * 1.3, Vector2(s, s) * 2.6)
 	_blocked.append(_thief_box)
 
@@ -2516,3 +2528,199 @@ func _hunt() -> void:
 	main.set_route(-1, at3, [] as Array[Dictionary])
 	if main.hud.overlay != null:
 		main.hud.overlay.hunting = true
+
+
+# ---------------------------------------------------------------- one draw per stage (2026-12-23)
+# In Compatibility 2D every draw_circle, draw_arc, draw_polyline and draw_colored_polygon is its own draw call (a39bb
+# measured ~527 for this canvas). While `_batching` (inside _draw), the chart's own shapes are gathered as triangles
+# with per-vertex colours and drawn once per stage by `_flush` (RenderingServer.canvas_item_add_triangle_array: one
+# draw), and its text and textures wait until after that stage's shapes (`_later`), so glyphs and atlas quads batch
+# too. Order inside a stage: all shapes, then all text and textures in the order asked. Lines and arcs get a 1 px
+# feather each side when antialiased, filled circles a feather ring. Something else drawing onto the chart (Icon,
+# DemandLetter) must `_flush()` first. Other canvases (the legend's icons) draw directly as before. Claude's pick
+# after the usual practice (batch untextured geometry into one mesh per layer).
+var _batching := false
+var _bv := PackedVector2Array()
+var _bcol := PackedColorArray()
+var _later: Array[Callable] = []
+
+
+func _flush() -> void:
+	if not _bv.is_empty():
+		var idx := PackedInt32Array()
+		idx.resize(_bv.size())
+		for i in _bv.size():
+			idx[i] = i
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, _bv, _bcol)
+		_bv = PackedVector2Array()
+		_bcol = PackedColorArray()
+	var l := _later
+	_later = []
+	for c: Callable in l:
+		c.call()
+
+
+func _tri(a: Vector2, b: Vector2, c: Vector2, ca: Color, cb: Color, cc: Color) -> void:
+	_bv.append(a)
+	_bv.append(b)
+	_bv.append(c)
+	_bcol.append(ca)
+	_bcol.append(cb)
+	_bcol.append(cc)
+
+
+func _quad(a: Vector2, b: Vector2, c: Vector2, d: Vector2, ca: Color, cb: Color, cc: Color, cd: Color) -> void:
+	_tri(a, b, c, ca, cb, cc)
+	_tri(a, c, d, ca, cc, cd)
+
+
+func _b_polyline(pts: PackedVector2Array, col: Color, width: float, aa: bool) -> void:
+	var n := pts.size()
+	if n < 2:
+		return
+	var w := maxf(width, 1.0) * 0.5
+	var clear := Color(col, 0.0)
+	# per point normals (mitred, capped so sharp turns don't spike)
+	var nor: Array[Vector2] = []
+	for i in n:
+		var d0 := (pts[i] - pts[i - 1]).normalized() if i > 0 else Vector2.ZERO
+		var d1 := (pts[i + 1] - pts[i]).normalized() if i < n - 1 else Vector2.ZERO
+		var d := (d0 + d1)
+		if d.length_squared() < 1e-6:
+			d = d1 if d1 != Vector2.ZERO else d0
+		d = d.normalized()
+		var m := Vector2(-d.y, d.x)
+		var ref := d1 if d1 != Vector2.ZERO else d0
+		var k := m.dot(Vector2(-ref.y, ref.x))
+		nor.append(m / clampf(absf(k), 0.5, 1.0) * signf(k if k != 0.0 else 1.0))
+	for i in n - 1:
+		var a := pts[i]
+		var b := pts[i + 1]
+		if a.distance_squared_to(b) < 1e-8:
+			continue
+		var na: Vector2 = nor[i]
+		var nb: Vector2 = nor[i + 1]
+		_quad(a + na * w, b + nb * w, b - nb * w, a - na * w, col, col, col, col)
+		if aa:
+			_quad(a + na * (w + 1.0), b + nb * (w + 1.0), b + nb * w, a + na * w, clear, clear, col, col)
+			_quad(a - na * w, b - nb * w, b - nb * (w + 1.0), a - na * (w + 1.0), col, col, clear, clear)
+
+
+func _b_arc_pts(c: Vector2, r: float, a0: float, a1: float, n: int) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	n = maxi(n, 2)
+	for i in n:
+		var a := lerpf(a0, a1, float(i) / float(n - 1))
+		pts.append(c + Vector2(cos(a), sin(a)) * r)
+	return pts
+
+
+func _b_circle(c: Vector2, r: float, col: Color, filled: bool, width: float, aa: bool) -> void:
+	var n := clampi(int(r * 0.6) + 10, 12, 64)
+	if not filled:
+		_b_polyline(_b_arc_pts(c, r, 0.0, TAU, n + 1), col, width, aa)
+		return
+	var prev := c + Vector2(r, 0)
+	var clear := Color(col, 0.0)
+	for i in range(1, n + 1):
+		var a := TAU * i / n
+		var p := c + Vector2(cos(a), sin(a)) * r
+		_tri(c, prev, p, col, col, col)
+		if aa:
+			var po := c + (prev - c) * ((r + 1.0) / maxf(r, 0.001))
+			var pp := c + (p - c) * ((r + 1.0) / maxf(r, 0.001))
+			_quad(prev, po, pp, p, col, clear, clear, col)
+		prev = p
+
+
+func _b_poly(pts: PackedVector2Array, col: Color) -> void:
+	if pts.size() < 3:
+		return
+	var tris := Geometry2D.triangulate_polygon(pts)
+	if tris.is_empty(): # (a twisted outline: fan it, as the GPU would have)
+		for i in range(1, pts.size() - 1):
+			_tri(pts[0], pts[i], pts[i + 1], col, col, col)
+		return
+	for i in range(0, tris.size(), 3):
+		_tri(pts[tris[i]], pts[tris[i + 1]], pts[tris[i + 2]], col, col, col)
+
+
+## The wrappers every chart drawing goes through: batched when drawing onto the chart in _draw, else drawn directly.
+func _c_circle(ci: CanvasItem, c: Vector2, r: float, col: Color, filled := true, width := -1.0, aa := false) -> void:
+	if ci == self and _batching:
+		_b_circle(c, r, col, filled, width, aa)
+	else:
+		ci.draw_circle(c, r, col, filled, width, aa)
+
+
+func _c_arc(ci: CanvasItem, c: Vector2, r: float, a0: float, a1: float, n: int, col: Color, width := -1.0, aa := false) -> void:
+	if ci == self and _batching:
+		_b_polyline(_b_arc_pts(c, r, a0, a1, n), col, width, aa)
+	else:
+		ci.draw_arc(c, r, a0, a1, n, col, width, aa)
+
+
+func _c_line(ci: CanvasItem, a: Vector2, b: Vector2, col: Color, width := -1.0, aa := false) -> void:
+	if ci == self and _batching:
+		_b_polyline(PackedVector2Array([a, b]), col, width, aa)
+	else:
+		ci.draw_line(a, b, col, width, aa)
+
+
+func _c_polyline(ci: CanvasItem, pts: PackedVector2Array, col: Color, width := -1.0, aa := false) -> void:
+	if ci == self and _batching:
+		_b_polyline(pts, col, width, aa)
+	else:
+		ci.draw_polyline(pts, col, width, aa)
+
+
+func _c_colored_polygon(ci: CanvasItem, pts: PackedVector2Array, col: Color) -> void:
+	if ci == self and _batching:
+		_b_poly(pts, col)
+	else:
+		ci.draw_colored_polygon(pts, col)
+
+
+func _c_rect(ci: CanvasItem, r: Rect2, col: Color, filled := true, width := -1.0, aa := false) -> void:
+	if ci == self and _batching:
+		if filled:
+			_quad(r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), col, col, col, col)
+		else:
+			_b_polyline(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position]), col, width, aa)
+	else:
+		ci.draw_rect(r, col, filled, width, aa)
+
+
+func _c_primitive(ci: CanvasItem, pts: PackedVector2Array, cols: PackedColorArray, uvs: PackedVector2Array) -> void:
+	if ci == self and _batching and pts.size() == 3 and cols.size() == 3:
+		_tri(pts[0], pts[1], pts[2], cols[0], cols[1], cols[2])
+	else:
+		ci.draw_primitive(pts, cols, uvs)
+
+
+func _c_texture_rect_region(ci: CanvasItem, tex: Texture2D, r: Rect2, src: Rect2, mod := Color.WHITE) -> void:
+	if ci == self and _batching:
+		_later.append(draw_texture_rect_region.bind(tex, r, src, mod))
+	else:
+		ci.draw_texture_rect_region(tex, r, src, mod)
+
+
+func _c_texture_rect(ci: CanvasItem, tex: Texture2D, r: Rect2, tile: bool, mod := Color.WHITE) -> void:
+	if ci == self and _batching:
+		_later.append(draw_texture_rect.bind(tex, r, tile, mod))
+	else:
+		ci.draw_texture_rect(tex, r, tile, mod)
+
+
+func _c_string(ci: CanvasItem, font: Font, at: Vector2, t: String, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0, fs := 16, col := Color.WHITE) -> void:
+	if ci == self and _batching:
+		_later.append(draw_string.bind(font, at, t, align, w, fs, col))
+	else:
+		ci.draw_string(font, at, t, align, w, fs, col)
+
+
+func _c_string_outline(ci: CanvasItem, font: Font, at: Vector2, t: String, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0, fs := 16, size := 1, col := Color.WHITE) -> void:
+	if ci == self and _batching:
+		_later.append(draw_string_outline.bind(font, at, t, align, w, fs, size, col))
+	else:
+		ci.draw_string_outline(font, at, t, align, w, fs, size, col)
