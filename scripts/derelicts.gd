@@ -27,7 +27,7 @@ extends Node
 ##   - Solid: the player's ship is pushed off its hull, free ships steer round it (Solids.near).
 ## Numbers Claude's picks (DESIGN.md "Derelicts").
 
-const AT_ONCE := 8 # derelicts in the galaxy at a time (about 12-18 heard in a run)
+const AT_ONCE := 6 # derelicts in the galaxy at a time (the coordinator: fewer, with a real chance of something good)
 const LIFE_MIN := 10.0 # days a distress signal lasts
 const LIFE_MAX := 20.0
 const GAP_MAX := 3.0 # days between one ending and the slot's next starting
@@ -41,7 +41,7 @@ const BUILD := 1050.0 # built when the ship comes this near (past FarSize.GONE: 
 const DROP := 1250.0 # freed past this (out of sight)
 const FX_NEAR := 420.0 # smoke, sparks and flashes only this near
 const SIZE := 46.0 # the wreck's largest dimension (m)
-const TRAP_SHARE := 0.25
+const TRAP_SHARE := 0.3
 const SPRING := 140.0 # a trap springs when you come this near the wreck (or take the card)
 const NOTICE_GAP := 45.0 # seconds of flight between two "Distress signal" notices
 const OPEN := 450.0 # a derelict lies at least this far outside any system's reach
@@ -50,9 +50,8 @@ const MODELS := ["fleet:flying_wing_dropship", "fleet:imperial", "fleet:monolith
 	"fleet:dune_ship", "fleet:bene_gesserit", "house:vael", "house:karst", "house:sable", "house:rhime",
 	"house:solenne", "house:lirr", "house:nacre", "house:ossuren", "house:rusk", "house:aurelline", "house:verdane"]
 ## Rank odds for a derelict's card, 2 to A (Claude's pick: low ranks common, the spices now and then, the Ace rare).
-## J to A thinned (3, 2, 1.2, 0.5 before) with eight at a time, by afd3's sums: ~15 pickups a run had put day-150
-## worth up 17%.
-const RANK_W := [10.0, 10.0, 9.0, 9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 2.0, 1.0, 0.5, 0.2]
+## J to A near the first odds (the coordinator: "the prize is the fun of it"; about 10% spices).
+const RANK_W := [10.0, 10.0, 9.0, 9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 2.7, 1.7, 1.0, 0.4]
 const SCORCH := Color(0.3, 0.25, 0.21) # a real wreck's hull: darkened and burnt warm
 const CLEAN := Color(0.52, 0.53, 0.56) # a trap's: only dimmed (a tell)
 

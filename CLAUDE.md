@@ -1169,7 +1169,7 @@ regeneration (`git checkout -- <file>`, then `--import`).
 - **Derelicts and distress signals** (the user, 2026-12-23: "We should add derelicts, sparking smoking ships in space
   with a random card to pick up", "Some pirates set them as traps", "And they show up on the map as distress signals"):
   `scripts/derelicts.gd` (`Derelicts`, `main.lanes.piracy.wrecks`). They replace Traffic's old wrecks (`MAX_WRECKS` 0;
-  Main's board-or-leave box is unused). The run keeps `AT_ONCE` (8; was 4, the coordinator: one heard every 5-8 days, so ~12-18 a run) slots, each one derelict after another, rolled
+  Main's board-or-leave box is unused). The run keeps `AT_ONCE` (6; was 4, then 8: the coordinator wants fewer wrecks with a real chance of something good over many with little, "the prize is the fun of it"; at most ~+10% to day-150 worth by afd3's card_sim, else 5) slots, each one derelict after another, rolled
   from the run's seed: a place in open space between two systems (`OPEN` 450 past every system's reach, `LANE_CLEAR`
   320 off the lanes, `APART` 900 from each other and so off each other's traps), a card, trap or not. Heard within
   `HEAR` (1900, about 11 days at a Drifter's cruise) of the ship; the first hearing in 45 s puts "Distress signal" on
@@ -1177,8 +1177,8 @@ regeneration (`git checkout -- <file>`, then `--import`).
   signals out of reach: heard from 3600, ~22 days, while one lasted 10-20 days): its life counts from when it is
   heard (`_on_heard`), the days to fly there at cruise x `REACH_K` (1.3) + `REACH_PAD` (3), times a roll of 0.85-1.35
   (the low end tight), within 10-`LIFE_CAP` (25). Unheard, a slot's derelict still falls silent on its rolled day (10-20
-  days) and the next takes its place. Checked over 150 days of a random walk at cruise, three seeds: 11, 16 and 13 heard
-  (7 with 4 slots), all reachable, lives 10-24 days, the nearest two 911 apart. `signals()` ({id, pos, left, life}, heard and live, never
+  days) and the next takes its place. Checked over 150 days of a random walk at cruise, three seeds, 6 slots: 12, 11 and 9
+  heard (7 with 4 slots, 11-16 with 8), all reachable, lives 10-24 days, the nearest two 928 apart. `signals()` ({id, pos, left, life}, heard and live, never
   a trap flag) feeds the star chart (a03f647's beacons, a course is a point course); `nearby()` the radar. Built
   within `BUILD` (1050), sized by FarSize: a dead ship of the fleet or the houses' designs, `SIZE` 46 m, every
   material copied with its colour scorched and emission 0 (same programs), listing and tumbling, plates and cables
@@ -1195,15 +1195,14 @@ regeneration (`git checkout -- <file>`, then `--import`).
   a glow (a "drift" book drawn by CardTow's loose cards; a fresh card, not from the ports' stocks: afd3's yes); flown
   into it swings onto your line; a full hold leaves it there and shows "Hold full". Solid: the player is pushed off,
   free ships steer round it (appended to `Solids.near`).
-  **Traps** (`TRAP_SHARE` 0.25, none near home before `Traffic.SAFE_DAYS`): a band of two (three after day 40) lies
+  **Traps** (`TRAP_SHARE` 0.3, none near home before `Traffic.SAFE_DAYS`): a band of two (three after day 40) lies
   dark beyond the wreck as seen from where you came; taking the card or coming within `SPRING` (140) lights them and
   they attack at once, no hail and no box (a box never opens in a fight; an ambush doesn't talk). A trap burns as
   well at first glance, and from afar it is the same smudge and blinks (the coordinator, 2026-12-23: a player who
   looks two or three seconds can tell, one who rushes can't). Tells, always true, close up: one column of smoke, as
   big and bright as a real one's but too even, puffing exactly every `WreckFx.TRAP_PUFF` (0.3 s) with every puff
   alike; spark showers exactly every `TRAP_SPARKS` (1.5 s, the crackle's beat); no embers, windows, arcs, flashes
-  or debris; a whole, clean hull (dimmed grey, no scorch); a faint red glint at each pirate's stern. The prize is rolled twice, the better kept. Card odds `RANK_W` (J-A thinned to 2, 1, 0.5, 0.2 with eight at a time, by afd3's card_sim; low common, spices ~5%, the
-  Ace ~0.3%). Cost: two wrecks near, ~+0.3-2 ms a frame at 390x844 on the desktop (measured with other runs loading the machine). Signals for sound: `spark`,
+  or debris; a whole, clean hull (dimmed grey, no scorch); a faint red glint at each pirate's stern. The prize is rolled twice, the better kept. Card odds `RANK_W` (low common, J-A 2.7, 1.7, 1.0, 0.4: spices ~10%, the Ace ~0.5%). Cost: two wrecks near, ~+0.3-2 ms a frame at 390x844 on the desktop (measured with other runs loading the machine). Signals for sound: `spark`,
   `flash`, `taken`, `sprung`. `tools/derelict_shots.gd` (stills near, middling, far, a trap beside a real one;
   `--clip=take|trap`; `--time`). Look, rules and numbers Claude's.
 - **Spice is fuel** (the user, 2026-12-21; DESIGN.md "Spice is fuel"): `RunState.fuel` / `fuel_max()` / `dry()` /
