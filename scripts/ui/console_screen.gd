@@ -392,16 +392,17 @@ func _draw_war() -> void:
 			counts[f] += 1
 	var c := SCAN_C
 	for f in 4:
-		var at := c + Vector2(-80.0 if f % 2 == 0 else 80.0, -104.0 if f < 2 else 40.0) # (the emblem's middle)
+		var cell := c + Vector2(-95.0 if f % 2 == 0 else 95.0, -80.0 if f < 2 else 62.0)
+		var at := cell + Vector2(-32.0, 0.0) # (the emblem's middle; its count to its right)
 		var col: Color = Data.FACTIONS[f]["col"]
 		if f == main.run.side:
-			face.draw_circle(at, 52.0, Color(col, 0.14))
-			face.draw_arc(at, 52.0, 0.0, TAU, 48, Color(col, 0.95), 5.0, true)
+			face.draw_circle(at, 60.0, Color(col, 0.16))
+			face.draw_arc(at, 60.0, 0.0, TAU, 48, Color(col, 0.95), 5.0, true)
 		if tex != null:
 			var src := Rect2(GoodsCard.emblem_rect(f))
-			var e := 84.0
+			var e := 100.0
 			face.draw_texture_rect_region(tex, Rect2(at - Vector2(e, e) * 0.5, Vector2(e, e)), src)
-		_text(Vector2(at.x - 60.0, at.y + 92.0), "%d" % counts[f], 46, col, HORIZONTAL_ALIGNMENT_CENTER, 120.0)
+		_text(Vector2(cell.x + 34.0, cell.y + 24.0), "%d" % counts[f], 68, col)
 
 
 # Static between screens: bright bands that thin out over SWAP.
@@ -547,15 +548,11 @@ func _scanner(c: Vector2, rad: float) -> void:
 	# the course, as an arrow on the rim
 	if _goal() != Vector3.INF:
 		var v: Vector2 = place.call(_goal())
-		var sos := MapUI.distress_course(main) if main.course_via.is_empty() else {} # a distress signal: its beacon
 		if v.length() > rad * 0.9:
 			var d := v.normalized()
 			var tip := c + d * (rad + 4.0)
 			var n := Vector2(-d.y, d.x)
-			face.draw_colored_polygon(PackedVector2Array([tip, tip - d * 24.0 + n * 13.0, tip - d * 24.0 - n * 13.0]),
-				STATION if sos.is_empty() else MapUI.DISTRESS)
-		elif not sos.is_empty():
-			MapUI.draw_beacon(face, c + v, 16.0, clampf(float(sos.get("left", 0.0)) / maxf(float(sos.get("life", 1.0)), 0.01), 0.0, 1.0))
+			face.draw_colored_polygon(PackedVector2Array([tip, tip - d * 24.0 + n * 13.0, tip - d * 24.0 - n * 13.0]), STATION)
 	# you: heading up
 	face.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -15), c + Vector2(11, 11), c + Vector2(0, 5), c + Vector2(-11, 11)]), Color.WHITE)
 
