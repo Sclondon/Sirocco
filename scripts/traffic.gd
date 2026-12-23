@@ -36,6 +36,21 @@ var notice := 240.0 # pirates see the ship within this
 var meet := 75.0 # the pirate card opens within this
 var lose := 520.0 # pirates give up beyond this
 var hail := 45.0 # a trader hails within this (times the hull's size)
+## Hails are something you run into, not pop-ups (the coordinator, 2026-12-23, after a release check met ~12 trader
+## hails in a row flying to Earth, one every 2-3 s): one shared pause after ANY encounter (hail_days game days AND
+## hail_wait seconds of flight, whichever is longer), never from a ship landing or lifting off, never near a planet
+## (hail_planet_clear from any surface on the layer: landing, or an orbit about to catch you), never the same ship
+## twice, and only when you fly up to it on purpose (heading at it within hail_aim, or slowed under hail_slow of top
+## speed near it). Pirates keep their own rule but wait pirate_pause seconds of flight after another encounter.
+## Numbers Claude's (the coordinator's starting points).
+var hail_days := 3.0
+var hail_wait := 90.0
+var hail_planet_clear := 250.0
+var hail_aim := deg_to_rad(25.0)
+var hail_slow := 0.5
+var pirate_pause := 20.0
+var _met_day := -1000.0 # the game day of the last encounter of any kind
+var _flown := 0.0 # seconds flown since then (step runs only in flight)
 var groups: Array[Dictionary] = [] # {ships: Array[Pirate], posts: Array[Vector3], post: int, hunting: bool, calm: float}
 var traders: Array[Dictionary] = [] # {node, to: int, wait: float, hailed: bool}
 var rng := RandomNumberGenerator.new()
@@ -49,10 +64,39 @@ func _ready() -> void:
 	rng.randomize()
 
 
+## Any encounter box (pirates, traders, wrecks, the tow, Main's own) starts the shared pause.
+func _process(_delta: float) -> void:
+	if main != null and main.run != null and main.state == Main.S.POPUP:
+		_met_day = main.run.day
+		_flown = 0.0
+
+
+## Can ship or group at pos hail the player now (the rules above)? Lanes and traders both ask.
+func may_hail(pos: Vector3) -> bool:
+	if not enabled or not _free() or _flown < hail_wait or main.run.day - _met_day < hail_days:
+		return false
+	var s: Ship = main.ship
+	var to := pos - s.position
+	to.y = 0.0
+	if to.length() > hail * _reach_k():
+		return false
+	for i in Data.PLANETS.size():
+		if Data.planet_on_layer(i) and s.position.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + hail_planet_clear:
+			return false
+	var aimed := to.length() < 1.0 or s.forward().dot(to.normalized()) > cos(hail_aim)
+	return aimed or s.speed < hail_slow * maxf(s.max_speed, 1.0)
+
+
+## A meeting with pirates: their own rule, after the shared short pause.
+func _pirates_free() -> bool:
+	return _free() and _flown >= pirate_pause
+
+
 ## Called by Main._fly each frame.
 func step(delta: float) -> void:
 	if main.run == null:
 		return
+	_flown += delta
 	_step_groups(delta)
 	_step_traders(delta)
 	_step_going(delta)
@@ -288,7 +332,7 @@ func _step_groups(delta: float) -> void:
 				else:
 					p.step(delta, s.position, s.forward() * s.speed) # no shots before the card
 				main._push_out(p, 5.0)
-			if dist < meet and _free():
+			if dist < meet and _pirates_free():
 				groups.remove_at(gi)
 				main.meet_pirates(ships)
 			continue
@@ -414,8 +458,8 @@ func _step_traders(delta: float) -> void:
 			t.hide()
 			tr["wait"] = rng.randf_range(5.0, 10.0)
 			continue
-		if enabled and not tr["hailed"] and dist < hail * _reach_k() and _free():
-			tr["hailed"] = true
+		if not tr["hailed"] and may_hail(t.position):
+			tr["hailed"] = true # (never reset: one ship hails once)
 			main.meet_trader(t)
 
 
