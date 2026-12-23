@@ -1061,7 +1061,16 @@ regeneration (`git checkout -- <file>`, then `--import`).
     pirate country included), and only in open space (`AMBUSH_OPEN`, 500 from any planet's or sun's surface).
   - **The robbery is a chase** (`Piracy._flee`): the trader runs nearly straight ahead of you at `CHASE_K` (0.72; you close to ~60-75 m) of
     your top speed, weaving `WEAVE` (0.3 rad), away from any planet or sun nearer than `OPEN_SPACE` (500). Its shield (`TRADER_SHIELD` 160, freighters 230) lasts ~4.7 s of
-    your aimed fire on day one. When it breaks it pleads at once and drops a card, crawls for `PLEA_SLOW` (3 s), and no shot ends it for
+    your aimed fire on day one. When it breaks it pleads at once ("Take it. Let us go.", spoken in its side's voice
+    through `Voice.say`) on a small hologram card in its house's colour that the ship projects above itself (the
+    user, 2026-12-23: "They should project it above their head"): `Fight.say`, `_Plea`, the notice projector's look
+    (`holo_screen.gdshader` mode 0) and a cone of light from the hull up through the target ring (mode 1, a785's
+    `TalkBox.draw_cone`). Centred over the ship, slid sideways only as far as the screen needs (50 units in from the
+    sides), the cone leaning with it; near the top bar it goes as high as it may and the cone shortens to 14 units;
+    only then beside the ship (the side away from its towed cards first), then below. It opens as a light at the hull,
+    the cone rising, the card unfolding up from its lower edge (0.55 s), and folds back the same way; for
+    `PLEA_SLOW` + 0.5 s, gone at once (voice stopped) when the ship dies or leaves; never touched; it may cover
+    world labels (the user: "It can just cover the planets names, that's fine"); 34 units, 17 px at 360 wide. It drops a card, crawls for `PLEA_SLOW` (3 s), and no shot ends it for
     `PLEA_GRACE` (1 s); left alone `LET_GO` (5 s) it runs for good. Killed: fireball, flash and ring of fire, its
     cards hung in a ring `RING_R` (16) round the wreck (`_ring`), drawn in toward you as you near (`DRAW_IN`), then each flies in an arc to the tail of your line
     (`CardTow.fly`'s `arc`) with a small flash where it leaves and where it joins; loose
