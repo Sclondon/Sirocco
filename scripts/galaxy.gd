@@ -366,7 +366,7 @@ func build() -> void:
 	_ribbon_mat = ShaderMaterial.new()
 	_ribbon_mat.shader = _star_mat.shader
 	_ribbon_mat.set_shader_parameter("mode", 2)
-	_ribbon_mat.set_shader_parameter("tex", Models.CLOUD_DETAIL) # the clouds' wisps, already loaded: the wake's foam
+	_ribbon_mat.set_shader_parameter("tex", Models.CLOUD_DETAIL) # the clouds' wisps, already loaded: the medium's filaments the wake bends
 	_ribbon_mat.set_shader_parameter("ribbon_spread", RIBBON_SPREAD)
 	_ribbon_mat.set_shader_parameter("ribbon_wide", RIBBON_WIDE)
 	_ribbon_mat.render_priority = 1
@@ -398,6 +398,7 @@ func build() -> void:
 	_haze_mat.shader = _star_mat.shader
 	_haze_mat.set_shader_parameter("tex", load(HAZE_PATH))
 	_haze_mat.set_shader_parameter("mode", 1)
+	_haze_mat.set_shader_parameter("haze_size", HAZE_HALF * 2.0) # the plane's side, to turn the wake's push into a picture shift
 	_haze_mat.render_priority = -11 # under the stars
 	haze = MultiMeshInstance3D.new()
 	haze.multimesh = hm
@@ -731,7 +732,8 @@ func _build_ribbon(pos: Vector3, fwd: Vector3, speed: float, now_w: float) -> vo
 			# red: how far in from the nearer of the two sides as they really end (a turn can cut one short), for the shader
 			# to fade the edges; from the nearer, so a side cut short dims the middle too and both halves fade together
 			var inn := minf(across + a, b - across)
-			colors[k * cols + j] = Color(clampf(inn / (0.3 * hw + 10.0), 0.0, 1.0), 1.0, 1.0, alpha[k])
+			# green and blue: the across direction in the world (the shader's lens shifts the medium that way)
+			colors[k * cols + j] = Color(clampf(inn / (0.3 * hw + 10.0), 0.0, 1.0), 0.5 + 0.5 * sides[k].x, 0.5 + 0.5 * sides[k].z, alpha[k])
 	# one winding, seen from above (the play camera always is; the wake settles before an orbit): clockwise as seen
 	var idx := PackedInt32Array()
 	idx.resize((n - 1) * (cols - 1) * 6)

@@ -310,10 +310,15 @@ in the world (`scripts/traffic.gd`), and an encounter starts only when the ship 
   hunting the ship hold off just outside it and wait), or during another card or fight.
 - The dev panel's pirates / wreck / trader buttons still make one meet the ship at once.
 - **Pirates** (most likely, more so the more cargo is carried): 1 ship, up to 3 later in the run, stronger by day.
-  When they reach the ship a card offers: pay them off (about 12% of net worth) or fight. They chase, lead their shots and fire when lined up;
+  When they reach the ship their leader speaks (the encounter box): pay them off (about 12% of net worth), fight, or
+  fold away (needs the fold drive and spice). They chase, lead their shots and fire when lined up;
   outrun them (past about 450 units) or shoot them down for gold.
-- **Wreck**: fly into it for a few units of a random good and some gold.
-- **Trader**: when hailed, offers goods at about half base price, or to buy all of one good you carry at about 1.5x base.
+- **Wreck**: fly into it and the narrator describes it: board it for a few units of a random good and some gold, or
+  leave it (it is not asked again).
+- **Trader**: when hailed, its captain (in their house's voice) offers goods at about half base price, or to buy all
+  of one good you carry at about 1.5x base.
+- **Words**: every line is in `scripts/encounter_lines.gd`, several variants each so repeats differ; plain, dry, a
+  bit strange, at most three short sentences (Claude's words).
 - Hull at zero is not the end: all cargo is lost, five days pass and the ship is towed to the nearest planet with
   30% hull.
 

@@ -53,7 +53,11 @@ func _run() -> void:
 	main.undock()
 	main.traffic.enabled = false
 	main.traffic.clear()
-	var start := Vector3(2600, 0, 4600)
+	var start := Vector3(2600, 0, 4600) # (dark: few stars and little haze under it)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--at="): # --at=x,z: another start, e.g. over bright haze
+			var xz := a.substr(5).split(",")
+			start = Vector3(float(xz[0]), 0, float(xz[1]))
 	var to := Vector3(1, 0, 0.3)
 	main.orbit_planet = -1
 	main.ship.sphere = false
@@ -68,6 +72,12 @@ func _run() -> void:
 	if "--noribbon" in OS.get_cmdline_user_args():
 		main.galaxy._ribbon.layers = 0
 	main.galaxy.calm()
+	if "--time" in OS.get_cmdline_user_args():
+		await _time(main)
+		return
+	if "--twinkle" in OS.get_cmdline_user_args():
+		await _twinkle(main)
+		return
 	for i in 10:
 		await _tick()
 	main.fold.toggle()
@@ -90,4 +100,43 @@ func _run() -> void:
 		await _tick(true, "end_%02d" % i)
 	await _shot("after_fold")
 	print("clip frames ", _n, " fold mode ", main.fold.mode)
+	quit()
+
+
+## --twinkle: the galaxy's stars twinkling with the ship still, 48 frames at 24 fps (tw_##), then from the star chart's
+## top view (map_##), every frame saved full size, to step through.
+func _twinkle(main) -> void:
+	main.ship.speed = 0.0
+	main.hud.lever.set_lever(0.0)
+	for i in 24:
+		await process_frame
+	for i in 48:
+		await _tick(false, "tw_%02d" % i)
+	if main.has_method("open_map"):
+		main.open_map()
+		for i in 90:
+			await process_frame
+		for i in 48:
+			await _tick(false, "map_%02d" % i)
+	quit()
+
+
+## --time: GPU and CPU frame time cruising (no wake) against folding (the wake drawn and bending the galaxy), same
+## place, no frame cap or hitches. Prints the two averages in ms.
+func _time(main) -> void:
+	Engine.max_fps = 0
+	var vp := root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	for phase in ["cruise", "fold"]:
+		if phase == "fold":
+			main.fold.toggle()
+			for i in 60:
+				await process_frame
+		var gpu := 0.0
+		var cpu := 0.0
+		for i in 240:
+			await process_frame
+			gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+			cpu += RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu()
+		print("TIME %s gpu %.3f ms cpu %.3f ms" % [phase, gpu / 240.0, cpu / 240.0])
 	quit()

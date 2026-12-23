@@ -531,14 +531,47 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   quads can't kink the crests at their diagonals. It is one indexed ArrayMesh with a single winding, seen from above
   (the camera always is, and the wake settles on orbit and at a layer switch). `COLOR.r` fades the edge where a side
   really ends. The foam is the clouds' shared `cloud_detail.png`, read in world place. Cost ~0.5 ms a frame on the
-  desktop. `tools/wake_check.gd` takes the phone stills and a clip at ~24 fps with hitches. Look and numbers are
-  Claude's.
+  desktop. `tools/wake_check.gd` takes the phone stills and a clip at ~24 fps with hitches (`--at=x,z` another start,
+  e.g. `777,-777` over haze; `--time` frame times cruising against folding; `--twinkle` the stars with the ship still
+  and from the chart). Look and numbers are Claude's.
+  **Decision: the wake bends space, it gives no light** (the user, 2026-12-22: "the wake needs to look more like a
+  distortion in space time rather than white stuff"; the bright foam is retired in
+  `scripts/fx/retired/wake_foam_v1.gdshader.txt`). The ribbon keeps its shape; in the shader it is a bow wave's
+  height field (trough down the middle, a ridge on each crest, feathered ripples between), and its slope shifts what
+  it draws: dust of the medium laid in the world (three hashed layers, at least 1.5 px a speck, streaked across where
+  it bends, brightest on the ridges, fading out past the crests) plus a thin broken glint on each crest, blue on its
+  inner side and warm on its outer. `COLOR.gb` carries each section's across direction. The galaxy bends too: stirred
+  stars are stretched into short streaks along their push (`stretch_k`) and barely brightened, and the haze picture
+  is read displaced by the same push (`haze_bend`, `haze_size`), with no glow and no thinning. Why not a screen
+  read: Godot copies the screen before transparent things are drawn and the whole galaxy is additive, so a screen
+  read would bend only the sky, blank the haze under the wake and cost a full-screen copy a frame. Measured at
+  390x844 on the desktop GPU: 0.27 -> 0.30 ms cruising against folding over dark space, 0.31 -> 0.32 over haze.
+  Not done: planets' light seen through the wake is not bent (only what this shader draws is). Contour filaments
+  of the wisp texture were tried and dropped (they read as cracked ice). Look and numbers Claude's.
+  **The galaxy's stars twinkle** (the user, 2026-12-22: "the ambient stars that make up the milky way should sublty
+  twinkle"): in the star shader's vertex step, each star breathes about 7% (plus 4% at twice the rate) on its own
+  clock and speed from a hash of its place (240-840 cycles an hour, whole numbers, so the hourly TIME wrap is clean);
+  one in about 25 also sparkles (+55%, brief) every 30-90 s. Big stars and puffs, stars within ~200 of the camera
+  and stars past 5,000-10,000 (the chart's top view, many to a pixel) change least or not at all. Upper field and deep
+  layer alike (same material setup); the systems' points and the painted sky are unchanged. Numbers Claude's.
   The galaxy's generated depths go through `Galaxy.squash` (bulk within ~150 of the plane; the user: "still too low").
 - **Encounters are ships in the world** (the user, 2026-12-20: "you should have to run into the pirates, traders etc
   going about their business"): `scripts/traffic.gd` (`Main.traffic`) makes pirate groups (patrolling lanes or
   lurking), traders (planet-to-planet routes) and wrecks in a ring round the player, removes them far off, and calls
-  `Main.meet_pirates(group)` / `Main.meet_trader(node)` when the ship meets one; then the old cards and fight run
-  (met pirates move into `Main.pirates`). No timer (`Main.next_encounter` is unused, kept for old tools).
+  `Main.meet_pirates(group)` / `Main.meet_trader(node)` when the ship meets one; then the encounter box and fight run
+  (met pirates move into `Main.pirates`). **The encounter box** (the user, 2026-12-22: "the encounters shouldnt just
+  have a check or x button, we should have a character text box say something, or the game narrator describes the
+  event and your options"): `scripts/ui/talk_box.gd` (`TalkBox`, `Main.talk`, `Main._talk()`) above the console, a
+  speaker's bust (the console screen's code-drawn kinds: pirate visor, hooded trader, in their colour), name and
+  house or band, or the narrator's symbol when nobody is there; typed-out lines (a tap finishes them), full-width
+  choices with their cost or risk, dimmed with the reason; a reply line, then flight. Every word is in
+  `scripts/encounter_lines.gd` (`EncounterLines`: variants per encounter, a voice per house by the system the trader
+  flies in, names). Pirates: pay / fight / fold away (new); traders: buy or sell / no; wrecks: board / leave (new: they
+  used to be taken on contact; a left wreck is never asked again); dry tank: tow / crawl on; wrecked: go on. The game
+  holds (`S.POPUP`); the chase camera keeps the ship above the box (`_talk_lift` in `_clear_console`). The frame is
+  the skin's plain panel and buttons, to swap when the UI panel concepts land. `tools/encounter_check.gd` opens every
+  encounter, takes every choice and takes the phone stills. Words and layout Claude's.
+  No timer (`Main.next_encounter` is unused, kept for old tools).
   `traffic.enabled = false` (tools) stops meetings and new ships. Numbers in DESIGN.md, Claude's picks.
 - **Decision: Wheel gates are seamless portals** (the user, 2026-12-21: "The wheel ship needs to be a much longer
   tube", "They should act as shortcuts between systems", "Rather than docking its a tube you fly through", "It needs
@@ -777,9 +810,8 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   a 512x389 2D SubViewport drawn on the centre's `Screen` quad by the same console shader): scanner (700 m, heading
   up; blips by kind from `lanes.groups`, `traffic`, `pirates`, `wing.out`; stations, gates, worlds; the course as a rim
   arrow), the course and days or the world to dock at, hull / fuel / speed bars, and buttons for modules that found no
-  socket. **Hails** from traders and pirates open there (`PopupUI.hail` forwards to it; `PopupUI.choose` too, for the
-  bot): a portrait in the caller's colour, the offer, reply plates (paying "-N" on gold, fighting on red), the whole
-  lower half of the glass answering by column. The end-of-run, robbed and tow cards stay on `PopupUI`.
+  socket. **Hails** (`ConsoleScreen.hail`, `PopupUI.hail`) are kept but unused since the encounter box (above) took
+  over pirates, traders, wrecks and the tow; the end-of-run card stays on `PopupUI`.
   **Modules** (`scripts/ship_modules.gd`, `ShipModules`): `components(run)` is the one list of what is fitted ("fold",
   "guns", "bay", and "layers" on every ship, which puts the layer switch (`Main.switch_layer`) on the screen as up and down buttons, full height while they are the only two, the buttons' whole corner of the glass answering; a hull row may say `"fold": false` / `"guns": false`); the ship viewer reads the same list. `LIST` maps
   component -> control (socket kind, 3D part name in the glb, icon, rank, hold); `fit` fills `SOCKETS` by rank and
