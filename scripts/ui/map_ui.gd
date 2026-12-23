@@ -49,6 +49,8 @@ var _card_glyph: Control
 var _card_name: Label
 var _days_l: Label
 var _fuel_l: Label
+var _toll_box: HBoxContainer # the highliners' tolls on the route (the user, 2026-12-22: "The high liners should charge a toll to pass through")
+var _toll_l: Label
 var _warn: Icon
 var _fold_i: Icon
 var _go: Button
@@ -323,6 +325,13 @@ func _build_card() -> void:
 	_card_name.clip_text = true
 	_card_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	r1.add_child(_card_name)
+	_toll_box = HBoxContainer.new()
+	_toll_box.add_theme_constant_override("separation", 8)
+	_toll_box.add_child(Icon.make("coin", 48))
+	_toll_l = Label.new()
+	_toll_l.add_theme_font_size_override("font_size", 44)
+	_toll_box.add_child(_toll_l)
+	r1.add_child(_toll_box)
 	var r2 := HBoxContainer.new()
 	r2.add_theme_constant_override("separation", 10)
 	col.add_child(r2)
@@ -751,7 +760,12 @@ func _pick(s: Dictionary, _user: bool) -> void:
 	_fuel_l.text = "%s / %d" % [_num(need), floori(have + 0.001)]
 	var short := need > have + 0.01
 	_fuel_l.modulate = Color(1.0, 0.45, 0.4) if short else Color.WHITE
-	_warn.visible = short
+	var toll := int(route.get("toll", 0))
+	_toll_box.visible = toll > 0
+	_toll_l.text = str(toll)
+	var broke := main.run != null and toll > main.run.gold
+	_toll_l.modulate = Color(1.0, 0.45, 0.4) if broke else Color.WHITE
+	_warn.visible = short or broke
 	_fold_i.visible = bool(route["folds"])
 	var sw: Dictionary = route["switch"]
 	_switch_i.visible = not sw.is_empty()
@@ -813,7 +827,8 @@ func _set_course() -> void:
 
 ## The fastest way from the ship to goal: straight, or through one or two gate pairs where that saves days
 ## (a gate costs Gates.gate_days). Legs fold where the ship has the drive, except the last CRUISE_TAIL of each (the
-## drive drops out short of worlds and gates). {legs, via, days, fuel, folds, switch}.
+## drive drops out short of worlds and gates). {legs, via, days, fuel, folds, switch, toll}. Tubes
+## cost their highliner's toll (Gates.toll): a way whose tolls come to more than the gold carried is passed over.
 ## A goal on another layer: the switch comes first, as soon as the ship is clear of the system it is in (switching
 ## needs open space, Main.can_switch_layer), and only that layer's gates count after it. switch: {pos, dir} or {}.
 func plan(goal: Vector3, layer := Data.current_layer) -> Dictionary:
@@ -840,19 +855,20 @@ func plan(goal: Vector3, layer := Data.current_layer) -> Dictionary:
 			for sgn in [-1.0, 1.0]:
 				var entry: Vector3 = main.gates.entry(i, sgn)
 				var exit: Vector3 = g["pos"] + main.gates.offset(i) + ax * sgn * (Gates.HALF + 60.0)
-				mouths.append([entry, g["pos"], exit])
+				mouths.append([entry, g["pos"], exit, main.gates.toll(i)])
+	var gold: int = run.gold if run != null else 0 # a way through tubes you can't pay for is no way (the long way instead)
 	var best: Array = [] # mouths used
 	var best_days := from.distance_to(goal) / per_day
 	for a in mouths:
 		var d1: float = (from.distance_to(a[0]) + (a[2] as Vector3).distance_to(goal)) / per_day + gd
-		if d1 < best_days - 0.25:
+		if d1 < best_days - 0.25 and int(a[3]) <= gold:
 			best_days = d1
 			best = [a]
 		for b in mouths:
 			if b == a:
 				continue
 			var d2: float = (from.distance_to(a[0]) + (a[2] as Vector3).distance_to(b[0]) + (b[2] as Vector3).distance_to(goal)) / per_day + 2.0 * gd
-			if d2 < best_days - 0.25:
+			if d2 < best_days - 0.25 and int(a[3]) + int(b[3]) <= gold:
 				best_days = d2
 				best = [a, b]
 	var folds := ShipViewer.fitted(run).has("fold")
@@ -866,9 +882,12 @@ func plan(goal: Vector3, layer := Data.current_layer) -> Dictionary:
 	var at := from
 	for m in best:
 		legs.append({"a": at, "b": m[0]})
-		via.append({"entry": m[0], "mid": m[1], "exit": m[2]})
+		via.append({"entry": m[0], "mid": m[1], "exit": m[2], "toll": m[3]})
 		at = m[2]
 	legs.append({"a": at, "b": goal})
+	var toll := 0
+	for m in best:
+		toll += int(m[3])
 	var fuel := 0.0
 	var dist := 0.0
 	for l: Dictionary in legs:
@@ -878,7 +897,7 @@ func plan(goal: Vector3, layer := Data.current_layer) -> Dictionary:
 		l["fold"] = folds and seg > CRUISE_TAIL
 		l["tail"] = tail
 		fuel += tail * cruise_u + (seg - tail) * fold_u
-	return {"legs": legs, "via": via, "days": ceili(dist / per_day + best.size() * gd), "fuel": fuel, "folds": folds and dist > CRUISE_TAIL * legs.size(), "switch": sw}
+	return {"legs": legs, "via": via, "days": ceili(dist / per_day + best.size() * gd), "fuel": fuel, "folds": folds and dist > CRUISE_TAIL * legs.size(), "switch": sw, "toll": toll}
 
 
 ## The first point from p along d clear of every system of the layer flown (its reach plus a margin): where a layer
