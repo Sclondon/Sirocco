@@ -6,6 +6,7 @@ extends SceneTree
 
 var out := "user://wake_check"
 var _n := 0
+var turn := "turn_right" # --turn=left|right|none: which way the fold turns before dropping out
 var _rng := RandomNumberGenerator.new()
 
 
@@ -13,6 +14,8 @@ func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			out = a.substr(6)
+		elif a.begins_with("--turn="):
+			turn = {"left": "turn_left", "right": "turn_right"}.get(a.substr(7), "")
 	DirAccess.make_dir_recursive_absolute(out)
 	Engine.max_fps = 24
 	_rng.seed = 3
@@ -71,12 +74,14 @@ func _run() -> void:
 	for i in 40:
 		await _tick(false, "start_%02d" % i if i < 24 else "")
 	await _shot("straight")
-	Input.action_press("turn_right")
+	if turn != "":
+		Input.action_press(turn)
 	for i in 70:
 		await _tick(true)
 		if i == 35:
 			await _shot("mid_turn")
-	Input.action_release("turn_right")
+	if turn != "":
+		Input.action_release(turn)
 	for i in 10:
 		await _tick(true)
 	if main.fold.mode != FoldDrive.F.IDLE:

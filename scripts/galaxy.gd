@@ -679,8 +679,12 @@ func _build_ribbon(pos: Vector3, fwd: Vector3, speed: float, now_w: float) -> vo
 		sides.append(Vector3(-dirs[k].z, 0.0, dirs[k].x))
 		lim_plus.append(INF)
 		lim_minus.append(INF)
+	# (the live stern and the newest section can be under a unit apart: their bend is not a turn, so it is skipped and
+	# the stern takes the newest section's limits below; it pinched one side to a sliver right behind the ship)
 	for k in n - 1:
 		var seg := maxf(pts[k].distance_to(pts[k + 1]), 0.001)
+		if k == 0 and seg < RIBBON_STEP * 0.75:
+			continue
 		# k is newer than k + 1: the heading's swing toward +side per unit along is the bend toward +side
 		var c := (dirs[k] - dirs[k + 1]).dot(sides[k + 1]) / seg
 		if absf(c) < 0.00001:
@@ -692,6 +696,9 @@ func _build_ribbon(pos: Vector3, fwd: Vector3, speed: float, now_w: float) -> vo
 		else:
 			lim_minus[k] = minf(lim_minus[k], r)
 			lim_minus[k + 1] = minf(lim_minus[k + 1], r)
+	if n > 1:
+		lim_plus[0] = minf(lim_plus[0], lim_plus[1])
+		lim_minus[0] = minf(lim_minus[0], lim_minus[1])
 	# ease the limits in and out along the strip (at most RIBBON_EASE across per unit along), so the inner edge bends
 	# into a turn instead of stepping in where the turn starts
 	for lim in [lim_plus, lim_minus]:
@@ -721,8 +728,9 @@ func _build_ribbon(pos: Vector3, fwd: Vector3, speed: float, now_w: float) -> vo
 			var across := maxf(f * hw, -a) if f < 0.0 else minf(f * hw, b)
 			verts[k * cols + j] = at + sides[k] * across
 			uvs[k * cols + j] = Vector2(0.5 + 0.5 * across / hw, back[k])
-			# red: how far in from the side it really ends at (a turn can cut one short), for the shader to fade the edge
-			var inn := (across + a) if f < 0.0 else (b - across)
+			# red: how far in from the nearer of the two sides as they really end (a turn can cut one short), for the shader
+			# to fade the edges; from the nearer, so a side cut short dims the middle too and both halves fade together
+			var inn := minf(across + a, b - across)
 			colors[k * cols + j] = Color(clampf(inn / (0.3 * hw + 10.0), 0.0, 1.0), 1.0, 1.0, alpha[k])
 	# one winding, seen from above (the play camera always is; the wake settles before an orbit): clockwise as seen
 	var idx := PackedInt32Array()

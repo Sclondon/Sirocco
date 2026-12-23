@@ -124,7 +124,9 @@ void fragment() {
 		float foam_amt = (arm_wide * 0.35 + churn_wide * 0.3 + inside * 0.05) * foam_n;
 		float start = smoothstep(0.0, 10.0, back); // from just behind the engines
 		float edge = smoothstep(0.0, 1.0, COLOR.r); // fades to where the side really ends (Galaxy: 0 there, 1 well inside)
-		float a = COLOR.a * start * edge * ribbon_strength;
+		// where it is fading (low COLOR.a: old, or the ends of a fold) the foam breaks the fade up, so it ends unevenly
+		float strength = COLOR.a * mix(1.0, 0.35 + 1.3 * foam_n, 1.0 - COLOR.a);
+		float a = strength * start * edge * ribbon_strength;
 		ALBEDO = (tint * (arm * (0.9 + 0.6 * foam_n) + churn * 0.45 + foam_amt * 0.5)
 			+ vec3(0.9, 0.97, 1.0) * churn * 0.18) * a;
 	} else {
