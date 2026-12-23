@@ -286,6 +286,7 @@ func _process(delta: float) -> void:
 	_step_plate(delta, flying)
 	_step_dock(delta, flying)
 	_step_tanks(delta)
+	screen.fight = main.traffic != null and main.traffic.in_fight()
 	screen.step(delta)
 
 
@@ -547,6 +548,8 @@ func _touch(index: int, at: Vector2, px: float) -> bool:
 			return true
 		if screen.press(index, (g * 0.5 + Vector2(0.5, 0.5)) * Vector2(ConsoleScreen.SIZE)):
 			_screen_touches[index] = true
+		elif main.state == Main.S.FLY:
+			screen.tap() # (nothing else on the glass: the next screen; before 2026-12-23 such a tap did nothing)
 		return true
 	if main.state != Main.S.FLY:
 		return model.on_desk(at.x - s.position.x) # (while a hail waits, only the glass answers)

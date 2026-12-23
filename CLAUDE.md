@@ -1681,7 +1681,14 @@ regeneration (`git checkout -- <file>`, then `--import`).
   button") is the right desk's old blank socket (`Ship`): always there, opens the ship viewer. **The launch key**
   (`ModLaunch`, bay hulls only) stands raised on the helm right of the stick; baked apart (with the blanks), so hulls
   without a bay show bare desk there. **The radar has no text** (the user: "Remove the text label on the radar
-  screen"): the scanner and the land ring fill the glass. **Projecting** (a785's hologram boxes): `Console.project(
+  screen"): the scanner and the land ring fill the glass. **Its screens** (the user: "Tapping the radar screen when no
+  event is happening should toggle it between a radar, the time / days counter, and any other useful screens"): a tap
+  on the glass in open flight with nothing else there (before, such a tap did nothing) turns `ConsoleScreen.page`:
+  RADAR, DAYS (the day large over "/150", a ring filling like a clock: what the top strip showed), COURSE (the course
+  world or else the nearest port in teal, days away, a bearing arrow on the rim), WAR (the four emblems, systems
+  held, yours ringed). 0.2 s of static between, dots at the glass's foot. No turn while a box, hail or projection
+  holds the glass, or as the land button; a fight shows the radar (`fight`, from `Traffic.in_fight`) and goes back
+  after. Five quick taps starting on DAYS open the dev panel. `tools/radar_screens.gd` (stills, fake taps; FAILS 0). **Projecting** (a785's hologram boxes): `Console.project(
   amount, colour)` takes the glass's picture off in 0.1 s and glows the dark glass in the colour, brightest at the
   middle; presses on the glass do nothing meanwhile; `glass_centre()`, `glass_radius()` give the glass on screen.
   **Symmetric panels and the shield band** (the user, 2026-12-23: "The panels feel unbalanced, make it more
@@ -1722,7 +1729,7 @@ regeneration (`git checkout -- <file>`, then `--import`).
   (the user: "The cargo icon should be the back of the card i guess and it should be staggered slightly down and to
   the right of the money label", then "The card should come up from off the bottom of the screen, then move the coin
   up and to the left a few pixels") is a card back (`GoodsCard.back_tex`, gold edged) rising from the glass's foot
-  under the coin (`CARD_AT`, `CARD_WIDE`; its swirl shows), the count over its right part (`INDENT`); it bumps up
+  under the coin with a clear gap (`CARD_AT`, `CARD_WIDE`; the user: "it shouldn't touch the coin"; its picture starts `CARD_SKIP` down the back so the swirl shows), the count over its right part (`INDENT`); it bumps up
   when a card comes in, down when one goes, and shakes once when the hold fills. Figures cream (`FIGURES`) with a thin dark edge, brightest of
   all. Claude's pick over a live 3D view (another viewport pass every frame). `bubble_shots.gd` takes the coin face
   on, half and edge on behind 405 and 123456 (`--coin-clip`: 5 s of frames) and the band at 75, 50 and 25

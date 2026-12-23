@@ -28,16 +28,20 @@ const EXACT := 99999
 const SHRINK := 0.72
 ## Of the glass's height: the digits' height, and where each line's foot sits.
 const CAP := 0.2
-const FOOT := [0.42, 0.82]
+const FOOT := [0.42, 0.86]
 ## Of the glass's height: where each line's figures start, from the glass's left edge (the cards line further right
 ## for the stagger; its card before the figures).
 const INDENT := [0.2, 0.42]
 ## The card back (the user, drawing on the stills: "The card should come up from off the bottom of the screen"): of
 ## the glass's height, its top-left corner from the glass's top-left and its width (3:5); its lower part runs off the
 ## glass's foot. It rises a little when a card comes in, sinks when one goes, and shakes once when the hold fills.
-const CARD_AT := Vector2(0.14, 0.55)
+const CARD_AT := Vector2(0.14, 0.69)
+## A clear gap of glass between the coin and the card, at rest and at the top of its bump (the user: "The money screen
+## card is too tall it shouldn't touch the coin"). So little of the card shows that its picture starts CARD_SKIP down
+## the back (its top band left out), so the swirl's upper half still shows above the glass's foot.
+const CARD_SKIP := 0.2
 const CARD_WIDE := 0.45
-const CARD_BUMP := 0.06
+const CARD_BUMP := 0.04
 ## Of the digits' height: the margin round them, the gap between symbol and number. DIGIT: the font size over the
 ## height of its figures (Rajdhani Bold).
 const MARGIN := 0.45
@@ -255,7 +259,8 @@ func _draw() -> void:
 		var shown_h := clampf(foot - at.y, 0.0, ch)
 		if shown_h > 1.0:
 			var r := Rect2(at, Vector2(cw, shown_h))
-			var src := Rect2(Vector2.ZERO, Vector2(back.get_width(), back.get_height() * shown_h / ch))
+			var bh := float(back.get_height())
+			var src := Rect2(0.0, bh * CARD_SKIP, back.get_width(), minf(bh * shown_h / ch, bh * (1.0 - CARD_SKIP)))
 			var e := maxf(1.0, h * 0.012)
 			draw_rect(Rect2(r.position - Vector2(e, e), r.size + Vector2(e * 2.0, e)), Color(0.05, 0.03, 0.02, 0.85))
 			draw_texture_rect_region(back, r, src, Color(1.5, 1.2, 1.05) if _full else Color(1.45, 1.35, 1.15, 0.92))
