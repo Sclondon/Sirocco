@@ -141,7 +141,7 @@ func _lay() -> void:
 	var sig: Array = [vsz, trading, inv, ex._hold.get_global_rect(), ex._tray.get_global_rect(), ex._strip_row.get_global_rect(), port._header.get_global_rect(),
 		port._tabs.get_global_rect(), ex._clear_b.get_global_rect(), ex._ok_b.get_global_rect(), lv.get_global_rect() if lv != null else Rect2(),
 		lv != null and lv.is_visible_in_tree(), port._body.scale, ex._feet, ex.feet_lift, ex.flip()]
-	if sig == _sig and (_lift_k == 0 or _lift_k >= 8): # (settled, or given up settling)
+	if sig == _sig and desk.lay_ok and (_lift_k == 0 or _lift_k >= 8): # (settled, or given up settling; the desk refused a layout not real yet: again)
 		return
 	_sig = sig
 	if vsz.x > vsz.y: # (the tray behind the hand on the trade page; off the screen on the others)

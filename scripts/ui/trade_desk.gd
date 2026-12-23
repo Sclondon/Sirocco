@@ -356,19 +356,35 @@ func set_skin(skin: String) -> void:
 
 ## Upright: the desk across the canvas from its foot, the tray's arch raised `extra` canvas units over the model's.
 func lay_portrait(extra := 0.0) -> void:
+	if not is_finite(extra) or size.x <= 0.0: # (a layout not real yet: the last good one is kept; lay_ok says so)
+		lay_ok = false
+		return
 	_wide = false
 	_extra = maxf(0.0, extra) / _portrait_u()
-	_relay()
+	lay_ok = _relay()
+
+
+## False after a layout was refused (a rect of no size or not finite, as on a page's first frames: rel4's web build
+## held sideways set NaN sizes and the tray never came back) until a good one is laid: whoever lays the desk lays it
+## again while this is false.
+var lay_ok := false
+
+
+static func _real(r: Rect2) -> bool:
+	return r.position.is_finite() and r.size.is_finite() and r.size.x > 0.5 and r.size.y > 0.5
 
 
 ## Held sideways: the tray (lip, bed, posts, arch) fills tray_rect across, stretched to its height; the foot (keys,
 ## globe, glasses) fills foot_rect across, standing on its foot. Canvas units.
 func lay_wide(tray_rect: Rect2, foot_rect: Rect2) -> void:
+	if not _real(tray_rect) or not _real(foot_rect):
+		lay_ok = false
+		return
 	_wide = true
 	_wide_rects = [tray_rect, foot_rect]
 	var u := tray_rect.size.x / _width()
 	_extra = maxf(0.0, tray_rect.size.y / u - (_top0() - SPLIT))
-	_relay()
+	lay_ok = _relay()
 
 
 ## Where the hand's feet stand (canvas units): the lip's top.
@@ -391,11 +407,18 @@ func arch_y(x: float) -> float:
 
 ## The deal row's two keys' centres (canvas units; INF hides one) and their size (canvas units a metre; 0: as the foot).
 func place(leave_c: Vector2, accept_c: Vector2, u := 0.0) -> void:
+	if not is_finite(u) or u < 0.0:
+		u = 0.0
+	if is_nan(leave_c.x) or is_nan(leave_c.y): # (INF hides a key; NaN is a layout not real yet: hidden too)
+		leave_c = Vector2.INF
+	if is_nan(accept_c.x) or is_nan(accept_c.y):
+		accept_c = Vector2.INF
 	_round_at["KeyLeave"] = leave_c
 	_round_at["KeyAccept"] = accept_c
 	_round_u["KeyLeave"] = u
 	_round_u["KeyAccept"] = u
-	_relay()
+	if not _relay():
+		lay_ok = false
 
 
 ## Lights the open page's key (PortUI's tab number: 0 trade, 1 shipyard, 2 ships).
@@ -616,23 +639,30 @@ func _ppu() -> float:
 
 
 ## Lays the views out over the canvas and sizes them in pixels.
-func _relay() -> void:
+## Lays the views out; false if the layout asked for is not real (nothing changed then).
+func _relay() -> bool:
 	if not (_built or _laying) or layout.is_empty() or size.y <= 0.0:
-		return
+		return false
 	var w := _width()
 	var top := _top0() + _extra
 	var foot_w := Rect2(0.0, -0.06, w, SPLIT + 0.06)
 	var tray_w := Rect2(0.0, SPLIT, w, top - SPLIT)
+	var xf_foot: Rect2
+	var xf_tray: Rect2
 	if _wide:
 		var tr: Rect2 = _wide_rects[0]
 		var fr: Rect2 = _wide_rects[1]
 		var fu := fr.size.x / w
-		_xf["foot"] = [foot_w, Rect2(fr.position.x, fr.end.y - foot_w.size.y * fu, fr.size.x, foot_w.size.y * fu)]
-		_xf["tray"] = [tray_w, Rect2(tr.position.x, tr.end.y - tray_w.size.y * tr.size.x / w, tr.size.x, tray_w.size.y * tr.size.x / w)]
+		xf_foot = Rect2(fr.position.x, fr.end.y - foot_w.size.y * fu, fr.size.x, foot_w.size.y * fu)
+		xf_tray = Rect2(tr.position.x, tr.end.y - tray_w.size.y * tr.size.x / w, tr.size.x, tray_w.size.y * tr.size.x / w)
 	else:
 		var u := _portrait_u()
-		_xf["foot"] = [foot_w, Rect2(0.0, size.y - SPLIT * u, size.x, foot_w.size.y * u)]
-		_xf["tray"] = [tray_w, Rect2(0.0, size.y - top * u, size.x, tray_w.size.y * u)]
+		xf_foot = Rect2(0.0, size.y - SPLIT * u, size.x, foot_w.size.y * u)
+		xf_tray = Rect2(0.0, size.y - top * u, size.x, tray_w.size.y * u)
+	if not is_finite(_extra) or not _real(tray_w) or not _real(xf_foot) or not _real(xf_tray):
+		return false # (nothing touched: the last good layout stays)
+	_xf["foot"] = [foot_w, xf_foot]
+	_xf["tray"] = [tray_w, xf_tray]
 	_stretch_tray()
 	_set_view("tray", tray_w, _xf["tray"][1])
 	_set_view("foot", foot_w, _xf["foot"][1])
@@ -661,6 +691,7 @@ func _relay() -> void:
 	bubble.size = Vector2(bubble.radius, bubble.radius) * 2.0
 	_place_marks()
 	_light_keys()
+	return true
 
 
 ## One view: the world rect wr (m) drawn into the canvas rect cr.
@@ -669,6 +700,8 @@ func _set_view(nm: String, wr: Rect2, cr: Rect2) -> void:
 	var vp: SubViewport = v[0]
 	var cam: Camera3D = v[1]
 	var tr: TextureRect = v[2]
+	if not _real(cr) or not _real(wr):
+		return
 	tr.position = cr.position
 	tr.size = cr.size
 	var px := Vector2i(maxi(4, roundi(cr.size.x * _ppu())), maxi(4, roundi(cr.size.y * _ppu())))
