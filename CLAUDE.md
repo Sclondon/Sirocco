@@ -584,6 +584,17 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   layers, shown only where a cell spans 7 px or more, so nothing sparkles) and a faint broken lens edge on each crest
   at least 2 px wide (blue inside, warm outside), so the V reads when there is nothing to bend. The galaxy's own bend
   (stirred stars stretched, haze read displaced: `stretch_k`, `haze_bend`) stays.
+  **The small wake** (the user, 2026-12-23: "You should always leave a small wake"): the same ribbon at any speed,
+  from nothing at rest. The strength is speed / 320. At cruise (0.125) it is `SMALL_W` (0.22) of the fold's size,
+  with `SMALL_AMP` (0.45) of the light (`_small_alpha`). Each section carries its size share and its lens share in
+  UV2 (`_shape`, `_lens_share`), so the fold's wave swells out of it and sinks back into it as one ribbon.
+  **The lens pass runs only for a fold's wave** (`Galaxy.lens_on()`: the ship's own at `LENS_FROM` 0.25 or more, a
+  let-go one from a fold, or a highliner's driven one). The small wake bends nothing. Its dust threads and crest edge
+  are brighter instead (`SMALL_DUST` 2, `SMALL_GLINT` 1.5 times, in wake.gdshader), so towed cards stay crisp.
+  It swells in hard turns (`TURN_W`) and on a dash (`DASH_W`, read from `main.dash._t`), and stays under `LENS_FROM`.
+  In a cruise turn tighter than its width, only the cut inner side fades, so the outer arm stays.
+  Cost: cruising at 390x844 on the desktop (vsync off) took 9.1-9.6 ms a frame without the lens, against 9.9-11.4 ms
+  with it forced on (what cruising cost before, when the faint ribbon kept the lens on). Numbers Claude's.
   Cost (390x844, first version): desktop GPU +0.1-0.2 ms in the main pass and 0.25-0.38 ms for the slope picture,
   CPU +~0.1 ms; in Chromium (WebGL2, frame rate unlocked, desktop GPU) folding over haze 10.2 ms a frame with the
   lens against 10.9 without (noise), no hitch in the first 20 frames of the first fold; after the smoothing pass
