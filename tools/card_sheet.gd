@@ -54,6 +54,12 @@ func _build() -> void:
 		_suits(layer, cards)
 	elif "--flush" in OS.get_cmdline_user_args():
 		_flush(layer, cards)
+	elif Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool: return a.begins_with("--backs=")):
+		var bk := 1
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--backs="):
+				bk = int(a.substr(8))
+		_backs(layer, cards, bk)
 	elif "--final" in OS.get_cmdline_user_args():
 		_final(layer, cards)
 	elif "--deck" in OS.get_cmdline_user_args():
@@ -223,3 +229,70 @@ func _final(layer: CanvasLayer, cards: Array) -> void:
 	for s in 4:
 		cards.append(_dealt(layer, s, 14, Vector2(1000 + s * 116, 530), SMALL))
 		cards.append(_dealt(layer, s, 9, Vector2(1000 + s * 116, 712), SMALL))
+
+
+## --backs=<k>: card back candidate k (tools/bake_backs.gd): the back large, at 104 and 40 px, a fanned hand of five
+## backs, a face beside its back; the mark alone gold on night blue and black on white at 360, 128, 64 and 32 px; the
+## mark with the title lettering.
+func _backs(layer: CanvasLayer, cards: Array, k: int) -> void:
+	var dir := "res://art/cards/backs_v1/"
+	var back := _tex_mip(Image.load_from_file(ProjectSettings.globalize_path(dir + "back_%d.png" % k)))
+	var mark := _tex_mip(Image.load_from_file(ProjectSettings.globalize_path(dir + "mark_%d.png" % k)))
+	var night := Color(0.035, 0.055, 0.14)
+	var gold := Color(0.95, 0.77, 0.42)
+	_rect(layer, Rect2(0, 0, 1800, 900), Color(0.06, 0.06, 0.08))
+	_pic(layer, back, Rect2(20, 20, 300, 500))
+	_pic(layer, back, Rect2(340, 20, 104, 173))
+	_pic(layer, back, Rect2(460, 20, 40, 67))
+	for i in 5: # a fanned hand of backs at phone size
+		var t := _pic(layer, back, Rect2(400 + i * 34, 250, 104, 173))
+		t.pivot_offset = Vector2(52, 260)
+		t.rotation = deg_to_rad((i - 2) * 7.0)
+	cards.append(_dealt(layer, 1, 12, Vector2(340, 560), Vector2(180, 300)))
+	_pic(layer, back, Rect2(530, 560, 180, 300))
+	# the mark alone: gold on night, black on white
+	for j in 2:
+		var x := 760 + j * 520
+		_rect(layer, Rect2(x, 20, 500, 500), night if j == 0 else Color.WHITE)
+		var ink := gold if j == 0 else Color.BLACK
+		_pic(layer, mark, Rect2(x + 20, 30, 300, 300), ink)
+		_pic(layer, mark, Rect2(x + 340, 30, 128, 128), ink)
+		_pic(layer, mark, Rect2(x + 340, 180, 64, 64), ink)
+		_pic(layer, mark, Rect2(x + 420, 180, 32, 32), ink)
+		# the 32 px icon on a rounded tile, as a browser or app icon shows it
+		_rect(layer, Rect2(x + 340, 270, 48, 48), gold.darkened(0.2) if j == 1 else Color(0.02, 0.03, 0.08))
+		_pic(layer, mark, Rect2(x + 348, 278, 32, 32), night if j == 1 else gold)
+		_pic(layer, mark, Rect2(x + 20, 350, 150, 150), ink)
+		var title := _tex_mip(Image.load_from_file(ProjectSettings.globalize_path("res://assets/ui/title/title.png")))
+		_pic(layer, title, Rect2(x + 180, 390, 310, 56), Color.WHITE if j == 0 else Color(0.1, 0.1, 0.12))
+	# the mark over the lettering, as on the title screen
+	_rect(layer, Rect2(760, 540, 1020, 340), night)
+	_pic(layer, mark, Rect2(1170, 555, 200, 200), gold)
+	_pic(layer, _tex_mip(Image.load_from_file(ProjectSettings.globalize_path("res://assets/ui/title/title.png"))),
+			Rect2(950, 770, 640, 116))
+
+
+func _tex_mip(img: Image) -> ImageTexture:
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+func _pic(layer: CanvasLayer, tex: Texture2D, r: Rect2, tint := Color.WHITE) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = tex
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_SCALE
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	t.position = r.position
+	t.size = r.size
+	t.modulate = tint
+	layer.add_child(t)
+	return t
+
+
+func _rect(layer: CanvasLayer, r: Rect2, c: Color) -> void:
+	var cr := ColorRect.new()
+	cr.color = c
+	cr.position = r.position
+	cr.size = r.size
+	layer.add_child(cr)
