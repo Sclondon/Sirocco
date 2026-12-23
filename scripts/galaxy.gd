@@ -44,22 +44,6 @@ const SQUASH_TAIL := 0.06
 const HAZE_LAYERS := [[-40.0, 0.0, 1.0, 0.3], [-280.0, 0.05, 0.97, 0.4], [-750.0, 0.1, 0.93, 0.55]]
 const GLOW_PATH := "res://assets/galaxy/star_glow.png" # loaded, not preloaded, so the bake tool can run before they exist
 const HAZE_PATH := "res://assets/galaxy/haze.png"
-# The galaxy from each layer (the user, 2026-12-22: "you moving down deeper into the galaxy"). The squashed cloud
-# above is only ~240 deep, and the lower layer flies 375 under its top, so a second, deep population fills the slab
-# round and below it at true depth (not squashed): stars, glowing clouds and two more haze sheets. It shows faintly
-# from the middle layer and thickens as the ship dives (place()). Above the middle layer the galaxy rises only
-# UP_GAP a layer (systems still move Data.LAYER_GAP), so from the upper layer it is big and close under the ship.
-const DEEP_STARS := 16000
-const DEEP_TOP := 120.0 # the deep stars' depth range below the top (true units)
-const DEEP_BOTTOM := 1050.0
-const DEEP_CLUMPS := 26 # glowing clouds in the deep: each DEEP_PUFFS big faint puffs
-const DEEP_PUFFS := 8
-# deep haze sheets: [depth below the top (true, not squashed), turn, scale, strength]
-const DEEP_HAZE := [[-560.0, 0.15, 1.15, 0.42], [-880.0, 0.21, 1.35, 0.38]] # wider, so the lower layer sees less of their edge
-const UP_GAP := 150.0 # how far the galaxy drops a layer above the middle one
-const DEEP_AT_MID := 0.15 # the deep haze's share of its strength seen from the middle layer (1 on the lower layer)
-const DEEP_STARS_AT_MID := 0.35 # the same for the deep stars
-const UP_BOOST := 0.35 # the haze this much brighter from the upper layer
 # the haze picture's square on the map: centred HAZE_MID toward the Sun from the core, HAZE_HALF each way (the
 # squeezed Milky Way reaches ~6100 toward the Sun's side, ~3900 past the core and ~5000 to either side)
 const HAZE_MID := 1210.0 # (1100 x the map scale 1.1, Data.GAL_CORE: the baked picture scales with the map)
@@ -67,20 +51,7 @@ const HAZE_HALF := 5610.0 # (5100 x 1.1)
 
 var stars: MultiMeshInstance3D
 var haze: MultiMeshInstance3D
-var deep: MultiMeshInstance3D # the deep stars and clouds (see DEEP_STARS)
-var _deep_mat: ShaderMaterial
 var _bright := 1.0
-var _lf := 0.0 # the layer the galaxy was last placed for (Main.layer_f)
-## A highliner passage that changes layer (Gates._change_layer) flips Main.layer_f in one frame. Going down the
-## galaxy lands where the portal showed it, but the top layer sits only UP_GAP over it (not LAYER_GAP), so there it
-## would jump by the difference: instead it starts where the portal showed it and eases to its place, with its look,
-## over EASE_TIME (Claude's pick, the coordinator's: hidden in the tube as far as it can be).
-const EASE_TIME := 1.5
-var _y_from := 0.0 # the height still to ease out, at the start
-var _look_from := 0.0 # the layer look eased from
-var _ease_t := 1.0 # 0..1 over EASE_TIME, 1 done
-var pre := 0.0 # set by Gates while the ship is inside a tube that crosses layers (set_pre)
-var ease_hold := false # the camera has still to cross after the ship (Gates): held where the mouth showed it until then
 var _depth := 0.0
 var _star_mat: ShaderMaterial
 ## The wake (the user, 2026-12-20: "The wake should be left in like the galaxy soup medium"): places the ship passed,
@@ -140,7 +111,7 @@ class Wave:
 	var age := 0.0 # seconds since let go
 	var settle := 3.5 # seconds to settle
 	var tau := 1.0 # its speed falls by e every this many seconds
-	var fade := -1.0 # cleared quickly (a layer change, an orbit): seconds left of a short fade, or -1
+	var fade := -1.0 # cleared quickly (an orbit, docking): seconds left of a short fade, or -1
 	var gain := 1.0 # the whole wave's light, lowered by that fade
 	var other := false # made by something other than the ship (a highliner): not counted in the ship's two free waves
 
@@ -448,14 +419,13 @@ func build() -> void:
 	var hm := MultiMesh.new()
 	hm.transform_format = MultiMesh.TRANSFORM_3D
 	hm.use_colors = true
-	hm.mesh = _two_sided_plane(HAZE_HALF * 2.0) # seen from below too (the lower layer flies under the top sheets)
-	hm.instance_count = HAZE_LAYERS.size() + DEEP_HAZE.size()
-	for k in HAZE_LAYERS.size() + DEEP_HAZE.size():
-		var deep_sheet := k >= HAZE_LAYERS.size()
-		var l: Array = DEEP_HAZE[k - HAZE_LAYERS.size()] if deep_sheet else HAZE_LAYERS[k]
+	hm.mesh = _two_sided_plane(HAZE_HALF * 2.0) # (both windings: seen from below too, as when the camera dips under the top)
+	hm.instance_count = HAZE_LAYERS.size()
+	for k in HAZE_LAYERS.size():
+		var l: Array = HAZE_LAYERS[k]
 		# each layer turned and scaled a little about the core, so the arms seem to twist down through the disc
 		var b := Basis(Vector3.UP, float(l[1])).scaled(Vector3.ONE * float(l[2]))
-		var hy := float(l[0]) if deep_sheet else -squash(-float(l[0]))
+		var hy := -squash(-float(l[0]))
 		var t := Transform3D(b, b * Vector3(0, 0, HAZE_MID) + Vector3(0, hy, 0))
 		hm.set_instance_transform(k, t)
 		var s: float = l[3]
@@ -471,8 +441,6 @@ func build() -> void:
 	haze.material_override = _haze_mat
 	haze.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(haze)
-	_build_deep(rng)
-	_layer_look()
 
 
 ## bright: 0 is gone, 1 as baked. The haze gets the same.
@@ -480,67 +448,14 @@ func set_bright(bright: float) -> void:
 	_bright = bright
 	_star_mat.set_shader_parameter("bright", bright)
 	_haze_mat.set_shader_parameter("bright", bright)
-	_layer_look()
 
 
-## Where the galaxy sits for the layer flown (lf: Main.layer_f, eased through a switch) with its top depth below the
-## middle layer's plane: down a whole Data.LAYER_GAP a layer below the middle one (the lower layer is inside it), up
-## only UP_GAP a layer above it. Also sets the top for the shader and the layer's look. Main calls it every frame of a
-## switch.
-func place(lf: float, depth: float) -> void:
-	_lf = lf
+## Where the galaxy sits: its top depth below the flight plane. Also sets the top for the shader.
+## (Until one plane, 2026-12-23, it also moved with the layers: tag layers-v1.)
+func place(depth: float) -> void:
 	_depth = depth
-	position.y = _layer_y(lf, depth) + _y_from * (1.0 - smoothstep(0.0, 1.0, _ease_t)) + pre
+	position.y = -depth
 	set_top()
-	_layer_look()
-
-
-## The galaxy's height for layer lf (its top this far from the flight plane, minus depth).
-func _layer_y(lf: float, depth: float) -> float:
-	return -depth - (lf * Data.LAYER_GAP if lf < 0.0 else lf * UP_GAP)
-
-
-## A passage through a highliner has just moved the world from layer lf_before to the layer now placed: start the
-## galaxy where it was seen through the mouth (its height then, less the drawn height of the far end) and ease.
-func ease_layer(lf_before: float) -> void:
-	var seen := _layer_y(lf_before, _depth) + pre - (_lf - lf_before) * Data.LAYER_GAP
-	pre = 0.0
-	_y_from = seen - _layer_y(_lf, _depth)
-	_look_from = lf_before
-	_ease_t = 0.0 if absf(_y_from) > 0.5 or absf(_lf - lf_before) > 0.01 else 1.0
-	place(_lf, _depth)
-
-
-## The galaxy's height for layer l (its top, as placed when l is flown).
-func layer_height(l: int) -> float:
-	return _layer_y(float(l), _depth)
-
-
-## Gates, each frame: how far to hold the galaxy off its place (inside a tube that crosses layers, so the view through
-## the mouth is right by the plane).
-func set_pre(v: float) -> void:
-	if not is_equal_approx(v, pre):
-		pre = v
-		place(_lf, _depth)
-
-
-## The look by layer, eased with lf: the deep haze and stars grow from faint (middle layer) to full (lower layer);
-## the haze brightens toward the upper layer.
-func _layer_look() -> void:
-	if haze == null:
-		return
-	var lf := lerpf(_look_from, _lf, smoothstep(0.0, 1.0, _ease_t))
-	var down := smoothstep(0.0, 1.0, clampf(-lf, 0.0, 1.0))
-	var up := smoothstep(0.0, 1.0, clampf(lf, 0.0, 1.0))
-	for k in HAZE_LAYERS.size() + DEEP_HAZE.size():
-		var s: float
-		if k < HAZE_LAYERS.size():
-			s = float(HAZE_LAYERS[k][3]) * (1.0 + UP_BOOST * up)
-		else:
-			s = float(DEEP_HAZE[k - HAZE_LAYERS.size()][3]) * lerpf(DEEP_AT_MID, 1.0, down)
-		haze.multimesh.set_instance_color(k, Color(s, s, s))
-	if _deep_mat != null:
-		_deep_mat.set_shader_parameter("bright", _bright * lerpf(DEEP_STARS_AT_MID, 1.0, down))
 
 
 ## A flat square facing up AND down (both windings), so the haze shows from either side with the shared culling.
@@ -558,52 +473,6 @@ func _two_sided_plane(size: float) -> ArrayMesh:
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	return m
-
-
-## The deep population (see DEEP_STARS): stars along the arms and between them, and glowing clouds, at true depth
-## from DEEP_TOP to DEEP_BOTTOM, a third MultiMesh with its own material of the same shader (no new program). Its
-## near fade covers every star (top_y far below), so nothing blots the lens as the ship flies through them.
-func _build_deep(rng: RandomNumberGenerator) -> void:
-	var count := DEEP_STARS + DEEP_CLUMPS * DEEP_PUFFS
-	var buf := PackedFloat32Array()
-	buf.resize(count * 16)
-	var i := 0
-	for n in DEEP_STARS:
-		var q := arm_fast(rng, 1.6) if rng.randf() < 0.65 else Vector2(rng.randf_range(-HAZE_HALF, HAZE_HALF), HAZE_MID + rng.randf_range(-HAZE_HALF, HAZE_HALF))
-		if q.length() > HAZE_HALF * 1.1:
-			q = arm_fast(rng, 1.6)
-		var d := lerpf(DEEP_TOP, DEEP_BOTTOM, pow(rng.randf(), 0.8))
-		var c := _warm(rng) if rng.randf() < 0.45 else _young(rng)
-		_put(buf, i, Vector3(q.x, -d, q.y), _size(rng) * 1.05, c * rng.randf_range(0.35, 0.8), true)
-		i += 1
-	var tints := [Color(1.0, 0.35, 0.6), Color(0.45, 0.55, 1.0), Color(0.6, 0.35, 0.95), Color(0.35, 0.75, 0.9)]
-	for n in DEEP_CLUMPS:
-		var at := arm_point(rng, 0.6)
-		var depth := rng.randf_range(300.0, 950.0)
-		var tint: Color = tints[rng.randi() % tints.size()]
-		for m in DEEP_PUFFS:
-			var p := Vector3(at.x, -depth, at.z) + Vector3(rng.randfn(0.0, 1.0) * 200.0, rng.randfn(0.0, 1.0) * 110.0, rng.randfn(0.0, 1.0) * 200.0)
-			p.y = minf(p.y, -DEEP_TOP)
-			_put(buf, i, p, rng.randf_range(200.0, 420.0), tint * rng.randf_range(0.035, 0.06), true)
-			i += 1
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = quad
-	mm.instance_count = count
-	mm.buffer = buf
-	_deep_mat = ShaderMaterial.new()
-	_deep_mat.shader = _star_mat.shader
-	_deep_mat.set_shader_parameter("tex", load(GLOW_PATH))
-	_deep_mat.set_shader_parameter("top_y", -100000.0)
-	_deep_mat.render_priority = -10
-	deep = MultiMeshInstance3D.new()
-	deep.multimesh = mm
-	deep.material_override = _deep_mat
-	deep.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(deep)
 
 
 ## Called every frame with the ship: leaves a place in the trail as it moves and hands the trail to the stars.
@@ -848,13 +717,10 @@ func wake_let_go(id: int, run_on := 0.0, settle := FREE_SETTLE) -> void:
 	_free.append(f)
 
 
-## Docked, over a planet, in a layer switch (no stir): free waves still settle (and fade) on their own. They hold
+## Docked or over a planet (no stir): free waves still settle (and fade) on their own. They hold
 ## still while the game holds (an encounter box, the chart), like everything else. (If stir ran last frame it runs
 ## this one too, whichever of the two is processed first.)
 func _process(delta: float) -> void:
-	if _ease_t < 1.0 and not ease_hold:
-		_ease_t = minf(_ease_t + delta / EASE_TIME, 1.0)
-		place(_lf, _depth)
 	if _ribbon_mesh == null or (_free.is_empty() and _driven.is_empty()) or _stirred >= Engine.get_process_frames() - 1:
 		return
 	var mn := get_parent()
@@ -1070,8 +936,7 @@ func _additive(tex: Texture2D) -> StandardMaterial3D:
 	return m
 
 
-## System stars the bulge keeps clear of above the plane (its stars there are flipped below it): the middle layer's
-## only (the galaxy is built once; the other layers are drawn LAYER_GAP up or down, as points), within CLEAR_SPOT.
+## System stars the bulge keeps clear of above the plane (its stars there are flipped below it), within CLEAR_SPOT.
 ## Corith sits 587 from the core, so a wider clearing cut into the bulge.
 const CLEAR_SPOT := 300.0
 
@@ -1079,8 +944,7 @@ const CLEAR_SPOT := 300.0
 func _clear_spots() -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	for s in Data.SYSTEMS.size():
-		if Data.system_layer(s) == 0:
-			out.append(Data.system_pos(s))
+		out.append(Data.system_pos(s))
 	return out
 
 
@@ -1127,7 +991,7 @@ func _warm(rng: RandomNumberGenerator) -> Color:
 	return Color(1.0, 0.42, 0.32) # red
 
 
-func _put(buf: PackedFloat32Array, i: int, p: Vector3, s: float, c: Color, raw := false) -> void:
+func _put(buf: PackedFloat32Array, i: int, p: Vector3, s: float, c: Color) -> void:
 	var o := i * 16
 	buf[o] = s
 	buf[o + 1] = 0.0
@@ -1136,7 +1000,7 @@ func _put(buf: PackedFloat32Array, i: int, p: Vector3, s: float, c: Color, raw :
 	buf[o + 4] = 0.0
 	buf[o + 5] = s
 	buf[o + 6] = 0.0
-	buf[o + 7] = p.y if p.y > 0.0 or raw else -squash(-p.y) # the bulge above the top (and the deep) are not squashed
+	buf[o + 7] = p.y if p.y > 0.0 else -squash(-p.y) # the bulge above the top is not squashed
 	buf[o + 8] = 0.0
 	buf[o + 9] = 0.0
 	buf[o + 10] = s
@@ -1147,8 +1011,7 @@ func _put(buf: PackedFloat32Array, i: int, p: Vector3, s: float, c: Color, raw :
 	buf[o + 15] = 1.0
 
 
-## Tell the star and haze materials where the galaxy's top is now (Main calls it whenever it moves the node, as in a
-## layer switch): the near fade and the stir only act on stars above that top, and stir() sets it only while stirring.
+## Tell the star and haze materials where the galaxy's top is now (place() calls it whenever it moves the node): the near fade and the stir only act on stars above that top, and stir() sets it only while stirring.
 func set_top() -> void:
 	for m in [_star_mat, _haze_mat]:
 		if m != null:

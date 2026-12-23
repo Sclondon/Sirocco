@@ -39,7 +39,7 @@ const TOLL_PER := 0.04
 
 var main: Main
 var gates: Array[Dictionary] = [] # six, in pairs (0-1, 2-3, 4-5): {pos, axis, to (partner gate), sys (where it leads),
-# home (its own end), layer, node, spin, disc, mat, point, k}; pos, axis, sys, home and layer change at each stop
+# home (its own end), node, spin, disc, mat, point, k}; pos, axis, sys and home change at each stop
 var out_from_star := 660.0 # each gate's middle at least this far from its star; further when the system's planets
 # reach out further, so the whole tube lies outside them (_out)
 var gate_days := 1.0 # days that pass going through (was 2: then a short pair took longer than folding the gap)
@@ -69,7 +69,7 @@ var _spin := 0.0
 
 func build() -> void:
 	for k in PAIRS * 2:
-		gates.append({"pos": Vector3.ZERO, "axis": Vector3.FORWARD, "to": k ^ 1, "sys": -1, "home": -1, "layer": 0})
+		gates.append({"pos": Vector3.ZERO, "axis": Vector3.FORWARD, "to": k ^ 1, "sys": -1, "home": -1})
 	_vp = SubViewport.new()
 	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_vp.handle_input_locally = false
@@ -153,14 +153,13 @@ func _beacons(n: Node3D, i: int) -> Array:
 
 
 # ---------------------------------------------------------------- six highliners on the move
-# The user, 2026-12-22: "There should only ever be 6, and they should move around the map", then "And they should do
-# cross layer" and "They dont need ti always cross layers, it just should be allowed". Claude's picks (the
+# The user, 2026-12-22: "There should only ever be 6, and they should move around the map" (they crossed layers too
+# until one plane, 2026-12-23: tag layers-v1). Claude's picks (the
 # coordinator's brief): three linked pairs. Each parks PARK_MIN-PARK_MAX days on its own clock, then both ends leave
-# for a new pair of places: far apart, long unvisited, now and then Sol or the galactic core, from every layer alike
-# (a pair's ends may be on two layers: going through then changes layer). Under way TRAVEL_MIN-TRAVEL_MAX days, when
+# for a new pair of places: far apart, long unvisited, now and then Sol or the galactic core. Under way TRAVEL_MIN-TRAVEL_MAX days, when
 # it can't be used. The placing rules are the ones fixed gates had: each tube just past its end's furthest planet on
 # the line between the two ends (up to 50 degrees round where a neighbour is in the way), clear of other systems,
-# 700 from any other tube of its layer, the pair 1200+ apart; and, where it can, off the trade lanes. The schedule
+# 700 from any other tube, the pair 1200+ apart; and, where it can, off the trade lanes. The schedule
 # comes from the run's seed and the day: stop n of pair p is picked by a generator seeded from (seed, p, n) out of
 # what the galaxy looks like then (who stands where, which places were visited when). The one thing that moves a
 # departure is the player: a tube never leaves with the ship in it, lined up for it, or inside a paid passage; it
@@ -174,7 +173,7 @@ const LEAVE_TIME := 5.0 # seconds: lights up, moves off along its axis, folds aw
 const ARRIVE_TIME := 5.0 # the same played backwards
 const DRIFT := 520.0 # how far each tube runs out along its axis before it folds away
 const HUB_CHANCE := 0.3 # a stop's pick leans to Sol or the core this often
-const CORE := -1 # the galactic core as an end (not a system; on the middle layer)
+const CORE := -1 # the galactic core as an end (not a system)
 const CORE_OUT := 900.0 # a core tube's middle this far from Sgr A*
 const UNVISITED_CAP := 60.0 # days: a place not stood at for this long counts as never
 
@@ -187,7 +186,7 @@ var seed_now := 0
 var visited := {} # end -> the last day a highliner stood there
 var _sched_run: RunState # the run the schedule belongs to (a new run starts a new one)
 var _reach_c := {}
-var _lane_segs := {} # layer -> PackedVector3Array of lane segment ends (the trade lanes, fixed), for keeping tubes off them
+var _lane_segs := PackedVector3Array() # lane segment ends (the trade lanes, fixed), for keeping tubes off them
 var log_moves := false # tools: print each departure and arrival
 
 
@@ -201,11 +200,6 @@ func parked(i: int) -> bool:
 	return not ships.is_empty() and int(ships[i >> 1]["phase"]) == P.PARKED
 
 
-## Whether gate i is on the layer flown now and there (only those are met, flown through, drawn through or lurked by).
-func on_layer(i: int) -> bool:
-	return int(gates[i]["layer"]) == Data.current_layer and here(i)
-
-
 ## Days until gate i's highliner leaves (0 when it is leaving or away), and the day it comes in again when away.
 func days_left(i: int) -> float:
 	var sh := ships[i >> 1]
@@ -215,8 +209,8 @@ func days_left(i: int) -> float:
 
 
 ## For the chart (a03f's): each pair's places, link, days left and next stop. One row per pair:
-## {phase ("parked", "leaving", "away", "arriving"), gates [i, j], pa, pb, la, lb (layers), a_name, b_name,
-## days_left, next: {a_name, b_name, pa, pb, la, lb} once it is known (from leaving; for the last few days
+## {phase ("parked", "leaving", "away", "arriving"), gates [i, j], pa, pb, a_name, b_name,
+## days_left, next: {a_name, b_name, pa, pb} once it is known (from leaving; for the last few days
 ## of a stop it is worked out ahead: NEXT_AHEAD), toll}
 const NEXT_AHEAD := 3.0
 func schedule() -> Array:
@@ -225,14 +219,13 @@ func schedule() -> Array:
 		var sh := ships[p]
 		var i := p * 2
 		var row := {"phase": ["parked", "leaving", "away", "arriving"][int(sh["phase"])], "gates": [i, i + 1],
-			"pa": gates[i]["pos"], "pb": gates[i + 1]["pos"], "la": int(gates[i]["layer"]), "lb": int(gates[i + 1]["layer"]),
+			"pa": gates[i]["pos"], "pb": gates[i + 1]["pos"],
 			"a_name": dest_name(i + 1), "b_name": dest_name(i), "days_left": days_left(i), "toll": toll(i), "next": {}}
 		var nx: Dictionary = sh.get("next", {})
 		if nx.is_empty() and int(sh["phase"]) == P.PARKED and days_left(i) <= NEXT_AHEAD:
 			nx = _peek_next(p)
 		if not nx.is_empty():
-			row["next"] = {"a_name": _end_name(int(nx["a"])), "b_name": _end_name(int(nx["b"])), "pa": nx["pa"], "pb": nx["pb"],
-				"la": _end_layer(int(nx["a"])), "lb": _end_layer(int(nx["b"]))}
+			row["next"] = {"a_name": _end_name(int(nx["a"])), "b_name": _end_name(int(nx["b"])), "pa": nx["pa"], "pb": nx["pb"]}
 		out.append(row)
 	return out
 
@@ -326,8 +319,6 @@ static func _flat(v: Vector3) -> Vector3:
 ## Where a pair joining a and b stands, by the placing rules, or {} when nothing fits.
 func _fit(a: int, b: int, p: int, lanes_too: bool) -> Dictionary:
 	var dir := _flat(_end_pos(b) - _end_pos(a)).normalized()
-	var la := _end_layer(a)
-	var lb := _end_layer(b)
 	for ta in [0.0, 25.0, -25.0, 50.0, -50.0]:
 		for tb in [0.0, 25.0, -25.0, 50.0, -50.0]:
 			var pa := _end_pos(a) + dir.rotated(Vector3.UP, deg_to_rad(ta)) * _end_out(a)
@@ -337,49 +328,47 @@ func _fit(a: int, b: int, p: int, lanes_too: bool) -> Dictionary:
 			var axis := (pb - pa).normalized()
 			if not (_clear_of_systems(pa, a, axis) and _clear_of_systems(pb, b, axis)):
 				continue
-			if not (_free_at(pa, axis, la, p) and _free_at(pb, -axis, lb, p)):
+			if not (_free_at(pa, axis, p) and _free_at(pb, -axis, p)):
 				continue
-			if not (_clear_of_outposts(pa, axis, la) and _clear_of_outposts(pb, -axis, lb)):
+			if not (_clear_of_outposts(pa, axis) and _clear_of_outposts(pb, -axis)):
 				continue
-			if lanes_too and not (_off_lanes(pa, axis, la) and _off_lanes(pb, axis, lb)):
+			if lanes_too and not (_off_lanes(pa, axis) and _off_lanes(pb, axis)):
 				continue
 			return {"a": a, "b": b, "pa": pa, "pb": pb, "axis": axis}
 	return {}
 
 
-## No other pair's tube within 700 of a tube at p on that layer, where it stands or is going, along the way each runs
+## No other pair's tube within 700 of a tube at p, where it stands or is going, along the way each runs
 ## out when it leaves or comes in (out: its way out, DRIFT long).
-func _free_at(p: Vector3, out: Vector3, layer: int, own: int) -> bool:
+func _free_at(p: Vector3, out: Vector3, own: int) -> bool:
 	for q in ships.size():
 		if q == own:
 			continue
 		var o := ships[q]
 		var spots: Array = []
 		if int(o["phase"]) != P.AWAY and o.has("pa"):
-			spots.append([o["pa"], gates[q * 2]["axis"], int(gates[q * 2]["layer"])])
-			spots.append([o["pb"], -(gates[q * 2]["axis"] as Vector3), int(gates[q * 2 + 1]["layer"])])
+			spots.append([o["pa"], gates[q * 2]["axis"]])
+			spots.append([o["pb"], -(gates[q * 2]["axis"] as Vector3)])
 		var nx: Dictionary = o.get("next", {})
 		if not nx.is_empty():
-			spots.append([nx["pa"], nx["axis"], _end_layer(int(nx["a"]))])
-			spots.append([nx["pb"], -(nx["axis"] as Vector3), _end_layer(int(nx["b"]))])
+			spots.append([nx["pa"], nx["axis"]])
+			spots.append([nx["pb"], -(nx["axis"] as Vector3)])
 		for sp in spots:
-			if int(sp[2]) != layer:
-				continue
 			var c := Geometry3D.get_closest_points_between_segments(p, p + out * DRIFT, sp[0], (sp[0] as Vector3) + (sp[1] as Vector3) * DRIFT)
 			if (c[0] as Vector3).distance_to(c[1]) < 700.0:
 				return false
 	return true
 
 
-## The tube at p (and the way it runs out along out when it leaves) keeps clear of stations and waystations of its
-## layer (a capital's station can stand past its system's planets).
-func _clear_of_outposts(p: Vector3, out: Vector3, layer: int) -> bool:
+## The tube at p (and the way it runs out along out when it leaves) keeps clear of stations and waystations (a
+## capital's station can stand past its system's planets).
+func _clear_of_outposts(p: Vector3, out: Vector3) -> bool:
 	if main == null or main.lanes == null:
 		return true
 	var a0 := p - out * (HALF + 60.0)
 	var a1 := p + out * (HALF + DRIFT)
 	for o in main.lanes.outposts:
-		if int(o.get("layer", 0)) != layer or not String(o["kind"]).ends_with("station"):
+		if not String(o["kind"]).ends_with("station"):
 			continue
 		var c: Vector3 = o["pos"]
 		var q := Geometry3D.get_closest_point_to_segment(_flat(c), a0, a1)
@@ -388,21 +377,21 @@ func _clear_of_outposts(p: Vector3, out: Vector3, layer: int) -> bool:
 	return true
 
 
-## The tube at p along axis keeps clear of the trade lanes of its layer (they were laid before, round the planets).
-func _off_lanes(p: Vector3, axis: Vector3, layer: int) -> bool:
+## The tube at p along axis keeps clear of the trade lanes (they were laid before, round the planets).
+func _off_lanes(p: Vector3, axis: Vector3) -> bool:
 	if main == null or main.lanes == null:
 		return true
-	if not _lane_segs.has(layer):
+	if _lane_segs.is_empty():
 		var segs := PackedVector3Array()
 		for r in main.lanes.routes:
-			if int(r.get("layer", 0)) != layer or String(r["kind"]) not in ["lane", "spice"]:
+			if String(r["kind"]) not in ["lane", "spice"]:
 				continue
 			var pts: Array = r["pts"]
 			for k in pts.size() - 1:
 				segs.append(pts[k])
 				segs.append(pts[k + 1])
-		_lane_segs[layer] = segs
-	var segs: PackedVector3Array = _lane_segs[layer]
+		_lane_segs = segs
+	var segs := _lane_segs
 	var a0 := p - axis * (HALF + 60.0)
 	var a1 := p + axis * (HALF + 60.0)
 	var room := OUTER + 70.0
@@ -423,7 +412,7 @@ func _peek_next(p: int) -> Dictionary:
 	return sh["peek"]
 
 
-## Pair p comes in at its next stop: the ends, places and layers are set, and those places count as visited.
+## Pair p comes in at its next stop: the ends and places are set, and those places count as visited.
 func _arrive(p: int, day: float) -> void:
 	var sh := ships[p]
 	var st: Dictionary = sh["next"]
@@ -446,7 +435,6 @@ func _arrive(p: int, day: float) -> void:
 		g["axis"] = st["axis"]
 		g["home"] = own
 		g["sys"] = other
-		g["layer"] = _end_layer(own)
 		_forget(i)
 
 
@@ -512,7 +500,7 @@ func _sched_step(delta: float) -> void:
 					_set_node(p * 2)
 					_set_node(p * 2 + 1)
 					if log_moves:
-						print("HIGHLINER arrives pair %d day %.2f at %s-%s layers %d,%d" % [p, day, _end_name(int(sh["a"])), _end_name(int(sh["b"])), int(gates[p * 2]["layer"]), int(gates[p * 2 + 1]["layer"])])
+						print("HIGHLINER arrives pair %d day %.2f at %s-%s" % [p, day, _end_name(int(sh["a"])), _end_name(int(sh["b"]))])
 			P.ARRIVING:
 				if not holds:
 					sh["t"] = float(sh["t"]) + delta
@@ -527,7 +515,7 @@ func _sched_step(delta: float) -> void:
 
 
 ## The bow wave of a tube on the move (the coordinator's brief: "folds away with a short bow wave in the wake-lens
-## style"): each tube of pair p on the layer flown and within BOW_NEAR of the ship drives a wave in the galaxy's wake
+## style"): each tube of pair p within BOW_NEAR of the ship drives a wave in the galaxy's wake
 ## (Galaxy.wake_drive), as strong as it is fast, the size of the tube as it folds. Claude's numbers.
 const BOW_NEAR := 4000.0
 const BOW_FULL := 150.0 # a tube this fast (units a second) makes a full-strength wave
@@ -546,7 +534,7 @@ func _bow(p: int, delta: float, leaving: bool, holds: bool) -> void:
 		var at: Vector3 = g["pos"]
 		var last: Vector3 = _bow_last.get(i, at)
 		_bow_last[i] = at
-		var near: bool = int(g["layer"]) == Data.current_layer and main.ship != null 				and _flat(main.ship.position).distance_to(at) < BOW_NEAR
+		var near: bool = main.ship != null and _flat(main.ship.position).distance_to(at) < BOW_NEAR
 		if not near:
 			main.galaxy.wake_let_go(i, 0.0, 0.4)
 			continue
@@ -598,7 +586,7 @@ func _engaged(p: int) -> bool:
 	var f := s.forward()
 	for k in 2:
 		var i := pr + k
-		if not on_layer(i):
+		if not here(i):
 			continue
 		var r := _rel(i, s.position)
 		var lat := (r[1] as Vector3).length()
@@ -612,7 +600,7 @@ func _engaged(p: int) -> bool:
 	return false
 
 
-## Would pair p's next places land on or right by the player's ship (on its layer)? Then it comes in a little later.
+## Would pair p's next places land on or right by the player's ship? Then it comes in a little later.
 func _in_the_way(p: int) -> bool:
 	if main == null or main.ship == null or not main.ship.visible:
 		return false
@@ -620,9 +608,6 @@ func _in_the_way(p: int) -> bool:
 	if nx.is_empty():
 		return false
 	for k in 2:
-		var e: int = nx["a"] if k == 0 else nx["b"]
-		if _end_layer(e) != Data.current_layer:
-			continue
 		var q: Vector3 = nx["pa"] if k == 0 else nx["pb"]
 		var ax: Vector3 = nx["axis"]
 		var rel := _flat(main.ship.position) - q
@@ -630,10 +615,6 @@ func _in_the_way(p: int) -> bool:
 		if absf(along) < HALF + DRIFT + 120.0 and (rel - ax * along).length() < OUTER + 160.0:
 			return true
 	return false
-
-
-func _end_layer(e: int) -> int:
-	return 0 if e == CORE else Data.system_layer(e)
 
 
 func _end_pos(e: int) -> Vector3:
@@ -647,7 +628,7 @@ func _end_out(e: int) -> float:
 ## The whole tube at p (along axis) clear of every other system's planets and star, with room to fly round it.
 func _clear_of_systems(p: Vector3, own: int, axis := Vector3.ZERO) -> bool:
 	for s in Data.SYSTEMS.size():
-		if s == own or Data.system_layer(s) != _end_layer(own):
+		if s == own:
 			continue
 		var c := Data.system_pos(s)
 		var ab := axis * HALF * 2.0
@@ -722,31 +703,6 @@ func offset(i: int) -> Vector3:
 	return gates[gates[i]["to"]]["pos"] - gates[i]["pos"]
 
 
-## The galaxy across a layer change. Its top lies LAYER_GAP under a layer below the middle but only UP_GAP over the
-## upper one (Galaxy.place), so through a mouth whose far end is on another layer the galaxy is drawn off by m =
-## (its height for the far layer + the far layer's drawn height) - its height here. Going down from the top layer
-## (m < 0) it is let down inside the tube, as the ship nears the plane, so the far side is right by the crossing and
-## nothing moves after. Going up (m > 0: let up inside the tube it would rise through the plane round the ship) it
-## eases after the camera is across instead (Galaxy.ease_layer, ease_hold). The coordinator's call, Claude's plan.
-func _galaxy_pre() -> float:
-	if main.ship == null or not main.ship.visible or cam_shift != Vector3.ZERO or main.galaxy == null:
-		return 0.0
-	for i in gates.size():
-		if not on_layer(i) or not parked(i):
-			continue
-		var dl := layer_step(i)
-		if dl == 0:
-			continue
-		var r := _rel(i, _flat(main.ship.position))
-		if absf(r[0]) > HALF or (r[1] as Vector3).length() > BORE:
-			continue
-		var lo := int(gates[i]["layer"])
-		var m: float = main.galaxy.layer_height(lo + dl) + dl * Data.LAYER_GAP - main.galaxy.layer_height(lo)
-		if m < 0.0:
-			return m * smoothstep(HALF, 0.0, absf(r[0]))
-	return 0.0
-
-
 ## The system the camera sees through the live mouth (drawn whole too, Main._scale_systems): the far end's, or, while
 ## the camera has still to cross after the ship, the near end's (the ship's side is already the active system).
 func view_system() -> int:
@@ -756,10 +712,10 @@ func view_system() -> int:
 	return e # (CORE is -1: nothing to draw)
 
 
-## Is p in or right at a tube that is there, on the layer flown (no layer switch from there)?
+## Is p in or right at a tube that is there?
 func near_tube(p: Vector3) -> bool:
 	for i in gates.size():
-		if not on_layer(i):
+		if not here(i):
 			continue
 		var r := _rel(i, _flat(p))
 		if absf(r[0]) < HALF + 120.0 and (r[1] as Vector3).length() < OUTER + 60.0:
@@ -775,30 +731,6 @@ func stop_of(i: int) -> int:
 ## Is gate i still where a plan made at stop `stop` found it, and not gone (leaving or away)?
 func still(i: int, stop: int) -> bool:
 	return i >= 0 and i < gates.size() and stop_of(i) == stop and int(ships[i >> 1]["phase"]) in [P.PARKED, P.ARRIVING]
-
-
-## The layers gate i's pair changes going in at i: the partner's layer less i's (0 for a pair on one layer).
-func layer_step(i: int) -> int:
-	return int(gates[gates[i]["to"]]["layer"]) - int(gates[i]["layer"])
-
-
-## The move through gate i as drawn now: the gap on the plane, and the difference in the two ends' drawn heights.
-func drawn_offset(i: int) -> Vector3:
-	var o := offset(i)
-	o.y = Data.layer_y(int(gates[gates[i]["to"]]["layer"]), main.layer_f) - Data.layer_y(int(gates[i]["layer"]), main.layer_f)
-	return o
-
-
-## The layer the far side of the live mouth is on when it is not the one flown (its ships, outposts and system are
-## drawn too, so the view through it is right), else -99. Lanes and Main read it.
-func peek_layer() -> int:
-	if live < 0:
-		return -99
-	var l := int(gates[live]["layer"])
-	var m := int(gates[gates[live]["to"]]["layer"])
-	if l != Data.current_layer:
-		return l
-	return m if m != Data.current_layer else -99
 
 
 ## Along the axis from gate i's middle, and the way out from the axis (on the plane and up).
@@ -871,7 +803,7 @@ func push(n: Node3D, pad: float) -> void:
 	if n == main.ship:
 		return
 	for i in gates.size():
-		if not on_layer(i):
+		if not here(i):
 			continue
 		n.position += _wall_push(i, n.position, pad)
 
@@ -879,7 +811,7 @@ func push(n: Node3D, pad: float) -> void:
 ## Moves n through a gate if it crossed one going from a; the move made (zero if none).
 func carry(n: Node3D, a: Vector3, r: float) -> Vector3:
 	for i in gates.size():
-		if not on_layer(i) or not parked(i) or layer_step(i) != 0:
+		if not here(i) or not parked(i):
 			continue
 		if _crossed(i, a, n.position, r):
 			var o := offset(i)
@@ -892,7 +824,7 @@ func carry(n: Node3D, a: Vector3, r: float) -> Vector3:
 func blocks(s: Ship, lead: float) -> bool:
 	var f := s.forward()
 	for gi in gates.size():
-		if not on_layer(gi):
+		if not here(gi):
 			continue
 		var g := gates[gi]
 		for k in 5:
@@ -910,7 +842,7 @@ func route(a: Vector3, b: Vector3, saving := 300.0) -> Dictionary:
 	var best := a.distance_to(b) - saving
 	var out := {}
 	for i in gates.size():
-		if not on_layer(i) or not parked(i) or layer_step(i) != 0: # (other ships keep to their layer)
+		if not here(i) or not parked(i):
 			continue
 		var g := gates[i]
 		var ax: Vector3 = g["axis"]
@@ -934,7 +866,7 @@ func entry(i: int, sgn: float) -> Vector3:
 func lurk_spot(p: Vector3, rmin: float, rmax: float, rng: RandomNumberGenerator) -> Vector3:
 	var picks: Array[Vector3] = []
 	for gi in gates.size():
-		if not on_layer(gi) or not parked(gi):
+		if not here(gi) or not parked(gi):
 			continue
 		var g := gates[gi]
 		for sgn in [-1.0, 1.0]:
@@ -960,7 +892,7 @@ func step_ship(was: Vector3, delta: float) -> void:
 	_assist(s, delta)
 	var pad: float = main.call("ship_beam") if main.has_method("ship_beam") else 3.0 * main.ship_size() # the hull's cross-section
 	for i in gates.size():
-		if not on_layer(i):
+		if not here(i):
 			continue
 		var p := _wall_push(i, s.position, pad)
 		if p.length() > 0.001:
@@ -977,25 +909,21 @@ func step_ship(was: Vector3, delta: float) -> void:
 					main.shake = maxf(main.shake, 0.15)
 					_bumped = 0.4
 	for i in gates.size():
-		if not on_layer(i):
+		if not here(i):
 			continue
 		if _crossed(i, was, s.position, BORE):
 			if not _may_pass(i):
 				_refuse(i, was)
 				break
 			var o := offset(i)
-			var dl := layer_step(i)
 			s.position += o
-			# the camera stays this side until it crosses itself: this side is now drawn dl layers off (Main.cross_layer)
-			cam_shift += o + Vector3(0.0, dl * Data.LAYER_GAP, 0.0)
+			# the camera stays this side until it crosses itself
+			cam_shift += o
 			_cam_gate = i
 			if cam_shift.length() < 0.01: # (back through before the camera went: it never left this side)
 				cam_shift = Vector3.ZERO
 				_cam_gate = -1
 			main.run.advance(gate_days)
-			if dl != 0:
-				main.cross_layer(int(gates[gates[i]["to"]]["layer"]))
-				main.cam.position.y -= dl * Data.LAYER_GAP # (the camera, still this side, moves with this side's world)
 			break
 	_ghost_step()
 
@@ -1055,7 +983,7 @@ func _toll_step(s: Ship, delta: float) -> void:
 		return
 	var f := s.forward()
 	for i in gates.size():
-		if not on_layer(i):
+		if not here(i):
 			continue
 		var g := gates[i]
 		var c := f.dot(g["axis"])
@@ -1166,7 +1094,7 @@ func _assist(s: Ship, delta: float) -> void:
 		return
 	var f := s.forward()
 	for i in gates.size():
-		if not on_layer(i):
+		if not here(i):
 			continue
 		var g := gates[i]
 		var ax: Vector3 = g["axis"]
@@ -1197,13 +1125,13 @@ func _ghost_step() -> void:
 		_ghost.setup(Models.hull_ship(main.run.kind), Data.engine_for(String(Data.HULLS[main.run.kind]["model"])))
 	var reach := 8.0 * main.ship_size()
 	for i in gates.size():
-		if not on_layer(i):
+		if not here(i):
 			continue
 		var r := _rel(i, s.position)
 		if absf(r[0]) < reach and (r[1] as Vector3).length() < BORE:
 			_ghost.show()
 			_ghost.transform = s.transform
-			_ghost.position += drawn_offset(i)
+			_ghost.position += offset(i)
 			_ghost.model.rotation.z = s.model.rotation.z
 			_ghost.glow.power = s.glow.power
 			return
@@ -1227,17 +1155,17 @@ func cam_in() -> void:
 	main.cam.position += cam_shift
 
 
-## After the chase camera: back to the camera's own side (drawn on its own layer when the pair crosses layers), then
+## After the chase camera: back to the camera's own side, then
 ## across when it has crossed that plane itself.
 func cam_out() -> void:
 	var cam := main.cam
 	cam.position -= cam_shift
 	if _cam_last != Vector3.INF:
 		for i in gates.size():
-			if i != _cam_gate and not (cam_shift == Vector3.ZERO and on_layer(i) and parked(i) and layer_step(i) == 0):
+			if i != _cam_gate and not (cam_shift == Vector3.ZERO and here(i) and parked(i)):
 				continue
 			if _crossed(i, _flat(_cam_last), _flat(cam.position), OUTER):
-				var o := offset(i) + Vector3(0.0, layer_step(i) * Data.LAYER_GAP, 0.0)
+				var o := offset(i)
 				cam.position += o
 				cam_shift -= o
 				if cam_shift.length() < 0.01:
@@ -1251,7 +1179,7 @@ func cam_out() -> void:
 func cam_up(up: float, p: Vector3) -> float:
 	var t := 0.0
 	for i in gates.size():
-		if not on_layer(i):
+		if not here(i):
 			continue
 		var r := _rel(i, p)
 		if (r[1] as Vector3).length() > OUTER * 1.6:
@@ -1279,9 +1207,6 @@ func _process(delta: float) -> void:
 	if gates.is_empty() or main == null or main.cam == null:
 		return
 	_sched_step(delta)
-	if main.galaxy != null:
-		main.galaxy.ease_hold = cam_shift != Vector3.ZERO
-		main.galaxy.set_pre(_galaxy_pre())
 	_frame += 1
 	_spin += delta * 0.06 # the tubes turn slowly in place; both of a pair at once, so the far side matches
 	var cam := main.cam
@@ -1292,18 +1217,18 @@ func _process(delta: float) -> void:
 	live = -1
 	var best := portal_range
 	for i in gates.size():
-		# the camera still has a plane to cross: that mouth (on the camera's side, maybe another layer) is the one
+		# the camera still has a plane to cross: that mouth (on the camera's side) is the one
 		if cam_shift != Vector3.ZERO and _cam_gate >= 0:
 			if i != _cam_gate:
 				continue
-		elif not on_layer(i) or not parked(i):
+		elif not here(i) or not parked(i):
 			continue
 		var g := gates[i]
 		var d: float = _flat(cam.global_position).distance_to(g["pos"])
 		if d - HALF > best:
 			continue
 		var ax: Vector3 = g["axis"]
-		var gp: Vector3 = g["pos"] + Vector3(0.0, Data.layer_y(int(g["layer"]), main.layer_f), 0.0)
+		var gp: Vector3 = g["pos"]
 		if not (cam.is_position_in_frustum(gp) or cam.is_position_in_frustum(gp + ax * HALF) \
 				or cam.is_position_in_frustum(gp - ax * HALF)):
 			continue
@@ -1316,15 +1241,10 @@ func _process(delta: float) -> void:
 		g["k"] = k
 		var n: Node3D = g["node"]
 		n.scale = Vector3.ONE * maxf(k * float(g.get("fold", 1.0)), 0.0001)
-		# another layer's gates are not there; over a switch the two layers' slide past at their drawn heights; the
-		# far end of the live mouth (and the one the camera is still in) are drawn wherever they are
-		var shown := here(i) and (absf(float(g["layer"]) - main.layer_f) < 1.0 or i == live or (live >= 0 and i == int(gates[live]["to"])))
-		var lift := Data.layer_y(int(g["layer"]), main.layer_f)
-		n.position.y = lift
+		var shown := here(i)
 		n.visible = shown and d < main.point_far
 		(g["spin"] as Node3D).rotation.z = _spin
 		var pt: MeshInstance3D = g["point"]
-		pt.position.y = lift
 		var p := smoothstep(main.point_far * 0.67, main.point_far, d)
 		pt.visible = shown and p > 0.0 and float(g.get("fold", 1.0)) > 0.99
 		pt.scale = Vector3.ONE * maxf(cam.global_position.distance_to(g["pos"]) * main.point_size * 0.6, 0.01)
@@ -1357,14 +1277,14 @@ func _draw_portal() -> void:
 	if _vp.size != size:
 		_vp.size = size
 	var g := gates[live]
-	_pcam.global_transform = Transform3D(cam.global_basis, cam.global_position + drawn_offset(live))
+	_pcam.global_transform = Transform3D(cam.global_basis, cam.global_position + offset(live))
 	_pcam.fov = cam.fov
 	_pcam.keep_aspect = cam.keep_aspect
 	_pcam.far = cam.far
 	# near: just short of the partner's plane where the disc is nearest the camera (no oblique near plane in Godot 4)
 	var f := -cam.global_basis.z
 	var ax: Vector3 = g["axis"]
-	var depth := ((g["pos"] as Vector3) + Vector3(0.0, Data.layer_y(int(g["layer"]), main.layer_f), 0.0) - cam.global_position).dot(f)
+	var depth := ((g["pos"] as Vector3) - cam.global_position).dot(f)
 	var flat := (f - ax * f.dot(ax)).length()
 	_pcam.near = maxf(0.05, depth - DISC_R * flat - 1.0)
 	var d: float = _flat(cam.global_position).distance_to(g["pos"]) - HALF

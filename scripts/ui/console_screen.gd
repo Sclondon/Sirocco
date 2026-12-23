@@ -254,19 +254,6 @@ func _draw_scan() -> void:
 	_scanner(SCAN_C, SCAN_R)
 
 
-# Is this place on the layer flown now? Outposts belong to the nearest system's layer (open space: yes).
-func _here(p: Vector3) -> bool:
-	var best := -1
-	var bd := INF
-	for s in Data.SYSTEMS.size():
-		var sp := Data.system_pos(s)
-		var d := Vector2(p.x - sp.x, p.z - sp.z).length()
-		if d < bd:
-			bd = d
-			best = s
-	return best < 0 or bd > Data.system_reach(best) * 1.5 or Data.on_layer(best)
-
-
 func _scanner(c: Vector2, rad: float) -> void:
 	var s := main.ship
 	for k in 3:
@@ -287,8 +274,6 @@ func _scanner(c: Vector2, rad: float) -> void:
 		return Vector2(rel.dot(right), -rel.dot(fwd)) * k_px
 	# worlds as rings
 	for i in Data.PLANETS.size():
-		if not Data.planet_on_layer(i): # (only the layer flown now)
-			continue
 		var v: Vector2 = place.call(Data.planet_pos(i))
 		var r := Data.planet_radius(i) * k_px
 		if v.length() - r < rad:
@@ -297,13 +282,13 @@ func _scanner(c: Vector2, rad: float) -> void:
 	if main.lanes:
 		for o: Dictionary in main.lanes.outposts:
 			var v: Vector2 = place.call(o["pos"])
-			if v.length() < rad and _here(o["pos"]):
+			if v.length() < rad:
 				face.draw_rect(Rect2(c + v - Vector2(6, 6), Vector2(12, 12)), STATION, false, 3.0)
 	if main.gates:
 		for gi in main.gates.gates.size():
 			var g: Dictionary = main.gates.gates[gi]
 			var v: Vector2 = place.call(g["pos"])
-			if v.length() < rad and main.gates.on_layer(gi): # (a gate's own layer, not its nearest system's)
+			if v.length() < rad and main.gates.here(gi):
 				var q := c + v
 				face.draw_polyline(PackedVector2Array([q + Vector2(0, -9), q + Vector2(9, 0), q + Vector2(0, 9), q + Vector2(-9, 0), q + Vector2(0, -9)]), GATE, 3.0)
 				# its toll beside it (red while shut to you: turned away, or more than you carry)

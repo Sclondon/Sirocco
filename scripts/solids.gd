@@ -4,7 +4,7 @@ class_name Solids
 ## waystations, satellites near the plane, the Wheel gates' tubes, the black hole and the pulsar. Each is a capsule
 ## [a, b, r] on the plane (a sphere when a == b; a gate is its tube's length). Sizes are read live each refresh, never
 ## copied (planet and star radii from Data, star_big from Main, rims from the outposts, the gate tube from Gates).
-##   - Lane routes are bent round them once, when the lanes are built (Lanes._bend_routes, with `all_on(layer)`).
+##   - Lane routes are bent round them once, when the lanes are built (Lanes._bend_routes, with `all()`).
 ##   - Free ships (pirates, fighters, patrols off chasing, ships leaving) look ahead and steer round: `steer()`, after
 ##     Reynolds' obstacle avoidance (aim past the edge of the nearest thing in the way, begun a few seconds ahead, so
 ##     the path is one long curve and the ship's own turn rate smooths it). `near` holds only what is within NEAR of
@@ -17,7 +17,7 @@ const LOOK_MIN := 70.0 # look-ahead: at least this, else LOOK_SECS of travel
 const LOOK_SECS := 3.0
 const LOOK_MAX := 700.0
 
-static var near: Array = [] # [a, b, r] on the plane, current layer, near the player
+static var near: Array = [] # [a, b, r] on the plane, near the player
 static var _still: Array = []
 static var _frame := -1
 static var _built := -REFRESH
@@ -33,11 +33,11 @@ static func update(main: Main) -> void:
 	from.y = 0.0
 	if f - _built >= REFRESH or _still.is_empty():
 		_built = f
-		_still = all_on(main, Data.current_layer, from, NEAR)
+		_still = all(main, from, NEAR)
 	near = _still.duplicate()
 	if main.lanes != null:
 		for o in main.lanes.outposts:
-			if o.has("orbit") and int(o["layer"]) == Data.current_layer:
+			if o.has("orbit"):
 				var p: Vector3 = o["pos"]
 				var r := float(o["rim"])
 				if absf(p.y) < r + 12.0 and Vector2(p.x - from.x, p.z - from.z).length() < NEAR:
@@ -45,35 +45,31 @@ static func update(main: Main) -> void:
 					near.append([p, p, r])
 
 
-## Every solid on layer l within reach of `from` (reach INF: all of them). Lane routes are bent round these.
-static func all_on(main: Main, l: int, from := Vector3.ZERO, reach := INF) -> Array:
+## Every solid within reach of `from` (reach INF: all of them). Lane routes are bent round these.
+static func all(main: Main, from := Vector3.ZERO, reach := INF) -> Array:
 	var out: Array = []
 	var far := func(p: Vector3, r: float) -> bool:
 		return reach < INF and Vector2(p.x - from.x, p.z - from.z).length() - r > reach
 	for i in Data.PLANETS.size():
-		if Data.system_layer(Data.planet_system(i)) != l:
-			continue
 		var c := Data.planet_pos(i)
 		var r := Data.planet_radius(i) * (1.0 + Models.CLOUD_HIGH)
 		if not far.call(c, r):
 			out.append([c, c, r, i])
 	for s in Data.SYSTEMS.size():
-		if Data.system_layer(s) != l:
-			continue
 		var c := Data.system_pos(s)
 		var r := Data.star_radius(s) * maxf(maxf(main.star_big, main.star_min), 1.0)
 		if not far.call(c, r):
 			out.append([c, c, r, -1])
 	if main.lanes != null:
 		for o in main.lanes.outposts:
-			if String(o["kind"]).ends_with("station") and int(o["layer"]) == l:
+			if String(o["kind"]).ends_with("station"):
 				var c: Vector3 = o["pos"]
 				if not far.call(c, float(o["rim"])):
 					out.append([c, c, float(o["rim"]), -1])
 	if main.gates != null:
 		for gi in main.gates.gates.size():
 			var g: Dictionary = main.gates.gates[gi]
-			if int(g.get("layer", 0)) != l or not main.gates.here(gi):
+			if not main.gates.here(gi):
 				continue
 			var c: Vector3 = g["pos"]
 			var ax: Vector3 = g["axis"]
@@ -81,8 +77,7 @@ static func all_on(main: Main, l: int, from := Vector3.ZERO, reach := INF) -> Ar
 				out.append([c - ax * Gates.HALF, c + ax * Gates.HALF, Gates.OUTER, -2])
 	if main.wonders != null:
 		for k in Wonders.LIST.size():
-			if Wonders.LIST[k]["kind"] in ["black_hole", "pulsar"] and k < main.wonders.places.size() \
-					and Wonders.layer(k) == l:
+			if Wonders.LIST[k]["kind"] in ["black_hole", "pulsar"] and k < main.wonders.places.size():
 				var c: Vector3 = main.wonders.body_pos(k)
 				c.y = 0.0
 				if not far.call(c, main.wonders.body_radius(k)):

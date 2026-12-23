@@ -32,13 +32,13 @@ const GOODS := [ # goods: 0 water, 1 spice, 2 ore, 3 silk, 4 parts (retired), 5 
 # star-forming region AT ITS REAL PLACE: galactic longitude l, latitude b and distance ly from the Sun (looked up
 # 2026-12-21: Reid et al. 2019 maser parallaxes, Baumgardt & Vasiliev 2021 for the globular clusters, Gaia-era papers
 # for the stars; sources in DESIGN.md "The map"), carried onto the map by Data.galactic(l, ly x cos b) (Sagittarius A*
-# at the origin, the Sun GAL_CORE toward +z, distance squeezed) and onto its layer by its real height ly x sin b
-# (Data.layer_for). Nothing is placed by hand: to spread the systems round the core, Claude picked objects across the
-# whole disc (the far side of the core, the Perseus and Outer arms, Norma) and, for the layers above and below, globular
-# clusters, keeping every two systems on a layer 1250+ apart and clear of the bulge (Claude's picks). The houses moved
+# at the origin, the Sun GAL_CORE toward +z, distance squeezed), all on one plane (the real height ly x sin b is not
+# drawn: the layers were taken out, 2026-12-23). Nothing is placed by hand: to spread the systems round the core, Claude
+# picked objects across the whole disc (the far side of the core, the Perseus and Outer arms, Norma) and globular
+# clusters, keeping every two systems 1450+ apart and clear of the bulge (Claude's picks). The houses moved
 # to these stars from their first, near ones (Alpha Centauri, Vega...); Sol stays on the Sun.
 # A system is named for the house that holds it (the houses, their trades and colours are in DESIGN.md "### Houses",
-# from the concept agent); the Solar System keeps its real names; the systems with no house (on the other layers) have
+# from the concept agent); the Solar System keeps its real names; the systems with no house have
 # made-up names in the same style. The real object's name ("real") is shown small on the star chart only. Each house
 # leans to a trade (what its markets make); the money is between systems.
 # l, b, ly: the real object (degrees, degrees, light years); star: its radius; reach: how far its planets go (the
@@ -100,7 +100,7 @@ const SYSTEMS := [
 	{"name": "Sol", "real": "the Sun", "type": "G2 V", "house": false, "sol": true, "l": 0.0, "b": 0.0, "ly": 0.0,
 		"star": 70.0, "reach": 820.0, "col": Color(1.0, 0.92, 0.78),
 		"hot": Color(1.0, 0.97, 0.82), "cool": Color(0.97, 0.52, 0.16), "flow": 1.0},
-	# the layer above the plane: globular clusters (no house; made-up names, Claude's picks)
+	# globular clusters with no house (made-up names, Claude's picks)
 	{"name": "Ivren", "real": "IC 1257", "type": "globular cluster", "house": false, "l": 16.540, "b": 15.150, "ly": 81539.0,
 		"star": 90.0, "reach": 500.0, "col": Color(1.0, 0.78, 0.5),
 		"hot": Color(1.0, 0.9, 0.66), "cool": Color(0.85, 0.36, 0.1), "flow": 0.7},
@@ -118,7 +118,6 @@ const SYSTEMS := [
 		"hot": Color(1.0, 0.98, 0.9), "cool": Color(0.92, 0.6, 0.3), "flow": 0.8,
 		"pair": {"r": 26.0, "at": Vector3(-210.0, 120.0, -90.0), "col": Color(1.0, 0.97, 0.9),
 			"hot": Color(1.0, 1.0, 0.95), "cool": Color(0.95, 0.75, 0.5)}},
-	# the layer below the plane: globular clusters (no house; made-up names, Claude's picks)
 	{"name": "Yarrow", "real": "BH 176", "type": "globular cluster", "house": false, "l": 328.410, "b": 4.340, "ly": 61643.0,
 		"star": 110.0, "reach": 480.0, "col": Color(1.0, 0.7, 0.4),
 		"hot": Color(1.0, 0.86, 0.58), "cool": Color(0.78, 0.26, 0.06), "flow": 0.6},
@@ -1100,8 +1099,8 @@ static func is_market(i: int) -> bool:
 ##   giants 1, moons 1.
 ## It sells dev + res kinds (at least 1, at most STOCK_MAX):
 ## - always what it makes (its cheap goods), never what it wants (its dear goods: it imports them);
-## - common Spice at the spice world, every house seat, and in a system with no seat its first port, so every layer
-##   has some; Rose and Azure only at their own world and its system's seat (rare away from home);
+## - common Spice at the spice world, every house seat, and in a system with no seat its first port, so every
+##   region has some; Rose and Azure only at their own world and its system's seat (rare away from home);
 ## - raw goods (water, ore, glass) by resources, up to res of them, those its kind can't yield left out
 ##   (STOCK_LACKS: a gas giant has no ore or sand for glass, dry worlds no water to spare);
 ## - made goods (silk, parts, relics) by development, up to dev of them (ice and lava worlds grow no silk, moons
@@ -1199,15 +1198,6 @@ static func markets() -> Array[int]:
 	return out
 
 
-## The ports on the layer flown now (current_layer).
-static func markets_here() -> Array[int]:
-	var out: Array[int] = []
-	for i in markets():
-		if planet_on_layer(i):
-			out.append(i)
-	return out
-
-
 ## How far system s's planets go from its star.
 static func system_reach(s: int) -> float:
 	return float(SYSTEMS[s].get("reach", SYSTEM_REACH)) + system_push(s)
@@ -1218,64 +1208,12 @@ static func system_real(s: int) -> String:
 	return String(SYSTEMS[s].get("real", ""))
 
 
-## The system whose reach the point is in on the layer flown now, or -1 in open space.
+## The system whose reach the point is in, or -1 in open space.
 static func system_at(p: Vector3) -> int:
 	for s in SYSTEMS.size():
-		if on_layer(s) and Vector2(p.x - system_pos(s).x, p.z - system_pos(s).z).length() < system_reach(s):
+		if Vector2(p.x - system_pos(s).x, p.z - system_pos(s).z).length() < system_reach(s):
 			return s
 	return -1
-
-
-# ---------------------------------------------------------------- layers (the user, 2026-12-21: "Instead of everything
-# being on the same plane, lets add layers you can switch between, the current layer being the top", then "Obviously
-# other systems and anything can go on the other layers"). A layer is a slice of real height above or below the
-# galaxy's mid-plane: each system's "layer" comes from its real height (distance x sin b), exaggerated into whole
-# slices (LAYER_SLICE_LY each). Every layer is flown on the same flat plane (y 0); only one is live at a time
-# (current_layer): its systems are drawn whole, caught, docked at and met; the others show as faint star points
-# LAYER_GAP above or below it. Main.switch_layer swoops between them.
-const LAYERS := [1, 0, -1] # top to bottom: above the plane, the plane, below it
-const LAYER_GAP := 400.0 # height between layers (was 220; the user, 2026-12-22, wanted a switch to feel like diving
-# deeper into the galaxy, so more room to fall through)
-const LAYER_SLICE_LY := 1000.0 # real height (ly) the mid-plane layer spans each way; past it the next layer starts
-const LAYER_GROW := 4.0 # each further layer out spans this many slices (only matters if more layers are added)
-static var current_layer := 0 # the layer flown now (Main sets it)
-
-
-## From the star's real latitude "b" and distance "ly" (layer_for); a row's own "layer" overrides it.
-static func system_layer(s: int) -> int:
-	var row: Dictionary = SYSTEMS[s]
-	if row.has("layer"):
-		return int(row["layer"])
-	return layer_for(float(row.get("b", 0.0)), float(row.get("ly", 0.0)))
-
-
-static func on_layer(s: int) -> bool:
-	return system_layer(s) == current_layer
-
-
-static func planet_on_layer(i: int) -> bool:
-	return on_layer(planet_system(i))
-
-
-static func has_layer(l: int) -> bool:
-	return LAYERS.has(l)
-
-
-## The layer of a real object at galactic latitude b (degrees) and distance d (ly): its height over the mid-plane
-## (d x sin b; the Sun's own ~65 ly is ignored) cut into slices of LAYER_SLICE_LY, clamped to the layers there are.
-static func layer_for(b_deg: float, d_ly: float) -> int:
-	var h := d_ly * sin(deg_to_rad(b_deg))
-	if absf(h) < LAYER_SLICE_LY:
-		return 0
-	return clampi(int(signf(h)) * (1 + int((absf(h) - LAYER_SLICE_LY) / (LAYER_SLICE_LY * LAYER_GROW))), LAYERS[-1], LAYERS[0])
-
-
-## How far above (+) or below (-) the layer flown now layer l is drawn, with lf the layer as it moves in a switch
-## (Main.layer_f). The ship always flies at y 0 and EVERYTHING else (systems, gates, lanes, outposts, destinations,
-## the galaxy itself, ships left behind) is drawn moved by the same amount, so a switch looks exactly like the ship
-## diving or climbing through a still galaxy (Main._layer_step).
-static func layer_y(l: int, lf: float) -> float:
-	return (float(l) - lf) * LAYER_GAP
 
 
 static func planet_radius(i: int) -> float:

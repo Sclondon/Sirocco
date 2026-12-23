@@ -226,11 +226,11 @@ func step(delta: float) -> void:
 			return
 	# a planet or star straight ahead: drop out just short of it
 	for i in Data.PLANETS.size():
-		if i != _left and Data.planet_on_layer(i) and _ahead(s, Data.planet_pos(i), Data.planet_radius(i), lead):
+		if i != _left and _ahead(s, Data.planet_pos(i), Data.planet_radius(i), lead):
 			_drop()
 			return
 	for i in Data.SYSTEMS.size():
-		if i + main.planets.size() != _left and Data.on_layer(i) and _ahead(s, Data.system_pos(i), Data.star_radius(i) * maxf(main.star_big, 1.0), lead):
+		if i + main.planets.size() != _left and _ahead(s, Data.system_pos(i), Data.star_radius(i) * maxf(main.star_big, 1.0), lead):
 			_drop()
 			return
 	if _left < 0 and main.gates != null and main.gates.blocks(s, lead): # a Wheel gate, as any other body
@@ -264,13 +264,7 @@ func _process(delta: float) -> void:
 	# the wake: the ship stirs the galaxy below as it goes (only while flying)
 	if main.galaxy != null:
 		main.galaxy.wake_strength = wake_strength
-		if main.switching_layer():
-			# the galaxy dives past by a layer (400) under the ship: the wake left in the old layer's soup would hang
-			# above the new one, so settle it once when the switch starts (the fold can't run during one)
-			if not _calmed:
-				main.galaxy.calm()
-				_calmed = true
-		elif s.sphere:
+		if s.sphere:
 			# over a planet the camera rolls to the planet's radius, and the flat wake ribbon left behind on the plane
 			# then stands across the view as a wall: settle the wake once on arrival, and stir none while there
 			if not _calmed:

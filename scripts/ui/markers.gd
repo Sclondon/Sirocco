@@ -51,7 +51,7 @@ func _draw() -> void:
 			best_pos = main.planets[i].position + Vector3(0, Data.planet_radius(i) * k * 1.1, 0)
 			best_col = Color(1.0, 0.85, 0.45) if i == main.course else Color(1.0, 0.9, 0.8)
 	for s in Data.SYSTEMS.size():
-		if s == here or not Data.on_layer(s): # (other layers' systems are unnamed points)
+		if s == here:
 			continue
 		var pos := Data.system_pos(s)
 		var a := _angle_off(from, fwd, pos)
@@ -67,7 +67,7 @@ func _draw() -> void:
 	var toll_ok := true
 	if main.gates != null:
 		for i in main.gates.gates.size():
-			if not main.gates.on_layer(i):
+			if not main.gates.here(i):
 				continue
 			var g: Dictionary = main.gates.gates[i]
 			var gp: Vector3 = g["pos"]
@@ -84,8 +84,6 @@ func _draw() -> void:
 	# the destinations between the systems: Sgr A*, nebulae, the pulsar, comets (scripts/wonders.gd)
 	if main.wonders != null:
 		for k in main.wonders.count():
-			if not main.wonders.on_layer(k):
-				continue # another layer's: a faint point, not named
 			var wp := main.wonders.pos(k)
 			var a := _angle_off(from, fwd, wp)
 			if a < best_angle:

@@ -67,7 +67,6 @@ func _run() -> void:
 	for k in picks.size():
 		var o: Dictionary = picks[k]
 		var sp: Vector3 = o["pos"]
-		Data.current_layer = int(o["layer"])
 		var tag: String = ((o["node"] as Node3D).find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).material_override.albedo_texture.resource_path.get_file().get_basename()
 		for v in views:
 			var dir := Vector3(0, 0, 1).rotated(Vector3.UP, v * TAU / 3.0 + 0.4)

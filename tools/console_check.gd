@@ -178,7 +178,7 @@ func _run() -> void:
 	await _tap(7, at)
 	_check("hail reply", not c.screen.hailing)
 	# orbit: put the ship by the nearest market world
-	var ps: Array = Data.markets_here()
+	var ps: Array = Data.markets()
 	var p: int = ps[0] if ps.size() > 0 else 0
 	main.ship.position = Data.planet_pos(p) + Vector3(Data.planet_radius(p) + 15.0, 0, 0)
 	await _frames(200)

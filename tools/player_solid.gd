@@ -129,7 +129,7 @@ func _run() -> void:
 		var o: Dictionary = lanes.outposts[k]
 		if o["kind"] == "station" and int(o["market"]) == cap:
 			station = k
-		if o["kind"] == "waystation" and way < 0 and int(o["layer"]) == Data.current_layer:
+		if o["kind"] == "waystation" and way < 0:
 			way = k
 	for k in 3:
 		await process_frame # (the run's own highliner schedule starts on its first frame: Gates._sched_step)
@@ -138,7 +138,7 @@ func _run() -> void:
 	var gate := -1
 	var gd := INF
 	for i in main.gates.gates.size():
-		if main.gates.on_layer(i) and main.gates.parked(i) and (main.gates.gates[i]["pos"] as Vector3).distance_to(Data.planet_pos(cap)) < gd:
+		if main.gates.here(i) and main.gates.parked(i) and (main.gates.gates[i]["pos"] as Vector3).distance_to(Data.planet_pos(cap)) < gd:
 			gd = (main.gates.gates[i]["pos"] as Vector3).distance_to(Data.planet_pos(cap))
 			gate = i
 	var other := -1

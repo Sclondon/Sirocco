@@ -79,7 +79,7 @@ func _run() -> void:
 	for i in 3:
 		await process_frame # (the run's own highliner schedule starts on its first frame: Gates._sched_step)
 	for i in main.gates.gates.size():
-		if main.gates.on_layer(i):
+		if main.gates.here(i):
 			gi = i
 			break
 	main.gates.ships[gi >> 1]["until"] = 9999.0 # (kept parked for the whole check: highliners move, Gates._sched_step)

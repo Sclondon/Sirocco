@@ -1,7 +1,7 @@
 extends SceneTree
 ## What every port sells (Data.stock: dev + res kinds, one to Data.STOCK_MAX) and the trade sums with it.
-## Prints: a row per port (layer, system, goods sold); how many ports sell each good, per layer; the best runs (buy a
-## hold of one good where it is sold, sell it at another port of the same layer: profit per crate and per day at
+## Prints: a row per port (system, goods sold); how many ports sell each good; the best runs (buy a
+## hold of one good where it is sold, sell it at another port: profit per crate and per day at
 ## cruise, prices at rest) from the start and over the whole map; and checks: no port sells more than STOCK_MAX, every
 ## good is sold somewhere, RunState.buy refuses what a port doesn't sell, refuelling works at every port.
 ## "$G" --headless --path . --audio-driver Dummy -s res://tools/stock_table.gd
@@ -31,34 +31,26 @@ func _initialize() -> void:
 		run.mood[g] = 1.0
 	var ports := Data.markets()
 	var count := {}
-	print("PORT layer | system | port | dev | res | sells")
+	print("PORT system | port | dev | res | sells")
 	for p in ports:
 		var s := Data.planet_system(p)
-		var layer := Data.layer_for(Data.SYSTEMS[s]["b"], Data.SYSTEMS[s]["ly"])
 		var st := Data.stock(p)
 		_check(st.size() <= Data.STOCK_MAX and st.size() > 0, "%s sells %d kinds" % [Data.planet_name(p), st.size()])
-		print("PORT %+d | %s | %s | %d | %d | %s" % [layer, Data.system_name(s), Data.planet_name(p), Data.port_dev(p), Data.port_res(p), _names(st)])
+		print("PORT %s | %s | %d | %d | %s" % [Data.system_name(s), Data.planet_name(p), Data.port_dev(p), Data.port_res(p), _names(st)])
 		for g in st:
-			var k := "%d|%d" % [g, layer]
-			count[k] = int(count.get(k, 0)) + 1
-	print("GOOD good | ports selling it: all (upper / middle / lower)")
+			count[g] = int(count.get(g, 0)) + 1
+	print("GOOD good | ports selling it")
 	for g in Data.GOODS.size():
-		var up := int(count.get("%d|1" % g, 0))
-		var mid := int(count.get("%d|0" % g, 0))
-		var low := int(count.get("%d|-1" % g, 0))
-		print("GOOD %s | %d (%d / %d / %d)" % [Data.GOODS[g]["name"], up + mid + low, up, mid, low])
-		_check(up + mid + low >= 2, "%s sold at fewer than 2 ports" % Data.GOODS[g]["name"])
-	# runs: one hold (20 crates, the start ship) bought at a port that sells it and sold at another on the same layer
+		var n := int(count.get(g, 0))
+		print("GOOD %s | %d" % [Data.GOODS[g]["name"], n])
+		_check(n >= 2, "%s sold at fewer than 2 ports" % Data.GOODS[g]["name"])
+	# runs: one hold (20 crates, the start ship) bought at a port that sells it and sold at another
 	var runs := []
 	for a in ports:
-		var la := Data.layer_for(Data.SYSTEMS[Data.planet_system(a)]["b"], Data.SYSTEMS[Data.planet_system(a)]["ly"])
 		for g in Data.stock(a):
 			var buy := run.price(a, g)
 			for b in ports:
 				if b == a:
-					continue
-				var lb := Data.layer_for(Data.SYSTEMS[Data.planet_system(b)]["b"], Data.SYSTEMS[Data.planet_system(b)]["ly"])
-				if lb != la:
 					continue
 				var gain := run.price(b, g) - buy
 				if gain <= 0:

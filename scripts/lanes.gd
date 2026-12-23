@@ -145,17 +145,13 @@ func _key(p: Vector3) -> String:
 	return "%d,%d" % [roundi(p.x), roundi(p.z)]
 
 
-## a to b on layer l, bent out round any star of that layer near the way. Why it once never ended (the start froze
-## at star_big 1.25): it bent round the stars of every layer, and a bend made round another layer's star landed
-## inside Thessa's keep-out (an upper-layer lane); a segment that starts inside a keep-out always dips into it, so
-## it was bent again and again. Now only the route's own layer counts, a bend goes only where it is clear of every
-## keep-out (further out, or round the other side), and a star whose keep-out holds an end (a port close to its
-## sun) is kept out only to just inside that end. The 24-point cap stays as a safety net.
-func _detour(a: Vector3, b: Vector3, l: int) -> Array[Vector3]:
+## a to b, bent out round any star near the way. A bend goes only where it is clear of every keep-out (further
+## out, or round the other side), and a star whose keep-out holds an end (a port close to its sun) is kept out only
+## to just inside that end, so it converges (a bend inside another keep-out used to bend again and again). The
+## 24-point cap stays as a safety net.
+func _detour(a: Vector3, b: Vector3) -> Array[Vector3]:
 	var stars: Array = [] # [centre, keep-out radius]
 	for s in Data.SYSTEMS.size():
-		if Data.system_layer(s) != l:
-			continue
 		var c := Data.system_pos(s)
 		var r := Data.star_radius(s) * maxf(main.star_big, 1.0) + 70.0
 		r = minf(r, minf(c.distance_to(a), c.distance_to(b)) * 0.9) # (an end inside it: keep out only to just inside the end)
@@ -213,7 +209,7 @@ func _add_route(pts: Array[Vector3], kind: String, sys: int, loop := false) -> i
 	for k in range(1, pts.size()):
 		cum.append(cum[k - 1] + pts[k - 1].distance_to(pts[k]))
 	var i := routes.size()
-	routes.append({"pts": pts, "cum": cum, "len": cum[cum.size() - 1], "kind": kind, "sys": sys, "loop": loop, "layer": Data.system_layer(sys),
+	routes.append({"pts": pts, "cum": cum, "len": cum[cum.size() - 1], "kind": kind, "sys": sys, "loop": loop,
 		"link_end": -1, "link_start": -1})
 	if not loop:
 		for e in [[pts[0], false], [pts[pts.size() - 1], true]]:
@@ -236,7 +232,7 @@ func _build_routes() -> void:
 		# the capital to each other market of its system
 		for i in Data.PLANETS.size():
 			if i != cap and Data.planet_system(i) == s and _market(i):
-				_add_route(_detour(cp, Data.planet_pos(i), Data.system_layer(s)), "local", s)
+				_add_route(_detour(cp, Data.planet_pos(i)), "local", s)
 		# a patrol loop round the capital
 		var loop: Array[Vector3] = []
 		var lr := Data.planet_radius(cap) + 170.0
@@ -248,7 +244,7 @@ func _build_routes() -> void:
 	for w in Data.spice_worlds():
 		var ws := Data.planet_system(w)
 		if caps[ws] >= 0 and caps[ws] != w:
-			_add_route(_detour(Data.planet_pos(w), Data.planet_pos(caps[ws]), Data.system_layer(ws)), "spice", ws)
+			_add_route(_detour(Data.planet_pos(w), Data.planet_pos(caps[ws])), "spice", ws)
 	# the trade lanes: each capital to its two nearest systems' capitals
 	var done := {}
 	for s in Data.SYSTEMS.size():
@@ -256,7 +252,7 @@ func _build_routes() -> void:
 			continue
 		var near: Array = []
 		for o in Data.SYSTEMS.size():
-			if o != s and caps[o] >= 0 and Data.system_layer(o) == Data.system_layer(s): # (lanes keep to a layer)
+			if o != s and caps[o] >= 0:
 				near.append([Data.system_pos(s).distance_to(Data.system_pos(o)), o])
 		near.sort_custom(func(x, y): return x[0] < y[0])
 		for n in mini(2, near.size()):
@@ -265,7 +261,7 @@ func _build_routes() -> void:
 			if done.has(key):
 				continue
 			done[key] = true
-			_add_route(_detour(Data.planet_pos(caps[s]), Data.planet_pos(caps[o]), Data.system_layer(s)), "lane", s)
+			_add_route(_detour(Data.planet_pos(caps[s]), Data.planet_pos(caps[o])), "lane", s)
 	# (no routes out through the Wheel gates since 2026-12-23: the six highliners move, and lane traffic must not
 	# depend on them; the user: "There should only ever be 6, and they should move around the map")
 
@@ -299,8 +295,6 @@ func _at(r: Dictionary, d: float) -> Array:
 func nearest(p: Vector3, in_system := false) -> Array:
 	var best := [INF, Vector3.FORWARD, p]
 	for r in routes:
-		if int(r["layer"]) != Data.current_layer:
-			continue
 		if r["kind"] != "lane" and not (in_system and r["kind"] in ["local", "spice"]):
 			continue
 		var pts: Array[Vector3] = r["pts"]
@@ -435,7 +429,7 @@ func _add_group(kind: String, ri: int, d: float, house_sys := -1) -> void:
 	groups.append({"kind": c[0], "duty": kind, "home": home, "salt": salt, "fac": Data.system_faction(home) if home >= 0 else -1,
 		"route": ri, "d": d, "dir": 1.0 if rng.randf() < 0.5 else -1.0, "speed": c[2],
 		"members": c[1], "hailed": false, "chase": null, "free": Vector3.INF, "p": Vector3.ZERO, "near": false,
-		"had": false, "layer": int(r["layer"])})
+		"had": false})
 
 
 ## Between trips: a group whose home has changed hands since it set out takes its new side's ships and colours (none
@@ -587,21 +581,18 @@ func _overtake(delta: float) -> void:
 		g["pass"] = move_toward(float(g.get("pass", 0.0)), want, 14.0 * delta)
 
 
-## Bends every route round what is solid on its layer (not round the planets it starts or ends at, nor the gate it
+## Bends every route round what is solid (not round the planets it starts or ends at, nor the gate it
 ## runs into), then rounds the bends. Run once, after the outposts are placed. Groups keep their route and place.
 func _bend_routes() -> void:
 	var t0 := Time.get_ticks_usec()
-	var by_layer := {}
+	var solids := Solids.all(main)
 	var left := 0
 	for r in routes:
-		var l := int(r["layer"])
-		if not by_layer.has(l):
-			by_layer[l] = Solids.all_on(main, l)
 		var pts: Array[Vector3] = r["pts"]
 		var a := pts[0]
 		var b := pts[pts.size() - 1]
 		var keep: Array = []
-		for s in by_layer[l]:
+		for s in solids:
 			var ca := Solids.on_seg(s[0], s[1], a)
 			var cb := Solids.on_seg(s[0], s[1], b)
 			if (int(s[3]) >= 0 or int(s[3]) == -2) and (ca.distance_to(a) < 1.0 or cb.distance_to(b) < 1.0):
@@ -810,8 +801,6 @@ func _patrols(delta: float) -> void:
 	if fire:
 		_fire_t = 0.45
 	for g in groups:
-		if int(g["layer"]) != Data.current_layer:
-			continue
 		if g["kind"] == "convoy" or g["kind"] == "spice":
 			# escorts keep station and shoot pirates that come within reach of the convoy
 			if fire and (g["p"] as Vector3).distance_to(main.ship.position) < FarSize.GONE: # (only where they can be seen)
@@ -902,19 +891,19 @@ func _process(delta: float) -> void:
 	# at fold speed specks show from further off, so ships grow out of nothing instead of bursting up ahead
 	var flying := main.state == Main.S.FLY and main.ship.visible
 	_reach = move_toward(_reach, FarSize.reach_for(main.ship.speed) if flying else 1.0, delta * 1.5)
-	# each group's frame of drawing: its layer's share and height, and its system's shrink where it is
+	# each group's frame of drawing: its system's shrink where it is
 	for gi in groups.size():
 		var g: Dictionary = groups[gi]
 		if (gi + _frame) % 15 == 0 or not g.has("sys"):
-			g["sys"] = _sys_at(g["p"], int(g["layer"])) # (re-checked every 15 frames, a few at a time)
+			g["sys"] = _sys_at(g["p"]) # (re-checked every 15 frames, a few at a time)
 		_group_view(g)
 	# every ship of a near group: its drawn place, distance, and shares as a model and as a speck
 	var near: Array = []
 	var pick := FarSize.SPECK + FarSize.MODEL_FADE # (no model past this: it has shrunk to nothing)
 	for g in groups:
-		if not g["near"] or float(g["lf"]) <= 0.0:
+		if not g["near"]:
 			continue
-		var live := main.state == Main.S.FLY and float(g["lf"]) > 0.0
+		var live := main.state == Main.S.FLY
 		for m in g["members"]:
 			_entry(g, m) # (its drawn place, landing or lifting off at a planet)
 			var dp: Vector3 = m["dp"]
@@ -962,14 +951,14 @@ func _process(delta: float) -> void:
 		else:
 			n.rotation = Vector3(0.0, atan2(-f.x, -f.z), 0.0)
 		_heat(n, float(m["heat"]))
-		var s := FarSize.model_k(float(e[0])) * float(m["cap"]) * float(g["lf"]) * float(g["ke"]) * float(m["dock"])
+		var s := FarSize.model_k(float(e[0])) * float(m["cap"]) * float(g["ke"]) * float(m["dock"])
 		n.scale = Vector3.ONE * maxf(s, 0.001)
 		# sized by the distance through a live gate mouth when that is shorter: then it is drawn for the portal's view
 		# only, so the main view doesn't show it full size far off beyond the mouth
 		_portal_only(n, float(e[0]) < (m["dp"] as Vector3).distance_to(me) - 1.0)
 		# hails: never from a ship landing or lifting off (efwd set), never the same group twice (met), and only by
 		# Traffic.may_hail's shared rules (a pause after any encounter, flown up to on purpose, clear of planets)
-		if g["kind"] == "trader" and not g.get("met", false) and m["efwd"] == null and int(g["layer"]) == Data.current_layer \
+		if g["kind"] == "trader" and not g.get("met", false) and m["efwd"] == null \
 				and main.traffic != null and main.traffic.may_hail(m["pos"]):
 			g["hailed"] = true
 			g["met"] = true
@@ -1005,15 +994,10 @@ func _portal_only(n: Node3D, thru: bool) -> void:
 		(v as VisualInstance3D).layers = PORTAL_ONLY if thru else 1
 
 
-## Group g's view this frame: "lf" its layer's share (1 on the layer flown, fading over a switch), "lift" its layer's
-## height, "ke" its system's shrink where it is (blended in from the edge of the system's reach, so a ship flying
+## Group g's view this frame: "ke" its system's shrink where it is (blended in from the edge of the system's reach, so a ship flying
 ## into a system that is drawn small shrinks into it smoothly instead of jumping), "c" that system's star.
 func _group_view(g: Dictionary) -> void:
 	var sys: int = g["sys"]
-	g["lf"] = clampf(1.0 - absf(float(g["layer"]) - main.layer_f), 0.0, 1.0)
-	if main.gates != null and int(g["layer"]) == main.gates.peek_layer():
-		g["lf"] = 1.0 # (the far side of a live mouth that changes layer: seen through it)
-	g["lift"] = Data.layer_y(int(g["layer"]), main.layer_f)
 	var ke := 1.0
 	var c := Vector3.ZERO
 	if sys >= 0:
@@ -1026,12 +1010,10 @@ func _group_view(g: Dictionary) -> void:
 	g["c"] = c
 
 
-## Where a ship of group g at true place p is drawn (its system's shrink and its layer's height).
+## Where a ship of group g at true place p is drawn (its system's shrink).
 func _drawn_at(g: Dictionary, p: Vector3) -> Vector3:
 	var c: Vector3 = g["c"]
-	var dp := c + (p - c) * float(g["ke"]) if int(g["sys"]) >= 0 else p
-	dp.y += float(g["lift"])
-	return dp
+	return c + (p - c) * float(g["ke"]) if int(g["sys"]) >= 0 else p
 
 
 
@@ -1099,10 +1081,10 @@ func _planet_at(p: Vector3) -> int:
 	return -1
 
 
-## The system whose reach p is in on layer l, or -1 (Data.system_at only knows the layer flown).
-func _sys_at(p: Vector3, l: int) -> int:
+## The system whose reach p is in, or -1.
+func _sys_at(p: Vector3) -> int:
 	for s in Data.SYSTEMS.size():
-		if Data.system_layer(s) == l and Vector2(p.x - Data.system_pos(s).x, p.z - Data.system_pos(s).z).length() < Data.system_reach(s):
+		if Vector2(p.x - Data.system_pos(s).x, p.z - Data.system_pos(s).z).length() < Data.system_reach(s):
 			return s
 	return -1
 
@@ -1182,7 +1164,7 @@ func _draw_lights(cam_p: Vector3, me: Vector3) -> void:
 				continue # (already hidden in the group's one light)
 			var sz := 0.0
 			var p := Vector3.ZERO
-			var share := float(g["lf"]) * float(g["ke"])
+			var share := float(g["ke"])
 			if share > 0.0:
 				if near:
 					# its speck: growing in as its model shrinks out (and standing in for a model the cap dropped)
@@ -1324,12 +1306,12 @@ func _house_mat(house: String, base: Material, file := "") -> Material:
 	return mat
 
 
-func _add_outpost(kind: String, p: Vector3, market := -1, house := "neutral", layer := 0) -> void:
+func _add_outpost(kind: String, p: Vector3, market := -1, house := "neutral") -> void:
 	var n := _outpost_model(kind, house)
 	n.position = p
 	add_child(n)
 	outposts.append({"node": n, "pos": p, "kind": kind, "market": market, "spin": rng.randf_range(-0.1, 0.1),
-		"phase": rng.randf() * TAU, "sys": _sys_at(p, layer), "k": -1.0, "layer": layer, "lift": INF, "own": -1.0,
+		"phase": rng.randf() * TAU, "sys": _sys_at(p), "k": -1.0, "own": -1.0,
 		"rim": STATION_R if String(OUTPOST_MODEL.get(kind, "")) == "station" else float(SAT_R.get(kind, 4.0)),
 		"lamp": n.find_child("Lamp", true, false) if kind == "beacon" else null})
 
@@ -1345,7 +1327,7 @@ func _build_outposts() -> void:
 		out = out.normalized() if out.length() > 1.0 else Vector3.RIGHT
 		# the capital's station, off its far side from the star: dock there for the capital's market
 		var house := _palette(s) # (its side's palette: the faction's, Corith's own, else neutral)
-		_add_outpost("station", cp + out.rotated(Vector3.UP, 0.5) * (Data.planet_radius(cap) + 230.0 + STATION_R), cap, house, Data.system_layer(s)) # (outside the patrol loop)
+		_add_outpost("station", cp + out.rotated(Vector3.UP, 0.5) * (Data.planet_radius(cap) + 230.0 + STATION_R), cap, house) # (outside the patrol loop)
 		outposts[-1]["sys"] = s # (it may sit past the system's reach: it is still that system's, drawn and opened with it)
 		# satellites circling its planets (not moons): four round the capital, three round other ports, one elsewhere;
 		# every other one in the low band (one of each kind round a port)
@@ -1359,7 +1341,7 @@ func _build_outposts() -> void:
 				var low := j % 2 == 0 if count > 1 else false
 				if not low and not high_ok:
 					continue
-				_add_outpost(kinds[j % 3], Data.planet_pos(i), -1, house, Data.system_layer(s))
+				_add_outpost(kinds[j % 3], Data.planet_pos(i), -1, house)
 				var o: Dictionary = outposts[-1]
 				o["sys"] = s
 				var ax := Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0)).normalized()
@@ -1376,16 +1358,9 @@ func _build_outposts() -> void:
 	for r in routes:
 		if r["kind"] == "lane":
 			var mid: Vector3 = _at(r, float(r["len"]) * 0.5)[0]
-			if _sys_at(mid, int(r["layer"])) < 0 and _clear_of_planets(mid + Vector3(0, 0, STATION_R + 40.0), 260.0):
-				_add_outpost("waystation", mid + Vector3(0, 0, STATION_R + 40.0), -1, "neutral", int(r["layer"])) # (beside the lane, not in it)
+			if _sys_at(mid) < 0 and _clear_of_planets(mid + Vector3(0, 0, STATION_R + 40.0), 260.0):
+				_add_outpost("waystation", mid + Vector3(0, 0, STATION_R + 40.0), -1, "neutral") # (beside the lane, not in it)
 	# (the beacons by each gate mouth ride with the highliners now: Gates._beacons)
-	if false:
-		for g in main.gates.gates:
-			var ax: Vector3 = g["axis"]
-			var side := Vector3(-ax.z, 0.0, ax.x)
-			for sgn in [-1.0, 1.0]:
-				_add_outpost("beacon", (g["pos"] as Vector3) + ax * sgn * (Gates.HALF + 30.0) + side * (Gates.OUTER + 25.0), -1, Data.system_name(int(g.get("home", -1))).to_lower() if int(g.get("home", -1)) >= 0 else "neutral", int(g["layer"]))
-
 
 func _draw_outposts(delta: float) -> void:
 	var t := Time.get_ticks_msec() / 1000.0
@@ -1395,20 +1370,16 @@ func _draw_outposts(delta: float) -> void:
 		var n: Node3D = o["node"]
 		var s: int = o["sys"]
 		var k := main.sys_scale[s] if s >= 0 else 1.0
-		var lift := Data.layer_y(int(o["layer"]), main.layer_f)
-		var vis: bool = absf(float(o["layer"]) - main.layer_f) < 1.0 \
-			and (main.stars[s].visible if s >= 0 else cam_p.distance_to(o["pos"]) < 2500.0)
+		var vis: bool = (main.stars[s].visible if s >= 0 else cam_p.distance_to(o["pos"]) < 2500.0)
 		if vis != n.visible:
 			n.visible = vis
 		if not vis:
 			continue
 		if o.has("orbit"):
 			_circle(o, t)
-		elif k != float(o["k"]) or lift != float(o["lift"]): # (moved only when its system's drawn size or its layer's height changes)
+		elif k != float(o["k"]): # (moved only when its system's drawn size changes)
 			o["k"] = k
-			o["lift"] = lift
 			n.position = Data.system_pos(s) + ((o["pos"] as Vector3) - Data.system_pos(s)) * k if s >= 0 else o["pos"]
-			n.position.y += lift
 		# its own shrink on top of the system's, about its own centre (its place, rim, docking and push stay true)
 		var rim := float(o["rim"]) * k
 		var d := (main.gates.seen(from, n.position) if main.gates != null else from.distance_to(n.position)) - rim
@@ -1496,7 +1467,7 @@ func _circle(o: Dictionary, t: float) -> void:
 ## holding off); -1 if none.
 func dock_market(p: Vector3) -> int:
 	for o in outposts:
-		if int(o["market"]) >= 0 and int(o["layer"]) == Data.current_layer and p.distance_to(o["pos"]) < STATION_R + 70.0:
+		if int(o["market"]) >= 0 and p.distance_to(o["pos"]) < STATION_R + 70.0:
 			return o["market"]
 	return -1
 
@@ -1506,7 +1477,7 @@ func push(n: Node3D, pad: float) -> void:
 	if absf(n.position.y) > 60.0 or (n == main.ship and main.ship.sphere):
 		return
 	for o in outposts:
-		if not String(o["kind"]).ends_with("station") or int(o["layer"]) != Data.current_layer:
+		if not String(o["kind"]).ends_with("station"):
 			continue
 		var d: Vector3 = n.position - (o["pos"] as Vector3)
 		d.y = 0.0
@@ -1522,7 +1493,7 @@ func spice_ahead(p: Vector3, reach: float, ahead: float) -> Array:
 	var best: Array = []
 	var bd := reach
 	for g in groups:
-		if g["kind"] != "spice" or g["free"] != Vector3.INF or int(g["layer"]) != Data.current_layer:
+		if g["kind"] != "spice" or g["free"] != Vector3.INF:
 			continue
 		var d := (g["p"] as Vector3).distance_to(p)
 		if d < bd:
