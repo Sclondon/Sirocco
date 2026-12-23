@@ -608,6 +608,8 @@ func _place_parts() -> void:
 ## is a tall narrow column: as many rows (up to 4) as give the biggest card, each row's cards going out dropping into
 ## the gap under it. Under the cards the lip, then room for the cards going out.
 func _lay_hand() -> void:
+	if _relaid():
+		return
 	var w := _hold.size.x
 	var h := _hold.size.y
 	if w < 10.0 or h < 10.0:
@@ -809,6 +811,8 @@ static func _row_fit(count: int, ch: float, inner: float) -> Array:
 ## taken card lies in your hand while pending and its place here stays, faint (_Marks). The cards being sold lie in a
 ## row of their own in front of them, just over the line, their sets together; the planet's cards draw back for it.
 func _lay_table() -> void:
+	if _relaid():
+		return
 	var w := _table.size.x
 	var h := _table.size.y
 	if w < 10.0 or h < 10.0:
@@ -1400,6 +1404,20 @@ func _dissolve(i: int) -> void:
 
 ## Keeps the tiles in step with the hand and the table (both change only by a deal, a burn or a restock: then what was
 ## picked is dropped).
+## The hand or the table changed since the screen last read them (a spice card burned, a card robbed, lost or
+## scooped between visits; the release smoke run hit an out-of-bounds index docking after one): _order and the tiles
+## are stale. Reads them afresh (_sync lays both out itself) and returns true, so the caller lays nothing out from
+## the stale order. Not while no port is open.
+func _relaid() -> bool:
+	if port == null or port.planet < 0 or port.main == null or port.main.run == null:
+		return false
+	var run := _run()
+	if run.hand == _hand_sig and run.table(port.planet) == _table_sig:
+		return false
+	_sync()
+	return true
+
+
 func _sync(force := false) -> void:
 	var run := _run()
 	var hs: Array = run.hand.duplicate()
