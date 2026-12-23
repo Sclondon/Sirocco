@@ -238,7 +238,7 @@ func _process(delta: float) -> void:
 	model.show_state(stick.value, fold_pos, fire.held, charging, charge,
 		fold != null and fold.mode == FoldDrive.F.FOLD, hull, fuel, {
 		"Chart": [true, _press["Chart"]],
-		"View": [true, _press["View"]],
+		"View": [true, _press["View"], _overlay_glow()],
 		"Launch": [_can_launch(), _press["Launch"]],
 	}, delta)
 	var flying := main != null and main.state == Main.S.FLY
@@ -400,16 +400,13 @@ func _draw() -> void:
 		cols.fill(Color.WHITE)
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _glass["index"], pts, cols, _glass["uvs"],
 			PackedInt32Array(), PackedFloat32Array(), screen.get_texture().get_rid())
-	_draw_overlay_key()
 
 
-## The overlay key's symbol over the model's old viewer relief (until the model carries its own): two routes
-## crossing over a border line, the lit parts by the overlay's mode.
-func _draw_overlay_key() -> void:
-	if main == null or main.hud == null or main.hud.overlay == null:
-		return
-	var c := point("View")
-	var r := 0.27 * model.px_per_metre()
-	draw_circle(c, r, Color(0.07, 0.055, 0.04), true, -1.0, true)
-	draw_arc(c, r, 0.0, TAU, 32, Color(0.55, 0.4, 0.22), maxf(1.0, r * 0.08), true)
-	FlightOverlay.draw_symbol(self, c, r * 0.6, FlightOverlay.mode, Color(1.0, 0.78, 0.36), Color(0.42, 0.33, 0.22))
+## The overlay key's symbol, carved in the model (agreed with the overlay's owner, 2026-12-23): its routes
+## (ViewGlow) and border (ViewBorderGlow) lit amber by the overlay's mode, the unlit one a dim teal (the key works).
+const OVERLAY_ON := Color(1.0, 0.62, 0.2)
+func _overlay_glow() -> Dictionary:
+	var m := FlightOverlay.mode
+	var off := ConsoleModel.KEY_GLOW * 0.55
+	return {"ViewGlow": OVERLAY_ON if (m == FlightOverlay.ROUTES or m == FlightOverlay.BOTH) else off,
+		"ViewBorderGlow": OVERLAY_ON if (m == FlightOverlay.TERRITORY or m == FlightOverlay.BOTH) else off}

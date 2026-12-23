@@ -60,33 +60,36 @@ ATLAS = os.path.join(ROOT, "assets", "console", "console_v4_atlas.png")
 BLEND = os.path.join(ROOT, "art", "console", "console_v4.blend")
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 BAKE = "--no-bake" not in ARGS
+DRY = "--dry" in ARGS
 SAMPLES = int(ARGS[ARGS.index("--samples") + 1]) if "--samples" in ARGS else 64
 LOOK = ARGS[ARGS.index("--look") + 1] if "--look" in ARGS else ""
 ATLAS_SIZE = 1024
+if DRY:  # (the bake goes beside the pictures)
+    ATLAS = os.path.join(LOOK, "atlas_dry.png")
 
 # the view (shared with the game: the camera is in the glb)
 CAM_PITCH = 40.0      # degrees the camera looks down
 CAM_DIST = 9.0
 CAM_AT = (0.0, 0.2, 0.35)
 CAM_FRAME = 8.0       # metres across at CAM_AT's distance
-CAM_ASPECT = 390.0 / 219.0  # the strip: 219 px tall on a 390 x 844 phone (26%)
+CAM_ASPECT = 390.0 / 200.0  # the strip: 200 px tall on a 390 x 844 phone (24%; 219 before the shelf was tightened)
 
 # where things stand on the desk (x, y)
 STICK = (-2.5, -0.4)  # the helm's own: no layer keys since the user removed layers (2026-12-23)
-CHART = (-0.78, -1.3)  # the map pair under the radar, the layer pair beside the stick (the user, 2026-12-23)
-VIEW = (0.78, -1.3)
-RADAR = (0.0, 1.0)
-RADAR_R = 0.92        # the glass's radius
+CHART = (-0.6, -0.92)  # the chart and overlay keys under the radar, even margins all round (the user, 2026-12-23)
+VIEW = (0.6, -0.92)
+RADAR = (0.0, 0.74)
+RADAR_R = 1.0         # the glass's radius (0.92 before: it shows more now, and its names were small)
 RADAR_UP = 0.62       # how high the glass's middle stands over the desk
 RADAR_TILT = 32.0     # degrees the glass leans back from facing the camera square (it faces up-and-toward)
-FIRE = (2.4, -1.0)  # large and alone at the front
+FIRE = (2.4, -0.9)  # large and alone at the front
 FIRE_R = 0.5         # the fire button's radius
 LEVER_X = 3.0        # at the outer edge
 LEVER_LO = 0.05
 LEVER_HI = 1.45
 LAMP_X = 2.62  # the lamps on the lever's inner side
 LAUNCH = (1.98, 0.75)
-KEY = 0.56
+KEY = 0.62
 BOWL = 0.64
 
 # the shelves: three cast sections with narrow seams, plan outlines (x, y) rounded by corner cutting
@@ -94,8 +97,8 @@ TOP_SIDE = 0.3        # the side shelves' top at y 0 (they rise 0.1 per metre to
 TOP_MID = 0.1         # the centre shelf sits a step lower and juts forward
 SLOPE = 0.1
 SLAB = 0.34           # the cast top's thickness; under it the dark drop
-HELM_PLAN = [(-14.0, -1.45), (-13.2, -1.75), (-1.52, -1.75), (-1.58, 0.2), (-1.58, 2.4), (-14.0, 2.4)]
-MID_PLAN = [(-1.28, -1.9), (1.28, -1.9), (1.44, -0.4), (1.48, 2.4), (-1.48, 2.4), (-1.44, -0.4)]
+HELM_PLAN = [(-14.0, -1.35), (-13.2, -1.62), (-1.52, -1.62), (-1.58, 0.2), (-1.58, 2.4), (-14.0, 2.4)]
+MID_PLAN = [(-1.28, -1.68), (1.28, -1.68), (1.44, -0.4), (1.48, 2.4), (-1.48, 2.4), (-1.44, -0.4)]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -701,7 +704,7 @@ for g, (nm, a0) in enumerate((("Hull", 198), ("Fuel", 252), ("Fold", 306))):
                                                                       "bronze_b"), desk_root)
             continue
         make("Gauge%s%d" % (nm, k),
-             lambda bm, Fg=Fg: prism(bm, Fg, blob(0, 0, 0.078, 0.05, 4.0, 12), -0.05, 0.035, "lamp", 0.85), desk_root)
+             lambda bm, Fg=Fg: prism(bm, Fg, blob(0, 0, 0.096, 0.062, 4.0, 12), -0.05, 0.035, "lamp", 0.85), desk_root)
 
 # ---------------------------------------------------------------- the helm: stick, keys, hull lamp
 
@@ -782,7 +785,9 @@ for k, (sx, sy) in enumerate(((PLATE[0] + 0.14, PLATE[1] + 0.14), (PLATE[2] - 0.
                               (PLATE[0] + 0.14, PLATE[3] - 0.14), (PLATE[2] - 0.14, PLATE[3] - 0.14))):
     make("PanelScrew%d" % k, lambda bm, sx=sx, sy=sy: revolve(bm, [(0, -0.02), (0.04, -0.02), (0.04, 0.01), (0, 0.02)], 8,
                                                               frame(sx, sy), "bronze"), desk_root)
-make("CarveMidKeys", lambda bm: strokes(bm, desk_frame(TOP_MID), [([(-1.12, -0.74), (1.12, -0.74)], False)], 0.045, -0.02,
+# the chart and overlay keys share one carved frame (the user, 2026-12-23: "too much dead space below the radar")
+KEYS_FRAME = (CHART[0] - 0.53, CHART[1] - 0.5, VIEW[0] + 0.53, CHART[1] + 0.5)
+make("CarveMidKeys", lambda bm: strokes(bm, desk_frame(TOP_MID), [(rounded_rect(*KEYS_FRAME, 0.22), True)], 0.045, -0.02,
                                         0.006, "ceramic_d"), desk_root)
 make("CarveRackFront", lambda bm: strokes(bm, desk_frame(TOP_SIDE), [([(3.15, -1.58), (5.5, -1.58)], False)], 0.045, -0.02,
                                           0.006, "ceramic_d"), desk_root)
@@ -808,9 +813,18 @@ def circle(r, n=16):
 
 key("Chart", F_CHART, desk_root, [(circle(0.16), True), ([(-0.03, 0.0), (0.03, 0.0)], False),
                                   ([(0.13, 0.08), (0.17, 0.12)], False)])
-key("View", F_VIEW, desk_root, [([(0.0, 0.17), (0.11, -0.1), (0.0, -0.04), (-0.11, -0.1)], True),
-                                ([(-0.19, 0.12), (-0.19, 0.19), (-0.12, 0.19)], False),
-                                ([(0.19, -0.12), (0.19, -0.19), (0.12, -0.19)], False)])
+# the overlay key (the user, 2026-12-23; the symbol agreed with the overlay's owner): two gently curved routes crossing,
+# a dot on each (ViewGlow, lit for routes), over a short dashed border along the bottom (ViewBorderGlow, lit for
+# territory); the same drawing as FlightOverlay.draw_symbol
+_ov = 0.2
+_ra = [(_ov * (-0.85 + 1.7 * t), -_ov * (0.25 - t - 0.25 * math.sin(t * math.pi))) for t in [k / 8 for k in range(9)]]
+_rb = [(_ov * (-0.85 + 1.7 * t), -_ov * (-0.75 + t - 0.25 * math.sin(t * math.pi))) for t in [k / 8 for k in range(9)]]
+_dot = lambda c: ([(c[0] + 0.03 * math.cos(a), c[1] + 0.03 * math.sin(a)) for a in [2 * math.pi * i / 8 for i in range(8)]], True)
+view_key = key("View", F_VIEW, desk_root, [(_ra, False), (_rb, False), _dot(_ra[2]), _dot(_rb[6])])
+_kk = KEY / 0.5
+make("ViewBorderGlow", lambda bm: strokes(bm, F_VIEW, [([((_ov * (-0.9 + d * 0.5)) * _kk, -0.55 * _ov * _kk),
+                                                          ((_ov * (-0.6 + d * 0.5)) * _kk, -0.55 * _ov * _kk)], False)
+                                                        for d in range(4)], 0.055 * _kk, 0.08, 0.125, "bronze_b"), view_key)
 
 # ---------------------------------------------------------------- the rockers (layer down, layer up)
 
@@ -1250,10 +1264,11 @@ for o in list(desk_root.children):
 os.makedirs(os.path.dirname(GLB), exist_ok=True)
 os.makedirs(os.path.dirname(BLEND), exist_ok=True)
 bpy.ops.object.select_all(action="DESELECT")
-bpy.ops.export_scene.gltf(filepath=GLB, export_format="GLB", export_materials="EXPORT", export_image_format="NONE",
-                          export_apply=True, export_yup=True, use_selection=False, export_cameras=True,
-                          export_lights=False)
-bpy.ops.wm.save_as_mainfile(filepath=BLEND)
+if not DRY:  # (--dry: pictures only, nothing the game reads is written)
+    bpy.ops.export_scene.gltf(filepath=GLB, export_format="GLB", export_materials="EXPORT", export_image_format="NONE",
+                              export_apply=True, export_yup=True, use_selection=False, export_cameras=True,
+                              export_lights=False)
+    bpy.ops.wm.save_as_mainfile(filepath=BLEND)
 tris = 0
 for o in every + [screen]:
     o.data.calc_loop_triangles()

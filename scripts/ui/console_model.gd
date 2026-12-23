@@ -24,7 +24,7 @@ const MODEL := "res://assets/models/console_v4.glb"
 const ATLAS := "res://assets/console/console_v4_atlas.png"
 const SHADER := "res://shaders/console.gdshader"
 ## The strip's width over its height as the glb's camera frames it (CAM_ASPECT in the builder).
-const ASPECT := 390.0 / 219.0
+const ASPECT := 390.0 / 200.0
 ## Where the centre shelf's seams are (Godot: x, up, -y of Blender), for the sideways cut.
 const SEAM_L := Vector3(-1.5, 0.3, -0.3)
 const SEAM_R := Vector3(1.5, 0.3, -0.3)
@@ -326,6 +326,9 @@ func show_state(stick: Vector2, lever: float, fire: bool, charging: bool, charge
 		k.transform = (_keys[named][1] as Transform3D).translated_local(Vector3(0, -KEY_SINK * pressed, 0))
 		# a usable key's symbol glows teal (brighter while pressed); one that can't be used now stays dull bronze
 		glow[named + "Glow"] = KEY_GLOW * (1.0 + pressed) if lit else Color.BLACK
+		if (keys[named] as Array).size() > 2: # (parts of the key's symbol lit on their own: the overlay key's)
+			for part: String in keys[named][2]:
+				glow[part] = (keys[named][2][part] as Color) * (1.0 + pressed)
 	# draw a frame only when something moved or lit
 	var now := {"s": _stick.rotation.snappedf(0.002), "l": _lever.position.snappedf(0.002), "f": sink}
 	for named: String in glow:

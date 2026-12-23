@@ -1204,7 +1204,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   overlay while you fly around"): `scripts/fx/flight_overlay.gd` (`FlightOverlay`, `Hud.overlay`). The console's
   View key (under the radar) and O step it: off, trade routes, territory, both; kept in `user://settings.cfg`. The
   top bar's ship button keeps the viewer. The key's symbol (two crossing routes over a dashed border, lit by mode) is
-  drawn over the model's old relief (`Console._draw_overlay_key`) until the console model carries one. Flat just under
+  carved in the console model (`ViewGlow` routes, `ViewBorderGlow` border, lit by `Console._overlay_glow`). Flat just under
   the plane: the lanes (`Lanes.routes` as bent, no patrol loops) as soft lines with dots running along them (one mesh,
   the texture scrolled), fading out with distance; spice routes orange, gate links violet; your course a gold line to
   the next point of it. Territory: the chart's provinces (`MapUI._prov`, so the same places) as a double line in the
@@ -1246,7 +1246,9 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `point(name)` / `to_strip` project through the camera, so touches match parts exactly. The glass is not drawn in
   3D: `glass()` gives its triangles as drawn and `Console._draw` lays `ConsoleScreen`'s picture on them in 2D, so the
   scanner can move every frame without drawing the desk. `Console` (`scripts/ui/console.gd`): the strip is the
-  screen's width at the camera's aspect upright (~26% of a 390x844 phone); held sideways 30% of the height on a phone
+  screen's width at the camera's aspect upright (~24% of a 390x844 phone; the centre shelf tightened 2026-12-23 at the
+  user's "too much dead space below the radar": glass 1.0 m and lower, the chart and overlay keys 0.62 m in one carved
+  frame under it, the shelves' fronts shorter); held sideways 30% of the height on a phone
   (24% desktop) and **split** (`ConsoleModel.pieces`): the one view cut at the centre shelf's seams, helm to the left
   corner, rack to the right, the centre in the middle, the view open between (touches there pass through). All of it
   is one canvas item. Touches: pop-ups first; keys within `R_KEY` (0.45 m); the glass and its collar (`on_glass`,

@@ -139,16 +139,21 @@ func _run() -> void:
 	if main.state == Main.S.MAP:
 		main.close_map()
 		await _frames(80)
-	# the viewer key
-	await _tap(5, c.point("View"))
-	await _frames(10)
-	var viewer = main.hud.get("viewer")
-	_check("view key", viewer != null and viewer.visible)
-	if viewer != null:
-		if viewer.has_method("close"):
-			viewer.close()
-		else:
-			viewer.visible = false
+	# the overlay key (under the radar, since 2026-12-23): each tap steps off, routes, territory, both; its carved
+	# symbol's routes and border light by the mode
+	var m0 := FlightOverlay.mode
+	var lit_ok := true
+	for k in 4:
+		await _tap(5, c.point("View"))
+		await _frames(10)
+		var m := FlightOverlay.mode
+		var want := [m == FlightOverlay.ROUTES or m == FlightOverlay.BOTH, m == FlightOverlay.TERRITORY or m == FlightOverlay.BOTH]
+		var got := [c._overlay_glow()["ViewGlow"] == Console.OVERLAY_ON, c._overlay_glow()["ViewBorderGlow"] == Console.OVERLAY_ON]
+		lit_ok = lit_ok and want == got
+		if k == 0:
+			_check("overlay key", m != m0, "mode %d -> %d" % [m0, m])
+	_check("overlay key cycles", FlightOverlay.mode == m0, "back to %d" % FlightOverlay.mode)
+	_check("overlay key lights", lit_ok)
 	paused = false
 	await _frames(20)
 	# no launch key on the Drifter; a carrier with a bay has one
