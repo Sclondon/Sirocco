@@ -46,7 +46,6 @@ func _run() -> void:
 	main.ship.rotation.y = main.ship.heading
 	main.ship.speed = main.ship.max_speed * 0.6
 	main._follow_cam(1.0, true)
-	main.hud.top_bar.visible = false
 	pj = main.hud.overlay._pj() # (the game's own, so the look-at label moves off an open card)
 	await _frames(60)
 	await _shot("idle")

@@ -581,11 +581,9 @@ func _process(delta: float) -> void:
 		return
 	_now += delta
 	var run := main.run
-	# shield down: red at the screen's edges, pulsing gently, between the top bar and the desk
+	# shield down: red at the screen's edges, pulsing gently, from the top of the screen to the desk
 	if _broken or run.shield <= 0.0 or not _down.is_empty():
-		var top := 0.0
-		if main.hud != null and main.hud.top_bar != null:
-			top = main.hud.top_bar.get_global_rect().end.y
+		var top := 0.0 # (no top strip since 2026-12-23)
 		var bottom: float = main.hud.console.top() if main.hud != null and main.hud.console != null else _eye.size.y
 		var left := 1.0 if not _down.is_empty() else 1.0 - 0.7 * clampf(run.shield / maxf(run.shield_max(), 1.0), 0.0, 1.0)
 		_eye.edge = (0.55 + 0.25 * sin(_now * 4.0)) * left

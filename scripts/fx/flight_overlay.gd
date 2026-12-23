@@ -619,8 +619,8 @@ func push_toast(icon: String, text: String, c: Color) -> void:
 				rest = " card" # (piracy's scoop: "+1")
 			pj.push_sum(icon, n, rest, c)
 			return
-		if icon == "ship" and text != "":
-			_calls.append({"kind": "say", "icon": icon, "text": text, "c": c, "t": _now()}) # (the trader's plea)
+		if icon == "ship" and text != "": # (a spoken line: on the projector too, since the toast column went with the top strip)
+			pj.push_line(icon, text, c, {"rank": 2, "stale": SAY_STALE})
 			return
 		var words := text
 		if words == "":

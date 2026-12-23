@@ -113,7 +113,9 @@ func setup(m: Main) -> void:
 	root.theme = make_theme()
 	add_child(root)
 	_build_flight()
-	_build_top()
+	# (no top strip: the user, 2026-12-23, "Thought I told you to removed the panel up top?"; only the notice projector
+	# hangs there. Money, cards, days, the ship key and the dev panel's five taps are on the console. _build_top is
+	# retired, not called; top_bar stays null, which every reader checks)
 	hand_view = HandView.new()
 	hand_view.name = "HandView"
 	hand_view.main = m
@@ -153,6 +155,7 @@ func setup(m: Main) -> void:
 	root.add_child(dev)
 
 
+## RETIRED (2026-12-23), not called: the top strip (day, money, hold, the ship viewer key). See setup.
 func _build_top() -> void:
 	top_bar = PanelContainer.new()
 	top_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -237,6 +240,7 @@ func _build_flight() -> void:
 	toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toasts.alignment = BoxContainer.ALIGNMENT_BEGIN
 	place(toasts, Vector2(0.5, 0), Vector2(-200, 226), Vector2(400, 300))
+	toasts.visible = false # (retired with the strip: every note goes to the notice projector; kept for old callers)
 	flight.add_child(toasts)
 
 
@@ -316,7 +320,6 @@ func show_title(best: int) -> void:
 
 func show_flight() -> void:
 	_hide_all()
-	top_bar.show()
 	flight.show()
 	refresh()
 
@@ -336,7 +339,8 @@ func _hide_all() -> void:
 	port.hide()
 	map.hide()
 	popup.hide()
-	top_bar.hide()
+	if top_bar != null:
+		top_bar.hide()
 	if viewer and viewer.visible:
 		viewer.close()
 	if market and market.visible:
@@ -352,6 +356,8 @@ func _hide_all() -> void:
 func refresh() -> void:
 	var run := main.run
 	if run == null:
+		return
+	if day_label == null: # (the strip is retired)
 		return
 	day_label.text = "%d/%d" % [mini(floori(run.day), RunState.DAYS), RunState.DAYS]
 	gold_label.text = str(run.gold)

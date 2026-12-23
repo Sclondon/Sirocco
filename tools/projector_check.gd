@@ -78,7 +78,6 @@ func _run() -> void:
 	main.ship.heading = atan2(-away.x, -away.z)
 	main.ship.speed = 0.0
 	main._follow_cam(1.0, true)
-	main.hud.top_bar.visible = false
 	main.hud.overlay._fight_seen = -100.0
 	main.hud.toast("map", "Quiet for now") # (makes the projector; shown first, then cleared below)
 	pj = main.hud.overlay.projector

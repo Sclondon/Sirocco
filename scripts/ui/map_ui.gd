@@ -511,8 +511,6 @@ func _give_back() -> void:
 		main.hud.console.visible = true
 	if main.hud.markers != null:
 		main.hud.markers.visible = true
-	if main.hud.top_bar != null:
-		main.hud.top_bar.modulate.a = 1.0
 
 
 ## The move up or down: the camera, the chart fading in over it, the console sliding off the bottom.
@@ -534,8 +532,6 @@ func _swoop(delta: float) -> void:
 		con.modulate.a = 1.0 - e
 	if main.hud.markers != null:
 		main.hud.markers.visible = false
-	if main.hud.top_bar != null:
-		main.hud.top_bar.modulate.a = 1.0 - e # (the readouts go with the console)
 
 
 ## Taking touches only while the camera is still over the chart (not mid-move).

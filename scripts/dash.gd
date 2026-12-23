@@ -258,7 +258,7 @@ func _drag(index: int, at: Vector2) -> void:
 		go(Vector2(d.x, -d.y))
 
 
-# The open view: above the console and its pop-ups, under the top bar.
+# The open view: above the console and its pop-ups, to the top of the screen (no top strip since 2026-12-23).
 func _on_view(at: Vector2) -> bool:
 	var hud := main.hud
 	if hud == null:
@@ -266,7 +266,7 @@ func _on_view(at: Vector2) -> bool:
 	var bottom: float = hud.console.top() if hud.console != null and hud.console.is_visible_in_tree() else main.get_viewport().get_visible_rect().size.y
 	if hud.console != null and hud.console.has_method("plate_rect") and (hud.console.plate_rect() as Rect2).grow(12.0).has_point(at):
 		return false # (the Leave plate standing up out of the desk, af509's: its own key)
-	return at.y < bottom - 8.0 and at.y > 100.0
+	return at.y < bottom - 8.0 and at.y > 0.0
 
 
 # ---------------------------------------------------------------- the hint

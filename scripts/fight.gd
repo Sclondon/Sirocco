@@ -458,9 +458,7 @@ class _Mark extends Control:
 			return
 		var main := fight.main
 		var cam := main.cam
-		var top := 0.0
-		if main.hud != null and main.hud.top_bar != null:
-			top = main.hud.top_bar.get_global_rect().end.y
+		var top := 0.0 # (no top strip since 2026-12-23)
 		var bottom: float = main.hud.console.top() if main.hud != null and main.hud.console != null else size.y
 		if not fight.beam.is_empty() and is_instance_valid(fight.beam.from):
 			var a := cam.unproject_position((fight.beam.from as Node3D).global_position)
@@ -641,9 +639,7 @@ class _Plea extends Control:
 			return
 		# where the ship is drawn, and the ring round it (Fight._Mark: ring at rad + 6, ticks out to rad + 15)
 		var vp := get_viewport_rect().size
-		var top := 0.0
-		if fight.main.hud != null and fight.main.hud.top_bar != null:
-			top = fight.main.hud.top_bar.get_global_rect().end.y
+		var top := 0.0 # (no top strip since 2026-12-23)
 		var bottom: float = fight.main.hud.console.top() if fight.main.hud != null and fight.main.hud.console != null else vp.y
 		var c := Vector2(vp.x * 0.5, (top + bottom) * 0.5)
 		var rad := 16.0
