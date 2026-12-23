@@ -56,6 +56,7 @@ var _go_icon: Icon
 var _close: Button
 var _home: Button
 var _locate: Button
+var _market: Button # the galactic market (the user, 2026-12-22: "The market button should be on the map screen instead")
 var _vc := Vector2.ZERO # view centre (world x, z)
 var _vs := 0.1 # UI units per world unit
 var _want_c := Vector2.ZERO
@@ -111,6 +112,9 @@ func _ready() -> void:
 	_locate.name = "Locate"
 	_locate.pressed.connect(func() -> void:
 		_ease_to(Vector2(main.ship.position.x, main.ship.position.z), maxf(_vs, _scale_for(2400.0))))
+	_market = _key("graph")
+	_market.name = "Market"
+	_market.pressed.connect(func() -> void: main.hud.open_market())
 	_build_layer_keys()
 	_build_card()
 	_build_legend()
@@ -546,8 +550,11 @@ func _fit() -> void:
 	_card.custom_minimum_size = Vector2(minf(640.0, w.x * 0.45) if wide else w.x - 40.0, 0)
 	_card.reset_size()
 	_card.position = Vector2(w.x - _card.size.x - 20, w.y - _card.size.y - 20) if wide else Vector2(20, w.y - _card.size.y - 20)
+	# the market key: under the layer keys (held sideways: under close, the legend key under it)
+	_market.position = Vector2(w.x - 104 - 20, 20 + 104 + 36 + 3 * (104 + 12) + 12)
 	if wide: # (held sideways the layer keys have the left column)
-		_legend_key.position = Vector2(w.x - 104 - 20, 20 + 104 + 16)
+		_market.position = Vector2(w.x - 104 - 20, 20 + 104 + 16)
+		_legend_key.position = Vector2(w.x - 104 - 20, 20 + 2 * (104 + 16))
 	var lx := (w.x - 20 - 340) if wide else 20.0
 	var ly := _legend_key.position.y + 104 + 12
 	var bottom := (_card.position.y - 12) if _card.visible and not wide else w.y - 20
@@ -779,6 +786,21 @@ func course_to(i: int) -> void:
 	main.set_route(i, s["goal"], via)
 
 
+## A course set from the market over the chart: set it without leaving the chart, pick it and show the whole route.
+func course_on_chart(i: int) -> void:
+	var s := _sel_planet(i)
+	show_layer(int(s["layer"]))
+	_pick(s, true)
+	var via: Array[Dictionary] = []
+	for v: Dictionary in route["via"]:
+		via.append(v)
+	main.set_route(i, s["goal"], via, false)
+	_pick(s, true) # (again, now it is the course: the card shows it set)
+	var a := Vector2(main.ship.position.x, main.ship.position.z)
+	var b := Vector2((s["goal"] as Vector3).x, (s["goal"] as Vector3).z)
+	_ease_to((a + b) * 0.5, _scale_for(maxf(a.distance_to(b) * 1.6, 2400.0)))
+
+
 func _set_course() -> void:
 	if sel.is_empty():
 		return
@@ -926,7 +948,7 @@ func _draw() -> void:
 	# kept below, not called. The real galaxy is under the chart now.)
 	# Order of importance, last drawn on top: trade lanes, gates, danger, places, your route, the pick, you.
 	_blocked.clear()
-	for c: Control in [_close, _home, _locate, _legend_key, _card, _legend]:
+	for c: Control in [_close, _home, _locate, _market, _legend_key, _card, _legend]:
 		if c.visible:
 			_blocked.append(_local_rect(c).grow(6.0 * _k))
 	for b in _layer_keys:

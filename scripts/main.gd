@@ -1421,11 +1421,12 @@ func set_course(i: int) -> void:
 
 
 ## The star chart's "set course": a planet (i >= 0) or a point (goal), through the gate passages in via.
-func set_route(i: int, goal: Vector3, via: Array[Dictionary]) -> void:
+func set_route(i: int, goal: Vector3, via: Array[Dictionary], leave_chart := true) -> void:
 	course = i
 	course_goal = Vector3.INF if i >= 0 else goal
 	course_via = via
-	close_map()
+	if leave_chart: # (false: set from the market over the chart, which stays to show the route)
+		close_map()
 
 
 func has_course() -> bool:

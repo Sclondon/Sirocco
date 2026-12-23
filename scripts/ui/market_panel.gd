@@ -509,6 +509,10 @@ func toggle_line(p: int) -> void:
 
 
 func set_course(p: int) -> void:
+	if main.hud != null and main.hud.map != null and main.hud.map.visible:
+		close() # opened from the chart: back to it, the route shown
+		main.hud.map.course_on_chart(p)
+		return
 	if main.hud != null and main.hud.map != null:
 		main.hud.map.course_to(p)
 	else:

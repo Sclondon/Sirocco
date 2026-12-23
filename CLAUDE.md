@@ -773,8 +773,10 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   once a day, recorded at the end of each market tick; a new run first runs the same tick `MarketHistory.PAST`
   (120) days before day 1, so the graphs open on a real past (~150 ms at start on the desktop; ~0.6 MB at most).
   **The panel** (`scripts/ui/market_panel.gd` `MarketPanel`, `scripts/ui/market_graph.gd` `MarketGraph`,
-  `Hud.open_market(g)`): from the top bar's graph key in flight (pauses, not while the chart is open) and the port's
-  graph key (in the tab row). Goods keys with a count badge for what you carry; an overview of every good ranked by
+  `Hud.open_market(g)`): from the star chart's graph key (the user, 2026-12-22: "The market button should be on the
+  map screen instead"; it was on the flight top bar) and the port's graph key (in the tab row). Over the chart it
+  holds the game and leaves the chart as it was under it; a port row's course key there closes the market and shows
+  the route on the chart (`MapUI.course_on_chart`, `Main.set_route(..., false)` keeps the chart open). Goods keys with a count badge for what you carry; an overview of every good ranked by
   its 14-day move with 30-day lines; a good's galaxy-wide mean as a large graph (30 d, 90 d, all), every port best
   first (dearest first when you carry it, a gold price above what you paid), days away by the chart's planner, a tap
   adds a port's line (three at most, blue solid, orange dashed, aqua dotted: the dataviz skill's validated dark
@@ -945,8 +947,8 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   houses, the rest) where they overlap no other name, symbol or button, else left out. Lanes 1.4 px and calm; the
   route is the brightest line. Zoomed into the system you are in, the real sun and planets show inside thin rings;
   another system's planets are drawn as dots (only the active system exists in 3D). **Legend**: a key under locate
-  (held sideways: under close) opens a list of only the kinds on the chart now; a row hides or shows its kind
-  (`hidden_kinds`). Opens centred between the ship and the core (`_open_view`). `course_to(i)` sets a course the
+  (held sideways: under close and the market key) opens a list of only the kinds on the chart now; a row hides or
+  shows its kind (`hidden_kinds`). The market key sits under the layer keys (held sideways: under close). Opens centred between the ship and the core (`_open_view`). `course_to(i)` sets a course the
   chart's way for other screens. Measured at 390x844 on the desktop (RTX 4080, vsync off): ~9-10 ms a frame in the
   game view and the same pulled all the way out. Checks: `map_look.gd` / `map_cases.gd` (scratch; taps, layer keys,
   legend, opening in open space, mid-fold, mid layer change, by a gate). Look and numbers Claude's.

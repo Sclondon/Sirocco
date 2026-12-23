@@ -187,11 +187,8 @@ func _build_top() -> void:
 	view_btn.name = "ShipView"
 	view_btn.pressed.connect(func() -> void: open_viewer())
 	row.add_child(view_btn)
-	# the galactic market (the user, 2026-12-22: "a galactic market place panel")
-	var market_btn := Icon.button("graph", Vector2(96, 92))
-	market_btn.name = "Market"
-	market_btn.pressed.connect(func() -> void: open_market())
-	row.add_child(market_btn)
+	# (the galactic market's key is on the star chart now: the user, 2026-12-22, "The market button should be on the
+	# map screen instead")
 
 
 func _spacer() -> Control:
@@ -387,8 +384,6 @@ func open_viewer() -> void:
 
 
 ## Opens the galactic market on good g (-1: the overview), in the last market's skin; in flight it pauses the game.
-## Not while the star chart is open (it flies the real camera).
+## Over the star chart too (its key is there): the chart stays as it was under it.
 func open_market(g := -1) -> void:
-	if map.visible:
-		return
 	market.open(g, port.skin if port.skin != "" else "desert")
