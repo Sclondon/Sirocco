@@ -167,7 +167,14 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   t from `star_near` (20) to `star_far` (420), measured to the TRUE surface so the curve never feeds on itself.
   Defaults 0.4 / 1.25 / 3 since the user's "they change size too noticeably" (2026-12-21; were 0.12 / 1.8 / 5, a
   15x swing, now about 3x; planets' `body_min` was 0.15): ~0.4 from far-side planets, ~0.56 from an inner planet's
-  sun side. **Planets sit clear of their stars** (same day: "planets are too close to their stars"): `Data.system_push(s)`
+  sun side. **Outposts shrink too, harder** (the user, 2026-12-22: "the space stations should not be big from far
+  away"; before, they only followed their system's shrink, so a 158 m station stood bigger than its planet drawn at
+  0.45): `Lanes._draw_outposts` scales each station and satellite about its own centre by the ship's distance to its
+  rim, true size within `outpost_near` (150; docking is within 70 of the rim), `outpost_min` (0.06) beyond
+  `outpost_far` (900), and a capital's station never wider than `outpost_cap` (0.5) x its planet's drawn radius once
+  past 150, blended in over 150-300 (no pop; it grows fast there, since a station is bigger than its planet at true size). Places, rims, docking and the push stay true. Gates keep the system
+  curve (true size within 650, so the tube is whole long before its mouth). Numbers Claude's.
+  **Planets sit clear of their stars** (same day: "planets are too close to their stars"): `Data.system_push(s)`
   moves every planet of a system out by the same amount, so the innermost planet's surface is `STAR_CLEAR_K` (1.25,
   = `star_big`) x the star's radius + `STAR_CLEAR` (170) from its centre; `system_reach` grows by the same. Rows keep
   their `orbit`; always place planets with `Data.planet_pos`. **A star catches the ship only on purpose** ("you can

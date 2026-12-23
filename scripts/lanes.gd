@@ -41,6 +41,14 @@ const HOUSE_GLOW := {
 	"Corith": Color(1.0, 0.88, 0.55),
 }
 
+# outposts shrink with the ship's distance like planets do, only harder (the user, 2026-12-22: "the space stations
+# should not be big from far away"): true size within outpost_near of the rim, outpost_min beyond outpost_far, and a
+# capital's station never drawn wider than outpost_cap x its planet's drawn radius once past outpost_near
+var outpost_near := 150.0
+var outpost_far := 900.0
+var outpost_min := 0.06
+var outpost_cap := 0.5
+
 var main: Main
 var density := 1.0 # groups per route, times this (set before build)
 var routes: Array[Dictionary] = [] # {pts, cum, len, kind, sys, link_end, link_start, loop}
@@ -793,7 +801,8 @@ func _add_outpost(kind: String, p: Vector3, market := -1, house := "neutral", la
 	n.position = p
 	add_child(n)
 	outposts.append({"node": n, "pos": p, "kind": kind, "market": market, "spin": rng.randf_range(-0.1, 0.1),
-		"phase": rng.randf() * TAU, "sys": _sys_at(p, layer), "k": -1.0, "layer": layer, "lift": INF,
+		"phase": rng.randf() * TAU, "sys": _sys_at(p, layer), "k": -1.0, "layer": layer, "lift": INF, "own": -1.0,
+		"rim": STATION_R if String(OUTPOST_MODEL.get(kind, "")) == "station" else 10.0 * SAT_SCALE,
 		"lamp": n.get_node_or_null("Lamp") if kind == "beacon" else null})
 
 
@@ -835,6 +844,7 @@ func _build_outposts() -> void:
 func _draw_outposts(delta: float) -> void:
 	var t := Time.get_ticks_msec() / 1000.0
 	var cam_p := main.cam.global_position
+	var from := main.ship.position if main.ship != null and main.ship.visible else Vector3(cam_p.x, 0.0, cam_p.z)
 	for o in outposts:
 		var n: Node3D = o["node"]
 		var s: int = o["sys"]
@@ -851,7 +861,17 @@ func _draw_outposts(delta: float) -> void:
 			o["lift"] = lift
 			n.position = Data.system_pos(s) + ((o["pos"] as Vector3) - Data.system_pos(s)) * k if s >= 0 else o["pos"]
 			n.position.y += lift
-			n.scale = Vector3.ONE * k
+		# its own shrink on top of the system's, about its own centre (its place, rim, docking and push stay true)
+		var rim := float(o["rim"]) * k
+		var d := (main.gates.seen(from, n.position) if main.gates != null else from.distance_to(n.position)) - rim
+		var own := main._shrink(d, outpost_near, outpost_far, outpost_min)
+		var m := int(o["market"])
+		if m >= 0:
+			var cap := outpost_cap * Data.planet_radius(m) * main.planet_k[m] / maxf(rim, 0.001)
+			own = lerpf(own, minf(own, cap), smoothstep(outpost_near, outpost_near * 2.0, d))
+		if absf(k * own - float(o["own"])) > 0.001 * k * own:
+			o["own"] = k * own
+			n.scale = Vector3.ONE * (k * own)
 		if k > 0.5 and cam_p.distance_to(n.position) < 1500.0:
 			n.rotate_y(float(o["spin"]) * delta)
 			if o["lamp"] != null:
