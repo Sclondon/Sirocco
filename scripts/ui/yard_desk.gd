@@ -21,8 +21,11 @@ const INK := Color(1.0, 0.88, 0.62)
 const TEAL := Color(0.45, 0.97, 0.87)
 const PLATE_H := 112.0
 const SPIN := 0.25 # rad/s
-const RIM := 1.6 # the hologram ship's bright edge
+const RIM := 1.3 # the hologram ship's bright edge
 const BIG := 1.4 # the ship's size in its view (1: the first look's)
+const FACE := PI * 0.5 - 0.45 # ships page: each hull stands three-quarter on, swaying, so all show their length alike
+const SWAY := 0.3
+var _shade: TextureRect # a dark soft pool behind the ship, so the light reads in front of a bright world
 
 var port: PortUI
 var mode := 1
@@ -140,6 +143,22 @@ func _build_view() -> void:
 	_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_view.mouse_filter = Control.MOUSE_FILTER_STOP
 	_view.gui_input.connect(_on_view_input)
+	_shade = TextureRect.new()
+	var gt := GradientTexture2D.new()
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	gt.width = 128
+	gt.height = 64
+	var gr := Gradient.new()
+	gr.set_color(0, Color(0, 0, 0, 0.62))
+	gr.set_color(1, Color(0, 0, 0, 0))
+	gr.add_point(0.55, Color(0, 0, 0, 0.42))
+	gt.gradient = gr
+	_shade.texture = gt
+	_shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_shade)
 	add_child(_view)
 
 
@@ -199,7 +218,10 @@ func _process(delta: float) -> void:
 		return
 	if _hulls.is_empty():
 		open_at(port.planet)
-	_spin.rotation.y += delta * SPIN
+	if mode == 2:
+		_spin.rotation.y = FACE + SWAY * sin(Time.get_ticks_msec() / 1000.0 * 0.45)
+	else:
+		_spin.rotation.y += delta * SPIN
 	_lay()
 	if mode == 1: # the part picked glows on the hull: the ship's edge pulses in the confirming teal
 		var on := _sel != ""
@@ -277,6 +299,9 @@ func _lay() -> void:
 	if _view.position != vr.position or _view.size != vr.size:
 		_view.position = vr.position
 		_view.size = vr.size
+		var sw := minf(vr.size.x * 1.05, vr.size.y * 2.2)
+		_shade.size = Vector2(sw, sw * 0.62)
+		_shade.position = vr.get_center() - _shade.size * 0.5 - Vector2(0, vr.size.y * 0.05)
 		var px := Vector2i(maxi(2, roundi(vr.size.x * 0.75)), maxi(2, roundi(vr.size.y * 0.75)))
 		if _vp.size != px:
 			_vp.size = px
@@ -336,9 +361,11 @@ func _show_hull(h: int, locked: bool) -> void:
 		m.shader = HOLO
 		m.set_shader_parameter("albedo", tex)
 		m.set_shader_parameter("glow_col", glow)
-		m.set_shader_parameter("bright", 0.05 if locked else 0.95) # (not sold here: its outline only)
-		m.set_shader_parameter("alpha", 0.4 if locked else 0.7) # (a little see-through, in light)
-		m.set_shader_parameter("scan_k", 0.2)
+		m.set_shader_parameter("bright", 0.05 if locked else 1.05) # (not sold here: its outline only)
+		m.set_shader_parameter("alpha", 0.4 if locked else 0.86) # (light, a touch see-through, over its dark pool)
+		m.set_shader_parameter("scan_k", 0.14)
+		m.set_shader_parameter("glow_mix", 0.38)
+		m.set_shader_parameter("lit_k", 0.75)
 		m.set_shader_parameter("rim_k", RIM)
 		m.set_shader_parameter("rim_col", glow)
 		mi.material_override = m
@@ -369,8 +396,14 @@ func _fit() -> void:
 		first = false
 	var longest := maxf(box.size.x, maxf(box.size.y, box.size.z))
 	var aspect := _view.size.x / maxf(1.0, _view.size.y)
-	var want := minf(_cam.size * 0.75 * BIG, _cam.size * aspect * 0.92)
-	var k := want / maxf(0.01, longest)
+	var k := minf(_cam.size * 0.75 * BIG, _cam.size * aspect * 0.92) / maxf(0.01, longest)
+	if mode == 2: # by its length as seen three-quarter on: every hull the same width on screen
+		var wx := 0.0
+		var c0 := box.get_center()
+		for i in 8:
+			var q := Basis(Vector3.UP, FACE) * (box.get_endpoint(i) - c0)
+			wx = maxf(wx, absf(q.x))
+		k = minf(_cam.size * aspect * 0.4 / maxf(0.01, wx), _cam.size * 0.34 / maxf(0.01, box.size.y * 0.5))
 	_model.scale = Vector3.ONE * k
 	_model.position = -box.get_center() * k + Vector3(0, 0.15, 0)
 	var dr := minf(3.0, _cam.size * aspect * 0.5 * 0.86) # (the projector's disc inside the view on narrow screens)

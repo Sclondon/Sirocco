@@ -16,6 +16,8 @@ uniform float seed = 0.0;     // so the goods don't flicker together
 uniform float rim_k = 0.0;
 uniform vec4 rim_col : source_color = vec4(1.0, 0.72, 0.38, 1.0);
 uniform vec3 rim_dir = vec3(0.0);  // model space: the rim is strongest on faces turned this way (0: even all round)
+uniform float glow_mix = 0.0; // colours pushed toward the glow colour, shading kept (the yard's ships: light, not paint)
+uniform float lit_k = 0.35; // how much the key light lifts the lit side
 uniform float scan_k = 0.07; // scanline depth (the shipyard's ships: deeper, so they read as light)
 
 varying vec3 lpos;
@@ -52,9 +54,10 @@ void fragment() {
 		// so the key light only lifts the lit side, and the skin's glow is a thin rim and a faint sweep, not a tint
 		vec3 c = texture(albedo, UV).rgb;
 		float ndl = clamp(dot(NORMAL, normalize(vec3(0.45, 0.75, 0.5))), 0.0, 1.0);
-		c *= 1.05 + 0.35 * ndl;
+		c *= 1.05 + lit_k * ndl;
 		float grey = dot(c, vec3(0.299, 0.587, 0.114));
-		c = mix(vec3(grey), c, 1.15); // a touch more saturation, so colours hold on the dark cards
+		c = mix(vec3(grey), c, 1.15);
+		c = mix(c, glow_col.rgb * (0.25 + 1.3 * grey), glow_mix); // a touch more saturation, so colours hold on the dark cards
 		float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 		float scan = 1.0 - scan_k + scan_k * sin(FRAGCOORD.y * 1.7 - TIME * 9.0);
 		float sweep = smoothstep(0.95, 1.0, fract(lpos.y * 0.9 - TIME * 0.45 + seed));
