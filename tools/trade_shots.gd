@@ -1,7 +1,8 @@
 extends SceneTree
-## The exchange (TradeExchange) driven by fake touches, with stills: plain, mid drag, a pending exchange ready to
-## approve, a full hold; then buy, sell, mixed, drag back (toward the other half), scroll (along a half) and not enough
-## money, each checked against the run's numbers.
+## The exchange (TradeExchange) driven by fake touches, with stills: nothing pending, mid drag, a deal that earns, one
+## that costs, one you can't afford, a full hold; then buy, sell, mixed, drag back (toward the other half), the amount
+## keys on the card, deny and accept on the deal row, scroll (along a half), a drag ending on launch, and the six-goods
+## shelves (nothing bought where it isn't sold, a good you sell it shows in the shop), each checked against the run.
 ## "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tools/trade_shots.gd -- --out=<dir> [--at=<planet name>]
 
 var out := "user://trade_shots"
@@ -117,60 +118,114 @@ func _run() -> void:
 	await _frames(10)
 	await _shot("plain")
 	await _tap(Vector2(20, 20)) # (the first fake touch only wakes the pointer)
-	# buy: pull water from the shop to the hold
+	var p := port.planet
+	var stock := Data.stock(p)
+	var sorted := stock.duplicate()
+	sorted.sort()
+	_check("the shop shows only its stock (%d kinds)" % stock.size(), ex._shown[1] == Array(sorted) and stock.size() <= Data.STOCK_MAX)
+	var plain: Array[int] = [] # stocked goods that aren't spice or the ore aboard, cheapest first
+	for g in stock:
+		if not Data.is_spice(g) and g != 2:
+			plain.append(g)
+	plain.sort_custom(func(a: int, b: int) -> bool: return Data.good_base(a) < Data.good_base(b))
+	var ga := plain[0]
+	var gb := plain[1]
+	var dear := plain[plain.size() - 1]
+	var unsold := -1
+	for g in Data.GOODS.size():
+		if not Data.sells(p, g) and not Data.is_spice(g):
+			unsold = g
+	# buy: pull a good from the shop to the hold
 	var g0 := run.gold
-	await _pull(await _at(1, 0), _col(0))
-	_check("drag buy pends one water", ex.pending[0] == 1 and run.gold == g0)
-	# mid drag still: pick up silk and hold it over the hold side
-	await _pull(await _at(1, 4), _col(0), 10, false)
+	await _pull(await _at(1, ga), _col(0))
+	_check("drag buy pends one %s" % Data.GOODS[ga]["name"], ex.pending[ga] == 1 and run.gold == g0)
+	await _frames(4)
+	await _shot("costs")
+	# the amount keys on the card: + then -
+	var plus := ex._pill.find_child("Plus", true, false) as Control
+	var minus := ex._pill.find_child("Minus", true, false) as Control
+	await _frames(3)
+	await _tap(_mid(plus))
+	_check("+ on the card adds one", ex.pending[ga] == 2)
+	await _tap(_mid(minus))
+	_check("- on the card takes one", ex.pending[ga] == 1)
+	# mid drag still: pick up another and hold it over the hold side
+	await _pull(await _at(1, gb), _col(0), 10, false)
 	await _frames(4)
 	await _shot("mid_drag")
-	var gi: Node3D = ex._stage._items[Data.GOODS.size() + 4]
-	print("ghost visible=", gi.visible, " scale=", gi.scale.x, " pos=", gi.position, " finger=", ex._finger, " carrying=", ex._carrying)
 	_touch(_col(0), false)
 	await _frames(3)
-	_check("drop parts pends one", ex.pending[4] == 1)
+	_check("drop pends one %s" % Data.GOODS[gb]["name"], ex.pending[gb] == 1)
+	# a drag that ends on launch drops nothing there and doesn't launch
+	await _pull(await _at(1, gb), _mid(port._launch), 12)
+	await _frames(3)
+	_check("a drag ending on launch doesn't launch", main.state == Main.S.PORT)
+	ex.pending[gb] = 1
 	# sell: tap an ore in the hold
 	await _tap(await _at(0, 2))
 	_check("tap sells one ore", ex.pending[2] == -1)
-	# drag back: pull the water stack (now on the hold side) back to the shop
-	await _pull(await _at(0, 0), _col(1))
-	_check("drag back cancels the water", ex.pending[0] == 0)
-	# more with + and all
-	ex._nudge(2, -1)
+	# drag back: pull the bought good (now on the hold side) back to the shop
+	await _pull(await _at(0, ga), _col(1))
+	_check("drag back cancels it", ex.pending[ga] == 0)
+	# all: sell all the spice
 	ex._all(1, Data.SPICE)
 	await _frames(3)
 	_check("all sells all spice", ex.pending[Data.SPICE] == -3)
+	ex.pending[gb] = 0
+	ex.refresh()
 	await _frames(5)
-	await _shot("pending")
-	# mixed approve: the quote must be what the trade does
+	await _shot("earns")
+	# a good it doesn't sell: can't be bought, by any path; one you sell it shows in the shop
+	if unsold >= 0:
+		_check("%s not sold here: move refuses" % Data.GOODS[unsold]["name"], not ex.move(1, unsold) and ex.pending[unsold] == 0)
+		var r2 := RunState.new()
+		r2.gold = 99999
+		_check("RunState.buy refuses it", not r2.buy(p, unsold))
+		run.cargo[unsold] = 1
+		ex.refresh()
+		await _frames(3)
+		_check("not in the shop while held", not unsold in ex._shown[1])
+		await _pull(await _at(0, unsold), _col(1))
+		_check("sold to it, it shows in the shop", ex.pending[unsold] == -1 and unsold in ex._shown[1])
+		_check("and can't be bought back past zero", ex.move(1, unsold) and not ex.move(1, unsold))
+		run.cargo[unsold] = 0
+		ex.refresh()
+	# deny on the deal row drops everything
+	await _tap(_mid(ex._clear_b))
+	_check("deny clears the deal", not ex.pending.any(func(n: int) -> bool: return n != 0))
+	# mixed, accepted with the seal: the quote must be what the trade does
+	ex.move(0, 2)
+	ex.move(0, 2)
+	ex.move(1, ga)
+	ex._all(1, Data.SPICE)
+	await _frames(3)
 	var q := ex.quote()
 	var gold_before := run.gold
-	var ok := ex.approve()
-	_check("approve mixed", ok and run.gold == int(q["gold"]) and run.cargo[2] == 4 and run.cargo[4] == 1 and run.cargo[Data.SPICE] == 0)
+	await _tap(_mid(ex._ok_b))
+	_check("accept mixed", run.gold == int(q["gold"]) and run.cargo[2] == 4 and run.cargo[ga] == 1 and run.cargo[Data.SPICE] == 0)
 	print("mixed: pay ", q["pay"], " gold ", gold_before, " -> ", run.gold)
-	# not enough money: buy far more relics than the gold covers
+	# not enough money: buy far more of the dearest than the gold covers
 	for k in 30:
-		ex.move(1, 6)
-	await _frames(3)
+		ex.move(1, dear)
+	await _frames(5)
 	var q2 := ex.quote()
-	_check("short of money blocks approve", not q2["gold_ok"] and ex._ok_b.disabled and not ex.approve())
+	_check("short of money blocks accept", not q2["gold_ok"] and ex._ok_b.disabled and not ex.approve())
 	await _shot("short")
 	ex.clear()
-	# split vs whole: three relics in one exchange cost what three exchanges of one cost
+	# split vs whole: three in one exchange cost what three exchanges of one cost
 	run.gold = 5000
-	var saved: Array = (run.factors[port.planet] as Array).duplicate()
+	var saved: Array = (run.factors[p] as Array).duplicate()
 	for k in 3:
-		ex.move(1, 6)
+		ex.move(1, dear)
 	var whole := int(ex.quote()["pay"])
 	ex.clear()
 	var split := 0
 	for k in 3:
-		ex.move(1, 6)
+		ex.move(1, dear)
 		split += int(ex.quote()["pay"])
 		ex.approve()
 	_check("split costs the same as whole (%d vs %d)" % [whole, split], whole == split)
-	run.factors[port.planet] = saved
+	run.factors[p] = saved
 	# a full hold: one or more of every good, so the hold runs off its edge
 	var keep_cargo := run.cargo.duplicate()
 	for g in Data.GOODS.size():
@@ -199,25 +254,26 @@ func _run() -> void:
 		run.cargo[g] = keep_cargo[g]
 	port.refresh()
 	await _frames(6)
-	await _shot("shop_end")
-	# spice grades: buy, sell and refuel with each
+	# spice grades: bought only where sold, sold anywhere, burned as fuel
 	for g in Data.SPICES:
 		run.gold = 5000
 		ex.clear()
+		var can := Data.sells(p, g)
 		ex.move(1, g)
 		ex.approve()
-		var had := run.cargo[g]
+		_check("%s bought only if sold here (%s)" % [Data.GOODS[g]["name"], can], (run.cargo[g] >= 1) == can)
+		run.cargo[g] = 1
 		ex.move(0, g)
 		ex.approve()
-		_check("%s bought then sold" % Data.GOODS[g]["name"], had >= 1 and run.cargo[g] == had - 1)
+		_check("%s sold" % Data.GOODS[g]["name"], run.cargo[g] == 0)
 		run.cargo[g] = 1
 		run.fuel = run.fuel_max() - Data.fuel_per(g)
-		run.fill(port.planet)
+		run.fill(p)
 		_check("%s crate fills the tank by %.1f" % [Data.GOODS[g]["name"], Data.fuel_per(g)], run.cargo[g] == 0 and run.fuel > run.fuel_max() - 0.01)
 	run.fuel = 1.0
-	var gb := run.gold
-	run.fill(port.planet)
-	print("fill bought ", Data.GOODS[run.fuel_grade(port.planet)]["name"], " here for ", gb - run.gold)
+	var gbuy := run.gold
+	run.fill(p)
+	print("fill bought ", Data.GOODS[run.fuel_grade(p)]["name"], " here for ", gbuy - run.gold)
 	_check("fill with no hold spice tops up", run.fuel > run.fuel_max() - 0.01)
 	print("DONE fails=", fails)
 	quit()

@@ -1,7 +1,8 @@
 class_name PortUI
 extends Control
-## The port screen while docked, in the local market's skin (Skins): a header plate (planet, day, money, the hold
-## filled by good), tabs (market, shipyard, ships) and launch, and one page per job.
+## The port screen while docked, in the local market's skin (Skins): a header plate (planet, except on the trade page
+## where the name stands on the planet; money, the hold filled by good and day, previewing a pending deal; the tank),
+## one page per job, and the tabs (trade, shipyard, ships) and launch along the bottom (the user, 2026-12-23).
 ## Market: a stall of bays, each good's model a turning full-colour hologram over its bay (HoloStage, one shared
 ## 3D view) with its buy (up) and sell (down) prices; tap a bay to pick the good, then the trade dock's big sell
 ## and buy buttons trade one at a time, faster while held. Shipyard: the four upgrades, and repair when the hull is
@@ -27,6 +28,9 @@ var _side: VBoxContainer
 var _valance: TextureRect
 var _header: PanelContainer
 var _name: Label
+var _name_row: Control
+var _coin: Icon
+var _crate: Icon
 var _day: Label
 var _gold: Label
 var _hold: HoldBar
@@ -153,17 +157,19 @@ func _build_header() -> void:
 	_name = _label(50)
 	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	r1.add_child(_name)
-	r1.add_child(Icon.make("day", 40))
-	_day = _label(38)
-	r1.add_child(_day)
+	_name_row = r1
+	# money, hold and day on one row (the trade page hides the name row: the name stands on the planet's crest there,
+	# TradeExchange; the cards get the height). While goods are pending the money and the hold show what they will be.
 	var r2 := HBoxContainer.new()
 	r2.add_theme_constant_override("separation", 8)
 	col.add_child(r2)
-	r2.add_child(Icon.make("coin", 44))
+	_coin = Icon.make("coin", 44)
+	r2.add_child(_coin)
 	_gold = _label(42)
-	_gold.custom_minimum_size = Vector2(130, 0)
+	_gold.custom_minimum_size = Vector2(100, 0)
 	r2.add_child(_gold)
-	r2.add_child(Icon.make("crate", 40))
+	_crate = Icon.make("crate", 40)
+	r2.add_child(_crate)
 	_hold = HoldBar.new()
 	_hold.custom_minimum_size = Vector2(120, 34)
 	_hold.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -171,6 +177,9 @@ func _build_header() -> void:
 	r2.add_child(_hold)
 	_hold_l = _label(38)
 	r2.add_child(_hold_l)
+	r2.add_child(Icon.make("day", 40))
+	_day = _label(38)
+	r2.add_child(_day)
 	# the tank (spice is fuel): its level and one tap to fill it, hold spice first, then bought here
 	var r3 := HBoxContainer.new()
 	r3.add_theme_constant_override("separation", 8)
@@ -207,7 +216,7 @@ func _build_header() -> void:
 
 func _build_tabs() -> void:
 	_tabs = HBoxContainer.new()
-	_tabs.add_theme_constant_override("separation", 10)
+	_tabs.add_theme_constant_override("separation", 14)
 	for k in ["market", "wrench", "ship"]:
 		var b := Icon.button(k, Vector2(96, 100))
 		b.toggle_mode = true
@@ -217,14 +226,9 @@ func _build_tabs() -> void:
 		b.pressed.connect(func() -> void: show_tab(idx))
 		_tabs.add_child(b)
 		_tab_buttons.append(b)
-	# the galactic market: prices across the galaxy over time (opens over the port; MarketPanel)
-	var graph := Icon.button("graph", Vector2(96, 100))
-	graph.name = "Market"
-	graph.theme_type_variation = "Tab"
-	graph.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	graph.pressed.connect(func() -> void: main.hud.open_market())
-	_tabs.add_child(graph)
-	_launch = Icon.button("launch", Vector2(130, 100))
+	# (no galactic market key here: it opens from the star chart only, the user, 2026-12-23: "I thiught ainsaid the
+	# market button should be on the map screen")
+	_launch = Icon.button("launch", Vector2(150, 100))
 	_launch.name = "Launch"
 	_launch.theme_type_variation = "BuyButton"
 	_launch.pressed.connect(func() -> void: main.undock())
@@ -552,8 +556,17 @@ func _arrange(wide: bool, force := false) -> void:
 		_side.add_child(_tabs)
 	else:
 		_box.vertical = true
-		for c in [_valance, _header, _tabs, _pages, _dock]:
+		# the tabs along the bottom on every page (the user, 2026-12-23: "the different shop buttons should go on the
+		# bottom"), a clear gap above them so a drag that ends low doesn't land on launch
+		for c in [_valance, _header, _pages, _dock]:
 			_box.add_child(c)
+		var gap := Control.new()
+		gap.custom_minimum_size = Vector2(0, 24)
+		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		gap.name = "GapTabs"
+		_box.add_child(gap)
+		_box.add_child(_tabs)
+	_frame.add_theme_constant_override("margin_bottom", 14 if wide else 30) # (clear of a phone's swipe bar)
 	for c in _side.get_children():
 		if c.name.begins_with("Gap") and not wide:
 			c.queue_free()
@@ -677,11 +690,33 @@ func _refresh_header() -> void:
 	if main == null or main.run == null or planet < 0:
 		return
 	var run := main.run
-	_name.text = Data.planet_name(planet)
-	_gold.text = str(run.gold)
+	_name.text = place_name()
+	_name_row.visible = tab != 0
 	_day.text = str(mini(floori(run.day), RunState.DAYS))
-	_hold_l.text = "%d/%d" % [run.cargo_count(), run.capacity()]
-	_hold.set_cargo(run.cargo, run.capacity())
+	var pal := Skins.pal(skin)
+	var gold := run.gold
+	var cargo: Array = run.cargo
+	var gold_ok := true
+	var space_ok := true
+	if tab == 0 and _exchange != null and _exchange.pending.any(func(n: int) -> bool: return n != 0):
+		# what the money and the hold will be if the deal is accepted; the short one in red
+		var q := _exchange.quote()
+		gold = q["gold"]
+		gold_ok = q["gold_ok"]
+		space_ok = q["space_ok"]
+		cargo = []
+		for g in run.cargo.size():
+			cargo.append(maxi(0, run.cargo[g] + _exchange.pending[g]))
+	var used := 0
+	for n in cargo:
+		used += int(n)
+	_gold.text = str(gold)
+	_gold.modulate = pal["text"] if gold_ok else pal["dear"]
+	_coin.modulate = Color.WHITE if gold_ok else pal["dear"]
+	_hold_l.text = "%d/%d" % [used, run.capacity()]
+	_hold_l.modulate = pal["text"] if space_ok else pal["dear"]
+	_crate.modulate = Color.WHITE if space_ok else pal["dear"]
+	_hold.set_cargo(cargo, run.capacity())
 	_fuel.max_value = run.fuel_max()
 	_fuel.value = run.fuel
 	_fuel.modulate = Data.good_color(Data.SPICE).lightened(0.2) if run.fuel > run.fuel_max() * 0.25 else Color(1, 0.45, 0.4)
@@ -689,6 +724,12 @@ func _refresh_header() -> void:
 	_fill.visible = run.fuel_gap() > 0.01
 	_fill_l.text = str(run.fill_cost(planet))
 	_fill.disabled = not run.can_fill(planet)
+
+
+## The name of where you are docked. Stations have no names of their own yet (Lanes outposts), so a capital's
+## station shows its planet's; give the station's here when they get one.
+func place_name() -> String:
+	return Data.planet_name(planet)
 
 
 ## Retired with the stall (2026-12-22): the exchange (TradeExchange) is the market page now.

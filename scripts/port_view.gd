@@ -43,6 +43,21 @@ func _init() -> void:
 	process_priority = 1000 # (after Main's _process, which places the camera)
 
 
+func _ready() -> void:
+	RenderingServer.frame_pre_draw.connect(_pre_draw)
+
+
+## Undocking snaps the chase camera into place at once (Main.undock). When that happens after this node has run in
+## a frame (a deferred call, a tool), the snapped camera would be drawn for one frame before the ease out starts:
+## put the docked view back for that frame; the next _process blends out from it.
+func _pre_draw() -> void:
+	var m := _main()
+	if m == null or m.cam == null or Skins.use_v1 or _in < 0.0:
+		return
+	if m.state != Main.S.PORT:
+		m.cam.global_transform = _last
+
+
 func _main() -> Main:
 	return port.main if port != null else null
 
@@ -67,6 +82,8 @@ func _process(delta: float) -> void:
 		var e := _smoother(_in / EASE_IN)
 		_last = _blend(m, _from, want, e) if e < 1.0 else want
 		m.cam.global_transform = _last
+		if e > 0.5:
+			_clear_sky(m)
 		if e > 0.5 and m.ship.visible:
 			# (the docked carrier, at the station's height, stood over the page; landed it is a speck anyway)
 			m.ship.visible = false
@@ -90,6 +107,20 @@ func _process(delta: float) -> void:
 		_out = -1.0
 		return
 	m.cam.global_transform = _blend(m, _last, m.cam.global_transform, e)
+
+
+## Keeps the docked world's satellites and stations out of the view behind the page (one drifted through the cargo
+## cards on Earth). Lanes shows them again each frame it finds them hidden, so this runs after it (process_priority,
+## as TitleView does) and stops on undocking.
+func _clear_sky(m: Main) -> void:
+	if m.lanes == null or _i < 0:
+		return
+	var c := Data.planet_pos(_i)
+	var reach := Data.planet_radius(_i) * 4.0 + 300.0
+	for o in m.lanes.outposts:
+		var n: Node3D = o.get("node")
+		if n != null and (o["pos"] as Vector3).distance_to(c) < reach:
+			n.visible = false
 
 
 static func _smoother(u: float) -> float:

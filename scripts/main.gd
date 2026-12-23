@@ -2292,6 +2292,8 @@ func _bot_port(delta: float) -> void:
 	var pick := 0
 	var low := INF
 	for g in Data.GOODS.size():
+		if not Data.sells(docked_at, g): # (a port sells six kinds at most)
+			continue
 		var r := float(run.price(docked_at, g)) / Data.good_base(g)
 		if r < low:
 			low = r

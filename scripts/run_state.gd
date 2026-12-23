@@ -97,7 +97,11 @@ func avg_paid(g: int) -> int:
 	return roundi(float(paid[g]) / cargo[g])
 
 
+## One crate of g from port p's shelves: only what it sells (Data.stock; it buys anything). Traders and wrecks use
+## add_cargo, refuelling _fill: neither is bound by the shelves.
 func buy(p: int, g: int) -> bool:
+	if not Data.sells(p, g):
+		return false
 	var pr := price(p, g)
 	if gold < pr or space() <= 0:
 		return false

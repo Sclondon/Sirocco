@@ -131,6 +131,7 @@ const SYSTEMS := [
 # index (always earlier in the list), and angle and orbit are round that planet; it is reached, orbited and docked
 # like a planet (in the plane). market: false for worlds with no port (you can orbit them, not dock); capital: the
 # house's seat. cheap: goods made there (about half price); dear: goods wanted there (about 1.75x).
+# dev (0-3): how built up a port is; res (0-3): what the world yields. Together they set what it sells (Data.stock).
 # scenery: moons for setting only, tilted out of the plane, no catching, no labels, no collision:
 #   [radius, distance from the planet's centre, tilt (degrees, out of the plane), angle round it, the moon whose map it wears]
 # ring: [inner, outer (times the radius), tilt degrees] (Saturn only; the user's "no rings" was for the made-up planets)
@@ -147,14 +148,14 @@ const SYSTEMS := [
 # only the cloud drift, the rim against the sun and the shine or glow of liquid are live in the shaders.
 const PLANETS := [
 	# 0-1 Ossuren (Rho Cassiopeiae, a yellow hypergiant, home): spice and glass
-	{"name": "Zahra", "system": 0, "angle": 10.0, "orbit": 300.0, "radius": 60.0, "capital": true, "cheap": [2], "dear": [0, 4],
+	{"name": "Zahra", "dev": 3, "res": 3, "system": 0, "angle": 10.0, "orbit": 300.0, "radius": 60.0, "capital": true, "cheap": [2], "dear": [0, 4],
 		"look": {"gen": {"type": "desert", "plates": 12, "cont": 0.5, "mountains": 0.3, "hills": 0.2, "relief": 0.08, "crags": 0.03, "erg": 0.35, "massif_at": 0.9, "frost": 0.9, "draa_n": 22, "bend": 0.11, "dune_k": 0.4, "slip_k": 0.25, "reg": 0.52, "tone": 0.62, "tone_k": 0.2, "crescents": 0.0, "star_f": 20.0, "rock": Color(0.42, 0.18, 0.08), "salt": Color(0.98, 0.9, 0.74)},
 			"kind": "desert", "seed": 11, "dot": Color(0.95, 0.62, 0.3),
 			"land": [Color(0.55, 0.24, 0.1), Color(0.8, 0.45, 0.18), Color(0.93, 0.7, 0.4), Color(0.98, 0.86, 0.62)],
 			"sea": 0.0, "caps": 0.045, "craters": 0,
 			"clouds": 0.28, "cloud_col": Color(1.0, 0.92, 0.8), "storms": [[18.0, 40.0, 33.0], [-26.0, 200.0, 24.0]],
 			"atmo": Color(1.0, 0.68, 0.38), "atmo_k": 0.75, "atmo_thick": 0.07}},
-	{"name": "Ennedi", "system": 0, "angle": 230.0, "orbit": 430.0, "radius": 72.0, "cheap": [5], "dear": [3, 0],
+	{"name": "Ennedi", "dev": 2, "res": 2, "system": 0, "angle": 230.0, "orbit": 430.0, "radius": 72.0, "cheap": [5], "dear": [3, 0],
 		"look": {"gen": {"type": "terra", "plates": 18, "cont": 0.55, "mountains": 0.4, "hills": 0.25, "continents": 0.3, "wet": -0.6, "belts": 0.1, "warm": 0.3, "relief": 0.08, "crags": 0.04, "fine": 0.02, "veg": Color(0.36, 0.2, 0.12), "sand": Color(0.7, 0.42, 0.2), "rock": Color(0.16, 0.1, 0.08), "shelf": Color(0.4, 0.85, 0.8)},
 			"kind": "glass", "seed": 23, "dot": Color(0.4, 0.72, 0.72),
 			"land": [Color(0.16, 0.1, 0.08), Color(0.36, 0.2, 0.12), Color(0.7, 0.42, 0.2), Color(0.86, 0.66, 0.4)],
@@ -162,7 +163,7 @@ const PLANETS := [
 			"caps": 0.0, "craters": 0, "clouds": 0.0,
 			"atmo": Color(0.62, 0.48, 1.0), "atmo_k": 0.45, "atmo_thick": 0.05}},
 	# 2-4 Vael (NGC 3603): water and silk
-	{"name": "Kesh", "system": 1, "angle": 190.0, "orbit": 280.0, "radius": 48.0, "cheap": [0], "dear": [2],
+	{"name": "Kesh", "dev": 2, "res": 2, "system": 1, "angle": 190.0, "orbit": 280.0, "radius": 48.0, "cheap": [0], "dear": [2],
 		"look": {"gen": {"type": "ice", "plates": 12, "cont": 0.5, "mountains": 0.4, "hills": 0.22, "relief": 0.05, "crags": 0.02, "leads_n": 8, "lead_w": 0.007, "leads_open": 0.25, "plains": 1.0, "open_at": 0.75, "snow_blue": 0.22, "blue_ice": Color(0.42, 0.66, 0.86), "rock": Color(0.28, 0.3, 0.34)},
 			"kind": "ice", "seed": 31, "dot": Color(0.82, 0.92, 1.0),
 			"land": [Color(0.52, 0.66, 0.8), Color(0.74, 0.85, 0.94), Color(0.93, 0.96, 1.0), Color(1.0, 1.0, 1.0)],
@@ -170,7 +171,7 @@ const PLANETS := [
 			"caps": 0.0, "craters": 6,
 			"clouds": 0.35, "cloud_col": Color(0.95, 0.98, 1.0), "storms": [[-30.0, 120.0, 30.0]],
 			"atmo": Color(0.45, 0.7, 1.0), "atmo_k": 0.9, "atmo_thick": 0.08}},
-	{"name": "Ourika", "system": 1, "angle": 300.0, "orbit": 400.0, "radius": 55.0, "cheap": [3], "dear": [6],
+	{"name": "Ourika", "dev": 2, "res": 1, "system": 1, "angle": 300.0, "orbit": 400.0, "radius": 55.0, "cheap": [3], "dear": [6],
 		"ring": [1.5, 2.0, 24.0], "ring_tex": "ourika",
 		"look": {"gen": {"type": "giant", "bands": 16, "contrast": 0.7, "turb": 0.8, "festoons": 0.5, "curls": 0.8, "edge": 0.1, "streak": 0.12, "polar": 60.0, "polar_col": Color(0.5, 0.24, 0.42), "pearls": 6,
 				"hues": [Color(0.98, 0.78, 0.72), Color(0.7, 0.32, 0.55)], "ovals": [[-22.0, 60.0, 5.0, Color(0.98, 0.9, 0.85)], [30.0, 200.0, 3.0, Color(0.55, 0.2, 0.42)]],
@@ -180,7 +181,7 @@ const PLANETS := [
 			"sea": 0.0, "caps": 0.0, "craters": 0, "spot": Color(1.0, 0.95, 0.9),
 			"clouds": 0.0, "cloud_col": Color(1.0, 0.82, 0.86), "storms": [[22.0, 0.0, 27.0], [-15.0, 160.0, 21.0]],
 			"atmo": Color(1.0, 0.45, 0.75), "atmo_k": 1.3, "atmo_thick": 0.12}},
-	{"name": "Nefta", "system": 1, "angle": 70.0, "orbit": 360.0, "radius": 62.0, "capital": true, "cheap": [0, 3], "dear": [2, 6],
+	{"name": "Nefta", "dev": 3, "res": 3, "system": 1, "angle": 70.0, "orbit": 360.0, "radius": 62.0, "capital": true, "cheap": [0, 3], "dear": [2, 6],
 		"look": {"gen": {"type": "terra", "plates": 22, "cont": 0.5, "mountains": 0.35, "hills": 0.22, "continents": 0.22, "wet": 0.05, "belts": 0.38, "relief": 0.05, "crags": 0.02, "fine": 0.02, "veg": Color(0.22, 0.48, 0.22), "sand": Color(0.9, 0.76, 0.52), "rock": Color(0.55, 0.5, 0.45), "shelf": Color(0.32, 0.66, 0.74)},
 			"kind": "ocean", "seed": 53, "dot": Color(0.3, 0.75, 0.78),
 			"land": [Color(0.7, 0.56, 0.34), Color(0.6, 0.38, 0.2), Color(0.42, 0.36, 0.2), Color(0.86, 0.78, 0.6)],
@@ -189,7 +190,7 @@ const PLANETS := [
 			"clouds": 0.5, "cloud_col": Color(1.0, 1.0, 1.0), "storms": [[16.0, 30.0, 36.0], [-18.0, 150.0, 30.0], [28.0, 260.0, 24.0]],
 			"atmo": Color(0.42, 0.68, 1.0), "atmo_k": 0.7, "atmo_thick": 0.09}},
 	# 5-6 Karst (Westerlund 1, round its red supergiant: its worlds sit well out): ore and parts
-	{"name": "Siwa", "system": 2, "angle": 40.0, "orbit": 440.0, "radius": 65.0, "capital": true, "cheap": [4, 2], "dear": [5],
+	{"name": "Siwa", "dev": 3, "res": 2, "system": 2, "angle": 40.0, "orbit": 440.0, "radius": 65.0, "capital": true, "cheap": [4, 2], "dear": [5],
 		"look": {"gen": {"warm": 0.25, "type": "terra", "plates": 18, "cont": 0.55, "mountains": 0.4, "hills": 0.25, "continents": 0.35, "wet": -0.1, "belts": 0.3, "relief": 0.07, "crags": 0.03, "fine": 0.02, "veg": Color(0.38, 0.42, 0.3), "sand": Color(0.72, 0.68, 0.52), "rock": Color(0.28, 0.3, 0.24), "shelf": Color(0.6, 0.7, 0.3)},
 			"kind": "rock", "seed": 61, "dot": Color(0.62, 0.68, 0.5),
 			"land": [Color(0.2, 0.22, 0.18), Color(0.38, 0.4, 0.32), Color(0.56, 0.55, 0.46), Color(0.74, 0.7, 0.6)],
@@ -197,7 +198,7 @@ const PLANETS := [
 			"caps": 0.0, "craters": 40,
 			"clouds": 0.18, "cloud_col": Color(0.86, 0.9, 0.62), "storms": [[20.0, 90.0, 24.0]],
 			"atmo": Color(0.8, 0.95, 0.4), "atmo_k": 0.55, "atmo_thick": 0.06}},
-	{"name": "Tamar", "system": 2, "angle": 180.0, "orbit": 540.0, "radius": 70.0, "cheap": [2], "dear": [5, 0],
+	{"name": "Tamar", "dev": 2, "res": 2, "system": 2, "angle": 180.0, "orbit": 540.0, "radius": 70.0, "cheap": [2], "dear": [5, 0],
 		"look": {"gen": {"type": "lava", "plates": 13, "crust_lift": 1.3, "relief": 0.07, "crags": 0.025, "fine": 0.008, "cont": 0.5, "mountains": 0.3, "hills": 0.09, "volcanoes": 11},
 			"kind": "lava", "seed": 71, "dot": Color(0.95, 0.38, 0.15),
 			"land": [Color(0.05, 0.03, 0.03), Color(0.14, 0.08, 0.06), Color(0.3, 0.16, 0.1), Color(0.46, 0.3, 0.22)],
@@ -207,13 +208,13 @@ const PLANETS := [
 			"clouds": 0.2, "cloud_col": Color(0.3, 0.24, 0.22), "storms": [[10.0, 60.0, 33.0], [-24.0, 220.0, 27.0]],
 			"atmo": Color(1.0, 0.3, 0.12), "atmo_k": 0.9, "atmo_thick": 0.08}},
 	# 7-8 Aurelline (G097.53+03.18, Outer arm; the layer above): relics
-	{"name": "Hadra", "system": 3, "angle": 150.0, "orbit": 340.0, "radius": 50.0, "cheap": [6], "dear": [4, 3],
+	{"name": "Hadra", "dev": 2, "res": 1, "system": 3, "angle": 150.0, "orbit": 340.0, "radius": 50.0, "cheap": [6], "dear": [4, 3],
 		"look": {"gen": {"type": "desert", "plates": 14, "cont": 0.5, "mountains": 0.3, "hills": 0.2, "relief": 0.1, "crags": 0.04, "erg": -0.6, "massif_at": 0.88, "pans": 0.45, "reg": 0.3, "tone": 0.5, "tone_k": 0.1, "crescents": 0.0, "rock": Color(0.3, 0.25, 0.2), "salt": Color(1, 0.98, 0.94)},
 			"kind": "salt", "seed": 83, "dot": Color(0.95, 0.92, 0.84),
 			"land": [Color(0.42, 0.36, 0.3), Color(0.74, 0.68, 0.58), Color(0.92, 0.88, 0.8), Color(1.0, 0.98, 0.94)],
 			"sea": 0.0, "caps": 0.0, "craters": 70, "clouds": 0.0,
 			"atmo": Color(0, 0, 0), "atmo_k": 0.0, "atmo_thick": 0.0}},
-	{"name": "Dakhla", "system": 3, "angle": 320.0, "orbit": 440.0, "radius": 66.0, "capital": true, "cheap": [6], "dear": [5, 4],
+	{"name": "Dakhla", "dev": 3, "res": 1, "system": 3, "angle": 320.0, "orbit": 440.0, "radius": 66.0, "capital": true, "cheap": [6], "dear": [5, 4],
 		"look": {"gen": {"type": "giant", "bands": 26, "contrast": 1.0, "turb": 1.0, "festoons": 1.0, "curls": 1.0, "edge": 0.08, "pearls": 14, "streak": 0.1,
 				"hues": [Color(0.55, 0.58, 0.62), Color(0.96, 0.92, 0.84), Color(0.5, 0.26, 0.16), Color(0.78, 0.6, 0.5)], "polar": 60.0, "polar_col": Color(0.64, 0.58, 0.54), "accent": Color(0.62, 0.34, 0.2),
 				"ovals": [[-20.0, 300.0, 9.0, Color(0.82, 0.42, 0.22)], [-34.0, 60.0, 3.5, Color(0.97, 0.94, 0.88)], [-35.0, 130.0, 2.6, Color(0.97, 0.94, 0.88)],
@@ -224,7 +225,7 @@ const PLANETS := [
 			"clouds": 0.0, "cloud_col": Color(1.0, 0.92, 0.75), "storms": [[-20.0, 300.0, 30.0]],
 			"atmo": Color(1.0, 0.8, 0.42), "atmo_k": 1.1, "atmo_thick": 0.11}},
 	# 9-10 Nacre (Sh2-269): water and glass
-	{"name": "Corvel", "system": 4, "angle": 40.0, "orbit": 300.0, "radius": 58.0, "capital": true, "cheap": [0, 5], "dear": [6],
+	{"name": "Corvel", "dev": 3, "res": 3, "system": 4, "angle": 40.0, "orbit": 300.0, "radius": 58.0, "capital": true, "cheap": [0, 5], "dear": [6],
 		"look": {"gen": {"warm": 0.18, "sea_deep": Color(0.04, 0.1, 0.22), "sea_shallow": Color(0.2, 0.42, 0.5), "type": "terra", "plates": 20, "cont": 0.5, "mountains": 0.35, "hills": 0.22, "continents": 0.3, "wet": 0.1, "belts": 0.3, "relief": 0.05, "crags": 0.02, "fine": 0.02, "veg": Color(0.7, 0.4, 0.42), "sand": Color(0.92, 0.84, 0.78), "rock": Color(0.5, 0.46, 0.44), "shelf": Color(0.45, 0.72, 0.72)},
 			"kind": "ocean", "seed": 101, "dot": Color(0.95, 0.7, 0.72), "freq": 1.6,
 			"land": [Color(0.86, 0.62, 0.6), Color(0.74, 0.5, 0.5), Color(0.5, 0.62, 0.5), Color(0.95, 0.9, 0.88)],
@@ -240,7 +241,7 @@ const PLANETS := [
 			"sea": 0.0, "caps": 0.0, "craters": 55, "clouds": 0.0,
 			"atmo": Color(0, 0, 0), "atmo_k": 0.0, "atmo_thick": 0.0}},
 	# 11-13 Rusk (Omega Centauri, round one of its red giants; the layer above): spice and ore
-	{"name": "Ochre", "system": 5, "angle": 120.0, "orbit": 400.0, "radius": 62.0, "capital": true, "spice": true, "cheap": [1, 2], "dear": [0, 3],
+	{"name": "Ochre", "dev": 3, "res": 3, "system": 5, "angle": 120.0, "orbit": 400.0, "radius": 62.0, "capital": true, "spice": true, "cheap": [1, 2], "dear": [0, 3],
 		"look": {"gen": {"type": "desert", "plates": 12, "cont": 0.45, "mountains": 0.25, "hills": 0.2, "relief": 0.08, "crags": 0.03, "dune_k": 0.4, "slip_k": 0.25, "reg": 0.56, "tone": 0.62, "tone_k": 0.2, "crescents": 0.0, "rock": Color(0.46, 0.19, 0.08), "salt": Color(0.98, 0.85, 0.66)},
 			"kind": "desert", "seed": 113, "dot": Color(1.0, 0.5, 0.1), "dunes": 1.0,
 			"land": [Color(0.5, 0.14, 0.02), Color(0.86, 0.36, 0.04), Color(1.0, 0.56, 0.12), Color(1.0, 0.76, 0.36)],
@@ -259,7 +260,7 @@ const PLANETS := [
 			"clouds": 0.0, "cloud_col": Color(1.0, 0.94, 0.84), "storms": [],
 			"atmo": Color(1.0, 0.86, 0.6), "atmo_k": 1.0, "atmo_thick": 0.1},
 		"scenery": [[7.0, 140.0, 28.0, 60.0, "callisto"], [5.0, 175.0, -35.0, 200.0, "moon"]]},
-	{"name": "Sennet", "system": 5, "parent": 12, "angle": 110.0, "orbit": 175.0, "radius": 14.0, "cheap": [5], "dear": [4],
+	{"name": "Sennet", "dev": 1, "res": 1, "system": 5, "parent": 12, "angle": 110.0, "orbit": 175.0, "radius": 14.0, "cheap": [5], "dear": [4],
 		"look": {"gen": {"type": "real", "src": "europa.png", "flip": "hv", "shift": 0.3, "fill_poles": true, "eq": 0.8, "soften": 0.4, "contrast": 0.6,
 				"tint": [Color(0.6, 0.7, 0.76), Color(0.82, 0.88, 0.92), Color(0.94, 0.96, 0.98), Color(1, 1, 1)]},
 			"kind": "ice", "seed": 131, "dot": Color(0.84, 0.9, 0.96), "res": 512,
@@ -267,7 +268,7 @@ const PLANETS := [
 			"sea": 0.0, "caps": 0.0, "craters": 20, "crack": Color(0.5, 0.42, 0.36), "clouds": 0.0,
 			"atmo": Color(0, 0, 0), "atmo_k": 0.0, "atmo_thick": 0.0}},
 	# 14-15 Astrel (W51): parts and relics
-	{"name": "Vesper", "system": 6, "angle": 70.0, "orbit": 320.0, "radius": 60.0, "capital": true, "cheap": [2, 4], "dear": [0, 3],
+	{"name": "Vesper", "dev": 3, "res": 2, "system": 6, "angle": 70.0, "orbit": 320.0, "radius": 60.0, "capital": true, "cheap": [2, 4], "dear": [0, 3],
 		"look": {"gen": {"type": "lava", "plates": 11, "crust_lift": 1.5, "relief": 0.08, "crags": 0.03, "fine": 0.01, "cont": 0.55, "mountains": 0.35, "hills": 0.12, "volcanoes": 6, "ash": Color(0.42, 0.4, 0.46)},
 			"kind": "lava", "seed": 139, "dot": Color(0.5, 0.5, 0.8),
 			"land": [Color(0.1, 0.1, 0.16), Color(0.22, 0.22, 0.32), Color(0.4, 0.38, 0.46), Color(0.6, 0.56, 0.5)],
@@ -275,14 +276,14 @@ const PLANETS := [
 			"glow": Color(1.0, 0.36, 0.1), "caps": 0.0, "craters": 10,
 			"clouds": 0.22, "cloud_col": Color(0.5, 0.5, 0.6), "storms": [[-14.0, 40.0, 26.0]],
 			"atmo": Color(0.55, 0.6, 1.0), "atmo_k": 0.6, "atmo_thick": 0.06}},
-	{"name": "Grail", "system": 6, "angle": 250.0, "orbit": 430.0, "radius": 46.0, "cheap": [6], "dear": [5],
+	{"name": "Grail", "dev": 2, "res": 1, "system": 6, "angle": 250.0, "orbit": 430.0, "radius": 46.0, "cheap": [6], "dear": [5],
 		"look": {"gen": {"type": "desert", "plates": 9, "cont": 0.45, "mountains": 0.35, "hills": 0.2, "relief": 0.09, "crags": 0.03, "erg": -0.5, "massif_at": 0.78, "canyon_at": 0.9, "pans": 0.55, "reg": 0.28, "tone": 0.5, "tone_k": 0.1, "crescents": 0.0, "rock": Color(0.24, 0.2, 0.3), "salt": Color(0.97, 0.96, 1)},
 			"kind": "salt", "seed": 149, "dot": Color(0.9, 0.86, 0.95),
 			"land": [Color(0.4, 0.36, 0.44), Color(0.68, 0.64, 0.74), Color(0.88, 0.86, 0.92), Color(0.98, 0.97, 1.0)],
 			"sea": 0.0, "caps": 0.0, "craters": 45, "clouds": 0.0,
 			"atmo": Color(0.7, 0.66, 1.0), "atmo_k": 0.3, "atmo_thick": 0.04}},
 	# 16-18 Verdane (G075.29+01.32, Outer arm): water and silk
-	{"name": "Lumen", "system": 7, "angle": 160.0, "orbit": 320.0, "radius": 60.0, "capital": true, "cheap": [0, 3], "dear": [2, 4],
+	{"name": "Lumen", "dev": 3, "res": 3, "system": 7, "angle": 160.0, "orbit": 320.0, "radius": 60.0, "capital": true, "cheap": [0, 3], "dear": [2, 4],
 		"look": {"gen": {"sea_deep": Color(0.01, 0.12, 0.16), "sea_shallow": Color(0.05, 0.42, 0.45), "type": "terra", "plates": 34, "cont": 0.35, "mountains": 0.3, "hills": 0.2, "continents": 0.12, "wet": 0.25, "belts": 0.2, "warm": 0.3, "relief": 0.05, "crags": 0.02, "fine": 0.02, "veg": Color(0.12, 0.38, 0.14), "sand": Color(0.88, 0.82, 0.6), "rock": Color(0.45, 0.42, 0.36), "shelf": Color(0.3, 0.78, 0.72)},
 			"kind": "ocean", "seed": 151, "dot": Color(0.3, 0.75, 0.4), "freq": 1.4,
 			"land": [Color(0.2, 0.42, 0.18), Color(0.16, 0.36, 0.16), Color(0.5, 0.36, 0.26), Color(0.8, 0.76, 0.62)],
@@ -304,7 +305,7 @@ const PLANETS := [
 			"sea": 0.0, "caps": 0.0, "craters": 12, "clouds": 0.15, "cloud_col": Color(0.95, 0.98, 1.0), "storms": [],
 			"atmo": Color(0.6, 0.8, 1.0), "atmo_k": 0.5, "atmo_thick": 0.05}},
 	# 19-22 Corith (LBV 1806-20, near the core): the imperial world. Wants spice, glass and ore; sells silk and relics
-	{"name": "Aurel", "system": 8, "angle": 90.0, "orbit": 340.0, "radius": 70.0, "capital": true, "cheap": [3, 6], "dear": [5, 2],
+	{"name": "Aurel", "dev": 3, "res": 3, "system": 8, "angle": 90.0, "orbit": 340.0, "radius": 70.0, "capital": true, "cheap": [3, 6], "dear": [5, 2],
 		"look": {"gen": {"sea_deep": Color(0.02, 0.16, 0.28), "sea_shallow": Color(0.1, 0.5, 0.6), "type": "terra", "plates": 16, "cont": 0.55, "mountains": 0.4, "hills": 0.25, "continents": 0.35, "wet": -0.25, "belts": 0.45, "warm": 0.3, "relief": 0.06, "crags": 0.025, "fine": 0.02, "veg": Color(0.6, 0.55, 0.3), "sand": Color(0.95, 0.9, 0.78), "rock": Color(0.7, 0.62, 0.45), "shelf": Color(0.5, 0.8, 0.8)},
 			"kind": "ocean", "seed": 167, "dot": Color(1.0, 0.86, 0.45), "freq": 1.7,
 			"land": [Color(0.86, 0.84, 0.78), Color(0.94, 0.92, 0.86), Color(0.8, 0.7, 0.42), Color(1.0, 0.98, 0.94)],
@@ -325,7 +326,7 @@ const PLANETS := [
 			"clouds": 0.0, "cloud_col": Color(0.9, 0.86, 1.0), "storms": [[18.0, 100.0, 24.0]],
 			"atmo": Color(0.6, 0.5, 1.0), "atmo_k": 1.2, "atmo_thick": 0.11},
 		"scenery": [[8.0, 150.0, 32.0, 330.0, "europa"], [6.0, 185.0, -26.0, 80.0, "moon"], [5.0, 210.0, 44.0, 150.0, "callisto"]]},
-	{"name": "Crest", "system": 8, "parent": 20, "angle": 330.0, "orbit": 190.0, "radius": 16.0, "cheap": [4], "dear": [0],
+	{"name": "Crest", "dev": 1, "res": 1, "system": 8, "parent": 20, "angle": 330.0, "orbit": 190.0, "radius": 16.0, "cheap": [4], "dear": [0],
 		"look": {"gen": {"type": "real", "src": "io.png", "flip": "v", "shift": 0.6, "contrast": 0.9,
 				"tint": [Color(0.16, 0.12, 0.2), Color(0.34, 0.27, 0.38), Color(0.56, 0.48, 0.56), Color(0.78, 0.7, 0.74)]},
 			"kind": "glass", "seed": 179, "dot": Color(0.6, 0.85, 0.9), "res": 512,
@@ -333,14 +334,14 @@ const PLANETS := [
 			"sea": 0.3, "sea_deep": Color(0.04, 0.12, 0.2), "sea_shallow": Color(0.3, 0.6, 0.7), "liquid": "glass",
 			"caps": 0.0, "craters": 12, "clouds": 0.0,
 			"atmo": Color(0, 0, 0), "atmo_k": 0.0, "atmo_thick": 0.0}},
-	{"name": "Bastion", "system": 8, "angle": 340.0, "orbit": 440.0, "radius": 48.0, "cheap": [4], "dear": [0],
+	{"name": "Bastion", "dev": 2, "res": 2, "system": 8, "angle": 340.0, "orbit": 440.0, "radius": 48.0, "cheap": [4], "dear": [0],
 		"look": {"gen": {"type": "desert", "plates": 13, "cont": 0.55, "mountains": 0.45, "hills": 0.3, "relief": 0.12, "crags": 0.05, "erg": -0.35, "massif_at": 0.55, "canyon_at": 0.9, "terraces": 6.0, "frost": 1.0, "draa_n": 20, "dune_k": 0.3, "slip_k": 0.2, "reg": 0.55, "tone": 0.6, "tone_k": 0.15, "crescents": 0.0, "pans": 0.05, "rock": Color(0.14, 0.14, 0.15), "salt": Color(0.92, 0.9, 0.86)},
 			"kind": "rock", "seed": 181, "dot": Color(0.7, 0.66, 0.62),
 			"land": [Color(0.12, 0.12, 0.13), Color(0.3, 0.3, 0.3), Color(0.6, 0.57, 0.52), Color(0.9, 0.88, 0.84)],
 			"sea": 0.0, "caps": 0.06, "craters": 30, "clouds": 0.1, "cloud_col": Color(0.9, 0.9, 0.92), "storms": [],
 			"atmo": Color(0.7, 0.75, 0.85), "atmo_k": 0.35, "atmo_thick": 0.04}},
 	# 23-24 Lirr (G007.47+00.05, beyond the core): glass and ore
-	{"name": "Cinder", "system": 9, "angle": 20.0, "orbit": 330.0, "radius": 56.0, "capital": true, "cheap": [5, 2], "dear": [0, 3],
+	{"name": "Cinder", "dev": 3, "res": 2, "system": 9, "angle": 20.0, "orbit": 330.0, "radius": 56.0, "capital": true, "cheap": [5, 2], "dear": [0, 3],
 		"look": {"gen": {"type": "lava", "plates": 17, "crust_lift": 1.1, "relief": 0.07, "crags": 0.025, "fine": 0.008, "cont": 0.45, "mountains": 0.3, "hills": 0.09, "volcanoes": 16},
 			"kind": "lava", "seed": 191, "dot": Color(0.9, 0.55, 0.3),
 			"land": [Color(0.08, 0.05, 0.04), Color(0.2, 0.12, 0.08), Color(0.36, 0.22, 0.14), Color(0.52, 0.38, 0.28)],
@@ -357,7 +358,7 @@ const PLANETS := [
 			"clouds": 0.4, "cloud_col": Color(0.78, 0.84, 0.5), "storms": [[10.0, 30.0, 30.0]],
 			"atmo": Color(0.75, 0.9, 0.3), "atmo_k": 0.8, "atmo_thick": 0.08}},
 	# 25-27 Rhime (G048.60+00.02, Perseus arm): water and relics
-	{"name": "Glacis", "system": 10, "angle": 280.0, "orbit": 360.0, "radius": 58.0, "capital": true, "cheap": [0, 6], "dear": [4],
+	{"name": "Glacis", "dev": 3, "res": 2, "system": 10, "angle": 280.0, "orbit": 360.0, "radius": 58.0, "capital": true, "cheap": [0, 6], "dear": [4],
 		"look": {"gen": {"type": "ice", "plates": 14, "cont": 0.5, "mountains": 0.35, "hills": 0.2, "relief": 0.05, "crags": 0.02, "leads_n": 5, "lead_w": 0.006, "leads_open": 0.4, "plains": 0.8, "open_at": 0.65, "snow_blue": 0.15, "blue_ice": Color(0.45, 0.66, 0.86), "rock": Color(0.3, 0.32, 0.36)},
 			"kind": "ice", "seed": 197, "dot": Color(0.86, 0.94, 1.0),
 			"land": [Color(0.42, 0.48, 0.56), Color(0.66, 0.76, 0.86), Color(0.88, 0.94, 1.0), Color(1.0, 1.0, 1.0)],
@@ -382,7 +383,7 @@ const PLANETS := [
 			"sea": 0.0, "caps": 0.0, "craters": 25, "crack": Color(0.42, 0.5, 0.62), "clouds": 0.0,
 			"atmo": Color(0, 0, 0), "atmo_k": 0.0, "atmo_thick": 0.0}},
 	# 28-29 Solenne (G031.24-00.11, Perseus arm): glass, silk and spice
-	{"name": "Mirage", "system": 11, "angle": 60.0, "orbit": 420.0, "radius": 64.0, "capital": true, "cheap": [5, 3], "dear": [2, 6],
+	{"name": "Mirage", "dev": 3, "res": 2, "system": 11, "angle": 60.0, "orbit": 420.0, "radius": 64.0, "capital": true, "cheap": [5, 3], "dear": [2, 6],
 		"look": {"gen": {"type": "terra", "plates": 26, "cont": 0.4, "mountains": 0.3, "hills": 0.2, "continents": 0.15, "wet": -0.6, "belts": 0.1, "warm": 0.35, "relief": 0.06, "crags": 0.02, "fine": 0.02, "veg": Color(0.8, 0.6, 0.3), "sand": Color(0.98, 0.88, 0.6), "rock": Color(0.6, 0.42, 0.24), "shelf": Color(0.75, 0.95, 0.9)},
 			"kind": "glass", "seed": 223, "dot": Color(1.0, 0.8, 0.4),
 			"land": [Color(0.8, 0.6, 0.3), Color(0.92, 0.74, 0.4), Color(0.98, 0.88, 0.6), Color(1.0, 0.97, 0.88)],
@@ -390,7 +391,7 @@ const PLANETS := [
 			"caps": 0.0, "craters": 0,
 			"clouds": 0.15, "cloud_col": Color(1.0, 1.0, 1.0), "storms": [],
 			"atmo": Color(1.0, 0.85, 0.5), "atmo_k": 0.7, "atmo_thick": 0.07}},
-	{"name": "Ember", "system": 11, "angle": 230.0, "orbit": 520.0, "radius": 52.0, "spice": true, "cheap": [7], "dear": [2, 0],
+	{"name": "Ember", "dev": 2, "res": 3, "system": 11, "angle": 230.0, "orbit": 520.0, "radius": 52.0, "spice": true, "cheap": [7], "dear": [2, 0],
 		"look": {"gen": {"type": "desert", "plates": 15, "cont": 0.5, "mountains": 0.4, "hills": 0.25, "relief": 0.1, "crags": 0.04, "erg": 0.0, "massif_at": 0.72, "canyon_at": 0.9, "draa_n": 16, "bend": 0.16, "dune_k": 0.35, "slip_k": 0.25, "reg": 0.42, "tone": 0.6, "tone_k": 0.22, "crescents": 0.0, "rock": Color(0.26, 0.04, 0.16), "salt": Color(1, 0.82, 0.92), "pans": 0.06},
 			"kind": "desert", "seed": 227, "dot": Color(1.0, 0.3, 0.75), "dunes": 1.0,
 			"land": [Color(0.36, 0.04, 0.24), Color(0.7, 0.1, 0.46), Color(0.94, 0.3, 0.68), Color(1.0, 0.62, 0.86)],
@@ -399,7 +400,7 @@ const PLANETS := [
 			"clouds": 0.16, "cloud_col": Color(1.0, 0.72, 0.9), "storms": [[-12.0, 140.0, 28.0]],
 			"atmo": Color(1.0, 0.4, 0.8), "atmo_k": 0.85, "atmo_thick": 0.07}},
 	# 30-31 Sable (Eta Carinae, a hypergiant): relics and ore, and Cerule, a spice world (pirate country: "danger")
-	{"name": "Shroud", "system": 12, "angle": 150.0, "orbit": 440.0, "radius": 60.0, "capital": true, "cheap": [6, 2], "dear": [0, 4],
+	{"name": "Shroud", "dev": 3, "res": 2, "system": 12, "angle": 150.0, "orbit": 440.0, "radius": 60.0, "capital": true, "cheap": [6, 2], "dear": [0, 4],
 		"look": {"gen": {"type": "terra", "plates": 14, "cont": 0.55, "mountains": 0.45, "hills": 0.25, "continents": 0.4, "wet": 0.1, "belts": 0.25, "warm": 0.15, "relief": 0.08, "crags": 0.04, "fine": 0.02, "veg": Color(0.32, 0.24, 0.44), "sand": Color(0.6, 0.55, 0.7), "rock": Color(0.2, 0.16, 0.26), "shelf": Color(0.35, 0.4, 0.62)},
 			"kind": "rock", "seed": 229, "dot": Color(0.6, 0.45, 0.85),
 			"land": [Color(0.1, 0.08, 0.14), Color(0.22, 0.18, 0.3), Color(0.38, 0.32, 0.48), Color(0.62, 0.58, 0.7)],
@@ -408,7 +409,7 @@ const PLANETS := [
 			"clouds": 0.4, "cloud_col": Color(0.7, 0.62, 0.85), "storms": [[22.0, 20.0, 32.0], [-18.0, 230.0, 26.0]],
 			"atmo": Color(0.7, 0.5, 1.0), "atmo_k": 0.9, "atmo_thick": 0.08}},
 	# a spice world (was Scald, a lava world with no port, until 2026-12-21): blue sand that shifts hue across its dunes
-	{"name": "Cerule", "system": 12, "angle": 320.0, "orbit": 540.0, "radius": 56.0, "spice": true, "cheap": [8], "dear": [0, 5],
+	{"name": "Cerule", "dev": 2, "res": 3, "system": 12, "angle": 320.0, "orbit": 540.0, "radius": 56.0, "spice": true, "cheap": [8], "dear": [0, 5],
 		"look": {"gen": {"type": "desert", "plates": 11, "cont": 0.45, "mountains": 0.3, "hills": 0.2, "relief": 0.08, "crags": 0.03, "erg": 0.25, "massif_at": 0.86, "draa_n": 30, "bend": 0.07, "dune_k": 0.4, "slip_k": 0.3, "reg": 0.45, "tone": 0.6, "tone_k": 0.25, "crescents": 0.0, "star_f": 16.0, "rock": Color(0.04, 0.08, 0.26), "salt": Color(0.85, 0.95, 1)},
 			"kind": "desert", "seed": 233, "dot": Color(0.3, 0.6, 1.0), "dunes": 1.0, "iridescent": 1.0,
 			"land": [Color(0.04, 0.1, 0.34), Color(0.1, 0.3, 0.7), Color(0.26, 0.58, 0.95), Color(0.66, 0.86, 1.0)],
@@ -428,14 +429,14 @@ const PLANETS := [
 			"sea": 0.0, "caps": 0.0, "craters": 0,
 			"clouds": 0.92, "cloud_col": Color(1.0, 0.92, 0.7), "storms": [],
 			"atmo": Color(1.0, 0.88, 0.6), "atmo_k": 1.3, "atmo_thick": 0.1}},
-	{"name": "Earth", "system": 13, "angle": 250.0, "orbit": 310.0, "radius": 30.0, "cheap": [3, 4], "dear": [6],
+	{"name": "Earth", "dev": 3, "res": 3, "system": 13, "angle": 250.0, "orbit": 310.0, "radius": 30.0, "cheap": [3, 4], "dear": [6],
 		"look": {"gen": {"type": "real", "src": "earth.jpg", "water": true, "sat": 1.05, "gain": 1.04}, "kind": "earth", "seed": 251, "dot": Color(0.3, 0.55, 0.95), "freq": 1.05,
 			"land": [Color(0.22, 0.4, 0.16), Color(0.3, 0.44, 0.2), Color(0.46, 0.42, 0.28), Color(0.62, 0.58, 0.52)],
 			"sea": 0.68, "sea_deep": Color(0.01, 0.06, 0.2), "sea_shallow": Color(0.06, 0.3, 0.5), "liquid": "water",
 			"caps": 0.09, "craters": 0,
 			"clouds": 0.5, "cloud_col": Color(1.0, 1.0, 1.0), "storms": [[18.0, 300.0, 22.0], [-20.0, 80.0, 20.0], [45.0, 170.0, 26.0]],
 			"atmo": Color(0.38, 0.62, 1.0), "atmo_k": 1.0, "atmo_thick": 0.08}},
-	{"name": "Mars", "system": 13, "angle": 10.0, "orbit": 400.0, "radius": 19.0, "cheap": [2], "dear": [6],
+	{"name": "Mars", "dev": 2, "res": 2, "system": 13, "angle": 10.0, "orbit": 400.0, "radius": 19.0, "cheap": [2], "dear": [6],
 		"look": {"gen": {"type": "real", "src": "mars.png", "sat": 1.15, "contrast": 1.5, "gain": 1.4}, "kind": "rock", "seed": 257, "dot": Color(0.85, 0.42, 0.24),
 			"land": [Color(0.36, 0.16, 0.1), Color(0.6, 0.28, 0.14), Color(0.74, 0.4, 0.22), Color(0.84, 0.56, 0.36)],
 			"sea": 0.0, "caps": 0.07, "craters": 30,
@@ -476,7 +477,7 @@ const PLANETS := [
 			"clouds": 0.0, "cloud_col": Color(0.9, 0.95, 1.0), "storms": [],
 			"atmo": Color(0.36, 0.55, 1.0), "atmo_k": 1.0, "atmo_thick": 0.08}},
 	# 40-45 Sol's moons you can reach (in the plane): the Moon; Jupiter's four Galileans; Saturn's Titan
-	{"name": "Moon", "system": 13, "parent": 34, "angle": 140.0, "orbit": 120.0, "radius": 9.0, "cheap": [5], "dear": [6],
+	{"name": "Moon", "dev": 1, "res": 1, "system": 13, "parent": 34, "angle": 140.0, "orbit": 120.0, "radius": 9.0, "cheap": [5], "dear": [6],
 		"look": {"gen": {"type": "real", "src": "moon.jpg", "contrast": 1.55, "sat": 0.8, "gain": 0.95}, "kind": "rock", "seed": 281, "dot": Color(0.8, 0.8, 0.8), "res": 512, "freq": 1.1,
 			"land": [Color(0.24, 0.24, 0.25), Color(0.46, 0.46, 0.46), Color(0.66, 0.66, 0.65), Color(0.78, 0.78, 0.77)],
 			"sea": 0.0, "caps": 0.0, "craters": 80, "clouds": 0.0,
@@ -487,7 +488,7 @@ const PLANETS := [
 			"sea": 0.05, "sea_deep": Color(0.2, 0.08, 0.04), "sea_shallow": Color(0.9, 0.4, 0.1), "liquid": "lava",
 			"glow": Color(1.0, 0.45, 0.1), "caps": 0.0, "craters": 0, "clouds": 0.0,
 			"atmo": Color(0, 0, 0), "atmo_k": 0.0, "atmo_thick": 0.0}},
-	{"name": "Europa", "system": 13, "parent": 36, "angle": 260.0, "orbit": 215.0, "radius": 8.0, "cheap": [0], "dear": [6],
+	{"name": "Europa", "dev": 1, "res": 1, "system": 13, "parent": 36, "angle": 260.0, "orbit": 215.0, "radius": 8.0, "cheap": [0], "dear": [6],
 		"look": {"gen": {"type": "real", "src": "europa.png", "fill_poles": true, "eq": 0.8, "eq_con": 0.5, "soften": 0.4, "contrast": 0.75,
 				"poles_at": 62.0, "poles_gen": {"type": "moon", "base": 0.72, "mottle": 0.1, "lineae": 40, "chaos": 0.0, "linea_col": Color(0.62, 0.42, 0.3), "craters": 2, "rays": 0},
 				"tint": [Color(0.48, 0.3, 0.2), Color(0.76, 0.62, 0.5), Color(0.92, 0.87, 0.79), Color(0.99, 0.97, 0.93)]},
@@ -507,7 +508,7 @@ const PLANETS := [
 			"land": [Color(0.14, 0.12, 0.11), Color(0.26, 0.23, 0.2), Color(0.4, 0.36, 0.32), Color(0.66, 0.62, 0.58)],
 			"sea": 0.0, "caps": 0.0, "craters": 120, "clouds": 0.0,
 			"atmo": Color(0, 0, 0), "atmo_k": 0.0, "atmo_thick": 0.0}},
-	{"name": "Titan", "system": 13, "parent": 37, "angle": 120.0, "orbit": 165.0, "radius": 13.0, "cheap": [2], "dear": [6],
+	{"name": "Titan", "dev": 1, "res": 1, "system": 13, "parent": 37, "angle": 120.0, "orbit": 165.0, "radius": 13.0, "cheap": [2], "dear": [6],
 		"look": {"gen": {"type": "real", "src": "titan.png", "fill_poles": true, "eq": 0.8, "contrast": 0.85, "deck": "titan",
 				"tint": [Color(0.34, 0.2, 0.08), Color(0.58, 0.37, 0.16), Color(0.8, 0.57, 0.3)]}, "cloud_grain": 0.1, "kind": "desert", "seed": 313, "dot": Color(0.9, 0.62, 0.3), "res": 512,
 			"land": [Color(0.32, 0.22, 0.12), Color(0.5, 0.34, 0.18), Color(0.62, 0.46, 0.26), Color(0.72, 0.58, 0.38)],
@@ -515,14 +516,14 @@ const PLANETS := [
 			"clouds": 0.85, "cloud_col": Color(0.92, 0.6, 0.26), "storms": [],
 			"atmo": Color(1.0, 0.62, 0.25), "atmo_k": 1.3, "atmo_thick": 0.12}},
 	# 46-47 Ivren (M13), the layer above the plane
-	{"name": "Halde", "system": 14, "angle": 40.0, "orbit": 280.0, "radius": 56.0, "cheap": [2, 3], "dear": [0, 4],
+	{"name": "Halde", "dev": 1, "res": 2, "system": 14, "angle": 40.0, "orbit": 280.0, "radius": 56.0, "cheap": [2, 3], "dear": [0, 4],
 		"look": {"gen": {"type": "desert", "plates": 16, "cont": 0.55, "mountains": 0.3, "hills": 0.3, "relief": 0.12, "crags": 0.05, "erg": -0.3, "massif_at": 0.5, "canyon_at": 0.86, "terraces": 14.0, "erode": 0.9, "draa_n": 20, "dune_k": 0.3, "slip_k": 0.2, "reg": 0.55, "tone": 0.6, "tone_k": 0.15, "crescents": 0.0, "frost": 0.6, "rock": Color(0.5, 0.24, 0.12), "salt": Color(0.98, 0.9, 0.78)},
 			"kind": "desert", "seed": 401, "dot": Color(0.88, 0.66, 0.44),
 			"land": [Color(0.4, 0.2, 0.12), Color(0.7, 0.42, 0.24), Color(0.88, 0.66, 0.44), Color(0.98, 0.88, 0.7)],
 			"sea": 0.0, "caps": 0.04, "craters": 0,
 			"clouds": 0.22, "cloud_col": Color(0.98, 0.88, 0.7), "storms": [[20.0, 60.0, 28.0]],
 			"atmo": Color(1, 0.7, 0.45), "atmo_k": 0.75, "atmo_thick": 0.07}},
-	{"name": "Wenna", "system": 14, "angle": 220.0, "orbit": 400.0, "radius": 70.0, "cheap": [5], "dear": [6],
+	{"name": "Wenna", "dev": 1, "res": 1, "system": 14, "angle": 220.0, "orbit": 400.0, "radius": 70.0, "cheap": [5], "dear": [6],
 		"ring": [1.6, 2.2, 70.0], "ring_tex": "wenna",
 		"look": {"gen": {"type": "giant", "bands": 12, "contrast": 0.5, "turb": 0.6, "festoons": 0.3, "curls": 0.9, "edge": 0.12, "streak": 0.1, "polar": 58.0, "polar_col": Color(0.42, 0.3, 0.5), "hood": 0.3, "hood_col": Color(0.9, 0.82, 0.92), "pearls": 3,
 				"ovals": [[-34.0, 300.0, 6.0, Color(0.3, 0.2, 0.36)]], "ring": {"kind": "narrow", "seed": 41, "count": 12}},
@@ -532,7 +533,7 @@ const PLANETS := [
 			"clouds": 0.0, "cloud_col": Color(0.96, 0.9, 0.96), "storms": [[-18.0, 120.0, 26.0]],
 			"atmo": Color(0.8, 0.6, 1), "atmo_k": 1.1, "atmo_thick": 0.11}},
 	# 48-49 Calder (M5), the layer above the plane
-	{"name": "Brae", "system": 15, "angle": 120.0, "orbit": 260.0, "radius": 46.0, "cheap": [0, 5], "dear": [2],
+	{"name": "Brae", "dev": 1, "res": 2, "system": 15, "angle": 120.0, "orbit": 260.0, "radius": 46.0, "cheap": [0, 5], "dear": [2],
 		"look": {"gen": {"type": "ice", "plates": 12, "cont": 0.45, "mountains": 0.3, "hills": 0.2, "relief": 0.04, "crags": 0.02, "leads_n": 12, "lead_w": 0.005, "leads_open": 0.2, "plains": 1.0, "open_at": 0.6, "snow_blue": 0.1, "blue_ice": Color(0.5, 0.68, 0.86), "rock": Color(0.34, 0.34, 0.36)},
 			"kind": "ice", "seed": 413, "dot": Color(0.88, 0.93, 0.98),
 			"land": [Color(0.5, 0.6, 0.72), Color(0.7, 0.8, 0.9), Color(0.88, 0.93, 0.98), Color(1, 1, 1)],
@@ -540,7 +541,7 @@ const PLANETS := [
 			"caps": 0.0, "craters": 8,
 			"clouds": 0.3, "cloud_col": Color(0.95, 0.98, 1.0), "storms": [],
 			"atmo": Color(0.5, 0.72, 1), "atmo_k": 0.8, "atmo_thick": 0.07}},
-	{"name": "Tolt", "system": 15, "angle": 300.0, "orbit": 380.0, "radius": 40.0, "cheap": [4], "dear": [3, 6],
+	{"name": "Tolt", "dev": 1, "res": 2, "system": 15, "angle": 300.0, "orbit": 380.0, "radius": 40.0, "cheap": [4], "dear": [3, 6],
 		"look": {"gen": {"type": "real", "src": "ganymede.png", "flip": "v", "shift": 0.4, "fill_poles": true, "eq": 0.6,
 				"tint": [Color(0.32, 0.3, 0.32), Color(0.5, 0.47, 0.47), Color(0.7, 0.67, 0.65), Color(0.88, 0.86, 0.84)]},
 			"kind": "rock", "seed": 419, "dot": Color(0.56, 0.54, 0.52),
@@ -548,7 +549,7 @@ const PLANETS := [
 			"sea": 0.0, "caps": 0.0, "craters": 50, "clouds": 0.0,
 			"atmo": Color(0, 0, 0), "atmo_k": 0.0, "atmo_thick": 0.0}},
 	# 50-51 Thessa (M56), the layer above the plane
-	{"name": "Cairn", "system": 16, "angle": 200.0, "orbit": 270.0, "radius": 50.0, "cheap": [2, 4], "dear": [0, 6],
+	{"name": "Cairn", "dev": 1, "res": 2, "system": 16, "angle": 200.0, "orbit": 270.0, "radius": 50.0, "cheap": [2, 4], "dear": [0, 6],
 		"look": {"gen": {"type": "lava", "plates": 9, "crust_lift": 1.3, "relief": 0.09, "crags": 0.04, "fine": 0.01, "cont": 0.5, "mountains": 0.45, "hills": 0.15, "volcanoes": 24},
 			"kind": "lava", "seed": 425, "dot": Color(0.95, 0.4, 0.15),
 			"land": [Color(0.12, 0.08, 0.07), Color(0.26, 0.16, 0.12), Color(0.42, 0.26, 0.18), Color(0.6, 0.42, 0.3)],
@@ -556,7 +557,7 @@ const PLANETS := [
 			"glow": Color(1.0, 0.42, 0.1), "caps": 0.0, "craters": 0,
 			"clouds": 0.2, "cloud_col": Color(0.4, 0.36, 0.34), "storms": [],
 			"atmo": Color(1.0, 0.45, 0.2), "atmo_k": 0.6, "atmo_thick": 0.06}},
-	{"name": "Mereth", "system": 16, "angle": 30.0, "orbit": 390.0, "radius": 60.0, "cheap": [3, 5], "dear": [6],
+	{"name": "Mereth", "dev": 1, "res": 3, "system": 16, "angle": 30.0, "orbit": 390.0, "radius": 60.0, "cheap": [3, 5], "dear": [6],
 		"look": {"gen": {"sea_deep": Color(0.04, 0.08, 0.13), "sea_shallow": Color(0.16, 0.3, 0.36), "type": "terra", "plates": 12, "cont": 0.6, "mountains": 0.45, "hills": 0.2, "continents": 0.45, "wet": 0.0, "belts": 0.3, "warm": 0.05, "relief": 0.06, "crags": 0.03, "fine": 0.02, "veg": Color(0.3, 0.36, 0.2), "sand": Color(0.76, 0.7, 0.54), "rock": Color(0.46, 0.42, 0.36), "shelf": Color(0.3, 0.55, 0.6)},
 			"kind": "ocean", "seed": 431, "dot": Color(0.14, 0.5, 0.6),
 			"land": [Color(0.62, 0.52, 0.34), Color(0.5, 0.42, 0.26), Color(0.38, 0.4, 0.24), Color(0.84, 0.8, 0.66)],
@@ -565,7 +566,7 @@ const PLANETS := [
 			"clouds": 0.45, "cloud_col": Color(1.0, 1.0, 1.0), "storms": [[18.0, 40.0, 32.0], [-22.0, 210.0, 26.0]],
 			"atmo": Color(0.4, 0.8, 0.95), "atmo_k": 1.0, "atmo_thick": 0.09}},
 	# 52-53 Ombral (M14), the layer above the plane
-	{"name": "Sorrel", "system": 17, "angle": 80.0, "orbit": 270.0, "radius": 52.0, "cheap": [5, 6], "dear": [0, 2],
+	{"name": "Sorrel", "dev": 1, "res": 1, "system": 17, "angle": 80.0, "orbit": 270.0, "radius": 52.0, "cheap": [5, 6], "dear": [0, 2],
 		"look": {"gen": {"type": "terra", "plates": 16, "cont": 0.5, "mountains": 0.3, "hills": 0.2, "continents": 0.3, "wet": -0.4, "belts": 0.2, "warm": 0.2, "relief": 0.06, "crags": 0.02, "fine": 0.02, "veg": Color(0.78, 0.7, 0.62), "sand": Color(0.96, 0.93, 0.88), "rock": Color(0.6, 0.52, 0.46), "shelf": Color(0.85, 0.8, 0.45)},
 			"kind": "salt", "seed": 437, "dot": Color(0.94, 0.9, 0.86),
 			"land": [Color(0.7, 0.62, 0.56), Color(0.84, 0.78, 0.72), Color(0.94, 0.9, 0.86), Color(1, 0.98, 0.96)],
@@ -573,7 +574,7 @@ const PLANETS := [
 			"caps": 0.0, "craters": 0,
 			"clouds": 0.12, "cloud_col": Color(1.0, 1.0, 1.0), "storms": [],
 			"atmo": Color(0.9, 0.85, 0.8), "atmo_k": 0.6, "atmo_thick": 0.06}},
-	{"name": "Parr", "system": 17, "angle": 250.0, "orbit": 390.0, "radius": 66.0, "cheap": [4], "dear": [3],
+	{"name": "Parr", "dev": 1, "res": 1, "system": 17, "angle": 250.0, "orbit": 390.0, "radius": 66.0, "cheap": [4], "dear": [3],
 		"look": {"gen": {"type": "giant", "bands": 28, "contrast": 1.1, "turb": 1.1, "festoons": 1.2, "curls": 1.1, "edge": 0.08, "streak": 0.14, "polar": 62.0, "polar_col": Color(0.48, 0.38, 0.3), "pearls": 18,
 				"hues": [Color(0.9, 0.6, 0.3), Color(0.98, 0.94, 0.86), Color(0.5, 0.3, 0.2)],
 				"ovals": [[-20.0, 230.0, 8.0, Color(0.85, 0.42, 0.22)], [34.0, 90.0, 3.5, Color(0.98, 0.95, 0.88)], [-40.0, 20.0, 2.5, Color(0.98, 0.95, 0.88)]]},
@@ -583,14 +584,14 @@ const PLANETS := [
 			"clouds": 0.0, "cloud_col": Color(0.98, 0.92, 0.8), "storms": [[-18.0, 120.0, 26.0]],
 			"atmo": Color(1, 0.82, 0.5), "atmo_k": 1.1, "atmo_thick": 0.11}},
 	# 54-55 Fenn (NGC 4147), the layer above the plane
-	{"name": "Ashby", "system": 18, "angle": 160.0, "orbit": 250.0, "radius": 48.0, "cheap": [5], "dear": [0, 2],
+	{"name": "Ashby", "dev": 1, "res": 2, "system": 18, "angle": 160.0, "orbit": 250.0, "radius": 48.0, "cheap": [5], "dear": [0, 2],
 		"look": {"gen": {"type": "terra", "plates": 14, "cont": 0.55, "mountains": 0.5, "hills": 0.3, "continents": 0.3, "wet": -0.6, "belts": 0.1, "warm": 0.2, "relief": 0.1, "crags": 0.05, "fine": 0.02, "veg": Color(0.3, 0.24, 0.32), "sand": Color(0.55, 0.46, 0.6), "rock": Color(0.12, 0.1, 0.14), "shelf": Color(0.7, 0.55, 0.9)},
 			"kind": "glass", "seed": 449, "dot": Color(0.34, 0.46, 0.8),
 			"land": [Color(0.14, 0.12, 0.16), Color(0.3, 0.24, 0.32), Color(0.56, 0.46, 0.6), Color(0.8, 0.72, 0.86)],
 			"sea": 0.3, "sea_deep": Color(0.04, 0.08, 0.16), "sea_shallow": Color(0.34, 0.46, 0.8), "liquid": "glass",
 			"caps": 0.0, "craters": 0, "clouds": 0.0,
 			"atmo": Color(0.6, 0.6, 1), "atmo_k": 0.45, "atmo_thick": 0.05}},
-	{"name": "Wick", "system": 18, "angle": 340.0, "orbit": 360.0, "radius": 44.0, "cheap": [3, 6], "dear": [4],
+	{"name": "Wick", "dev": 1, "res": 2, "system": 18, "angle": 340.0, "orbit": 360.0, "radius": 44.0, "cheap": [3, 6], "dear": [4],
 		"look": {"gen": {"type": "desert", "plates": 13, "cont": 0.5, "mountains": 0.25, "hills": 0.3, "relief": 0.1, "crags": 0.04, "erg": -0.4, "massif_at": 0.8, "pans": 0.16, "draa_n": 24, "dune_k": 0.3, "slip_k": 0.2, "reg": 0.42, "tone": 0.6, "tone_k": 0.15, "crescents": 0.0, "frost": 0.7, "rock": Color(0.26, 0.22, 0.18), "salt": Color(0.96, 0.95, 0.9)},
 			"kind": "desert", "seed": 455, "dot": Color(0.8, 0.74, 0.62),
 			"land": [Color(0.36, 0.3, 0.24), Color(0.6, 0.52, 0.42), Color(0.8, 0.74, 0.62), Color(0.94, 0.9, 0.82)],
@@ -598,7 +599,7 @@ const PLANETS := [
 			"clouds": 0.22, "cloud_col": Color(0.94, 0.9, 0.82), "storms": [[20.0, 60.0, 28.0]],
 			"atmo": Color(0.9, 0.8, 0.66), "atmo_k": 0.75, "atmo_thick": 0.07}},
 	# 56-57 Yarrow (47 Tucanae), the layer below the plane
-	{"name": "Tarn", "system": 19, "angle": 10.0, "orbit": 290.0, "radius": 58.0, "cheap": [0, 4], "dear": [6, 5],
+	{"name": "Tarn", "dev": 1, "res": 3, "system": 19, "angle": 10.0, "orbit": 290.0, "radius": 58.0, "cheap": [0, 4], "dear": [6, 5],
 		"look": {"gen": {"sea_deep": Color(0.02, 0.12, 0.12), "sea_shallow": Color(0.1, 0.36, 0.32), "type": "terra", "plates": 40, "cont": 0.3, "mountains": 0.25, "hills": 0.25, "continents": 0.08, "wet": 0.15, "belts": 0.25, "warm": 0.25, "relief": 0.05, "crags": 0.02, "fine": 0.025, "veg": Color(0.3, 0.34, 0.18), "sand": Color(0.78, 0.66, 0.48), "rock": Color(0.42, 0.34, 0.26), "shelf": Color(0.35, 0.62, 0.6)},
 			"kind": "ocean", "seed": 461, "dot": Color(0.1, 0.46, 0.56),
 			"land": [Color(0.66, 0.5, 0.36), Color(0.5, 0.36, 0.24), Color(0.32, 0.36, 0.22), Color(0.86, 0.8, 0.7)],
@@ -606,7 +607,7 @@ const PLANETS := [
 			"caps": 0.05, "craters": 0,
 			"clouds": 0.45, "cloud_col": Color(1.0, 1.0, 1.0), "storms": [[18.0, 40.0, 32.0], [-22.0, 210.0, 26.0]],
 			"atmo": Color(0.4, 0.75, 1), "atmo_k": 1.0, "atmo_thick": 0.09}},
-	{"name": "Gorse", "system": 19, "angle": 190.0, "orbit": 400.0, "radius": 42.0, "cheap": [2], "dear": [3],
+	{"name": "Gorse", "dev": 1, "res": 2, "system": 19, "angle": 190.0, "orbit": 400.0, "radius": 42.0, "cheap": [2], "dear": [3],
 		"look": {"gen": {"type": "real", "src": "callisto.png", "flip": "h", "shift": 0.2, "fill_poles": true, "eq": 0.6, "contrast": 0.85,
 				"tint": [Color(0.36, 0.26, 0.2), Color(0.52, 0.4, 0.3), Color(0.7, 0.58, 0.46), Color(0.9, 0.82, 0.72)]},
 			"kind": "rock", "seed": 467, "dot": Color(0.68, 0.56, 0.46),
@@ -614,7 +615,7 @@ const PLANETS := [
 			"sea": 0.0, "caps": 0.0, "craters": 50, "clouds": 0.0,
 			"atmo": Color(0, 0, 0), "atmo_k": 0.0, "atmo_thick": 0.0}},
 	# 58-59 Sedge (M15), the layer below the plane
-	{"name": "Quill", "system": 20, "angle": 260.0, "orbit": 280.0, "radius": 50.0, "cheap": [0, 3], "dear": [2, 4],
+	{"name": "Quill", "dev": 1, "res": 2, "system": 20, "angle": 260.0, "orbit": 280.0, "radius": 50.0, "cheap": [0, 3], "dear": [2, 4],
 		"look": {"gen": {"type": "ice", "plates": 16, "cont": 0.55, "mountains": 0.55, "hills": 0.3, "relief": 0.08, "crags": 0.04, "plains": 0.3, "open_at": 0.5, "snow_blue": 0.45, "blue_ice": Color(0.3, 0.56, 0.86), "rock": Color(0.22, 0.24, 0.3)},
 			"kind": "ice", "seed": 473, "dot": Color(0.86, 0.9, 0.96),
 			"land": [Color(0.46, 0.56, 0.66), Color(0.66, 0.76, 0.86), Color(0.86, 0.9, 0.96), Color(1, 1, 1)],
@@ -622,7 +623,7 @@ const PLANETS := [
 			"caps": 0.0, "craters": 8,
 			"clouds": 0.3, "cloud_col": Color(0.95, 0.98, 1.0), "storms": [],
 			"atmo": Color(0.55, 0.78, 1), "atmo_k": 0.8, "atmo_thick": 0.07}},
-	{"name": "Dross", "system": 20, "angle": 90.0, "orbit": 380.0, "radius": 46.0, "cheap": [6], "dear": [5],
+	{"name": "Dross", "dev": 1, "res": 2, "system": 20, "angle": 90.0, "orbit": 380.0, "radius": 46.0, "cheap": [6], "dear": [5],
 		"look": {"gen": {"type": "lava", "plates": 14, "crust_lift": 1.4, "relief": 0.06, "crags": 0.02, "fine": 0.01, "cont": 0.5, "mountains": 0.25, "hills": 0.1, "volcanoes": 8, "ash": Color(0.52, 0.48, 0.42)},
 			"kind": "lava", "seed": 479, "dot": Color(0.95, 0.4, 0.15),
 			"land": [Color(0.1, 0.07, 0.07), Color(0.22, 0.14, 0.12), Color(0.36, 0.22, 0.16), Color(0.54, 0.38, 0.28)],
@@ -631,7 +632,7 @@ const PLANETS := [
 			"clouds": 0.2, "cloud_col": Color(0.4, 0.36, 0.34), "storms": [],
 			"atmo": Color(1.0, 0.45, 0.2), "atmo_k": 0.6, "atmo_thick": 0.06}},
 	# 60-61 Varn (M22), the layer below the plane
-	{"name": "Lusk", "system": 21, "angle": 140.0, "orbit": 300.0, "radius": 72.0, "cheap": [5, 3], "dear": [6],
+	{"name": "Lusk", "dev": 1, "res": 1, "system": 21, "angle": 140.0, "orbit": 300.0, "radius": 72.0, "cheap": [5, 3], "dear": [6],
 		"look": {"gen": {"type": "giant", "bands": 8, "contrast": 0.55, "turb": 0.6, "festoons": 0.0, "curls": 0.5, "edge": 0.18, "streak": 0.15, "polar": 64.0, "polar_col": Color(0.2, 0.3, 0.55), "pearls": 5,
 				"ovals": [[-22.0, 150.0, 7.0, Color(0.12, 0.18, 0.42)], [-30.0, 190.0, 2.0, Color(0.95, 0.97, 1)]]},
 			"kind": "gas", "seed": 485, "dot": Color(0.54, 0.68, 0.86), "bands": 8.0,
@@ -639,7 +640,7 @@ const PLANETS := [
 			"sea": 0.0, "caps": 0.0, "craters": 0, "spot": Color(0.86, 0.92, 0.98), "spot_k": 0.7,
 			"clouds": 0.0, "cloud_col": Color(0.86, 0.92, 0.98), "storms": [[-18.0, 120.0, 26.0]],
 			"atmo": Color(0.5, 0.7, 1), "atmo_k": 1.1, "atmo_thick": 0.11}},
-	{"name": "Scree", "system": 21, "angle": 320.0, "orbit": 410.0, "radius": 38.0, "cheap": [2, 4], "dear": [0],
+	{"name": "Scree", "dev": 1, "res": 2, "system": 21, "angle": 320.0, "orbit": 410.0, "radius": 38.0, "cheap": [2, 4], "dear": [0],
 		"look": {"gen": {"type": "real", "src": "moon.jpg", "flip": "h", "shift": 0.15, "contrast": 1.2, "two_tone": [0.85, Color(0.22, 0.15, 0.1)],
 				"tint": [Color(0.42, 0.4, 0.42), Color(0.62, 0.6, 0.62), Color(0.82, 0.8, 0.82), Color(0.95, 0.94, 0.95)]},
 			"kind": "rock", "seed": 491, "dot": Color(0.6, 0.58, 0.6),
@@ -647,7 +648,7 @@ const PLANETS := [
 			"sea": 0.0, "caps": 0.0, "craters": 50, "clouds": 0.0,
 			"atmo": Color(0, 0, 0), "atmo_k": 0.0, "atmo_thick": 0.0}},
 	# 62-63 Ilis (M54), the layer below the plane
-	{"name": "Rook", "system": 22, "angle": 300.0, "orbit": 270.0, "radius": 54.0, "cheap": [6, 2], "dear": [0, 4],
+	{"name": "Rook", "dev": 1, "res": 2, "system": 22, "angle": 300.0, "orbit": 270.0, "radius": 54.0, "cheap": [6, 2], "dear": [0, 4],
 		"look": {"gen": {"type": "desert", "plates": 14, "cont": 0.55, "mountains": 0.35, "hills": 0.25, "relief": 0.1, "crags": 0.04, "erg": -0.25,
 				"massif_at": 0.6, "canyon_at": 0.92, "frost": 0.85, "rift": [80.0, 40.0, 0.06], "terraces": 9.0, "draa_n": 18, "bend": 0.14, "rock": Color(0.42, 0.16, 0.08), "salt": Color(0.95, 0.88, 0.8),
 				"dune_k": 0.35, "slip_k": 0.22, "reg": 0.5, "tone": 0.58, "tone_k": 0.15, "crescents": 0.0},
@@ -656,7 +657,7 @@ const PLANETS := [
 			"sea": 0.0, "caps": 0.04, "craters": 0,
 			"clouds": 0.22, "cloud_col": Color(0.98, 0.8, 0.58), "storms": [[20.0, 60.0, 28.0]],
 			"atmo": Color(1, 0.6, 0.36), "atmo_k": 0.75, "atmo_thick": 0.07}},
-	{"name": "Hollin", "system": 22, "angle": 120.0, "orbit": 390.0, "radius": 48.0, "cheap": [5], "dear": [3, 4],
+	{"name": "Hollin", "dev": 1, "res": 1, "system": 22, "angle": 120.0, "orbit": 390.0, "radius": 48.0, "cheap": [5], "dear": [3, 4],
 		"look": {"gen": {"type": "terra", "plates": 24, "cont": 0.45, "mountains": 0.3, "hills": 0.2, "continents": 0.2, "wet": -0.4, "belts": 0.2, "warm": -0.1, "relief": 0.06, "crags": 0.02, "fine": 0.02, "veg": Color(0.74, 0.7, 0.74), "sand": Color(0.95, 0.94, 0.96), "rock": Color(0.55, 0.5, 0.54), "shelf": Color(0.7, 0.85, 0.55)},
 			"kind": "salt", "seed": 503, "dot": Color(0.92, 0.9, 0.92),
 			"land": [Color(0.66, 0.6, 0.62), Color(0.8, 0.76, 0.78), Color(0.92, 0.9, 0.92), Color(1, 1, 1)],
@@ -665,7 +666,7 @@ const PLANETS := [
 			"clouds": 0.12, "cloud_col": Color(1.0, 1.0, 1.0), "storms": [],
 			"atmo": Color(0.9, 0.88, 0.95), "atmo_k": 0.6, "atmo_thick": 0.06}},
 	# 64-65 Tamsin (NGC 2808), the layer below the plane
-	{"name": "Fable", "system": 23, "angle": 60.0, "orbit": 280.0, "radius": 60.0, "cheap": [0, 3], "dear": [2, 6],
+	{"name": "Fable", "dev": 1, "res": 3, "system": 23, "angle": 60.0, "orbit": 280.0, "radius": 60.0, "cheap": [0, 3], "dear": [2, 6],
 		"look": {"gen": {"warm": 0.2, "sea_deep": Color(0.02, 0.08, 0.26), "sea_shallow": Color(0.08, 0.36, 0.62), "type": "terra", "plates": 22, "cont": 0.5, "mountains": 0.35, "hills": 0.22, "continents": 0.25, "wet": 0.05, "belts": 0.35, "relief": 0.05, "crags": 0.02, "fine": 0.02, "veg": Color(0.28, 0.42, 0.2), "sand": Color(0.86, 0.76, 0.56), "rock": Color(0.5, 0.44, 0.36), "shelf": Color(0.32, 0.64, 0.7)},
 			"kind": "ocean", "seed": 509, "dot": Color(0.16, 0.52, 0.62),
 			"land": [Color(0.7, 0.56, 0.4), Color(0.56, 0.44, 0.3), Color(0.4, 0.42, 0.28), Color(0.88, 0.84, 0.72)],
@@ -673,7 +674,7 @@ const PLANETS := [
 			"caps": 0.05, "craters": 0,
 			"clouds": 0.45, "cloud_col": Color(1.0, 1.0, 1.0), "storms": [[18.0, 40.0, 32.0], [-22.0, 210.0, 26.0]],
 			"atmo": Color(0.45, 0.8, 1), "atmo_k": 1.0, "atmo_thick": 0.09}},
-	{"name": "Gloam", "system": 23, "angle": 240.0, "orbit": 380.0, "radius": 46.0, "cheap": [5, 4], "dear": [2],
+	{"name": "Gloam", "dev": 1, "res": 2, "system": 23, "angle": 240.0, "orbit": 380.0, "radius": 46.0, "cheap": [5, 4], "dear": [2],
 		"look": {"gen": {"type": "desert", "plates": 14, "cont": 0.5, "mountains": 0.4, "hills": 0.25, "relief": 0.1, "crags": 0.05, "erg": 0.05, "massif_at": 0.66, "canyon_at": 0.92, "pans": 0.14, "draa_n": 18, "bend": 0.12, "dune_k": 0.35, "slip_k": 0.25, "reg": 0.4, "tone": 0.62, "tone_k": 0.15, "crescents": 0.0, "rock": Color(0.08, 0.05, 0.05), "salt": Color(0.98, 0.7, 0.3)},
 			"kind": "glass", "seed": 515, "dot": Color(0.24, 0.54, 0.5),
 			"land": [Color(0.18, 0.1, 0.08), Color(0.38, 0.22, 0.14), Color(0.68, 0.44, 0.24), Color(0.88, 0.7, 0.46)],
@@ -681,14 +682,14 @@ const PLANETS := [
 			"caps": 0.0, "craters": 0, "clouds": 0.0,
 			"atmo": Color(0.7, 0.5, 1), "atmo_k": 0.45, "atmo_thick": 0.05}},
 	# 66-67 Orrin (NGC 1851), the layer below the plane
-	{"name": "Wold", "system": 24, "angle": 180.0, "orbit": 290.0, "radius": 58.0, "cheap": [2, 6], "dear": [0, 5],
+	{"name": "Wold", "dev": 1, "res": 2, "system": 24, "angle": 180.0, "orbit": 290.0, "radius": 58.0, "cheap": [2, 6], "dear": [0, 5],
 		"look": {"gen": {"type": "desert", "plates": 10, "cont": 0.45, "mountains": 0.3, "hills": 0.15, "relief": 0.08, "crags": 0.03, "erg": 0.5, "massif_at": 0.92, "draa_n": 12, "bend": 0.05, "dune_k": 0.5, "slip_k": 0.35, "reg": 0.5, "tone": 0.6, "tone_k": 0.12, "crescents": 0.0, "frost": 0.8, "rock": Color(0.3, 0.18, 0.1), "salt": Color(0.98, 0.94, 0.82)},
 			"kind": "desert", "seed": 521, "dot": Color(0.86, 0.72, 0.5),
 			"land": [Color(0.42, 0.28, 0.16), Color(0.68, 0.5, 0.3), Color(0.86, 0.72, 0.5), Color(0.96, 0.9, 0.74)],
 			"sea": 0.0, "caps": 0.04, "craters": 0,
 			"clouds": 0.22, "cloud_col": Color(0.96, 0.9, 0.74), "storms": [[20.0, 60.0, 28.0]],
 			"atmo": Color(1, 0.78, 0.5), "atmo_k": 0.75, "atmo_thick": 0.07}},
-	{"name": "Cress", "system": 24, "angle": 20.0, "orbit": 400.0, "radius": 44.0, "cheap": [4], "dear": [3],
+	{"name": "Cress", "dev": 1, "res": 2, "system": 24, "angle": 20.0, "orbit": 400.0, "radius": 44.0, "cheap": [4], "dear": [3],
 		"look": {"gen": {"type": "terra", "plates": 18, "cont": 0.5, "mountains": 0.35, "hills": 0.22, "continents": 0.25, "wet": 0.1, "belts": 0.2, "warm": -0.25, "relief": 0.05, "crags": 0.02, "fine": 0.02, "veg": Color(0.32, 0.38, 0.3), "sand": Color(0.7, 0.7, 0.62), "rock": Color(0.44, 0.44, 0.46), "shelf": Color(0.4, 0.62, 0.72)},
 			"kind": "ice", "seed": 527, "dot": Color(0.88, 0.92, 0.96),
 			"land": [Color(0.52, 0.6, 0.68), Color(0.72, 0.8, 0.86), Color(0.88, 0.92, 0.96), Color(1, 1, 1)],
@@ -1009,6 +1010,100 @@ static func planet_parent(i: int) -> int:
 ## Does planet i have a port (docking, market, shipyard)? Worlds without one can be orbited, not docked at.
 static func is_market(i: int) -> bool:
 	return bool(PLANETS[i].get("market", true))
+
+
+## What a port sells: one to STOCK_MAX kinds of goods (the user, 2026-12-23: "each planet should only be able to sell
+## 6 different item types max", then "Some should have less than 6, 6 should just be the max, depends on the
+## development and resources of the planet"). It buys anything you bring; this limits only its shelves. Fixed for the
+## whole run, from two numbers in its row (Claude's picks, easy to tune there):
+## - dev, 0-3, how built up it is: house seats, the throne world and Earth 3, other house and Sol worlds 2, moons and
+##   the unclaimed systems 1, never 0 for a port with a market;
+## - res, 0-3, what the world yields: lush, ocean and spice worlds 3, desert, rock, ice, lava and glass 2, salt and gas
+##   giants 1, moons 1.
+## It sells dev + res kinds (at least 1, at most STOCK_MAX):
+## - always what it makes (its cheap goods), never what it wants (its dear goods: it imports them);
+## - common Spice at the spice world, every house seat, and in a system with no seat its first port, so every layer
+##   has some; Rose and Azure only at their own world and its system's seat (rare away from home);
+## - raw goods (water, ore, glass) by resources, up to res of them, those its kind can't yield left out
+##   (STOCK_LACKS: a gas giant has no ore or sand for glass, dry worlds no water to spare);
+## - made goods (silk, parts, relics) by development, up to dev of them (ice and lava worlds grow no silk, moons
+##   make no relics);
+## - which raw and made goods come first turns with the port's number, so neighbours differ.
+## Refuelling (RunState.fill) is a service, not the shelves: it works at every port. Traders and wrecks are not bound.
+const STOCK_MAX := 6
+const RAW := [0, 2, 5]
+const MADE := [3, 4, 6]
+const STOCK_LACKS := {"gas": [2, 5], "ice": [3], "lava": [0, 3], "salt": [0], "desert": [0]}
+static var _stock: Array = []
+
+
+static func stock(p: int) -> Array[int]:
+	if _stock.size() != PLANETS.size():
+		_build_stock()
+	var out: Array[int] = []
+	out.assign(_stock[p])
+	return out
+
+
+static func sells(p: int, g: int) -> bool:
+	return p >= 0 and p < PLANETS.size() and g in stock(p)
+
+
+static func port_dev(p: int) -> int:
+	return int(PLANETS[p].get("dev", 1))
+
+
+static func port_res(p: int) -> int:
+	return int(PLANETS[p].get("res", 1))
+
+
+static func _build_stock() -> void:
+	_stock.clear()
+	var seat := {} # system -> the port that sells common spice there
+	for p in markets():
+		if is_capital(p):
+			seat[planet_system(p)] = p
+	for p in markets():
+		if not seat.has(planet_system(p)):
+			seat[planet_system(p)] = p
+	for p in PLANETS.size():
+		var row: Dictionary = PLANETS[p]
+		if not is_market(p):
+			_stock.append([])
+			continue
+		var s := planet_system(p)
+		var dear: Array = row.get("dear", [])
+		var kind := String((row.get("look", {}) as Dictionary).get("kind", ""))
+		var lacks: Array = STOCK_LACKS.get(kind, []).duplicate()
+		if row.has("parent"):
+			lacks.append(6)
+		var n := clampi(port_dev(p) + port_res(p), 1, STOCK_MAX)
+		var out: Array[int] = []
+		for g in row.get("cheap", []):
+			if not int(g) in out:
+				out.append(int(g))
+		for g in SPICES:
+			var home := spice_source(g)
+			var ok := false
+			if g == SPICES[0]:
+				ok = p == home or seat.get(s, -1) == p
+			else:
+				ok = p == home or (home >= 0 and planet_system(home) == s and is_capital(p))
+			if ok and not g in out and not g in dear:
+				out.append(g)
+		for pair in [[RAW, port_res(p)], [MADE, port_dev(p)]]:
+			var kinds: Array = pair[0]
+			var took := 0
+			for k in kinds.size():
+				var g: int = kinds[(k + p) % kinds.size()]
+				if took >= int(pair[1]):
+					break
+				if g in dear or g in lacks:
+					continue
+				took += 1
+				if not g in out:
+					out.append(g)
+		_stock.append(out.slice(0, n))
 
 
 static func is_capital(i: int) -> bool:
