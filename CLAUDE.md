@@ -741,9 +741,18 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   the retired skin pictures are no longer loaded. `Skins.theme(skin)` builds every variation from it (Button,
   BuyButton = main, SellButton, Tab, Bay, BayPanel, SlotLit, Inset, RoundButton, Seal, PanelContainer, ProgressBar,
   HSeparator), so every panel on a Skins theme moved at once. **The local look stays** (the user's "reflect the local
-  to some degree"): a skin is now only `tint` (the ceramic's colour), `back` (the backdrop's light) and `glow` (the
-  accent) in `Skins.PAL`: desert warm sand and amber, glass cool pale ceramic and silver-blue, iron grey ceramic and
-  hazard orange. Amber on dark for text; teal (`buy_text`, the main-action glass, the seal) only for the chosen or
+  to some degree"): a skin is now only `tint` (the ceramic's colour), `metal` (a shift on the bronze pieces: buttons,
+  tabs, slots, wells), `back` (the backdrop's light) and `glow` (the accent) in `Skins.PAL`: desert warm sand, bronze
+  and amber; glass cool pale ceramic, gunmetal-blue metal and silver-blue; iron grey ceramic, steel and hazard
+  orange. Every glass area keeps 12-16 units clear inside (the content margins in `Kit.PIECES`). Also on the kit:
+  the market panel (frame in the skin's ceramic, the graph in a well), the chart's keys (amber symbols), card (set
+  course the main teal action) and legend (a well), the title's play disc (`round_main` scaled whole), the end
+  card (restart the main action), the ship viewer, and the top bar's keys and hull bar (`Skins.theme("desert")` on
+  it, an amber line under the strip). Each keeps its old look for `--ui-v1`. `tools/panel_shots.gd` takes stills of
+  every panel (old with `--ui-v1`). **Not applied, waiting on the user**: the flight console's materials moved toward
+  the kit (bronze shells and trim, amber foot strips, teal only on usable keys; tints and glows only, no geometry):
+  `tools/console_kit_look.gd` makes the still, now beside proposed. Known, not from the kit: the galactic market
+  overflows the screen held sideways (it did before too). Amber on dark for text; teal (`buy_text`, the main-action glass, the seal) only for the chosen or
   confirming thing. The wood, glass and iron pictures and `tools/bake_ui.gd` are retired (`Skins.theme_v1`, not
   called; the port's valance is hidden). `-- --ui-v1` on any run builds the old theme, for before-and-after
   pictures. `tools/kit_sheet.gd` draws every piece stretched (`--skin=`). The trade screen: hold and shop are
