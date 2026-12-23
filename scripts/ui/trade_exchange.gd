@@ -146,6 +146,9 @@ var _place_l: Label
 var _want: _WantMark
 var _want_cards: Array[int] = [] # hand indices that would earn the port's want sold together here (they glow)
 var _want_tip: Control # the want in plain words, in the ornate hologram frame, under the name (a tap opens it)
+var _ban_want: PortBanner # the two cloth banners hanging either side of the planet's cards (a190's PortBanner): the
+var _ban_side: PortBanner # port's want (a tap opens the tip) and who holds the port; children of the PortUI, under the cards
+var _ban_k := 0.0 # their unroll, from the entrance
 var _flank_l: HBoxContainer # (the name row's two sides, equal, so the name stands centred on the screen)
 var _flank_r: HBoxContainer
 var _sets_b: Button
@@ -255,6 +258,16 @@ func _ready() -> void:
 	get_parent().add_child.call_deferred(_holder)
 	get_parent().add_child.call_deferred(_sets_panel)
 	get_parent().add_child.call_deferred(_demand_card)
+	if port != null:
+		_ban_want = PortBanner.new(0)
+		_ban_want.name = "WantBanner"
+		_ban_want.tapped.connect(func() -> void: _show_want_tip(not _want_tip.visible))
+		_ban_side = PortBanner.new(1)
+		_ban_side.name = "SideBanner"
+		for b: PortBanner in [_ban_want, _ban_side]:
+			b.visible = false
+			port.add_child.call_deferred(b)
+			port.move_child.call_deferred(b, 1) # (over the backdrop, under the pages and so the cards)
 	add_child.call_deferred(_want_tip) # (top level: over the screen's own parts)
 
 
@@ -1655,6 +1668,11 @@ func refresh() -> void:
 	_want_cards = _want_cards_of(run, p)
 	_want.lit = not _want_cards.is_empty()
 	_want.queue_redraw()
+	if _ban_want != null:
+		_ban_want.set_want(_want.w, _want.spent, _want.days, _want.lit, _want.mult)
+		# who holds the port: a station by its system, a waystation nobody, Sol and Corith the Emperor
+		var s := Data.planet_system(p)
+		_ban_side.set_side(-1 if s < 0 else Data.system_holder(s))
 	if _want_tip.visible:
 		_show_want_tip(true)
 	_lay_hand()
@@ -2089,7 +2107,8 @@ func _input(e: InputEvent) -> void:
 		finish()
 	if press and not _bld.is_empty():
 		_finish_build() # (the next touch skips the building number, and counts as the press it is)
-	if press and _want_tip.visible and not _want.get_global_rect().has_point(_press_at(e)):
+	if press and _want_tip.visible and not _want.get_global_rect().has_point(_press_at(e)) \
+			and not (_ban_want != null and _ban_want.visible and _ban_want.get_global_rect().has_point(_press_at(e))):
 		_want_tip.visible = false # (gone at the next tap; the tap counts as usual)
 	if _down_kind != "" and e is InputEventMouseMotion:
 		_move((e as InputEventMouseMotion).position)
@@ -2106,6 +2125,9 @@ func _notification(what: int) -> void:
 			_group.clear()
 		if _holder != null:
 			_holder.visible = is_visible_in_tree()
+		if _ban_want != null and not is_visible_in_tree():
+			_ban_want.visible = false
+			_ban_side.visible = false
 
 
 func _process(delta: float) -> void:
@@ -2113,6 +2135,7 @@ func _process(delta: float) -> void:
 		return
 	_step_entrance(delta)
 	_step_flyers(delta)
+	_place_banners()
 	_step_build(delta)
 	if not _pay_count.is_empty():
 		_pay_count[1] = float(_pay_count[1]) + delta / (CROSS_TIME + 0.25)
@@ -2277,6 +2300,42 @@ func entering() -> bool:
 	return _u_rate != 0.0
 
 
+## The banners hang from past the screen's top to just over the deal row, in the room between the screen's sides
+## and the planet's cards (at most 80 units at 390 wide); with too little room the small want flag stands in.
+func _place_banners() -> void:
+	if _ban_want == null or not _ban_want.is_inside_tree():
+		return
+	var scr: Vector2 = get_viewport().get_visible_rect().size
+	var x0 := INF
+	var x1 := -INF
+	for c: GoodsCard in _tcards:
+		if c.visible and c.has_meta("home"):
+			var pt: Control = c.get_parent()
+			var home: Vector2 = c.get_meta("home")
+			var a := pt.get_global_transform() * home
+			var b := pt.get_global_transform() * (home + c.size)
+			x0 = minf(x0, a.x)
+			x1 = maxf(x1, b.x)
+	var gap := 4.0
+	var bw := 80.0 * scr.x / 390.0 if x0 == INF else minf(minf(x0, scr.x - x1) - gap * 2.0, 80.0 * minf(scr.x, scr.y) / 390.0)
+	var foot := _strip.get_global_rect().position.y - 4.0
+	var room := bw >= 34.0 and foot > 120.0
+	_want.modulate.a = 0.0 if room else 1.0 # (keeps its place in the name row, so the name stays centred)
+	_want.mouse_filter = Control.MOUSE_FILTER_IGNORE if room else Control.MOUSE_FILTER_STOP
+	var inv: Transform2D = port.get_global_transform().affine_inverse()
+	for i in 2:
+		var b: PortBanner = _ban_want if i == 0 else _ban_side
+		b.visible = room and is_visible_in_tree()
+		if not b.visible:
+			continue
+		var left := gap if i == 0 else scr.x - gap - bw
+		var tl: Vector2 = inv * Vector2(left, 0.0)
+		var br: Vector2 = inv * Vector2(left + bw, foot)
+		b.position = tl
+		b.size = br - tl
+		b.unroll(_ban_k)
+
+
 func phase(a: float, b: float) -> float:
 	return clampf((_u - a) / maxf(b - a, 0.001), 0.0, 1.0)
 
@@ -2373,6 +2432,7 @@ func _anim() -> void:
 		_cue("lock")
 	var nk := phase(0.4, 0.6)
 	_name_row.modulate.a = nk
+	_ban_k = phase(0.3, 0.75) # (the banners unroll as the name comes in)
 	_sort_b.modulate.a = nk
 	_sets_b.modulate.a = nk
 	if nk > 0.0 and _u_rate > 0.0:
