@@ -5,7 +5,11 @@ extends RefCounted
 
 const DAYS := 150
 const START_GOLD := 650
-const SIDE_GOLD := [200, 0, 100, 100] # added to START_GOLD by side (Vael's start hand sells best)
+const SIDE_GOLD := [0, 0, 0, 0] # (retired: the start planets carry it now, START_ADJ; was [200, 0, 100, 100])
+## Gold added at each start planet, evening day-20 worth over the twelve (tools/card_sim.gd --start=all, captains in
+## the four basic ships, 32 runs a start; the old side gold folded in).
+const START_ADJ := {"Zahra": 500, "Ochre": -100, "Mirage": 100, "Nefta": -250, "Glacis": -50, "Cinder": 350,
+	"Siwa": 800, "Shroud": 200, "Vesper": 550, "Corvel": -300, "Lumen": -700, "Dakhla": -50}
 const STEP := 1.025 # each card bought raises its good's price there by this much; each sold lowers it
 const CARD_STEP := 1.06 # a card is a lot of crates, so each one bought or sold moves its good's price there this much
 const MOOD_STEP := 0.035 # a good's galaxy-wide drift: up to this share a day ...
@@ -27,7 +31,8 @@ const LEAN_POW := 0.5 # cards feel a port's cheap or dear lean to this power (ch
 ## Cards a hull holds (the user, 2026-12-23: "Definitely cut it to 12 or ever lower"; the coordinator: 7 on the Drifter,
 ## about 10 on the biggest with every upgrade, 12 the hard ceiling). Bigger hulls pay back in part slots, tank,
 ## speed, hull and fighters instead. A var so tools/card_sim.gd can try other tables.
-static var HOLD_CARDS := {"Drifter": 7, "Veil": 7, "Lancer": 8, "Mantle": 8, "Regent": 9, "Barge": 9, "Wheel": 9}
+static var HOLD_CARDS := {"Drifter": 7, "Veil": 6, "Lancer": 7, "Mantle": 8, "Regent": 10, "Barge": 11, "Wheel": 9,
+	"Ossuren": 8, "Rusk": 7, "Solenne": 7, "Vael": 7, "Rhime": 7, "Lirr": 6, "Karst": 7, "Sable": 7, "Astrel": 6, "Nacre": 7, "Verdane": 7, "Aurelline": 8} # (basic 6-8, big 10-11: Data.STARTER_HULLS, BIG_HULLS)
 const HOLD_LEVELS := 1 # hold upgrades on offer (each +HOLD_STEP)
 const HAND_MAX := 12 # never more cards than this, upgrades, parts and traits included
 const SPICE_HOME_K := 6.0 # a spice world deals face cards of its holder's suit this much more often
@@ -46,6 +51,9 @@ var hull: float: # (retired 2026-12-23: the shield is all; kept as its other nam
 		shield = v
 var hand: Array[int] = [] # the hold: card ids (Cards)
 var hand_from: Array = [] # per hand card: [port bought at (-1 none), day, gold paid]
+var earned := 0 # gold gained from deals this run (sales less buys, when a deal comes out ahead): the Barge's unlock
+var start_planet := -1 # where the run began (the user's pick), -1: the side's seat
+var start_hull := 0 # the hull it began in
 var cargo: Array[int] = [] # per good: cards of it in the hand (kept in step by _sync, for readers by good)
 var paid: Array[int] = [] # per good: total paid for those cards
 var kind := 0 # which hull (Data.HULLS)
@@ -76,8 +84,17 @@ var rng := RandomNumberGenerator.new()
 var _whole := 1
 
 
-func _init(seed_ := 0, side_ := 0) -> void:
+## seed_ 0: random. start_ a planet from Data.starts (its system's faction is the side; -1: side_'s seat, the old
+## start). hull_ a Data.HULLS index (-1: the Drifter); a big one only when unlocked (RunState.unlocked, the screen's
+## check, not enforced here so tools can try it).
+func _init(seed_ := 0, side_ := 0, start_ := -1, hull_ := -1) -> void:
+	if start_ >= 0 and Data.start_side(start_) >= 0:
+		side_ = Data.start_side(start_)
 	side = side_
+	start_planet = start_
+	if hull_ >= 0:
+		kind = hull_
+	start_hull = kind
 	gold = START_GOLD + int(SIDE_GOLD[side]) # (evens the four starts: day-20 medians, tools/card_sim.gd)
 	if seed_ == 0:
 		rng.randomize()
@@ -107,9 +124,12 @@ func _init(seed_ := 0, side_ := 0) -> void:
 	for k in MarketHistory.PAST:
 		_tick_markets()
 	_deal()
-	home = home_port(side)
+	home = start_ if start_ >= 0 else home_port(side)
+	gold = maxi(100, gold + int(START_ADJ.get(Data.planet_name(home), 0)))
 	_init_rep()
 	_start_hand(home)
+	if Data.BIG_HULLS.has(String(Data.HULLS[kind].name)):
+		gold = maxi(0, gold - BIG_START_GOLD)
 	traders = LaneTraders.new(self, seed_ if seed_ != 0 else rng.randi())
 
 
@@ -278,6 +298,8 @@ func approve(p: int, take: Array, give: Array) -> bool:
 		return false
 	if p == first_port:
 		first_port = -1
+	if int(q.gold) > gold:
+		earned += int(q.gold) - gold
 	gold = int(q.gold)
 	if q.wanted:
 		sated_until[p] = day + Cards.SATED_DAYS
@@ -357,7 +379,8 @@ func burn_card(i: int) -> float:
 # ---------------------------------------------------------------- ship parts (Cards.PARTS)
 
 ## Part slots by hull (Claude's picks).
-const PART_SLOTS := {"Drifter": 2, "Veil": 3, "Lancer": 3, "Mantle": 4, "Regent": 5, "Barge": 6, "Wheel": 4}
+const PART_SLOTS := {"Drifter": 3, "Veil": 3, "Lancer": 2, "Mantle": 2, "Regent": 5, "Barge": 5, "Wheel": 4,
+	"Ossuren": 2, "Rusk": 2, "Solenne": 3, "Vael": 2, "Rhime": 2, "Lirr": 3, "Karst": 2, "Sable": 2, "Astrel": 4, "Nacre": 4, "Verdane": 2, "Aurelline": 3}
 const OFFER_DAYS := 12 # a port's parts on offer change this often
 const PART_BACK := 0.5 # a part sells back for this share of its price
 
@@ -747,6 +770,7 @@ func _pulls_now() -> void:
 # campaign there and, past CAMP_PLAYER, start one. Numbers Claude's, tools/territory_sim.gd.
 static var CAMP_DRIVE := 0.075 # a campaign's own gain a day, on top of pull against hold
 static var CAMP_K := [0.38, 1.48, 0.39, 1.75] # each side's drive, evened so each takes the throne about as often alone (tools/territory_sim.gd --tune)
+static var SIDE_PUSH_K := [0.8, 0.75, 1.6, 1.7] # the player's push for their own side, by side, so a strong captain takes the throne about as often on each (tools/card_sim.gd --side=all; under campaigns Ossuren's and Vael's ground gave the player more)
 const CAMP_NOISE := 0.18 # chance's share a day in a campaign
 const CAMP_STRETCH := 5.0 # a side past this many systems presses less
 const CAMP_DAYS := [10, 16] # how long a side presses before giving up
@@ -973,7 +997,7 @@ func _sway_of(p: int, melds: Array) -> Dictionary:
 		f = side
 	if f < 0:
 		return {"f": -1, "amount": 0.0}
-	var a := INF_K * k * (INF_SIDE if f == side else 1.0) * (INF_CONTESTED if contested_by(s) >= 0 or (f == side and int(t.rival) >= 0) else 1.0)
+	var a := INF_K * k * (INF_SIDE * float(SIDE_PUSH_K[side]) if f == side else 1.0) * (INF_CONTESTED if contested_by(s) >= 0 or (f == side and int(t.rival) >= 0) else 1.0)
 	return {"f": f, "amount": a}
 
 
@@ -1118,10 +1142,84 @@ func throne() -> int:
 	return best
 
 
+# ---------------------------------------------------------------- starter unlocks (kept between runs, like the best score)
+# The user, 2026-12-23: "You should also be able to choose your starting ship out of the 4 basic, and unlock the others
+# as starters somehow". The two big ships start a run once unlocked for good (the coordinator's reading: Barge by
+# trade, Regent by your side taking the throne). Only the game records them (note_unlocks, at a run's end); tools never.
+
+const UNLOCK_FILE := "user://unlocks.cfg"
+const LOCKED_STARTERS := {"Barge": "trade", "Regent": "throne"}
+const UNLOCKS := {"trade": {"need": 25000, "goal": "Earn 25,000 in a run"}, "throne": {"need": 0, "goal": "Win the throne"}}
+
+
+static func _unlock_cfg() -> ConfigFile:
+	var cfg := ConfigFile.new()
+	cfg.load(UNLOCK_FILE)
+	return cfg
+
+
+## May hull h start a run?
+static func unlocked(h: int) -> bool:
+	var n := String(Data.HULLS[h].name)
+	if String(Data.HULLS[h].get("class", "")) == "house": # its own planet's start always (start_ok); anywhere once won with
+		return bool(_unlock_cfg().get_value("house", n, false))
+	if not LOCKED_STARTERS.has(n):
+		return Data.STARTER_HULLS.has(n)
+	return bool(_unlock_cfg().get_value("done", String(LOCKED_STARTERS[n]), false))
+
+
+## (best so far, needed); needed 0 for a deed with no count (then x is 1 once done).
+static func unlock_progress(id: String) -> Vector2:
+	var cfg := _unlock_cfg()
+	var need := float(UNLOCKS[id].need)
+	if need <= 0.0:
+		return Vector2(1.0 if bool(cfg.get_value("done", id, false)) else 0.0, 0.0)
+	return Vector2(minf(need, float(cfg.get_value("best", id, 0))), need)
+
+
+## Has house hull h been won with (a throne won in a run begun in it)? Then it starts a run anywhere.
+static func house_won(h: int) -> bool:
+	return bool(_unlock_cfg().get_value("house", String(Data.HULLS[h].name), false))
+
+
+## May hull h start a run at planet p? Its own house ship there always; otherwise unlocked().
+static func start_ok(h: int, p: int) -> bool:
+	return h == Data.house_hull(p) or unlocked(h)
+
+
+static func short_goal(id: String) -> String:
+	return String(UNLOCKS[id].goal)
+
+
+## What starting in a big ship adds to net worth that a basic start lacks (its trade-in above a basic's).
+func start_gift() -> int:
+	if not Data.BIG_HULLS.has(String(Data.HULLS[start_hull].name)):
+		return 0
+	return roundi((Data.hull_stat(start_hull, "price") - Data.hull_stat(Data.hull_index("Drifter"), "price")) * Data.TRADE_IN)
+
+
+## At a run's end (the game's end screen calls it once): records progress, returns the hull names newly unlocked.
+func note_unlocks() -> Array:
+	var cfg := _unlock_cfg()
+	var out: Array = []
+	cfg.set_value("best", "trade", maxi(int(cfg.get_value("best", "trade", 0)), earned))
+	var now := {"trade": earned >= int(UNLOCKS.trade.need), "throne": over() and throne() == side and switch_day < 0.0}
+	if bool(now.throne) and String(Data.HULLS[start_hull].get("class", "")) == "house" and not bool(cfg.get_value("house", String(Data.HULLS[start_hull].name), false)):
+		cfg.set_value("house", String(Data.HULLS[start_hull].name), true) # (counted by the ship you started in)
+		out.append(String(Data.HULLS[start_hull].name))
+	for n in LOCKED_STARTERS:
+		var id := String(LOCKED_STARTERS[n])
+		if bool(now[id]) and not bool(cfg.get_value("done", id, false)):
+			cfg.set_value("done", id, true)
+			out.append(n)
+	cfg.save(UNLOCK_FILE)
+	return out
+
+
 ## The score: your fortune, multiplied when your side takes the throne (x2, up to x3 for a side that wins less alone);
 ## a turncoat keeps 0.75 x (1 - switch day / run length) of the extra. In gold, so best scores stay comparable.
 func final_score() -> Dictionary:
-	var worth := net_worth()
+	var worth := net_worth() - start_gift() # (a big ship started in was not bought: its trade-in above a basic's is not yours to score)
 	var won := throne() == side
 	var k := clampf(1.0 + 0.25 / maxf(0.05, float(ALONE_WIN[side])), 2.0, 3.0) if won else 1.0
 	if won and switch_day >= 0.0:
@@ -1460,7 +1558,108 @@ func _along_done() -> void:
 const START_RANK := 7 # the first hand's match when the near port deals in nothing to fit
 const START_VALUE := 200.0 # what the match sells for at home, near enough, on every side (with a margin first)
 
+## The first hand is dealt from the start planet's odds (the user, 2026-12-23: "which also determines your starting hand
+## (each planet has is own weighted randkm starting hand)"): START_HAND cards, its own cheap goods most, what it sells
+## next, its dear goods hardly, a spice now and then (its own on a spice world), mostly its side's suit. Redrawn until
+## worth about START_WORTH at home, and the gold evens the rest, so no start is worth far more than another. If the
+## hand holds no pair, one of its cards (4-10, the best margin) gets its match laid on the nearest port's table, so
+## there is always something to do. The old fixed deal (a match and a Water) is retired below as _start_hand_v1.
+const START_HAND := 3
+const START_WORTH := 500.0
+const START_SUIT_K := 0.65 # the share of the first hand in the side's own suit
+const BIG_START_GOLD := 0 # less gold when starting in an unlocked big ship (tools/card_sim.gd --hull=; set from the runs)
+
+
+## Per rank 2-14 its weight in port p's first hand, likeliest first: [[rank, weight], ...] (the start screen shows the top few).
+static func start_deal_odds(p: int) -> Array:
+	var row: Dictionary = Data.PLANETS[p]
+	var cheap: Array = row.get("cheap", [])
+	var dear: Array = row.get("dear", [])
+	var out: Array = []
+	for r in range(2, 15):
+		var g := Cards.good(Cards.make(0, r))
+		var w := 5.0 if cheap.has(g) else (2.0 if Data.sells(p, g) else 0.6)
+		if dear.has(g):
+			w = 0.2
+		if r >= 11:
+			w = 1.2 if Data.spice_source(g) == p else (0.25 if bool(row.get("spice", false)) else 0.08)
+		elif r == 10:
+			w *= 0.5
+		out.append([r, w])
+	out.sort_custom(func(a: Array, b: Array) -> bool: return float(a[1]) > float(b[1]))
+	return out
+
+
 func _start_hand(home: int) -> void:
+	var near := -1
+	for p in Data.markets():
+		if p == home:
+			continue
+		var same := Data.planet_system(p) == Data.planet_system(home)
+		var d := Data.planet_pos(p).distance_to(Data.planet_pos(home)) - (100000.0 if same else 0.0)
+		if near < 0 or d < Data.planet_pos(near).distance_to(Data.planet_pos(home)) - (100000.0 if Data.planet_system(near) == Data.planet_system(home) else 0.0):
+			near = p
+	var odds := start_deal_odds(home)
+	var tot := 0.0
+	for o: Array in odds:
+		tot += float(o[1])
+	var own := maxi(Cards.suit_of_port(home), side)
+	var best: Array = []
+	var best_w := INF
+	for attempt in 24:
+		var h: Array = []
+		for k in START_HAND:
+			var x := rng.randf() * tot
+			var r := 2
+			for o: Array in odds:
+				x -= float(o[1])
+				if x <= 0.0:
+					r = int(o[0])
+					break
+			var s := own if rng.randf() < START_SUIT_K else (own + 1 + rng.randi() % 3) % 4
+			h.append(Cards.make(s, r))
+		var w := 0.0
+		for c: int in h:
+			w += card_sell(home, c)
+		var off := absf(log(maxf(1.0, w) / START_WORTH))
+		if off < best_w:
+			best_w = off
+			best = h
+		if off < 0.25:
+			break
+	var worth := 0.0
+	for c: int in best:
+		hand.append(c)
+		hand_from.append([-1, day, 0])
+		worth += card_sell(home, c)
+	gold = maxi(START_GOLD / 2, gold + roundi(START_WORTH - worth))
+	var paired := false
+	for i in hand.size():
+		for j in range(i + 1, hand.size()):
+			paired = paired or Cards.rank(hand[i]) == Cards.rank(hand[j])
+	if near >= 0 and not paired:
+		var pick := -1
+		var pick_k := -1.0
+		for c: int in hand:
+			if Cards.rank(c) < 4 or Cards.rank(c) > 10:
+				continue
+			var k := float(card_sell(home, c)) / maxf(1.0, card_price(near, c))
+			if k > pick_k:
+				pick_k = k
+				pick = c
+		if pick < 0:
+			pick = hand[0]
+		var mate := Cards.make((Cards.suit(pick) + 1) % 4, Cards.rank(pick))
+		var t: Array = tables[near]
+		if t.size() >= table_size(near):
+			stocks[near].append(t.pop_back())
+		t.append(mate)
+		table_day[near] = day
+		first_port = near
+	_sync()
+
+
+func _start_hand_v1(home: int) -> void:
 	var near := -1
 	for p in Data.markets():
 		if p == home:
@@ -1557,7 +1756,7 @@ func _home_for(c: int, ports: Array) -> int:
 	var tot := 0.0
 	for p in ports:
 		var x := 0.0
-		if Data.sells(p, g):
+		if Data.sells(p, g) or g == Data.SPICE: # (Ochre, the common fuel, at every port)
 			var s := Cards.suit_of_port(p)
 			x = NOBODY_SUIT if s < 0 else (OWN_SUIT if s == Cards.suit(c) else OTHER_SUIT)
 			if Data.is_spice(g) and Data.PLANETS[p].get("spice", false):

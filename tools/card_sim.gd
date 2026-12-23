@@ -17,6 +17,8 @@ const AT := [5, 10, 20, 40, 85, 150]
 const REACH := 2600.0 # how far a bot looks for its next port
 var runs := 12
 var days := 150
+var by_start := false # --start=all|<planet>: sides are start planets (the user's pick of a start)
+var hull_k := -1 # --hull=<name>: the starting ship
 var _near := {}
 
 
@@ -35,6 +37,15 @@ func _init() -> void:
 			RunState.OSSUREN_TRAIT = a.substr(6)
 		elif a.begins_with("--bribe="):
 			bribe = a.substr(8)
+		elif a.begins_with("--start="):
+			by_start = true
+			sides = []
+			for f in 4:
+				for p in Data.starts(f):
+					if a.substr(8) == "all" or a.substr(8) == Data.planet_name(p):
+						sides.append(p)
+		elif a.begins_with("--hull="):
+			hull_k = -2 if a.substr(7) == "house" else Data.hull_index(a.substr(7)) # house: each start's own house ship
 		elif a.begins_with("--table="):
 			RunState.TABLE_MAX = int(a.substr(8))
 		elif a.begins_with("--bias="):
@@ -107,7 +118,7 @@ func _pump() -> void:
 
 func _style(st: String, sd: int) -> void:
 	var by := {}
-	var ev := {"upgrade": [], "Mantle": [], "Barge": [], "parts": []}
+	var ev := {"upgrade": [], "Barge": [], "Regent": [], "parts": []}
 	var sets := {}
 	for i in runs:
 		var r := _play(st, 1000 + i, sets, ev, sd)
@@ -115,14 +126,14 @@ func _style(st: String, sd: int) -> void:
 			if not by.has(d):
 				by[d] = []
 			by[d].append(int(r.get(d, 0)))
-	var s := "STYLE %-8s side %s worth by day (median / best):" % [st, Cards.SUITS[sd]]
+	var s := "STYLE %-8s %s worth by day (median / best):" % [st, ("start %s (%s) in %s" % [Data.planet_name(sd), Cards.SUITS[Data.start_side(sd)], ("house" if hull_k == -2 else String(Data.HULLS[maxi(0, hull_k)].name))]) if by_start else ("side %s" % Cards.SUITS[sd])]
 	for d in AT:
 		var a: Array = by[d]
 		a.sort()
 		s += "  %d: %d / %d" % [d, a[a.size() / 2], a[-1]]
 	print(s)
 	var e := "  first"
-	for k in ["upgrade", "Mantle", "Barge"]:
+	for k in ["upgrade", "Barge", "Regent"]:
 		var a: Array = ev[k]
 		a.sort()
 		e += "  %s: %d of %d runs%s" % [k, a.size(), runs, (", median day %d, earliest %d" % [a[a.size() / 2], a[0]]) if not a.is_empty() else ""]
@@ -132,7 +143,7 @@ func _style(st: String, sd: int) -> void:
 	var bk: Array = ev.get("broke", [])
 	bk.sort()
 	print("  BROKE (gold and hand under 150) in %d of %d runs, median day %d, earliest %d" % [bk.size(), runs, bk[bk.size() / 2] if not bk.is_empty() else 0, bk[0] if not bk.is_empty() else 0])
-	print("  SPICE consumed %.1f a run (one per %.0f days), crawling %.1f days a run; tanks needed %.1f a run; spice on the table at %d%% of landings (%d landings a run)" % [float(ev.get("spice", 0)) / runs, 150.0 * runs / maxf(1.0, float(ev.get("spice", 0))), float(ev.get("crawl", 0.0)) / runs, float(ev.get("fuel_need", 0.0)) / runs, roundi(100.0 * int(ev.get("spice_seen", 0)) / maxf(1.0, int(ev.get("land", 0)))), int(ev.get("land", 0)) / runs])
+	print("  SPICE consumed %.1f a run (one per %.0f days), days of travel cruised for want of spice %.1f a run; tanks needed %.1f a run; spice on the table at %d%% of landings (%d landings a run)" % [float(ev.get("spice", 0)) / runs, 150.0 * runs / maxf(1.0, float(ev.get("spice", 0))), float(ev.get("crawl", 0.0)) / runs, float(ev.get("fuel_need", 0.0)) / runs, roundi(100.0 * int(ev.get("spice_seen", 0)) / maxf(1.0, int(ev.get("land", 0)))), int(ev.get("land", 0)) / runs])
 	if int(ev.get("kills", 0)) > 0:
 		print("  PIRATE kills %.1f a run, cards destroyed %.1f a run" % [float(ev.kills) / runs, float(ev.get("burnt", 0)) / runs])
 	print("  THRONE side won %d of %d; score median %d best %d; switched %d" % [int(ev.get("won", 0)), runs, sc[sc.size() / 2] if not sc.is_empty() else 0, sc[-1] if not sc.is_empty() else 0, int(ev.get("switched", 0))])
@@ -168,7 +179,8 @@ func _play(st: String, seed_: int, sets: Dictionary, ev: Dictionary, sd := 0) ->
 	var pirate := st == "pirate" # (a pirate captain: trades like the captain and robs lane traders on the way, _rob)
 	if pirate:
 		st = "captain"
-	var run := RunState.new(seed_, sd)
+	var hk := Data.house_hull(sd) if hull_k == -2 else hull_k
+	var run := RunState.new(seed_, 0, sd, hk) if by_start else RunState.new(seed_, sd, -1, hk)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_
 	var seen := {} # port -> the cards on its table when last there
@@ -209,12 +221,19 @@ func _play(st: String, seed_: int, sets: Dictionary, ev: Dictionary, sd := 0) ->
 		ev["land"] = int(ev.get("land", 0)) + 1
 		if run.table(p).any(func(c: int) -> bool: return not Cards.is_joker(c) and RunState.SPICE_FILL.has(Cards.good(c))):
 			ev["spice_seen"] = int(ev.get("spice_seen", 0)) + 1
-		while used > run.fuel and _eat_spice(run, p, 0.0):
-			pass
-		var crawl := 0.0 # dry: the rest of the leg at reserve speed (no fold), never a dead end
+		var left := used # (spice consumed on the way as the tank runs low, as a player would)
+		while left > run.fuel:
+			if run.burnable().is_empty():
+				break
+			if run.fuel_gap() < run.fuel_max() * RunState.SPICE_REFUSE:
+				left -= run.fuel
+				run.fuel = 0.0
+			if not _eat_spice(run, p, 0.0):
+				break
+		used = left
+		var crawl := 0.0 # (dry: the rest cruised, no fold; cruising burns nothing and the calendar runs by distance, so no days are lost)
 		if used > run.fuel:
-			crawl = (1.0 - run.fuel / used) * _days_for(run, d) * (1.0 / Data.RESERVE_SPEED - 1.0)
-			ev["crawl"] = float(ev.get("crawl", 0.0)) + crawl
+			ev["crawl"] = float(ev.get("crawl", 0.0)) + (1.0 - run.fuel / used) * _days_for(run, d)
 			used = run.fuel
 		run.fuel -= used
 		if log and run.day < 50:
@@ -291,13 +310,16 @@ func _rob(run: RunState, p: int, rng: RandomNumberGenerator, ev: Dictionary) -> 
 		run.pay_fine(-1, p)
 
 ## Spice for a trip of d: between systems (past 900) the bots fold, inside one they cruise.
+const BUY_SPICE := false # (bots buy no spice just to fold: it costs more than the time saved is worth to them)
+
 ## Consumes the hand's least worth spice card when the tank is under `below` of full (0: whenever it fits). False if none.
 func _eat_spice(run: RunState, p: int, below: float) -> bool:
 	if below > 0.0 and run.fuel >= run.fuel_max() * below:
 		return false
 	var best := -1
 	for i in run.burnable():
-		if run.spice_fill(i) > 0.0 and (best < 0 or run.card_sell(p, run.hand[i]) < run.card_sell(p, run.hand[best])):
+		var paired := run.hand.filter(func(c: int) -> bool: return Cards.rank(c) == Cards.rank(run.hand[i])).size() > 1
+		if run.spice_fill(i) > 0.0 and not paired and (best < 0 or run.card_sell(p, run.hand[i]) < run.card_sell(p, run.hand[best])):
 			best = i
 	return best >= 0 and run.consume_spice(best) > 0.0
 
@@ -384,12 +406,24 @@ func _buy(st: String, run: RunState, p: int, rng: RandomNumberGenerator) -> void
 	if run.day > RunState.days_total - 6:
 		return
 	var reserve := mini(120, roundi(run.gold * 0.25))
-	while run.fuel < run.fuel_max() * 0.7 and run.burnable().size() < 2: # keep two spices for the tank: the cheapest on the table
+	while BUY_SPICE and run.fuel < run.fuel_max() * 0.8 and run.burnable().size() < 3: # keep three spices for the tank: the cheapest on the table
 		var t0: Array = run.table(p)
 		var cheap := -1
 		for i in t0.size():
 			if not Cards.is_joker(int(t0[i])) and RunState.SPICE_FILL.has(Cards.good(int(t0[i]))) and run.card_price(p, int(t0[i])) <= run.gold and (cheap < 0 or run.card_price(p, int(t0[i])) < run.card_price(p, int(t0[cheap]))):
 				cheap = i
+		if cheap >= 0 and run.space() <= 0: # full: sell the least worth other card to make room
+			var low := -1
+			for j in run.hand.size():
+				if Cards.fuel_of(run.hand[j]) <= 0.0 and (low < 0 or run.card_sell(p, run.hand[j]) < run.card_sell(p, run.hand[low])):
+					low = j
+			if low >= 0:
+				run.approve(p, [], [low])
+				t0 = run.table(p)
+				cheap = -1
+				for i in t0.size():
+					if not Cards.is_joker(int(t0[i])) and RunState.SPICE_FILL.has(Cards.good(int(t0[i]))) and run.card_price(p, int(t0[i])) <= run.gold and (cheap < 0 or run.card_price(p, int(t0[i])) < run.card_price(p, int(t0[cheap]))):
+						cheap = i
 		if cheap < 0 or run.space() <= 0 or not run.approve(p, [cheap], []):
 			break
 	while run.space() > 0:
@@ -427,7 +461,7 @@ func _spend(st: String, run: RunState, p: int, ev: Dictionary, got: Dictionary) 
 	run.fill(p)
 	run.repair()
 	var keep := 700
-	for n in ["Mantle", "Barge"]:
+	for n in ["Barge", "Regent"]:
 		var h := -1
 		for k in Data.HULLS.size():
 			if String(Data.HULLS[k]["name"]) == n:

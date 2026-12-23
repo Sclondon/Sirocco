@@ -762,16 +762,16 @@ const UPGRADE_COSTS := {
 # the Barge 35 m; any more and a carrier dwarfs the planets it orbits (radius 48-72).
 const CARRIER_SCALE := 2.5
 const HULLS := [
-	{"name": "Drifter", "model": "dune_ship", "size": 6.0, "hold": 20, "tank": 10, "hull": 100, "speed": 40, "guns": 10, "price": 0,
+	{"name": "Drifter", "model": "dune_ship", "size": 6.0, "hold": 20, "tank": 10, "hull": 100, "speed": 40, "guns": 10, "price": 1500, "class": "basic",
 		"engine": {"style": "flare", "col": Color(1.0, 0.55, 0.16), "core": Color(1.0, 0.9, 0.6), "size": 0.28, "len": 3.2,
 			"nozzles": [Vector3(-0.77, 0.3, 2.8), Vector3(0.77, 0.3, 2.8), Vector3(-0.77, -0.33, 2.8), Vector3(0.77, -0.33, 2.8)]}},
-	{"name": "Mantle", "model": "flying_wing_dropship", "size": 7.0, "bay": 3, "hold": 40, "tank": 16, "hull": 120, "speed": 38, "guns": 10, "price": 4800,
+	{"name": "Mantle", "model": "flying_wing_dropship", "size": 7.0, "bay": 2, "hold": 40, "tank": 12, "hull": 100, "speed": 38, "guns": 8, "price": 1500, "class": "basic",
 		"engine": {"style": "jet", "col": Color(0.2, 1.0, 0.6), "core": Color(0.85, 1.0, 0.9), "size": 0.32, "len": 4.5,
 			"nozzles": [Vector3(-0.96, 0.08, 2.4), Vector3(0.96, 0.08, 2.4)]}},
-	{"name": "Lancer", "model": "twin_hull_gunship", "size": 7.0, "hold": 26, "tank": 12, "hull": 160, "speed": 44, "guns": 18, "price": 4500,
+	{"name": "Lancer", "model": "twin_hull_gunship", "size": 7.0, "hold": 26, "tank": 10, "hull": 120, "speed": 42, "guns": 18, "price": 1500, "class": "basic",
 		"engine": {"style": "pulse", "col": Color(0.85, 0.3, 1.0), "core": Color(1.0, 0.85, 1.0), "size": 0.3, "len": 4.2,
 			"nozzles": [Vector3(-1.05, 0.38, 3.35), Vector3(1.05, 0.38, 3.35), Vector3(-1.05, -0.43, 3.35), Vector3(1.05, -0.43, 3.35)]}},
-	{"name": "Barge", "model": "monolith_cruiser", "size": 14.0, "bay": 6, "hold": 75, "tank": 24, "hull": 200, "speed": 30, "guns": 8, "price": 11500,
+	{"name": "Barge", "model": "monolith_cruiser", "size": 14.0, "bay": 6, "hold": 75, "tank": 24, "hull": 200, "speed": 30, "guns": 8, "price": 12000, "class": "big",
 		# it flies standing (fin up, 14 m tall, 5.1 m long): the three big nozzles down the rear face's lower half
 		"engine": {"style": "flare", "col": Color(1.0, 0.36, 0.08), "core": Color(1.0, 0.8, 0.45), "size": 0.5, "len": 6.5,
 			"nozzles": [Vector3(0.0, -1.0, 2.6), Vector3(0.0, -2.5, 2.6), Vector3(0.0, -4.2, 2.6)]}},
@@ -780,13 +780,83 @@ const HULLS := [
 	{"name": "Wheel", "retired": true, "model": "spacing_guild", "size": 13.0, "hold": 90, "tank": 24, "hull": 150, "speed": 32, "guns": 10, "price": 8500,
 		"engine": {"style": "ring", "col": Color(0.6, 0.45, 1.0), "core": Color(0.92, 0.88, 1.0), "size": 0.45, "len": 7.0,
 			"ring": 4.8, "nozzles": [Vector3(0.0, 0.0, 35.0)]}},
-	{"name": "Veil", "model": "bene_gesserit", "size": 6.5, "hold": 22, "tank": 10, "hull": 180, "speed": 58, "guns": 14, "price": 11000,
+	{"name": "Veil", "model": "bene_gesserit", "size": 6.5, "hold": 22, "tank": 12, "hull": 80, "speed": 52, "guns": 12, "price": 1500, "class": "basic",
 		"engine": {"style": "jet", "col": Color(0.3, 0.55, 1.0), "core": Color(0.9, 0.95, 1.0), "size": 0.2, "len": 6.0,
 			"nozzles": [Vector3(0.0, -0.1, 3.15)]}},
-	{"name": "Regent", "model": "imperial", "size": 9.0, "bay": 4, "hold": 55, "tank": 18, "hull": 200, "speed": 50, "guns": 16, "price": 22000,
+	{"name": "Regent", "model": "imperial", "size": 9.0, "bay": 4, "hold": 55, "tank": 18, "hull": 200, "speed": 50, "guns": 16, "price": 16000, "class": "big",
 		"engine": {"style": "jet", "col": Color(1.0, 0.85, 0.5), "core": Color(1.0, 1.0, 0.92), "size": 0.34, "len": 5.0,
 			"nozzles": [Vector3(-0.92, 0.46, 4.4), Vector3(0.92, 0.46, 4.4), Vector3(-0.92, -0.92, 4.4), Vector3(0.92, -0.92, 4.4)]}},
+	# HOUSE SHIPS as hulls (the user, 2026-12-23: "You should also be able ro use your planers ship as an option, ans
+	# unlock it if you win with jt"): one per start planet, its house's design (HOUSE_SHIPS), comparable with the basic
+	# four (Drifter's numbers, one lean each that fits its house). "class": "house", "house": the system it is from.
+	# Bought only at that system's ports (for_sale_at); a start choice at its own planet, anywhere once unlocked
+	# (RunState.unlocked). "engine" here is a stand-in: the flight uses the house's own row in HOUSE_SHIPS. Leans Claude's.
+	{"name": "Ossuren", "house": "Ossuren", "class": "house", "model": "house:ossuren", "size": 7.0, "hold": 20, "tank": 10, "hull": 100, "speed": 36, "guns": 10, "price": 1500,
+		"engine": {"style": "pulse", "col": Color(0.95, 0.75, 0.36), "core": Color(1.0, 0.95, 0.8), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
+	{"name": "Rusk", "house": "Rusk", "class": "house", "model": "house:rusk", "size": 7.0, "hold": 20, "tank": 10, "hull": 90, "speed": 40, "guns": 16, "price": 1500,
+		"engine": {"style": "flare", "col": Color(0.95, 0.75, 0.36), "core": Color(1.0, 0.95, 0.8), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
+	{"name": "Solenne", "house": "Solenne", "class": "house", "model": "house:solenne", "size": 7.0, "hold": 20, "tank": 14, "hull": 100, "speed": 42, "guns": 8, "price": 1500,
+		"engine": {"style": "pulse", "col": Color(0.95, 0.75, 0.36), "core": Color(1.0, 0.95, 0.8), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
+	{"name": "Vael", "house": "Vael", "class": "house", "model": "house:vael", "size": 7.0, "hold": 20, "tank": 10, "hull": 130, "speed": 36, "guns": 10, "price": 1500,
+		"engine": {"style": "pulse", "col": Color(0.32, 0.48, 0.98), "core": Color(0.85, 0.9, 1.0), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
+	{"name": "Rhime", "house": "Rhime", "class": "house", "model": "house:rhime", "size": 7.0, "hold": 20, "tank": 14, "hull": 110, "speed": 36, "guns": 10, "price": 1500,
+		"engine": {"style": "jet", "col": Color(0.32, 0.48, 0.98), "core": Color(0.85, 0.9, 1.0), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
+	{"name": "Lirr", "house": "Lirr", "class": "house", "model": "house:lirr", "size": 7.0, "hold": 20, "tank": 10, "hull": 90, "speed": 50, "guns": 10, "price": 1500,
+		"engine": {"style": "flare", "col": Color(0.32, 0.48, 0.98), "core": Color(0.85, 0.9, 1.0), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
+	{"name": "Karst", "house": "Karst", "class": "house", "model": "house:karst", "size": 7.0, "hold": 20, "tank": 10, "hull": 100, "speed": 36, "guns": 18, "price": 1500,
+		"engine": {"style": "flare", "col": Color(0.78, 0.3, 0.33), "core": Color(1.0, 0.6, 0.5), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
+	{"name": "Sable", "house": "Sable", "class": "house", "model": "house:sable", "size": 7.0, "hold": 20, "tank": 10, "hull": 120, "speed": 40, "guns": 12, "price": 1500,
+		"engine": {"style": "pulse", "col": Color(0.78, 0.3, 0.33), "core": Color(1.0, 0.6, 0.5), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
+	{"name": "Astrel", "house": "Astrel", "class": "house", "model": "house:astrel", "size": 7.0, "hold": 20, "tank": 10, "hull": 100, "speed": 40, "guns": 10, "price": 1500,
+		"engine": {"style": "pulse", "col": Color(0.78, 0.3, 0.33), "core": Color(1.0, 0.6, 0.5), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
+	{"name": "Nacre", "house": "Nacre", "class": "house", "model": "house:nacre", "size": 7.0, "hold": 20, "tank": 10, "hull": 100, "speed": 40, "guns": 8, "price": 1500,
+		"engine": {"style": "pulse", "col": Color(0.62, 0.4, 0.9), "core": Color(0.95, 0.9, 1.0), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
+	{"name": "Verdane", "house": "Verdane", "class": "house", "model": "house:verdane", "size": 7.0, "bay": 2, "hold": 20, "tank": 10, "hull": 100, "speed": 36, "guns": 8, "price": 1500,
+		"engine": {"style": "jet", "col": Color(0.62, 0.4, 0.9), "core": Color(0.95, 0.9, 1.0), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
+	{"name": "Aurelline", "house": "Aurelline", "class": "house", "model": "house:aurelline", "size": 7.0, "hold": 20, "tank": 10, "hull": 80, "speed": 40, "guns": 10, "price": 1500,
+		"engine": {"style": "jet", "col": Color(0.62, 0.4, 0.9), "core": Color(0.95, 0.9, 1.0), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
 ]
+## Two classes of ship (the user, 2026-12-23: "The starter ships should be comparable, the other ships should be the
+## expensive ones to buy"): four basic ships of about equal worth and price, each leaning one way (Drifter all round,
+## Lancer guns, Mantle a card more and two fighters but slow, Veil fast and frail with the fewest cards), and two
+## big ships, dear and clearly better (Barge the biggest hand, Regent the best all round), a goal for the middle of a
+## run. Which ship is in which class: the coordinator's reading. Hand sizes are RunState.HOLD_CARDS, part slots
+## RunState.PART_SLOTS. A big ship starts a run only once unlocked (RunState.LOCKED_STARTERS).
+const STARTER_HULLS := ["Drifter", "Lancer", "Mantle", "Veil"]
+const BIG_HULLS := ["Barge", "Regent"]
+
+
+static func hull_index(name_: String) -> int:
+	for i in HULLS.size():
+		if String(HULLS[i].name) == name_:
+			return i
+	return 0
+
+
+## The four basic hulls' indices, then the two big ones.
+static func starter_hulls() -> Array[int]:
+	var out: Array[int] = []
+	for n in STARTER_HULLS + BIG_HULLS:
+		out.append(hull_index(n))
+	return out
+
+
+## The start planets of side f (the user, 2026-12-23: "Instead of choosing a starting faction, you choose a starting
+## planet"): the main port of each of its three systems, the seat first. The side of a start is
+## system_faction(planet_system(p)) at the start; a system that later falls changes nothing.
+static func starts(f: int) -> Array[int]:
+	var out: Array[int] = []
+	for sn in FACTIONS[f].systems:
+		var best := -1
+		for i in PLANETS.size():
+			if is_market(i) and system_name(int(PLANETS[i].system)) == String(sn):
+				if best < 0 or (bool(PLANETS[i].get("capital", false)) and not bool(PLANETS[best].get("capital", false))):
+					best = i
+		if best >= 0:
+			out.append(best)
+	return out
+
+
 const PIRATE_MODEL := "harkonnen"
 # the pirates' engines: harsh scarlet, four round nozzles (pushed toward orange 2026-12-23 so Karst's crimson fleet lights
 # are not taken for pirates: was 1.0, 0.16, 0.08)
@@ -826,7 +896,38 @@ const TRADE_IN := 0.5
 
 ## Can hull h be bought at a shipyard (not a retired row)?
 static func for_sale(h: int) -> bool:
-	return not bool(HULLS[h].get("retired", false))
+	return not bool(HULLS[h].get("retired", false)) and String(HULLS[h].get("class", "")) != "house"
+
+
+## For sale at port p: the general list, plus a house ship at its own system's ports.
+static func for_sale_at(h: int, p: int) -> bool:
+	if String(HULLS[h].get("class", "")) == "house":
+		return system_name(planet_system(p)) == String(HULLS[h].house)
+	return for_sale(h)
+
+
+## The side a start planet gives (its system's faction in FACTIONS, not the live holdings, which a running war changes).
+static func start_side(p: int) -> int:
+	return start_faction(planet_system(p))
+
+
+## All twelve house hulls, in the order of their start planets (Data.starts).
+static func house_hulls() -> Array[int]:
+	var out: Array[int] = []
+	for f in 4:
+		for p in starts(f):
+			if house_hull(p) >= 0:
+				out.append(house_hull(p))
+	return out
+
+
+## The house ship of start planet p (its system's design), or -1.
+static func house_hull(p: int) -> int:
+	var sn := system_name(planet_system(p))
+	for i in HULLS.size():
+		if String(HULLS[i].get("house", "")) == sn:
+			return i
+	return -1
 
 
 static func hull_stat(h: int, k: String) -> int:
@@ -848,10 +949,10 @@ const SPICES: Array[int] = [1, 7, 8, 13]
 ## costs the most gold up front, and no one run beats the rest (DESIGN.md "Three grades").
 const SPICE_CURVE := {1: [1.3, 0.35, 2.6], 7: [1.0, 0.3, 2.1], 8: [0.8, 0.3, 1.75], 13: [0.75, 0.3, 1.6]}
 const TANK_STEP := 6 # spice per tank upgrade
-const BURN_CRUISE := 0.025 # spice a second at full speed (times speed share; drifting or stopped burns nothing)
-const BURN_FOLD := 0.9 # spice a second while the fold drive runs (the big cost; 0.35 while gold bought fuel)
+const BURN_CRUISE := 0.0 # spice a second at full speed: none since spice cards are the only fuel (the coordinator: "Cruising must never need fuel"; was 0.025)
+const BURN_FOLD := 0.6 # spice a second while the fold drive runs, the only burn: about 0.3 a day of distance folded, so an Ochre card (half a Drifter tank) folds ~17 days of travel (0.35 while gold bought fuel)
 const BURN_FIGHTER := 0.004 # spice a second for each fighter out
-const RESERVE_SPEED := 0.3 # dry: top speed falls to this share (reserve thrust); no fold
+const RESERVE_SPEED := 1.0 # dry: top speed share (was 0.3 reserve thrust; since cruising burns nothing, dry only means no fold)
 const SPICE_AT_SOURCE := 0.5 # price share on a spice world
 const SPICE_NEAR := 1.3 # price share at a port next to a spice world ...
 const SPICE_PER_1000 := 0.35 # ... rising this much per 1000 units from the nearest one ...

@@ -556,10 +556,14 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   by `RunState.consume_spice(i)`, a hand card, in flight or at port, gone for good (counted in `destroyed`): a share
   of the tank by rarity (`SPICE_FILL`: Ochre 0.5, Amaranth 0.7, Cerule 0.95, Solferine 1.3; x1.5 with the feeder
   part), overfill lost, refused while the tank lacks under 10%. `fuel_mix` keeps each spice's share in the tank for
-  the gauge. A run starts with a full tank of Ochre. Dry only means slow (reserve thrust, no fold): never a dead end,
-  also after being downed with an empty hand (a quarter tank, two cheap cards). Vael's trait: "Spice lasts longer"
-  (burns at 0.85). The bots consume their least worth spice card before a leg the tank can't cover, buy the
-  cheapest on the table to keep two while the tank is under 70%, and crawl when dry (`tools/card_sim.gd` SPICE line).
+  the gauge. A run starts with a full tank of Ochre. **Only folding burns spice** (`BURN_FOLD` 0.6 a second, about 0.3 a
+  day of distance folded, so an Ochre card folds ~17 days of travel); cruising burns none (the coordinator: "Cruising
+  must never need fuel"; `BURN_CRUISE` 0, `RESERVE_SPEED` 1), so dry only means no fold: never a dead end, also after
+  being downed with an empty hand. A spice card costs ~1,000 gold at most ports, so folding is a luxury and spice a
+  real choice: burn, sell or keep for the set. Ochre is dealt at every port (5 copies a suit, was 3). Vael's trait: "Spice lasts longer"
+  (burns at 0.85). The bots fold with a spice card that makes no pair and buy none just to fold (`BUY_SPICE`); measured (16 runs a side):
+  captains burn 1-2 a run, careless ones 1-1.5, and folding every long leg would take 2-4 tanks a run, about an Ochre
+  every 20-25 days (`tools/card_sim.gd` SPICE line).
 - **The hold** is counted in cards (`RunState.HOLD_CARDS`: Drifter 8, Veil 8, Lancer 10, Mantle 12, Regent 14, Barge
   18), +1 a hold upgrade.
 - **Hull prices** (raised for the card economy): Mantle 4,000 (was 2,500), Lancer 6,000 (3,500), Barge 20,000
@@ -628,6 +632,33 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   left alone the throne goes Ossuren 56, Vael 39, Karst 51, Nacre 54 of 200 (2026-12-23), so `ALONE_WIN` is [0.28,
   0.195, 0.255, 0.27]. A set sold pushes at `INF_K` 0.45 (was 0.05). Fronts: any system within `FRONT_DIST` (2,200) of one your side holds (2-5 at the start);
   `best_fronts(n)` ranks them for the chart.
+- **Starts: a planet and a ship** (the user, 2026-12-23: "Instead of choosing a starting faction, you choose a starting
+  planet (ergo faction as well), which also determines your starting hand (each planet has is own weighted randkm
+  starting hand). You should also be able to choose your starting ship out of the 4 basic, and unlock the others as
+  starters somehow", then "The starter ships should be comparable, the other ships should be the expensive ones to
+  buy", then "You should also be able ro use your planers ship as an option, ans unlock it if you win with jt"; the
+  readings below are the coordinator's, the numbers Claude's). Twelve starts, `Data.starts(f)`: the main port of each
+  of a side's three systems; the side is `Data.start_side(p)` (its system's faction at the start; a system that later
+  falls changes nothing). `RunState.new(seed, 0, planet, hull)`. The first hand (`_start_hand`): `START_HAND` 3 cards
+  from `start_deal_odds(p)` (its cheap goods x5, what it sells x2, others 0.6, its dear goods 0.2, Relics half, spice
+  0.08, 0.25 on a spice world, its own spice 1.2), 65% in the side's suit, redrawn up to 24 times toward
+  `START_WORTH` (500 at home) with the gold evening the rest; with no pair, a 4-10 card's match is laid on the nearest
+  port's table (`first_port`). Gold by start (`START_ADJ`, -700 to +800, replacing `SIDE_GOLD`) evens day-20 worth over
+  the twelve (captains in the basic ships, `tools/card_sim.gd --start=all`). The old fixed deal is `_start_hand_v1`,
+  unused. **Ships** (hand / shield / speed / tank / guns / part slots / fighters / price): basic, all 1,500 (a switch
+  costs 750): Drifter 7/50/40/10/10/3/0, all round; Lancer 7/60/42/10/18/2/0, guns; Mantle 8/50/38/12/8/2/2, a card more
+  and fighters, slow; Veil 6/40/52/12/12/3/0, fast and frail. Big: Barge 11/100/30/24/8/5/6 at 12,000, Regent
+  10/100/50/18/16/5/4 at 16,000 (captains in basic ships bought the Barge around day 45-70 at 9,000, so it rose). **House
+  ships**: each start planet's own house design (`class` "house", `Data.house_hull(p)`, `house_hulls()`), Drifter's
+  numbers with one lean that fits the house (Ossuren a card more and slower, Rusk guns, Solenne tank, Vael shield,
+  Rhime tank and shield, Lirr speed, Karst guns, Sable shield, Astrel parts, Nacre parts, Verdane fighters, Aurelline a
+  card more and frailer), sold only at its own system's ports (`for_sale_at`); always a start choice at its own planet
+  (`start_ok`), anywhere once won with. **Unlocks** kept between runs (`user://unlocks.cfg`, `note_unlocks()` once at a
+  run's end, never from tools; `unlocked`, `unlock_progress`, `short_goal`, `house_won`): Barge by earning 25,000 from
+  deals in a run (`run.earned`), Regent by your side taking the throne without switching, a house ship by taking the
+  throne in a run begun in it (by the ship started in, the coordinator's pick). A big start scores without the
+  trade-in it was given (`start_gift`): started in a Barge or Regent, captains ended ~15% richer and took the throne
+  about as often, so that is the whole of its price.
 - **Campaigns** (the coordinator, 2026-12-23, after the first time-lapse: "the war doesn't look like a war"; nearly
   every sworn system was contested all the time and the map hardly changed). `RunState` "campaigns", numbers
   Claude's, `tools/territory_sim.gd`. Each side presses one aim at a time: a system it borders (within `FRONT_DIST`),
