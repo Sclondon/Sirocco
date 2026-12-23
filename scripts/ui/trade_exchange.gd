@@ -108,7 +108,7 @@ var desk_on := false: # the 3D desk is on (DeskHook): the line over it, the cres
 	set(v):
 		if v != desk_on:
 			desk_on = v
-			if _strip != null:
+			if built():
 				_place_parts()
 				_fit()
 var _crest_gap: Control
@@ -224,24 +224,64 @@ var _u_then := Callable()
 var _cued := {}
 
 
+var _phase := 0 # the next build phase (_PHASES); built when it reaches the end
+var _ready_owed := false # (entered the tree before it was built: _ready's part runs at the end of the build)
+const _PHASES := 5
+
+
+## Cheap: the pieces are built by build_step (PortUI steps it over frames on the approach), or all at once when it
+## is shown first.
 func _init() -> void:
 	add_theme_constant_override("separation", 10)
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func built() -> bool:
+	return _phase >= _PHASES
+
+
+## Builds phases until usec (microseconds) is spent: at least one, none started once the time is gone. True when built.
+func build_step(usec: int) -> bool:
+	var t0 := Time.get_ticks_usec()
+	while _phase < _PHASES:
+		_build_phase(_phase)
+		_phase += 1
+		if Time.get_ticks_usec() - t0 >= usec:
+			break
+	return built()
+
+
+func _build_phase(i: int) -> void:
+	match i:
+		0:
+			_build_base()
+			_build_hold()
+		1:
+			_build_shop()
+		2:
+			_build_strip()
+			_hold.add_child(_marks) # (over the cards; it reaches down over the table too)
+			_place_parts()
+		3:
+			_stage = HoloStage.new()
+			_stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		4:
+			_build_stage_rest()
+
+
+func _build_base() -> void:
 	_split = BoxContainer.new()
 	_split.vertical = true
 	_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_split.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_split.add_theme_constant_override("separation", 0)
 	add_child(_split)
-	_build_hold()
-	_build_shop()
-	_build_strip()
-	_hold.add_child(_marks) # (over the cards; it reaches down over the table too)
-	_place_parts()
-	_stage = HoloStage.new()
-	_stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+## The goods' slots and the stage's holder; the last phase: then what _ready owes, and the first fit.
+func _build_stage_rest() -> void:
 	var names: Array = []
 	for n: String in _model_names():
 		_slots[n.to_lower()] = []
@@ -259,6 +299,11 @@ func _init() -> void:
 	_fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_holder.add_child(_fx)
 	resized.connect(_fit)
+	if _ready_owed:
+		_ready_owed = false
+		_ready_built()
+	if is_inside_tree():
+		_fit()
 
 
 ## The goods with a hologram: every good a card can be (Cards.good of each rank, from the data), and the crate for the
@@ -274,6 +319,15 @@ static func _model_names() -> Array:
 
 
 func _ready() -> void:
+	if built():
+		_ready_built()
+	else:
+		_ready_owed = true
+		if is_visible_in_tree():
+			build_step(1 << 40) # (put on a shown page unbuilt: all at once)
+
+
+func _ready_built() -> void:
 	get_parent().add_child.call_deferred(_holder)
 	get_parent().add_child.call_deferred(_sets_panel)
 	get_parent().add_child.call_deferred(_demand_card)
@@ -1261,6 +1315,8 @@ func _on_deny() -> void:
 
 
 func clear() -> void:
+	if not built():
+		return
 	take.clear()
 	give.clear()
 	raised.clear()
@@ -1681,7 +1737,7 @@ static func _face(t: GoodsCard, c: int) -> void:
 
 
 func refresh() -> void:
-	if port == null or port.main == null or port.planet < 0:
+	if not built() or port == null or port.main == null or port.planet < 0:
 		return
 	_sync()
 	var run := _run()
@@ -2161,7 +2217,7 @@ func _ui_px() -> float:
 
 
 func _input(e: InputEvent) -> void:
-	if not is_visible_in_tree():
+	if not built() or not is_visible_in_tree():
 		return
 	var press := (e is InputEventMouseButton or e is InputEventScreenTouch) and e.is_pressed()
 	if press and (_u_rate != 0.0 or not _fly.is_empty()):
@@ -2181,7 +2237,9 @@ func _input(e: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_VISIBILITY_CHANGED:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and not built() and is_visible_in_tree():
+		build_step(1 << 40) # (shown before it was built: all at once)
+	if what == NOTIFICATION_VISIBILITY_CHANGED and built():
 		if not is_visible_in_tree():
 			_down_kind = ""
 			_down_k = -1
@@ -2195,7 +2253,7 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
-	if not is_visible_in_tree() or _stage == null or port == null or port.planet < 0:
+	if not built() or not is_visible_in_tree() or _stage == null or port == null or port.planet < 0:
 		return
 	_step_entrance(delta)
 	_step_flyers(delta)
