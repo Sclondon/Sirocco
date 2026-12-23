@@ -9,7 +9,7 @@ extends Node
 ## and heading kept: it is a displacement laid over the ship's own move, never a takeover. The path is walked by
 ## Main._sweep, so it never goes into or through a planet, station or tube wall. Cooldown `COOLDOWN` a charge, two
 ## charges on small hulls, shown by the engines' glow dimming and coming back (no number). Not in orbit, landing, by
-## a tube, folding or docked. Costs no spice.
+## a tube or docked; in a fold only a sideways slip of a ship's width, no roll (a190ff's limit for the wake: ~3 widths). Costs no spice.
 ## For shots, grabs and the card tow (acd1e's): `dodging` (a brief window mid-roll when shots miss) and `dir` (the
 ## way it moves, world, flat). Main's hook: `step()` after Ship.step, `lean()` rolls the chase camera a little.
 ## Numbers Claude's picks.
@@ -58,8 +58,8 @@ func can() -> bool:
 		return false
 	if main._land >= 0 or main._leaving >= 0 or main.ship.sphere:
 		return false
-	if main.fold != null and (main.fold.busy() or main.fold.waiting()):
-		return false
+	if main.fold != null and main.fold.waiting():
+		return false # (climbing out of orbit to fold; in the fold itself only a slip, see go)
 	if main.gates != null and main.gates.near_tube(main.ship.position):
 		return false
 	return _t < 0.0 and _charges > 0
@@ -76,7 +76,14 @@ func go(screen: Vector2) -> bool:
 	var width := maxf(half.x * 2.0, 6.0)
 	var side := width * lerpf(2.6, 1.8, big) * v.x
 	var along := 0.0
-	if v.y > 0.0:
+	var folding := main.fold != null and main.fold.busy()
+	if folding:
+		# in the fold only a gentle slip sideways, a ship's width, no roll: a190ff (the wake): at most ~3 widths over
+		# 0.35 s or its sections skew against the path
+		if absf(v.x) < 0.35:
+			return false
+		side = width * signf(v.x)
+	elif v.y > 0.0:
 		along = width * lerpf(3.0, 2.0, big) * v.y
 	else:
 		along = width * lerpf(1.4, 1.0, big) * v.y
@@ -84,10 +91,10 @@ func go(screen: Vector2) -> bool:
 	_move = s.right() * side + s.forward() * along
 	_move.y = 0.0
 	dir = _move.normalized()
-	_len = TIME * lerpf(1.0, 1.3, big)
+	_len = TIME if folding else TIME * lerpf(1.0, 1.3, big)
 	_t = 0.0
 	_done = 0.0
-	_roll = signf(v.x) if absf(v.x) > 0.35 else 0.0
+	_roll = signf(v.x) if absf(v.x) > 0.35 and not folding else 0.0
 	_charges -= 1
 	count += 1
 	_looks(s.position, width)

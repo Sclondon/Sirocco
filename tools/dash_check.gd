@@ -234,7 +234,11 @@ func _run() -> void:
 	await _frames(60)
 	c0 = main.dash.count
 	await _stroke(1, v, Vector2(unit * 0.2, 0), 0.08)
-	_check("refused folding", main.dash.count == c0, "fold mode %d" % main.fold.mode)
+	_check("fold: a sideways slip", main.dash.count == c0 + 1 and main.dash._roll == 0.0, "fold mode %d" % main.fold.mode)
+	await _frames(40)
+	c0 = main.dash.count
+	await _stroke(1, v, Vector2(0, unit * 0.2), 0.08)
+	_check("fold: no dash ahead", main.dash.count == c0 or not main.fold.busy(), "fold mode %d" % main.fold.mode)
 	main.fold.stop()
 	await _frames(60)
 	# never into a planet: beside one, dodging toward it, again and again
