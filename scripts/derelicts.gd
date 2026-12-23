@@ -89,7 +89,11 @@ func _process(delta: float) -> void:
 			_on_heard(e, d)
 			if _notice_t <= 0.0 and d > FarSize.GONE:
 				_notice_t = NOTICE_GAP
-				main.hud.toast("warn", "Distress signal", Color(1.0, 0.7, 0.4))
+				var pj := NoticeProjector.of(main) # (a8452's: the chart's beacon and an arrow toward it)
+				if pj != null:
+					pj.distress(e.pos)
+				else:
+					main.hud.toast("warn", "Distress signal", Color(1.0, 0.7, 0.4))
 		var w: Dictionary = e.w
 		if w.is_empty():
 			if live and d < BUILD:
