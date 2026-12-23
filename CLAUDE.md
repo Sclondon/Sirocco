@@ -121,7 +121,10 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   depths (40, 280, 750 under the top, each turned and scaled a little about the core) as a second MultiMesh of flat
   quads: two draw batches in all. Both
   additive, unlit, no depth write, mipmaps on in their .import. Bake: `tools/bake_galaxy.gd` (`-s`, then `--import`);
-  it shares `Galaxy.arm_point` so the haze lies on the stars. Top 25 below the flight plane (before: mid-plane 2400, 650,
+  it shares `Galaxy.arm_point` so the haze lies on the stars. Since the map is this view from above (2026-12-22) the haze
+  is brightest where the arms leave the bar and fades along them by real radius (`ARM_FADE`), so the far wraps
+  don't draw rings; a warm inner disc and a long bar glow join the bulge to the arms (no dark moat); dust lanes are
+  blurred into streaks (small puffs drew dotted chains). Top 25 below the flight plane (before: mid-plane 2400, 650,
   220; the user: "still too low", then "just below the movement plane"): under the ships, with the planets' lower
   halves sitting in the top layer of stars (Claude's pick over keeping 90+ clear, which left the near stars too slow). Brightness 1. Both on the dev panel. Building the stars takes ~240 ms
   on the desktop at start (was ~120 before the Milky Way's paths). Why: the user's ask; one MultiMesh + one material + baked textures is the
@@ -192,10 +195,16 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   big flows and the cells) so the fades never line up into a pulse; no jump offset, so a fade only blurs by part of
   a cell. Flow held still near the poles, where the map squeezes. Bright filaments are a contour of the big flows,
   faded out where thinner than a pixel. Up close (a map texel bigger than a pixel, or riding) the 256 px tiling
-  `granules.png` (soft Worley blobs, baked by `bake_planets.gd --only=stars`) fades in, read three ways on the
-  sphere (no pole pinch) and bent by the churn; riding adds contrast. Every time rate is a whole number of cycles an
-  hour, so Godot's hourly TIME rollover lands on the same frame. 6 texture reads a pixel, +~0.1 MB GPU memory.
-  Numbers (cycle 9 s, `churn`, displacement) Claude's. Corona and wide glow are billboard quads with the StandardMaterial the far points use; Main
+  `granules.png` fades in, read three ways on the sphere (no pole pinch) and bent by the churn; riding adds contrast.
+  Every time rate is a whole number of cycles an hour, so Godot's hourly TIME rollover lands on the same frame.
+  6 texture reads a pixel, +~0.1 MB GPU memory. Second pass (the coordinator, 2026-12-22: motion "too slight", every
+  star "the same pattern", the red star "an obvious honeycomb"): the cycle is 6 s (was 9) and the map is carried
+  `CARRY` 0.17 a cycle (was 0.05); the filaments' contour wanders (20 s), patches well up and fade on their own
+  clocks (12 s), and faint arcs come and go at the rim (15 s). Each star has a `seed` (set in `Models.star` and for
+  destinations' stars in `Wonders`) that turns and mirrors the shared map; how blue its `hot` colour is sets the
+  look (red: big soft granules, few filaments, softer; blue: fine granules, bright filaments). The granules are
+  soft bumps of random size and brightness on two grids, mixed by region, with smooth patches between (a Voronoi
+  net read as honeycomb). Numbers Claude's. Corona and wide glow are billboard quads with the StandardMaterial the far points use; Main
   fades the wide glow out within 4-9 star radii of the camera (it washed a phone view warm). Why: one program per
   kind (planet, air, star) instead of one per planet, so the browser compiles three; colour in data and maps.
   Alternatives: a shader per planet or noise maths per pixel live (more programs, slower on phones), Blender models
@@ -583,6 +592,16 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   user's asks; one view and one shader program keep a phone to one extra pass and one compile. Alternatives: a
   viewport per good (what the old hull list did, seven passes), painted 2D icons (the brief before holograms).
   Layout, skins, art, numbers and the mapping are Claude's picks.
+  **Goods v2** (the user, 2026-12-22: "the commodity models need to be better too, we need 3 types of spice from teh 3
+  spice planets as well, of different grades"): each good a real object told by its shape (flask, rough bowl of
+  coarse orange spice, tall glazed urn of fine magenta Rose, gold reliquary with a glowing pinch of Azure, mine cart,
+  bolt of silk, gears, crystal cluster, carved stone head, cargo canister), ~1 m, front to the market camera
+  (-Y in Blender), 220-1,350 triangles, one painted 256 px `goods_palette.png` (4x4 panels of 64 px plus a swatch
+  cell; mipmapped; the shader samples it linear, not nearest). Spice grades are told apart without colour: wide low
+  rough bowl, tall urn with handles and lifted lid, small arched cage. v1 retired in `art/goods/retired_v1/` and
+  `tools/build_goods_v1.py`. Thin shapes went edge-on to a sliver while turning (a flat mask, side-on gears), so
+  every good has depth from all sides. The beam material draws after the good (`render_priority` 1): the shader
+  writes depth, and a beam sorted first hid what stood inside it. Check: `tools/trade_shots.gd` at 390x844.
 - **The ship viewer** (the user, 2026-12-21: "a shipviewer mode where you can check your components"):
   `scripts/ui/ship_viewer.gd` (`ShipViewer`, `Hud.open_viewer()`), your hull full screen and lit in its own
   SubViewport, turned by a drag, zoomed by a pinch or the wheel. Glowing markers on the engines (the hull's nozzles

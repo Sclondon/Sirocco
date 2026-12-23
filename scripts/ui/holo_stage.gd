@@ -87,6 +87,9 @@ func set_goods(names: Array, glow: Color) -> void:
 		bm.shader = HOLO
 		bm.set_shader_parameter("mode", 2.0)
 		bm.set_shader_parameter("seed", i * 0.37)
+		# drawn after the good: the shader writes depth, so a beam drawn first hid whatever stood inside it
+		# (a heap in a bowl, a bolt of silk) whenever the sort put it ahead
+		bm.render_priority = 1
 		beam.material_override = bm
 		pivot.add_child(beam)
 		mats.append(dm)

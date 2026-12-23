@@ -619,10 +619,10 @@ def parts():
         extrude(bm, [(-0.05, 0.08), (0.05, 0.08), (0.04, h + 0.06), (-0.04, h + 0.06)], 0.1, 0.16, "f:metal",
                 "f:metal", Matrix.Translation((x, 0, 0)))
     # the big gear (axis along Y) and the small one meshing with it
-    for (x, z, r, n, d, ph, y0) in ((-0.1, 0.5, 0.34, 14, 0.06, 0.0, -0.06), (0.32, 0.3, 0.17, 7, 0.05, 0.2, -0.05)):
-        m = Matrix.Translation((x, 0, z))
+    for (x, z, r, n, d, ph, y0) in ((-0.1, 0.5, 0.34, 14, 0.06, 0.0, -0.06), (0.36, 0.28, 0.17, 7, 0.05, 0.2, -0.05)):  # the small one side-on, so one faces you at any turn
+        m = Matrix.Translation((x, 0, z)) if r > 0.2 else Matrix.Translation((x, 0, z)) @ Matrix.Rotation(math.pi / 2, 4, "Z")
         poly = [(px, pz) for px, pz in gear_poly(r, n, d, ph)]
-        extrude(bm, poly, y0, y0 + 0.1, "f:brass", "s:brass", m, (Vector((-r, -0.1, -r)), Vector((r, 0.1, r))))
+        extrude(bm, poly, y0, y0 + 0.13, "f:brass", "s:brass", m, (Vector((-r, -0.1, -r)), Vector((r, 0.1, r))))
         rm = m @ Matrix.Rotation(-math.pi / 2, 4, "X")
         revolve(bm, [(0, -0.09, "s:steel"), (r * 0.3, -0.09, "s:steel"), (r * 0.3, -0.05, "s:steel"),
                      (r * 0.22, -0.04, "s:dark"), (r * 0.22, 0.1, "s:steel"), (0.035, 0.12, "s:steel"),
@@ -644,64 +644,53 @@ def glass():
 
 
 def relics():
-    """An ancient stone mask with gold inlay, on a stand."""
+    """An ancient carved stone head with gold inlay and a gold crest, on a plinth: deep enough to read from every
+    side as it turns (a thin mask went edge-on to a sliver)."""
     bm = new_bm()
     revolve(bm, [(0, 0.0, "c:rock"), (0.24, 0.0, "c:rock"), (0.24, 0.07, "s:gold"), (0.2, 0.09, "c:rock"),
                  (0.2, 0.14, "c:rock"), (0, 0.14, "c:rock")], 4, phase=math.pi / 4)
-    rod(bm, (0, 0.02, 0.14), (0, 0.02, 0.32), 0.03, 0.03, 6, "s:gold")
-    # the mask: the front of a long ellipsoid shell, thick; its face painted on (u across, v up)
-    W, D, H, cz = 0.3, 0.16, 0.42, 0.66
-    segs, rows = 16, 14
-    outer, inner = [], []
+    # the neck
+    revolve(bm, [(0, 0.12, "s:stone"), (0.11, 0.12, "s:stone"), (0.1, 0.3, "s:stone"), (0, 0.32, "s:stone")], 10)
+    # the head: a long egg, narrower at the chin; the face painted on the front (u across, v up), stone behind
+    W, D, H, cz = 0.24, 0.25, 0.37, 0.62
+    segs, rows = 22, 14
+    rows_v = []
     for j in range(rows + 1):
         th = -math.pi / 2 + math.pi * j / rows
-        row_o, row_i = [], []
-        for i in range(segs + 1):
-            ph = -math.pi * 0.5 + math.pi * i / segs  # the front half, -90..90 round the front
-            x = W * math.cos(th) * math.sin(ph)
-            y = -D * math.cos(th) * math.cos(ph)
-            z = cz + H * math.sin(th) * (1.0 + 0.08 * (math.sin(th) > 0))
-            row_o.append(bm.verts.new((x, y, z)))
-            row_i.append(bm.verts.new((x * 0.88, y * 0.75 + 0.02, cz + (z - cz) * 0.92)))
-        outer.append(row_o)
-        inner.append(row_i)
+        if j in (0, rows):
+            rows_v.append([bm.verts.new((0, 0, cz + H * math.sin(th) * (1.06 if th > 0 else 1.0)))])
+            continue
+        taper = 0.78 + 0.22 * (math.sin(th) + 1) / 2 if th < 0 else 1.0
+        row = []
+        for i in range(segs):
+            ph = 2 * math.pi * i / segs
+            row.append(bm.verts.new((W * taper * math.cos(th) * math.cos(ph), D * taper * math.cos(th) * math.sin(ph),
+                                     cz + H * math.sin(th) * (1.06 if th > 0 else 1.0))))
+        rows_v.append(row)
     uvl = bm.loops.layers.uv.active
     fs = []
     for j in range(rows):
+        a, b = rows_v[j], rows_v[j + 1]
         for i in range(segs):
-            for grid, flip in ((outer, False), (inner, True)):
-                q = (grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i])
-                if flip:
-                    q = tuple(reversed(q))
-                try:
-                    f = bm.faces.new(q)
-                except ValueError:
-                    continue
-                fs.append(f)
-                for l in f.loops:
-                    if grid is outer:
-                        l[uvl].uv = panel_uv("mask", 0.5 + l.vert.co.x / (2 * W), 0.5 + (l.vert.co.z - cz) / (2 * H * 1.04))
-                    else:
-                        l[uvl].uv = sw_uv("stone")
-    # close the rim between outer and inner
-    def rim(a, b):
-        for k in range(len(a) - 1):
-            try:
-                f = bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
-            except ValueError:
-                continue
+            i2 = (i + 1) % segs
+            if len(a) == 1:
+                q = (a[0], b[i2], b[i])
+            elif len(b) == 1:
+                q = (a[i], a[i2], b[0])
+            else:
+                q = (a[i], a[i2], b[i2], b[i])
+            f = bm.faces.new(q)
             fs.append(f)
+            front = f.calc_center_median().y < -0.35 * D
             for l in f.loops:
-                l[uvl].uv = sw_uv("stone")
-    rim([outer[j][0] for j in range(rows + 1)], [inner[j][0] for j in range(rows + 1)])
-    rim([outer[j][segs] for j in range(rows + 1)], [inner[j][segs] for j in range(rows + 1)])
-    bmesh.ops.remove_doubles(bm, verts=[v for r in outer + inner for v in r], dist=1e-6)
-    fs = [f for f in fs if f.is_valid]
-    bmesh.ops.recalc_face_normals(bm, faces=fs)
+                if front:
+                    l[uvl].uv = panel_uv("mask", 0.5 + l.vert.co.x / (2 * W * 0.92), 0.5 + (l.vert.co.z - cz) / (2 * H))
+                else:
+                    l[uvl].uv = sw_uv("stone")
     outward(bm, fs)
-    # a gold crest over the brow
-    torus(bm, 0.2, 0.02, 12, 5, "s:gold", Matrix.Translation((0, -0.02, cz + 0.2)) @ Matrix.Rotation(math.pi / 2, 4, "X")
-          @ Matrix.Rotation(math.radians(20), 4, "Z"), arc=0.39)
+    # a gold crest over the crown, front to back
+    torus(bm, 0.25, 0.024, 14, 5, "s:gold", Matrix.Translation((0, 0.0, cz + 0.04)) @
+          Matrix.Rotation(math.pi / 2, 4, "Y") @ Matrix.Rotation(math.radians(15), 4, "Z"), arc=0.42)
     finish("relics", bm, sharp=60)
 
 
