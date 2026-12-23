@@ -987,8 +987,9 @@ regeneration (`git checkout -- <file>`, then `--import`).
   within `STOP_REACH` (220); outrun past GONE it is a refusal; held 40 s (orbit, a fight) it gives up. At most one
   inspection every `INSPECT_DAYS` (7) game days, 3 from the side's seat, 2 with contraband aboard (`inspection_gap`;
   the coordinator: rivals start Cold, so no nagging). "attack" meets you within `ATTACK_REACH` (320). Each group
-  once (`g["stopped"]`), through `Traffic.may_stop()` (free, planet clearance and the pirates' 20 s pause, not the
-  hails' 90 s or aim rule: they come to you). No part spares you yet (there is no smuggler part). `Main.meet_patrol`: an inspection (open the
+  once (`g["stopped"]`), through `Traffic.may_stop()`: the hails' shared rule (`may_meet`: the 90 s / 3 day pause, 250 from any planet,
+  6 s after leaving a port, `takeoff_clear`) but not the aim rule, since they come to you; envoys ask the same (the
+  coordinator, 2026-12-23, after two inspections and an envoy 31 m over Earth on one flight; only pirates come sooner). No part spares you yet (there is no smuggler part). `Main.meet_patrol`: an inspection (open the
   hold: every joker taken, `rep_event(f, "contraband")` if any; refuse: `"refused_inspection"`) or an attack: the
   group's warships turn into `Pirate` nodes at once (`Lanes.turn_hostile`: same house models, hull tint and engine
   colour, `PATROL_HP` 45; the group hides, `g["away"]`, until you are GONE + 200 off), fight (`"fight_patrol"`) or
