@@ -105,6 +105,8 @@ var _land_dir := 0 # 1 landing, -1 lifting off
 var _land_t := 0.0
 var _landed := false # docked on a planet's surface (drawn at the curve's ground end)
 var _land_fx: MeshInstance3D # heat glow on the way through the air, or a dust puff on an airless world
+var _land_trail: Node3D # with air, a heat trail streaming up behind the falling ship (bright engines on the way up)
+var _land_fade := 1.0 # a gas giant has no ground: the ship fades into the cloud tops (times its drawn size)
 var orbit_cam_back := 16.0 # the orbit camera: how far behind the ship (portrait; times the hull's size)
 var orbit_cam_up := 15.0 # how far over it, along the body's radius
 var orbit_cam_pitch := 30.0 # how far it looks down, degrees (landscape: 10 less, lower and further back). Close to the
@@ -841,10 +843,17 @@ func _start_land(i: int, dir: int) -> void:
 	_land_dir = dir
 	_land_t = 0.0
 	ship.speed = 0.0
-	var air := float((Data.PLANETS[i]["look"] as Dictionary).get("atmo_k", 0.0)) > 0.0
+	var look: Dictionary = Data.PLANETS[i]["look"]
+	var air := float(look.get("atmo_k", 0.0)) > 0.0
+	var giant := String((look.get("gen", {}) as Dictionary).get("type", look.get("kind", ""))) == "giant"
 	_land_fx = Fx.sprite("glow", Color(1.0, 0.55, 0.2) * 2.2 if air else Color(0.75, 0.66, 0.52) * 1.2, 1.0)
 	_land_fx.set_meta("air", air)
+	_land_fx.set_meta("giant", giant)
 	ship.add_child(_land_fx)
+	if air:
+		_land_trail = Node3D.new()
+		_land_trail.add_child(Fx.plume("comet_tail", Color(1.0, 0.5, 0.2) * 1.8, 1.0, 1.0))
+		ship.get_parent().add_child(_land_trail)
 	_land_step(0.0)
 
 
@@ -858,18 +867,29 @@ func _land_step(delta: float) -> void:
 	var r := Data.planet_radius(_land)
 	var up := ship.position - c
 	up = up.normalized() if up.length() > 0.01 else Vector3.UP
-	ship.position = c + up * (r + lerpf(_hold, 0.25, e))
+	var giant: bool = _land_fx != null and bool(_land_fx.get_meta("giant"))
+	ship.position = c + up * (r + lerpf(_hold, r * Models.CLOUD_HIGH * 0.5 if giant else 0.25, e))
 	ship.speed = 0.0
+	_land_fade = 1.0 - smoothstep(0.75, 1.0, e) if giant else 1.0 # into the cloud tops, no ground
+	ship.glow_extra = 1.2 * (1.0 - e) * sin(PI * minf(_land_t * 1.5, 1.0)) if _land_dir < 0 else 0.0 # engines bright on the way up
 	if ship.model != null:
 		ship.model.rotation.x = -0.45 * sin(PI * e) * float(_land_dir) # nose down falling, up climbing
+	var size := ship_size() * FlightScale.k(1.0 - e) * 6.0
 	if _land_fx != null:
-		var size := ship_size() * FlightScale.k(1.0 - e) * 3.0
+		_land_fx.position = Vector3.ZERO
 		if bool(_land_fx.get_meta("air")):
-			_land_fx.position = Vector3.ZERO
-			_land_fx.scale = Vector3.ONE * size * pow(sin(PI * e), 2.0) # brightest in the cloud layer, mid-fall
+			_land_fx.scale = Vector3.ONE * maxf(size * pow(sin(PI * e), 2.0) * _land_fade, 0.001) # brightest in the cloud layer, mid-fall
 		else:
-			_land_fx.position = Vector3.ZERO
-			_land_fx.scale = Vector3.ONE * size * 4.0 * smoothstep(0.7, 1.0, e) * (1.0 - smoothstep(0.97, 1.0, e) * 0.5)
+			_land_fx.scale = Vector3.ONE * maxf(size * 4.0 * smoothstep(0.7, 1.0, e) * (1.0 - smoothstep(0.97, 1.0, e) * 0.5), 0.001)
+	if _land_trail != null:
+		# a streak up from the ship, longest and brightest through the air mid-fall; on the way up, a short glow under it
+		var heat := pow(sin(PI * e), 1.5) * _land_fade
+		_land_trail.position = ship.position
+		_land_trail.look_at(ship.position - up, up.cross(Vector3.RIGHT) if absf(up.dot(Vector3.RIGHT)) < 0.9 else up.cross(Vector3.FORWARD))
+		if _land_dir < 0:
+			_land_trail.look_at(ship.position + up, up.cross(Vector3.RIGHT) if absf(up.dot(Vector3.RIGHT)) < 0.9 else up.cross(Vector3.FORWARD))
+		_land_trail.scale = Vector3(size * 0.5, size * 0.5, maxf(size * (2.5 if _land_dir > 0 else 1.0) * heat, 0.001))
+		_land_trail.visible = heat > 0.02
 	if _land_t < 1.0:
 		return
 	var i := _land
@@ -880,6 +900,12 @@ func _land_step(delta: float) -> void:
 	if _land_fx != null:
 		_land_fx.queue_free()
 		_land_fx = null
+	if _land_trail != null:
+		_land_trail.queue_free()
+		_land_trail = null
+	ship.glow_extra = 0.0
+	if dir < 0:
+		_land_fade = 1.0
 	if dir > 0:
 		_landed = true
 		_dock(i, true)
@@ -899,6 +925,8 @@ func undock() -> void:
 	near_planet = -1
 	var lift := _landed
 	_landed = false
+	if not lift:
+		_land_fade = 1.0
 	_into_orbit(docked_at)
 	if lift and ship.sphere and not bot and land_time > 0.0:
 		_start_land(docked_at, -1) # the lift-off from the city back up to the orbit
@@ -1126,7 +1154,8 @@ func flight_stage() -> float:
 func _size_ship() -> void:
 	if ship == null or ship.model == null:
 		return
-	var k := FlightScale.k(flight_stage())
+	var k := maxf(FlightScale.k(flight_stage()) * (_land_fade if (_land >= 0 or _landed) else 1.0), 0.0005)
+	ship.model.visible = k > 0.002 # (faded into a gas giant's clouds)
 	if k != ship_draw_k or not is_equal_approx(ship.model.scale.x, Data.CARRIER_SCALE * k):
 		ship_draw_k = k
 		ship.model.scale = Vector3.ONE * Data.CARRIER_SCALE * k
