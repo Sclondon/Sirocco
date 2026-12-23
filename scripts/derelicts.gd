@@ -50,7 +50,9 @@ const MODELS := ["fleet:flying_wing_dropship", "fleet:imperial", "fleet:monolith
 	"fleet:dune_ship", "fleet:bene_gesserit", "house:vael", "house:karst", "house:sable", "house:rhime",
 	"house:solenne", "house:lirr", "house:nacre", "house:ossuren", "house:rusk", "house:aurelline", "house:verdane"]
 ## Rank odds for a derelict's card, 2 to A (Claude's pick: low ranks common, the spices now and then, the Ace rare).
-const RANK_W := [10.0, 10.0, 9.0, 9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.2, 0.5]
+## J to A thinned (3, 2, 1.2, 0.5 before) with eight at a time, by afd3's sums: ~15 pickups a run had put day-150
+## worth up 17%.
+const RANK_W := [10.0, 10.0, 9.0, 9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 2.0, 1.0, 0.5, 0.2]
 const SCORCH := Color(0.3, 0.25, 0.21) # a real wreck's hull: darkened and burnt warm
 const CLEAN := Color(0.52, 0.53, 0.56) # a trap's: only dimmed (a tell)
 
