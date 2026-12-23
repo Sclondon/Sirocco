@@ -18,12 +18,12 @@ dest_files=["res://.godot/imported/bomber_bomber_normal.jpg-ea4e3f1ae318078adc2d
 
 [params]
 
-compress/mode=1
+compress/mode=4
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.8
 compress/uastc_level=0
-compress/rdo_quality_loss=0.0
+compress/rdo_quality_loss=3.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
