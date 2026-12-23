@@ -34,7 +34,7 @@ const GOLD := Color(1.0, 0.82, 0.4)
 const FOLD_COL := Color(0.72, 0.52, 1.0)
 const CRUISE_COL := Color(1.0, 0.8, 0.45)
 const DANGER := Color(1.0, 0.18, 0.12)
-const SPAN_MAX := 9000.0 # the furthest out (world units across the short side)
+const SPAN_MAX := 14000.0 # the furthest out (world units across the short side)
 const SPAN_MIN := 260.0 # the closest in
 const CRUISE_TAIL := 220.0 # the last stretch of each leg flown at cruise (the fold drops out short of worlds and gates)
 const DAY_GOLD := 100.0 # a day of trading in gold, to weigh a tube's toll against the days and spice it saves (a190's estimate)
@@ -78,9 +78,6 @@ var _hits: Array = [] # [screen point, radius, sel] drawn this frame, last on to
 var _k := 1.0 # Skins.zoom: UI units per drawn unit, so lines and text keep their size on wide screens
 var _t := 0.0
 var _theme: Theme
-var _layer := 0 # the layer shown (Data.LAYERS); opens on the one flown
-var _layer_keys: Array[Button] = []
-var _switch_i: Icon
 var _mcam := MapCamera.new() # flies main.cam up to look down on the galaxy, and back
 var hidden_kinds := {} # symbol kinds turned off from the legend
 var _present := {} # symbol kinds drawn this frame (the legend lists only these)
@@ -88,6 +85,7 @@ var _blocked: Array[Rect2] = [] # buttons and panels this frame: names keep out 
 var _legend_key: Button
 var _legend: PanelContainer
 var _legend_rows: Array[Button] = []
+var _rep: Button # the reputation key, beside the market's
 
 const SPAN_SIGHTS := 5200.0 # plain stars as symbols, sights and gates only from this close in (world units across)
 const SPAN_COMETS := 2600.0
@@ -95,10 +93,9 @@ const SPAN_TRAFFIC := 2600.0
 ## The legend's rows, in order: kind and its one or two words.
 const LEGEND := [["you", "You"], ["route", "Route"], ["f0", "Ossuren"], ["f1", "Vael"], ["f2", "Karst"], ["f3", "Nacre"], ["neutral", "Neutral"],
 	["star", "Star"], ["spice", "Spice"],
-	["world", "World"], ["station", "Station"], ["gate", "Gate"], ["lane", "Trade"], ["layer", "Layer"],
-	["danger", "Danger"], ["ships", "Ships"], ["other", "Other layer"], ["black_hole", "Black hole"],
+	["world", "World"], ["station", "Station"], ["gate", "Gate"], ["lane", "Trade"],
+	["danger", "Danger"], ["ships", "Ships"], ["black_hole", "Black hole"],
 	["pulsar", "Pulsar"], ["nebula", "Nebula"], ["dying_star", "Dying star"], ["comet", "Comet"]]
-var _plane_y := 0.0 # the height of the plane the camera looks at (the shown layer's, eased)
 
 
 func _ready() -> void:
@@ -138,7 +135,20 @@ func _ready() -> void:
 	_market = _key("graph")
 	_market.name = "Market"
 	_market.pressed.connect(func() -> void: main.hud.open_market())
-	_build_layer_keys()
+	# the reputation key: your side's emblem (the race for the throne and your standing with each side)
+	_rep = Button.new()
+	_rep.name = "Reputation"
+	_rep.focus_mode = Control.FOCUS_NONE
+	_rep.custom_minimum_size = Vector2(104, 104)
+	var rg := Control.new()
+	rg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rg.draw.connect(func() -> void:
+		var side := int(main.run.get("side")) if main != null and main.run != null and main.run.get("side") != null else 0
+		_emblem_on(rg, side, rg.size * 0.5, 66.0))
+	_rep.add_child(rg)
+	_rep.pressed.connect(func() -> void: main.hud.open_rep())
+	_body.add_child(_rep)
 	_build_card()
 	_build_legend()
 	resized.connect(_fit)
@@ -153,69 +163,6 @@ func _key(icon: String) -> Button:
 	var b := Icon.button(icon, Vector2(104, 104), _ui_ink())
 	_body.add_child(b)
 	return b
-
-
-## The layer keys: one per layer, stacked top to bottom as the layers are, each a stack of three plates with its own
-## lit. A dot marks the layer you fly.
-func _build_layer_keys() -> void:
-	for l: int in Data.LAYERS:
-		var b := Button.new()
-		b.name = "Layer%d" % l
-		b.focus_mode = Control.FOCUS_NONE
-		b.toggle_mode = true
-		b.custom_minimum_size = Vector2(104, 104)
-		var g := Control.new()
-		g.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		g.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		g.draw.connect(func() -> void: _layer_glyph(g, l))
-		b.add_child(g)
-		b.set_meta("glyph", g)
-		b.pressed.connect(func() -> void: show_layer(l))
-		_body.add_child(b)
-		_layer_keys.append(b)
-
-
-func _layer_glyph(c: Control, l: int) -> void:
-	var mid := c.size * 0.5
-	var w := c.size.x * 0.3
-	var h := c.size.y * 0.09
-	for k in Data.LAYERS.size():
-		var lk: int = Data.LAYERS[k]
-		var y := mid.y + (k - (Data.LAYERS.size() - 1) * 0.5) * c.size.y * 0.22
-		var pts := PackedVector2Array([Vector2(mid.x - w, y), Vector2(mid.x, y - h), Vector2(mid.x + w, y), Vector2(mid.x, y + h)])
-		if lk == l:
-			c.draw_colored_polygon(pts, _ui_ink() if l == _layer else Color(_ui_ink(), 0.55))
-		else:
-			pts.append(pts[0])
-			c.draw_polyline(pts, Color(_ui_ink(), 0.35), 2.0, true)
-		if lk == l and main != null and l == Data.current_layer:
-			c.draw_circle(Vector2(mid.x + w + 12.0, y), 6.0, Color.WHITE, true, -1.0, true)
-
-
-## Shows layer l: its systems whole and named, the others faint.
-func show_layer(l: int) -> void:
-	if not Data.has_layer(l):
-		return
-	_layer = l
-	for b in _layer_keys:
-		b.set_pressed_no_signal(b.name == "Layer%d" % l)
-		(b.get_meta("glyph") as Control).queue_redraw()
-	queue_redraw()
-
-
-func _sys_layer(s: int) -> int:
-	return Data.system_layer(s) if s >= 0 else 0
-
-
-## An outpost's layer: its market's system's (stations), else the system it stands in.
-func _outpost_layer(o: Dictionary) -> int:
-	var mk := int(o.get("market", -1))
-	return _sys_layer(Data.planet_system(mk) if mk >= 0 else int(o.get("sys", -1)))
-
-
-## A gate's layer (its own end's; a pair may join two layers since the highliners move).
-func _gate_layer(i: int) -> int:
-	return int(main.gates.gates[i].get("layer", 0))
 
 
 ## The legend: a key (three small symbols) opens a list of every symbol on the chart now, each with its name, drawn
@@ -278,8 +225,6 @@ func _build_legend() -> void:
 					c = Color(0.4, 1.0, 0.9)
 				"gate":
 					c = FOLD_COL
-				"layer":
-					c = GOLD
 				"pulsar":
 					c = Color(0.6, 0.8, 1.0)
 				"nebula":
@@ -288,8 +233,6 @@ func _build_legend() -> void:
 					c = Color(0.5, 1.0, 0.8)
 				"comet":
 					c = Color(0.8, 0.95, 1.0)
-				"other":
-					c = Color.WHITE
 			_icon_on(ic, kind, ic.size * 0.5, 17.0, c, {"faction": int(kind.substr(1))} if kind.begins_with("f") else {}))
 		b.add_child(ic)
 		var l := Label.new()
@@ -298,7 +241,9 @@ func _build_legend() -> void:
 		l.position = Vector2(78, 8)
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(l)
-		if kind != "you":
+		if kind.begins_with("f") and kind.length() == 2: # a side: its reputation page (Claude's pick over hiding its wash)
+			b.pressed.connect(func() -> void: main.hud.open_rep(int(kind.substr(1))))
+		elif kind != "you":
 			b.pressed.connect(func() -> void:
 				if hidden_kinds.has(kind):
 					hidden_kinds.erase(kind)
@@ -379,8 +324,6 @@ func _build_card() -> void:
 	r2.add_child(_days_l)
 	_fold_i = Icon.make("fold", 48, FOLD_COL)
 	r2.add_child(_fold_i)
-	_switch_i = Icon.make("tri_up", 44, GOLD) # the route changes layer
-	r2.add_child(_switch_i)
 	r2.add_child(Icon.make("fuel", 52))
 	_fuel_l = Label.new()
 	_fuel_l.add_theme_font_size_override("font_size", 44)
@@ -493,8 +436,6 @@ func open() -> void:
 	_vs = f[1]
 	_easing = false
 	_touches.clear()
-	show_layer(Data.current_layer)
-	_plane_y = Data.layer_y(_layer, main.layer_f)
 	if not sel.is_empty():
 		_pick(sel, false)
 	_mcam.main = main
@@ -541,8 +482,7 @@ func _give_back() -> void:
 func _swoop(delta: float) -> void:
 	var cam: Camera3D = main.cam
 	var side := size.x if cam.keep_aspect == Camera3D.KEEP_WIDTH else size.y
-	_plane_y = lerpf(_plane_y, Data.layer_y(_layer, main.layer_f), 1.0 - exp(-delta * 6.0))
-	if _mcam.step(delta, Vector3(_vc.x, _plane_y, _vc.y), MapCamera.height_for(side / _vs)):
+	if _mcam.step(delta, Vector3(_vc.x, 0.0, _vc.y), MapCamera.height_for(side / _vs)):
 		_mute_galaxy(0.0)
 		main.close_map() # landed back on the ship
 		return
@@ -593,26 +533,19 @@ func _fit() -> void:
 	_body.size = size / _k
 	var w := _body.size
 	_close.position = Vector2(w.x - 104 - 20, 20)
+	var wide := w.x > w.y * 1.05
+	# two columns of keys: on the left home, locate and the legend; on the right close, the market and reputation
 	_home.position = Vector2(20, 20)
 	_locate.position = Vector2(20, 20 + 104 + 16)
-	var wide := w.x > w.y * 1.05
-	# the layer keys stacked down the right, under the close key (held sideways: down the left, under the others)
-	for k in _layer_keys.size():
-		var x := 20.0 if wide else w.x - 104 - 20
-		var y0 := (20.0 + 2 * (104 + 16)) if wide else (20.0 + 104 + 36)
-		_layer_keys[k].position = Vector2(x, y0 + k * (104 + 12))
-	# the legend key under locate, its list beside the keys down to the card
 	_legend_key.position = Vector2(20, 20 + 2 * (104 + 16))
+	_market.position = Vector2(w.x - 104 - 20, 20 + 104 + 16)
+	_rep.position = Vector2(w.x - 104 - 20, 20 + 2 * (104 + 16))
 	_card.custom_minimum_size = Vector2(minf(640.0, w.x * 0.45) if wide else w.x - 40.0, 0)
 	_card.reset_size()
 	_card.position = Vector2(w.x - _card.size.x - 20, w.y - _card.size.y - 20) if wide else Vector2(20, w.y - _card.size.y - 20)
-	# the market key: under the layer keys (held sideways: under close, the legend key under it)
-	_market.position = Vector2(w.x - 104 - 20, 20 + 104 + 36 + 3 * (104 + 12) + 12)
-	if wide: # (held sideways the layer keys have the left column)
-		_market.position = Vector2(w.x - 104 - 20, 20 + 104 + 16)
-		_legend_key.position = Vector2(w.x - 104 - 20, 20 + 2 * (104 + 16))
-	var lx := (w.x - 20 - 340) if wide else 20.0
-	var ly := _legend_key.position.y + 104 + 12
+	# the legend's list: under its key (held sideways: beside the left column, from the top)
+	var lx := (20.0 + 104 + 16) if wide else 20.0
+	var ly := 20.0 if wide else _legend_key.position.y + 104 + 12
 	var bottom := (_card.position.y - 12) if _card.visible and not wide else w.y - 20
 	if wide and _card.visible:
 		bottom = _card.position.y - 12
@@ -625,12 +558,27 @@ func _fit() -> void:
 	_legend.size = Vector2(340, minf(rows * 64.0 + pad, maxf(bottom - ly, 200.0)))
 
 
-## The opening view: centred between the ship and the core, near enough that the galaxy fills a tall phone (the
-## coordinator's review, 2026-12-22: the whole-map fit used only the middle of the screen).
+## The opening view: the whole galaxy, every system on screen (the one plane, 2026-12-23: the coordinator's brief
+## "opening view should frame the whole galaxy on a phone").
 func _open_view() -> Array:
-	var sp := Vector2(main.ship.position.x, main.ship.position.z)
-	var span := clampf(sp.length() * 1.05 + 1400.0, 3000.0, SPAN_MAX)
-	return [sp * 0.35, _scale_for(span)]
+	return _fit_all()
+
+
+## Shows faction f's territory: eased to frame every system it holds (from the reputation page's map key).
+func show_faction(f: int) -> void:
+	var r := Rect2()
+	var first := true
+	for s in Data.SYSTEMS.size():
+		if _fac(s) != f:
+			continue
+		var p := Data.system_pos(s)
+		var q := Rect2(Vector2(p.x, p.z) - Vector2.ONE * _prov_r(s, 1.0), Vector2.ONE * 2.0 * _prov_r(s, 1.0))
+		r = q if first else r.merge(q)
+		first = false
+	if first:
+		return
+	var room := size - Vector2(300, 300) * _k
+	_ease_to(r.get_center(), minf(room.x / r.size.x, room.y / r.size.y))
 
 
 ## The view centre and scale that show every system and the core, clear of the keys and the card.
@@ -640,9 +588,12 @@ func _fit_all() -> Array:
 		var p := Data.system_pos(s)
 		r = r.expand(Vector2(p.x, p.z) - Vector2.ONE * Data.system_reach(s))
 		r = r.expand(Vector2(p.x, p.z) + Vector2.ONE * Data.system_reach(s))
-	var room := size - Vector2(80, 260) * _k
+	# portrait: under the two columns of keys; sideways: between them
+	var wide := size.x > size.y * 1.05
+	var top := 0.0 if wide else 380.0 * _k
+	var room := size - (Vector2(300, 30) if wide else Vector2(30, 30)) * _k - Vector2(0, top)
 	var sc := minf(room.x / r.size.x, room.y / r.size.y)
-	return [r.get_center() + Vector2(0, 60.0 * _k / sc), sc]
+	return [r.get_center() - Vector2(0, top * 0.5 / sc), sc]
 
 
 ## The scale that shows `span` world units across the screen's short side.
@@ -656,14 +607,12 @@ func _ease_to(c: Vector2, sc: float) -> void:
 	_easing = true
 
 
-## Where a place shows on the chart: through the camera at its layer's height (`l`; 99 is the shown layer), so the
-## marks sit on the real view and other layers show their depth. Behind the camera: far off screen.
-func _to_screen(p: Vector3, l := 99) -> Vector2:
+## Where a place shows on the chart: through the camera, so the marks sit on the real view. Behind the camera: far
+## off screen.
+func _to_screen(p: Vector3) -> Vector2:
 	if not _mcam.engaged:
 		return size * 0.5 + (Vector2(p.x, p.z) - _vc) * _vs
-	var q := p
-	q.y += Data.layer_y(_layer if l == 99 else l, main.layer_f)
-	return _project(q)
+	return _project(p)
 
 
 ## A point as drawn in the world (already at its height) onto the chart.
@@ -800,7 +749,7 @@ func _tap(at: Vector2) -> void:
 
 func _pick(s: Dictionary, _user: bool) -> void:
 	sel = s
-	route = plan(s["goal"], int(s.get("layer", Data.current_layer)))
+	route = plan(s["goal"])
 	_card.show()
 	_card_name.text = String(s["name"])
 	_card_glyph.queue_redraw()
@@ -828,10 +777,6 @@ func _pick(s: Dictionary, _user: bool) -> void:
 	_toll_l.modulate = Color(1.0, 0.45, 0.4) if broke else Color.WHITE
 	_warn.visible = short or broke
 	_fold_i.visible = bool(route["folds"])
-	var sw: Dictionary = route["switch"]
-	_switch_i.visible = not sw.is_empty()
-	if not sw.is_empty():
-		_switch_i.set_kind("tri_up" if int(sw["dir"]) > 0 else "tri_down", GOLD)
 	var same := _is_course(s)
 	_go_icon.set_kind("check" if same else "course", BG)
 	_go.disabled = same
@@ -909,7 +854,7 @@ func _is_course(s: Dictionary) -> bool:
 ## for other screens such as the market panel: main.hud.map.course_to(i).
 func course_to(i: int, leave_chart := true) -> void:
 	var s := _sel_planet(i)
-	var r := plan(s["goal"], int(s["layer"]))
+	var r := plan(s["goal"])
 	var via: Array[Dictionary] = []
 	for v: Dictionary in r["via"]:
 		via.append(v)
@@ -919,7 +864,6 @@ func course_to(i: int, leave_chart := true) -> void:
 ## A course set from the market over the chart: set it without leaving the chart, pick it and show the whole route.
 func course_on_chart(i: int) -> void:
 	var s := _sel_planet(i)
-	show_layer(int(s["layer"]))
 	_pick(s, true)
 	var via: Array[Dictionary] = []
 	for v: Dictionary in route["via"]:
@@ -942,22 +886,19 @@ func _set_course() -> void:
 
 
 ## The fastest way from the ship to goal: straight, or through one or two highliner pairs where that saves days
-## (a passage costs Gates.gate_days) and their spice and tolls are worth it (scored in days, DAY_GOLD gold a day). Legs fold where the ship has the drive, except the last CRUISE_TAIL of each (the
-## drive drops out short of worlds and gates). {legs, via, days, fuel, folds, switch, toll}. Tubes
-## cost their highliner's toll (Gates.toll): a way whose tolls come to more than the gold carried is passed over.
-## A pair may join two layers (the six highliners move, 2026-12-23): going through one is a layer change, so a goal
-## on another layer is reached through tubes whose far ends are on it where that is quicker, else by switching by
-## hand first (as soon as the ship is clear of the system it is in: switching needs open space,
-## Main.can_switch_layer). switch: {pos, dir} or {}. A tube that will have left before the ship gets to it, or is
-## under way, is no way; each via carries its gate, the stop it was found at (Main replans when it moves on) and the
-## days before it leaves (`leaves`, for the card).
-func plan(goal: Vector3, layer := Data.current_layer) -> Dictionary:
+## (a passage costs Gates.gate_days) and their spice and tolls are worth it (scored in days, DAY_GOLD gold a day). Legs
+## fold where the ship has the drive, except the last CRUISE_TAIL of each (the drive drops out short of worlds and
+## gates). {legs, via, days, fuel, folds, toll}. Tubes cost their highliner's toll (Gates.toll): a way whose tolls come
+## to more than the gold carried is passed over. A tube that will have left before the ship gets to it, or is under
+## way, is no way; each via carries its gate, the stop it was found at (Main replans when it moves on) and the days
+## before it leaves (`leaves`, for the card).
+func plan(goal: Vector3) -> Dictionary:
 	var run := main.run
 	var start := main.ship.position
 	var speed := maxf(run.max_speed(), 1.0)
 	var per_day := speed * Main.DAY_SECONDS
 	var gd := main.gates.gate_days if main.gates != null else 2.0
-	var mouths: Array = [] # [entry, mid, exit, toll, layer in, layer out, gate, stop, days left]
+	var mouths: Array = [] # [entry, mid, exit, toll, gate, stop, days left]
 	if main.gates != null:
 		for i in main.gates.gates.size():
 			if not main.gates.still(i, main.gates.stop_of(i)):
@@ -968,8 +909,7 @@ func plan(goal: Vector3, layer := Data.current_layer) -> Dictionary:
 			for sgn in [-1.0, 1.0]:
 				var entry: Vector3 = main.gates.entry(i, sgn)
 				var exit: Vector3 = g["pos"] + main.gates.offset(i) + ax * sgn * (Gates.HALF + 60.0)
-				mouths.append([entry, g["pos"], exit, main.gates.toll(i), int(g["layer"]),
-					int(main.gates.gates[int(g["to"])]["layer"]), i, main.gates.stop_of(i), left])
+				mouths.append([entry, g["pos"], exit, main.gates.toll(i), i, main.gates.stop_of(i), left])
 	var folds := ShipViewer.fitted(run).has("fold")
 	var cruise_u := Data.burn(1.0, false, run.kind, 0) / speed
 	var fold_mult := main.fold.speed_mult if main.fold != null else 8.0
@@ -986,76 +926,45 @@ func plan(goal: Vector3, layer := Data.current_layer) -> Dictionary:
 	var leg_cost := func(seg: float) -> float:
 		var t := minf(seg, tail_l)
 		return t * k_cruise + (seg - t) * k_fold
-	var tails: Array[float] = [] # per mouth: from its exit to the goal (only where the exit is on the goal's layer)
+	var tails: Array[float] = [] # per mouth: from its exit to the goal
 	for m in mouths:
-		tails.append(leg_cost.call((m[2] as Vector3).distance_to(goal)) if int(m[5]) == layer else INF)
-	# the ways to start: from here on the layer flown, and (goal on another layer) after a switch by hand
-	var starts: Array = [[start, Data.current_layer, {}]]
-	if layer != Data.current_layer:
-		var d := (goal - start)
-		d.y = 0.0
-		d = d.normalized() if d.length() > 1.0 else Vector3.FORWARD
-		var cp := _clear_point(start, d, Data.current_layer + signi(layer - Data.current_layer))
-		if absi(layer - Data.current_layer) == 1:
-			starts.append([cp, layer, {"pos": cp, "dir": signi(layer - Data.current_layer)}])
+		tails.append(leg_cost.call((m[2] as Vector3).distance_to(goal)))
 	var best: Array = [] # mouths used
-	var best_score := INF
-	var best_start: Array = starts[0]
-	for st: Array in starts:
-		var from: Vector3 = st[0]
-		var ls: int = st[1]
-		var pre := from.distance_to(start) / per_day # days already flown to the switch point
-		if ls == layer:
-			var c0: float = leg_cost.call(from.distance_to(goal)) + pre
-			if c0 < best_score - 0.25:
-				best_score = c0
-				best = []
-				best_start = st
-		for ia in mouths.size():
-			var a: Array = mouths[ia]
-			var t1 := int(a[3])
-			if int(a[4]) != ls or t1 > gold:
+	var best_score: float = leg_cost.call(start.distance_to(goal))
+	for ia in mouths.size():
+		var a: Array = mouths[ia]
+		var t1 := int(a[3])
+		if t1 > gold:
+			continue
+		var ha := start.distance_to(a[0])
+		if ha / per_day >= float(a[6]): # (gone before you get there)
+			continue
+		var head: float = leg_cost.call(ha)
+		var c1: float = head + tails[ia] + gd + t1 / DAY_GOLD
+		if c1 < best_score - 0.25:
+			best_score = c1
+			best = [a]
+		var ax: Vector3 = a[2]
+		for ib in mouths.size():
+			var b: Array = mouths[ib]
+			if ib == ia or int(b[4]) >> 1 == int(a[4]) >> 1 or t1 + int(b[3]) > gold:
 				continue
-			var ha := from.distance_to(a[0])
-			if pre + ha / per_day >= float(a[8]): # (gone before you get there)
+			var s3 := ax.distance_to(b[0])
+			if (ha + s3) / per_day + gd >= float(b[6]):
 				continue
-			var head: float = leg_cost.call(ha) + pre
-			if tails[ia] < INF:
-				var c1: float = head + tails[ia] + gd + t1 / DAY_GOLD
-				if c1 < best_score - 0.25:
-					best_score = c1
-					best = [a]
-					best_start = st
-			var ax: Vector3 = a[2]
-			for ib in mouths.size():
-				var b: Array = mouths[ib]
-				if ib == ia or int(b[6]) >> 1 == int(a[6]) >> 1 or int(b[4]) != int(a[5]) or tails[ib] == INF \
-						or t1 + int(b[3]) > gold:
-					continue
-				var s3 := ax.distance_to(b[0])
-				if pre + (ha + s3) / per_day + gd >= float(b[8]):
-					continue
-				var t3 := minf(s3, tail_l)
-				var c2: float = head + t3 * k_cruise + (s3 - t3) * k_fold + tails[ib] + 2.0 * gd + (t1 + int(b[3])) / DAY_GOLD
-				if c2 < best_score - 0.25:
-					best_score = c2
-					best = [a, b]
-					best_start = st
-	var from0: Vector3 = best_start[0]
-	var sw: Dictionary = best_start[2]
+			var t3 := minf(s3, tail_l)
+			var c2: float = head + t3 * k_cruise + (s3 - t3) * k_fold + tails[ib] + 2.0 * gd + (t1 + int(b[3])) / DAY_GOLD
+			if c2 < best_score - 0.25:
+				best_score = c2
+				best = [a, b]
 	var legs: Array = []
 	var via: Array = []
-	if not sw.is_empty() and start.distance_to(from0) > 1.0:
-		legs.append({"a": start, "b": from0, "layer": Data.current_layer})
-	var at := from0
-	var lay: int = best_start[1]
+	var at := start
 	for m in best:
-		legs.append({"a": at, "b": m[0], "layer": lay})
-		lay = int(m[5])
-		via.append({"entry": m[0], "mid": m[1], "exit": m[2], "toll": m[3], "gate": m[6], "stop": m[7], "leaves": m[8],
-			"layer_in": m[4], "layer_out": m[5]})
+		legs.append({"a": at, "b": m[0]})
+		via.append({"entry": m[0], "mid": m[1], "exit": m[2], "toll": m[3], "gate": m[4], "stop": m[5], "leaves": m[6]})
 		at = m[2]
-	legs.append({"a": at, "b": goal, "layer": lay})
+	legs.append({"a": at, "b": goal})
 	var toll := 0
 	for m in best:
 		toll += int(m[3])
@@ -1068,19 +977,7 @@ func plan(goal: Vector3, layer := Data.current_layer) -> Dictionary:
 		l["fold"] = folds and seg > CRUISE_TAIL
 		l["tail"] = tail
 		fuel += tail * cruise_u + (seg - tail) * fold_u
-	return {"legs": legs, "via": via, "days": ceili(dist / per_day + best.size() * gd), "fuel": fuel, "folds": folds and dist > CRUISE_TAIL * legs.size(), "switch": sw, "toll": toll}
-
-
-## The first point from p along d clear of every system of the layer flown (its reach plus a margin): where a layer
-## switch can happen.
-func _clear_point(p: Vector3, d: Vector3, to_layer: int) -> Vector3:
-	# clear of every system zone on both the layer flown and the one switched to, as Main.can_switch_layer asks
-	var q := p
-	for n in 200:
-		if main.system_zone_at(q, Data.current_layer) < 0 and main.system_zone_at(q, to_layer) < 0:
-			return q
-		q += d * 40.0
-	return q
+	return {"legs": legs, "via": via, "days": ceili(dist / per_day + best.size() * gd), "fuel": fuel, "folds": folds and dist > CRUISE_TAIL * legs.size(), "toll": toll}
 
 
 ## The market planet a system's pick leads to: its capital, else its first port, else -1.
@@ -1100,12 +997,12 @@ func _sel_system(s: int) -> Dictionary:
 	var cap := capital(s)
 	var goal := Data.planet_pos(cap) if cap >= 0 else Data.system_pos(s)
 	return {"kind": "system", "i": s, "pos": Data.system_pos(s), "name": Data.system_name(s), "col": _house_col(s),
-		"planet": cap, "goal": goal, "layer": Data.system_layer(s)}
+		"planet": cap, "goal": goal}
 
 
 func _sel_planet(i: int) -> Dictionary:
 	return {"kind": "planet", "i": i, "pos": Data.planet_pos(i), "name": Data.planet_name(i), "col": Data.planet_color(i),
-		"planet": i, "goal": Data.planet_pos(i), "layer": Data.system_layer(Data.planet_system(i))}
+		"planet": i, "goal": Data.planet_pos(i)}
 
 
 # ---------------------------------------------------------------- drawing
@@ -1249,11 +1146,11 @@ func _prov_wave(s: int, a: float) -> float:
 
 
 func _build_provinces() -> void:
-	var sig := float(_layer) * 1000.0
+	var sig := 0.0
 	var live: Array = []
 	for s in Data.SYSTEMS.size():
 		var e: Dictionary = _terr.get(s, {})
-		if e.is_empty() or _sys_layer(s) != _layer:
+		if e.is_empty():
 			continue
 		var kk := maxf(float(e["k"]), float(e["rk"]))
 		if kk < 0.03:
@@ -1266,7 +1163,7 @@ func _build_provinces() -> void:
 	# Corith and Sol belong to nobody: they hold a little ground of their own that provinces stop short of
 	var keep: Array = []
 	for s in Data.SYSTEMS.size():
-		if _is_throne(s) and _sys_layer(s) == _layer:
+		if _is_throne(s):
 			keep.append([s, Vector2(Data.system_pos(s).x, Data.system_pos(s).z), PROV_MIN * 0.6, -1, false])
 	_shape_sig = sig
 	_prov.clear()
@@ -1459,11 +1356,9 @@ func _draw() -> void:
 	# kept below, not called. The real galaxy is under the chart now.)
 	# Order of importance, last drawn on top: trade lanes, gates, danger, places, your route, the pick, you.
 	_blocked.clear()
-	for c: Control in [_close, _home, _locate, _market, _legend_key, _card, _legend]:
+	for c: Control in [_close, _home, _locate, _market, _rep, _legend_key, _card, _legend]:
 		if c.visible:
 			_blocked.append(_local_rect(c).grow(6.0 * _k))
-	for b in _layer_keys:
-		_blocked.append(_local_rect(b).grow(6.0 * _k))
 	_draw_borders()
 	_draw_lanes(ci, span)
 	_draw_gates(span)
@@ -1520,14 +1415,8 @@ func _marks(ci: float, span: float) -> Array:
 	var out: Array = []
 	var spice := Data.spice_worlds()
 	for s in Data.SYSTEMS.size():
-		var lay := _sys_layer(s)
-		var p := _to_screen(Data.system_pos(s), lay)
+		var p := _to_screen(Data.system_pos(s))
 		if not _on_screen(p, 60.0 * _k):
-			continue
-		if lay != _layer:
-			if _shown("other"):
-				_present["other"] = true
-				out.append({"p": p, "kind": "other", "r": 6.0 * _k, "rank": 9, "col": Data.SYSTEMS[s]["col"]})
 			continue
 		var house := _is_house(s)
 		var throne := _is_throne(s)
@@ -1554,22 +1443,21 @@ func _marks(ci: float, span: float) -> Array:
 		out.append({"p": p, "kind": kind, "r": r, "rank": rank, "col": _house_col(s) if house else Data.SYSTEMS[s]["col"],
 			"sel": sd, "faction": _fac(s), "hold": _holder(s), "throne": throne, "far": far,
 			"spice": has_spice and _shown("spice"), "label": Data.system_name(s),
-			"label_at": 8000.0 if rank <= 2 else 4200.0})
+			"label_at": 13000.0 if throne or _is_seat(s) else (8000.0 if rank <= 2 else 4200.0)})
 	if main.wonders != null:
 		for k in main.wonders.count():
-			var wl := Wonders.layer(k)
 			var kind := String(Wonders.LIST[k]["kind"])
 			var core := kind == "black_hole"
-			if wl != _layer or not _shown(kind):
+			if not _shown(kind):
 				continue
 			if not core and span > (SPAN_COMETS if kind == "comet" else SPAN_SIGHTS):
 				continue
-			var p := _to_screen(main.wonders.pos(k), wl)
+			var p := _to_screen(main.wonders.pos(k))
 			if not _on_screen(p, 60.0 * _k):
 				continue
 			_present[kind] = true
 			var s := {"kind": "wonder", "i": k, "pos": main.wonders.pos(k), "name": main.wonders.wonder_name(k),
-				"col": main.wonders.color(k), "planet": -1, "goal": main.wonders.pos(k), "layer": wl}
+				"col": main.wonders.color(k), "planet": -1, "goal": main.wonders.pos(k)}
 			out.append({"p": p, "kind": kind, "r": 12.0 * _k, "rank": 1 if core else (4 if kind == "comet" else 3),
 				"col": main.wonders.color(k), "sel": s, "label": s["name"], "label_at": 9000.0 if core else 3600.0})
 	if not sel.is_empty():
@@ -1585,9 +1473,6 @@ func _marks(ci: float, span: float) -> Array:
 func _draw_mark(m: Dictionary, ci: float) -> void:
 	var p: Vector2 = m["p"]
 	var kind := String(m["kind"])
-	if kind == "other":
-		_icon_on(self, "other", p, m["r"], m["col"])
-		return
 	var sys := kind == "star" or kind == "neutral" or kind.begins_with("f")
 	if sys and ci > 0.5:
 		# zoomed into a system: the real sun shows; a thin ring round it, the name beside
@@ -1601,8 +1486,18 @@ func _draw_mark(m: Dictionary, ci: float) -> void:
 		_icon_on(self, kind, p, m["r"], m["col"], m)
 		if m.get("spice", false):
 			_icon_on(self, "spice", p + Vector2(m["r"] * 0.95, -m["r"] * 0.95), maxf(m["r"] * 0.55, 8.0 * _k), Color.WHITE)
+		if sys and _front_open(int(m["sel"]["i"])): # selling good hands here would push your side in: a caret in its colour
+			var fr := maxf(m["r"] * 0.32, 6.0 * _k)
+			var fa := p + Vector2(m["r"] * 0.95, m["r"] * 0.85)
+			draw_circle(fa, fr * 1.5, PLATE, true, -1.0, true)
+			_chevron(fa, 1, fr, _faction_col(int(main.run.side)))
 	if m.has("sel"):
 		_hits.append([p, maxf(m["r"], 30.0 * _k), m["sel"]])
+
+
+## True where selling good hands would push your side into system s (RunState.front_open), when the rules have it.
+func _front_open(s: int) -> bool:
+	return main.run != null and main.run.has_method("front_open") and main.run.front_open(s)
 
 
 ## Names, most important first, each where it overlaps no other name, symbol or button; names that don't fit
@@ -1657,8 +1552,6 @@ func _draw_lanes(ci: float, span: float) -> void:
 		return
 	var calm := clampf((span - 2500.0) / 5000.0, 0.0, 1.0) # quieter pulled out
 	for r: Dictionary in main.lanes.routes:
-		if _sys_layer(int(r.get("sys", -1))) != _layer:
-			continue
 		var c := Color(INK, lerpf(0.2, 0.11, calm))
 		match String(r["kind"]):
 			"lane":
@@ -1688,29 +1581,24 @@ func _draw_gates(span: float) -> void:
 	var gs: Array = main.gates.gates
 	var sched: Array = main.gates.schedule()
 	for i in gs.size():
-		if _gate_layer(i) != _layer or not main.gates.here(i):
+		if not main.gates.here(i):
 			continue
 		var g: Dictionary = gs[i]
 		var p := _to_screen(g["pos"])
 		var to := int(g["to"])
-		var lt := _gate_layer(to)
-		# the link: to the partner where it is drawn (another layer's at that layer's depth), a chevron where it crosses
-		_dashed(p, _to_screen(gs[to]["pos"], lt), Color(FOLD_COL, 0.22), 1.5 * _k, 10.0 * _k)
+		# the link to the partner
+		_dashed(p, _to_screen(gs[to]["pos"]), Color(FOLD_COL, 0.22), 1.5 * _k, 10.0 * _k)
 		if not _on_screen(p, 30.0 * _k):
 			continue
 		_present["gate"] = true
 		_icon_on(self, "gate", p, 11.0 * _k, FOLD_COL)
-		if lt != _layer:
-			_present["layer"] = true
-			_icon_on(self, "layer", p + Vector2(15.0, -15.0) * _k, 8.0 * _k, FOLD_COL, {"dir": signi(lt - _layer)})
 		var row: Dictionary = sched[i >> 1]
 		if String(row["phase"]) == "parked":
 			_text(p + Vector2(0.0, 30.0 * _k), "%dd" % ceili(float(row["days_left"])), 22.0, Color(FOLD_COL, 0.9))
 		var nx: Dictionary = row["next"]
 		if not nx.is_empty(): # the last few days: where it goes next, faint
 			var q: Vector3 = nx["pa"] if (i & 1) == 0 else nx["pb"]
-			var ql := int(nx["la"] if (i & 1) == 0 else nx["lb"])
-			var qs := _to_screen(q, ql)
+			var qs := _to_screen(q)
 			_dashed(p, qs, Color(FOLD_COL, 0.4), 1.5 * _k, 5.0 * _k)
 			draw_arc(qs, 9.0 * _k, 0.0, TAU, 20, Color(FOLD_COL, 0.5), 2.0 * _k, true)
 
@@ -1721,7 +1609,7 @@ func _draw_danger() -> void:
 		return
 	for s in Data.SYSTEMS.size():
 		var dg := Data.system_danger(s)
-		if dg <= 1.0 or _sys_layer(s) != _layer:
+		if dg <= 1.0:
 			continue
 		var c := _to_screen(Data.system_pos(s))
 		var r := maxf(Data.system_reach(s) * 1.4 * _vs, 30.0 * _k)
@@ -1743,7 +1631,7 @@ func _dashed_ring(c: Vector2, r: float, col: Color, w: float) -> void:
 func _draw_chart(ci: float, marks: Array) -> void:
 	for s in Data.SYSTEMS.size():
 		var sp := _to_screen(Data.system_pos(s))
-		if _sys_layer(s) != _layer or not _on_screen(sp, Data.system_reach(s) * _vs):
+		if not _on_screen(sp, Data.system_reach(s) * _vs):
 			continue
 		var live := s == main.active_system
 		for i in Data.PLANETS.size():
@@ -1775,7 +1663,7 @@ func _draw_chart(ci: float, marks: Array) -> void:
 		return
 	for o: Dictionary in main.lanes.outposts:
 		var kind := String(o["kind"])
-		if kind != "station" and kind != "waystation" or _outpost_layer(o) != _layer:
+		if kind != "station" and kind != "waystation":
 			continue
 		var p := _to_screen(o["pos"])
 		if not _on_screen(p, 30.0 * _k):
@@ -1785,7 +1673,7 @@ func _draw_chart(ci: float, marks: Array) -> void:
 		if kind == "station":
 			var mk := int(o["market"])
 			_hits.append([p, 26.0 * _k, {"kind": "station", "i": mk, "pos": o["pos"], "name": Data.planet_name(mk) if mk >= 0 else "",
-				"col": Color(0.4, 1.0, 0.9), "planet": -1, "goal": o["pos"], "layer": _outpost_layer(o)}])
+				"col": Color(0.4, 1.0, 0.9), "planet": -1, "goal": o["pos"]}])
 
 
 ## Your route: the brightest line on the chart. Folding legs solid (violet edge), the cruise tail dashed, gate
@@ -1797,12 +1685,10 @@ func _draw_route() -> void:
 	var legs: Array = route["legs"]
 	var via: Array = route["via"]
 	var core := Color(1.0, 0.95, 0.8)
-	var pre := 1 if not (route["switch"] as Dictionary).is_empty() and legs.size() > via.size() + 1 else 0 # (a leg to the switch first)
 	for k in legs.size():
 		var l: Dictionary = legs[k]
-		var ll := int(l.get("layer", 99)) # each leg at its own layer's height (a tube may change layer)
-		var a := _to_screen(l["a"], ll)
-		var b := _to_screen(l["b"], ll)
+		var a := _to_screen(l["a"])
+		var b := _to_screen(l["b"])
 		var seg := (l["a"] as Vector3).distance_to(l["b"])
 		var m := a.lerp(b, 1.0 - float(l["tail"]) / maxf(seg, 0.01))
 		if bool(l["fold"]):
@@ -1813,10 +1699,10 @@ func _draw_route() -> void:
 			m = a
 		draw_line(m, b, Color(GOLD, 0.3), 10.0 * _k, true)
 		_dashed(m, b, core, 4.0 * _k, 9.0 * _k)
-		var vk := k - pre
+		var vk := k
 		if vk >= 0 and vk < via.size():
-			var e := _to_screen(via[vk]["entry"], int(via[vk].get("layer_in", 99)))
-			var x := _to_screen(via[vk]["exit"], int(via[vk].get("layer_out", 99)))
+			var e := _to_screen(via[vk]["entry"])
+			var x := _to_screen(via[vk]["exit"])
 			var n := (x - e).orthogonal().normalized() * minf(e.distance_to(x) * 0.25, 160.0 * _k)
 			var pts := PackedVector2Array()
 			for j in 25:
@@ -1824,19 +1710,11 @@ func _draw_route() -> void:
 				pts.append(e.lerp(x, t) + n * 4.0 * t * (1.0 - t))
 			for j in range(0, 24, 2):
 				draw_line(pts[j], pts[j + 1], core, 3.0 * _k, true)
-			var dl := int(via[vk].get("layer_out", 0)) - int(via[vk].get("layer_in", 0))
-			if dl != 0: # a passage that changes layer: the layer chevron on the arc
-				_present["layer"] = true
-				_icon_on(self, "layer", pts[12], 14.0 * _k, GOLD, {"dir": signi(dl)})
-	var sw: Dictionary = route["switch"]
-	if not sw.is_empty():
-		_present["layer"] = true
-		_icon_on(self, "layer", _to_screen(sw["pos"], Data.current_layer), 16.0 * _k, GOLD, {"dir": int(sw["dir"])})
 
 
 ## Traffic (zoomed in only) and your ship.
 func _draw_ships(span: float) -> void:
-	if main.lanes != null and _layer == Data.current_layer and span < SPAN_TRAFFIC and _shown("ships"):
+	if main.lanes != null and span < SPAN_TRAFFIC and _shown("ships"):
 		var ship := main.ship.position
 		for g: Dictionary in main.lanes.groups:
 			var at: Vector3 = main.lanes._group_frame(g)[0]
@@ -1856,10 +1734,7 @@ func _draw_ships(span: float) -> void:
 		for pr in main.pirates:
 			draw_circle(_to_screen(pr.position), 3.5 * _k, DANGER, true, -1.0, true)
 	_present["you"] = true
-	var p := _to_screen(main.ship.position, Data.current_layer)
-	if _layer != Data.current_layer:
-		draw_arc(p, 12.0 * _k, 0.0, TAU, 24, Color(1, 1, 1, 0.4), 2.0 * _k, true)
-		return
+	var p := _to_screen(main.ship.position)
 	var f3 := main.ship.forward()
 	var f := Vector2(f3.x, f3.z)
 	_icon_on(self, "you", p, 17.0 * _k, Color.WHITE, {"dir": f.normalized() if f.length() > 0.01 else Vector2.UP})
@@ -1869,7 +1744,7 @@ func _draw_ships(span: float) -> void:
 func _draw_pick() -> void:
 	if sel.is_empty():
 		return
-	var p := _to_screen(sel["pos"], int(sel.get("layer", _layer)))
+	var p := _to_screen(sel["pos"])
 	var r := (30.0 + 3.0 * sin(_t * 4.0)) * _k
 	for k in 4:
 		var a := TAU * k / 4.0 + PI * 0.25
@@ -1951,14 +1826,6 @@ func _icon_on(ci: CanvasItem, kind: String, at: Vector2, r: float, c: Color, m :
 			ci.draw_line(at - Vector2(r * 1.2, 0), at + Vector2(r * 0.6, 0), Color(GOLD, 0.4), r * 0.5, true)
 			ci.draw_line(at - Vector2(r * 1.2, 0), at + Vector2(r * 0.6, 0), Color(1.0, 0.95, 0.8), r * 0.18, true)
 			ci.draw_colored_polygon(PackedVector2Array([at + Vector2(r * 1.2, 0), at + Vector2(r * 0.4, -r * 0.45), at + Vector2(r * 0.4, r * 0.45)]), Color(1.0, 0.95, 0.8))
-		"layer":
-			var dir := int(m.get("dir", 1))
-			ci.draw_circle(at, r, PLATE, true, -1.0, true)
-			ci.draw_arc(at, r, 0.0, TAU, 32, c, w, true)
-			for y in [-0.25, 0.25]:
-				var o := at + Vector2(0, y * r * float(dir))
-				var u := Vector2(0, -r * 0.35) * float(dir)
-				ci.draw_polyline(PackedVector2Array([o - u + Vector2(-r * 0.45, 0), o + u, o - u + Vector2(r * 0.45, 0)]), c, w, true)
 		"danger":
 			for k in 12:
 				var a := TAU * k / 12.0
@@ -1966,8 +1833,6 @@ func _icon_on(ci: CanvasItem, kind: String, at: Vector2, r: float, c: Color, m :
 		"ships":
 			for q: Vector2 in [Vector2(0, -0.45), Vector2(-0.5, 0.35), Vector2(0.5, 0.35)]:
 				ci.draw_circle(at + q * r, r * 0.2, Color(0.85, 0.95, 1.0), true, -1.0, true)
-		"other":
-			ci.draw_arc(at, r, 0.0, TAU, 16, Color(c, 0.45), maxf(1.2, r * 0.25), true)
 		"you":
 			var f: Vector2 = m.get("dir", Vector2.UP)
 			var sd := Vector2(-f.y, f.x)
@@ -2030,7 +1895,7 @@ func _grid() -> void:
 func _danger() -> void:
 	for s in Data.SYSTEMS.size():
 		var dg := Data.system_danger(s)
-		if dg <= 1.0 or _sys_layer(s) != _layer:
+		if dg <= 1.0:
 			continue
 		var c := _to_screen(Data.system_pos(s))
 		var r := Data.system_reach(s) * 1.7 * _vs
@@ -2044,8 +1909,6 @@ func _lanes(ci: float) -> void:
 	if main.lanes == null:
 		return
 	for r: Dictionary in main.lanes.routes:
-		if _sys_layer(int(r.get("sys", -1))) != _layer:
-			continue
 		var kind := String(r["kind"])
 		var c := Color(INK, 0.22)
 		match kind:
@@ -2073,12 +1936,12 @@ func _gates() -> void:
 		return
 	var gs: Array = main.gates.gates
 	for i in gs.size():
-		if _gate_layer(i) != _layer or not main.gates.here(i):
+		if not main.gates.here(i):
 			continue
 		var g: Dictionary = gs[i]
 		var p := _to_screen(g["pos"])
 		var to := int(g["to"])
-		if i < to and _gate_layer(to) == _layer:
+		if i < to:
 			_dashed(p, _to_screen(gs[to]["pos"]), Color(FOLD_COL, 0.35), 2.0 * _k, 14.0 * _k)
 		if not _on_screen(p, 40.0 * _k):
 			continue
@@ -2146,30 +2009,17 @@ func _route_lines() -> void:
 			for j in range(0, 24, 2):
 				draw_line(pts[j], pts[j + 1], Color(FOLD_COL, 0.9), 3.0 * _k, true)
 			draw_circle(mid + n, 6.0 * _k, FOLD_COL)
-	# the layer switch: a ringed chevron where it happens
-	var sw: Dictionary = route["switch"]
-	if not sw.is_empty():
-		var q := _to_screen(sw["pos"])
-		var pulse := 0.7 + 0.3 * sin(_t * 4.0)
-		draw_circle(q, 20.0 * _k, Color(0.0, 0.03, 0.04, 0.85), true, -1.0, true)
-		draw_arc(q, 20.0 * _k, 0.0, TAU, 32, Color(GOLD, pulse), 3.0 * _k, true)
-		var dir := int(sw["dir"])
-		_chevron(q + Vector2(0, -5.0 * dir) * _k, dir, 8.0 * _k, GOLD)
-		_chevron(q + Vector2(0, 5.0 * dir) * _k, dir, 8.0 * _k, Color(GOLD, 0.6))
 
 
 func _wonders(ci: float) -> void:
 	if main.wonders == null:
 		return
 	for k in main.wonders.count():
-		var p := _to_screen(main.wonders.pos(k), Wonders.layer(k))
+		var p := _to_screen(main.wonders.pos(k))
 		if not _on_screen(p, 80.0 * _k):
 			continue
 		var s := {"kind": "wonder", "i": k, "pos": main.wonders.pos(k), "name": main.wonders.wonder_name(k),
-			"col": main.wonders.color(k), "planet": -1, "goal": main.wonders.pos(k), "layer": Wonders.layer(k)}
-		if Wonders.layer(k) != _layer:
-			draw_circle(p, 4.0 * _k, Color(main.wonders.color(k), 0.3), true, -1.0, true)
-			continue
+			"col": main.wonders.color(k), "planet": -1, "goal": main.wonders.pos(k)}
 		_glyph_on(self, s, p, 16.0 * _k)
 		_hits.append([p, 22.0 * _k, s])
 		if _vs > _scale_for(5200.0) or _picked(s):
@@ -2179,11 +2029,8 @@ func _wonders(ci: float) -> void:
 func _systems(ci: float) -> void:
 	var spice := Data.spice_worlds()
 	for s in Data.SYSTEMS.size():
-		var p := _to_screen(Data.system_pos(s), _sys_layer(s))
+		var p := _to_screen(Data.system_pos(s))
 		if not _on_screen(p, Data.system_reach(s) * _vs + 80.0 * _k):
-			continue
-		if _sys_layer(s) != _layer:
-			_faint_system(s, p)
 			continue
 		var sd := _sel_system(s)
 		var hc := _house_col(s)
@@ -2214,15 +2061,6 @@ func _systems(ci: float) -> void:
 		_text(label_at, Data.system_name(s), 30 if big else 28, Color(hc.lerp(Color.WHITE, 0.45), 0.95))
 
 
-## A system on another layer: its star as a faint point with a hollow ring, unnamed and not pickable, and a chevron
-## toward its layer.
-func _faint_system(s: int, p: Vector2) -> void:
-	var star: Color = Data.SYSTEMS[s]["col"]
-	draw_circle(p, 5.0 * _k, Color(star, 0.3), true, -1.0, true)
-	draw_arc(p, 11.0 * _k, 0.0, TAU, 24, Color(_house_col(s), 0.25), 2.0 * _k, true)
-	_chevron(p + Vector2(15.0, -9.0) * _k, signi(_sys_layer(s) - _layer), 6.0 * _k, Color(INK, 0.35))
-
-
 ## A small chevron pointing up (dir > 0) or down.
 func _chevron(at: Vector2, dir: int, r: float, c: Color) -> void:
 	var u := Vector2(0, -r) * float(dir)
@@ -2233,7 +2071,7 @@ func _system_chart(ci: float) -> void:
 	var spice := Data.spice_worlds()
 	for s in Data.SYSTEMS.size():
 		var sp := _to_screen(Data.system_pos(s))
-		if not _on_screen(sp, Data.system_reach(s) * _vs) or _sys_layer(s) != _layer:
+		if not _on_screen(sp, Data.system_reach(s) * _vs):
 			continue
 		for i in Data.PLANETS.size():
 			if Data.planet_system(i) != s:
@@ -2260,7 +2098,7 @@ func _system_chart(ci: float) -> void:
 	if main.lanes != null:
 		for o: Dictionary in main.lanes.outposts:
 			var kind := String(o["kind"])
-			if kind != "station" and kind != "waystation" or _outpost_layer(o) != _layer:
+			if kind != "station" and kind != "waystation":
 				continue
 			var p := _to_screen(o["pos"])
 			if not _on_screen(p, 30.0 * _k):
@@ -2272,11 +2110,11 @@ func _system_chart(ci: float) -> void:
 				var mk := int(o["market"])
 				var nm := Data.planet_name(mk) if mk >= 0 else ""
 				_hits.append([p, h + 6.0 * _k, {"kind": "station", "i": mk, "pos": o["pos"], "name": nm,
-					"col": col, "planet": -1, "goal": o["pos"], "layer": _outpost_layer(o)}])
+					"col": col, "planet": -1, "goal": o["pos"]}])
 
 
 func _traffic() -> void:
-	if main.lanes == null or _layer != Data.current_layer:
+	if main.lanes == null:
 		return
 	var ship := main.ship.position
 	for g: Dictionary in main.lanes.groups:
@@ -2300,11 +2138,7 @@ func _traffic() -> void:
 
 
 func _ship() -> void:
-	var p := _to_screen(main.ship.position, Data.current_layer)
-	if _layer != Data.current_layer: # you fly another layer: a faint mark and which way it is
-		draw_arc(p, 12.0 * _k, 0.0, TAU, 24, Color(1, 1, 1, 0.35), 2.0 * _k, true)
-		_chevron(p + Vector2(0, -22.0) * _k, signi(Data.current_layer - _layer), 7.0 * _k, Color(1, 1, 1, 0.45))
-		return
+	var p := _to_screen(main.ship.position)
 	var f3 := main.ship.forward()
 	var f := Vector2(f3.x, f3.z)
 	f = f.normalized() if f.length() > 0.01 else Vector2.UP

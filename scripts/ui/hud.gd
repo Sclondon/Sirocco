@@ -32,6 +32,7 @@ var flash_rect: ColorRect
 var top_bar: PanelContainer
 var viewer: ShipViewer
 var market: MarketPanel
+var rep: ReputationPanel
 var view_btn: Button
 var _taps := 0
 var _tap_time := 0.0
@@ -127,6 +128,10 @@ func setup(m: Main) -> void:
 	market = MarketPanel.new()
 	market.main = m
 	root.add_child(market)
+	rep = ReputationPanel.new()
+	rep.main = m
+	rep.show_territory.connect(func(f: int) -> void: map.show_faction(f))
+	root.add_child(rep)
 	_build_title()
 	flash_rect = ColorRect.new()
 	flash_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -321,6 +326,8 @@ func _hide_all() -> void:
 		viewer.close()
 	if market and market.visible:
 		market.close()
+	if rep and rep.visible:
+		rep.close()
 	stick.release()
 	fire_btn.release()
 	if console:
@@ -387,3 +394,8 @@ func open_viewer() -> void:
 ## Over the star chart too (its key is there): the chart stays as it was under it.
 func open_market(g := -1) -> void:
 	market.open(g, port.skin if port.skin != "" else "desert")
+
+
+## Opens the factions' reputation screen (f a side's page, -1 the race), over the star chart like the market.
+func open_rep(f := -1) -> void:
+	rep.open(f)

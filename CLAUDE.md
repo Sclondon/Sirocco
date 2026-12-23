@@ -1104,14 +1104,9 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   (-1 for a place that is not one, then `course_goal`), `course_via` the gate passages; everything that steers or
   points uses `Main.course_point()` / `has_course()` (fold drive, markers, the console screen), which drops a
   passage once the ship is through. The console is hidden while the chart is open (it reads touches before any
-  button). Routes are straight lines (the fold drops out short of any star in the way). **Layers on the chart**: a
-  stack of three keys (one per `Data.LAYERS`, plates lit for its layer, a dot on the one flown) shows one layer at a
-  time (`MapUI.show_layer`), opening on the layer flown; that layer's systems, destinations, lanes, gates and
-  stations are whole and pickable, other layers' systems faint points with a chevron toward their layer, the
-  backdrop dimmed off the mid-plane. A pick on another layer plans the switch first (`_clear_point`: the first point
-  toward the goal clear of the systems of the layer flown, since `can_switch_layer` wants open space), then only that
-  layer's gates; the switch is drawn as a gold ringed chevron and shown on the card. The player still switches by
-  hand. Claude's picks throughout.
+  button). Routes are straight lines (the fold drops out short of any star in the way). **One plane** (the user, 2026-12-23: "Yes lets remove layers and put everything in"):
+  every system, destination, lane, gate and station on one chart; no layer keys, chevrons or switch steps; `plan(goal)`
+  takes the goal only (0-2 tubes). Claude's picks throughout.
   **Decision: the chart is the real galaxy seen from above** (the user, 2026-12-22: "rather than being a different
   screen, it should just zoom out and look down on the real galaxy"; and "the maps needs to be cleaned up with better
   ui graphics anda legend"). `scripts/ui/map_camera.gd` (`MapCamera`) flies `main.cam` from wherever it is (cruise,
@@ -1119,19 +1114,21 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   in log space, turned to face down over the first two thirds), and back to the exact pose on close. The one hook in
   Main is the top of `close_map` (`MapUI.swoop_back`, agreed with the planet/map agent). While open the camera's
   height matches the chart's scale (`MapCamera.height_for`), so drag and pinch keep their sums, and every mark is
-  projected through the camera at its layer's height (`_to_screen(p, layer)`, `_project`). The console slides off,
+  projected through the camera (`_to_screen(p)`, `_project`). The console slides off,
   the top readouts and look-at labels hide. The world holds still as before (state S.MAP: no flight, days, traffic
   or pirates), so the ship can't drift. The baked backdrop (`assets/galaxy/map.png`), grid and scanlines are
   retired, kept, not drawn. **Symbols**: one set (`MapUI._icon_on`) for chart, legend and card, each kind its own
   shape (house hexagon with its emblem, gold edge for the throne and Sol; star sparkle; spice flask; world ring;
-  station diamond; gate portal; trade line; route arrow; layer chevron; danger broken ring; ships; other layer; you;
+  station diamond; gate portal; trade line; route arrow; danger broken ring; ships; you;
   black hole; pulsar; nebula; dying star; comet). Fewer marks pulled out: plain stars, sights and gates only from
   `SPAN_SIGHTS` (5200 across) in, comets and traffic from 2600. Names are placed by rank (pick, throne/Sol/core,
   houses, the rest) where they overlap no other name, symbol or button, else left out. Lanes 1.4 px and calm; the
   route is the brightest line. Zoomed into the system you are in, the real sun and planets show inside thin rings;
-  another system's planets are drawn as dots (only the active system exists in 3D). **Legend**: a key under locate
-  (held sideways: under close and the market key) opens a list of only the kinds on the chart now; a row hides or
-  shows its kind (`hidden_kinds`). The market key sits under the layer keys (held sideways: under close). Opens centred between the ship and the core (`_open_view`). `course_to(i)` sets a course the
+  another system's planets are drawn as dots (only the active system exists in 3D). **Keys**: two columns, home, locate and the legend down the left,
+  close, the market and reputation (your side's emblem) down the right. **Legend**: opens a list of only the kinds on
+  the chart now (portrait under its key, sideways beside the left column); a row hides or shows its kind
+  (`hidden_kinds`), a faction's row opens its reputation page. Opens on the whole galaxy, under the keys (`_open_view` =
+  `_fit_all`; `SPAN_MAX` 14000 so a phone held sideways fits it); seats, Corith and Sol are named all the way out. `course_to(i)` sets a course the
   chart's way for other screens. Measured at 390x844 on the desktop (RTX 4080, vsync off): ~9-10 ms a frame in the
   game view and the same pulled all the way out. Checks: `map_look.gd` / `map_cases.gd` (scratch; taps, layer keys,
   legend, opening in open space, mid-fold, mid layer change, by a gate). Look and numbers Claude's.
@@ -1150,8 +1147,22 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `main.run.territory` when the rules give it (system -> {"f", "rival", "gain"}), else the start
   (`Data.system_faction`); seats, Corith and Sol never change hands (`MapUI._holder`). A contested system's hexagon
   is split holder / rival with an arrow in the gainer's colour, top left clear of the spice flask, (`_contest_on`). `-- --territory-test` shifts a
-  few systems to see it. Legend rows: the four factions and Neutral (hiding one hides its wash). The place card
-  shows the port's faction and, once visited, its want as symbols (`_want_on`, dim while sated). Look Claude's.
+  few systems to see it. Legend rows: the four factions (each opens its reputation page) and Neutral. The place card
+  shows the port's faction and, once visited, its want as symbols (`_want_on`, dim while sated). Where selling good
+  hands would push your side in (`RunState.front_open`) a small caret in your side's colour sits under the symbol.
+  Spice flasks follow `Data.spice_worlds()`. Look Claude's.
+  **The reputation screen** (the user, 2026-12-23: "We need a reputation screen for the factions then probably"):
+  `scripts/ui/reputation_panel.gd` (`ReputationPanel`, `Hud.open_rep(f)`), from the chart's reputation key or a
+  faction's legend row, over the chart (dimmed, the chart faded to 12%). First view: the days left; the race, a
+  column of hexagons per side (one per system held), the sole leader crowned, your side's base gold, emblem, count
+  and a trend caret; then your standing with each side as five moon phases, new moon hostile to full moon sworn,
+  your step ringed in gold. A side's page on its colour: engraved emblem, name (a gold star on yours), its line and
+  trait, "Holds n" and what it started with, the moons large (touch one to see what that step gives), what your step
+  gives and the next would, the last 3 moves, open demands (`RunState.demand_text`, days left, prize), a faint large
+  emblem where the page has room, and a key that frames its territory on the chart (`MapUI.show_faction`). Sideways
+  two columns. Reads `RunState.rep_view(f)` and `run.side` (made-up values without them); takes
+  `run.step_changes` each frame and passes a note (emblem, caret, new moon) through the HUD's toasts. Look and
+  symbols Claude's.
 - **The flight console** (the user, 2026-12-20: "The controls need to be an interactive spaceship controls kinda like
   the gulp mobile controls"; 2026-12-21: "more futuristic", "a screen so characters can hail you", the stick flies and
   the lever folds, "modular for the components you have installed"). **Since 2026-12-23 it is the approved v4 desk**
