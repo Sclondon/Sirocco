@@ -34,7 +34,7 @@ const OUTPOST_MODEL := {"station": "station", "waystation": "station", "relay": 
 # station was 79 (bigger than its planet, radius 48-72). Now a quarter of a planet's radius (30 m across: under the
 # Barge carrier's 35 m height, twice the Drifter carrier's 15 m length).
 const STATION_R := 15.0 # capital stations and waystations: their rim on the plane (push), docking reaches 70 past it
-const SAT_R := {"relay": 2.5, "beacon": 0.5, "survey": 1.8} # half widths: the relay 5 m across (5.7 tall), the survey probe 3.6 (7.4 to its antenna tip), the beacon a 6 m spindle, all under the Drifter carrier (15 m long, 7.5 in orbit)
+const SAT_R := {"relay": 3.0, "beacon": 0.6, "survey": 2.0} # half widths: the relay 6 m across (6.9 tall), the survey probe 4 (8.2 to its antenna tip), the beacon a 7.4 m spindle: about the Drifter carrier as drawn in orbit (7.5 of its 15 m)
 const SAT_SCALE := 2.5 # retired, unused (the old satellites were drawn at this scale)
 # each house's engine glow (DESIGN.md, "Houses"), by the system it holds
 const HOUSE_GLOW := {
@@ -60,6 +60,13 @@ var outpost_cap_to := 1100.0
 # the orbit catch (so they never cross the ship's orbit), a turn every SAT_PERIOD seconds or so
 const SAT_PERIOD := Vector2(80.0, 150.0)
 var sat_clear := 12.0
+# half of each planet's satellites fly a low band, under the orbit camera and over the ship's held height, so they pass
+# through the view while you ride (the coordinator, 2026-12-22: they "must be noticeable near a planet and
+# recognisable in orbit"); they step aside from the ship (sat_dodge, drawn) if it climbs into them
+const SAT_LOW := Vector2(9.0, 15.0) # over the ground
+const SAT_LOW_PERIOD := Vector2(40.0, 70.0)
+var sat_dodge := 12.0
+var sat_glint := 0.035 # far off a satellite is a small light: its width as a share of its distance from the camera
 
 var main: Main
 var density := 1.0 # groups per route, times this (set before build)
@@ -842,21 +849,31 @@ func _build_outposts() -> void:
 		var house := Data.system_name(s).to_lower()
 		_add_outpost("station", cp + out.rotated(Vector3.UP, 0.5) * (Data.planet_radius(cap) + 230.0 + STATION_R), cap, house, Data.system_layer(s)) # (outside the patrol loop)
 		outposts[-1]["sys"] = s # (it may sit past the system's reach: it is still that system's, drawn and opened with it)
-		# satellites circling its planets (not moons): one each, two round the capital
+		# satellites circling its planets (not moons): four round the capital, three round other ports, one elsewhere;
+		# every other one in the low band (one of each kind round a port)
 		var kinds := ["relay", "survey", "beacon"]
-		var kn := 0
 		for i in Data.PLANETS.size():
-			if Data.planet_system(i) != s or Data.planet_parent(i) >= 0 or not _sat_room(i):
+			if Data.planet_system(i) != s or Data.planet_parent(i) >= 0:
 				continue
-			for _j in (2 if i == cap else 1):
-				_add_outpost(kinds[kn % 3], Data.planet_pos(i), -1, house, Data.system_layer(s))
-				kn += 1
+			var high_ok := _sat_room(i)
+			var count := 4 if i == cap else (3 if Data.is_market(i) else 1)
+			for j in count:
+				var low := j % 2 == 0 if count > 1 else false
+				if not low and not high_ok:
+					continue
+				_add_outpost(kinds[j % 3], Data.planet_pos(i), -1, house, Data.system_layer(s))
 				var o: Dictionary = outposts[-1]
 				o["sys"] = s
 				var ax := Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0)).normalized()
 				var u := ax.cross(Vector3.UP if absf(ax.y) < 0.9 else Vector3.RIGHT).normalized()
-				o["orbit"] = {"planet": i, "u": u, "v": ax.cross(u), "h": rng.randf_range(0.0, 18.0),
-					"w": TAU / rng.randf_range(SAT_PERIOD.x, SAT_PERIOD.y), "a": rng.randf() * TAU}
+				var per := SAT_LOW_PERIOD if low else SAT_PERIOD
+				o["orbit"] = {"planet": i, "u": u, "v": ax.cross(u), "low": low,
+					"h": rng.randf_range(SAT_LOW.x, SAT_LOW.y) if low else rng.randf_range(0.0, 18.0),
+					"w": TAU / rng.randf_range(per.x, per.y) * (1.0 if rng.randf() < 0.5 else -1.0), "a": rng.randf_range(0.0, TAU)}
+				var gl := Fx.sprite("glow", Color(1.0, 0.3, 0.25) * 1.6 if o["kind"] == "beacon" else Color(0.85, 0.95, 1.0) * 1.3, 1.0)
+				gl.name = "Glint"
+				(o["node"] as Node3D).add_child(gl)
+				o["glint"] = gl
 	# a waystation halfway along each lane, where that is out in open space
 	for r in routes:
 		if r["kind"] == "lane":
@@ -905,6 +922,17 @@ func _draw_outposts(delta: float) -> void:
 		if absf(k * own - float(o["own"])) > 0.001 * k * own:
 			o["own"] = k * own
 			n.scale = Vector3.ONE * (k * own)
+		if o.has("glint"):
+			var gl: Node3D = o["glint"]
+			var cd := cam_p.distance_to(n.position)
+			var rr := float(o["rim"]) * k * own # its drawn half width
+			var w := cd * sat_glint # a light of steady size on screen
+			var f := clampf((w - rr * 0.6) / maxf(w, 0.001), 0.0, 1.0) # gone once the model is wider than the light
+			if o["kind"] == "beacon":
+				f *= 1.0 if fmod(t + float(o["phase"]), 1.4) < 0.3 else 0.25
+			gl.visible = f > 0.02
+			if gl.visible:
+				gl.scale = Vector3.ONE * maxf(w * (0.5 + 0.5 * f), 0.01) / maxf(n.scale.x, 0.0001)
 		if k > 0.5 and cam_p.distance_to(n.position) < 1500.0:
 			n.rotate_y(float(o["spin"]) * delta)
 			if o["lamp"] != null:
@@ -937,10 +965,16 @@ func _circle(o: Dictionary, t: float) -> void:
 	var i := int(ob["planet"])
 	var a := float(ob["a"]) + float(ob["w"]) * t
 	var dirn: Vector3 = (ob["u"] as Vector3) * cos(a) + (ob["v"] as Vector3) * sin(a)
-	var r := Data.planet_radius(i) * (1.0 + Models.CLOUD_HIGH) + main.orbit_reach + sat_clear + float(ob["h"])
+	var r := Data.planet_radius(i) + float(ob["h"]) if bool(ob.get("low", false)) \
+		else Data.planet_radius(i) * (1.0 + Models.CLOUD_HIGH) + main.orbit_reach + sat_clear + float(ob["h"])
 	o["pos"] = Data.planet_pos(i) + dirn * r
 	var n: Node3D = o["node"]
 	n.position = main.planets[i].position + dirn * r * main.planet_k[i]
+	if main.ship != null and main.ship.sphere:
+		var away := n.position - main.ship.position
+		var dd := away.length()
+		if dd < sat_dodge and dd > 0.001:
+			n.position += away / dd * (sat_dodge - dd) # (never in the ship's way: it gives way, along the surface and up)
 
 
 ## Main._fly: a dockable station within reach stands in for its market planet (the dock key, docking, pirates
