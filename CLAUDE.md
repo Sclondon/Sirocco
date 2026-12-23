@@ -866,7 +866,10 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   port's world when it is drawn near you (`sink`); wrecks and thefts use the same. One draw: a QuadMesh MultiMesh
   with custom data (rank, suit, scene, alpha) and `shaders/tow_card.gdshader` composing the card from the cards
   atlas, without names or prices. Why: the user's asks; one MultiMesh is the cheap way to draw many cards (one
-  program, one draw); the shader is new because a card is built from several atlas regions per instance. Stills
+  program, one draw); the shader is new because a card is built from several atlas regions per instance. Hooks for
+  others: `card_at(screen_pt)` and `screen_cards` (the tapped hand), `hide_line`, `lit` (the fuel bubble dims all
+  but these), `burn_into` / `card_arrived`, `line_of(key)` (where a line was drawn; Piracy's hits), `attached` and
+  `drift` (ships towing out of the lanes, wrecks' loose cards); the line fades through a landing's roll. Stills
   `tools/tow_shots.gd` (`--clip`). Look and numbers Claude's.
 - **Lane traders are the run's traders** (afd3's LaneTraders, `run.traders`): the first 48 plain trader groups
   (`g.lt`, `Lanes._mark_traders`) fly their trader's legs from its data: between ports `at` and `to`, (day - left) /
@@ -878,6 +881,37 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `Lanes.fleet_for` gives Sol and Corith (`Data.imperial_system`) Corith's design in `EMPEROR_ROW.col`; their
   stations wear Corith's palette (the double wheel waits on the wheel's look). They keep the peace: they go after
   pirates near you whatever your standing, never a side's warship fighting you (`meta("kill")`), no skirmishes.
+- **Piracy: every ship can be shot, and shields are all a ship has** (the user, relayed 2026-12-23: "You should be
+  able to shoot other ships such as traders, if you kill them you can steal the cards, but shooting the cards
+  destroys them as well (if you get their shields down)", "It should effect reputation (if detected eg in controlled
+  space or seen by nearby ships) and yes pirates and patrols should attack this way was well, but the pirates
+  shouldn't try to destroy your cargo just steal it", then "I think you should only have a shield gauge its just
+  about protecting the cards, if you get hit without shields thats it"). `scripts/piracy.gd` (`Piracy`,
+  `Lanes.piracy`); the rules side (standing, wanted, books, `shield_max`, `downed`) is afd3's RunState.
+  **Your shield** is `run.shield`, the one gauge (no hull). It takes every hit, `SHOT_K` (0.55) of a shot's damage
+  (a day-one band of three pirates takes a Drifter's 50 in 7.6-10.6 s on a still ship, measured), and refills after
+  `RunState.SHIELD_WAIT` at `run.shield_regen()`. Its break: red rings, the flash, "Shield down", then `GRACE` (1 s)
+  in which nothing hits. Down, any hit on the ship or its towed hand is the last: `player_downed(by)` flies the hand
+  to the nearest pirate (by "pirate") or burns it, then `Main._wrecked(by)` calls `run.downed` (the pirates' book or
+  the burn, the tow, the run's end if `RunState.END_ON_DOWN`). Enemy bullets carry `by` ("pirate", "patrol").
+  For the console's gauge: signals `shield_hit`, `shield_broke`, `shield_full`, `downed`, counters, `recharging()`.
+  **Other ships**: a lane ship is peaceful until hit (aim never picks it). The first hit turns its group (`_engage`):
+  warships into Main's hostile ships (meta "kill", "fac"), traders and freighters into fleeing victims here, each
+  with a shield (a ring where hit, back after `NPC_REST`). Down, a hit on the ship kills it and a hit on a towed card
+  burns that card (`run.traders.burn_card`). Main's hostile ships the same (`strike`: a shield as big as their hull
+  was, then the next hit). A lone trader calls for help `CALL_DELAY` (3 s) after its shield falls (gold rings: the
+  deed is seen) and once drops a card to be let go ("Take it. Let us go."). A killed trader's hand becomes a "wreck"
+  book (`traders.lose`, `run.act(f, "kill", seen, s)`), drawn as glowing loose cards drifting by the wreck
+  (`CardTow.drift`); fly through them to take them (`book_take`, as the hold allows); left `WRECK_LEAVE` behind or
+  after `WRECK_LIFE` (60 s) they go to the nearest port (`book_close`). Pirate bands carry a small hand
+  (`pirate_hand`) towed behind; killed, it drifts; escaped, it is sold at `lawless_port`.
+  **Seen** (`seen_at`): inside a held system (a side's or the Emperor's), another ship drawn within `SEE_REACH`
+  (420), or a trader's call. A seen deed turns that side's patrols within sight on you (`_answer`). An eye over
+  the ship you are lined up on, only while firing there would be seen. Bounty hunters (two, "kill") every
+  `HUNT_GAP` (90 s) of free flight while `run.bounty >= 1`. No pirate bands within 2500 of home in the first 5 days
+  (`Traffic.SAFE_DAYS`, `SAFE_REACH`, the coordinator's call). Touch controls unchanged. Check `tools/piracy_check.gd`
+  (a trader shot down, its plea and call, scooping; the shield, the grace, a band of three to downed; fails 0).
+  Numbers Claude's.
 - **Spice is fuel** (the user, 2026-12-21; DESIGN.md "Spice is fuel"): `RunState.fuel` / `fuel_max()` / `dry()` /
   `burn()` / `fill(p)` / `fill_cost(p)` / `tow_cost(d)`, `Data.burn`, `Data.SPICE`, `Data.spice_worlds()`,
   `Data.spice_markup(p)`, `Data.system_danger(s)`; Main burns it each flying frame (`_burn_fuel`) and offers the tow

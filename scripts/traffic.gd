@@ -145,6 +145,10 @@ func step(delta: float) -> void:
 
 
 ## Can a meeting start now?
+const SAFE_DAYS := 5.0
+const SAFE_REACH := 2500.0
+
+
 func _free() -> bool:
 	return main.state == Main.S.FLY and not main.fold.busy() and main.near_planet < 0 and main.orbit_body < 0 \
 		and main.pirates.is_empty()
@@ -229,6 +233,10 @@ func danger(p: Vector3) -> float:
 # ---------------------------------------------------------------- pirates
 
 func _try_pirates() -> void:
+	# no pirates near home in the first days (the coordinator's call: a start to learn in)
+	if main.run != null and main.run.day < SAFE_DAYS \
+			and main.ship.position.distance_to(Data.planet_pos(main.run.home)) < SAFE_REACH:
+		return
 	var p := _spot(SPAWN_MIN, SPAWN_MAX, 1.3)
 	var lurk := false
 	if main.gates != null and rng.randf() < 0.4:

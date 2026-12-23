@@ -1737,6 +1737,8 @@ func _fire_player() -> void:
 	var marks: Array = pirates.duplicate()
 	if lanes != null and lanes.skirmish != null:
 		marks.append_array(lanes.skirmish.ships()) # (a skirmish near you: the player may join in)
+	if lanes != null and lanes.piracy != null:
+		marks.append_array(lanes.piracy.ships()) # (ships you have fired on; aim never picks a peaceful one)
 	for p: Pirate in marks:
 		var to := p.position - ship.position
 		if to.length() > 230.0:
@@ -1776,16 +1778,25 @@ func _step_bullets(delta: float) -> void:
 		if b["mine"]:
 			for p in pirates:
 				if p.position.distance_to(n.position) < 4.5:
-					p.hp -= float(b["dmg"])
+					if lanes != null and lanes.piracy != null:
+						lanes.piracy.strike(p, float(b["dmg"])) # (its shield first, then the hit ends it)
+					else:
+						p.hp -= float(b["dmg"])
 					hit = true
 					break
 			if not hit and lanes != null and lanes.skirmish != null and lanes.skirmish.hit(n.position, float(b["dmg"])):
 				hit = true
+			if not hit and lanes != null and lanes.piracy != null and lanes.piracy.hit(n.position, float(b["dmg"])):
+				hit = true # (any ship, its towed cards, a wreck's loose cards: Piracy)
 		elif wing.hit(n.position, float(b["dmg"])):
 			hit = true # (a fighter in the way)
+		elif lanes != null and lanes.piracy != null and lanes.piracy.tow_hit(n.position, float(b["dmg"]), String(b.get("by", "pirate"))):
+			hit = true # (your towed hand is under your shield too)
+			if state != S.FLY:
+				return
 		elif hits_ship(n.position):
 			hit = true
-			damage_player(float(b["dmg"]))
+			damage_player(float(b["dmg"]), String(b.get("by", "pirate")))
 			if state != S.FLY: # wrecked: _clear_space has emptied the list already
 				return
 		if hit:
@@ -1817,6 +1828,7 @@ func _step_pirates(delta: float) -> void:
 			var t := p.position.distance_to(mark) / 130.0
 			var aim := (mark + mark_vel * t * 0.7 - p.position).normalized()
 			_spawn_bullet(p.position + p.forward() * 3.0, aim * 130.0, false, p.damage)
+			bullets[-1]["by"] = "patrol" if p.has_meta("kill") else "pirate" # (who downs you decides the hand's fate)
 		if p.hp <= 0.0:
 			_blast(p.position, 9.0, Color(1.0, 0.55, 0.2))
 			var loot := rng.randi_range(40, 120) + int(run.day)
@@ -1842,7 +1854,13 @@ func hits_ship(p: Vector3) -> bool:
 	return _hull_box.has_point(q)
 
 
-func damage_player(d: float) -> void:
+## A hit of d on your ship by `by` ("pirate", "patrol"...; "" a bump). The shield is all (the user: "if you get hit
+## without shields thats it"): Piracy.absorb takes it from the shield or downs you.
+func damage_player(d: float, by := "pirate") -> void:
+	if lanes != null and lanes.piracy != null:
+		lanes.piracy.absorb(d, by)
+		hud.flash()
+		return
 	run.hull -= d
 	shake = 0.35
 	hud.flash()
@@ -1850,14 +1868,16 @@ func damage_player(d: float) -> void:
 		_wrecked()
 
 
-func _wrecked() -> void:
-	# lose the cargo, get towed to the nearest port with a patched hull; not game over
+func _wrecked(by := "") -> void:
+	# downed (hit with the shield gone): RunState.downed settles the hand and the tow; or the run ends there
+	var nearest := nearest_port()
+	run.downed(by, nearest, ship.position.distance_to(Data.planet_pos(nearest)))
 	_clear_space()
-	run.lose_cargo()
-	run.hull = run.max_hull() * 0.3
+	if run.over():
+		end_run()
+		return
 	run.advance(5.0)
 	_take_news()
-	var nearest := nearest_port()
 	state = S.POPUP
 	_bot_wait = 0.5
 	hud.flight.hide()

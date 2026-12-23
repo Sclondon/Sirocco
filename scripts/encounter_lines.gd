@@ -168,8 +168,8 @@ const LINES := {
 	"tow_yes": {"narrator": ["A tug answers. {days} days later you are at {port}.", "Towed in to {port}, slowly. {days} days."]},
 	"tow_no": {"narrator": ["You crawl on, on reserve thrust.", "Slow, but moving."]},
 	"wrecked": {"narrator": [
-		"The hull gives. Everything in the hold spills out into the dark.",
-		"Alarms, then nothing. The cargo is gone.",
+		"The shield is gone and the next shot finds you. The ship goes dark, and the cards with it.",
+		"Alarms, then nothing. Dead in space, and the hand is gone.",
 	]},
 	# ---- the highliners' keeper (Gates: the first toll of a run, refusals); placeholder names, a dry official voice
 	"toll_hail": {"keeper": [
@@ -181,8 +181,8 @@ const LINES := {
 	"toll_away": {"keeper": ["Noted. The mouth is closed to you.", "No charge. The long way is open.", "Closed. Safe travels."]},
 	"toll_short": {"keeper": ["Toll {toll}. Funds short. Closed.", "{toll} required. Closed.", "Short of {toll}. Closed."]},
 	"tube_gone": {"keeper": ["Highliner departed. Route redrawn.", "That highliner has moved on. New route.", "Departed. Route redrawn."]},
-	"wrecked_ok": {"narrator": ["A salvage tug finds you. {days} days later, {port}. The hull holds, just.",
-		"Towed to {port} after {days} days. What's left of the ship holds."]},
+	"wrecked_ok": {"narrator": ["A salvage tug finds you. {days} days later, {port}.",
+		"Towed to {port} after {days} days, running again."]},
 }
 
 ## Who is talking: a name per voice (one picked at random).

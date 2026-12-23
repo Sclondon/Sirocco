@@ -85,6 +85,7 @@ const CALL_GIVE_UP := 40.0
 const ATTACK_REACH := 320.0
 var _inspected := -1000.0 # the day of the last inspection call
 var skirmish: Skirmish # holder against rival in a contested system, near the player (scripts/skirmish.gd)
+var piracy: Piracy # shooting any ship, shields, cards taken by force (scripts/piracy.gd)
 var tow: CardTow # the hands hauled behind traders and the player (scripts/card_tow.gd)
 const PATROL_HP := 45.0 # a warship turned on you (a pirate has 30)
 const BANNER_K := 0.45 # a banner light's size against the warship's widest (was 0.3; "half as big again")
@@ -137,6 +138,10 @@ func build() -> void:
 	skirmish = Skirmish.new()
 	skirmish.main = main
 	add_child(skirmish)
+	piracy = Piracy.new()
+	piracy.main = main
+	piracy.lanes = self
+	add_child(piracy)
 	tow = CardTow.new()
 	tow.lanes = self
 	tow.main = main
@@ -364,6 +369,9 @@ func _lane_trader(g: Dictionary) -> bool:
 	var t: Dictionary = main.run.traders.list[int(g["lt"])]
 	g["hand"] = t.hand
 	g["side"] = int(t.side)
+	if g.get("struck", false): # (you fired on it: it flies as Piracy's ship until you are well away)
+		g["away"] = true
+		return true
 	var a := int(t.at)
 	var b := int(t.to)
 	var span := float(t.eta) - float(t.left)
@@ -484,8 +492,8 @@ func fleet_for(s: int) -> Array:
 			if String(n) != lead:
 				designs.append(Data.navy_model(String(n)))
 		return [FLEET_LIGHT.get(fr["name"], fr["col"]) as Color, designs, f]
-	if s >= 0 and Data.system_name(s) == THRONE:
-		return [THRONE_COL, [Data.navy_model(THRONE)], -1]
+	if s >= 0 and Data.imperial_system(s): # (the Emperor's: Sol and Corith, in Corith's design and his pale colours)
+		return [Data.EMPEROR_ROW.col as Color, [Data.navy_model(THRONE)], -1]
 	return []
 
 
@@ -580,6 +588,8 @@ func _palette(s: int) -> String:
 	var f := Data.system_faction(s) if s >= 0 else -1
 	if f >= 0:
 		return String(Data.FACTIONS[f]["name"]).to_lower()
+	if s >= 0 and Data.imperial_system(s):
+		return "corith" # (the Emperor's dress, Sol's too)
 	return Data.system_name(s).to_lower() if s >= 0 else "neutral"
 
 
@@ -961,8 +971,8 @@ func _patrols(delta: float) -> void:
 			target = _pirates_near(p, 650.0)
 			if target != null and target.has_meta("kill"):
 				target = null # (a side's warship fighting you is no pirate: patrols leave it to you)
-			if target != null and mood != "help" and main.pirates.has(target):
-				target = null # (your fight: only a side that likes you joins it)
+			if target != null and mood != "help" and main.pirates.has(target) and not Data.imperial_system(int(g["home"])):
+				target = null # (your fight: only a side that likes you joins it; the Emperor's keep the peace for anyone)
 			if target != null:
 				g["chase"] = target
 				g["free"] = p
