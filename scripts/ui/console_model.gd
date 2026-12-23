@@ -396,7 +396,7 @@ func show_plate(pos: float, shutter: float, face: float, pressed: float, near :=
 	var sh := _shutter_rest * Transform3D(Basis(Vector3.RIGHT, SHUTTER_OPEN * shutter), Vector3.ZERO)
 	var was_up := _plate_pos > 0.0
 	var lit := Vector3(snappedf(face, 0.01), snappedf(near, 0.01), snappedf(far, 0.01))
-	if t.is_equal_approx(_plate.transform) and sh.is_equal_approx(_shutter.transform) and _last.get("plate_face", Vector3.ZERO) == lit:
+	if t.is_equal_approx(_plate.transform) and sh.is_equal_approx(_shutter.transform) and typeof(_last.get("plate_face")) == TYPE_VECTOR3 and _last["plate_face"] == lit:
 		return
 	_plate.transform = t
 	_shutter.transform = sh
@@ -651,7 +651,7 @@ func show_state(stick: Vector2, lever: float, fire: bool, charging: bool, charge
 		now["k" + named] = snappedf(float(keys[named][1]), 0.01)
 	for nm: String in TANK_COL:
 		now["t" + nm] = _tank_glow.get("k" + nm, Vector2.ZERO)
-	now["plate_face"] = _last.get("plate_face", -1.0)
+	now["plate_face"] = _last.get("plate_face", Vector3(-1, -1, -1)) # (show_plate's: face, near, far)
 	if _dirty or now != _last:
 		_dirty = false
 		draws += 1
