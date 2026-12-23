@@ -1947,6 +1947,7 @@ func _wrecked(by := "") -> void:
 		return
 	run.advance(5.0)
 	_take_news()
+	hud.refresh() # (the hand and days have changed; the strip is refreshed only while flying, so the box showed the old hold)
 	state = S.POPUP
 	_bot_wait = 0.5
 	hud.flight.hide()
