@@ -42,7 +42,9 @@ signal part_lit(id: String) # a fitted part's step dropped into the deal's value
 ## The planet over the table, your hand near you (the user, 2026-12-23: "The planet being on the bottom for trading
 ## seems backwards, when you click land, it should flip upside so the planet and its hand come down from the top, which
 ## feels more natural for a card game"; it replaced "your cargo is on top, and the planets items below"). Held upright:
-## the planet's cards, its name, the deal row, your hand in its tray, PortUI's header as the tray's lower rim, the tabs.
+## the planet's name (the user: "Planet name goes up top"), its cards, the deal row, your hand in its tray, PortUI's
+## header as the tray's lower rim (one row: the sets key, money and tank, the sort key), the tabs. Every card on it is
+## one size (_fixed_card_h), whatever a deal or a port does.
 ## Sideways the hand stays left. true puts the hand back on top.
 const HOLD_TOP := false
 const DRAG_START := 16.0 # UI units before a press becomes a pull
@@ -68,6 +70,11 @@ const TOP_SAFE := 40.0 # (planet on top) clear over the planet's cards: a phone'
 const GHOST_SHOW := 0.4 # a ghost in the tray is a slot this share of a card wide before the next card (NearSets.Ghost.slim)
 const HAND_STEP := 0.36 # the tray is sized so a full hold's cards stand this share of a card apart
 const GAP := 10.0
+const HAND_MOST := 12 # (planet on top) the card size is worked out so a hold this full fits (the biggest hold)
+const HAND_TOP := 0.1 # ...room over the hand for a raised card, a share of its height
+const HAND_PAD := 8.0
+const BACK_SHOW := 0.32 # ...a hand in two rows: the back row shows this share of its cards' height (rank and suit)
+const KEY_ROW := 80.0 # (planet on top) the sets and sort keys at the ends of the rim's one row (~44 points on a phone)
 const STRIP_H := 112.0
 const STRIP_W := 130.0
 const NAME_H := 72.0
@@ -102,6 +109,10 @@ var _hcards: Array[GoodsCard] = [] # tile k shows hand index _order[k]
 var _tcards: Array[GoodsCard] = [] # tile i shows table index i
 var _ghosts: Array = [] # NearSets.Ghost in the tray, one a draw shown (the row's strong sets one card short)
 var _draws: Array = [] # NearSets.find on the row as it lies (the hand kept plus the cards being bought)
+var _card_h := 200.0 # (planet on top) the one card height (_fixed_card_h)
+var _two_rows := false # ...a wide hand may run in two rows
+var _key_y := 0.0 # (hold units) the sets and sort keys' top at home (the entrance moves them with the tray)
+var _top_gap: Control
 var _hand_ch := 100.0
 var _table_ch := 100.0
 var _hscroll := 0.0 # the hand scrolled sideways (when even two rows would make the cards smaller than HAND_MIN)
@@ -330,6 +341,11 @@ func _build_shop() -> void:
 	_shop.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_shop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_shop.add_theme_constant_override("separation", 4)
+	_top_gap = Control.new() # (planet on top: clear of a phone's status bar, over the name)
+	_top_gap.custom_minimum_size = Vector2(0, TOP_SAFE - 4.0)
+	_top_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top_gap.visible = false
+	_shop.add_child(_top_gap)
 	_table = Control.new()
 	_table.name = "Table"
 	_table.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -564,6 +580,14 @@ func _fit() -> void:
 ## Stacked: the tray takes the height its cards need, cards sized so the hold's places (RunState.capacity, 7 to 12)
 ## fit in one row at HAND_STEP of a card apart; the planet's cards get the rest.
 func _share() -> void:
+	if flip():
+		_card_h = _fixed_card_h()
+		var hroom := size.y - STRIP_H
+		var hneed := _hand_need()
+		_hold.size_flags_stretch_ratio = hneed
+		_shop.size_flags_stretch_ratio = maxf(1.0, hroom - hneed)
+		_place_name()
+		return
 	var room := size.y - STRIP_H - get_theme_constant("separation") * 2.0
 	var places := maxi(_order.size(), _run().capacity() if port != null and port.main != null and port.main.run != null else 8)
 	var inner := size.x - TRAY_PAD * 2.0
@@ -573,6 +597,39 @@ func _share() -> void:
 		need = minf(BOT_BAND + LIP_H * 0.6 + cw / CARD_W * (1.0 + DROP) + LABEL_H, room * HAND_MAX_FLIP)
 	_hold.size_flags_stretch_ratio = need
 	_shop.size_flags_stretch_ratio = room - need
+
+
+## (planet on top) The one card height on this screen, in UI units: the planet's cards, the hand, cards going either
+## way (the user, 2026-12-23: "we should try not to change the card sizes, they should all be the same size"). Worked
+## out from the page's size alone, so nothing a deal or a port does changes it: the largest at which the planet's six
+## (two rows of three, overlapping ROW_OVERLAP) and a full hold of HAND_MOST fit, the hand in one row at MIN_STEP
+## or, where that buys a bigger card, in two rows (the back one showing BACK_SHOW of its height).
+func _fixed_card_h() -> float:
+	var room := size.y - STRIP_H - (TOP_SAFE + NAME_H + 4.0 + GAP) - (HAND_PAD + LIP_H * 0.6 + 4.0)
+	var tab := 2.0 - ROW_OVERLAP
+	var hand := 1.0 + HAND_TOP
+	var w_tab := (size.x - GAP * 4.0) / 3.0 / CARD_W
+	var inner := size.x - TRAY_PAD * 2.0
+	var w1 := inner / (1.0 + (HAND_MOST - 1) * MIN_STEP) / CARD_W
+	var w2 := inner / (1.0 + (ceili(HAND_MOST / 2.0) - 1) * MIN_STEP) / CARD_W
+	var c1 := minf(minf(room / (tab + hand), w_tab), minf(w1, CARD_H_MAX))
+	var c2 := minf(minf(room / (tab + hand + BACK_SHOW), w_tab), minf(w2, CARD_H_MAX))
+	_two_rows = c2 > c1
+	return maxf(40.0, maxf(c1, c2))
+
+
+## (planet on top) The hand's half: room over the cards to raise one, the cards (two rows' worth when they may run in
+## two), the lip under their feet.
+func _hand_need() -> float:
+	return HAND_PAD + _card_h * (1.0 + HAND_TOP + (BACK_SHOW if _two_rows else 0.0)) + LIP_H * 0.6 + 4.0
+
+
+## The planet's name over its cards with the planet on top (the user, 2026-12-23: "Planet name goes up top"), clear of
+## a phone's status bar; under them otherwise.
+func _place_name() -> void:
+	var top := flip()
+	_top_gap.visible = top
+	_shop.move_child(_name_row, 1 if top else _shop.get_child_count() - 1)
 
 
 ## Held upright with the planet on top (HOLD_TOP false): the hand at the foot, its cards going out rising to the line.
@@ -601,6 +658,7 @@ func _place_parts() -> void:
 		(ln as Control).queue_redraw()
 	_hold.size_flags_stretch_ratio = 1.0
 	_shop.size_flags_stretch_ratio = 1.0
+	_place_name()
 
 
 ## The hand in its tray: one row held upright, overlapping when it must, each card keeping at least MIN_STEP of its
@@ -663,19 +721,29 @@ func _lay_hand() -> void:
 	elif keys_top:
 		key_y = TRAY_PAD * 0.5
 		_top_band = key_y + LIP_KEY + KEY_BAND
-	if flip(): # the keys' band at the foot, down into the rim's empty top, just over its readouts
-		key_y = h - BOT_BAND + 4.0
-		if _rim.has_area() and _row_end > 0.0: # (set_rim's row_end is the readouts' top here)
-			var rt := (_hold.get_global_transform_with_canvas().affine_inverse() * Vector2(0, _row_end)).y
-			key_y = minf(rt - LIP_KEY - 2.0, h - LIP_KEY * 0.5)
-		_top_band = LABEL_H
+	var key_h := LIP_KEY
+	if flip(): # the keys at the ends of the rim's one row (PortUI's header under the hand: its readouts between them)
+		key_h = KEY_ROW
+		key_y = h + 4.0
+		if _rim.has_area():
+			key_y = (_hold.get_global_transform_with_canvas().affine_inverse() * _rim.get_center()).y - key_h * 0.5
+		_top_band = HAND_PAD
 	_keys_up = in_rim or keys_top or flip()
-	_keys_mid = key_y + LIP_KEY * 0.5
+	_keys_mid = key_y + key_h * 0.5
 	var room := h - LABEL_H - _top_band
 	if flip():
-		room = key_y - 6.0 - LIP_H * 0.6 - LABEL_H
+		room = h - _top_band - LIP_H * 0.6 - 4.0
 	var rows := 1
 	var fit := _row_fit(n, minf(room / (1.0 + DROP), CARD_H_MAX), inner)
+	if flip(): # one card size for the screen (_fixed_card_h): a wide hand overlaps more, or runs in two rows
+		var cw0 := _card_h * CARD_W
+		var st := cw0 + GAP
+		if n > 1:
+			st = minf(cw0 + GAP, (inner - cw0) / (n - 1))
+			if st < MIN_STEP * cw0 and _two_rows:
+				rows = 2
+				st = minf(cw0 + GAP, (inner - cw0) / maxf(1.0, ceili(n / 2.0) - 1))
+		fit = [cw0, st]
 	if not stacked:
 		for r in range(2, 5):
 			var f2 := _row_fit(ceili(float(n) / r), minf(room / (r * (1.0 + DROP)), CARD_H_MAX), inner)
@@ -701,9 +769,10 @@ func _lay_hand() -> void:
 	var pitch := ch * (1.0 + DROP) # (a row and the gap its cards going out drop into)
 	var y_top := _top_band + room - rows * pitch # (anchored to the foot, the lip just under the last row)
 	_feet = y_top + (rows - 1) * pitch + ch
-	if flip():
-		_feet = key_y - 6.0 - LIP_H * 0.6
-		y_top = _feet - ch
+	if flip(): # the feet just over the lip at the hold's foot; a back row stands up behind the front one
+		pitch = BACK_SHOW * ch
+		_feet = h - LIP_H * 0.6 - 4.0
+		y_top = _feet - ch - (rows - 1) * pitch
 	var shown := _joins_shown()
 	for k in _hcards.size():
 		_hcards[k].visible = k < _order.size()
@@ -745,7 +814,7 @@ func _lay_hand() -> void:
 	_tray_y = 0.0
 	_tray.size = Vector2(w, _feet + LIP_H * 0.6)
 	if flip(): # from over the cards' heads down to the rim's foot (Tray.fit reaches it)
-		_tray_y = y_top - 18.0
+		_tray_y = y_top - 14.0
 		_tray.size = Vector2(w, h - _tray_y)
 	_tray.position = Vector2(0, _tray_y + (_tray.position.y - _tray_at if _tray_at > -1e8 else 0.0))
 	_tray_at = _tray_y
@@ -753,9 +822,17 @@ func _lay_hand() -> void:
 	_tray.queue_redraw()
 	_lip.position = Vector2(0, _feet - LIP_H * 0.4)
 	_lip.size = Vector2(w, LIP_H)
+	if flip(): # (under the feet, the prices clear)
+		_lip.position.y = _feet - 2.0
+		_lip.size.y = LIP_H * 0.6 + 2.0
+	_lip.queue_redraw()
 	var ky := key_y if in_rim or keys_top or flip() else _feet + LIP_H * 0.45 # (in the rim's band or the tray's top, else under the lip)
+	_key_y = ky
+	for b: Button in [_sets_b, _sort_b]:
+		b.custom_minimum_size = Vector2(key_h, key_h)
+		b.size = Vector2(key_h, key_h)
 	_sets_b.position = Vector2(TRAY_PAD * 0.5, ky)
-	_sort_b.position = Vector2(w - TRAY_PAD * 0.5 - LIP_KEY, ky)
+	_sort_b.position = Vector2(w - TRAY_PAD * 0.5 - key_h, ky)
 	_burn_panel.reset_size()
 	_burn_panel.position = Vector2((w - _burn_panel.size.x) * 0.5, maxf(0.0, y_top - _burn_panel.size.y - 8.0))
 	_lay_cross()
@@ -820,16 +897,19 @@ func _lay_table() -> void:
 	var n := _table_sig.size()
 	var per := mini(maxi(n, 1), 3) # (rows of three: a planet lays out at most six, the user's rule)
 	var rows := maxi(1, ceili(float(n) / per))
-	var top := TOP_SAFE if flip() else 0.0
+	var top := 0.0 # (planet on top: the status bar's room and the name stand over the table)
 	var sold := _sold_order()
 	_sold_rect.clear()
 	var band := 0.0
 	if not sold.is_empty():
 		var fit := _row_fit(sold.size(), minf(CARD_H_MAX, (h - top) * SOLD_SHARE), w - GAP * 2.0)
+		if flip(): # the one card size: the row lies in front of the planet's lower cards, over the line's side
+			var cw1 := _card_h * CARD_W
+			fit = [cw1, minf(cw1 + GAP, (w - GAP * 2.0 - cw1) / maxf(1.0, sold.size() - 1))]
 		var cws: float = fit[0]
 		var st: float = fit[1]
 		var chs := cws / CARD_W
-		band = chs * (1.0 - SOLD_OVER)
+		band = 0.0 if flip() else chs * (1.0 - SOLD_OVER)
 		var over := sold.size() > 1 and st < cws * 0.9
 		var sx := (w - (cws + st * (sold.size() - 1))) * 0.5
 		for k in sold.size():
@@ -842,8 +922,12 @@ func _lay_table() -> void:
 	if flip() and rows > 1: # a little overlap between the rows buys a bigger card
 		ch = minf(avail / (rows + TAKE - ROW_OVERLAP * (rows - 1)), CARD_H_MAX)
 		pitch_k = (1.0 - ROW_OVERLAP) * ch / (ch + GAP)
+	if flip(): # the one card size (_fixed_card_h), the block centred between the name and the line
+		ch = _card_h
+		pitch_k = (1.0 - ROW_OVERLAP) * ch / (ch + GAP)
+		top = maxf(0.0, (h - (ch + (rows - 1) * (1.0 - ROW_OVERLAP) * ch)) * 0.5)
 	var cw := ch * CARD_W
-	if per * cw + (per - 1) * GAP > w:
+	if per * cw + (per - 1) * GAP > w and not flip():
 		cw = (w - (per - 1) * GAP) / per
 		ch = cw / CARD_W
 		pitch_k = 1.0
@@ -1913,6 +1997,7 @@ func _process(delta: float) -> void:
 	_marks.queue_redraw()
 	if (_pulling and _down_kind == "table") or not _lit_parts.is_empty():
 		_tray.queue_redraw()
+		_lip.queue_redraw()
 		for id: String in _lit_parts.keys():
 			if Time.get_ticks_msec() - int(_lit_parts[id]) > 1000:
 				_lit_parts.erase(id)
@@ -2086,7 +2171,10 @@ func _anim() -> void:
 	var drop := tray_from() * (1.0 - tk) # (PortUI moves its header, the rim, by the same)
 	_tray.position.y = _tray_y + drop
 	_tray_at = _tray_y
-	_lip.position.y = _feet - LIP_H * 0.4 + drop
+	_lip.position.y = (_feet - 2.0 if flip() else _feet - LIP_H * 0.4) + drop
+	if flip(): # (the keys stand in the rim's row: they come up with it)
+		_sets_b.position.y = _key_y + drop
+		_sort_b.position.y = _key_y + drop
 	_tray.modulate.a = minf(1.0, tk * 2.0)
 	_lip.modulate.a = _tray.modulate.a
 	if tk > 0.0 and _u_rate > 0.0:
@@ -2318,7 +2406,7 @@ class _Tray extends Control:
 			return
 		# the fitted parts, small on the keys' line inside the sort key (else the rim's lower edge at the right), lit
 		# while they add to the deal's value; your side's emblem inside the sets key (RunState.side)
-		if ex.port != null and ex.port.main != null and ex.port.main.run != null:
+		if ex.port != null and ex.port.main != null and ex.port.main.run != null and not ex.flip(): # (planet on top: on the lip, _Lip)
 			var run: RunState = ex.port.main.run
 			var parts: Array = run.parts
 			var now := Time.get_ticks_msec()
@@ -2391,6 +2479,25 @@ class _Lip extends Control:
 		if keep + coming > cap: # over: the lamps past the end in red
 			for k in keep + coming - cap:
 				draw_circle(Vector2(x0 + (cap + k) * step, y), rr, Color(1.0, 0.35, 0.3), true, -1.0, true)
+		if not ex.flip():
+			return
+		# (planet on top) small on the lip's ends: your side's emblem at the left, the fitted parts at the right, lit
+		# while they add to the deal's value
+		var sd := int(run.get("side")) if run.get("side") != null else -1
+		if sd >= 0 and sd < 4 and GoodsCard.atlas() != null:
+			var e := size.y * 1.3
+			var c := Vector2(TRAY_PAD + e * 0.5 + 4.0, y)
+			draw_circle(c, e * 0.62, Color(0.03, 0.03, 0.05, 0.9))
+			draw_arc(c, e * 0.62, 0.0, TAU, 32, GoodsCard.SUITS[sd].metal, 2.0, true)
+			draw_texture_rect_region(GoodsCard.atlas(), Rect2(c - Vector2(e, e) * 0.5, Vector2(e, e)), GoodsCard.emblem_small_rect(sd))
+		var now := Time.get_ticks_msec()
+		var pr := size.y * 0.62
+		for k in run.parts.size():
+			var id := String(run.parts[k])
+			var lit := 0.0
+			if ex._lit_parts.has(id):
+				lit = clampf(1.0 - float(now - int(ex._lit_parts[id])) / 900.0, 0.0, 1.0)
+			PartPlate.draw_roundel(self, id, Vector2(size.x - TRAY_PAD - pr - 4.0 - k * (pr * 2.0 + 6.0), y), pr, 1.0, lit)
 
 
 ## Under the hand: a soft glow behind each set being sold (the cards of a set light up together; gold when the port

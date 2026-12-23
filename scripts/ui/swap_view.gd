@@ -22,6 +22,7 @@ const ROW_PAD := 18.0
 const DEAL_H := 96.0
 const MAX_W := 720.0
 const CARD_MAX := 200.0 # the widest a card gets
+var _cw := 0.0 # (upright) the one card width for the view; 0 sideways
 const HEAD_H := 72.0 # the trader's bust, name and emblem
 const TOP_BAR := 92.0 # the flight top bar's foot (Hud.top_bar)
 const GAP := 10.0
@@ -287,6 +288,7 @@ func _lay() -> void:
 	_dim.position = Vector2.ZERO
 	_dim.size = vp # (the desk too: the game holds)
 	if vp.x > vp.y:
+		_cw = 0.0
 		var w := vp.x - 24.0
 		var x0 := (vp.x - w) * 0.5
 		var mid := d + 60.0
@@ -316,11 +318,14 @@ func _lay() -> void:
 		var w := minf(vp.x - 16.0, MAX_W)
 		var x0 := (vp.x - w) * 0.5
 		# the tray first: its cards as the trade screen's (a full hold's places at HAND_STEP apart)
+		# one card size for the whole view, as the trade screen's (the user, 2026-12-23: "we should try not to change
+		# the card sizes, they should all be the same size"): from the screen alone, the largest at which the trader's
+		# row and a full hold (TradeExchange.HAND_MOST at MIN_STEP) fit, one row each; more cards overlap
 		var inner := w - TradeExchange.TRAY_PAD * 2.0
-		var places := maxi((rows[1] as Array).size(), main.run.capacity())
-		var hcw := minf(TradeExchange.CARD_H_MAX * TradeExchange.CARD_W, inner / (1.0 + (places - 1) * TradeExchange.HAND_STEP))
-		var room := bottom - top - HEAD_H - d - 40.0
-		hcw = minf(hcw, room * 0.42 * 0.6) # (the trader's cards keep the larger share)
+		var room := bottom - top - HEAD_H - 12.0 - d - 16.0 - 12.0 - TRAY_IN * 2.0
+		var hcw := minf(CARD_MAX, inner / (1.0 + (TradeExchange.HAND_MOST - 1) * TradeExchange.MIN_STEP))
+		hcw = minf(hcw, (room - GAP) / 2.0 * 0.6)
+		_cw = hcw
 		var tray_h := hcw * 5.0 / 3.0 + TRAY_IN * 2.0
 		var tray := Rect2(x0, bottom - tray_h, w, tray_h)
 		_head.position = Vector2(x0, top)
@@ -364,7 +369,11 @@ func _grid(list: Array, theirs: bool, r: Rect2, max_rows: int) -> void:
 	if n == 0:
 		return
 	var best := [0.0, 1]
+	if _cw > 0.0: # (upright: the one card size, one row, overlapping past what fits side by side)
+		best = [_cw, 1]
 	for rows in range(1, mini(max_rows, n) + 1):
+		if _cw > 0.0:
+			break
 		var per := ceili(float(n) / rows)
 		var by_w := (r.size.x - 2.0 * ROW_PAD - GAP * (per - 1)) / per
 		if by_w < CARD_MAX * 0.75 and per > 1: # (overlap rather than shrink)

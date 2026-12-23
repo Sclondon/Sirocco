@@ -270,7 +270,7 @@ func _build_tabs() -> void:
 	_tabs = HBoxContainer.new()
 	_tabs.add_theme_constant_override("separation", 14)
 	for k in ["market", "wrench", "ship"]:
-		var b := Icon.button(k, Vector2(96, 100))
+		var b := Icon.button(k, Vector2(96, 88)) # (88: ~48 points on a phone)
 		b.toggle_mode = true
 		b.theme_type_variation = "Tab"
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -633,7 +633,7 @@ func _arrange(wide: bool, force := false) -> void:
 		for c in [_valance, _header, _pages, _dock]:
 			_box.add_child(c)
 		var gap := Control.new()
-		gap.custom_minimum_size = Vector2(0, 24)
+		gap.custom_minimum_size = Vector2(0, 10)
 		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		gap.name = "GapTabs"
 		_box.add_child(gap)
@@ -909,6 +909,12 @@ func _set_slim(on: bool) -> void:
 		to.add_child(c)
 	_r3.visible = not on
 	_hold.visible = not on
+	# one slim row between the sets and sort keys (the coordinator, 2026-12-23, for the user's "Way too much wasted
+	# space right here"): money, then the tank; the hold's count is the lamps on the tray's lip, the day goes
+	for c: Control in [_crate, _hold_l, _day, _r2.get_child(_day.get_index() - 1) as Control]:
+		c.visible = not on
+	_r2.alignment = BoxContainer.ALIGNMENT_CENTER if on else BoxContainer.ALIGNMENT_BEGIN
+	_r2.add_theme_constant_override("separation", 14 if on else 8)
 	_fuel.custom_minimum_size.x = 70.0 if on else 120.0
 	_fill.custom_minimum_size.x = 150.0 if on else 190.0
 
@@ -922,13 +928,15 @@ func _step_tray() -> void:
 	_set_slim(on)
 	_header_under(on and _exchange.flip())
 	# under the hand its frame is the tray's: no padding of its own (the planet's cards get the height)
+	# (its own plate lets taps through there: the sets and sort keys stand at its ends)
+	_header.mouse_filter = Control.MOUSE_FILTER_IGNORE if on and _exchange.flip() else Control.MOUSE_FILTER_STOP
 	if on and _exchange.flip():
 		if not _header.has_theme_stylebox_override("panel"):
-			var sb := StyleBoxEmpty.new()
-			sb.content_margin_left = 20.0
-			sb.content_margin_right = 20.0
-			sb.content_margin_top = 2.0
-			sb.content_margin_bottom = 10.0
+			var sb := StyleBoxEmpty.new() # (room at each end for the sets and sort keys, TradeExchange.KEY_ROW)
+			sb.content_margin_left = 20.0 + TradeExchange.KEY_ROW
+			sb.content_margin_right = 20.0 + TradeExchange.KEY_ROW
+			sb.content_margin_top = 4.0
+			sb.content_margin_bottom = 6.0
 			_header.add_theme_stylebox_override("panel", sb)
 	elif _header.has_theme_stylebox_override("panel"):
 		_header.remove_theme_stylebox_override("panel")

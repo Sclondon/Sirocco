@@ -1314,11 +1314,19 @@ regeneration (`git checkout -- <file>`, then `--import`).
   **Turned over: the planet on top, your hand near you** (the user, 2026-12-23: "The planet being on the bottom for
   trading seems backwards, when you click land, it should flip upside so the planet and its hand come down from the
   top, which feels more natural for a card game"; it replaced their "your cargo is on top, and the planets items
-  below"). `TradeExchange.HOLD_TOP` false, `flip()` while upright: top to bottom the planet's cards (from `TOP_SAFE`
-  40 down, taken ones come down toward the line), its name, the deal row, your hand standing in its tray on the lip
-  (`HAND_MAX_FLIP` 0.37 of the room, so six of the planet's cards stay ~100 px wide; its two rows may overlap
-  `ROW_OVERLAP` 7%), the sets and sort keys with your emblem and parts just over the readouts, PortUI's header as the
-  tray's lower rim with no padding of its own (`PortUI._header_under` moves it under the page on that page only), the tabs. Cards
+  below"). `TradeExchange.HOLD_TOP` false, `flip()` while upright: top to bottom the planet's name (`TOP_SAFE` 40
+  down; the user: "Planet name goes up top"), its cards (taken ones come down toward the line), the deal row, your hand
+  standing in its tray on the lip, PortUI's header as the tray's lower rim in ONE row (the sets key, money, the tank,
+  the sort key; the hold's count is the lip's lamps, the day is off this page; your emblem and parts small on the lip's
+  ends; `PortUI._header_under` moves it under the page on that page only), the tabs (88 units).
+  **One card size** (the user: "we should try not to change the card sizes, they should all be the same size";
+  `TradeExchange._fixed_card_h`): planet's cards, hand and cards going either way share one height, worked out from
+  the page's size only (the largest at which the planet's six, two rows overlapping `ROW_OVERLAP` 7%, and a full hold
+  of `HAND_MOST` 12 fit: one row at `MIN_STEP`, or two rows, the back one showing `BACK_SHOW` 0.32, where that
+  buys a bigger card), so no deal, port or hold size changes it; fewer cards are centred, a wide hand overlaps more.
+  Measured: 125 px tall at 390x638, 124 at 360x640, 168 at 390x844 (two rows past 9 cards). Cards being sold lie in
+  front of the planet's lower row at that size. The swap view (`SwapView`) does the same upright: one width from the
+  screen, the trader's cards and your hand one row each (76 px wide at 390x638, 82 at 390x844). Sideways unchanged. Cards
   going out rise toward the line (set names over them); pulls up sell, down buy; the tray comes up from under the
   screen in the entrance (`tray_from`), the planet's cards come down out of the planet face down and turn over.
   Sideways stays hand left, planet right (Claude's pick: top and bottom leaves too little height at 844x390).
