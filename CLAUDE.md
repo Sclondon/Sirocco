@@ -301,6 +301,17 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   While over a planet: pirates break off (it is safe space, Claude's pick), encounters wait (as before), and pressing the fold
   drive swoops out first (~0.9 s) and then folds, as one action (`FoldDrive.waiting`; the user's "no rules"). The bot stays on the plane. `_push_out` leaves the ship's y alone while
   `ship.sphere`. Numbers Claude's (dev panel "orbit ..." sliders).
+- **The ship's size runs on one curve from the ground to space** (the user, 2026-12-22: "you should get smaller
+  when you go into orbit mode", then "a leaving the planet animation where the ships grow from tiny size, and a
+  atmosphere entry one where they get small and land"): `FlightScale.k(stage)` (`scripts/flight_scale.gd`; stage 0
+  on the ground, 1 riding an orbit, 2 open space), `surface_k` 0.06 and `orbit_k` 0.5, shared with other ships
+  (the carrier agent's). `Main.flight_stage()` maps the flydown (planets and suns) and landing onto it; the camera
+  keeps its distance, so the ship is smaller on screen. Docking from orbit plays the drop (`_start_land`,
+  `_land_step`, `land_time` 2 s, a tap skips): straight down to 0.25 over the ground, nose over, shrinking, with air
+  a heat glow round it and a heat trail streaming up (Fx glow sprite and `comet_tail` plume: no new shader), on an
+  airless world a dust puff, on a gas giant (no ground) it fades into the cloud tops (`_land_fade`). Undocking
+  after a landing plays the lift-off backwards with the engines bright. The bot docks straight away. Dev sliders
+  "ship size in orbit", "ship size landed", "landing time". Numbers Claude's.
 - **Decision: clouds are a floating layer** (the user, 2026-12-20: "the atmosphere needs to be a physical floating
   layer kinda like the storms on our earth in the travel planner project", i.e. Atlas). Each planet with clouds gets
   two thin shells hugging its surface, the deck at `Models.CLOUD_LOW` (0.025 of the radius) and thinner tops at
@@ -644,16 +655,24 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   (bays and the buy/sell dock) is retired: still built, never shown. `tools/trade_shots.gd`: stills plus a fake-touch
   run (buy, sell, mixed, drag back, scroll, short of money, split vs whole, each spice grade bought, sold and burned).
   The amount control, rules and look are Claude's picks.
-  **Goods v2** (the user, 2026-12-22: "the commodity models need to be better too, we need 3 types of spice from teh 3
-  spice planets as well, of different grades"): each good a real object told by its shape (flask, rough bowl of
-  coarse orange spice, tall glazed urn of fine magenta Rose, gold reliquary with a glowing pinch of Azure, mine cart,
-  bolt of silk, gears, crystal cluster, carved stone head, cargo canister), ~1 m, front to the market camera
-  (-Y in Blender), 220-1,350 triangles, one painted 256 px `goods_palette.png` (4x4 panels of 64 px plus a swatch
-  cell; mipmapped; the shader samples it linear, not nearest). Spice grades are told apart without colour: wide low
-  rough bowl, tall urn with handles and lifted lid, small arched cage. v1 retired in `art/goods/retired_v1/` and
-  `tools/build_goods_v1.py`. Thin shapes went edge-on to a sliver while turning (a flat mask, side-on gears), so
-  every good has depth from all sides. The beam material draws after the good (`render_priority` 1): the shader
-  writes depth, and a beam sorted first hid what stood inside it. Check: `tools/trade_shots.gd` at 390x844.
+  **Goods v3** (the user, 2026-12-22: "the commodity models need to be better too, we need 3 types of spice from teh 3
+  spice planets as well, of different grades"; v2 read as storybook, and the coordinator's second pass asked for the
+  game's "jodorosky and villenueve dune aesthetic, a more brutalist, otherworldly vibe", after the surveyor and lane
+  satellites): cargo of a spacefaring world, sealed heavy vessels in ceramic and dark metal, gold sparingly. Water a
+  ribbed pressure vessel round a clear band; Spice (common) coarse grains in a rough cast open hopper; Rose (finer) a
+  sealed smooth ceramic capsule with a window onto magenta powder; Azure (rarest) one tiny iridescent pinch pinned
+  between three steel blades on a dark base; ore a banded core sample in a magnetic cradle; silk on a machined spool;
+  parts a gyro core in crossed rings; glass cut hexagonal prisms in a rack; relics a tall stone head on a plinth; the
+  crate a sealed ceramic block. ~1 m, standing on the origin, front -Y in Blender, 180-1,420 triangles. Each part has
+  its own Blender material; each good is unwrapped (smart project) into its own 256 px cell of ONE 1024 px
+  `goods_palette.png` (~0.7 MB) and Cycles-baked there with a studio sky, so corners shade and metal catches light;
+  the glbs carry no image. Editable scene with the parts' materials: `art/goods/goods_v3.blend`. `--look <dir>` renders
+  six sides per good and the sheet (v3, v2, v1); `--only a,b` rebakes those cells only. `check()` flags pieces with
+  any face wound against its neighbours (it caught flipped end caps in `extrude` and `torus`). v1 and v2 retired in
+  `art/goods/retired_v1/`, `retired_v2/`, `tools/build_goods_v1.py`, `_v2.py`. Thin shapes went edge-on to a sliver
+  while turning, so every good has depth from all sides. The beam material draws after the good (`render_priority`
+  1): the shader writes depth, and a beam sorted first hid what stood inside it. Check: `tools/trade_shots.gd` at
+  390x844 (`390x844_shop_end.png` shows Rose and Azure).
 - **Modular ships** (the user, 2026-12-22): a separate system in `shipyard/` (part kit, joints, builder scene
   `res://shipyard/builder.tscn`), not wired into the game and kept out of the export (`shipyard/*` in the exclude
   filter). Everything is in DESIGN.md "Shipyard: modular ships". Rebuild the parts with

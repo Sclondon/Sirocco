@@ -34,7 +34,7 @@ const OUTPOST_MODEL := {"station": "station", "waystation": "station", "relay": 
 # station was 79 (bigger than its planet, radius 48-72). Now a quarter of a planet's radius (30 m across: under the
 # Barge carrier's 35 m height, twice the Drifter carrier's 15 m length).
 const STATION_R := 15.0 # capital stations and waystations: their rim on the plane (push), docking reaches 70 past it
-const SAT_R := {"relay": 3.0, "beacon": 1.2, "survey": 4.0} # half widths: the relay 6 m across (6.9 tall), the survey probe 8 (16 to its antenna tip; the user's favourite, doubled so its cameras read), the beacon a 15 m spindle: about the Drifter carrier as drawn in orbit (7.5 of its 15 m) or a little over
+const SAT_R := {"relay": 3.0, "beacon": 0.6, "survey": 2.0} # half widths: the relay 6 m across (6.9 tall), the survey probe 4 (8.2 to its antenna tip), the beacon a 7.4 m spindle: about the Drifter carrier as drawn in orbit (7.5 of its 15 m)
 const SAT_SCALE := 2.5 # retired, unused (the old satellites were drawn at this scale)
 # each house's engine glow (DESIGN.md, "Houses"), by the system it holds
 const HOUSE_GLOW := {
@@ -851,7 +851,7 @@ func _build_outposts() -> void:
 		outposts[-1]["sys"] = s # (it may sit past the system's reach: it is still that system's, drawn and opened with it)
 		# satellites circling its planets (not moons): four round the capital, three round other ports, one elsewhere;
 		# every other one in the low band (one of each kind round a port)
-		var kinds := ["survey", "relay", "beacon"] # (a survey probe first, so every port has one on the low band)
+		var kinds := ["relay", "survey", "beacon"]
 		for i in Data.PLANETS.size():
 			if Data.planet_system(i) != s or Data.planet_parent(i) >= 0:
 				continue
@@ -933,7 +933,7 @@ func _draw_outposts(delta: float) -> void:
 			gl.visible = f > 0.02
 			if gl.visible:
 				gl.scale = Vector3.ONE * maxf(w * (0.5 + 0.5 * f), 0.01) / maxf(n.scale.x, 0.0001)
-		if k > 0.5 and cam_p.distance_to(n.position) < 1500.0 and not o.has("orbit"):
+		if k > 0.5 and cam_p.distance_to(n.position) < 1500.0:
 			n.rotate_y(float(o["spin"]) * delta)
 			if o["lamp"] != null:
 				(o["lamp"] as Node3D).visible = fmod(t + float(o["phase"]), 1.4) < 0.3 # a blink
@@ -975,14 +975,6 @@ func _circle(o: Dictionary, t: float) -> void:
 		var dd := away.length()
 		if dd < sat_dodge and dd > 0.001:
 			n.position += away / dd * (sat_dodge - dd) # (never in the ship's way: it gives way, along the surface and up)
-	# the probe's scanner cameras (along -Z) look out sideways from its orbit and a little down at the planet, so
-	# they show in profile from the ship riding below; the others face along their way
-	var tang := (ob["v"] as Vector3) * cos(a) - (ob["u"] as Vector3) * sin(a)
-	var look := n.position + tang * signf(float(ob["w"]))
-	if o["kind"] == "survey":
-		look = n.position - dirn.cross(tang) - dirn * 0.6
-	if n.is_inside_tree() and n.position.distance_to(look) > 0.01:
-		n.look_at(look, dirn)
 
 
 ## Main._fly: a dockable station within reach stands in for its market planet (the dock key, docking, pirates

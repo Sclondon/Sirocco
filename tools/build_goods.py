@@ -1,26 +1,29 @@
-# The goods models shown as holograms in the market (v2; the user, 2026-12-22: "the commodity models need to be
-# better too, we need 3 types of spice from teh 3 spice planets as well, of different grades"). Each good is a real
-# object of this world, told apart by its shape first:
-#   water  a ribbed travel flask with a window showing the water, strapped, a drop over it
-#   spice  (Ochre, the common grade) coarse orange grains heaped in a rough open clay bowl, a scoop in it
-#   rose   (Ember, the finer grade) fine magenta powder in a tall glazed urn with handles, its lid lifted
-#   azure  (Cerule, the rarest) one glowing iridescent pinch in a gold reliquary: a cage of arches on a pedestal
-#   ore    rough ore lumps in a small iron mine cart
-#   silk   a bolt of patterned silk on its spindle, a length unrolled down to the floor
-#   parts  two meshing gears on a bracket
-#   glass  a cluster of hexagonal glass crystals out of a rock
-#   relics an ancient stone mask with gold inlay on a stand
-#   crate  (any good without a model) a ribbed cargo canister
-# One family: about 1 m tall, standing on the origin, front toward -Y in Blender (+Z in Godot, the market camera's
-# side), smooth shapes, a few hundred to ~2,500 triangles each. Colour lives in ONE shared 256 px texture,
-# assets/models/goods/goods_palette.png (the game's hologram shader reads it by that path; the glbs carry no image):
-# a 4x4 grid of 64 px painted panels (clay, grains, glaze, gold, stone, the mask's face, silk, water, leather, metal,
-# brass, wood, glass) with one cell of 16 plain swatches. The panels hold the fine detail (grain, glaze bands, the
-# face, the water line, rivets), so the shapes stay light. v1 (build_goods_v1.py, primitives on a swatch palette)
-# is retired in art/goods/retired_v1/.
+# The goods models shown as holograms in the market (v3). The user, 2026-12-22: "the commodity models need to be
+# better too, we need 3 types of spice from teh 3 spice planets as well, of different grades"; v2 read as storybook,
+# and the game's look is the user's "jodorosky and villenueve dune aesthetic, a more brutalist, otherworldly vibe"
+# (the surveyor and the lane satellites are the approved example). So every good is cargo of a spacefaring world:
+# sealed heavy vessels in ceramic and dark metal, plain strange forms, small precise detail, gold used sparingly.
+#   water  a sculpted pressure vessel, ribbed dark metal round a clear band of water
+#   spice  (Ochre, the common grade) coarse orange grains heaped in a rough cast open hopper
+#   rose   (Ember, the finer grade) a sealed smooth ceramic capsule, a window front and back onto magenta powder
+#   azure  (Cerule, the rarest) one tiny glowing iridescent pinch held between three black blades on a black base
+#   ore    a cut core sample, banded with metal, lying in a magnetic cradle
+#   silk   a bolt wound on a dark machined spool
+#   parts  a gyro core: a glowing heart in two crossed rings on a heavy base
+#   glass  pale crystal shards held in a dark metal clamp
+#   relics a monumental elongated stone head on a block plinth
+#   crate  (any good without a model) a sealed ceramic cargo block
+# One family: about 1 m, standing on the origin, front toward -Y in Blender (+Z in Godot: the market camera's side),
+# readable from every side as it turns, 500-3,000 triangles.
+# Colour: each part has its own Blender material (colour, metal, roughness, a little noise, painted pictures for the
+# face and the strata); each good is unwrapped (smart project) into its own 256 px cell of ONE shared 1024 px picture,
+# assets/models/goods/goods_palette.png, and its parts are BAKED into it with soft light from a studio sky (corners
+# shade, metal catches a highlight, glows glow). The game's hologram shader reads that picture by its path; each glb
+# carries one material and no image. The editable scene with every good and the parts' materials is
+# art/goods/goods_v3.blend. v1 and v2 are retired in art/goods/retired_v1/ and retired_v2/ (build_goods_v1.py, _v2.py).
 #   "C:/Program Files/Blender Foundation/Blender 4.3/blender.exe" -b --factory-startup -P tools/build_goods.py
-#   ... -- --look <dir>   also renders each from six sides and a close view, a sheet of all, and old beside new
-#   ... -- --only water,spice
+#   ... -- --look <dir>   also renders each from six sides and close, and the sheet (new, v2, v1)
+#   ... -- --only spice,rose   build and bake only these (the others' cells in the picture are kept)
 # Shapes, colours and sizes are Claude's picks.
 import bpy, bmesh, math, os, random, sys
 import numpy as np
@@ -29,216 +32,262 @@ from mathutils import Matrix, Vector, noise
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "assets", "models", "goods")
 ART = os.path.join(ROOT, "art", "goods")
-OLD = os.path.join(ART, "retired_v1")
 PALETTE = os.path.join(OUT, "goods_palette.png")
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 LOOK = ARGS[ARGS.index("--look") + 1] if "--look" in ARGS else None
 ORDER = ["water", "spice", "rose", "azure", "ore", "silk", "parts", "glass", "relics", "crate"]
 ONLY = ARGS[ARGS.index("--only") + 1].split(",") if "--only" in ARGS else ORDER
-
-# ---------------------------------------------------------------- the texture
-TEX, CELL = 256, 64
-PANELS = ["clay", "grain_o", "grain_m", "grain_a", "glaze", "gold", "rock", "mask", "silk", "water", "leather",
-          "metal", "brass", "wood", "glass"]  # cells 0-14; cell 15 holds the swatches
-# plain swatches (sRGB, as painted)
-SWATCH = {"dark": (0.12, 0.11, 0.1), "black": (0.04, 0.04, 0.045), "gold": (0.95, 0.74, 0.3),
-          "brass": (0.78, 0.6, 0.3), "steel": (0.62, 0.64, 0.66), "wood": (0.45, 0.28, 0.15),
-          "leather_d": (0.33, 0.2, 0.12), "water": (0.42, 0.74, 1.0), "orange": (0.96, 0.52, 0.12),
-          "magenta": (0.92, 0.3, 0.72), "azure": (0.45, 0.85, 1.0), "plum": (0.36, 0.12, 0.3),
-          "stone": (0.7, 0.66, 0.58), "teal": (0.35, 0.85, 0.82), "red": (0.85, 0.2, 0.12), "cream": (0.93, 0.88, 0.76)}
-SW_ORDER = list(SWATCH)
+SAMPLES = int(ARGS[ARGS.index("--samples") + 1]) if "--samples" in ARGS else 96
+TEX = 1024
+CELLS = 4  # 4 x 4 cells of 256 px; good k sits in cell k
 
 
-def cell_rect(k):
-    """A cell's (u0, v0) corner in UV (v up); cells fill rows from the top of the image."""
-    cx, cy = k % 4, k // 4
-    return cx * 0.25, 1.0 - (cy + 1) * 0.25
+# ---------------------------------------------------------------- materials (Blender only: baked into the picture)
+def node_mat(name, base, metal=0.0, rough=0.5, emit=None, emit_k=0.0, noise_k=0.0, noise_scale=12.0, image=None,
+             proj=None, bands=None, coat=0.0):
+    """A Principled material. noise_k: soft colour variation. image: a painted picture projected flat from the front
+    (proj = (centre x, centre z, half width, half height)). bands: (axis, colours, scale) strata along an axis."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    b.inputs["Metallic"].default_value = metal
+    b.inputs["Roughness"].default_value = rough
+    b.inputs["Coat Weight"].default_value = coat
+    col_out = None
+    if image is not None:
+        tc = nt.nodes.new("ShaderNodeTexCoord")
+        mp = nt.nodes.new("ShaderNodeMapping")
+        cx, cz, hw, hh = proj
+        # object x, z -> image u, v: u = (x - cx) / (2 hw) + 0.5, v = (z - cz) / (2 hh) + 0.5
+        sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+        nt.links.new(tc.outputs["Object"], sep.inputs[0])
+        comb = nt.nodes.new("ShaderNodeCombineXYZ")
+        for src, dst, c, h in ((0, 0, cx, hw), (2, 1, cz, hh)):
+            ma = nt.nodes.new("ShaderNodeMath")
+            ma.operation = "MULTIPLY_ADD"
+            nt.links.new(sep.outputs[src], ma.inputs[0])
+            ma.inputs[1].default_value = 1.0 / (2 * h)
+            ma.inputs[2].default_value = 0.5 - c / (2 * h)
+            nt.links.new(ma.outputs[0], comb.inputs[dst])
+        ti = nt.nodes.new("ShaderNodeTexImage")
+        ti.image = image
+        ti.extension = "EXTEND"
+        nt.links.new(comb.outputs[0], ti.inputs["Vector"])
+        col_out = ti.outputs["Color"]
+    elif bands is not None:
+        axis, cols, scale = bands[:3]
+        wob = bands[3] if len(bands) > 3 else 1.0  # how far the noise bends the bands (in bands)
+        tc = nt.nodes.new("ShaderNodeTexCoord")
+        sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+        nt.links.new(tc.outputs["Object"], sep.inputs[0])
+        nz = nt.nodes.new("ShaderNodeTexNoise")
+        nz.inputs["Scale"].default_value = 3.0
+        nzk = nt.nodes.new("ShaderNodeMath")
+        nzk.operation = "MULTIPLY"
+        nt.links.new(nz.outputs["Fac"], nzk.inputs[0])
+        nzk.inputs[1].default_value = wob
+        add = nt.nodes.new("ShaderNodeMath")
+        add.operation = "MULTIPLY_ADD"
+        nt.links.new(sep.outputs["XYZ".index(axis)], add.inputs[0])
+        add.inputs[1].default_value = scale
+        nt.links.new(nzk.outputs[0], add.inputs[2])
+        fr = nt.nodes.new("ShaderNodeMath")
+        fr.operation = "FRACT"
+        nt.links.new(add.outputs[0], fr.inputs[0])
+        ramp = nt.nodes.new("ShaderNodeValToRGB")
+        ramp.color_ramp.interpolation = "CONSTANT"
+        els = ramp.color_ramp.elements
+        els[0].color = (*cols[0], 1)
+        els[1].position = 0.999
+        els[1].color = (*cols[0], 1)
+        for k, c in enumerate(cols[1:], 1):
+            e = els.new(k / len(cols))
+            e.color = (*c, 1)
+        nt.links.new(fr.outputs[0], ramp.inputs[0])
+        col_out = ramp.outputs[0]
+    else:
+        if noise_k > 0:
+            nz = nt.nodes.new("ShaderNodeTexNoise")
+            nz.inputs["Scale"].default_value = noise_scale
+            nz.inputs["Detail"].default_value = 6.0
+            mix = nt.nodes.new("ShaderNodeMix")
+            mix.data_type = "RGBA"
+            mix.blend_type = "MULTIPLY"
+            mix.inputs["Factor"].default_value = 1.0
+            mix.inputs["A"].default_value = (*base, 1)
+            ramp = nt.nodes.new("ShaderNodeValToRGB")
+            ramp.color_ramp.elements[0].color = (1 - noise_k, 1 - noise_k, 1 - noise_k, 1)
+            ramp.color_ramp.elements[1].color = (1 + noise_k * 0.3, 1 + noise_k * 0.3, 1 + noise_k * 0.3, 1)
+            nt.links.new(nz.outputs["Fac"], ramp.inputs[0])
+            nt.links.new(ramp.outputs[0], mix.inputs["B"])
+            col_out = mix.outputs["Result"]
+        else:
+            b.inputs["Base Color"].default_value = (*base, 1)
+    if col_out is not None:
+        nt.links.new(col_out, b.inputs["Base Color"])
+    if emit is not None:
+        b.inputs["Emission Color"].default_value = (*emit, 1)
+        b.inputs["Emission Strength"].default_value = emit_k
+    return m
 
 
-def panel_uv(name, u, v):
-    u0, v0 = cell_rect(PANELS.index(name))
-    pad = 2.0 / TEX
-    u = min(1.0, max(0.0, u))
-    v = min(1.0, max(0.0, v))
-    return (u0 + pad + u * (0.25 - 2 * pad), v0 + pad + v * (0.25 - 2 * pad))
+def grain_mat(name, cols, scale=34.0):
+    """Coarse grains: a Voronoi of cells, each a colour picked from cols, darker at the cell edges."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    b.inputs["Roughness"].default_value = 0.85
+    vo = nt.nodes.new("ShaderNodeTexVoronoi")
+    vo.inputs["Scale"].default_value = scale
+    vo2 = nt.nodes.new("ShaderNodeTexVoronoi")
+    vo2.feature = "DISTANCE_TO_EDGE"
+    vo2.inputs["Scale"].default_value = scale
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.interpolation = "CONSTANT"
+    els = ramp.color_ramp.elements
+    els[0].color = (*cols[0], 1)
+    els[1].position = 0.999
+    els[1].color = (*cols[0], 1)
+    for k, c in enumerate(cols[1:], 1):
+        e = els.new(k / len(cols))
+        e.color = (*c, 1)
+    sep = nt.nodes.new("ShaderNodeSeparateColor")
+    nt.links.new(vo.outputs["Color"], sep.inputs[0])
+    nt.links.new(sep.outputs[0], ramp.inputs[0])
+    edge = nt.nodes.new("ShaderNodeMapRange")
+    edge.inputs["From Min"].default_value = 0.0
+    edge.inputs["From Max"].default_value = 0.12
+    edge.inputs["To Min"].default_value = 0.35
+    edge.inputs["To Max"].default_value = 1.0
+    nt.links.new(vo2.outputs["Distance"], edge.inputs["Value"])
+    mix = nt.nodes.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    mix.blend_type = "MULTIPLY"
+    mix.inputs["Factor"].default_value = 1.0
+    nt.links.new(ramp.outputs[0], mix.inputs["A"])
+    nt.links.new(edge.outputs[0], mix.inputs["B"])
+    nt.links.new(mix.outputs["Result"], b.inputs["Base Color"])
+    return m
 
 
-def sw_uv(name):
-    u0, v0 = cell_rect(15)
-    k = SW_ORDER.index(name)
-    return (u0 + ((k % 4) * 16 + 8) / TEX, v0 + ((k // 4) * 16 + 8) / TEX)
+def irid_mat(name, strength=4.0):
+    """Iridescent glow: the hue turns with the surface's facing and a little noise."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+    nz = nt.nodes.new("ShaderNodeTexNoise")
+    nz.inputs["Scale"].default_value = 8.0
+    dot = nt.nodes.new("ShaderNodeVectorMath")
+    dot.operation = "DOT_PRODUCT"
+    dot.inputs[1].default_value = (0.4, -0.7, 0.6)
+    nt.links.new(geo.outputs["Normal"], dot.inputs[0])
+    add = nt.nodes.new("ShaderNodeMath")
+    add.operation = "MULTIPLY_ADD"
+    nt.links.new(dot.outputs["Value"], add.inputs[0])
+    add.inputs[1].default_value = 0.6
+    nt.links.new(nz.outputs["Fac"], add.inputs[2])
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    els = ramp.color_ramp.elements
+    els[0].color = (0.25, 0.55, 1.0, 1)
+    els[1].color = (0.75, 0.4, 1.0, 1)
+    e = els.new(0.35)
+    e.color = (0.3, 1.0, 0.95, 1)
+    e = els.new(0.7)
+    e.color = (0.95, 0.95, 1.0, 1)
+    nt.links.new(add.outputs[0], ramp.inputs[0])
+    nt.links.new(ramp.outputs[0], b.inputs["Base Color"])
+    nt.links.new(ramp.outputs[0], b.inputs["Emission Color"])
+    b.inputs["Emission Strength"].default_value = strength
+    return m
 
 
-def _smooth_noise(rng, h, w, passes=2, k=5):
-    n = rng.random((h, w)).astype(np.float32)
-    kk = np.ones(k, np.float32) / k
-    for _ in range(passes):
-        n = np.apply_along_axis(lambda r: np.convolve(np.concatenate([r[-k:], r, r[:k]]), kk, "same")[k:-k], 0, n)
-        n = np.apply_along_axis(lambda r: np.convolve(np.concatenate([r[-k:], r, r[:k]]), kk, "same")[k:-k], 1, n)
-    return (n - n.mean()) / (n.std() + 1e-6)
-
-
-def paint():
-    """The whole texture, rows top to bottom as in the PNG."""
-    rng = np.random.default_rng(11)
-    img = np.zeros((TEX, TEX, 3), np.float32)
-    yy, xx = np.mgrid[0:CELL, 0:CELL].astype(np.float32)
-    u = (xx + 0.5) / CELL
-    v = 1.0 - (yy + 0.5) / CELL  # 1 at the top of the panel
-
-    def put(name, a):
-        k = PANELS.index(name)
-        cx, cy = k % 4, k // 4
-        img[cy * CELL:(cy + 1) * CELL, cx * CELL:(cx + 1) * CELL] = np.clip(a, 0, 1)
-
-    def col(c):
-        return np.array(c, np.float32)[None, None, :]
-
-    n1 = _smooth_noise(rng, CELL, CELL)
-    n2 = _smooth_noise(rng, CELL, CELL, 1, 3)
-    g = rng.random((CELL, CELL)).astype(np.float32)
-    # clay: rough terracotta, blotches and grit, a darker foot
-    put("clay", col((0.72, 0.42, 0.26)) * (0.86 + 0.07 * n1 + 0.08 * (g - 0.5))[..., None] * (0.8 + 0.25 * v)[..., None])
-
-    # grains: coarse (big lumpy grains in oranges with dark gaps), fine (smooth powder), iridescent (bands)
-    def grains(n, cols, rmin, rmax):
-        """Coarse grains: n round lumps of random size and colour scattered over a dark bed, lit from the top left."""
-        out = np.zeros((CELL, CELL, 3), np.float32) + np.array(cols[-1], np.float32) * 0.5
-        rr = np.random.default_rng(3)
-        for _ in range(n):
-            cx, cy, rad = rr.random() * CELL, rr.random() * CELL, rr.uniform(rmin, rmax)
-            c = np.array(cols[rr.integers(len(cols))], np.float32)
-            dx, dy = xx + 0.5 - cx, yy + 0.5 - cy
-            d = np.sqrt(dx * dx + dy * dy) / rad
-            m = d < 1.0
-            lit = np.clip(1.05 - 0.35 * d - 0.25 * (dx + dy) / rad, 0.55, 1.25)
-            out = np.where(m[..., None], c * lit[..., None], out)
-        return out
-
-    put("grain_o", grains(260, [(0.98, 0.56, 0.14), (0.88, 0.4, 0.08), (1.0, 0.7, 0.25), (0.7, 0.3, 0.06)], 1.6, 3.6))
-    put("grain_m", col((0.93, 0.32, 0.74)) * (0.95 + 0.05 * n2 + 0.05 * (g - 0.5))[..., None])
-    hue = (u * 1.3 + v * 0.8 + 0.25 * n1) % 1.0
-    irid = np.stack([0.35 + 0.35 * np.cos(2 * np.pi * (hue + 0.55)), 0.65 + 0.3 * np.cos(2 * np.pi * (hue + 0.2)),
-                     0.95 + 0.05 * np.cos(2 * np.pi * hue)], -1)
-    put("grain_a", irid * (0.9 + 0.25 * (g > 0.93))[..., None])
-    # glaze: a deep plum glaze with gold bands and a fine diamond frieze between them (mapped round the urn, v up it)
-    glaze = col((0.38, 0.1, 0.32)) * (0.9 + 0.08 * n1)[..., None]
-    band = ((np.abs(v - 0.56) < 0.025) | (np.abs(v - 0.74) < 0.025) | (np.abs(v - 0.1) < 0.03) | (v > 0.95))
-    dia = (np.abs(((u * 16) % 1.0) - 0.5) + np.abs(((v - 0.585) / 0.13) % 1.0 - 0.5) < 0.32) & (v > 0.59) & (v < 0.71)
-    glaze = np.where((band | dia)[..., None], col((0.95, 0.74, 0.32)), glaze)
-    put("glaze", glaze)
-    # gold: bright with engraved lines
-    eng = (np.abs(((u * 8 + 0.3 * np.sin(v * 12)) % 1.0) - 0.5) < 0.05) | (np.abs(((v * 6) % 1.0) - 0.5) < 0.04)
-    put("gold", col((0.96, 0.75, 0.3)) * (0.95 + 0.08 * n2)[..., None] * np.where(eng, 0.72, 1.0)[..., None])
-    # rock: grey-brown with cracks and copper and gold flecks (the ore)
-    rock = col((0.45, 0.4, 0.37)) * (0.85 + 0.12 * n1 + 0.08 * (g - 0.5))[..., None]
-    crack = np.abs(n2) < 0.08
-    rock = np.where(crack[..., None], rock * 0.55, rock)
-    fleck = _smooth_noise(np.random.default_rng(9), CELL, CELL, 1, 3)
-    rock = np.where((fleck > 1.4)[..., None], col((0.95, 0.66, 0.25)), rock)
-    rock = np.where(((fleck < -1.6) & (g > 0.3))[..., None], col((0.85, 0.42, 0.22)), rock)
-    put("rock", rock)
-    # the mask's face (front view, u across, v up): pale stone, almond eye slits, a brow, a long nose, a mouth slit,
-    # gold inlay round the eyes and a mark on the brow, cracks
-    x = (u - 0.5) * 2
-    y = (v - 0.5) * 2
-    face = col((0.82, 0.77, 0.66)) * (0.9 + 0.07 * n1 + 0.04 * (g - 0.5))[..., None]
+def face_image():
+    """The relic's face, painted: deep-set long eyes, a ridge of brow, a long closed mouth, a seam down the brow, a
+    few cracks, a thin gold line under the eyes. Pale stone; u across, v up."""
+    S = 256
+    yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
+    x = (xx + 0.5) / S * 2 - 1
+    y = 1 - (yy + 0.5) / S * 2
+    rng = np.random.default_rng(2)
+    g = rng.random((S, S)).astype(np.float32)
+    col = np.ones((S, S, 3), np.float32) * np.array([0.66, 0.62, 0.55], np.float32)
+    col *= (0.94 + 0.06 * g)[..., None]
     for sx in (-1, 1):
-        ex, ey = x - sx * 0.36, y - 0.12
-        eye = (ex / 0.22) ** 2 + (ey / 0.07) ** 2
-        face = np.where((eye < 1.0)[..., None], col((0.05, 0.04, 0.04)), face)
-        face = np.where(((eye > 1.15) & (eye < 1.9))[..., None], col((0.95, 0.72, 0.28)), face)
-    brow = (np.abs(y - 0.3 - 0.12 * np.abs(x)) < 0.03) & (np.abs(x) < 0.7)
-    face = np.where(brow[..., None], face * 0.7, face)
-    nose = (np.abs(x) < 0.04 + 0.05 * np.clip(-y, 0, 1)) & (y < 0.15) & (y > -0.3)
-    face = np.where(nose[..., None], face * 0.82, face)
-    mouth = (np.abs(y + 0.5) < 0.025) & (np.abs(x) < 0.22)
-    face = np.where(mouth[..., None], col((0.08, 0.06, 0.05)), face)
-    mark = ((x / 0.08) ** 2 + ((y - 0.55) / 0.11) ** 2 < 1.0)
-    face = np.where(mark[..., None], col((0.95, 0.72, 0.28)), face)
-    crk = (np.abs(x - 0.55 + 0.25 * y + 0.05 * np.sin(y * 20)) < 0.015) & (y < 0.0)
-    face = np.where(crk[..., None], face * 0.45, face)
-    put("mask", face)
-    # silk: magenta with pink and gold stripes and a diamond motif, repeating round the bolt
-    s = col((0.78, 0.16, 0.5)) * (0.95 + 0.04 * n2)[..., None]
-    stripes = ((v * 4) % 1.0)
-    s = np.where((np.abs(stripes - 0.15) < 0.05)[..., None], col((0.98, 0.72, 0.85)), s)
-    s = np.where((np.abs(stripes - 0.24) < 0.025)[..., None], col((0.96, 0.76, 0.3)), s)
-    dm = (np.abs(((u * 8) % 1.0) - 0.5) + np.abs(((v * 4) % 1.0) - 0.62) < 0.18)
-    s = np.where(dm[..., None], col((0.52, 0.1, 0.4)), s)
-    put("silk", s)
-    # water window: water to 70% with a bright wavy surface line and bubbles, pale glass above
-    lvl = 0.7 + 0.02 * np.sin(u * 2 * np.pi * 3)
-    wcol = col((0.2, 0.55, 0.95)) * (0.75 + 0.35 * v)[..., None]
-    w = np.where((v < lvl)[..., None], wcol, col((0.7, 0.86, 0.95)))
-    w = np.where((np.abs(v - lvl) < 0.025)[..., None], col((0.85, 0.97, 1.0)), w)
-    bub = np.zeros_like(u, bool)
-    rb = np.random.default_rng(4)
-    for _ in range(7):
-        bx, by, br = rb.random(), rb.random() * 0.55 + 0.05, 0.02 + rb.random() * 0.025
-        bub |= np.abs(np.hypot(u - bx, v - by) - br) < 0.008
-    w = np.where(bub[..., None], col((0.8, 0.95, 1.0)), w)
-    put("water", w)
-    # leather: tan with stitching along top and bottom
-    lt = col((0.6, 0.4, 0.24)) * (0.85 + 0.08 * n1 + 0.06 * (g - 0.5))[..., None]
-    st = ((np.abs(v - 0.08) < 0.02) | (np.abs(v - 0.92) < 0.02)) & (((u * 24) % 1.0) < 0.55)
-    put("leather", np.where(st[..., None], col((0.9, 0.82, 0.62)), lt))
-    # metal: dark iron plate with rivets and edge wear
-    m = col((0.36, 0.36, 0.38)) * (0.88 + 0.06 * n2 + 0.05 * (g - 0.5))[..., None]
-    riv = (np.hypot(((u * 6) % 1.0) - 0.5, (v % 0.25) / 0.25 - 0.85) < 0.12)
-    m = np.where(riv[..., None], col((0.62, 0.62, 0.64)), m)
-    m = np.where(((v > 0.94) | (v < 0.05))[..., None], col((0.6, 0.6, 0.62)), m)
-    put("metal", m)
-    # brass: brushed (streaks along u)
-    br = _smooth_noise(np.random.default_rng(5), CELL, CELL, 1, 9)
-    put("brass", col((0.82, 0.62, 0.3)) * (0.9 + 0.06 * br[::1, ::1] + 0.04 * np.sin(v * 90))[..., None])
-    # wood: plank grain
-    wd = (0.5 + 0.5 * np.sin(u * 30 + 3 * n1)) * 0.15
-    put("wood", col((0.5, 0.31, 0.16)) * (0.85 + wd + 0.05 * (g - 0.5))[..., None])
-    # glass: teal, deep at the root to pale at the tip, with inner streaks
-    gl = col((0.1, 0.45, 0.5)) * (1 - v)[..., None] + col((0.75, 1.0, 0.96)) * v[..., None]
-    streak = np.abs(np.sin(u * 2 * np.pi * 3 + v * 2)) > 0.96
-    put("glass", np.where(streak[..., None], gl * 1.25, gl))
-    # the swatch cell
-    cx, cy = 3, 3
-    for k, name in enumerate(SW_ORDER):
-        r0 = cy * CELL + (3 - k // 4) * 16
-        c0 = cx * CELL + (k % 4) * 16
-        img[r0:r0 + 16, c0:c0 + 16] = SWATCH[name]
-    return img
-
-
-def save_palette():
-    a = paint()
-    im = bpy.data.images.new("goods_palette", TEX, TEX, alpha=False)
-    rgba = np.ones((TEX, TEX, 4), np.float32)
-    rgba[..., :3] = a[::-1]  # Blender's rows run bottom to top
+        ex, ey = (x - sx * 0.34) / 0.25, (y - 0.12) / 0.045
+        e = ex * ex + ey * ey
+        col = np.where((e < 1.0)[..., None], np.array([0.03, 0.025, 0.025]), col)
+        sh = (e >= 1.0) & (e < 3.2) & (y > 0.12)
+        col = np.where(sh[..., None], col * 0.62, col)
+        gl = (np.abs(y - 0.03) < 0.012) & (np.abs(x - sx * 0.34) < 0.2)
+        col = np.where(gl[..., None], np.array([0.85, 0.62, 0.25]), col)
+    brow = (np.abs(y - 0.24) < 0.03) & (np.abs(x) < 0.7)
+    col = np.where(brow[..., None], col * 1.12, col)
+    nose = (np.abs(x) < 0.05) & (y < 0.1) & (y > -0.38)
+    col = np.where(nose[..., None], col * 1.08, col)
+    nose_sh = (np.abs(x - 0.07) < 0.025) & (y < 0.05) & (y > -0.38)
+    col = np.where(nose_sh[..., None], col * 0.7, col)
+    mouth = (np.abs(y + 0.55) < 0.014) & (np.abs(x) < 0.26)
+    col = np.where(mouth[..., None], np.array([0.06, 0.05, 0.05]), col)
+    seam = (np.abs(x) < 0.008) & (y > 0.3)
+    col = np.where(seam[..., None], col * 0.5, col)
+    crk = (np.abs(x - 0.5 + 0.3 * y + 0.04 * np.sin(y * 25)) < 0.008) & (y < 0.0) & (y > -0.8)
+    col = np.where(crk[..., None], col * 0.45, col)
+    im = bpy.data.images.new("relic_face", S, S, alpha=False)
+    rgba = np.ones((S, S, 4), np.float32)
+    rgba[..., :3] = col[::-1]  # byte image in sRGB: pixels are sRGB values
     im.pixels.foreach_set(rgba.ravel())
-    im.filepath_raw = PALETTE
-    im.file_format = "PNG"
-    im.save()
-    return PALETTE
+    im.pack()
+    return im
+
+
+MATS = {}
+
+
+def make_mats():
+    MATS.clear()
+    MATS["ceramic"] = node_mat("ceramic", (0.66, 0.6, 0.5), rough=0.45, noise_k=0.05, coat=0.2)
+    MATS["ceramic_d"] = node_mat("ceramic_d", (0.4, 0.36, 0.3), rough=0.55, noise_k=0.06)
+    MATS["iron"] = node_mat("iron", (0.3, 0.3, 0.31), metal=0.85, rough=0.32, noise_k=0.1, noise_scale=30)
+    MATS["steel"] = node_mat("steel", (0.62, 0.63, 0.65), metal=1.0, rough=0.22)
+    MATS["gold"] = node_mat("gold", (0.92, 0.7, 0.32), metal=1.0, rough=0.22)
+    MATS["cast"] = node_mat("cast", (0.34, 0.32, 0.3), metal=0.4, rough=0.75, noise_k=0.25, noise_scale=18)
+    MATS["obsidian"] = node_mat("obsidian", (0.1, 0.1, 0.11), rough=0.12, coat=0.6)
+    MATS["grain_o"] = grain_mat("grain_o", [(0.95, 0.5, 0.1), (0.8, 0.36, 0.06), (1.0, 0.66, 0.22), (0.62, 0.26, 0.05),
+                                            (0.98, 0.58, 0.16)])
+    MATS["powder_m"] = node_mat("powder_m", (0.95, 0.35, 0.78), rough=0.25, emit=(0.95, 0.3, 0.75), emit_k=0.9,
+                                noise_k=0.1, noise_scale=40)
+    MATS["irid"] = irid_mat("irid", 0.5)
+    MATS["strata"] = node_mat("strata", (0.5, 0.5, 0.5), rough=0.4, metal=0.3,
+                              bands=("X", [(0.7, 0.62, 0.52), (0.82, 0.48, 0.24), (0.55, 0.52, 0.5), (0.86, 0.86, 0.88),
+                                           (0.62, 0.36, 0.22), (0.78, 0.72, 0.6)], 3.2))
+    MATS["water"] = node_mat("water", (0.25, 0.6, 1.0), rough=0.05, emit=(0.2, 0.5, 0.9), emit_k=0.5, coat=1.0)
+    MATS["water_top"] = node_mat("water_top", (0.75, 0.9, 1.0), rough=0.05, emit=(0.6, 0.85, 1.0), emit_k=0.4)
+    MATS["silk"] = node_mat("silk", (0.82, 0.18, 0.52), rough=0.3, bands=("X", [(0.82, 0.2, 0.52), (0.9, 0.32, 0.62),
+                                                                                  (0.74, 0.15, 0.47), (0.86, 0.26, 0.57)], 60.0, 0.12))
+    MATS["glow_a"] = node_mat("glow_a", (1.0, 0.6, 0.2), emit=(1.0, 0.55, 0.15), emit_k=6.0)
+    MATS["glow_t"] = node_mat("glow_t", (0.4, 1.0, 0.95), emit=(0.35, 1.0, 0.9), emit_k=5.0)
+    MATS["crystal"] = node_mat("crystal", (0.62, 0.92, 0.9), rough=0.08, emit=(0.3, 0.8, 0.78), emit_k=0.8, coat=1.0)
+    MATS["stone"] = node_mat("stone", (0.6, 0.56, 0.5), rough=0.8, noise_k=0.12, noise_scale=9)
+    MATS["face"] = node_mat("face", (0.6, 0.56, 0.5), rough=0.8, image=face_image(), proj=(0.0, 0.92, 0.27, 0.5))
 
 
 # ---------------------------------------------------------------- geometry
-_parts = []
-
-
-def reset():
-    global _parts
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    _parts = []
-
-
-def link(ob):
-    bpy.context.scene.collection.objects.link(ob)
-    return ob
+_mi = {}  # material key -> slot of the good being built
 
 
 def new_bm():
-    bm = bmesh.new()
-    bm.loops.layers.uv.new("UVMap")
-    return bm
+    return bmesh.new()
+
+
+def tag(faces, key):
+    if key not in _mi:
+        _mi[key] = len(_mi)
+    for f in faces:
+        f.material_index = _mi[key]
 
 
 def signed_volume(faces):
@@ -255,44 +304,10 @@ def outward(bm, faces):
         bmesh.ops.reverse_faces(bm, faces=faces)
 
 
-def uv_faces(bm, faces, kind, mat=None, box=None):
-    """kind: "s:<swatch>", "c:<panel>" (round the local Z axis, v up it), "f:<panel>" (planar: local x across,
-    local z up), "y:<panel>" (planar: local x across, local y up), "l:<panel>" (local z along u, angle round as v).
-    box: (lo, hi) local bounds for the panel's 0..1."""
-    uvl = bm.loops.layers.uv.active
-    inv = mat.inverted() if mat is not None else Matrix.Identity(4)
-    m, name = kind.split(":")
-    if m == "s":
-        for f in faces:
-            for l in f.loops:
-                l[uvl].uv = sw_uv(name)
-        return
-    lo, hi = box
-    for f in faces:
-        qs = [inv @ l.vert.co for l in f.loops]
-        if m in "cl":
-            axis_val = [q.z for q in qs]
-            ang = [(math.atan2(q.y, q.x) / (2 * math.pi)) % 1.0 for q in qs]
-            if max(ang) - min(ang) > 0.5:
-                ang = [a + 1.0 if a < 0.5 else a for a in ang]
-            for l, a, z in zip(f.loops, ang, axis_val):
-                t = (z - lo.z) / max(1e-6, hi.z - lo.z)
-                a = a / 1.08  # the seam face reaches past 1
-                l[uvl].uv = panel_uv(name, a, t) if m == "c" else panel_uv(name, t, a)
-        else:
-            for l, q in zip(f.loops, qs):
-                a = (q.x - lo.x) / max(1e-6, hi.x - lo.x)
-                b = ((q.z - lo.z) / max(1e-6, hi.z - lo.z)) if m == "f" else ((q.y - lo.y) / max(1e-6, hi.y - lo.y))
-                l[uvl].uv = panel_uv(name, a, b)
-
-
 def revolve(bm, prof, seg, mat=Matrix.Identity(4), phase=0.0, closed=False, jitter=0.0, seed=0):
-    """A solid of revolution about local Z: prof [(r, z, kind)], kind painting the band from this point to the
-    next. jitter: rough, hand-made wobble of the radius."""
+    """A solid of revolution about local Z: prof [(r, z, material)], the material for the band from this point to
+    the next. jitter: a rough, cast wobble of the radius."""
     rnd = random.Random(seed)
-    zs = [p[1] for p in prof]
-    rmax = max(p[0] for p in prof)
-    box = (Vector((-rmax, -rmax, min(zs))), Vector((rmax, rmax, max(zs))))
     rings = []
     for r, z, _ in prof:
         if r < 1e-7:
@@ -320,34 +335,32 @@ def revolve(bm, prof, seg, mat=Matrix.Identity(4), phase=0.0, closed=False, jitt
                 fs.append(bm.faces.new((a[i], a[i2], b[0])))
             else:
                 fs.append(bm.faces.new((a[i], a[i2], b[i2], b[i])))
-        uv_faces(bm, fs, prof[j][2], mat, box)
+        tag(fs, prof[j][2])
         faces += fs
     outward(bm, faces)
     return faces
 
 
-def aim(p0, d, up=(0, 0, 1)):
+def aim(p0, d):
     d = Vector(d).normalized()
-    q = d.to_track_quat("Z", "Y")
-    return Matrix.Translation(Vector(p0)) @ q.to_matrix().to_4x4()
+    return Matrix.Translation(Vector(p0)) @ d.to_track_quat("Z", "Y").to_matrix().to_4x4()
 
 
-def rod(bm, p0, p1, r0, r1, seg, kind):
+def rod(bm, p0, p1, r0, r1, seg, key):
     p0, p1 = Vector(p0), Vector(p1)
-    L = (p1 - p0).length
-    return revolve(bm, [(0, 0, kind), (r0, 0, kind), (r1, L, kind), (0, L, kind)], seg, aim(p0, p1 - p0))
+    return revolve(bm, [(0, 0, key), (r0, 0, key), (r1, (p1 - p0).length, key), (0, (p1 - p0).length, key)], seg,
+                   aim(p0, p1 - p0))
 
 
-def torus(bm, R, r, seg, cs, kind, mat=Matrix.Identity(4), arc=1.0, squash=1.0):
-    """A ring about local Z (arc < 1: a closed bent bar over that share of the turn, its ends capped)."""
+def torus(bm, R, r, seg, cs, key, mat=Matrix.Identity(4), arc=1.0, squash=1.0, phase=0.0):
     full = arc >= 0.999
     n = seg if full else seg + 1
     rings = []
     for i in range(n):
-        a = 2 * math.pi * arc * i / seg
+        a = phase + 2 * math.pi * arc * i / seg
         c = Vector((math.cos(a), math.sin(a), 0))
-        rings.append([bm.verts.new(mat @ (c * (R + r * math.cos(2 * math.pi * k / cs)) +
-                                          Vector((0, 0, r * squash * math.sin(2 * math.pi * k / cs)))))
+        rings.append([bm.verts.new(mat @ (c * (R + r * math.cos(2 * math.pi * k / cs + math.pi / cs)) +
+                                          Vector((0, 0, r * squash * math.sin(2 * math.pi * k / cs + math.pi / cs)))))
                       for k in range(cs)])
     fs = []
     for i in range(n if full else n - 1):
@@ -356,363 +369,359 @@ def torus(bm, R, r, seg, cs, kind, mat=Matrix.Identity(4), arc=1.0, squash=1.0):
             k2 = (k + 1) % cs
             fs.append(bm.faces.new((A[k], A[k2], B[k2], B[k])))
     if not full:
-        fs.append(bm.faces.new(rings[0]))
-        fs.append(bm.faces.new(list(reversed(rings[-1]))))
-    uv_faces(bm, fs, kind)
+        fs.append(bm.faces.new(list(reversed(rings[0]))))
+        fs.append(bm.faces.new(rings[-1]))
+    tag(fs, key)
     outward(bm, fs)
     return fs
 
 
-def lump(bm, centre, size, kind, seed, subdiv=1, rough=0.25):
-    """A rough rock: a pushed-about ico sphere."""
-    tmp = bmesh.new()
-    bmesh.ops.create_icosphere(tmp, subdivisions=subdiv, radius=1.0)
-    rnd = random.Random(seed)
-    c = Vector(centre)
-    vmap = {}
-    for v in tmp.verts:
-        k = 1 + rough * (noise.noise(v.co * 1.7 + Vector((seed, 0, 0))) + 0.5 * (rnd.random() - 0.5))
-        p = Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2])) * k
-        vmap[v] = bm.verts.new(c + p)
-    fs = [bm.faces.new([vmap[v] for v in f.verts]) for f in tmp.faces]
-    tmp.free()
-    box = (c - Vector(size) * 1.3, c + Vector(size) * 1.3)
-    uv_faces(bm, fs, kind, None, box) if not kind.startswith("s:") else uv_faces(bm, fs, kind)
+def box(bm, centre, size, key, mat=Matrix.Identity(4), taper=1.0):
+    """A closed box (taper < 1 narrows its top)."""
+    cx, cy, cz = centre
+    sx, sy, sz = (s / 2 for s in size)
+    vs = []
+    for z, k in ((-sz, 1.0), (sz, taper)):
+        for x, y in ((-sx, -sy), (sx, -sy), (sx, sy), (-sx, sy)):
+            vs.append(bm.verts.new(mat @ Vector((cx + x * k, cy + y * k, cz + z))))
+    idx = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+    fs = [bm.faces.new([vs[i] for i in q]) for q in idx]
+    tag(fs, key)
     outward(bm, fs)
     return fs
 
 
-def extrude(bm, poly, y0, y1, kind_face, kind_side, mat=Matrix.Identity(4), box=None):
-    """A closed prism from a polygon in local (x, z), run along local Y from y0 to y1."""
+def extrude(bm, poly, y0, y1, key, mat=Matrix.Identity(4)):
+    """A closed prism from a polygon in local (x, z), along local Y from y0 to y1."""
     a = [bm.verts.new(mat @ Vector((x, y0, z))) for x, z in poly]
     b = [bm.verts.new(mat @ Vector((x, y1, z))) for x, z in poly]
-    caps = [bm.faces.new(a), bm.faces.new(list(reversed(b)))]
+    caps = [bm.faces.new(list(reversed(a))), bm.faces.new(b)]
     n = len(poly)
     sides = [bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i])) for i in range(n)]
-    xs = [p[0] for p in poly]
-    zs = [p[1] for p in poly]
-    bx = box or (Vector((min(xs), min(y0, y1), min(zs))), Vector((max(xs), max(y0, y1), max(zs))))
-    uv_faces(bm, caps, kind_face, mat, bx)
-    uv_faces(bm, sides, kind_side, mat, bx)
     res = bmesh.ops.triangulate(bm, faces=caps, quad_method="BEAUTY", ngon_method="EAR_CLIP")
-    outward(bm, list(res["faces"]) + sides)
-    return sides
-
-
-def sweep(bm, path, width, thick, kind):
-    """A thin band (cloth) along a path of points, its width across local X, with thickness: a closed solid.
-    u along the path, v across."""
-    path = [Vector(p) for p in path]
-    rings = []
-    total = sum((b - a).length for a, b in zip(path[:-1], path[1:]))
-    acc = 0.0
-    ts = [0.0]
-    for a, b in zip(path[:-1], path[1:]):
-        acc += (b - a).length
-        ts.append(acc / total)
-    for k, p in enumerate(path):
-        t = (path[min(k + 1, len(path) - 1)] - path[max(k - 1, 0)]).normalized()
-        side = Vector((1, 0, 0))
-        nrm = side.cross(t).normalized()
-        w = width / 2
-        rings.append([bm.verts.new(p + side * sx * w + nrm * nz * thick / 2) for sx, nz in ((-1, 1), (1, 1), (1, -1),
-                                                                                            (-1, -1))])
-    uvl = bm.loops.layers.uv.active
-    fs = []
-    for k in range(len(rings) - 1):
-        A, B = rings[k], rings[k + 1]
-        for q in range(4):
-            f = bm.faces.new((A[q], A[(q + 1) % 4], B[(q + 1) % 4], B[q]))
-            fs.append(f)
-            for l in f.loops:
-                i = (A + B).index(l.vert)
-                tt = ts[k] if i < 4 else ts[k + 1]
-                across = 0.0 if (i % 4) in (0, 3) else 1.0
-                l[uvl].uv = panel_uv(kind, across, 1.0 - tt)
-    end = [bm.faces.new(rings[0]), bm.faces.new(list(reversed(rings[-1])))]
-    uv_faces(bm, end, "s:magenta")
-    outward(bm, fs + end)
+    fs = list(res["faces"]) + sides
+    tag(fs, key)
+    outward(bm, fs)
     return fs
 
 
-def finish(name, bm, sharp=48):
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
-    me = bpy.data.meshes.new(name)
-    bm.to_mesh(me)
-    bm.free()
-    ob = link(bpy.data.objects.new(name, me))
-    for p in me.polygons:
-        p.use_smooth = True
-    me.set_sharp_from_angle(angle=math.radians(sharp))
-    _parts.append(ob)
-    return ob
+def heightfield(bm, x0, x1, y0, y1, nx, ny, base, height, key, seed, rough=0.04):
+    """A closed lumpy slab: a top surface of heights over a rectangle, sides down to `base`."""
+    rnd = random.Random(seed)
+    top, bot = [], []
+    for j in range(ny + 1):
+        rt, rb = [], []
+        for i in range(nx + 1):
+            x = x0 + (x1 - x0) * i / nx
+            y = y0 + (y1 - y0) * j / ny
+            h = height(x, y) + rough * (noise.noise(Vector((x * 9, y * 9, seed))) + 0.6 * (rnd.random() - 0.5))
+            rt.append(bm.verts.new((x, y, h)))
+            rb.append(bm.verts.new((x, y, base)))
+        top.append(rt)
+        bot.append(rb)
+    fs = []
+    for j in range(ny):
+        for i in range(nx):
+            fs.append(bm.faces.new((top[j][i], top[j][i + 1], top[j + 1][i + 1], top[j + 1][i])))
+            fs.append(bm.faces.new((bot[j][i], bot[j + 1][i], bot[j + 1][i + 1], bot[j][i + 1])))
+    ring_t = [top[0][i] for i in range(nx + 1)] + [top[j][nx] for j in range(1, ny + 1)] + \
+             [top[ny][i] for i in range(nx - 1, -1, -1)] + [top[j][0] for j in range(ny - 1, 0, -1)]
+    ring_b = [bot[0][i] for i in range(nx + 1)] + [bot[j][nx] for j in range(1, ny + 1)] + \
+             [bot[ny][i] for i in range(nx - 1, -1, -1)] + [bot[j][0] for j in range(ny - 1, 0, -1)]
+    for k in range(len(ring_t)):
+        k2 = (k + 1) % len(ring_t)
+        fs.append(bm.faces.new((ring_b[k], ring_b[k2], ring_t[k2], ring_t[k])))
+    tag(fs, key)
+    outward(bm, fs)
+    return fs
 
 
 # ---------------------------------------------------------------- the goods
-def water():
-    bm = new_bm()
-    # the flask: a ribbed leather body, a window band showing the water, a brass shoulder, neck and cap
-    revolve(bm, [(0, 0.0, "c:leather"), (0.26, 0.0, "c:leather"), (0.33, 0.04, "c:leather"), (0.37, 0.14, "c:leather"),
-                 (0.38, 0.22, "c:water"), (0.38, 0.5, "c:leather"), (0.36, 0.6, "c:brass"), (0.3, 0.7, "c:brass"),
-                 (0.17, 0.78, "c:brass"), (0.12, 0.82, "s:brass"), (0.12, 0.86, "s:dark"), (0, 0.86, "s:dark")], 20)
-    # the window band, set a hair proud so its painted water sits in its own band
-    revolve(bm, [(0, 0.2, "s:brass"), (0.395, 0.2, "s:brass"), (0.395, 0.23, "c:water"), (0.385, 0.235, "c:water"),
-                 (0.385, 0.485, "s:brass"), (0.395, 0.49, "s:brass"), (0.395, 0.52, "s:brass"), (0, 0.52, "s:brass")], 20)
-    # cap with a ring pull
-    revolve(bm, [(0, 0.84, "s:brass"), (0.15, 0.84, "s:brass"), (0.16, 0.9, "s:brass"), (0.13, 0.94, "s:brass"),
-                 (0, 0.95, "s:brass")], 12)
-    torus(bm, 0.07, 0.016, 12, 5, "s:brass", Matrix.Translation((0, 0, 1.0)) @ Matrix.Rotation(math.pi / 2, 4, "X"))
-    # straps: two bands and a carrying loop over the shoulder
-    for z in (0.1, 0.58):
-        torus(bm, 0.37 if z < 0.3 else 0.355, 0.022, 20, 4, "s:leather_d", Matrix.Translation((0, 0, z)), squash=1.6)
-    torus(bm, 0.36, 0.025, 14, 4, "s:leather_d", Matrix.Translation((0, 0, 0.58)) @ Matrix.Rotation(math.pi / 2, 4, "X"),
-          arc=0.5, squash=1.0)
-    # a drop of water over it
-    revolve(bm, [(0, 1.02, "s:water"), (0.055, 1.05, "s:water"), (0.07, 1.09, "s:water"), (0.05, 1.13, "s:water"),
-                 (0.02, 1.17, "s:water"), (0, 1.2, "s:water")], 10)
-    finish("water", bm)
-
-
 def spice():
-    """The common grade: coarse orange grains heaped high in a rough open clay bowl, spilled, a wooden scoop."""
+    """The common grade: coarse orange grains heaped in a rough cast open hopper on short feet, lifting lugs at the
+    ends, a small amber tally lamp."""
     bm = new_bm()
-    revolve(bm, [(0, 0.0, "c:clay"), (0.3, 0.0, "c:clay"), (0.44, 0.08, "c:clay"), (0.54, 0.22, "c:clay"),
-                 (0.58, 0.34, "c:clay"), (0.55, 0.37, "c:clay"), (0.5, 0.3, "c:clay"), (0.4, 0.14, "c:clay"),
-                 (0, 0.1, "c:clay")], 18, jitter=0.05, seed=2)
-    # the heap: lumpy, well over the rim
-    prof = [(0.53, 0.3, "f:grain_o")]
-    for k in range(1, 7):
-        t = k / 7
-        prof.append((0.53 * (1 - t) ** 0.8, 0.3 + 0.36 * math.sin(t * math.pi / 2) ** 1.2, "f:grain_o"))
-    prof.append((0, 0.68, "f:grain_o"))
-    prof = [(0, 0.2, "f:grain_o")] + prof
-    revolve(bm, prof, 18, jitter=0.09, seed=5)
-    # grains spilled at the foot
-    rnd = random.Random(8)
-    for k in range(7):
-        a = rnd.uniform(-1.9, -0.6)
-        d = rnd.uniform(0.6, 0.78)
-        lump(bm, (d * math.cos(a), d * math.sin(a), 0.035), (0.05, 0.045, 0.035), "s:orange", 30 + k, subdiv=1, rough=0.3)
-    # a wooden scoop pushed into the heap
-    p0 = Vector((0.12, -0.05, 0.5))
-    d = Vector((0.55, 0.2, 0.6)).normalized()
-    rod(bm, p0, p0 + d * 0.62, 0.028, 0.024, 6, "s:wood")
-    revolve(bm, [(0, -0.07, "s:wood"), (0.09, -0.06, "s:wood"), (0.1, 0.02, "s:wood"), (0.07, 0.03, "s:wood"),
-                 (0, 0.0, "s:wood")], 10, aim(p0 - d * 0.02, -d))
-    finish("spice", bm)
+    sq = Matrix.Diagonal((1.0, 0.64, 1.0, 1.0))
+    q = math.pi / 4
+    k = 1 / math.cos(q)  # a seg-4 turn: radius to the corner, so the flat sides sit at r
+    revolve(bm, [(0, 0.1, "cast"), (0.34 * k, 0.1, "cast"), (0.46 * k, 0.36, "cast"), (0.49 * k, 0.38, "cast"),
+                 (0.49 * k, 0.42, "cast"), (0.43 * k, 0.42, "cast"), (0.32 * k, 0.17, "cast"), (0, 0.17, "cast")],
+            4, sq, phase=q, jitter=0.015, seed=3)
+    for x in (-0.3, 0.3):
+        for y in (-0.15, 0.15):
+            box(bm, (x, y, 0.05), (0.12, 0.1, 0.1), "iron")
+    for sx in (-1, 1):  # lugs
+        box(bm, (sx * 0.53, 0, 0.34), (0.09, 0.22, 0.08), "iron")
+        torus(bm, 0.06, 0.018, 10, 4, "steel", Matrix.Translation((sx * 0.58, 0, 0.38)) @
+              Matrix.Rotation(math.pi / 2, 4, "Y"))
+    box(bm, (0.2, -0.315 * 0.98, 0.27), (0.14, 0.02, 0.05), "iron")
+    box(bm, (0.2, -0.325 * 0.98, 0.27), (0.04, 0.01, 0.02), "glow_a")
+
+    def h(x, y):
+        rx, ry = x / 0.41, y / 0.255
+        d = min(1.0, rx * rx + ry * ry)
+        return 0.4 + 0.22 * (1 - d) ** 1.3
+
+    heightfield(bm, -0.41, 0.41, -0.255, 0.255, 18, 12, 0.37, h, "grain_o", 4, rough=0.025)
+    return bm
 
 
 def rose():
-    """The finer grade: fine magenta powder in a tall glazed urn with two handles, the lid lifted off it."""
+    """The finer grade: a sealed smooth ceramic capsule with dark metal collars, a valve, and a window front and back
+    onto the fine magenta powder."""
     bm = new_bm()
-    revolve(bm, [(0, 0.0, "c:glaze"), (0.17, 0.0, "c:glaze"), (0.19, 0.03, "c:glaze"), (0.12, 0.09, "c:glaze"),
-                 (0.2, 0.18, "c:glaze"), (0.3, 0.32, "c:glaze"), (0.33, 0.45, "c:glaze"), (0.3, 0.58, "c:glaze"),
-                 (0.2, 0.68, "c:glaze"), (0.14, 0.74, "c:glaze"), (0.14, 0.78, "c:glaze"), (0.19, 0.8, "c:glaze"),
-                 (0.19, 0.83, "s:gold"), (0.15, 0.83, "s:gold"), (0, 0.78, "s:gold")], 24)
-    # the powder: a smooth fine cone filling the mouth
-    revolve(bm, [(0, 0.79, "c:grain_m"), (0.155, 0.8, "c:grain_m"), (0.12, 0.86, "c:grain_m"),
-                 (0.05, 0.9, "c:grain_m"), (0, 0.91, "c:grain_m")], 16)
-    # two handles from shoulder to neck
-    for sx in (-1, 1):
-        m = Matrix.Translation((sx * 0.25, 0, 0.62)) @ Matrix.Rotation(math.pi / 2, 4, "X") @ \
-            Matrix.Rotation(math.radians(-40 if sx > 0 else 220), 4, "Z")
-        torus(bm, 0.1, 0.022, 10, 6, "s:gold", m, arc=0.55)
-    # the lid, lifted and tipped back off the mouth: a dome with a finial
-    lm = Matrix.Translation((0.0, -0.12, 1.0)) @ Matrix.Rotation(math.radians(-28), 4, "X")
-    revolve(bm, [(0, -0.01, "s:gold"), (0.2, -0.01, "s:gold"), (0.2, 0.02, "c:glaze"), (0.17, 0.07, "c:glaze"),
-                 (0.08, 0.11, "s:gold"), (0.03, 0.13, "s:gold"), (0.05, 0.17, "s:gold"), (0, 0.2, "s:gold")], 20, lm)
-    finish("rose", bm)
+    prof = [(0, 0.0, "iron"), (0.27, 0.0, "iron"), (0.28, 0.04, "iron"), (0.25, 0.1, "iron"), (0.25, 0.14, "ceramic")]
+    for k in range(1, 10):
+        t = k / 9
+        prof.append((0.25 * (1 - 0.06 * t), 0.14 + 0.64 * t, "ceramic"))
+    for k in range(1, 7):
+        a = math.pi / 2 * k / 6
+        prof.append((0.235 * math.cos(a), 0.78 + 0.2 * math.sin(a), "ceramic"))
+    prof[-1] = (0, 0.98, "ceramic")
+    revolve(bm, prof, 28)
+    for z in (0.2, 0.74):  # dark collars
+        revolve(bm, [(0, z - 0.03, "iron"), (0.262, z - 0.03, "iron"), (0.262, z + 0.03, "iron"), (0, z + 0.03, "iron")], 28)
+    revolve(bm, [(0, 0.95, "iron"), (0.06, 0.95, "iron"), (0.06, 1.04, "steel"), (0.035, 1.06, "steel"),
+                 (0, 1.06, "steel")], 10)
+    # windows: the powder behind a dark frame, front and back
+    for sy in (-1, 1):
+        r = 0.245
+        box(bm, (0, sy * (r - 0.012), 0.47), (0.12, 0.03, 0.4), "powder_m")
+        for (x, z, w, hh) in ((0, 0.68, 0.16, 0.025), (0, 0.26, 0.16, 0.025), (-0.07, 0.47, 0.022, 0.42),
+                              (0.07, 0.47, 0.022, 0.42)):
+            box(bm, (x, sy * (r - 0.005), z), (w, 0.03, hh), "iron")
+    return bm
 
 
 def azure():
-    """The rarest: one glowing iridescent pinch held in a gold reliquary, a cage of arches over a pedestal."""
+    """The rarest: one tiny glowing iridescent pinch held by fine pins between three black blades on a black stepped
+    base, one thin gold line."""
     bm = new_bm()
-    revolve(bm, [(0, 0.0, "s:plum"), (0.36, 0.0, "c:gold"), (0.38, 0.05, "c:gold"), (0.3, 0.09, "c:gold"),
-                 (0.3, 0.13, "s:plum"), (0.2, 0.16, "c:gold"), (0.12, 0.24, "c:gold"), (0.12, 0.32, "c:gold"),
-                 (0.26, 0.36, "c:gold"), (0.27, 0.4, "c:gold"), (0, 0.41, "c:gold")], 8, phase=math.pi / 8)
-    # a small cushion and the pinch, floating, a fine halo round it
-    revolve(bm, [(0, 0.4, "s:plum"), (0.12, 0.41, "s:plum"), (0.13, 0.44, "s:plum"), (0.08, 0.46, "s:plum"),
-                 (0, 0.46, "s:plum")], 12)
-    revolve(bm, [(0, 0.5, "c:grain_a"), (0.06, 0.52, "c:grain_a"), (0.085, 0.57, "c:grain_a"), (0.06, 0.62, "c:grain_a"),
-                 (0, 0.64, "c:grain_a")], 12)
-    torus(bm, 0.14, 0.009, 20, 4, "s:azure", Matrix.Translation((0, 0, 0.57)) @ Matrix.Rotation(0.35, 4, "X"))
-    # four arches from the rim up to a crown, a spire and a finial stone on top
-    for k in range(4):
-        a = math.pi / 4 + k * math.pi / 2
-        m = Matrix.Translation((0, 0, 0.4)) @ Matrix.Rotation(a, 4, "Z") @ Matrix.Rotation(math.pi / 2, 4, "X")
-        torus(bm, 0.25, 0.018, 12, 5, "s:gold", m, arc=0.24)  # short of the top, so the four ends never meet
-    revolve(bm, [(0, 0.62, "c:gold"), (0.05, 0.63, "c:gold"), (0.06, 0.68, "c:gold"), (0.03, 0.72, "c:gold"),
-                 (0.012, 0.88, "c:gold"), (0, 0.9, "c:gold")], 8)
-    revolve(bm, [(0, 0.88, "s:azure"), (0.035, 0.9, "s:azure"), (0.035, 0.93, "s:azure"), (0, 0.96, "s:azure")], 6)
-    finish("azure", bm)
+    q = math.pi / 4
+    k = 1 / math.cos(q)
+    revolve(bm, [(0, 0.0, "obsidian"), (0.3 * k, 0.0, "obsidian"), (0.3 * k, 0.08, "obsidian"), (0.24 * k, 0.1, "obsidian"),
+                 (0.24 * k, 0.11, "gold"), (0.23 * k, 0.12, "obsidian"), (0.18 * k, 0.22, "obsidian"), (0, 0.22, "obsidian")],
+            4, phase=q)
+    for j in range(3):
+        a = math.pi / 2 + j * 2 * math.pi / 3
+        rot = Matrix.Rotation(a, 4, "Z")
+        # a tall thin blade, leaning in a little at the top
+        poly = [(0.1, 0.2), (0.2, 0.2), (0.17, 0.62), (0.07, 1.02), (0.085, 0.62)]
+        extrude(bm, poly, -0.022, 0.022, "steel", rot)
+        # a fine pin from the blade to the pinch
+        p0 = rot @ Vector((0.095, 0, 0.62))
+        rod(bm, p0, Vector((0, 0, 0.62)) + (p0 - Vector((0, 0, 0.62))) * 0.4, 0.008, 0.004, 5, "gold")
+    revolve(bm, [(0, 0.53, "irid"), (0.065, 0.55, "irid"), (0.09, 0.6, "irid"), (0.082, 0.655, "irid"),
+                 (0.05, 0.69, "irid"), (0, 0.705, "irid")], 14, jitter=0.12, seed=8)
+    return bm
 
 
 def ore():
-    """Rough ore lumps in a small iron mine cart."""
+    """A cut core sample, banded with metal, lying in a magnetic cradle: a heavy base, two saddles with coil blocks,
+    teal field lamps."""
     bm = new_bm()
-    # the tub: a square tapered bin with walls (a turned shape on four sides)
-    q = math.pi / 4
-    revolve(bm, [(0, 0.16, "c:metal"), (0.34, 0.16, "c:metal"), (0.5, 0.56, "c:metal"), (0.53, 0.6, "s:steel"),
-                 (0.47, 0.6, "s:steel"), (0.32, 0.22, "s:dark"), (0, 0.22, "s:dark")], 4, phase=q)
-    # axles and wheels
-    for y in (-0.2, 0.2):
-        rod(bm, (-0.36, y, 0.11), (0.36, y, 0.11), 0.03, 0.03, 6, "s:steel")
-        for x in (-0.3, 0.3):
-            m = Matrix.Translation((x + (0.03 if x > 0 else -0.03), y, 0.11)) @ Matrix.Rotation(math.pi / 2, 4, "Y")
-            revolve(bm, [(0, -0.04, "s:dark"), (0.11, -0.04, "s:dark"), (0.11, 0.04, "s:steel"), (0.05, 0.05, "s:steel"),
-                         (0, 0.05, "s:steel")], 12, m)
-    # the ore, heaped over the rim
-    for k, (x, y, z, s) in enumerate([(0.0, 0.0, 0.6, 0.2), (-0.2, 0.1, 0.56, 0.15), (0.2, -0.08, 0.57, 0.16),
-                                       (0.1, 0.2, 0.55, 0.13), (-0.12, -0.16, 0.58, 0.13), (0.05, -0.02, 0.76, 0.12)]):
-        lump(bm, (x, y, z), (s, s * 0.9, s * 0.8), "f:rock", 50 + k, subdiv=1, rough=0.3)
-    finish("ore", bm)
+    box(bm, (0, 0, 0.07), (0.9, 0.42, 0.14), "iron", taper=0.94)
+    box(bm, (0, 0, 0.16), (0.7, 0.3, 0.05), "steel")
+    R, L, zc = 0.19, 1.0, 0.42
+    revolve(bm, [(0, -L / 2, "strata"), (R * 0.96, -L / 2, "strata"), (R, -L / 2 + 0.02, "strata"),
+                 (R, L / 2 - 0.02, "strata"), (R * 0.96, L / 2, "strata"), (0, L / 2, "strata")], 20,
+            Matrix.Translation((0, 0, zc)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
+    for x in (-0.26, 0.26):  # saddles: a half ring under the core and its coil block
+        m = Matrix.Translation((x, 0, zc)) @ Matrix.Rotation(math.pi / 2, 4, "Y")
+        torus(bm, R + 0.04, 0.035, 14, 6, "iron", m @ Matrix.Rotation(math.pi / 2, 4, "Z"), arc=0.5, squash=1.3,
+              phase=math.pi)
+        box(bm, (x, 0, 0.2), (0.1, 0.32, 0.08), "iron")
+        box(bm, (x, -0.165, 0.2), (0.05, 0.012, 0.03), "glow_t")
+        box(bm, (x, 0.165, 0.2), (0.05, 0.012, 0.03), "glow_t")
+    for x in (-0.44, 0.44):  # steel sleeve rings at the cut ends
+        revolve(bm, [(0, -0.018, "steel"), (R + 0.012, -0.018, "steel"), (R + 0.012, 0.018, "steel"), (0, 0.018, "steel")],
+                20, Matrix.Translation((x, 0, zc)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
+    return bm
+
+
+def water():
+    """A sculpted pressure vessel: a ceramic dome and foot, a clear band of water, dark metal ribs over it, a valve."""
+    bm = new_bm()
+    revolve(bm, [(0, 0.0, "iron"), (0.3, 0.0, "iron"), (0.32, 0.05, "iron"), (0.26, 0.1, "ceramic"),
+                 (0.34, 0.2, "ceramic"), (0.36, 0.26, "ceramic"), (0, 0.26, "ceramic")], 28)
+    revolve(bm, [(0, 0.25, "water"), (0.345, 0.25, "water"), (0.355, 0.5, "water"), (0.345, 0.62, "water_top"),
+                 (0.33, 0.72, "water_top"), (0, 0.72, "water_top")], 28)
+    prof = [(0, 0.7, "ceramic"), (0.34, 0.7, "ceramic")]
+    for k in range(1, 7):
+        a = math.pi / 2 * k / 6
+        prof.append((0.34 * math.cos(a) ** 0.8, 0.7 + 0.24 * math.sin(a), "ceramic"))
+    prof[-1] = (0, 0.94, "ceramic")
+    revolve(bm, prof, 28)
+    for j in range(6):  # ribs over the clear band
+        a = j * math.pi / 3 + math.pi / 6
+        c, s = math.cos(a), math.sin(a)
+        box(bm, (0, 0, 0.48), (0.05, 0.05, 0.52), "iron", Matrix.Translation((0.365 * c, 0.365 * s, 0)) @
+            Matrix.Rotation(a, 4, "Z"))
+    revolve(bm, [(0, 0.26, "iron"), (0.375, 0.26, "iron"), (0.375, 0.3, "iron"), (0, 0.3, "iron")], 28)
+    revolve(bm, [(0, 0.68, "iron"), (0.37, 0.68, "iron"), (0.37, 0.72, "iron"), (0, 0.72, "iron")], 28)
+    revolve(bm, [(0, 0.92, "iron"), (0.07, 0.92, "iron"), (0.07, 1.02, "steel"), (0.03, 1.04, "steel"), (0, 1.04, "steel")], 10)
+    torus(bm, 0.09, 0.015, 14, 5, "steel", Matrix.Translation((0, 0, 1.0)))
+    box(bm, (0.0, -0.36, 0.16), (0.07, 0.03, 0.03), "glow_t")
+    return bm
 
 
 def silk():
-    """A bolt of patterned silk on its spindle, resting on two blocks, a length unrolled down to the floor."""
+    """A bolt of silk wound on a dark machined spool: big flanged discs, a shaft, a cradle base."""
     bm = new_bm()
-    R, L = 0.24, 0.78
-    m = Matrix.Translation((-L / 2, 0, 0.34)) @ Matrix.Rotation(math.pi / 2, 4, "Y")
-    revolve(bm, [(0, 0.0, "s:magenta"), (R, 0.0, "c:silk"), (R, L, "s:magenta"), (0, L, "s:magenta")], 20, m)
-    # the spindle with turned knobs
-    rod(bm, (-0.52, 0, 0.34), (0.52, 0, 0.34), 0.035, 0.035, 8, "s:wood")
+    zc, R = 0.44, 0.27
+    m = Matrix.Translation((0, 0, zc)) @ Matrix.Rotation(math.pi / 2, 4, "Y")
+    revolve(bm, [(0, -0.3, "silk"), (R, -0.3, "silk"), (R + 0.01, -0.15, "silk"), (R + 0.01, 0.15, "silk"),
+                 (R, 0.3, "silk"), (0, 0.3, "silk")], 28, m)
     for sx in (-1, 1):
-        mm = Matrix.Translation((sx * 0.52, 0, 0.34)) @ Matrix.Rotation(sx * math.pi / 2, 4, "Y")
-        revolve(bm, [(0, 0.0, "s:wood"), (0.06, 0.0, "s:wood"), (0.07, 0.04, "s:gold"), (0.04, 0.08, "s:gold"),
-                     (0, 0.09, "s:gold")], 10, mm)
-    # two wooden blocks it rests on
-    for x in (-0.3, 0.3):
-        extrude(bm, [(-0.06, 0.0), (0.06, 0.0), (0.06, 0.12), (-0.06, 0.12)], -0.16, 0.16, "y:wood", "y:wood",
-                Matrix.Translation((x, 0, 0)))
-    # the unrolled length: off the front of the roll, down and out across the floor in a soft fold
-    pts = []
-    for k in range(7):  # over the front of the roll, from the top round to the front
-        a = math.pi * 0.5 * k / 6
-        pts.append((0, -(R + 0.012) * math.sin(a), 0.34 + (R + 0.012) * math.cos(a)))
-    for k in range(1, 8):  # down to the floor and out with a little ripple
-        t = k / 7
-        y = -(R + 0.012) - 0.32 * t ** 1.4
-        z = max(0.012, 0.34 * (1 - t) ** 1.6) + 0.02 * math.sin(t * 9) * (1 - t)
-        pts.append((0, y, z))
-    sweep(bm, pts, 0.62, 0.016, "silk")
-    finish("silk", bm)
-
-
-def gear_poly(r, teeth, depth, phase=0.0):
-    pts = []
-    for k in range(teeth):
-        a0 = phase + 2 * math.pi * k / teeth
-        step = 2 * math.pi / teeth
-        for f, rr in ((0.0, r - depth), (0.18, r - depth), (0.3, r), (0.62, r), (0.74, r - depth)):
-            a = a0 + f * step
-            pts.append((rr * math.cos(a), rr * math.sin(a)))
-    return pts
+        mm = Matrix.Translation((sx * 0.33, 0, zc)) @ Matrix.Rotation(math.pi / 2, 4, "Y")
+        revolve(bm, [(0, -0.03, "iron"), (0.42, -0.03, "iron"), (0.43, -0.015, "steel"), (0.43, 0.015, "steel"),
+                     (0.42, 0.03, "iron"), (0.08, 0.04, "iron"), (0.06, 0.09, "steel"), (0, 0.09, "steel")]
+                if sx > 0 else
+                [(0, 0.03, "iron"), (0.42, 0.03, "iron"), (0.43, 0.015, "steel"), (0.43, -0.015, "steel"),
+                 (0.42, -0.03, "iron"), (0.08, -0.04, "iron"), (0.06, -0.09, "steel"), (0, -0.09, "steel")], 32, mm)
+    box(bm, (0, 0, 0.02), (0.82, 0.36, 0.04), "iron")
+    for sx in (-1, 1):
+        box(bm, (sx * 0.33, 0, 0.04), (0.08, 0.3, 0.04), "iron")
+    return bm
 
 
 def parts():
-    """Two meshing gears on a bracket."""
+    """A gyro core: a glowing heart held in two crossed rings on a heavy base, coil blocks round the rings."""
     bm = new_bm()
-    # the base and the two uprights
-    extrude(bm, [(-0.42, 0.0), (0.42, 0.0), (0.42, 0.08), (-0.42, 0.08)], -0.22, 0.22, "f:metal", "f:metal")
-    for x in (-0.1, 0.32):
-        h = 0.5 if x < 0 else 0.3
-        extrude(bm, [(-0.05, 0.08), (0.05, 0.08), (0.04, h + 0.06), (-0.04, h + 0.06)], 0.1, 0.16, "f:metal",
-                "f:metal", Matrix.Translation((x, 0, 0)))
-    # the big gear (axis along Y) and the small one meshing with it
-    for (x, z, r, n, d, ph, y0) in ((-0.1, 0.5, 0.34, 14, 0.06, 0.0, -0.06), (0.36, 0.28, 0.17, 7, 0.05, 0.2, -0.05)):  # the small one side-on, so one faces you at any turn
-        m = Matrix.Translation((x, 0, z)) if r > 0.2 else Matrix.Translation((x, 0, z)) @ Matrix.Rotation(math.pi / 2, 4, "Z")
-        poly = [(px, pz) for px, pz in gear_poly(r, n, d, ph)]
-        extrude(bm, poly, y0, y0 + 0.13, "f:brass", "s:brass", m, (Vector((-r, -0.1, -r)), Vector((r, 0.1, r))))
-        rm = m @ Matrix.Rotation(-math.pi / 2, 4, "X")
-        revolve(bm, [(0, -0.09, "s:steel"), (r * 0.3, -0.09, "s:steel"), (r * 0.3, -0.05, "s:steel"),
-                     (r * 0.22, -0.04, "s:dark"), (r * 0.22, 0.1, "s:steel"), (0.035, 0.12, "s:steel"),
-                     (0, 0.12, "s:steel")], 10, rm)
-    finish("parts", bm)
+    q = math.pi / 4
+    k = 1 / math.cos(q)
+    revolve(bm, [(0, 0.0, "iron"), (0.32 * k, 0.0, "iron"), (0.32 * k, 0.08, "iron"), (0.24 * k, 0.14, "iron"),
+                 (0, 0.14, "iron")], 4, phase=q)
+    revolve(bm, [(0, 0.12, "steel"), (0.1, 0.12, "steel"), (0.06, 0.2, "steel"), (0, 0.2, "steel")], 12)
+    zc = 0.56
+    for j, rot in enumerate((Matrix.Rotation(math.pi / 2, 4, "X"),
+                             Matrix.Rotation(math.pi / 2, 4, "X") @ Matrix.Rotation(math.pi / 2, 4, "Y"))):
+        m = Matrix.Translation((0, 0, zc)) @ rot
+        torus(bm, 0.34, 0.035, 36, 6, "iron", m)
+        for c in range(8):
+            a = 2 * math.pi * c / 8 + (math.pi / 8 if j else 0)
+            box(bm, (0, 0, 0), (0.1, 0.1, 0.085), "steel", m @ Matrix.Rotation(a, 4, "Z") @
+                Matrix.Translation((0.34, 0, 0)))
+    rod(bm, (0, 0, 0.18), (0, 0, zc - 0.34), 0.03, 0.03, 8, "steel")
+    revolve(bm, [(0, zc - 0.12, "glow_a"), (0.08, zc - 0.1, "glow_a"), (0.12, zc, "glow_a"), (0.08, zc + 0.1, "glow_a"),
+                 (0, zc + 0.12, "glow_a")], 14)
+    for a in range(3):
+        aa = a * 2 * math.pi / 3
+        d = Vector((math.cos(aa), math.sin(aa), 0.3)).normalized()
+        rod(bm, Vector((0, 0, zc)) + d * 0.1, Vector((0, 0, zc)) + d * 0.3, 0.012, 0.012, 5, "steel")
+    return bm
 
 
 def glass():
-    """A cluster of hexagonal glass crystals out of a rock."""
+    """Cut glass: three tall hexagonal prisms of pale glass, their tops cut on a slant, standing in a dark metal rack
+    with a clamp band round them."""
     bm = new_bm()
-    lump(bm, (0, 0, 0.07), (0.38, 0.32, 0.1), "f:rock", 61, subdiv=2, rough=0.2)
-    for (h, r, tx, ty, x, y) in ((0.82, 0.13, 0.0, 0.0, 0.0, 0.0), (0.56, 0.1, 0.35, -0.25, 0.16, -0.06),
-                                 (0.5, 0.09, -0.4, -0.15, -0.16, -0.04), (0.38, 0.075, 0.2, 0.45, 0.06, 0.14),
-                                 (0.33, 0.07, -0.3, 0.4, -0.12, 0.12), (0.26, 0.06, 0.55, 0.1, 0.24, 0.06)):
-        m = Matrix.Translation((x, y, 0.08)) @ Matrix.Rotation(tx, 4, "Y") @ Matrix.Rotation(ty, 4, "X")
-        revolve(bm, [(0, -0.05, "c:glass"), (r, -0.05, "c:glass"), (r, h, "c:glass"), (0, h + r * 1.6, "c:glass")], 6,
-                m, phase=0.3)
-    finish("glass", bm)
+    box(bm, (0, 0, 0.06), (0.62, 0.4, 0.12), "iron", taper=0.92)
+    box(bm, (0, 0, 0.135), (0.5, 0.3, 0.03), "steel")
+    for (x, y, h, r, cut) in ((-0.15, 0.02, 0.78, 0.085, 0.12), (0.0, -0.03, 1.0, 0.095, 0.16),
+                              (0.15, 0.03, 0.66, 0.08, 0.1)):
+        prof = [(0, 0.15, "crystal"), (r, 0.15, "crystal"), (r, 0.15 + h, "crystal"), (0, 0.15 + h + 0.001, "crystal")]
+        fs = revolve(bm, prof, 6, Matrix.Translation((x, y, 0)), phase=0.0)
+        # the slanted cut: lean the top ring down toward +x
+        top = {v for f in fs for v in f.verts if v.co.z > 0.15 + h - 1e-4}
+        for v in top:
+            v.co.z -= cut * (v.co.x - x) / r * 0.5 + cut * 0.5
+        for z in (0.2, 0.28):  # metal sockets
+            revolve(bm, [(0, z - 0.02, "iron"), (r + 0.018, z - 0.02, "iron"), (r + 0.018, z + 0.02, "iron"),
+                         (0, z + 0.02, "iron")], 6, Matrix.Translation((x, y, 0)))
+    box(bm, (0, 0, 0.5), (0.48, 0.26, 0.05), "iron")  # clamp band
+    for sx in (-1, 1):
+        box(bm, (sx * 0.27, 0, 0.32), (0.04, 0.06, 0.4), "iron")
+        box(bm, (sx * 0.27, -0.035, 0.5), (0.03, 0.012, 0.03), "glow_t")
+    return bm
 
 
 def relics():
-    """An ancient carved stone head with gold inlay and a gold crest, on a plinth: deep enough to read from every
-    side as it turns (a thin mask went edge-on to a sliver)."""
+    """A monumental elongated stone head on a block plinth: a tall skull, long deep-set eyes, a seam down the brow."""
     bm = new_bm()
-    revolve(bm, [(0, 0.0, "c:rock"), (0.24, 0.0, "c:rock"), (0.24, 0.07, "s:gold"), (0.2, 0.09, "c:rock"),
-                 (0.2, 0.14, "c:rock"), (0, 0.14, "c:rock")], 4, phase=math.pi / 4)
-    # the neck
-    revolve(bm, [(0, 0.12, "s:stone"), (0.11, 0.12, "s:stone"), (0.1, 0.3, "s:stone"), (0, 0.32, "s:stone")], 10)
-    # the head: a long egg, narrower at the chin; the face painted on the front (u across, v up), stone behind
-    W, D, H, cz = 0.24, 0.25, 0.37, 0.62
-    segs, rows = 22, 14
+    q = math.pi / 4
+    k = 1 / math.cos(q)
+    revolve(bm, [(0, 0.0, "stone"), (0.24 * k, 0.0, "stone"), (0.24 * k, 0.16, "stone"), (0.2 * k, 0.18, "stone"),
+                 (0, 0.18, "stone")], 4, phase=q)
+    revolve(bm, [(0, 0.17, "stone"), (0.1, 0.17, "stone"), (0.09, 0.4, "stone"), (0, 0.42, "stone")], 12)
+    W, D, H, cz = 0.21, 0.24, 0.5, 0.8
+    segs, rows = 24, 18
     rows_v = []
     for j in range(rows + 1):
         th = -math.pi / 2 + math.pi * j / rows
+        zz = cz + H * math.sin(th) * (1.25 if th > 0 else 1.0)
         if j in (0, rows):
-            rows_v.append([bm.verts.new((0, 0, cz + H * math.sin(th) * (1.06 if th > 0 else 1.0)))])
+            rows_v.append([bm.verts.new((0, 0.03 if j else 0, zz))])
             continue
-        taper = 0.78 + 0.22 * (math.sin(th) + 1) / 2 if th < 0 else 1.0
+        jaw = 0.7 + 0.3 * (math.sin(th) + 1) / 2 if th < 0 else 1.0
+        back = 1.0 + 0.25 * max(0.0, math.sin(th))  # the skull runs long to the back
         row = []
         for i in range(segs):
             ph = 2 * math.pi * i / segs
-            row.append(bm.verts.new((W * taper * math.cos(th) * math.cos(ph), D * taper * math.cos(th) * math.sin(ph),
-                                     cz + H * math.sin(th) * (1.06 if th > 0 else 1.0))))
+            y = D * jaw * math.cos(th) * math.sin(ph)
+            if y > 0:
+                y *= back
+            row.append(bm.verts.new((W * jaw * math.cos(th) * math.cos(ph), y + 0.03 * max(0.0, math.sin(th)), zz)))
         rows_v.append(row)
-    uvl = bm.loops.layers.uv.active
-    fs = []
+    fs_face, fs_head = [], []
     for j in range(rows):
         a, b = rows_v[j], rows_v[j + 1]
         for i in range(segs):
             i2 = (i + 1) % segs
             if len(a) == 1:
-                q = (a[0], b[i2], b[i])
+                f = bm.faces.new((a[0], b[i2], b[i]))
             elif len(b) == 1:
-                q = (a[i], a[i2], b[0])
+                f = bm.faces.new((a[i], a[i2], b[0]))
             else:
-                q = (a[i], a[i2], b[i2], b[i])
-            f = bm.faces.new(q)
-            fs.append(f)
-            front = f.calc_center_median().y < -0.35 * D
-            for l in f.loops:
-                if front:
-                    l[uvl].uv = panel_uv("mask", 0.5 + l.vert.co.x / (2 * W * 0.92), 0.5 + (l.vert.co.z - cz) / (2 * H))
-                else:
-                    l[uvl].uv = sw_uv("stone")
-    outward(bm, fs)
-    # a gold crest over the crown, front to back
-    torus(bm, 0.25, 0.024, 14, 5, "s:gold", Matrix.Translation((0, 0.0, cz + 0.04)) @
-          Matrix.Rotation(math.pi / 2, 4, "Y") @ Matrix.Rotation(math.radians(15), 4, "Z"), arc=0.42)
-    finish("relics", bm, sharp=60)
+                f = bm.faces.new((a[i], a[i2], b[i2], b[i]))
+            (fs_face if f.calc_center_median().y < -0.05 else fs_head).append(f)
+    tag(fs_face, "face")
+    tag(fs_head, "stone")
+    outward(bm, fs_face + fs_head)
+    return bm
 
 
 def crate():
-    """A ribbed cargo canister with a handle: the stand-in for any good without its own model."""
+    """A sealed ceramic cargo block: chamfered, dark corner posts and a band, a recessed seal plate, a small lamp."""
     bm = new_bm()
-    prof = [(0, 0.0, "c:metal"), (0.3, 0.0, "c:metal"), (0.34, 0.04, "c:metal")]
-    for z in (0.1, 0.36, 0.62):
-        prof += [(0.34, z, "s:orange"), (0.37, z + 0.01, "s:orange"), (0.37, z + 0.06, "s:orange"),
-                 (0.34, z + 0.07, "c:metal")]
-    prof += [(0.34, 0.76, "c:metal"), (0.28, 0.8, "s:steel"), (0.12, 0.82, "s:steel"), (0, 0.82, "s:steel")]
-    revolve(bm, prof, 8, phase=math.pi / 8)
-    torus(bm, 0.12, 0.02, 10, 5, "s:steel", Matrix.Translation((0, 0, 0.82)) @ Matrix.Rotation(math.pi / 2, 4, "X"),
-          arc=0.5)
-    finish("crate", bm)
+    q = math.pi / 4
+    k = 1 / math.cos(q)
+    revolve(bm, [(0, 0.0, "iron"), (0.28 * k, 0.0, "iron"), (0.3 * k, 0.04, "ceramic"), (0.3 * k, 0.76, "ceramic"),
+                 (0.26 * k, 0.82, "ceramic"), (0, 0.82, "ceramic")], 4, phase=q)
+    revolve(bm, [(0, 0.36, "iron"), (0.31 * k, 0.36, "iron"), (0.31 * k, 0.46, "iron"), (0, 0.46, "iron")], 4, phase=q)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            box(bm, (sx * 0.29, sy * 0.29, 0.4), (0.06, 0.06, 0.78), "iron")
+    box(bm, (0, -0.305, 0.62), (0.26, 0.02, 0.16), "steel")
+    box(bm, (0, -0.315, 0.62), (0.2, 0.01, 0.02), "iron")
+    box(bm, (0.16, -0.316, 0.41), (0.06, 0.01, 0.03), "glow_a")
+    revolve(bm, [(0, 0.81, "iron"), (0.09, 0.81, "iron"), (0.09, 0.85, "steel"), (0, 0.85, "steel")], 12)
+    return bm
 
 
 GOODS = {"water": water, "spice": spice, "rose": rose, "azure": azure, "ore": ore, "silk": silk, "parts": parts,
          "glass": glass, "relics": relics, "crate": crate}
 
 
-# ---------------------------------------------------------------- checks, export
+# ---------------------------------------------------------------- build, unwrap, bake, export
+def link(ob, coll=None):
+    (coll or bpy.context.scene.collection).objects.link(ob)
+    return ob
+
+
+def _same_way(e):
+    """True when the edge's two faces run along it the same way (one of them is flipped)."""
+    if len(e.link_faces) != 2:
+        return False
+    a, b = e.verts
+    dirs = []
+    for f in e.link_faces:
+        vs = list(f.verts)
+        i = vs.index(a)
+        dirs.append(vs[(i + 1) % len(vs)] is b)
+    return dirs[0] == dirs[1]
+
+
 def check(ob):
     bm = bmesh.new()
     bm.from_mesh(ob.data)
@@ -736,6 +745,8 @@ def check(ob):
             continue
         if signed_volume(isl) < 0:
             bad += 1
+        elif any(_same_way(e) for g in isl for e in g.edges):
+            bad += 1  # some faces of the piece wound against their neighbours
     tris = sum(len(p.vertices) - 2 for p in ob.data.polygons)
     bm.free()
     d = ob.dimensions
@@ -744,52 +755,158 @@ def check(ob):
     return bad
 
 
-def material():
-    m = bpy.data.materials.new("goods_palette")
-    m.use_nodes = True
-    nt = m.node_tree
-    bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
-    tex = nt.nodes.new("ShaderNodeTexImage")
-    tex.image = bpy.data.images.load(PALETTE, check_existing=True)
-    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
-    bsdf.inputs["Roughness"].default_value = 0.55
-    return m
+def set_cell_uvs(ob, name):
+    """Smart project fills 0..1: squeeze it into the good's cell with a small border."""
+    k = ORDER.index(name)
+    cx, cy = k % CELLS, k // CELLS
+    s = 1.0 / CELLS
+    pad = 4.0 / TEX
+    for l in ob.data.uv_layers.active.data:
+        u, v = l.uv
+        l.uv = (cx * s + pad + u * (s - 2 * pad), 1.0 - (cy + 1) * s + pad + v * (s - 2 * pad))
 
 
-def build(name):
-    reset()
-    GOODS[name]()
-    ob = _parts[0]
-    bad = check(ob)
-    ob.data.materials.append(material())
+def studio_world(strength=1.0):
+    w = bpy.data.worlds.get("bake_sky") or bpy.data.worlds.new("bake_sky")
+    bpy.context.scene.world = w
+    w.use_nodes = True
+    nt = w.node_tree
+    for n in list(nt.nodes):
+        if n.type not in ("BACKGROUND", "OUTPUT_WORLD"):
+            nt.nodes.remove(n)
+    bg = next(n for n in nt.nodes if n.type == "BACKGROUND")
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["Generated"], sep.inputs[0])
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    els = ramp.color_ramp.elements
+    els[0].position = 0.0
+    els[0].color = (0.1, 0.09, 0.085, 1)  # below
+    els[1].position = 1.0
+    els[1].color = (1.35, 1.3, 1.22, 1)  # overhead
+    e = els.new(0.5)
+    e.color = (0.55, 0.52, 0.5, 1)  # the horizon
+    e = els.new(0.62)
+    e.color = (1.1, 1.05, 1.0, 1)  # a bright band just over it (metal catches it)
+    e = els.new(0.7)
+    e.color = (0.6, 0.58, 0.56, 1)
+    # Generated coords of the world are the view direction (0..1 per axis is not right for z): use the z of the
+    # normalised direction mapped to 0..1
+    mp = nt.nodes.new("ShaderNodeMapRange")
+    mp.inputs["From Min"].default_value = -1.0
+    mp.inputs["From Max"].default_value = 1.0
+    nt.links.new(sep.outputs["Z"], mp.inputs["Value"])
+    nt.links.new(mp.outputs[0], ramp.inputs[0])
+    nt.links.new(ramp.outputs[0], bg.inputs["Color"])
+    bg.inputs["Strength"].default_value = strength
+
+
+def bake(ob, img):
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    sc.cycles.device = "CPU"
+    sc.cycles.samples = SAMPLES
+    sc.render.bake.use_clear = False
+    sc.render.bake.margin = 3
+    sc.render.bake.margin_type = "EXTEND"
+    for m in ob.data.materials:
+        nt = m.node_tree
+        n = nt.nodes.get("BakeTarget") or nt.nodes.new("ShaderNodeTexImage")
+        n.name = "BakeTarget"
+        n.image = img
+        for o in nt.nodes:
+            o.select = False
+        n.select = True
+        nt.nodes.active = n
+    for o in sc.objects:
+        o.hide_render = o is not ob and o.type == "MESH"
     bpy.ops.object.select_all(action="DESELECT")
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
-    bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + ".glb"), use_selection=True, export_apply=True,
-                              export_yup=True, export_image_format="NONE")
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ART, name + ".blend"))
-    return bad
+    bpy.ops.object.bake(type="COMBINED", pass_filter={"DIRECT", "INDIRECT", "DIFFUSE", "GLOSSY", "EMIT"})
+    for o in sc.objects:
+        o.hide_render = False
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    os.makedirs(ART, exist_ok=True)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    make_mats()
+    studio_world(1.0)
+    img = bpy.data.images.new("goods_palette", TEX, TEX, alpha=False)
+    img.colorspace_settings.name = "sRGB"
+    # keep the other goods' cells from the current picture when baking only some
+    if set(ONLY) != set(ORDER) and os.path.exists(PALETTE):
+        old = bpy.data.images.load(PALETTE)
+        if tuple(old.size) == (TEX, TEX):
+            img.pixels.foreach_set(np.array(old.pixels[:], np.float32))
+        bpy.data.images.remove(old)
+    bad = 0
+    built = {}
+    for name in ORDER:
+        if name not in ONLY:
+            continue
+        _mi.clear()
+        bm = GOODS[name]()
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
+        me = bpy.data.meshes.new(name)
+        bm.to_mesh(me)
+        bm.free()
+        ob = link(bpy.data.objects.new(name, me))
+        for key, i in sorted(_mi.items(), key=lambda kv: kv[1]):
+            me.materials.append(MATS[key])
+        for p in me.polygons:
+            p.use_smooth = True
+        me.set_sharp_from_angle(angle=math.radians(40))
+        bad += check(ob)
+        bpy.ops.object.select_all(action="DESELECT")
+        ob.select_set(True)
+        bpy.context.view_layer.objects.active = ob
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.smart_project(angle_limit=math.radians(55), island_margin=0.015, area_weight=0.0,
+                                 scale_to_bounds=False)
+        bpy.ops.uv.pack_islands(margin=0.015, rotate=True)
+        bpy.ops.object.mode_set(mode="OBJECT")
+        set_cell_uvs(ob, name)
+        built[name] = ob
+    for name, ob in built.items():
+        print("BAKE", name, flush=True)
+        bake(ob, img)
+    img.filepath_raw = PALETTE
+    img.file_format = "PNG"
+    img.save()
+    # each good gets ONE material with the picture (the parts' materials stay in the .blend's library for rebakes)
+    gm = bpy.data.materials.new("goods_palette")
+    gm.use_nodes = True
+    b = next(n for n in gm.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    t = gm.node_tree.nodes.new("ShaderNodeTexImage")
+    t.image = img
+    gm.node_tree.links.new(t.outputs["Color"], b.inputs["Base Color"])
+    for name, ob in built.items():
+        keep = [m.name for m in ob.data.materials]
+        ob["part_materials"] = ",".join(keep)
+        ob.data.materials.clear()
+        ob.data.materials.append(gm)
+        for p in ob.data.polygons:
+            p.material_index = 0
+        bpy.ops.object.select_all(action="DESELECT")
+        ob.select_set(True)
+        bpy.context.view_layer.objects.active = ob
+        bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + ".glb"), use_selection=True, export_apply=True,
+                                  export_yup=True, export_image_format="NONE")
+    for m in MATS.values():
+        m.use_fake_user = True
+    img.pack()
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ART, "goods_v3.blend" if set(ONLY) == set(ORDER) else
+                                                       "goods_v3_%s.blend" % "_".join(ONLY)))
+    print("GOODS DONE inside-out %d" % bad)
+    if LOOK:
+        pictures(built)
 
 
 # ---------------------------------------------------------------- pictures
-def studio(w, h):
-    s = bpy.context.scene
-    try:
-        s.render.engine = "BLENDER_EEVEE_NEXT"
-    except TypeError:
-        s.render.engine = "BLENDER_EEVEE"
-    s.render.resolution_x, s.render.resolution_y = w, h
-    wd = bpy.data.worlds.new("w")
-    s.world = wd
-    wd.use_nodes = True
-    wd.node_tree.nodes["Background"].inputs[0].default_value = (0.16, 0.13, 0.11, 1)
-    for nm, rot, en in (("sun", (50, 0, -35), 3.4), ("fill", (70, 0, 140), 1.0), ("rim", (-60, 0, 200), 1.4)):
-        l = link(bpy.data.objects.new(nm, bpy.data.lights.new(nm, "SUN")))
-        l.data.energy = en
-        l.rotation_euler = [math.radians(a) for a in rot]
-    s.view_settings.view_transform = "Standard"
-
-
 def cam_at(loc, target, ortho=None, lens=50):
     s = bpy.context.scene
     if s.camera is None:
@@ -831,42 +948,104 @@ def grid(paths, cols, out):
     im.save()
 
 
-def views(name):
-    bpy.ops.wm.open_mainfile(filepath=os.path.join(ART, name + ".blend"))
-    studio(300, 300)
-    t = Vector((0, 0, 0.5))
-    d = 3.4
-    shots = []
-    tmp = os.path.join(LOOK, "_" + name)
-    os.makedirs(tmp, exist_ok=True)
-    for k, off in enumerate([(0, -d, 0.9), (d, 0, 0.9), (0, d, 0.9), (-d, 0, 0.9), (0.01, -0.3, d), (0.01, -0.3, -d)]):
-        cam_at(t + Vector(off), t, lens=50)
-        p = os.path.join(tmp, "%d.png" % k)
+def flat_look(img_mat_image):
+    """Renders like the hologram does: the picture's colour, unlit except a soft key, on a dark card colour."""
+    s = bpy.context.scene
+    try:
+        s.render.engine = "BLENDER_EEVEE_NEXT"
+    except TypeError:
+        s.render.engine = "BLENDER_EEVEE"
+    s.view_settings.view_transform = "Standard"
+    w = bpy.data.worlds.new("card")
+    s.world = w
+    w.use_nodes = True
+    w.node_tree.nodes["Background"].inputs[0].default_value = (0.05, 0.035, 0.025, 1)
+    w.node_tree.nodes["Background"].inputs[1].default_value = 1.0
+
+
+def unlit_mat(image, name="unlit"):
+    """The game's look: picture colour x (0.6 + 0.6 x a soft key), emission only."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    for n in list(nt.nodes):
+        if n.type != "OUTPUT_MATERIAL":
+            nt.nodes.remove(n)
+    out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+    t = nt.nodes.new("ShaderNodeTexImage")
+    t.image = image
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+    dot = nt.nodes.new("ShaderNodeVectorMath")
+    dot.operation = "DOT_PRODUCT"
+    dot.inputs[1].default_value = (0.35, -0.55, 0.75)
+    nt.links.new(geo.outputs["Normal"], dot.inputs[0])
+    cl = nt.nodes.new("ShaderNodeMath")
+    cl.operation = "MULTIPLY_ADD"
+    cl.use_clamp = False
+    nt.links.new(dot.outputs["Value"], cl.inputs[0])
+    cl.inputs[1].default_value = 0.6
+    cl.inputs[2].default_value = 0.6
+    mx = nt.nodes.new("ShaderNodeMath")
+    mx.operation = "MAXIMUM"
+    nt.links.new(cl.outputs[0], mx.inputs[0])
+    mx.inputs[1].default_value = 0.6
+    mul = nt.nodes.new("ShaderNodeMix")
+    mul.data_type = "RGBA"
+    mul.blend_type = "MULTIPLY"
+    mul.inputs["Factor"].default_value = 1.0
+    nt.links.new(t.outputs["Color"], mul.inputs["A"])
+    nt.links.new(mx.outputs[0], mul.inputs["B"])
+    em = nt.nodes.new("ShaderNodeEmission")
+    nt.links.new(mul.outputs["Result"], em.inputs["Color"])
+    nt.links.new(em.outputs[0], out.inputs["Surface"])
+    return m
+
+
+def pictures(built):
+    os.makedirs(LOOK, exist_ok=True)
+    flat_look(None)
+    s = bpy.context.scene
+    img = bpy.data.images.load(PALETTE, check_existing=False)
+    um = unlit_mat(img)
+    for ob in s.objects:
+        if ob.type == "MESH":
+            ob.data.materials.clear()
+            ob.data.materials.append(um)
+    # six sides and close, one good at a time
+    for name, ob in built.items():
+        for o in s.objects:
+            o.hide_render = o.type == "MESH" and o is not ob
+        s.render.resolution_x = s.render.resolution_y = 280
+        t = Vector((0, 0, 0.5))
+        d = 2.4
+        shots = []
+        tmp = os.path.join(LOOK, "_" + name)
+        os.makedirs(tmp, exist_ok=True)
+        for k, off in enumerate([(0, -d, 0.85), (d, 0, 0.85), (0, d, 0.85), (-d, 0, 0.85), (0.01, -0.3, d),
+                                 (0.01, -0.3, -d)]):
+            cam_at(t + Vector(off), t, lens=50)
+            p = os.path.join(tmp, "%d.png" % k)
+            render(p)
+            shots.append(p)
+        cam_at(t + Vector((0.9, -1.5, 0.55)), t + Vector((0, 0, 0.05)), lens=50)
+        p = os.path.join(tmp, "close.png")
         render(p)
         shots.append(p)
-    cam_at(t + Vector((1.0, -1.7, 0.6)), t + Vector((0, 0, 0.05)), lens=50)
-    p = os.path.join(tmp, "close.png")
-    render(p)
-    shots.append(p)
-    grid(shots, 7, os.path.join(LOOK, name + "_views.png"))
-
-
-def sheet():
-    """All the goods, new (top) and old (under), from the market camera's side and height."""
-    reset()
-    studio(1800, 420)
-    old_img = bpy.data.images.load(os.path.join(OLD, "goods_palette.png"))
-    oldm = bpy.data.materials.new("old")
-    oldm.use_nodes = True
-    bs = next(n for n in oldm.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-    tx = oldm.node_tree.nodes.new("ShaderNodeTexImage")
-    tx.image = old_img
-    tx.interpolation = "Closest"
-    oldm.node_tree.links.new(tx.outputs["Color"], bs.inputs["Base Color"])
-    newm = material()
-    for k, name in enumerate(ORDER):
-        for row, (path, m) in enumerate(((os.path.join(OUT, name + ".glb"), newm),
-                                        (os.path.join(OLD, name + ".glb"), oldm))):
+        grid(shots, 7, os.path.join(LOOK, name + "_views.png"))
+    for o in s.objects:
+        o.hide_render = False
+    # the sheet: new (this build), v2, v1, from the market camera's angle
+    s.render.resolution_x, s.render.resolution_y = 1800, 620
+    for o in list(s.objects):
+        if o.type == "MESH" and o.name not in built:
+            bpy.data.objects.remove(o)
+    rows = [("new", OUT, img), ("v2", os.path.join(ART, "retired_v2"), None), ("v1", os.path.join(ART, "retired_v1"), None)]
+    for r, (label, folder, im) in enumerate(rows):
+        if im is None:
+            im = bpy.data.images.load(os.path.join(folder, "goods_palette.png"), check_existing=False)
+        m = unlit_mat(im, "unlit_" + label)
+        for k, name in enumerate(ORDER):
+            path = os.path.join(folder, name + ".glb")
             if not os.path.exists(path):
                 continue
             before = set(bpy.data.objects)
@@ -876,26 +1055,12 @@ def sheet():
                     o.data.materials.clear()
                     o.data.materials.append(m)
                 if o.parent is None:
-                    o.location = Vector((k * 1.6 - 7.2, 0, 0 if row == 0 else -1.7))
-    # the market camera looks down 14 degrees from the front (-Y in Blender)
+                    o.location = Vector((k * 1.6 - 7.2, 0, -1.75 * r))
+    for name, ob in built.items():
+        ob.hide_render = True
     a = math.radians(14)
-    cam_at((0, -40 * math.cos(a), 40 * math.sin(a) - 0.3), (0, 0, -0.3), ortho=17.0)
-    render(os.path.join(LOOK, "goods_old_new.png"))
-
-
-def main():
-    os.makedirs(OUT, exist_ok=True)
-    os.makedirs(ART, exist_ok=True)
-    save_palette()
-    bad = 0
-    for name in ONLY:
-        bad += build(name)
-    print("GOODS DONE inside-out %d" % bad)
-    if LOOK:
-        os.makedirs(LOOK, exist_ok=True)
-        for name in ONLY:
-            views(name)
-        sheet()
+    cam_at((0, -40 * math.cos(a), 40 * math.sin(a) - 1.4), (0, 0, -1.4), ortho=18.0)
+    render(os.path.join(LOOK, "goods_sheet.png"))
 
 
 main()
