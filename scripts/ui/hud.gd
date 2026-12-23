@@ -12,6 +12,8 @@ var lever := ControlState.new()
 var fire_btn := ControlState.new()
 ## The flight controls: a 3D cockpit console along the bottom of the screen (scripts/ui/console.gd).
 var console: Console
+## The hand opened in flight by a tap on the towed line (HandView, the trade screen's owner's).
+var hand_view: HandView
 ## Retired with the flat controls (see _build_flat_controls): dock, leave and chart are keys on the console now.
 var dock_btn: Button
 var leave_btn: Button
@@ -112,6 +114,10 @@ func setup(m: Main) -> void:
 	add_child(root)
 	_build_flight()
 	_build_top()
+	hand_view = HandView.new()
+	hand_view.name = "HandView"
+	hand_view.main = m
+	add_child(hand_view)
 	port = PortUI.new()
 	port.main = m
 	root.add_child(port)
