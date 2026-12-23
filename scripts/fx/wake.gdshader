@@ -65,7 +65,7 @@ uniform vec2 near_fade = vec2(30.0, 160.0); // bulge stars above the galaxy top 
 
 varying float v_stir;
 const float SMALL_DUST = -0.7; // the small wake's dust and edge against the fold's: hardly any dust, a faint edge
-const float SMALL_GLINT = 1.0;
+const float SMALL_GLINT = 1.6; // (1 until 2026-12-23: the edge hardly showed on a phone over black space)
 varying vec2 v_shape; // the ribbon (mode 2): UV2, its size as a share of the fold's (the small wake, Galaxy._shape) and the lens's share
 varying vec3 v_world;
 varying float v_tw; // stars: this frame's twinkle (a brightness factor near 1)

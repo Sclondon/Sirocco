@@ -596,7 +596,11 @@ regeneration (`git checkout -- <file>`, then `--import`).
   one every `RIBBON_STEP` along the stern's path, filled between frames along the arc flown (Hermite from the
   headings), each square to the ship's heading then. A section never moves after it is laid; it only widens
   (its `back` grows with age x the speed it was laid at) and fades. On the inside of a turn a side stops at
-  `RIBBON_INNER` (0.85) of the turn's radius, eased along the strip and soft-min'd into the half-width. Before, the
+  `RIBBON_INNER` (0.85) of the turn's radius, eased along the strip (a plain min) and soft-min'd into the half-width
+  over `RIBBON_ROUND` x the wake's size share; the side is squeezed, not cut: every line across keeps its share of
+  it, so both arms and their crests stay whole and bunch on the inside (the user, 2026-12-23: "The wake disappears
+  when you turn"; before, a soft min chained along the strip crept below zero and pulled the small wake's inner side
+  past the middle, and the cut side faded, so in any cruise turn one arm went and the other was faint). Before, the
   strip was rebuilt each frame from the 26-unit trail with its width by distance behind the ship, so in a turn the V
   swung with the ship, and its inner side (half-width ~238 against a ~260 turn radius) folded back over itself.
   `tools/wake_probe.gd` counted hundreds of folded edges in every turn at 60, 30 and 20 fps; now there are 0.
@@ -654,13 +658,14 @@ regeneration (`git checkout -- <file>`, then `--import`).
   (stirred stars stretched, haze read displaced: `stretch_k`, `haze_bend`) stays.
   **The small wake** (the user, 2026-12-23: "You should always leave a small wake"): the same ribbon at any speed,
   from nothing at rest. The strength is speed / 320. At cruise (0.125) it is `SMALL_W` (0.085) of the fold's size (about four ship widths across at the foot of the screen),
-  with `SMALL_AMP` (0.4) of the light (`_small_alpha`). Each section carries its size share and its lens share in
+  with `SMALL_AMP` (0.65, was 0.4) of the light (`_small_alpha`). Each section carries its size share and its lens share in
   UV2 (`_shape`, `_lens_share`), so the fold's wave swells out of it and sinks back into it as one ribbon.
   **The lens pass runs only for a fold's wave** (`Galaxy.lens_on()`: the ship's own at `LENS_FROM` 0.25 or more, a
   let-go one from a fold, or a highliner's driven one). The small wake bends nothing. Its dust threads and crest edge
-  are faint: hardly any dust, a faint edge (`SMALL_DUST` -0.7, `SMALL_GLINT` 1, in wake.gdshader), so the towed cards stand alone in it.
+  are faint: hardly any dust, an edge you can see over black space on a phone (`SMALL_DUST` -0.7, `SMALL_GLINT` 1.6, was 1, in wake.gdshader).
   It swells in hard turns (`TURN_W`) and on a dash (`DASH_W`, read from `main.dash._t`), and stays under `LENS_FROM`.
-  In a cruise turn tighter than its width, only the cut inner side fades, so the outer arm stays.
+  In every turn both arms stay (squeezed on the inside, above). `tools/wake_turn_clip.gd` films cruise, gentle turns,
+  full lock both ways, a slalom, a dash in a turn and a fold with a turn at 390x844.
   Cost: cruising at 390x844 on the desktop (vsync off) took 9.1-9.6 ms a frame without the lens, against 9.9-11.4 ms
   with it forced on (what cruising cost before, when the faint ribbon kept the lens on). Numbers Claude's.
   Cost (390x844, first version): desktop GPU +0.1-0.2 ms in the main pass and 0.25-0.38 ms for the slope picture,

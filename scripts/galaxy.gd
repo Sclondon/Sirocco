@@ -91,7 +91,7 @@ const RELEASE_OFF := 0.35 # and one that falls under this from folding is let go
 ## of the fold's size, from nothing at rest; the fold's wave swells out of it and sinks back into it. Claude's numbers.
 const CRUISE_W := 0.125 # the strength at cruise (40 / FOLD_SPEED)
 const SMALL_W := 0.085 # its width, a share of the fold's (about three to four ship widths across at the foot of the screen)
-const SMALL_AMP := 0.4 # its light at cruise (faint: the towed cards stand alone in it)
+const SMALL_AMP := 0.65 # its light at cruise (0.4 until the user's "The wake disappears when you turn": too faint to see on a phone)
 const LENS_FROM := 0.25 # the lens pass is on only while a wave this strong (a fold's) is drawn: lens_on()
 const TURN_W := 0.06 # the small wake stronger in a hard turn (at TURN_FULL radians a second)
 const TURN_FULL := 1.2
@@ -610,8 +610,8 @@ func _lay_ribbon(wk: Wave, pos: Vector3, fwd: Vector3, speed: float, delta: floa
 ## shader's distance behind) is how far the ship had gone since laying it at the speed it was laid at, so the V opens
 ## where it was left, the same shape as before on a straight run. Its sides reach the half-width for that, except on the
 ## inside of a turn, where they stop at RIBBON_INNER of the turn's radius (sections there are rays from the turn's
-## middle: past it the inner edge would run backward), and UV.x says how far across that is, so the shader's crests
-## and churn keep their places and the inner arm is only cut short.
+## middle: past it the inner edge would run backward); that side is squeezed to fit, every line across keeping its
+## share of it (UV.x), so the shader's crests and churn bunch toward the path and both arms stay whole.
 ## Every live wake into the one ribbon mesh (one surface, one draw): the ship's own, then the free ones settling.
 ## A free wave that draws nothing any more is dropped.
 func _build_ribbons(pos: Vector3, fwd: Vector3) -> void:
@@ -854,12 +854,13 @@ func _wave_arrays(wk: Wave, pos: Vector3, fwd: Vector3, now_w: float) -> Array:
 		lim_plus[k] = minf(lim_plus[k], lim_plus[k + 1])
 		lim_minus[k] = minf(lim_minus[k], lim_minus[k + 1])
 	# ease the limits in and out along the strip (at most RIBBON_EASE across per unit along), so the inner edge bends
-	# into a turn instead of stepping in where the turn starts
+	# into a turn instead of stepping in where the turn starts (a plain min: a soft one chained section to section
+	# crept lower at every step, and pulled the small wake's inner side past the middle in any turn)
 	for lim in [lim_plus, lim_minus]:
 		for k in range(1, n):
-			lim[k] = _soft_min(lim[k], lim[k - 1] + RIBBON_EASE * pts[k].distance_to(pts[k - 1]))
+			lim[k] = minf(lim[k], lim[k - 1] + RIBBON_EASE * pts[k].distance_to(pts[k - 1]))
 		for k in range(n - 2, -1, -1):
-			lim[k] = _soft_min(lim[k], lim[k + 1] + RIBBON_EASE * pts[k].distance_to(pts[k + 1]))
+			lim[k] = minf(lim[k], lim[k + 1] + RIBBON_EASE * pts[k].distance_to(pts[k + 1]))
 	var top := global_position.y
 	# columns across each section at the shader's lines (edges, crests at 0.74, the churn down the middle), so a fanned
 	# quad in a turn can't bend those lines at its diagonal (one quad from edge to edge drew them as zig zags there)
@@ -877,21 +878,22 @@ func _wave_arrays(wk: Wave, pos: Vector3, fwd: Vector3, now_w: float) -> Array:
 		var at := pts[k]
 		at.y = lerpf(pos.y - 5.0, top - 8.0, smoothstep(0.0, RIBBON_SINK, back[k]))
 		var hw := _ribbon_half(back[k], shp[k])
-		var a := _soft_min(hw, lim_minus[k])
-		var b := _soft_min(hw, lim_plus[k])
+		var rnd := RIBBON_ROUND * maxf(shp[k], 0.05) # (the rounding at the wake's own size: 14 units was most of the small wake)
+		var a := _soft_min(hw, lim_minus[k], rnd)
+		var b := _soft_min(hw, lim_plus[k], rnd)
+		# red: how far in from its edge, for the shader to fade the edges, the same as on a straight run
+		var inn_k := 1.0 / (0.3 * hw + 2.0)
 		for j in cols:
 			var f: float = RIBBON_COLS[j]
-			var across := maxf(f * hw, -a) if f < 0.0 else minf(f * hw, b)
+			# the inner side of a turn is squeezed toward the path, crests and all, never cut (the user, 2026-12-23: "The
+			# wake disappears when you turn"): its edge stops short of the turn's middle as before, and every line across
+			# keeps its share of that side, so both arms stay whole and bunch on the inside as a boat's do
+			var across := f * (a if f < 0.0 else b)
 			verts[k * cols + j] = at + sides[k] * across
-			uvs[k * cols + j] = Vector2(0.5 + 0.5 * across / hw, back[k])
+			uvs[k * cols + j] = Vector2(0.5 + 0.5 * f, back[k])
 			uv2s[k * cols + j] = Vector2(shp[k], lns[k]) # (UV2: the size share and the lens share, for both shaders)
-			# red: how far in from the nearer of the two sides as they really end (a turn can cut one short), for the shader
-			# to fade the edges; from the nearer, so a side cut short dims the middle too and both halves fade together
-			var inn := minf(across + a, b - across)
-			# (the small wake is narrow beside a tight cruise turn: there only the cut side fades, so the outer arm stays)
-			inn = lerpf(across + a if across < 0.0 else b - across, inn, smoothstep(SMALL_W, 1.0, shp[k]))
 			# green and blue: the across direction in the world (the shader's lens shifts the medium that way)
-			colors[k * cols + j] = Color(clampf(inn / (0.3 * hw + 2.0), 0.0, 1.0), 0.5 + 0.5 * sides[k].x, 0.5 + 0.5 * sides[k].z, alpha[k])
+			colors[k * cols + j] = Color(clampf((1.0 - absf(f)) * hw * inn_k, 0.0, 1.0), 0.5 + 0.5 * sides[k].x, 0.5 + 0.5 * sides[k].z, alpha[k])
 	# one winding, seen from above (the play camera always is; the wake settles before an orbit): clockwise as seen
 	var idx := PackedInt32Array()
 	idx.resize((n - 1) * (cols - 1) * 6)
@@ -910,14 +912,17 @@ func _wave_arrays(wk: Wave, pos: Vector3, fwd: Vector3, now_w: float) -> Array:
 	return [verts, uvs, colors, idx, uv2s]
 
 
-## The lesser of a and b, rounded where they meet (never more than either), so the inner edge has no corner there.
-func _soft_min(a: float, b: float) -> float:
+## The lesser of a and b, rounded where they meet over about k (never more than either, at most k / 4 less, and never
+## under half the lesser), so the inner edge has no corner there. (The log-sum form it replaced took up to 0.7 k off,
+## and with k bigger than the small wake it went below zero: the inner edge crossed to the other side.)
+func _soft_min(a: float, b: float, k := RIBBON_ROUND) -> float:
 	if b == INF:
 		return a
 	if a == INF:
 		return b
 	var lo := minf(a, b)
-	return lo - RIBBON_ROUND * log(1.0 + exp(-absf(a - b) / RIBBON_ROUND))
+	var h := maxf(k - absf(a - b), 0.0) / k
+	return maxf(lo - h * h * k * 0.25, lo * 0.5)
 
 
 ## The ribbon's half-width at a distance behind the bow wave's point (wake_field.gdshaderinc sums the same): rounded
