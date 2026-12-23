@@ -27,7 +27,7 @@ extends Node
 ##   - Solid: the player's ship is pushed off its hull, free ships steer round it (Solids.near).
 ## Numbers Claude's picks (DESIGN.md "Derelicts").
 
-const AT_ONCE := 4 # derelicts in the galaxy at a time
+const AT_ONCE := 8 # derelicts in the galaxy at a time (about 12-18 heard in a run)
 const LIFE_MIN := 10.0 # days a distress signal lasts
 const LIFE_MAX := 20.0
 const GAP_MAX := 3.0 # days between one ending and the slot's next starting
