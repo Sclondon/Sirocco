@@ -124,7 +124,7 @@ func _draw() -> void:
 			var tw := font.get_string_size(ts, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
 			var at := sp + Vector2(-(tw + 24.0) * 0.5, 12.0)
 			draw_circle(at + Vector2(9, 0), 10.0, Color(0, 0, 0, 0.7))
-			draw_circle(at + Vector2(9, 0), 8.0, tc)
+			Icon.draw_coin(self, at + Vector2(9, 0), 8.0, Icon.coin_mod(tc))
 			draw_string_outline(font, at + Vector2(24, 9), ts, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 6, Color(0, 0, 0, 0.7))
 			draw_string(font, at + Vector2(24, 9), ts, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, tc)
 

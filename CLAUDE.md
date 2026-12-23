@@ -1741,3 +1741,14 @@ regeneration (`git checkout -- <file>`, then `--import`).
   still builds its flat spiral button, and `Console` hides it each frame (so `fold_drive.gd` needed no edit).
 - Flight controls (`Console`) read touches in `_input` so several fingers work at once; menus use plain Buttons.
 - The dev panel is on in editor Play runs and with `-- --dev`.
+- **The coin** (the user, 2026-12-23: "The gold icon should have the sirocco logo on the coin, and we should make a
+  model of the coin"): `tools/build_coin.py` (Blender) builds a thick worn gold coin, Gust struck in relief on the
+  face from `bake_backs.gd mark_polys(1)`'s sums, a raised rim, a reeded edge, the mark's star in a ring of studs on
+  the back; vertex colours, one material, 1.8k triangles, no LODs or shadow meshes (`art/coin/coin.blend`,
+  `assets/models/coin/coin.glb`, face toward Godot +Z). The same run renders the money icon from the front:
+  `assets/ui/coin/coin.png` (256 px) and `coin_small.png` (64 px, from the .blend's `CoinSmall`: the mark struck
+  bolder so the swirl reads at 10-16 px). `Icon.draw_coin(ci, at, r, mod)` draws it on any canvas item at its
+  radius, the small render under `Icon.COIN_SMALL_PX` (24) screen px, each size filtered down once and kept;
+  `Icon.coin_mod(c)` stains it for a non-gold colour (a red "can't afford"). Every money icon uses it: Icon "coin"
+  (and the trader's coin), card prices, the toll on the look-at label, the reputation panel. The old drawn coin is
+  kept as Icon "coin_v1" (retired, unused). Look and numbers Claude's.

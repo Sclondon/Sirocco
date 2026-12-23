@@ -507,8 +507,7 @@ func _star(at: Vector2, s: float, c: Color) -> void:
 
 
 func _coin(at: Vector2, r: float) -> void:
-	_c.draw_circle(at, r, GOLD, true, -1.0, true)
-	_c.draw_arc(at, r * 0.6, 0.0, TAU, 24, Color(0.45, 0.3, 0.05), 2.5, true)
+	Icon.draw_coin(_c, at, r) # the coin model; before, a gold disc with a ring
 
 
 func _hourglass(at: Vector2, s: float, c: Color) -> void:

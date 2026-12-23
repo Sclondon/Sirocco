@@ -553,11 +553,10 @@ func _text(s: Vector2, dim: Color) -> void:
 	var r := pf * 0.26 if price_text == "" else 0.0
 	var py := s.y * (PRICE.position.y + PRICE.size.y * 0.5)
 	var px := (s.x - pw - r * 2.6) * 0.5
-	var coin := Color(1.0, 0.78, 0.35) * dim
+	var coin := Color.WHITE * dim
 	coin.a = 1.0
-	if r > 0.0:
-		draw_circle(Vector2(px + r, py), r, coin, true, -1.0, true)
-		draw_circle(Vector2(px + r, py), r * 0.55, Color(0.35, 0.22, 0.08), false, maxf(1.0, r * 0.22), true)
+	if r > 0.0: # the coin model (Icon.draw_coin); the drawn coin before it was a gold disc with a ring
+		Icon.draw_coin(self, Vector2(px + r, py), r, coin)
 	var pc := price_color * dim
 	pc.a = 1.0
 	var pb := py + (FONT.get_ascent(pf) - FONT.get_descent(pf)) * 0.5 - pf * 0.06
