@@ -1,5 +1,7 @@
 class_name HoldView
 extends Node3D
+## RETIRED 2026-12-23 (the user: "Havjng your ship up here doesn't make sense after you land"): kept, not to be shown
+## (PortUI.HOLD_SCENE = false). The polish pass below was stopped part way. See CLAUDE.md.
 ## Your ship over the port with its cargo hold open (the user, 2026-12-23, of the trade screen: "we need to make the
 ## top ui part look like your ship and cargo hold"). v2, after the coordinator's notes on v1 (a box of a bay over a
 ## hidden hull): the whole ship you fly, its own model and texture, seen side on across the top of the screen, nose
@@ -25,23 +27,35 @@ const RIB_GAP := 2.0 # authored metres between ribs, before the bay is scaled
 
 const STRIP_H := 0.072 # the readout strip's height, of the area's width
 const STRIP_W := 0.84 # its width, of the area's
-const STRIP_SINK := 0.5 # of the strip's height that sits over the ship's spine
-const SHIP_SPAN := 0.97 # the ship's length, of the area's width
-const SHIP_MAX := 0.46 # at most this much of the area's height
+const STRIP_SINK := -0.15 # of the strip's height that sits over the ship's spine (less than 0: a gap, the outline whole)
+const SHIP_SPAN := 0.74 # the ship's length, of the area's width
+const SHIP_MAX := 0.56 # at most this much of the area's height
 const SIDE_TILT := 0.05 # rad: seen a little from below
-const BAY_LEN := 0.5 # the bay's opening, of the ship's length as drawn
-const BAY_TALL := 0.24 # its height, of the ship's height as drawn
-const BAY_UP := 0.07 # its sill's foot over the belly line, of the ship's height
+const BAY_LEN := 0.42 # the bay's opening, of the ship's length as drawn
+const BAY_TALL := 0.22 # its height, of the ship's height as drawn
+const BAY_TILT := -0.3 # rad: the bay turned a little to show its ceiling and depth
+const DOOR_OPEN := 1.85 # rad the leaves fold out to, about their hinges at the opening's top and foot
+const ARM_IN := 6.0 # canvas units the rail's arms run up into the hull's outline (hidden behind it)
+const RAIL_PAD := 0.1 # the rail runs this much of a card's width past the hand's ends
+const BAY_UP := 0.15 # its sill's foot over the belly line, of the flank's height there
+const BAY_FLANK := 0.5 # at most this much of the flank's height (spine to belly over the bay)
 const HANG := 0.03 # the clamps' drop from the rail to a card's top, of the area's width
 const MARGIN := 0.02 # the rail's and cards' inset from the area's sides, of its width
-const CARD_MIN := 0.42 # the cards keep at least this much of the area's height, tucking up into the bay if need be
+const CARD_MIN := 0.36 # the cards keep at least this much of the area's height, tucking up into the bay if need be
 const CARD_ASPECT := 0.6 # a card's width over its height (3:5)
+
+const KEY := 1.5 # the ship's light, as the ships page's: key, fill (in place of ambient), warm rim from the planet
+const FILL := 0.35
+const RIM := 0.3
+const IDLE_GLOW := 0.15 # the engines idling while docked (EngineGlow.power), and their glow drawn smaller
+const IDLE_GLOW_SIZE := 0.55
+const DRIFT := 1.5 # canvas units the ship drifts, slowly (about a pixel on a phone)
 
 const SHINE_LAYER := 1 << 16 # render layer 17: the ship and hold, lit by their own key light, planetshine and bay light
 const BAY_LAYER := 1 << 17 # render layer 18: the bay's inside, lit by its own lamp alone (the ship's key light washed it white)
 
 ## Draw order of the hold's parts over the hull, back to front (the hold is cut into the hull: no depth test).
-const ORDER := {"Shell": 1, "Rails": 2, "FloorLight": 2, "Clamp": 3, "Rib": 4, "Lamp": 5, "Door": 6, "Lintel": 7,
+const ORDER := {"Shell": 1, "Rails": 2, "FloorLight": 2, "Clamp": 3, "Crate": 3, "Rib": 4, "Lamp": 5, "Door": 10, "Lintel": 7,
 	"Sill": 7, "JambL": 7, "JambR": 7, "Strip": 8, "HangRail": 8, "Hanger": 9}
 
 const AMBER := Color(1.0, 0.72, 0.35)
@@ -67,7 +81,15 @@ var _doors: Array[MeshInstance3D] = [] # the upper leaf, then the lower
 var _spill: MeshInstance3D # the light falling from the bay onto the cards
 var _light: OmniLight3D
 var _key: DirectionalLight3D
+var _fill: DirectionalLight3D
 var _shine: DirectionalLight3D
+var _craft: Node3D # the ship and its bay: drifts a pixel or two (_process)
+var _crates: MultiMeshInstance3D
+var _arms: MultiMeshInstance3D
+var _drift_px := 1.0 # DRIFT canvas units in m at DEPTH (layout)
+var _arm_x := PackedFloat32Array() # the rail's arms across (canvas units)
+var _clamp_x := PackedFloat32Array() # the cradles across, in the bay's frame
+var _t := 0.0
 var _area := Rect2()
 var _ship := Rect2() # the ship as drawn
 var _card := Rect2()
@@ -89,8 +111,10 @@ var _strip_box: PanelContainer
 func setup(m: Main) -> void:
 	main = m
 	m.cam.add_child(self)
+	_craft = Node3D.new() # the ship and its bay, which drift together; the rail and the cards stay still
+	add_child(_craft)
 	_bay = Node3D.new()
-	add_child(_bay)
+	_craft.add_child(_bay)
 	_rail = Node3D.new()
 	add_child(_rail)
 	var glb: Node = (load("res://assets/models/hold/hold.glb") as PackedScene).instantiate()
@@ -98,12 +122,13 @@ func setup(m: Main) -> void:
 		_parts[String(c.name)] = c
 	for k in ["Shell", "Rails", "FloorLight", "Lintel", "Strip", "Sill", "JambL", "JambR", "Door", "HangRail"]:
 		var mi: MeshInstance3D = _parts[k]
+		mi.owner = null
 		mi.get_parent().remove_child(mi)
 		mi.transform = Transform3D.IDENTITY
 		(_rail if k == "HangRail" else _bay).add_child(mi)
 		_draw[k] = mi
 	(_parts["Strip"] as MeshInstance3D).visible = false # (v1's bronze plate: the readouts sit on the spine now)
-	for k in ["Rib", "Clamp", "Lamp", "Hanger"]:
+	for k in ["Rib", "Clamp", "Lamp", "Hanger", "Crate", "RailArm"]:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = (_parts[k] as MeshInstance3D).mesh
@@ -112,6 +137,12 @@ func setup(m: Main) -> void:
 		if k == "Hanger":
 			_rail.add_child(mmi)
 			_hangers = mmi
+		elif k == "RailArm":
+			_rail.add_child(mmi)
+			_arms = mmi
+		elif k == "Crate":
+			_bay.add_child(mmi)
+			_crates = mmi
 		else:
 			_bay.add_child(mmi)
 			_ribs.append(mmi)
@@ -137,6 +168,7 @@ func setup(m: Main) -> void:
 		for s in mesh.get_surface_count():
 			var mat := (mesh.surface_get_material(s) as BaseMaterial3D).duplicate() as BaseMaterial3D
 			_over(mat, int(ORDER[k]))
+			mat.disable_ambient_light = true # lit by the bay's lamp alone: dark corners, depth
 			mesh.surface_set_material(s, mat)
 		if mi is MeshInstance3D:
 			(mi as MeshInstance3D).mesh = mesh
@@ -155,26 +187,33 @@ func setup(m: Main) -> void:
 	_light.position = Vector3(0, H * 0.3, -D * 0.2)
 	_bay.add_child(_light)
 	_spill = MeshInstance3D.new()
-	_spill.mesh = QuadMesh.new()
-	_spill.material_override = Fx.card_mat("glow", Color(1.0, 0.72, 0.42) * 0.22)
+	_spill.mesh = _cone_mesh()
+	_spill.material_override = Fx.card_mat("glow", Color(1.0, 0.7, 0.4) * 0.3)
 	add_child(_spill)
-	# the ship's light: a key from the upper front, as on the ships page, and planetshine from below in the world's
-	# colour; only the ship and hold take them (their own render layer), so the world's lights don't move with the view
+	# the ship's light, as on the ships page (HoloStage): one strong key from the sun's side, a soft cool fill in place of
+	# the scene's warm ambient (which the hull's materials skip: it washed them to pink clay), and a thin warm rim from
+	# the planet below; only the ship and hold take them (their own render layer)
 	_key = DirectionalLight3D.new()
 	_key.light_cull_mask = SHINE_LAYER
-	_key.light_energy = 0.4
-	_key.light_color = Color(1.0, 0.95, 0.88)
+	_key.light_energy = KEY
+	_key.light_color = Color(1.0, 0.93, 0.84)
 	_key.basis = Basis.looking_at(Vector3(0.45, -0.55, -0.7))
 	add_child(_key)
+	_fill = DirectionalLight3D.new()
+	_fill.light_cull_mask = SHINE_LAYER
+	_fill.light_energy = FILL
+	_fill.light_color = Color(0.75, 0.82, 1.0)
+	_fill.basis = Basis.looking_at(Vector3(-0.3, -0.2, -1.0))
+	add_child(_fill)
 	_shine = DirectionalLight3D.new()
 	_shine.light_cull_mask = SHINE_LAYER
-	_shine.light_energy = 0.45
-	_shine.basis = Basis.looking_at(Vector3(-0.2, 0.8, -0.55))
+	_shine.light_energy = RIM
+	_shine.basis = Basis.looking_at(Vector3(0.1, 0.85, 0.5)) # from below and behind: a rim on the lower edge
 	add_child(_shine)
 	_light.light_cull_mask = BAY_LAYER
 	for c in find_children("*", "GeometryInstance3D", true, false):
 		var inside := false
-		for k in ["Shell", "Rails", "FloorLight", "Clamp", "Rib", "Lamp"]:
+		for k in ["Shell", "Rails", "FloorLight", "Clamp", "Rib", "Lamp", "Crate"]:
 			inside = inside or c == _draw[k]
 		(c as VisualInstance3D).layers = BAY_LAYER if inside else SHINE_LAYER
 	_build_strip()
@@ -221,9 +260,17 @@ func set_hull(h: int) -> void:
 		_hull.queue_free()
 	var model := String(Data.HULLS[h]["model"])
 	_hull = Models.fleet(model)
-	add_child(_hull)
+	_craft.add_child(_hull)
 	for c in _hull.find_children("*", "GeometryInstance3D", true, false):
 		(c as VisualInstance3D).layers = SHINE_LAYER
+	for c in _hull.find_children("*", "MeshInstance3D", true, false): # its own copies, without the scene's ambient
+		var mi := c as MeshInstance3D
+		for s in mi.mesh.get_surface_count():
+			var hm := mi.get_active_material(s) as BaseMaterial3D
+			if hm != null:
+				hm = hm.duplicate() as BaseMaterial3D
+				hm.disable_ambient_light = true
+				mi.set_surface_override_material(s, hm)
 	_pts.clear() # its outline, sampled before the glow is hung on it
 	for c in _hull.find_children("*", "MeshInstance3D", true, false):
 		var mi := c as MeshInstance3D
@@ -236,26 +283,47 @@ func set_hull(h: int) -> void:
 	_standing = box.size.y > box.size.z
 	_glow = EngineGlow.new()
 	_hull.get_child(0).add_child(_glow)
-	_glow.setup(Data.engine_for(model))
-	_glow.power = 0.35
-	# the plating round the opening in the hull's own colour (its texture's mean, a little worn darker; its texture laid on
-	# triplanar read as camouflage noise)
+	var e: Dictionary = Data.engine_for(model).duplicate() # idling while docked: a smaller glow (the Mantle's big one
+	e["size"] = float(e.get("size", 0.4)) * IDLE_GLOW_SIZE # cost 1.8 ms a frame in fill)
+	if e.has("ring"):
+		e["ring"] = float(e["ring"]) * IDLE_GLOW_SIZE
+	e["len"] = float(e.get("len", 2.0)) * IDLE_GLOW_SIZE
+	_glow.setup(e)
+	_glow.power = IDLE_GLOW
+	# the coaming round the opening: the hull's own colour (its texture's mean), darker, as a lip cut in the plating
 	var src := _hull_material(_hull)
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.45, 0.4, 0.34)
+	m.albedo_color = Color(0.3, 0.27, 0.23)
 	if src != null:
-		m.albedo_color = _mean_colour(src) * 0.8
-	m.metallic = 0.45
-	m.roughness = 0.55
+		m.albedo_color = _mean_colour(src) * 0.55
+	m.metallic = 0.5
+	m.roughness = 0.5
+	m.disable_ambient_light = true
 	_over(m, int(ORDER["Lintel"]))
 	for k in ["Lintel", "Sill", "JambL", "JambR"]:
 		(_parts[k] as MeshInstance3D).material_override = m
 	var dm := m.duplicate() as StandardMaterial3D # the doors draw just before the plating, over the bay
 	dm.render_priority = int(ORDER["Door"])
+	if src != null:
+		dm.albedo_color = _mean_colour(src) * 0.85 # the leaves are hull plating
 	for d in _doors:
 		d.material_override = dm
 	if _area.size != Vector2.ZERO:
 		layout(_area)
+
+
+## The bay's light falling: a flat trapezoid, 1 wide at its top (y 0), 1.8 at its foot (y -1), both windings; the
+## glow texture read from its middle (top) out to its rim (foot and sides), so it is soft all round and fades down.
+static func _cone_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var p := [Vector3(-0.5, 0, 0), Vector3(0.5, 0, 0), Vector3(0.9, -1, 0), Vector3(-0.9, -1, 0)]
+	var uv := [Vector2(0.0, 0.5), Vector2(1.0, 0.5), Vector2(1.0, 0.0), Vector2(0.0, 0.0)]
+	for tri in [[0, 1, 2], [0, 2, 3], [0, 2, 1], [0, 3, 2]]:
+		for i in tri:
+			st.set_uv(uv[i])
+			st.add_vertex(p[i])
+	return st.commit()
 
 
 static func _mean_colour(m: StandardMaterial3D) -> Color:
@@ -293,6 +361,8 @@ func layout(area: Rect2) -> void:
 	_area = area
 	if main == null or main.cam == null or _hull == null:
 		return
+	_craft.position = Vector3.ZERO # (measured without the drift)
+	_drift_px = absf(_at(Vector2(DRIFT, 0)).x - _at(Vector2.ZERO).x)
 	if main.docked_at >= 0: # the planetshine in the world's colour
 		var look := Data.planet_look(main.docked_at)
 		var col: Color = look.get("dot", look.get("chart", Color(0.9, 0.8, 0.7)))
@@ -308,8 +378,10 @@ func layout(area: Rect2) -> void:
 	var bay_w := _ship.size.x * BAY_LEN
 	var cx := _ship.get_center().x
 	var belly := _belly(cx - bay_w * 0.5, cx + bay_w * 0.5)
-	var foot := belly - ship_h * BAY_UP
-	var open_h := ship_h * BAY_TALL
+	var spine := _edge(cx - bay_w * 0.5, cx + bay_w * 0.5, false) # the flank the bay is cut into: spine to belly
+	var flank := maxf(belly - spine, ship_h * 0.2)
+	var foot := belly - flank * BAY_UP
+	var open_h := minf(ship_h * BAY_TALL, flank * BAY_FLANK)
 	var sill_h := open_h * SILL / H
 	var top := foot - sill_h - open_h
 	var a := _at(Vector2(cx - bay_w * 0.5, top))
@@ -317,7 +389,7 @@ func layout(area: Rect2) -> void:
 	_s = absf(a.y - b.y) / H
 	_bay_w = absf(b.x - a.x) / _s
 	_stretch = _bay_w / W
-	_bay.basis = _view.scaled_local(Vector3.ONE * _s)
+	_bay.basis = (_view * Basis(Vector3.RIGHT, BAY_TILT)).scaled_local(Vector3.ONE * _s)
 	_bay.position = Vector3((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, -DEPTH)
 	for k in ["Shell", "Rails", "FloorLight", "Lintel", "Strip", "Sill"]:
 		(_parts[k] as MeshInstance3D).scale = Vector3(_stretch, 1, 1)
@@ -325,14 +397,18 @@ func layout(area: Rect2) -> void:
 	(_parts["JambR"] as MeshInstance3D).position.x = (_bay_w - W) * 0.5
 	_set_doors()
 	var n := maxi(2, int(round(_bay_w / RIB_GAP)) + 1) # ribs, a cradle between each pair and a lamp on each
+	_clamp_x = PackedFloat32Array()
 	for k in 3:
-		var mm := _ribs[k].multimesh
-		mm.instance_count = n if k != 1 else n - 1
-		for i in mm.instance_count:
+		var rm := _ribs[k].multimesh
+		rm.instance_count = n if k != 1 else n - 1
+		for i in rm.instance_count:
 			var x := -_bay_w * 0.5 + 0.2 + (_bay_w - 0.4) * (float(i) + (0.5 if k == 1 else 0.0)) / float(n - 1)
-			mm.set_instance_transform(i, Transform3D(Basis(), Vector3(x, 0, 0)))
+			rm.set_instance_transform(i, Transform3D(Basis(), Vector3(x, 0, 0)))
+			if k == 1:
+				_clamp_x.append(x)
 	_light.omni_range = maxf(7.0, _bay_w * 0.6) * _s
 	_lay_berths()
+	_lay_crates()
 	# the rail under the belly and the cards hanging from it; tucked up into the bay when the room below is short
 	var m := w * MARGIN
 	var hang := w * HANG
@@ -344,17 +420,27 @@ func layout(area: Rect2) -> void:
 		rail_y = card_top - hang
 	_card = Rect2(area.position.x + m, card_top, w - m * 2.0, area.end.y - card_top)
 	_railr = Rect2(area.position.x + m, rail_y, w - m * 2.0, hang)
-	var ra := _at(Vector2(_railr.position.x, rail_y))
-	var rb := _at(Vector2(_railr.end.x, rail_y))
+	var ra := _at(Vector2(area.get_center().x, rail_y))
 	_rail.basis = _view.scaled_local(Vector3.ONE * _s)
-	_rail.position = Vector3((ra.x + rb.x) * 0.5, ra.y, -DEPTH)
-	(_parts["HangRail"] as MeshInstance3D).scale = Vector3(absf(rb.x - ra.x) / _s / W, 1, 1)
+	_rail.position = Vector3(ra.x, ra.y, -DEPTH)
+	# two arms up from the rail into the hull under the bay's ends, so it hangs from something
+	var mm := _arms.multimesh
+	mm.instance_count = 2
+	_arm_x = PackedFloat32Array()
+	for i in 2:
+		var x := cx + bay_w * (0.36 if i == 1 else -0.36)
+		_arm_x.append(x)
+		var up := _belly(x - 6.0, x + 6.0) - ARM_IN
+		var pa := _at(Vector2(x, rail_y))
+		var pb := _at(Vector2(x, up))
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(1, maxf(0.05, (pb.y - pa.y) / _s), 1)),
+			Vector3((pa.x - _rail.position.x) / _s, 0, 0)))
 	_lay_hangers()
-	# the bay's light falling on the cards
-	var sa := _at(Vector2(cx - bay_w * 0.8, foot))
-	var sb := _at(Vector2(cx + bay_w * 0.8, area.end.y))
-	(_spill.mesh as QuadMesh).size = Vector2(absf(sb.x - sa.x), absf(sb.y - sa.y) * 1.3)
-	_spill.position = Vector3((sa.x + sb.x) * 0.5, sa.y - absf(sb.y - sa.y) * 0.45, -DEPTH - 2.0)
+	# the bay's light falling on the cards: a soft cone from the opening's foot
+	var sa := _at(Vector2(cx - bay_w * 0.45, foot))
+	var sb := _at(Vector2(cx + bay_w * 0.45, area.end.y))
+	_spill.basis = Basis().scaled(Vector3(absf(sb.x - sa.x), absf(sb.y - sa.y), 1.0))
+	_spill.position = Vector3((sa.x + sb.x) * 0.5, sa.y, -DEPTH - 2.0)
 	# the strip over the spine
 	_strip = Rect2(area.get_center().x - w * STRIP_W * 0.5, area.position.y, w * STRIP_W, strip_h)
 	_lay_readouts()
@@ -385,22 +471,30 @@ func _place_ship(top_y: float) -> void:
 
 ## The highest of the hull's lowest points over x0..x1 on screen (so a bay there stays inside the hull's outline).
 func _belly(x0: float, x1: float) -> float:
-	var cols := 10
-	var low := PackedFloat32Array()
-	low.resize(cols)
-	low.fill(-1e9)
+	return _edge(x0, x1, true)
+
+
+## The hull's outline over x0..x1 on screen: bottom, the highest of its lowest points (columns about 16 units wide,
+## so each holds enough of the sampled vertices); else the top, the lowest of its highest points.
+func _edge(x0: float, x1: float, bottom: bool) -> float:
+	var cols := clampi(int((x1 - x0) / 16.0), 1, 12)
+	var edge := PackedFloat32Array()
+	edge.resize(cols)
+	edge.fill(-1e9 if bottom else 1e9)
 	var t := _hull.global_transform
 	for p in _pts:
 		var q := main.cam.unproject_position(t * p)
 		if q.x < x0 or q.x > x1:
 			continue
 		var i := clampi(int((q.x - x0) / (x1 - x0) * cols), 0, cols - 1)
-		low[i] = maxf(low[i], q.y)
-	var out := 1e9
-	for v in low:
-		if v > -1e8:
-			out = minf(out, v)
-	return out if out < 1e8 else _ship.end.y
+		edge[i] = maxf(edge[i], q.y) if bottom else minf(edge[i], q.y)
+	var out := 1e9 if bottom else -1e9
+	for v in edge:
+		if absf(v) < 1e8:
+			out = minf(out, v) if bottom else maxf(out, v)
+	if absf(out) > 1e8:
+		return _ship.end.y if bottom else _ship.position.y
+	return out
 
 
 ## The ship as drawn, on screen (canvas units).
@@ -454,10 +548,50 @@ func _lay_hangers() -> void:
 		if x >= _railr.position.x + 8.0 and x <= _railr.end.x - 8.0:
 			keep.append(x)
 	mm.instance_count = keep.size()
-	var k := clampf(card_size().x / 160.0, 0.5, 1.6) # the jaw about a third of a card across
+	var cw := card_size().x
+	var k := clampf(cw / 160.0, 0.5, 1.6) # the jaw about a third of a card across
 	for i in keep.size():
 		var p := _at(Vector2(keep[i], _railr.position.y))
 		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(k, 1, 1)), Vector3((p.x - _rail.position.x) / _s, 0, 0)))
+	# the bar: from the hand's first card to its last, a little past each, and always over its two arms
+	var lo := INF
+	var hi := -INF
+	for x in _arm_x:
+		lo = minf(lo, x - 10.0)
+		hi = maxf(hi, x + 10.0)
+	for x in keep:
+		lo = minf(lo, x - cw * (0.5 + RAIL_PAD))
+		hi = maxf(hi, x + cw * (0.5 + RAIL_PAD))
+	if lo > hi:
+		return
+	lo = maxf(lo, _railr.position.x)
+	hi = minf(hi, _railr.end.x)
+	var a := _at(Vector2(lo, _railr.position.y))
+	var b := _at(Vector2(hi, _railr.position.y))
+	var bar := _parts["HangRail"] as MeshInstance3D
+	bar.scale = Vector3(absf(b.x - a.x) / _s / W, 1, 1)
+	bar.position.x = ((a.x + b.x) * 0.5 - _rail.position.x) / _s
+
+
+## Crates on the cradles, as many of them as the hold is full (after the deal on the table).
+func _lay_crates() -> void:
+	if _crates == null:
+		return
+	var mm := _crates.multimesh
+	var n := _clamp_x.size()
+	var full := n / 2 if _cap <= 0 else clampi(roundi(float(n) * float(_after) / float(_cap)), 0, n)
+	if _after > 0:
+		full = maxi(full, 1)
+	mm.instance_count = full
+	for i in full:
+		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(_clamp_x[i], 0, 0)))
+
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree() or _craft == null:
+		return
+	_t = fmod(_t + delta, TAU * 100.0)
+	_craft.position = Vector3(sin(_t * 0.31) * 0.6, sin(_t * 0.43 + 1.0), 0.0) * _drift_px # slow, a pixel or two
 
 
 ## A screen point at the ship's depth, in the camera's (this node's) frame.
@@ -490,6 +624,7 @@ func set_readouts(money: int, money_after: int, money_ok: bool, used: int, used_
 		_lay_berths()
 	else:
 		_colour_berths()
+	_lay_crates()
 	(_labels["money"] as Label).text = _thousands(money)
 	var dm := money_after - money
 	var ma := _labels["money_after"] as Label
@@ -558,14 +693,13 @@ func set_open(t: float) -> void:
 func _set_doors() -> void:
 	if _doors.is_empty():
 		return
-	var shut := 1.0 - _open
+	var turn := DOOR_OPEN * smoothstep(0.0, 1.0, _open)
 	for i in 2:
 		var d := _doors[i]
-		d.visible = shut > 0.001
 		var up := i == 0
-		# a leaf's mesh runs from its edge (y 0) to H/2: the upper leaf turned over, hung from the top, the lower from the
-		# bottom, each drawn shut x its length so it rolls into its edge
-		d.transform = Transform3D(Basis(Vector3.BACK, PI if up else 0.0).scaled(Vector3(_stretch, shut, 1.0)),
+		# a leaf's mesh runs from its hinge (y 0) to H/2: the upper leaf turned over, hung from the top, the lower from the
+		# bottom, each folding out toward the camera about its hinge
+		d.transform = Transform3D((Basis(Vector3.BACK, PI if up else 0.0) * Basis(Vector3.RIGHT, turn)).scaled(Vector3(_stretch, 1, 1)),
 			Vector3(0, H * 0.5 if up else -H * 0.5, 0))
 
 

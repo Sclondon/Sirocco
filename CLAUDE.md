@@ -967,6 +967,13 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   (`TradeExchange.set_bay`; past the row's width they scroll as before), and each frame
   `set_hangers(TradeExchange.hanger_xs())` puts a clamp over each card shown. Its doors open with the entrance
   (`set_open`), and the money on its strip counts after a deal.
+  **Retired (the user, 2026-12-23, crossing out the ship and strip on the stills: "Havjng your ship up here doesn't
+  make sense after you land")**: you have landed, so your ship can't hang in the sky over the port. Kept on disk,
+  not to be shown: `scripts/ui/hold_view.gd` (v2 plus an unfinished polish pass: the ship lit as on the ships page
+  with the scene's ambient skipped, a bay fitted into the flank with doors folding out, crates, a light cone, a
+  bronze rail on two arms spanning the hand, a smaller idle engine glow, a slow drift), `tools/build_hold.py`,
+  `assets/models/hold/hold.glb`, `art/hold/hold.blend`, `tools/hold_shots.gd`. `PortUI.HOLD_SCENE = false` turns
+  it off (the port's owner's switch). v1 (a bay box over a hidden hull) was rejected before it.
   **Decision: a port sells one to six kinds** (the user, 2026-12-23: "each planet should only be able to sell 6
   different item types max", then "Some should have less than 6, 6 should just be the max, depends on the
   development and resources of the planet"). `Data.stock(p)` / `Data.sells(p, g)`, from two numbers in each port's

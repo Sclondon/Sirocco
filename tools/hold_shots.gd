@@ -1,13 +1,12 @@
 extends SceneTree
-## Stills of HoldView (your ship and its open hold over the port) with the trade screen's real cards, for hulls named.
-## Until the trade screen hooks it up, this tool puts it over the header and the hold half itself and hides their
-## frames. --hulls=Drifter,Barge (default), --out=<dir>, --time (frame times with and without).
+## Stills of HoldView (your ship and its open hold over the port) as the trade page shows it (PortUI's own), for
+## hulls named. --hulls=Drifter,Barge,Mantle (default), --hand=N kinds of cargo (default 3), --out=<dir>, --time
+## (frame times with and without the scene).
 ## "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tools/hold_shots.gd -- --out=<dir>
 
 var out := "user://hold_shots"
 var hulls: Array = ["Drifter", "Barge", "Mantle"]
-var hand := 0
-var cards: Array[GoodsCard] = []
+var hand := 3
 var timing := false
 var main: Main
 
@@ -41,6 +40,9 @@ func _shot(name: String) -> void:
 	var path := "%s/%dx%d_%s.png" % [out, s.x, s.y, name]
 	img.save_png(path)
 	print("SHOT ", path)
+	var top := img.get_region(Rect2i(0, 0, s.x, int(s.y * 0.4))) # the scene alone, twice the size
+	top.resize(top.get_width() * 2, top.get_height() * 2, Image.INTERPOLATE_LANCZOS)
+	top.save_png(path.replace(".png", "_top.png"))
 
 
 func _ms(sec: float) -> String:
@@ -56,11 +58,6 @@ func _ms(sec: float) -> String:
 	return "%.2f / gpu %.2f" % [(Time.get_ticks_usec() - t) / 1000.0 / maxi(n, 1), gpu / maxi(n, 1)]
 
 
-func _screen_rect(c: Control) -> Rect2:
-	var t := c.get_global_transform_with_canvas()
-	return Rect2(t * Vector2.ZERO, t.basis_xform(c.size))
-
-
 func _run() -> void:
 	main = load("res://main.tscn").instantiate()
 	root.add_child(main)
@@ -70,85 +67,39 @@ func _run() -> void:
 	main.traffic.enabled = false
 	await _wait(3.0) # (the title's glide into the first port)
 	var port: PortUI = main.hud.port
-	var ex = port._exchange
-	var hv := HoldView.new()
-	hv.setup(main)
-	var layer := CanvasLayer.new()
-	layer.layer = 5
-	main.add_child(layer)
-	layer.add_child(hv.overlay)
-	var header: Control = port._header
-	var hold: Control = ex._cols[0]["scroll"]
-	var hold_panel: Control = ex._cols[0]["panel"]
 	for hull: String in hulls:
 		for h in Data.HULLS.size():
 			if Data.HULLS[h]["name"] == hull and main.run.kind != h:
 				main.run.gold += main.run.hull_cost(h) + 100
 				main.buy_hull(h)
-		main.run.cargo[2] = 6
-		main.run.cargo[Data.SPICE] = 3
-		main.run.cargo[4] = 2
-		port.refresh()
-		await _wait(0.5)
-		hv.set_hull(main.run.kind)
-		var hr := _screen_rect(header)
-		var deal := _screen_rect(ex._strip_row)
-		var area := Rect2(hr.position, Vector2(hr.size.x, deal.position.y - hr.position.y))
-		hv.layout(area)
 		var r: RunState = main.run
-		var used := r.capacity() - r.space()
-		hv.set_readouts(r.gold, r.gold - 240, true, used, used + 3, r.capacity(), r.fuel, r.fuel_max())
-		header.modulate.a = 0.0
-		hold_panel.modulate.a = 0.0
-		# a hand on the rail, as the trade screen will hang it: --hand=N cards (default the cargo's kinds), overlapping
-		for c in cards:
-			c.queue_free()
-		cards.clear()
-		var goods: Array = []
 		for g in Data.GOODS.size():
-			if r.cargo[g] > 0:
-				goods.append(g)
-		while goods.size() < hand:
-			goods.append(goods.size() % Data.GOODS.size())
-		var cs := hv.card_size()
-		var cr := hv.card_rect()
-		var step := minf(cs.x + 10.0, (cr.size.x - cs.x) / maxf(goods.size() - 1, 1))
-		var x0 := cr.get_center().x - (step * (goods.size() - 1) + cs.x) * 0.5
-		var xs := PackedFloat32Array()
-		for i in goods.size():
-			var c := GoodsCard.new()
-			c.good = goods[i]
-			c.count = r.cargo[goods[i]]
-			c.price = 100
-			c.position = Vector2(x0 + step * i, cr.position.y)
-			c.size = cs
-			layer.add_child(c)
-			cards.append(c)
-			xs.append(c.position.x + cs.x * 0.5)
-		hv.set_hangers(xs)
-		await _wait(0.6)
-		print("HOLD %s area %s card %s size %s rail %s ship %s xf %s" % [hull, area, cr, cs, hv.rail_rect(), hv._ship, hv._hull.transform])
-		var pb := AABB(hv._pts[0], Vector3.ZERO)
-		for p in hv._pts:
-			pb = pb.expand(p)
-		print("PTS %d %s" % [hv._pts.size(), pb])
-		var o3 := main.cam.global_transform * Vector3(0, 0, -150)
-		var ux := main.cam.global_transform.basis.x
-		var uy := main.cam.global_transform.basis.y
-		print("UNP o %s x10 %s y10 %s scale %s" % [main.cam.unproject_position(o3), main.cam.unproject_position(o3 + ux * 10.0), main.cam.unproject_position(o3 + uy * 10.0), main.cam.global_transform.basis.get_scale()])
+			r.cargo[g] = 0
+		var room := r.capacity()
+		for k in hand:
+			var g := (k * 5 + 2) % Data.GOODS.size()
+			var n := mini(2, room)
+			r.cargo[g] += n
+			room -= n
+		port.refresh()
+		await _wait(0.8)
+		var hv: HoldView = port._holdv
+		if hv == null or not hv.visible:
+			print("HOLD %s: the scene is off" % hull)
+			continue
+		hv.set_readouts(r.gold, r.gold - 240, true, r.capacity() - r.space(), r.capacity() - r.space() + 3, r.capacity(), r.fuel, r.fuel_max())
+		await _wait(0.3)
+		print("HOLD %s area %s card %s rail %s ship %s (%.0f%% of the width)" % [hull, port._holdv_area, hv.card_rect(),
+			hv.rail_rect(), hv._ship, hv._ship.size.x / maxf(port._holdv_area.size.x, 1.0) * 100.0])
 		await _shot("hold_%s" % hull.to_lower())
 		port.modulate.a = 0.0 # (the ship and hold alone)
 		await _wait(0.1)
 		await _shot("hold_%s_bare" % hull.to_lower())
-		hv._bay.visible = false # (the hull alone)
-		await _wait(0.1)
-		await _shot("hold_%s_hull" % hull.to_lower())
-		hv._bay.visible = true
+		port.modulate.a = 1.0
 		hv.set_open(0.4) # (the doors part way)
-		await _wait(0.1)
+		await process_frame
 		await _shot("hold_%s_doors" % hull.to_lower())
 		hv.set_open(1.0)
-		port.modulate.a = 1.0
 		if timing:
 			print("TIME %s with ms/frame %s" % [hull, await _ms(2.0)])
 			hv.visible = false

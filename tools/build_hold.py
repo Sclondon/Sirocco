@@ -149,9 +149,9 @@ def floor_light(bm):
 
 
 def lintel(bm):
-    # the hatch coaming over the opening (the hull itself shows above it, round the readout plate)
-    bevel_box(bm, X0 - 0.45, X1 + 0.45, -0.55, 0.3, Z1, Z1 + 0.22, 0.06)
-    bevel_box(bm, X0 - 0.4, X1 + 0.4, -0.7, -0.5, Z1 - 0.08, Z1 + 0.12, 0.04)  # the lip over the bay
+    # a thin coaming over the opening, flush with the hull's plating (v1's thick plate read as a box stuck on)
+    bevel_box(bm, X0 - 0.2, X1 + 0.2, -0.5, 0.3, Z1, Z1 + 0.16, 0.04)
+    bevel_box(bm, X0 - 0.15, X1 + 0.15, -0.58, -0.46, Z1 - 0.05, Z1 + 0.08, 0.03)  # the lip over the bay
 
 
 def strip(bm):
@@ -159,13 +159,13 @@ def strip(bm):
 
 
 def sill(bm):
-    bevel_box(bm, X0 - 0.4, X1 + 0.4, -0.55, 0.3, Z0 - 1.0, Z0, 0.08)
-    bevel_box(bm, X0 - 0.4, X1 + 0.4, -0.7, -0.5, Z0 - 0.12, Z0 + 0.06, 0.04)  # the lip under the bay
+    bevel_box(bm, X0 - 0.2, X1 + 0.2, -0.5, 0.3, Z0 - 1.0, Z0, 0.05)
+    bevel_box(bm, X0 - 0.15, X1 + 0.15, -0.58, -0.46, Z0 - 0.08, Z0 + 0.05, 0.03)  # the lip under the bay
 
 
 def jamb(bm, s):
-    x0, x1 = (X1 + 0.1, X1 + 0.45) if s > 0 else (X0 - 0.45, X0 - 0.1)
-    bevel_box(bm, x0, x1, -0.6, 0.3, Z0 - 1.0, Z1 + 0.22, 0.06)
+    x0, x1 = (X1 + 0.05, X1 + 0.22) if s > 0 else (X0 - 0.22, X0 - 0.05)
+    bevel_box(bm, x0, x1, -0.5, 0.3, Z0 - 1.0, Z1 + 0.16, 0.04)
 
 
 def door(bm):
@@ -178,10 +178,25 @@ def door(bm):
 
 
 def hang_rail(bm):
-    # the rail the cards hang from, under the hull's belly: a bar W long (stretched in game), its top on z 0, toward the
-    # camera of the bay's lips, with a lip along its foot
-    bevel_box(bm, X0, X1, -0.75, -0.45, -0.22, 0.0, 0.05)
-    bevel_box(bm, X0, X1, -0.8, -0.7, -0.3, -0.18, 0.03)
+    # the rail the cards hang from: a thin bronze bar W long (stretched in game), its top on z 0, toward the camera of
+    # the bay's lips, with a fine lip along its foot
+    bevel_box(bm, X0, X1, -0.75, -0.55, -0.12, 0.0, 0.03)
+    bevel_box(bm, X0, X1, -0.78, -0.7, -0.16, -0.1, 0.02)
+
+
+def rail_arm(bm):
+    # an arm the rail hangs from: a slim strut from the rail's top (z 0) up 1 m (scaled in game to reach the hull), a
+    # foot plate where it meets the hull and a collar on the rail
+    bevel_box(bm, -0.06, 0.06, -0.7, -0.6, 0.0, 1.0, 0.02)
+    bevel_box(bm, -0.16, 0.16, -0.72, -0.58, 0.92, 1.0, 0.02)
+    bevel_box(bm, -0.12, 0.12, -0.8, -0.52, -0.02, 0.1, 0.02)
+
+
+def crate(bm):
+    # a cargo crate standing in a cradle: a block with two bands, its foot on the floor (z = Z0), its middle on y 1.5
+    bevel_box(bm, -0.42, 0.42, 1.05, 1.95, Z0 + 0.06, Z0 + 0.86, 0.05)
+    for z in (Z0 + 0.22, Z0 + 0.66):
+        bevel_box(bm, -0.44, 0.44, 1.03, 1.97, z, z + 0.08, 0.02)
 
 
 def hanger(bm):
@@ -210,6 +225,8 @@ def main():
     m_lamp = mat("HoldLamp", (1.0, 0.8, 0.55), 0.0, 0.5, (1.0, 0.78, 0.5), 6.0)
     m_floor = mat("HoldFloorLight", (1.0, 0.62, 0.25), 0.0, 0.5, (1.0, 0.6, 0.22), 4.0)
     m_rail = mat("HoldRail", (0.3, 0.27, 0.22), 0.9, 0.3)
+    m_bronze = mat("HoldBronze", (0.62, 0.42, 0.2), 0.9, 0.32)
+    m_crate = mat("HoldCrate", (0.42, 0.36, 0.28), 0.2, 0.7)
     m_hull = mat("HoldHull", (0.55, 0.5, 0.42), 0.3, 0.6)  # (replaced by the hull's own material in game)
     m_strip = mat("HoldStrip", (0.5, 0.34, 0.16), 0.9, 0.38)
     m_berth = mat("HoldBerth", (1.0, 1.0, 1.0), 0.0, 0.5)
@@ -226,8 +243,10 @@ def main():
     make("JambR", lambda bm: jamb(bm, 1), m_hull)
     make("Berth", berth, m_berth)
     make("Door", door, m_hull)
-    make("HangRail", hang_rail, m_rail)
-    make("Hanger", hanger, m_rail)
+    make("HangRail", hang_rail, m_bronze)
+    make("RailArm", rail_arm, m_bronze)
+    make("Crate", crate, m_crate)
+    make("Hanger", hanger, m_bronze)
     # inside-out check: every closed part's signed volume must be positive
     for ob in bpy.context.scene.objects:
         tris = sum(len(p.vertices) - 2 for p in ob.data.polygons)
