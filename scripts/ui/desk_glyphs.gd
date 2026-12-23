@@ -37,6 +37,7 @@ static func draw(ci: CanvasItem, kind: String, r: Rect2, c: Color) -> void:
 		"sets": _sets(c, cut)
 		"yard": _yard(c, cut)
 		"ships": _ships(c, cut)
+		"ships3": _ships3(c, cut)
 		"sort": _sort(c, cut)
 
 
@@ -185,7 +186,68 @@ static func _yard(c: Color, cut: Color) -> void:
 	_disc(a, 0.075, c)
 
 
+## The Drifter from above made to say "ship": the hull a little wider and shorter, two engine pods on short wings set
+## off by cut lines, a cockpit, and three flames behind.
 static func _ships(c: Color, cut: Color) -> void:
+	var L := 0.66
+	var top := 0.06
+	var wide := 1.12
+	var hull := PackedVector2Array()
+	for q: Array in DRIFTER_HALF:
+		hull.append(Vector2(0.5 - q[0] * L * wide, top + q[1] * L))
+	for i in range(DRIFTER_HALF.size() - 1, -1, -1):
+		var q: Array = DRIFTER_HALF[i]
+		if q[0] > 0.0:
+			hull.append(Vector2(0.5 + q[0] * L * wide, top + q[1] * L))
+	var foot := top + L
+	# the wings and pods (behind the hull, so the hull's cut edge parts them)
+	for sx: float in [-1.0, 1.0]:
+		_poly(PackedVector2Array([Vector2(0.5 + sx * 0.12, top + 0.5 * L), Vector2(0.5 + sx * 0.36, top + 0.66 * L),
+				Vector2(0.5 + sx * 0.36, top + 0.84 * L), Vector2(0.5 + sx * 0.12, top + 0.8 * L)]), c)
+		var pod := PackedVector2Array([Vector2(0.5 + sx * 0.33, top + 0.46 * L), Vector2(0.5 + sx * 0.42, top + 0.5 * L),
+				Vector2(0.5 + sx * 0.43, foot + 0.01), Vector2(0.5 + sx * 0.32, foot + 0.01)])
+		_poly(pod, c)
+		_outline(pod, cut, 0.03)
+	_poly(hull, c)
+	_outline(hull, cut, 0.035)
+	# the cockpit and the spine
+	_poly(PackedVector2Array([Vector2(0.5, top + 0.17 * L), Vector2(0.545, top + 0.3 * L), Vector2(0.5, top + 0.36 * L),
+			Vector2(0.455, top + 0.3 * L)]), cut)
+	if _r.size.x >= 30.0:
+		_ln(Vector2(0.5, top + 0.45 * L), Vector2(0.5, top + 0.82 * L), cut, 0.025)
+	# three flames: the pods' and the main engine's
+	for f: Array in [[0.375, 0.11], [0.5, 0.17], [0.625, 0.11]]:
+		var x: float = f[0]
+		if x != 0.5:
+			x = 0.5 + signf(x - 0.5) * 0.375 # under the pods
+		var fl: float = f[1]
+		var y0 := foot + 0.03
+		_poly(PackedVector2Array([Vector2(x - 0.045, y0), Vector2(x + 0.045, y0), Vector2(x, y0 + fl)]), c)
+
+
+## The Drifter in three-quarter view from behind and above: nose away up the key, the stern's face toward you with
+## its two engines lit.
+static func _ships3(c: Color, cut: Color) -> void: # (the second candidate, 2026-12-23: read as a lander at 20 px; "ships" kept)
+	var hull := PackedVector2Array([Vector2(0.5, 0.08), Vector2(0.6, 0.3), Vector2(0.8, 0.56), Vector2(0.84, 0.66),
+			Vector2(0.16, 0.66), Vector2(0.2, 0.56), Vector2(0.4, 0.3)])
+	for sx: float in [-1.0, 1.0]: # wings out to the sides
+		_poly(PackedVector2Array([Vector2(0.5 + sx * 0.25, 0.48), Vector2(0.5 + sx * 0.47, 0.62), Vector2(0.5 + sx * 0.45, 0.7),
+				Vector2(0.5 + sx * 0.3, 0.66)]), c)
+	_poly(hull, c)
+	_outline(hull, cut, 0.035)
+	# the stern's face, a band under the hull
+	var stern := PackedVector2Array([Vector2(0.16, 0.66), Vector2(0.84, 0.66), Vector2(0.78, 0.8), Vector2(0.22, 0.8)])
+	_poly(stern, c)
+	_outline(stern, cut, 0.035)
+	for sx: float in [-1.0, 1.0]:
+		var e := Vector2(0.5 + sx * 0.15, 0.73)
+		_disc(e, 0.065, cut)
+		_disc(e, 0.035, c)
+		_poly(PackedVector2Array([e + Vector2(-0.04, 0.05), e + Vector2(0.04, 0.05), e + Vector2(0, 0.2)]), c)
+	_poly(PackedVector2Array([Vector2(0.5, 0.2), Vector2(0.54, 0.33), Vector2(0.46, 0.33)]), cut) # the cockpit
+
+
+static func _ships_v1(c: Color, cut: Color) -> void: # (retired 2026-12-23: read as a pen nib)
 	# the Drifter, nose up, its length 0.86 of the key
 	var L := 0.86
 	var top := 0.07

@@ -1,6 +1,6 @@
 extends SceneTree
 ## The desk's inlay symbols (DeskGlyphs) at 80, 40 and 20 px in the key's teal on its dark glass, plus the leave
-## symbol beside them, into <out>/desk_glyphs.png.
+## the three-quarter ship tried beside them (ships3), into <out>/desk_glyphs.png.
 ## "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 640x300 -s res://tools/desk_glyph_sheet.gd -- --out=<dir>
 
 var out := "user://desk_glyphs"
@@ -11,7 +11,7 @@ class Sheet extends Control:
 	func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.06, 0.05, 0.04))
 		var x := 12.0
-		for k: String in DeskGlyphs.KINDS + ["leave"]:
+		for k: String in DeskGlyphs.KINDS + ["ships3"]:
 			var y := 12.0
 			for s: float in [80.0, 40.0, 20.0]:
 				draw_circle(Vector2(x + 40, y + s * 0.5 + 4), s * 0.62, TradeDesk.KEY_LIT.lightened(0.04), true, -1.0, true)
@@ -35,10 +35,6 @@ func _initialize() -> void:
 	var s := Sheet.new()
 	s.size = Vector2(740, 300)
 	vp.add_child(s)
-	var lv := Icon.make("leave", 80.0, TradeDesk.TEAL)
-	s.add_child(lv)
-	lv.position = Vector2(12 + 6 * 104, 16)
-	lv.size = Vector2(80, 80)
 	_shot.call_deferred()
 
 
