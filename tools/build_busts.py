@@ -771,13 +771,13 @@ def corith():
 		long_ = k % 2 == 0
 		base = C + Vector((math.cos(a) * 0.17, 0, math.sin(a) * 0.115))
 		d = Vector((math.cos(a), 0, math.sin(a) * 0.75)).normalized()
-		L = 0.075 if long_ else 0.045
-		w = 0.022 if long_ else 0.016
+		L = 0.125 if long_ else 0.08   # long and heavy (the coordinator: "Sun rays longer and heavier")
+		w = 0.032 if long_ else 0.024
 		side = Vector((-d.z, 0, d.x))
 		rings = []
 		for t, s in ((0.0, 1.0), (0.6, 0.6), (1.0, 0.08)):
 			p = base + d * L * t
-			rings.append([p + side * w * s * math.cos(q) + Vector((0, 0.01 * s * math.sin(q), 0)) for q in
+			rings.append([p + side * w * s * math.cos(q) + Vector((0, 0.016 * s * math.sin(q), 0)) for q in
 				[2 * math.pi * i / 6 for i in range(6)]])
 		ob = loft("ray", rings)
 		fix_out(ob)

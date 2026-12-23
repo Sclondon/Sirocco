@@ -225,13 +225,15 @@ def subdiv(ob, lvl):
 	return ob
 
 
-def solidify(ob, t, offset=-1.0):
-	modify(ob, "SOLIDIFY", thickness=t, offset=offset, use_even_offset=True)
+def solidify(ob, t, offset=-1.0, even=True):
+	modify(ob, "SOLIDIFY", thickness=t, offset=offset, use_even_offset=even, thickness_clamp=2.0 if not even else 0.0)
 	fix_out(ob)
 	return ob
 
 
 def boolean(ob, cutter, op="DIFFERENCE", solver="EXACT"):
+	before = ob.data.copy()
+	nf = len(ob.data.polygons)
 	m = ob.modifiers.new("b", "BOOLEAN")
 	m.operation = op
 	m.object = cutter
@@ -239,6 +241,13 @@ def boolean(ob, cutter, op="DIFFERENCE", solver="EXACT"):
 	select_only(ob)
 	bpy.ops.object.modifier_apply(modifier="b")
 	bpy.data.objects.remove(cutter, do_unlink=True)
+	if len(ob.data.polygons) < nf * 0.6:  # a failed cut (it can return the cutter, or nothing): keep the part uncut
+		print("BOOLEAN FAILED on %s, left uncut" % ob.name)
+		old = ob.data
+		ob.data = before
+		bpy.data.meshes.remove(old)
+	else:
+		bpy.data.meshes.remove(before)
 	return ob
 
 
@@ -335,7 +344,7 @@ BONEC = (0.85, 0.8, 0.69)
 RIBC = (0.84, 0.78, 0.65)
 CORD = (0.42, 0.32, 0.22)
 GOLD = (0.83, 0.63, 0.25)
-SKIN = (0.74, 0.5, 0.42)
+SKIN = (0.64, 0.5, 0.43)
 DARK = (0.16, 0.13, 0.11)
 SASH = (0.6, 0.51, 0.39)
 LEATHER = (0.4, 0.27, 0.17)
@@ -369,7 +378,7 @@ def blend(lo, hi, a="chest", b="head"):
 
 
 # The robe: (z, half width, half depth, squareness, centre y)
-ROBE_ROWS = [(-0.17, 0.152, 0.106, 2.3, 0.0), (-0.1, 0.146, 0.103, 2.3, 0.0), (-0.045, 0.137, 0.099, 2.4, 0.0),
+ROBE_ROWS = [(-0.17, 0.138, 0.1, 2.3, 0.0), (-0.1, 0.138, 0.1, 2.3, 0.0), (-0.045, 0.137, 0.099, 2.4, 0.0),
 	(0.0, 0.128, 0.094, 2.4, 0.0), (0.045, 0.138, 0.099, 2.5, 0.0), (0.09, 0.149, 0.103, 2.6, 0.0),
 	(0.135, 0.158, 0.104, 2.7, 0.004), (0.17, 0.162, 0.1, 2.7, 0.008), (0.195, 0.15, 0.095, 2.6, 0.012),
 	(0.215, 0.126, 0.088, 2.4, 0.014), (0.235, 0.097, 0.078, 2.2, 0.015), (0.255, 0.072, 0.07, 2.0, 0.015)]
@@ -380,22 +389,22 @@ def robe():
 	for z, rx, ry, p, cy in ROBE_ROWS:
 		below = sm(0.0, -0.1, z)       # folds hang from the sash
 		above = sm(0.0, 0.06, z) * (1 - sm(0.12, 0.2, z))  # bloused over it
-		amp = 0.05 * below + 0.028 * above + 0.004
+		amp = 0.012 * below + 0.016 * above + 0.004
 		folds = 11 if z < 0 else 9
-		rows.append(sring(0, cy, z, rx, ry, 44, p, folds=folds, fold_amp=amp, phase=0.6 + z * 9.0))
+		rows.append(sring(0, cy, z, rx * 0.88, ry * 0.94, 44, p, folds=folds, fold_amp=amp, phase=0.6 + z * 9.0))
 	ob = loft("robe", rows, cap0=True, cap1=False)
 	add(ob, tint(ROBE, low=(-0.17, 0.05, 0.8)), "chest", lo=0, hi=3)
 	# the sash: three wound bands, and a leather strap under it
-	for k, (zc, tilt, w, grow) in enumerate(((0.02, 4.0, 0.019, 0.0), (0.002, -5.0, 0.02, 0.002), (-0.016, 3.0, 0.019, 0.001),
-			(0.008, -1.5, 0.014, 0.005))):
+	for k, (zc, tilt, w, grow) in enumerate(((0.022, 7.0, 0.019, 0.0), (0.002, -8.0, 0.02, 0.003), (-0.018, 5.0, 0.019, 0.0015),
+			(0.01, -3.0, 0.014, 0.006))):
 		t = math.tan(math.radians(tilt))
 		zf = lambda x, y, t=t: -y * t
-		b = loft("sash", [sring(0, 0, zc + dz, 0.134 + 0.06 * abs(zc) + grow, 0.099 + 0.04 * abs(zc) + grow, 64 if HI else 28, 2.4, zf=zf, folds=5, fold_amp=0.008,
+		b = loft("sash", [sring(0, 0, zc + dz, (0.134 + 0.06 * abs(zc)) * 0.88 + grow, (0.099 + 0.04 * abs(zc)) * 0.94 + grow, 64 if HI else 28, 2.4, zf=zf, folds=9, fold_amp=0.012,
 			phase=k * 1.3) for dz in (-w / 2, w / 2)], cap0=False, cap1=False)
 		solidify(b, 0.003)
 		add(b, tint(SASH, 0.08), "chest", lo=0, hi=3)
 	zf = lambda x, y: -0.06 * (-y) - 0.0
-	st = loft("strap", [sring(0, 0, -0.05 + dz, 0.147, 0.105, 64 if HI else 28, 2.3, zf=lambda x, y: y * 0.12 + x * 0.1) for dz in (-0.005, 0.005)],
+	st = loft("strap", [sring(0, 0, -0.05 + dz, 0.147 * 0.88, 0.105 * 0.94, 64 if HI else 28, 2.3, zf=lambda x, y: y * 0.12 + x * 0.1) for dz in (-0.005, 0.005)],
 		cap0=False, cap1=False)
 	solidify(st, 0.004)
 	add(st, tint(LEATHER, 0.1), "chest", lo=0, hi=2, kind="metal")
@@ -451,9 +460,255 @@ def hood():
 	add(ob, tint(HOOD), blend(0.27, 0.36), lo=0, hi=3)
 
 
+# The head is smaller than the first pass and sits on a longer neck, tilted and turned a little toward the offered hand
+# (the coordinator's review, 2026-12-23: "head and hood are too large and wide for the body").
+HEAD_S = 0.86
+HEAD_PIVOT = Vector((0, 0, 0.30))
+HEAD_LIFT = 0.016
+HEAD_ROT = Matrix.Rotation(math.radians(-5), 4, "Y") @ Matrix.Rotation(math.radians(-8), 4, "Z")
+
+
+def head_tf(p):
+	return (HEAD_ROT @ ((Vector(p) - HEAD_PIVOT) * HEAD_S)) + HEAD_PIVOT + Vector((0, 0, HEAD_LIFT))
+
+
+def head_inv(p):
+	return (HEAD_ROT.inverted() @ (Vector(p) - HEAD_PIVOT - Vector((0, 0, HEAD_LIFT)))) / HEAD_S + HEAD_PIVOT
+
+
+def move_parts(first, f):
+	"""Moves every part added since index first through f (the dense displacement stays with its vertex)."""
+	for p in PARTS[first:]:
+		me = p["ob"].data
+		for v in me.vertices:
+			v.co = f(v.co)
+		me.update()
+
+
+def proxies():
+	"""Smooth closed stand-ins for what the cloth falls on (head and mask, neck, shoulders, arms): thin shells and
+	open edges in the real parts threw cloth points out in spikes."""
+	obs = [ellipsoid("px", tuple(head_tf(Vector((0, 0.022, 0.412)))), (0.074 * HEAD_S, 0.09 * HEAD_S, 0.104 * HEAD_S), 20, 12),
+		ellipsoid("px", tuple(head_tf(Vector((0, -0.055, 0.405)))), (0.05 * HEAD_S, 0.05 * HEAD_S, 0.1 * HEAD_S), 20, 12),
+		tube("px", [Vector((0, 0, 0.2)), Vector((0, 0.004, 0.34))], 0.048, 16),
+		ellipsoid("px", (0, 0.005, 0.12), (0.155, 0.1, 0.13), 32, 16),
+		tube("px", [Vector((-0.11, 0.0, 0.2)), Vector((-0.17, -0.06, 0.065))], 0.048, 12),
+		tube("px", [Vector((0.11, 0.0, 0.2)), Vector((0.185, 0.0, -0.05))], 0.048, 12),
+		tube("px", [ELBOW, WRIST], 0.03, 12)]
+	return obs
+
+
+def garment_sim():
+	"""Hood and cowl as ONE cloth: a full shell from the crown to a hem over the chest and shoulders, a little larger
+	than what it covers and fuller in front, with a hole for the face whose rim is held round the mask; Blender's cloth
+	lets it fall onto the head, neck, shoulders and arms, so it fits the skull, folds round the face and hangs in heavy
+	folds over the chest. Kept as a mesh (shared by both builds)."""
+	if "garment" in CACHE:
+		return CACHE["garment"]
+	colliders = proxies()
+	T, N = 64, 96
+	face_c = head_tf(Vector((0, -0.06, 0.41)))
+	rings = []
+	for j in range(T):
+		t = j / (T - 1)
+		# crown .. brow .. chin .. neck .. shoulders .. hem; (t, z, half width, half depth, centre y)
+		z = table([(0, 0.53), (0.1, 0.518), (0.3, 0.43), (0.45, 0.335), (0.55, 0.29), (0.72, 0.235), (1.0, 0.16)], t)
+		rx = table([(0, 0.02), (0.1, 0.07), (0.3, 0.09), (0.45, 0.1), (0.55, 0.122), (0.72, 0.19), (1.0, 0.205)], t)
+		ry = table([(0, 0.022), (0.1, 0.09), (0.3, 0.118), (0.45, 0.11), (0.55, 0.11), (0.72, 0.13), (1.0, 0.142)], t)
+		cy = table([(0, 0.012), (0.3, -0.004), (0.5, 0.0), (1.0, 0.0)], t)
+		ring = []
+		for i in range(N):
+			a = 2 * math.pi * i / N
+			c, s = math.cos(a), math.sin(a)
+			front = max(0.0, -s)
+			full = 1 + (0.1 + 0.12 * front) * sm(0.55, 0.75, t)  # cloth to spare below the neck, most in front: it falls in folds
+			x = c * rx * full
+			y = s * ry * full + cy
+			zz = z - (0.045 * front ** 1.5 + 0.015 * c * c) * sm(0.6, 1.0, t)   # the cowl dips lowest in front
+			raw = Vector((x, y, zz))
+			ring.append(raw.lerp(head_tf(raw), sm(0.62, 0.42, t)))
+		rings.append(ring)
+	bm = bmesh.new()
+	vs = [[bm.verts.new(p) for p in r] for r in rings]
+	# the face: an opening from the brow to the chin, widest at the eyes (in the head's own frame)
+	hole = set()
+	for j in range(T):
+		for i in range(N):
+			q = (HEAD_ROT.inverted() @ ((vs[j][i].co - HEAD_PIVOT - Vector((0, 0, HEAD_LIFT))))) / HEAD_S + HEAD_PIVOT
+			if q.y < -0.02:
+				zz = q.z
+				half = table([(0.3, 0.0), (0.325, 0.036), (0.37, 0.058), (0.43, 0.068), (0.48, 0.06), (0.505, 0.0)], zz)
+				if abs(q.x) < half:
+					hole.add((j, i))
+	for j in range(T - 1):
+		for i in range(N):
+			k = (i + 1) % N
+			quad = ((j, i), (j, k), (j + 1, k), (j + 1, i))
+			if any(c in hole for c in quad):
+				continue
+			bm.faces.new([vs[a][b] for a, b in quad])
+	bm.faces.new([vs[0][i] for i in reversed(range(N))])
+	for v in list(bm.verts):
+		if not v.link_faces:
+			bm.verts.remove(v)
+	bm.normal_update()
+	ob = link("garment_sim", bm)
+	# held: the rim of the face opening (where it frames the mask)
+	pins = ob.vertex_groups.new(name="pin")
+	bm = bmesh.new()
+	bm.from_mesh(ob.data)
+	rim = [v.index for v in bm.verts if v.is_boundary and v.co.z > 0.25]
+	bm.free()
+	pins.add(rim, 1.0, "REPLACE")
+	for c in colliders:
+		c.modifiers.new("col", "COLLISION")
+		c.collision.thickness_outer = 0.003
+		c.collision.thickness_inner = 0.002
+		c.collision.cloth_friction = 20
+	start = [v.co.copy() for v in ob.data.vertices]
+	m = ob.modifiers.new("cloth", "CLOTH")
+	s = m.settings
+	s.quality = 10
+	s.mass = 0.4
+	s.air_damping = 2.0
+	s.tension_stiffness = 30
+	s.compression_stiffness = 30
+	s.shear_stiffness = 8
+	s.bending_stiffness = 1.2
+	s.vertex_group_mass = "pin"
+	s.pin_stiffness = 1.0
+	cs = m.collision_settings
+	cs.distance_min = 0.003
+	cs.use_self_collision = False
+	cs.self_distance_min = 0.002
+	m.point_cache.frame_start = 1
+	m.point_cache.frame_end = 70
+	sc = bpy.context.scene
+	for f in range(1, 71):
+		sc.frame_set(f)
+	dg = bpy.context.evaluated_depsgraph_get()
+	me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+	sc.frame_set(1)
+	bpy.data.objects.remove(ob, do_unlink=True)
+	# points flung away (a run of them, so despike alone misses it): put back where they started, then smoothed in
+	bm = bmesh.new()
+	bm.from_mesh(me)
+	bm.verts.ensure_lookup_table()
+	bad = set()
+	for e in bm.edges:
+		if e.calc_length() > 0.04:
+			bad.update(v.index for v in e.verts)
+	for v in bm.verts:
+		if (v.co - start[v.index]).length > 0.2:
+			bad.add(v.index)
+	for i in bad:
+		bm.verts[i].co = start[i]
+	for _ in range(8):
+		for i in bad:
+			v = bm.verts[i]
+			nb = [e.other_vert(v).co for e in v.link_edges]
+			v.co = v.co.lerp(sum(nb, Vector()) / len(nb), 0.5)
+	print("FLUNG points put back %d" % len(bad))
+	bm.to_mesh(me)
+	bm.free()
+	despike(me)
+	sculpt_folds(me)
+	for c in colliders:
+		bpy.data.objects.remove(c, do_unlink=True)
+	CACHE["garment"] = me
+	return me
+
+
+def sculpt_folds(me):
+	"""The big folds, sculpted onto the fallen cloth: three heavy U folds of the cowl hanging one under another over the
+	chest, a roll round the back of the neck, and the face opening's edge turned back into a thick soft rim."""
+	bm = bmesh.new()
+	bm.from_mesh(me)
+	bm.normal_update()
+	rim = {v for v in bm.verts if v.is_boundary and v.co.z > 0.25}
+	for _ in range(30):  # the face opening was cut on the grid in steps: relax its edge along itself into a smooth curve
+		new = {}
+		for v in rim:
+			nb = [e.other_vert(v) for e in v.link_edges if e.is_boundary]
+			if len(nb) == 2:
+				new[v] = v.co.lerp((nb[0].co + nb[1].co) / 2, 0.6)
+		for v, c in new.items():
+			v.co = c
+	for _ in range(6):  # and the ring behind it follows
+		for v in rim:
+			for e in v.link_edges:
+				o = e.other_vert(v)
+				if not o.is_boundary:
+					nb = [x.other_vert(o).co for x in o.link_edges]
+					o.co = o.co.lerp(sum(nb, Vector()) / len(nb), 0.5)
+	near = {}
+	for v in rim:  # how far each point is from the face opening (a few rings in)
+		near[v] = 0
+	front = set(rim)
+	for d in range(1, 5):
+		nxt = set()
+		for v in front:
+			for e in v.link_edges:
+				o = e.other_vert(v)
+				if o not in near:
+					near[o] = d
+					nxt.add(o)
+		front = nxt
+	for v in bm.verts:
+		p = v.co
+		out = Vector((p.x, p.y, 0.0))
+		out = out.normalized() if out.length > 1e-6 else Vector((0, -1, 0))
+		push = 0.0
+		f = max(0.0, -out.y) ** 1.5   # how much this point faces front
+		for k, (z0, a) in enumerate(((0.272, 0.011), (0.232, 0.014), (0.194, 0.012))):
+			zk = z0 + 5.0 * p.x * p.x   # a U: the middle hangs lowest
+			push += a * gauss(p.z, zk, 0.012 + 0.002 * k) * f * sm(0.18, 0.09, abs(p.x))
+			push -= 0.3 * a * gauss(p.z, zk - 0.02, 0.007) * f * sm(0.18, 0.09, abs(p.x))   # the crease under each
+		back = max(0.0, out.y)
+		push += 0.012 * gauss(p.z, 0.28, 0.018) * back   # the roll of cloth at the back of the neck
+		if v in near:  # the rim round the face: rolled back and thickened
+			push += 0.006 * (1 - near[v] / 5.0)
+		v.co = p + (v.normal if v.normal.dot(out) >= 0 else -v.normal) * push
+	bm.to_mesh(me)
+	bm.free()
+
+
+def despike(me):
+	"""Points the cloth threw out of place (far from their neighbours) are pulled back among them."""
+	bm = bmesh.new()
+	bm.from_mesh(me)
+	moved = 0
+	for _ in range(6):
+		for v in bm.verts:
+			nb = [e.other_vert(v).co for e in v.link_edges]
+			if not nb:
+				continue
+			m = sum(nb, Vector()) / len(nb)
+			avg = sum(((q - m).length for q in nb)) / len(nb)
+			if (v.co - m).length > max(0.006, avg * 2.5):
+				v.co = m
+				moved += 1
+	bm.to_mesh(me)
+	bm.free()
+	print("DESPIKE moved %d" % moved)
+
+
+def garment():
+	me = garment_sim()
+	ob = bpy.data.objects.new("hood", me.copy())
+	bpy.context.scene.collection.objects.link(ob)
+	if HI:
+		modify(ob, "SMOOTH", factor=0.5, iterations=2)
+	else:
+		modify(ob, "DECIMATE", ratio=1900.0 / max(1, sum(len(q.vertices) - 2 for q in ob.data.polygons)), use_collapse_triangulate=True)
+	solidify(ob, 0.008, 0.0, even=False)
+	add(ob, tint(HOOD, low=(0.1, 0.24, 0.85)), blend(0.27, 0.36), lo=0, hi=2)
+
+
 def head_col(p):
 	"""The wrapped head: linen, in shadow toward the face (dark behind the mask's eyes)."""
 	c = tint(LINEN, 0.08, 40.0)(p)
+	p = head_inv(p)
 	k = lerp(1.0, 0.22, sm(-0.02, -0.06, p.y) * sm(0.36, 0.4, p.z) * sm(0.5, 0.47, p.z))
 	return tuple(x * k for x in c)
 
@@ -463,24 +718,28 @@ def head():
 	add(ellipsoid("head", (0, 0.016, 0.405), (0.064, 0.08, 0.097), 24 if HI else 14, 14 if HI else 9), head_col, "head", lo=0, hi=1,
 		kind="cloth")
 	rnd = random.Random(4)
-	for k, (z, rx, ry, cy, tx, ty, w) in enumerate(((0.27, 0.072, 0.085, -0.004, 8, 0, 0.03), (0.287, 0.07, 0.084, -0.006, -6, 4, 0.03),
-			(0.304, 0.067, 0.082, -0.006, 9, -3, 0.028), (0.32, 0.063, 0.078, -0.002, -5, 2, 0.026),
-			(0.5, 0.06, 0.075, 0.018, -7, 0, 0.018), (0.514, 0.056, 0.072, 0.02, 5, 3, 0.016))):
+	for k, (z, rx, ry, cy, tx, ty, w) in enumerate(()):  # (the neck and brow wraps showed as white rings: gone)
 		ax, ay = math.tan(math.radians(tx)), math.tan(math.radians(ty))
 		zf = lambda x, y, ax=ax, ay=ay: y * ax + x * ay
 		b = loft("wrap", [sring(0, cy, z + dz, rx, ry, 48 if HI else 22, 2.0, zf=zf, folds=4, fold_amp=0.02, phase=k) for dz in (-w / 2, w / 2)],
 			cap0=False, cap1=False)
 		solidify(b, 0.003, 0.0)
 		add(b, tint(LINEN, 0.07), "head" if z > 0.4 else blend(0.27, 0.33, "neck", "head"), lo=0, hi=3)
-	add(tube("throat", [Vector((0, 0.0, 0.25)), Vector((0, 0.004, 0.36))], 0.06, 20 if HI else 12), tint(LINEN, 0.07, low=(0.25, 0.34, 0.6)),
+	add(tube("throat", [Vector((0, 0.0, 0.25)), Vector((0, 0.004, 0.36))], 0.05, 20 if HI else 12), tint(DARK, 0.07),
 		blend(0.27, 0.33, "neck", "head"), lo=0, hi=2)
-	# skin between the brow wraps (an ochre mark on the forehead)
-	add(ellipsoid("brow_skin", (0, -0.068, 0.505), (0.018, 0.008, 0.006), 12, 6), (0.8, 0.5, 0.3), "head", lo=0, hi=2, kind="skin")
 
 
-MASK_W = [(0, 0.0095), (0.12, 0.012), (0.25, 0.019), (0.36, 0.034), (0.48, 0.052), (0.56, 0.057), (0.66, 0.055),
-	(0.8, 0.054), (0.92, 0.05), (1, 0.04)]
-MZ0, MZ1 = 0.31, 0.5
+MASK_W = [(0, 0.008), (0.1, 0.011), (0.22, 0.017), (0.34, 0.03), (0.46, 0.047), (0.56, 0.056), (0.66, 0.057),
+	(0.8, 0.055), (0.92, 0.05), (1, 0.04)]
+MZ0, MZ1 = 0.292, 0.5
+CRACKS = [((-0.036, 0.409), (-0.041, 0.395), (-0.039, 0.382), (-0.045, 0.37), (-0.043, 0.356)),
+	((0.012, 0.497), (0.016, 0.485), (0.013, 0.474), (0.019, 0.462)),
+	((0.044, 0.402), (0.04, 0.392), (0.043, 0.383)),
+	((-0.004, 0.33), (-0.006, 0.318), (-0.003, 0.306))]
+
+
+def gauss(x, c, w):
+	return math.exp(-((x - c) / w) ** 2)
 
 
 def mask_point(u, v):
@@ -493,19 +752,42 @@ def mask_point(u, v):
 	wrap = table([(0, 0.012), (0.3, 0.02), (0.55, 0.04), (0.75, 0.046), (1, 0.04)], v)
 	y = y0 - ridge * (1 - au) + wrap * au * au
 	y += 0.012 * sm(0.6, 0.46, v) * max(0.0, au - 0.3) / 0.7   # the cheek turns back under a cheekbone line
-	y -= 0.004 * math.exp(-((v - 0.79) / 0.05) ** 2) * sm(1.0, 0.8, au)  # a brow ridge over the eyes
+	y -= 0.0075 * gauss(v, 0.79, 0.045) * sm(1.0, 0.75, au)   # a brow ridge over the eyes
+	y += 0.003 * gauss(v, 0.72, 0.03) * sm(0.15, 0.4, au) * sm(1.0, 0.8, au)  # set back under the brow, where the eyes are
+	y -= 0.0065 * gauss(v, 0.6, 0.05) * gauss(au, 0.72, 0.16)  # cheekbones
+	y += 0.0075 * gauss(v, 0.43, 0.07) * gauss(au, 0.62, 0.2)  # hollow cheeks below them
 	return Vector((x, y, z))
 
 
+def crack_d(p):
+	d = 9.0
+	for line in CRACKS:
+		for (x0, z0), (x1, z1) in zip(line, line[1:]):
+			a, b = Vector((x0, z0)), Vector((x1, z1))
+			q = Vector((p.x, p.z))
+			t = max(0.0, min(1.0, (q - a).dot(b - a) / (b - a).length_squared))
+			d = min(d, (q - a.lerp(b, t)).length)
+	return d
+
+
+def mask_col(p):
+	c = tint(BONEC, 0.05, 30.0)(p)
+	k = lerp(0.35, 1.0, sm(0.0008, 0.0025, crack_d(head_inv(p))))   # the cracks darker
+	return tuple(x * k for x in c)
+
+
 def mask():
-	nu, nv = (81, 121) if HI else (17, 27)
+	nu, nv = (81, 121) if HI else (15, 25)
 	bm = bmesh.new()
 	vs = [[bm.verts.new(mask_point(-1 + 2 * i / (nu - 1), j / (nv - 1))) for i in range(nu)] for j in range(nv)]
 	for j in range(nv - 1):
 		for i in range(nu - 1):
 			bm.faces.new((vs[j][i], vs[j + 1][i], vs[j + 1][i + 1], vs[j][i + 1]))
 	# the mouth: a narrow upright slot through the snout (faces taken out before the shell is thickened)
-	for fc in [fc for fc in bm.faces if abs(fc.calc_center_median().x) < 0.0026 and 0.318 < fc.calc_center_median().z < 0.346]:
+	# the mouth: a thin slit across the snout above the chin (grid faces taken out before the shell is thickened; a cut
+	# through the thin snout left edges shared by four faces)
+	slit = 0.0022 if HI else 0.0045
+	for fc in [fc for fc in bm.faces if abs(fc.calc_center_median().x) < 0.0095 and abs(fc.calc_center_median().z - 0.3365) < slit]:
 		bm.faces.remove(fc)
 	bm.normal_update()
 	if sum(f.normal.y for f in bm.faces) > 0:
@@ -525,36 +807,49 @@ def mask():
 		cut = loft("eyecut", [[Vector((cx + x, y, cz + z)) for x, z in pts] for y in (-0.2, 0.0)])
 		fix_out(cut)
 		boolean(ob, cut)
-	if HI:  # a crack down the left cheek
-		pts = []
-		for x, z in ((-0.036, 0.409), (-0.041, 0.395), (-0.039, 0.382), (-0.045, 0.37), (-0.043, 0.356)):
-			v = (z - MZ0) / (MZ1 - MZ0)
-			u = x / table(MASK_W, v)
-			pts.append(mask_point(u, v))
-		fine = []
-		for a, b in zip(pts, pts[1:]):
-			for s in range(4):
-				fine.append(a.lerp(b, s / 4))
-		fine.append(pts[-1])
-		boolean(ob, tube("crack", fine, [0.0013] * len(fine), 8))
-	add(ob, tint(BONEC, 0.05, 30.0), "head", lo=0, rem=0.0008, kind="bone")
+	if HI:  # thin cracks: a long one down the left cheek, from the brow, on the right cheek, at the chin
+		for line in CRACKS:
+			pts = []
+			for x, z in line:
+				v = (z - MZ0) / (MZ1 - MZ0)
+				u = x / table(MASK_W, v)
+				pts.append(mask_point(u, v))
+			fine = []
+			for a, b in zip(pts, pts[1:]):
+				for s in range(4):
+					fine.append(a.lerp(b, s / 4))
+			fine.append(pts[-1])
+			boolean(ob, tube("crack", fine, [0.0007] * len(fine), 8))
+	add(ob, mask_col, "head", lo=0, rem=0.0008, kind="bone")
 
 
 def beads():
 	if "beads" not in CACHE:
 		tree = CACHE["front"]
-		pos = []
-		n = 23
-		for k in range(n):
-			th = math.pi * (0.15 + 0.7 * k / (n - 1))
-			x = 0.095 * math.cos(th)
-			z = 0.29 - 0.098 * math.sin(th) ** 1.3
+		line = []  # the string as it lies on the cloth, sampled finely, then smoothed
+		for k in range(200):
+			th = math.pi * (0.12 + 0.76 * k / 199)
+			x = 0.1 * math.cos(th)
+			z = 0.272 - 0.1 * math.sin(th) ** 1.3
 			hit = tree.ray_cast(Vector((x, -0.4, z)), Vector((0, 1, 0)))
-			y = hit[0].y if hit[0] else -0.12
-			pos.append(Vector((x, y - 0.0098, z)))
+			if hit[0] is None:
+				continue
+			line.append(hit[0] + hit[1].normalized() * 0.0098)
+		for _ in range(12):
+			line = [line[0]] + [(a + b * 2 + c) / 4 for a, b, c in zip(line, line[1:], line[2:])] + [line[-1]]
+		L = [0.0]
+		for a, b in zip(line, line[1:]):
+			L.append(L[-1] + (b - a).length)
+		n = int(L[-1] / 0.0188) + 1   # round beads touching, evenly spaced along the string
+		pos = []
+		for k in range(n):
+			want = L[-1] * k / (n - 1)
+			i = max(0, min(len(L) - 2, next((q for q in range(len(L) - 1) if L[q + 1] >= want), len(L) - 2)))
+			t = (want - L[i]) / max(1e-9, L[i + 1] - L[i])
+			pos.append(line[i].lerp(line[i + 1], t))
 		CACHE["beads"] = pos
 	for p in CACHE["beads"]:
-		add(ellipsoid("bead", tuple(p), (0.0092, 0.0092, 0.0092), 16 if HI else 6, 10 if HI else 4), tint(GOLD, 0.05, 80.0),
+		add(ellipsoid("bead", tuple(p), (0.0092, 0.0092, 0.0092), 16 if HI else 8, 10 if HI else 5), tint(GOLD, 0.05, 80.0),
 			"chest", lo=0, hi=1, kind="metal")
 	ps = CACHE["beads"]
 	add(tube("string", [p + Vector((0, 0.004, 0)) for p in ps], 0.0016, 6 if HI else 4), CORD, "chest", lo=0, hi=0, kind="none")
@@ -713,33 +1008,53 @@ def streamers():
 		add(ob, tint(VANE, 0.07, 30.0, low=(C.z - 0.012 - length, C.z - 0.1, 0.78)), wf, lo=0, hi=2)
 
 
-def sleeve(name, A, B, r0, r1, phase):
+def torn(n, seed, long=0.03):
+	"""A torn hem: per point how far the cloth is missing, in ragged runs with now and then a long tatter."""
+	rnd = random.Random(seed)
+	out = []
+	while len(out) < n:
+		run = rnd.randint(2, 5)
+		base = rnd.uniform(0.0, 0.4) * long
+		tatter = rnd.random() < 0.18
+		for k in range(run):
+			tip = math.sin(math.pi * (k + 0.5) / run)
+			out.append(-(long * 0.9 * tip) if tatter else base + rnd.uniform(-0.12, 0.12) * long)
+	return out[:n]
+
+
+def sleeve(name, A, B, r0, r1, phase, hang=0.0, bell=1.0, seed=1):
+	"""A wide sleeve from the shoulder to past the elbow; past it the cloth hangs in a deep bell below the arm (hang:
+	how far the lowest side falls past the end) in long folds, the hem torn."""
 	A, B = Vector(A), Vector(B)
 	d = (B - A).normalized()
 	u = d.cross(Vector((0, 0, 1))).normalized()
 	if u.length < 0.1:
 		u = Vector((1, 0, 0))
 	v = u.cross(d).normalized()
+	if v.z < 0:
+		v = -v
 	rings = []
-	T = 9
-	n = 32
+	T = 14
+	n = 48 if HI else 32
+	cut = torn(n, seed, 0.03)
 	for j in range(T):
 		t = j / (T - 1)
 		c = A.lerp(B, t) + Vector((0, 0, -0.022 * t * t))
-		r = lerp(r0, r1, t ** 1.4)
+		r = lerp(r0, r1 * bell, t ** 1.6)
 		ring = []
 		for i in range(n):
 			a = 2 * math.pi * i / n
-			k = 1 + 0.07 * t * math.sin(a * 6 + phase) + 0.03 * math.sin(a * 11 + phase * 2)
-			droop = 0.02 * t * max(0.0, -math.sin(a))  # the loose cloth hangs lower under the arm
-			p = c + (u * math.cos(a) + v * math.sin(a)) * r * k - Vector((0, 0, droop))
-			if j == T - 1:
-				p.z += 0.006 * (1 if i % 2 else -1) * (0.4 + 0.6 * abs(math.sin(i * 1.9)))
+			low = max(0.0, -math.sin(a))   # the side under the arm
+			k = 1 + (0.05 + 0.16 * t * t * low) * math.sin(a * 5 + phase) + 0.03 * math.sin(a * 11 + phase * 2)
+			p = c + (u * math.cos(a) + v * math.sin(a)) * r * k
+			p.z -= (0.02 * t + hang * t ** 2.2) * low ** 1.3   # the loose cloth hangs below the arm
+			if j >= T - 2:
+				p.z += cut[i] * (1.0 if j == T - 1 else 0.4)
 			ring.append(p)
 		rings.append(ring)
 	ob = loft(name, rings, cap0=False, cap1=False)
-	solidify(ob, 0.006, 0.0)
-	add(ob, tint(ROBE, low=(0.06, 0.14, 0.85)), "chest", lo=0, hi=3)
+	solidify(ob, 0.005, 0.0)
+	add(ob, tint(ROBE, low=(-0.08, 0.14, 0.82)), "chest", lo=0, hi=2)
 
 
 def bandaged(name, pts, r0, r1, bone):
@@ -783,8 +1098,8 @@ def hand():
 	rows = []
 	for k in range(9):  # the palm: rounded slab, broader at the knuckles
 		s = -0.04 + 0.08 * k / 8
-		w = lerp(0.028, 0.036, sm(-0.04, 0.03, s))
-		h = lerp(0.014, 0.011, sm(-0.04, 0.04, s)) * (1 - 0.5 * sm(0.03, 0.042, s))
+		w = lerp(0.022, 0.03, sm(-0.04, 0.03, s))
+		h = lerp(0.011, 0.0085, sm(-0.04, 0.04, s)) * (1 - 0.5 * sm(0.03, 0.042, s))
 		ring = []
 		for i in range(20):
 			a = 2 * math.pi * i / 20
@@ -801,8 +1116,8 @@ def hand():
 	m.translation = pc + t * 0.016 - d * 0.012 + n * 0.004
 	obs[-1].matrix_world = m
 	apply_tf(obs[-1])
-	fingers = (((0.037, 0.023, 0.019), 0.0076, 0.0225, -3), ((0.041, 0.026, 0.02), 0.0078, 0.0068, -0.5),
-		((0.038, 0.024, 0.019), 0.0074, -0.0088, 2), ((0.029, 0.019, 0.017), 0.0066, -0.0235, 6))
+	fingers = (((0.038, 0.024, 0.02), 0.0062, 0.0185, -3), ((0.042, 0.027, 0.021), 0.0064, 0.0058, -0.5),
+		((0.039, 0.025, 0.02), 0.006, -0.0072, 2), ((0.03, 0.02, 0.017), 0.0052, -0.0195, 6))
 	for k, (segs, r, off, fan) in enumerate(fingers):
 		fa = math.radians(fan)
 		dd = (d * math.cos(fa) - t * math.sin(fa)).normalized()
@@ -814,25 +1129,34 @@ def hand():
 			dd = (dd * math.cos(bend) + n * math.sin(bend)).normalized()
 			for q in range(1, 4):
 				pts.append(pts[-1] + dd * L / 3)
-				radii.append(r * (1 - 0.22 * (j + q / 3) / 3) * (1.06 if q == 3 and j < 2 else 1.0))
+				radii.append(r * (1 - 0.3 * (j + q / 3) / 3) * (1.1 if q == 3 and j < 2 else 1.0))
 			if HI and j < 2:
-				obs.append(ellipsoid("knuckle", tuple(pts[-1]), (r * 1.08, r * 1.08, r * 1.08), 12, 8))
-		radii[-1] *= 0.75
-		pts.append(pts[-1] + dd * r * 0.5)
-		radii.append(r * 0.45)
-		obs.append(tube("finger", pts, radii, 14 if HI else 9))
-	tb = pc - d * 0.022 + t * 0.026 - n * 0.002
+				obs.append(ellipsoid("knuckle", tuple(pts[-1]), (r * 1.05, r * 1.05, r * 1.05), 12, 8))
+		for q, f in ((0.35, 0.92), (0.65, 0.72), (0.85, 0.45)):  # a rounded tip, not a cut end
+			pts.append(pts[-1] + dd * r * 0.3)
+			radii.append(r * 0.7 * f)
+		obs.append(tube("finger", pts, radii, 14 if HI else 8))
+		tip = pts[-3]
+		nail = ellipsoid("nail", (0, 0, 0), (1, 1, 1), 10 if HI else 6, 6 if HI else 3)  # on the back of the finger
+		m = Matrix((dd.cross(n).normalized() * r * 0.55, dd * r * 0.85, -n * r * 0.18)).transposed().to_4x4()
+		m.translation = tip - n * r * 0.52 - dd * r * 0.2
+		nail.matrix_world = m
+		apply_tf(nail)
+		fix_out(nail)
+		obs.append(nail)
+	tb = pc - d * 0.022 + t * 0.022 - n * 0.002
 	td = (d * 0.45 + t * 0.75 + n * 0.45).normalized()
 	pts = [tb]
-	radii = [0.0098]
-	for j, L in enumerate((0.032, 0.026, 0.022)):
+	radii = [0.0082]
+	for j, L in enumerate((0.03, 0.025, 0.021)):
 		bend = math.radians(18)
 		td = (td * math.cos(bend) + d * math.sin(bend)).normalized()
 		for q in range(1, 4):
 			pts.append(pts[-1] + td * L / 3)
-			radii.append(lerp(0.0098, 0.0072, (j + q / 3) / 3))
-	pts.append(pts[-1] + td * 0.004)
-	radii.append(0.004)
+			radii.append(lerp(0.0082, 0.0058, (j + q / 3) / 3))
+	for f in (0.9, 0.7, 0.4):
+		pts.append(pts[-1] + td * 0.0022)
+		radii.append(0.0058 * f)
 	obs.append(tube("thumb", pts, radii, 14 if HI else 9))
 	if HI:
 		ob = join_objs(obs, "hand")
@@ -845,24 +1169,26 @@ def hand():
 def arms():
 	# her right arm, offering: the upper arm in the wide sleeve, the bandaged forearm across to the hand
 	add(tube("upper", [Vector((-0.125, 0.0, 0.2)), ELBOW], 0.03, 10), (0.36, 0.3, 0.23), "chest", lo=0, hi=1, kind="none")
-	sleeve("sleeve", (-0.118, 0.0, 0.205), (-0.168, -0.058, 0.07), 0.055, 0.085, 0.4)
-	fore = [ELBOW, ELBOW.lerp(WRIST, 0.5) + Vector((0, 0, 0.012)), WRIST + HAND_D * 0.01]
+	sleeve("sleeve", (-0.118, 0.0, 0.205), (-0.172, -0.06, 0.062), 0.055, 0.075, 0.4, hang=0.1, bell=1.25, seed=5)
+	fore = [ELBOW, ELBOW.lerp(WRIST, 0.5) + Vector((0, 0, 0.012)), WRIST + HAND_D * 0.022]
 	bandaged("fore", fore, 0.03, 0.021, arm_weight)
 	hand()
 	# the other hangs at her side
 	add(tube("upper", [Vector((0.125, 0.0, 0.2)), Vector((0.172, 0.006, 0.07))], 0.03, 10), (0.36, 0.3, 0.23), "chest", lo=0, hi=1, kind="none")
-	sleeve("sleeve", (0.118, 0.0, 0.205), (0.178, 0.004, 0.08), 0.055, 0.082, 2.1)
-	bandaged("fore", [Vector((0.172, 0.006, 0.085)), Vector((0.18, -0.006, -0.04)), Vector((0.186, -0.016, -0.16))], 0.03, 0.024, "chest")
+	sleeve("sleeve", (0.118, 0.0, 0.205), (0.19, 0.0, -0.09), 0.055, 0.07, 2.1, hang=0.03, bell=1.2, seed=9)
 
 
 def ossuren():
 	robe()
-	cowl()
-	hood()
+	n0 = len(PARTS)
 	head()
 	mask()
+	move_parts(n0, head_tf)
+	n1 = len(PARTS)
+	arms()
+	garment()
 	if "front" not in CACHE:  # what the beads lie on
-		obs = [p["ob"] for p in PARTS if p["ob"].name.split(".")[0] in ("cowl", "hood", "robe", "wrap")]
+		obs = [p["ob"] for p in PARTS if p["ob"].name.split(".")[0] in ("hood", "robe")]
 		bm = bmesh.new()
 		for o in obs:
 			tmp = bmesh.new()
@@ -884,7 +1210,6 @@ def ossuren():
 	beads()
 	arch()
 	streamers()
-	arms()
 
 
 # ---------------------------------------------------------------- build, checks
@@ -941,7 +1266,7 @@ def inside_out(ob):
 	return bad, total
 
 
-UVK = {"mask": 2.0, "palm": 1.6, "finger": 1.6, "thumb": 1.6, "thenar": 1.6, "hood": 1.2, "head": 0.6, "upper": 0.4,
+UVK = {"mask": 2.0, "palm": 1.6, "finger": 1.6, "thumb": 1.6, "thenar": 1.6, "nail": 1.6, "hood": 1.2, "head": 0.6, "upper": 0.4,
 	"throat": 0.7}
 
 
@@ -1000,6 +1325,13 @@ def build(hi):
 	HI = hi
 	PARTS.clear()
 	ossuren()
+	for p in PARTS:
+		co = [v.co for v in p["ob"].data.vertices]
+		if co:
+			lo_ = Vector((min(c.x for c in co), min(c.y for c in co), min(c.z for c in co)))
+			hi_ = Vector((max(c.x for c in co), max(c.y for c in co), max(c.z for c in co)))
+			if (hi_ - lo_).length > 0.75:
+				print("HUGE", p["ob"].name, tuple(round(x, 3) for x in lo_), tuple(round(x, 3) for x in hi_))
 	if not hi:
 		bad_all = 0
 		for p in PARTS:
@@ -1014,12 +1346,17 @@ def build(hi):
 		if not hi:
 			weights(p["ob"], p["bone"])
 	if not hi:  # the face, hands, beads and star keep every triangle; the rest share what is left of the budget
-		keep = ("mask", "palm", "thenar", "finger", "thumb", "bead", "star", "rib", "bar", "peg", "post", "knot", "string", "eye", "sash", "strap", "wrap")
+		keep = ("mask", "palm", "thenar", "finger", "thumb", "bead", "star", "rib", "bar", "peg", "post", "knot", "string", "eye", "nail", "hood")
 		tri = lambda o: sum(len(q.vertices) - 2 for q in o.data.polygons)
 		kept = sum(tri(p["ob"]) for p in PARTS if p["ob"].name.startswith(keep))
 		rest = sum(tri(p["ob"]) for p in PARTS if not p["ob"].name.startswith(keep))
 		r = (BUDGET - kept) / rest
 		print("LIGHT kept %d, the rest %d x %.3f" % (kept, rest, r))
+		cnt = {}
+		for p in PARTS:
+			k = p["ob"].name.split(".")[0]
+			cnt[k] = cnt.get(k, 0) + tri(p["ob"])
+		print("PARTS", sorted(cnt.items(), key=lambda kv: -kv[1]))
 		if r < 1:
 			for p in PARTS:
 				if not p["ob"].name.startswith(keep):
@@ -1263,12 +1600,13 @@ def shoot(cam, mid, yaw, pitch, path):
 VIEWS = (("front", 0, 3), ("three", -32, 6), ("side", 90, 2), ("back", 180, 3), ("left", -90, 2))
 
 
-def look_paint(ob, out, tag):
+def look_paint(ob, out, tag, grey=False):
 	"""Workbench, the Paint colours: four sides, three-quarter, and the head close."""
 	sc = bpy.context.scene
 	sc.render.engine = "BLENDER_WORKBENCH"
 	sc.display.shading.light = "STUDIO"
-	sc.display.shading.color_type = "VERTEX"
+	sc.display.shading.color_type = "SINGLE" if grey else "VERTEX"
+	sc.display.shading.single_color = (0.62, 0.6, 0.57)
 	sc.display.shading.show_cavity = True
 	sc.display.shading.cavity_type = "BOTH"
 	sc.render.film_transparent = False
@@ -1364,6 +1702,8 @@ if LOOK:
 	os.makedirs(LOOK, exist_ok=True)
 	look_paint(lo, LOOK, "light")
 	look_paint(hi, LOOK, "dense")
+	look_paint(lo, LOOK, "lgrey", True)
+	look_paint(hi, LOOK, "grey", True)
 if not FAST:
 	unwrap(lo)
 	maps = bake(lo, hi, RES, ART)
