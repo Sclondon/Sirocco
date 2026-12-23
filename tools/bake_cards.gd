@@ -443,22 +443,18 @@ func _niches(p: Painter, level: int) -> void:
 		_diamond(p, Vector2(cx, n.end.y + 7.0), 3.2, W)
 		# the outer corner: the border's lozenge on it
 		_diamond(p, Vector2(n.position.x if left else n.end.x, n.position.y), 5.0, W)
-		if left:
-			# under the numeral: a fine rule with a lozenge, then the small emblem's place
-			var y := GoodsCard.NUM_ON.end.y + 6.0
-			p.draw_line(Vector2(n.position.x + 7.0, y), Vector2(cx - 5.0, y), W, 1.0, true)
-			p.draw_line(Vector2(cx + 5.0, y), Vector2(n.end.x - 7.0, y), W, 1.0, true)
-			_diamond(p, Vector2(cx, y), 2.6, W)
-		else:
-			# the roundel: a heavy ring, a ring of dots outside it, a pendant below
-			var rc := GoodsCard.EMB_ON.get_center()
-			var rr := GoodsCard.EMB_ON.size.x * 0.5 + 0.5
+		# the rank alone on the left (centred where the roundel is on the right), the emblem in a roundel on the
+		# right; the same pendant under both, so the pair balances. A covered card hangs its small emblem on the left
+		# pendant (GoodsCard.EMB_SMALL_ON), over the star.
+		var rc := GoodsCard.EMB_ON.get_center()
+		var rr := GoodsCard.EMB_ON.size.x * 0.5 + 0.5
+		if not left:
 			p.draw_arc(rc, rr, 0, TAU, 48, W, 1.8, true)
 			p.draw_arc(rc, rr - 2.6, 0, TAU, 48, W, 0.8, true)
-			var y0 := rc.y + rr + 3.0
-			p.draw_line(Vector2(cx, y0), Vector2(cx, n.end.y - 14.0), W, 1.2, true)
-			_star4(p, Vector2(cx, y0 + 12.0), 5.0, W)
-			p.draw_circle(Vector2(cx, n.end.y - 18.0), 1.6, W, true, -1.0, true)
+		var y0 := rc.y + rr + 3.0
+		p.draw_line(Vector2(cx, y0), Vector2(cx, n.end.y - 14.0), W, 1.2, true)
+		_star4(p, Vector2(cx, y0 + 12.0), 5.0, W)
+		p.draw_circle(Vector2(cx, n.end.y - 18.0), 1.6, W, true, -1.0, true)
 	# the courts' and Ace's head pieces stand between the niches: a fine line from each niche's top corner to the crown
 	if level >= 2:
 		var c := Vector2(GoodsCard.CARD)
@@ -557,7 +553,7 @@ func _seal(p: Painter, k: int) -> void:
 			var anvil := PackedVector2Array([Vector2(5, 25), Vector2(47, 25), Vector2(47, 31), Vector2(37, 32),
 					Vector2(35, 39), Vector2(42, 44), Vector2(42, 48), Vector2(10, 48), Vector2(10, 44), Vector2(17, 39),
 					Vector2(15, 32), Vector2(9, 31), Vector2(5, 25)])
-			p.draw_colored_polygon(anvil, Color(0.12, 0.12, 0.14, 1.0))
+			p.draw_colored_polygon(anvil, GoodsCard.SUITS[2].deep)
 			p.draw_polyline(anvil, m, 2.4, true)
 			p.draw_line(Vector2(9, 28), Vector2(43, 28), m, 1.0, true)
 			for i in 3:
@@ -1174,8 +1170,8 @@ func _emblem(p: Painter, k: int) -> void:
 			p.draw_line(Vector2(3, 51), Vector2(61, 51), bone, 2.2, true)
 			_star4(p, Vector2(32, 40), 14.0, ink)
 			_star4(p, Vector2(32, 40), 11.0, acc)
-		1: # Vael: a teal drop inside a silver ring
-			var silver: Color = GoodsCard.SUITS[1].metal
+		1: # Vael: a sapphire drop inside a silver ring
+			var silver: Color = GoodsCard.SUITS[1].accent
 			p.draw_arc(c, 27.0, 0, TAU, 48, ink, 7.0, true)
 			p.draw_arc(c, 27.0, 0, TAU, 48, silver, 4.4, true)
 			var drop := PackedVector2Array([Vector2(32, 10)])
@@ -1183,23 +1179,23 @@ func _emblem(p: Painter, k: int) -> void:
 				var a := -PI * 0.18 + (PI * 1.36) * i / 24.0
 				drop.append(Vector2(32, 37) + Vector2(cos(a), sin(a)) * 12.0)
 			drop.append(Vector2(32, 10))
-			p.draw_colored_polygon(drop, acc)
+			p.draw_colored_polygon(drop, GoodsCard.SUITS[1].deep.lerp(GoodsCard.SUITS[1].metal, 0.45))
 			p.draw_polyline(drop, ink, 2.4, true)
-			p.draw_arc(Vector2(32, 37), 6.5, PI * 0.15, PI * 0.85, 10, Color(0.8, 1.0, 0.96), 2.0, true)
-		2: # Karst: a square black-steel anvil, its face hot orange
-			var steel := Color(0.3, 0.32, 0.36)
+			p.draw_arc(Vector2(32, 37), 6.5, PI * 0.15, PI * 0.85, 10, Color(0.85, 0.92, 1.0), 2.0, true)
+		2: # Karst: a square black-steel anvil gone maroon, its face garnet, ember stripes on the foot
+			var steel := Color(0.3, 0.17, 0.19)
 			var anvil := PackedVector2Array([Vector2(4, 16), Vector2(58, 16), Vector2(58, 27), Vector2(44, 29),
 					Vector2(42, 40), Vector2(52, 48), Vector2(52, 56), Vector2(12, 56), Vector2(12, 48), Vector2(22, 40),
 					Vector2(20, 29), Vector2(12, 27), Vector2(4, 16)])
 			p.draw_colored_polygon(anvil, steel)
 			p.draw_polyline(anvil, ink, 2.6, true)
-			p.draw_colored_polygon(PackedVector2Array([Vector2(7, 18), Vector2(56, 18), Vector2(56, 23), Vector2(9, 23)]), acc)
+			p.draw_colored_polygon(PackedVector2Array([Vector2(7, 18), Vector2(56, 18), Vector2(56, 23), Vector2(9, 23)]), GoodsCard.SUITS[2].metal)
 			for i in 4: # hazard stripes on the foot
 				var x := 16.0 + i * 9.0
 				p.draw_line(Vector2(x, 54), Vector2(x + 6, 49), acc, 2.4, true)
-		3: # Nacre: a spiral shell in pearl, the spiral in coral, chambers in sea green
+		3: # Nacre: a spiral shell in amethyst, the spiral deep purple, chambers in pearl
 			var pearl: Color = GoodsCard.SUITS[3].metal
-			var sea := Color(0.3, 0.8, 0.62)
+			var sea: Color = GoodsCard.SUITS[3].accent
 			var sc := Vector2(34, 33)
 			var spiral := PackedVector2Array()
 			var outer := PackedVector2Array([sc])
@@ -1217,7 +1213,7 @@ func _emblem(p: Painter, k: int) -> void:
 				var r := 2.2 * exp(0.235 * th)
 				var d := Vector2(cos(th + 2.2), sin(th + 2.2))
 				p.draw_line(sc + d * r * 0.25, sc + d * r * 0.98, sea, 1.6, true)
-			p.draw_polyline(spiral, acc, 3.4, true)
+			p.draw_polyline(spiral, GoodsCard.SUITS[3].deep, 3.4, true)
 			outer.append(sc)
 			p.draw_polyline(outer, ink, 2.2, true)
 		GoodsCard.SUIT_JOKER:
