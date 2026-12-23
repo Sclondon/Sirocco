@@ -548,11 +548,15 @@ func _scanner(c: Vector2, rad: float) -> void:
 	# the course, as an arrow on the rim
 	if _goal() != Vector3.INF:
 		var v: Vector2 = place.call(_goal())
+		var sos := MapUI.distress_course(main) if main.course_via.is_empty() else {} # a distress signal: its beacon
 		if v.length() > rad * 0.9:
 			var d := v.normalized()
 			var tip := c + d * (rad + 4.0)
 			var n := Vector2(-d.y, d.x)
-			face.draw_colored_polygon(PackedVector2Array([tip, tip - d * 24.0 + n * 13.0, tip - d * 24.0 - n * 13.0]), STATION)
+			face.draw_colored_polygon(PackedVector2Array([tip, tip - d * 24.0 + n * 13.0, tip - d * 24.0 - n * 13.0]),
+				STATION if sos.is_empty() else MapUI.DISTRESS)
+		elif not sos.is_empty():
+			MapUI.draw_beacon(face, c + v, 16.0, clampf(float(sos.get("left", 0.0)) / maxf(float(sos.get("life", 1.0)), 0.01), 0.0, 1.0))
 	# you: heading up
 	face.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -15), c + Vector2(11, 11), c + Vector2(0, 5), c + Vector2(-11, 11)]), Color.WHITE)
 
