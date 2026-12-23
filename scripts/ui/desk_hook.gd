@@ -89,6 +89,27 @@ func _process(_delta: float) -> void:
 	for k in ["KeyYard", "KeyShips"]: # (a station only trades: those keys stay, dark and bare)
 		desk.key_bare(k, _station())
 	_place_marks()
+	_coin_aside()
+
+
+## Sideways on the shipyard and ships pages the tray (and its crest) is off the screen: the crest's coin and money
+## stand over the foot, beside the globe, so your money stays in sight.
+func _coin_aside() -> void:
+	var vsz := desk.get_viewport().get_visible_rect().size
+	if vsz.x <= vsz.y or port.tab == 0 or desk._wide_rects.size() < 2:
+		return
+	var fr: Rect2 = desk._wide_rects[1]
+	var gr := fr.size.x * 0.06
+	var mid := Vector2(fr.get_center().x, fr.position.y - gr * 1.1)
+	var cs := Vector2.ONE * gr * TradeDesk.COIN_K * 2.0
+	desk._coin.size = cs
+	desk._coin.position = mid - Vector2(gr * 2.2, 0.0) - cs * 0.5
+	var fs := maxi(10, roundi(gr * TradeDesk.MONEY_FONT))
+	if desk._money_l.font_size != fs or desk._money_l.size.x != gr * 4.0:
+		desk._money_l.font_size = fs
+		desk._money_l.size = Vector2(gr * 4.0, gr * 1.4)
+		desk._money_l.queue_redraw()
+	desk._money_l.position = mid + Vector2(-gr * 1.0, -gr * 0.7)
 
 
 ## The sets and sort keys' marks on the desk's round keys: trade page only, lit while the sets list is open / the hand
@@ -131,7 +152,12 @@ func _lay() -> void:
 		var fx0 := (inv * hr.position).x
 		var fx1 := (inv * hr.end).x
 		var fy1 := (inv * tb.end).y
-		desk.lay_wide(tr, Rect2(fx0, fy1 - (fx1 - fx0) * 0.3, fx1 - fx0, (fx1 - fx0) * 0.3))
+		var fr := Rect2(fx0, fy1 - (fx1 - fx0) * 0.3, fx1 - fx0, (fx1 - fx0) * 0.3)
+		desk.lay_wide(tr, fr)
+		var m := vsz.y * 0.09 # (the crest whole on the screen, its ring's bulge too: the tray's top comes down)
+		if trading and desk.top_y() < (inv * Vector2.ZERO).y + m:
+			var dn := (inv * Vector2.ZERO).y + m - desk.top_y()
+			desk.lay_wide(Rect2(tr.position + Vector2(0.0, dn), tr.size - Vector2(0.0, dn)), fr)
 	elif trading: # (the crest's top just under the line's row)
 		desk.lay_portrait(0.0)
 		var rb := (inv * ex._strip_row.get_global_rect().end).y + 2.0

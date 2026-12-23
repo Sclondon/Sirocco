@@ -722,7 +722,7 @@ func _hand_need() -> float:
 ## The planet's name over its cards with the planet on top (the user, 2026-12-23: "Planet name goes up top"), clear of
 ## a phone's status bar; under them otherwise.
 func _place_name() -> void:
-	var top := flip()
+	var top := flip() or (desk_on and not stacked) # (with the desk sideways too: at the foot it was cut off)
 	_top_gap.visible = top
 	_shop.move_child(_name_row, 1 if top else _shop.get_child_count() - 1)
 
@@ -749,9 +749,10 @@ func _place_parts() -> void:
 	var dk := desk_on and flip()
 	_strip_row.custom_minimum_size = Vector2(0, DESK_ROW if dk else STRIP_H) if stacked else Vector2(STRIP_W, 0)
 	_crest_gap.visible = dk
+	_strip_row.size_flags_vertical = Control.SIZE_EXPAND_FILL if desk_on and not stacked else Control.SIZE_FILL
 	_crest_gap.custom_minimum_size = Vector2(0, CREST_ROOM)
 	_ok_b.custom_minimum_size = Vector2(KEY, KEY) if dk else Vector2(KEY + 10, KEY + 10) # (the desk draws the keys)
-	_top_gap.custom_minimum_size = Vector2(0, (DESK_TOP_SAFE if dk else TOP_SAFE) - 4.0)
+	_top_gap.custom_minimum_size = Vector2(0, (DESK_TOP_SAFE if desk_on else TOP_SAFE) - 4.0)
 	_name_row.custom_minimum_size = Vector2(0, DESK_NAME_H if dk else NAME_H)
 	_want.custom_minimum_size = Vector2(70, DESK_NAME_H if dk else 92.0)
 	_strip.alignment = BoxContainer.ALIGNMENT_BEGIN if stacked else BoxContainer.ALIGNMENT_CENTER
