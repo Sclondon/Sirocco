@@ -91,10 +91,13 @@ void fragment() {
 	c += vec3(0.6, 0.75, 0.9) * lost * 0.28 * round_k;
 	float rip = exp(-pow((as - (lv - (1.0 - hit) * 0.5)) * 10.0, 2.0)) * hit;
 	c += vec3(0.5, 0.75, 1.0) * (hit * 0.1 * on + rip * 0.5 * on);
-	// full: one bright ring along all of it
-	c += CORE * full_k * 0.9 * round_k;
-	// broken: a burst of light, then dark glass, a dying flicker and red glowing at the caps
-	c += CORE * burst * burst * 1.5 * round_k;
+	// full: one soft blue-white glint running along the arc, cap to cap
+	float gpos = mix(-1.15, 1.15, 1.0 - full_k);
+	c += vec3(0.7, 0.88, 1.0) * full_k * 3.0 * round_k * exp(-pow((s - gpos) * span * radius / 0.16, 2.0));
+	// broken: a jagged burst, torn into shards along the tube, white turning red as it goes out; then dark glass, a
+	// dying flicker and red glowing at the caps
+	float shard = step(0.45, textureLod(noise, vec2(along * 0.7 + floor(burst * 6.0) * 0.23, w * 0.12), 0.0).r);
+	c += mix(vec3(1.0, 0.15, 0.05), vec3(1.0, 0.95, 0.9), burst * burst) * burst * (0.35 + 1.2 * shard) * round_k;
 	float flick = step(0.82, hash(floor(t * 11.0))) * 0.35 * (1.0 - burst);
 	c += FIELD * dead * flick * core * exp(-as * 2.0);
 	c += vec3(1.0, 0.12, 0.04) * dead * smoothstep(0.55, 1.0, as) * (0.6 + 0.3 * sin(t * 5.0)) * round_k;

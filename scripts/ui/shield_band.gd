@@ -79,7 +79,7 @@ func step(delta: float, c: Vector2, ux: Vector2, uy: Vector2, e0: Vector2, e1: V
 	_ghost = move_toward(_ghost, _level, delta * 0.35)
 	_hit = maxf(0.0, _hit - delta * 2.2)
 	_burst = maxf(0.0, _burst - delta * 1.1)
-	_full = maxf(0.0, _full - delta * 1.4)
+	_full = maxf(0.0, _full - delta * 0.85)
 	var t := Time.get_ticks_msec() * 0.001
 	var low := 0.0
 	if _level > 0.001 and _level < LOW:

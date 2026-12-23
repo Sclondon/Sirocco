@@ -95,6 +95,8 @@ func _run() -> void:
 		await _shot("low")
 		await _hold(0.0, 6)
 		await _shot("broken_burst")
+		await _hold(0.0, 25)
+		await _shot("broken_burst2")
 		await _hold(0.0, 120)
 		await _shot("broken")
 		for i in 50:
@@ -102,7 +104,7 @@ func _run() -> void:
 		await _shot("refilling")
 		for i in 50:
 			await _hold(0.5 + i / 98.0, 1)
-		await _hold(1.0, 8)
+		await _hold(1.0, 30)
 		await _shot("full_ring")
 	print("DONE")
 	quit()

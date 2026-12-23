@@ -528,6 +528,21 @@ func _scanner(c: Vector2, rad: float) -> void:
 		for f: Dictionary in main.wing.out:
 			if is_instance_valid(f["node"]):
 				_blip(c, place.call(f["node"].position), rad, STATION, 4.5)
+	# derelicts near you (acd1e's Derelicts.nearby): a small dim mark breathing slowly, a cross in a ring; never told
+	# apart as a trap
+	var wr = null
+	if main.lanes and "piracy" in main.lanes and main.lanes.piracy != null and "wrecks" in main.lanes.piracy:
+		wr = main.lanes.piracy.wrecks
+	if wr != null:
+		var breath := 0.5 + 0.25 * sin(Time.get_ticks_msec() * 0.003)
+		for w: Dictionary in wr.nearby():
+			var v: Vector2 = place.call(w["pos"])
+			if v.length() > rad:
+				continue
+			var q := c + v
+			face.draw_arc(q, 9.0, 0.0, TAU, 16, Color(CONVOY, breath), 2.5, true)
+			face.draw_line(q + Vector2(-5, -5), q + Vector2(5, 5), Color(CONVOY, breath), 2.0, true)
+			face.draw_line(q + Vector2(5, -5), q + Vector2(-5, 5), Color(CONVOY, breath), 2.0, true)
 	# the band that stole your hand (Piracy.stolen): a red mark with a small card behind it, on the rim when out of range
 	var pz = main.lanes.piracy if main.lanes and "piracy" in main.lanes else null
 	if pz != null and not pz.stolen.is_empty():
