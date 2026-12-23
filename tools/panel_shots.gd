@@ -103,6 +103,12 @@ func _run() -> void:
 		await _frames(20)
 		await _shot("map_legend")
 		map._legend_key.button_pressed = false
+		for h in map._hits:
+			if String(h[2]["kind"]) == "system":
+				map._pick(h[2], true)
+				break
+		await _frames(20)
+		await _shot("map_card")
 		main.close_map()
 		await _frames(110)
 	if _want("end"):

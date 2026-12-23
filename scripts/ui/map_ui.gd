@@ -96,6 +96,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS # (the panel kit's art is 2x, mipmapped)
 	_theme = _make_theme()
 	theme = _theme
 	_body = Control.new()
@@ -122,7 +123,7 @@ func _ready() -> void:
 
 
 func _key(icon: String) -> Button:
-	var b := Icon.button(icon, Vector2(104, 104), INK)
+	var b := Icon.button(icon, Vector2(104, 104), _ui_ink())
 	_body.add_child(b)
 	return b
 
@@ -156,10 +157,10 @@ func _layer_glyph(c: Control, l: int) -> void:
 		var y := mid.y + (k - (Data.LAYERS.size() - 1) * 0.5) * c.size.y * 0.22
 		var pts := PackedVector2Array([Vector2(mid.x - w, y), Vector2(mid.x, y - h), Vector2(mid.x + w, y), Vector2(mid.x, y + h)])
 		if lk == l:
-			c.draw_colored_polygon(pts, INK if l == _layer else Color(INK, 0.55))
+			c.draw_colored_polygon(pts, _ui_ink() if l == _layer else Color(_ui_ink(), 0.55))
 		else:
 			pts.append(pts[0])
-			c.draw_polyline(pts, Color(INK, 0.35), 2.0, true)
+			c.draw_polyline(pts, Color(_ui_ink(), 0.35), 2.0, true)
 		if lk == l and main != null and l == Data.current_layer:
 			c.draw_circle(Vector2(mid.x + w + 12.0, y), 6.0, Color.WHITE, true, -1.0, true)
 
@@ -203,10 +204,10 @@ func _build_legend() -> void:
 	g.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	g.draw.connect(func() -> void:
 		var s := g.size
-		_icon_on(g, "house", s * Vector2(0.32, 0.3), 12.0, INK)
-		_icon_on(g, "station", s * Vector2(0.32, 0.7), 11.0, INK)
+		_icon_on(g, "house", s * Vector2(0.32, 0.3), 12.0, _ui_ink())
+		_icon_on(g, "station", s * Vector2(0.32, 0.7), 11.0, _ui_ink())
 		for y in [0.3, 0.7]:
-			g.draw_line(s * Vector2(0.52, y), s * Vector2(0.8, y), Color(INK, 0.8), 4.0, true))
+			g.draw_line(s * Vector2(0.52, y), s * Vector2(0.8, y), Color(_ui_ink(), 0.8), 4.0, true))
 	_legend_key.add_child(g)
 	_legend_key.toggled.connect(func(on: bool) -> void:
 		_legend.visible = on
@@ -214,6 +215,8 @@ func _build_legend() -> void:
 	_body.add_child(_legend_key)
 	_legend = PanelContainer.new()
 	_legend.name = "LegendPanel"
+	if not Skins.use_v1:
+		_legend.theme_type_variation = "Inset" # (the kit's lighter glass well: the full frame is heavy for an overlay)
 	_body.add_child(_legend)
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -339,7 +342,7 @@ func _build_card() -> void:
 	_go.name = "SetCourse"
 	_go.focus_mode = Control.FOCUS_NONE
 	_go.custom_minimum_size = Vector2(160, 100)
-	_go_icon = Icon.make("course", 8.0, BG)
+	_go_icon = Icon.make("course", 8.0, BG if Skins.use_v1 else Skins.pal("desert")["buy_text"])
 	_go_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_go_icon.offset_left = 0
 	_go_icon.offset_right = 0
@@ -352,7 +355,36 @@ func _build_card() -> void:
 	_card.hide()
 
 
+## The ink of the chart's own keys: amber on the panel kit's bronze (teal on the retired holo plates).
+func _ui_ink() -> Color:
+	return INK if Skins.use_v1 else Icon.AMBER
+
+
+## The chart's keys, card and legend on the panel kit (Skins' theme, desert: the chart is the ship's own, not a
+## port's), set course the main teal action; the legend's rows stay flat. The holo plates are kept for --ui-v1.
 func _make_theme() -> Theme:
+	if Skins.use_v1:
+		return _make_theme_v1()
+	var t: Theme = Skins.theme("desert").duplicate()
+	t.set_color("font_outline_color", "Label", Color(0, 0, 0, 0.8))
+	t.set_constant("outline_size", "Label", 6)
+	t.set_type_variation("GoButton", "Button")
+	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		t.set_stylebox(st, "GoButton", t.get_stylebox(st, "BuyButton"))
+	t.set_type_variation("LegendRow", "Button")
+	var row := StyleBoxFlat.new()
+	row.bg_color = Color(0, 0, 0, 0)
+	row.set_corner_radius_all(10)
+	t.set_stylebox("normal", "LegendRow", row)
+	t.set_stylebox("hover", "LegendRow", row)
+	var on: StyleBoxFlat = row.duplicate()
+	on.bg_color = Color(Icon.AMBER, 0.12)
+	t.set_stylebox("pressed", "LegendRow", on)
+	t.set_stylebox("focus", "LegendRow", StyleBoxEmpty.new())
+	return t
+
+
+func _make_theme_v1() -> Theme:
 	var t := Theme.new()
 	t.default_font = Skins.font()
 	t.default_font_size = 34
@@ -523,7 +555,8 @@ func _fit() -> void:
 		if b.visible:
 			rows += 1
 	_legend.position = Vector2(lx, ly)
-	_legend.size = Vector2(340, minf(rows * 64.0 + 40.0, maxf(bottom - ly, 200.0)))
+	var pad := 8.0 + _legend.get_theme_stylebox("panel").get_minimum_size().y
+	_legend.size = Vector2(340, minf(rows * 64.0 + pad, maxf(bottom - ly, 200.0)))
 
 
 ## The opening view: centred between the ship and the core, near enough that the galaxy fills a tall phone (the
