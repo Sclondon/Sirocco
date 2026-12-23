@@ -525,7 +525,7 @@ class _Row extends Control:
 			"emblem", "icon", "beacon":
 				return EMB
 			"text":
-				return Skins.font().get_string_size(String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x
+				return Fonts.display().get_string_size(String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, Fonts.dsize(FS)).x
 		return 34.0
 
 	func _one_w() -> float:
@@ -543,9 +543,9 @@ class _Row extends Control:
 			return _one_w()
 		var lines := _split()
 		var lead := _one_w() - _part_w(parts[-1])
-		var font := Skins.font()
-		return lead + maxf(font.get_string_size(lines[0], HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x,
-			font.get_string_size(lines[1], HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x)
+		var font := Fonts.display() # (notices: words; their figures fall back to the text face)
+		return lead + maxf(font.get_string_size(lines[0], HORIZONTAL_ALIGNMENT_LEFT, -1, Fonts.dsize(FS)).x,
+			font.get_string_size(lines[1], HORIZONTAL_ALIGNMENT_LEFT, -1, Fonts.dsize(FS)).x)
 
 	## The last words in two lines, broken at the space nearest the middle.
 	func _split() -> Array:
@@ -563,7 +563,7 @@ class _Row extends Control:
 		var two := two_rows()
 		var w := width()
 		var k := minf(1.0, room / w)
-		var font := Skins.font()
+		var font := Fonts.display()
 		var x := (size.x - w * k) * 0.5
 		var cy := size.y * 0.5
 		var n := 0
@@ -625,8 +625,8 @@ class _Row extends Control:
 					var col := c.lightened(0.25)
 					if two and p == parts[-1]:
 						var lines := _split()
-						draw_string(font, Vector2(x, cy - 4.0 * k), lines[0], HORIZONTAL_ALIGNMENT_LEFT, -1, int(FS * k), col)
-						draw_string(font, Vector2(x, cy + FS * k * 0.95), lines[1], HORIZONTAL_ALIGNMENT_LEFT, -1, int(FS * k), col)
+						draw_string(font, Vector2(x, cy - 4.0 * k), lines[0], HORIZONTAL_ALIGNMENT_LEFT, -1, int(Fonts.dsize(FS) * k), col)
+						draw_string(font, Vector2(x, cy + FS * k * 0.95), lines[1], HORIZONTAL_ALIGNMENT_LEFT, -1, int(Fonts.dsize(FS) * k), col)
 					else:
-						draw_string(font, Vector2(x, cy + FS * k * 0.36), String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(FS * k), col)
+						draw_string(font, Vector2(x, cy + FS * k * 0.36), String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(Fonts.dsize(FS) * k), col)
 			x += (_part_w(p) + GAP) * k

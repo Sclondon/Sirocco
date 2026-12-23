@@ -35,13 +35,12 @@ const PAL := {
 		"tint": Color.WHITE, "metal": Color.WHITE, "back": Color(1.05, 1.05, 1.05)},
 }
 
-const FONT_PATH := "res://assets/fonts/Rajdhani-Bold.ttf"
+## Fonts come from `Fonts` (scripts/ui/fonts.gd): TEXT is the theme default, DISPLAY on buttons and the "Display" label.
 const BASE_FONT := 34 # UI units; 18 px on a 390-wide phone (UI is 720 units across)
 
 static var _themes := {}
 ## A dev switch for before-and-after pictures: run with `-- --ui-v1` to build the retired wood theme instead.
 static var use_v1 := OS.get_cmdline_user_args().has("--ui-v1")
-static var _font: Font
 
 
 static func for_planet(p: int) -> String:
@@ -61,10 +60,9 @@ static func pal(skin: String) -> Dictionary:
 	return PAL.get(skin, PAL["desert"])
 
 
+## The TEXT face (Fonts.text()); kept for the callers that read it.
 static func font() -> Font:
-	if _font == null:
-		_font = load(FONT_PATH)
-	return _font
+	return Fonts.text()
 
 
 ## The page backdrop ("pattern") is the kit's dark tile now; tint it with the skin's "back" (PortUI does).
@@ -112,6 +110,9 @@ static func theme(skin: String) -> Theme:
 	var t := Theme.new()
 	t.default_font = font()
 	t.default_font_size = BASE_FONT
+	t.set_font("font", "Button", Fonts.display()) # (its variations, BuyButton, Tab, Bay..., inherit it)
+	t.set_type_variation("Display", "Label") # names, planet names, headings
+	t.set_font("font", "Display", Fonts.display())
 	var hover := Color(1.08, 1.06, 1.02)
 	var dim := Color(0.72, 0.68, 0.64)
 	for v in [["Button", "btn", p["text"]], ["BuyButton", "btn_main", p["buy_text"]], ["SellButton", "btn", p["sell_text"]]]:

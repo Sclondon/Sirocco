@@ -98,7 +98,7 @@ func _init() -> void:
 	face.scale = Vector2.ONE * float(RES) / SIZE.x
 	face.draw.connect(_draw_face)
 	add_child(face)
-	_font = load("res://assets/fonts/Rajdhani-Bold.ttf")
+	_font = Fonts.text()
 
 
 ## Opens a hail on the screen. As PopupUI.open: lines [[icon, text, colour?]], options [{icon, text?, enabled?, do}].
@@ -284,8 +284,8 @@ func _draw_face() -> void:
 	_glass()
 
 
-func _text(at: Vector2, s: String, sz: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
-	face.draw_string(_font, at, s, align, width, sz, col)
+func _text(at: Vector2, s: String, sz: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0, f: Font = null) -> void:
+	face.draw_string(f if f != null else _font, at, s, align, width, sz, col)
 
 
 func _draw_scan() -> void:
@@ -389,10 +389,11 @@ func _draw_course() -> void:
 	var dw := _font.get_string_size("d", HORIZONTAL_ALIGNMENT_LEFT, -1, 54).x
 	_text(Vector2(c.x - (w + dw) * 0.5, c.y + 62.0), days, big, Color(1.0, 0.88, 0.66))
 	_text(Vector2(c.x - (w + dw) * 0.5 + w + 2.0, c.y + 62.0), "d", 54, Color(INK, 0.7))
-	var sz := 54
-	while sz > 34 and _font.get_string_size(named, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x > 280.0:
+	var df := Fonts.display() # (the name in the display face, the days in the text face)
+	var sz := Fonts.dsize(54)
+	while sz > 30 and df.get_string_size(named, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x > 280.0:
 		sz -= 4
-	_text(Vector2(c.x - 140.0, c.y - 62.0), named, sz, col, HORIZONTAL_ALIGNMENT_CENTER, 280.0)
+	_text(Vector2(c.x - 140.0, c.y - 62.0), named, sz, col, HORIZONTAL_ALIGNMENT_CENTER, 280.0, df)
 
 
 # The war: the four factions' emblems (the card suits) in a square, each with the systems it holds, yours ringed.

@@ -6,7 +6,7 @@ extends Control
 ## emblem, "Any Ossuren port", or Sol, the Emperor's seat, for the throne); the days left and the prize; a key to set course to the
 ## nearest port that takes it. A tap off the key closes it. Look and words Claude's picks.
 
-const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
+var FONT: Font = Fonts.text() # (figures and marks; names and the title in Fonts.display())
 const W := 560.0
 const H := 600.0
 const CW := 112.0 # a small card's width at most (3:5); narrower for five
@@ -232,13 +232,17 @@ func _draw() -> void:
 	# who asks: the seal and the house
 	DemandLetter.draw_letter(self, o + Vector2(84, 72), 44, f)
 	var who: String = GoodsCard.SUITS[f].name if f >= 0 and f < 4 else "Emperor"
-	draw_string(FONT, o + Vector2(150, 88), who, HORIZONTAL_ALIGNMENT_LEFT, W - 180, 44, cols[1])
+	draw_string(Fonts.display(), o + Vector2(150, 88), who, HORIZONTAL_ALIGNMENT_LEFT, W - 180, Fonts.dsize(44), cols[1])
 	# what: the set's name
 	var t := title(d)
-	var fs := 52
-	var tw := FONT.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	draw_string_outline(FONT, o + Vector2((W - tw) * 0.5, 150), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.6))
-	draw_string(FONT, o + Vector2((W - tw) * 0.5, 150), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, AMBER)
+	var fs := Fonts.dsize(52)
+	var df := Fonts.display()
+	var tw := df.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	while fs > 24 and tw > W - 60.0: # (shrink rather than clip)
+		fs -= 2
+		tw = df.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_string_outline(df, o + Vector2((W - tw) * 0.5, 150), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.6))
+	draw_string(df, o + Vector2((W - tw) * 0.5, 150), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, AMBER)
 	# the places with no particular good: a blank card in the asker's or the plain metal, with its mark or emblem
 	var mk := marks(d)
 	var tex := GoodsCard.atlas()
@@ -278,13 +282,13 @@ func _draw() -> void:
 	# where: the asker's emblem and which ports take it
 	var wy := _go.position.y + 62.0
 	var where := "Any %s port" % who if f >= 0 else String(Data.EMPEROR_ROW.seat)
-	var ww := FONT.get_string_size(where, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
+	var ww := Fonts.display().get_string_size(where, HORIZONTAL_ALIGNMENT_LEFT, -1, Fonts.dsize(40)).x
 	var x := o.x + 44.0
 	if f >= 0 and GoodsCard.atlas() != null:
 		draw_texture_rect_region(GoodsCard.atlas(), Rect2(Vector2(x, wy - 34), Vector2(40, 40)), GoodsCard.emblem_small_rect(f))
 	else:
 		DemandLetter.draw_letter(self, Vector2(x + 20, wy - 14), 18, f)
-	draw_string(FONT, Vector2(x + 48, wy), where, HORIZONTAL_ALIGNMENT_LEFT, W - 260.0, 40, cols[1].lerp(Color.WHITE, 0.25))
+	draw_string(Fonts.display(), Vector2(x + 48, wy), where, HORIZONTAL_ALIGNMENT_LEFT, W - 260.0, Fonts.dsize(40), cols[1].lerp(Color.WHITE, 0.25))
 	# when: days left; the prize
 	var left := maxi(0, ceili(float(d.by) - run.day)) if run != null else 0
 	draw_string(FONT, o + Vector2(88, H - 58), "%d days left" % left if left != 1 else "1 day left",

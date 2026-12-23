@@ -17,7 +17,7 @@ extends Control
 enum { NORMAL, PENDING, DRAGGED, SHORT }
 
 const PATH := "res://assets/ui/cards/cards.png"
-const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
+static var FONT: Font = Fonts.text() # (TEXT; names take Fonts.display())
 ## Atlas layout, texels (1024 x 1176). One card is 216 x 360: 2x a 108 px card on a 390-wide phone.
 const ATLAS := Vector2i(1024, 1176)
 const CARD := Vector2i(216, 360)
@@ -599,7 +599,8 @@ func _jewels(s: Vector2, dim: Color) -> void:
 
 func _text(s: Vector2, dim: Color) -> void:
 	var row: Dictionary = Data.GOODS[good] if kind == "" and good >= 0 and good < Data.GOODS.size() else {}
-	var fs := maxi(12, roundi(s.y * 0.1))
+	var fs := maxi(12, roundi(s.y * 0.1)) # (the display face at the old size: taller caps, the fit below keeps it on the plate)
+	var nf := Fonts.display() # (the name in the display face; price and counts in the text face)
 	var name := title if title != "" else good_name()
 	# the spice grade as small lozenges after the name (not on playing cards: the rank says it)
 	var grade := 0 if title != "" or rank > 0 else int(row.get("grade", 0))
@@ -610,23 +611,23 @@ func _text(s: Vector2, dim: Color) -> void:
 	# the name, shrunk to fit the plate
 	var room := s.x * PLATE.size.x * 0.84
 	var pip := fs * 0.2
-	var w := FONT.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var w := nf.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var extra := grade * pip * 2.6 + (pip if grade > 0 else 0.0)
 	while fs > 10 and w + extra > room:
 		fs -= 1
 		pip = fs * 0.2
-		w = FONT.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		w = nf.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		extra = grade * pip * 2.6 + (pip if grade > 0 else 0.0)
 	var cy := s.y * (PLATE.position.y + PLATE.size.y * 0.5)
 	var x0 := (s.x - w - extra) * 0.5
-	var base := cy + (FONT.get_ascent(fs) - FONT.get_descent(fs)) * 0.5 - fs * 0.06
-	draw_string_outline(FONT, Vector2(x0, base), name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(2, fs / 8), shade)
-	draw_string(FONT, Vector2(x0, base), name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+	var base := cy + (nf.get_ascent(fs) - nf.get_descent(fs)) * 0.5 - fs * 0.06
+	draw_string_outline(nf, Vector2(x0, base), name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(2, fs / 8), shade)
+	draw_string(nf, Vector2(x0, base), name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
 	for k in grade:
 		var c := Vector2(x0 + w + pip * 1.9 + k * pip * 2.6, cy)
 		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -pip * 1.3), c + Vector2(pip, 0), c + Vector2(0, pip * 1.3), c + Vector2(-pip, 0)]), ink)
 	# the price: a coin and the number
-	var pf := maxi(11, roundi(fs * 0.95))
+	var pf := maxi(11, roundi(s.y * 0.1 * 0.95))
 	var pt := str(price) if price_text == "" else price_text
 	var pw := FONT.get_string_size(pt, HORIZONTAL_ALIGNMENT_LEFT, -1, pf).x
 	var r := pf * 0.26 if price_text == "" else 0.0

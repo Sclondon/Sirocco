@@ -189,7 +189,8 @@ func _ready() -> void:
 	head.add_child(_icon)
 	_name = RuneText.new()
 	_name.wrap = false
-	_name.font_size = 40
+	_name.face = Fonts.display() # (name and house in the display face; the lines in the text face)
+	_name.font_size = Fonts.dsize(40)
 	_name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(_name)
 	var spacer := Control.new()
@@ -198,7 +199,8 @@ func _ready() -> void:
 	head.add_child(spacer)
 	_who = RuneText.new()
 	_who.wrap = false
-	_who.font_size = 34
+	_who.face = Fonts.display()
+	_who.font_size = Fonts.dsize(34)
 	_who.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(_who)
 	_text = RuneText.new()
@@ -390,7 +392,7 @@ func _choice_button(o: Dictionary) -> Button:
 	b.add_child(row)
 	var t := Label.new()
 	t.text = String(o.get("text", ""))
-	t.add_theme_font_size_override("font_size", 38)
+	Fonts.use_display(t, 38)
 	t.add_theme_color_override("font_color", _holo.lerp(Color.WHITE, 0.85))
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

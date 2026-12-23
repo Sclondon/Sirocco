@@ -810,11 +810,15 @@ func _line(c: Dictionary) -> Control:
 	if t != "":
 		var l := Label.new()
 		l.text = t
-		l.add_theme_font_size_override("font_size", 34)
+		var said := String(c["kind"]) == "say" # (a spoken line in the text face; a notice in the display face)
+		if said:
+			l.add_theme_font_size_override("font_size", 34)
+		else:
+			Fonts.use_display(l, 34)
 		l.add_theme_color_override("font_color", Color(0.95, 0.9, 0.8) if String(c["kind"]) == "say" else c["c"])
 		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 		l.add_theme_constant_override("outline_size", 8)
-		var w := Skins.font().get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 34).x
+		var w := (Skins.font() if said else Fonts.display()).get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 34 if said else Fonts.dsize(34)).x
 		if w > room - 60.0:
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			l.max_lines_visible = 2
@@ -903,8 +907,8 @@ func _show(q: Dictionary) -> void:
 	var note := Control.new()
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	note.set_meta("kind", String(q["kind"]))
-	var font := Skins.font()
-	var fs := 40
+	var font := Fonts.display() # (a notice)
+	var fs := Fonts.dsize(40)
 	var emb := 56.0
 	var gap := 12.0
 	var w := 28.0
@@ -921,8 +925,8 @@ func _show(q: Dictionary) -> void:
 
 
 func _draw_note(note: Control, parts: Array, w: float, k: float, rf: Color) -> void:
-		var font := Skins.font()
-		var fs := 40
+		var font := Fonts.display()
+		var fs := Fonts.dsize(40)
 		var emb := 56.0
 		var gap := 12.0
 		var x := (note.size.x - w * k) * 0.5

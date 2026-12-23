@@ -24,7 +24,7 @@ signal chosen(planet: int, hull: int)
 signal back
 
 const START_CFG := "user://start.cfg"
-const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
+var FONT: Font = Fonts.text() # (sentences; names in Fonts.display())
 # a soft round glow, white to clear at its edge (Fx's glow.png is an additive sprite: drawn plainly here its square
 # edge showed over the galaxy's haze as a pale box)
 static var GLOW: Texture2D = _soft_glow()
@@ -905,10 +905,14 @@ func _draw_planet_page(s: float) -> void:
 	var cx := size.x * 0.5 if _portrait() else size.x * 0.76
 	var room := size.x - 48.0 * s if _portrait() else size.x * 0.46
 	var name_ := Data.planet_name(p)
-	var fs := int(76 * s)
-	var nw := FONT.get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	draw_string_outline(FONT, Vector2(cx - nw * 0.5, cy), name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(8 * s), Color(0, 0, 0, 0.6))
-	draw_string(FONT, Vector2(cx - nw * 0.5, cy), name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, m.lerp(Color.WHITE, 0.55))
+	var fs := Fonts.dsize(int(76 * s))
+	var df := Fonts.display()
+	var nw := df.get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	while fs > 20 and nw > room: # (shrink rather than clip)
+		fs -= 2
+		nw = df.get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_string_outline(df, Vector2(cx - nw * 0.5, cy), name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(8 * s), Color(0, 0, 0, 0.6))
+	draw_string(df, Vector2(cx - nw * 0.5, cy), name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, m.lerp(Color.WHITE, 0.55))
 	var line := trait_line(side)
 	var ls := int(34 * s)
 	var lw := FONT.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, ls).x
@@ -954,17 +958,21 @@ func _draw_ship_page(s: float) -> void:
 	var gr := minf(vr.size.x, vr.size.y) * 0.55
 	draw_texture_rect(GLOW, Rect2(gc - Vector2(gr, gr), Vector2(gr, gr) * 2.0), false, Color(1.0, 0.78, 0.5, 0.2 if off else 0.12))
 	var hs := ships()
-	var fs := int(66 * s)
+	var fs := Fonts.dsize(int(66 * s))
+	var df := Fonts.display()
 	var all := Data.house_hulls()
 	var won := 0
 	for hh in all:
 		if RunState.house_won(hh):
 			won += 1
 	var name_ := "%d / %d" % [won, all.size()] if h == COLLECTION else String(Data.HULLS[h]["name"])
-	var nw := FONT.get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var nw := df.get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	while fs > 20 and nw > (size.x if _portrait() else size.x * 0.46) - 140.0 * s: # (crest and star either side: shrink rather than clip)
+		fs -= 2
+		nw = df.get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var nx := size.x * 0.5 if _portrait() else gc.x
 	var ny := 84.0 * s
-	draw_string(FONT, Vector2(nx - nw * 0.5, ny), name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.9, 0.7, 0.7 if off and h != COLLECTION else 1.0))
+	draw_string(df, Vector2(nx - nw * 0.5, ny), name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.9, 0.7, 0.7 if off and h != COLLECTION else 1.0))
 	if is_house(h): # its house's emblem before the name, after it a star, filled once won
 		var cr := 22.0 * s
 		var cy := ny - fs * 0.3

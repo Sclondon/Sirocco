@@ -135,7 +135,7 @@ func _ready() -> void:
 	_ok.pressed.connect(_on_accept)
 	add_child(_ok)
 	_value = Label.new()
-	_value.add_theme_font_override("font", GoodsCard.FONT)
+	_value.add_theme_font_override("font", Fonts.display()) # (the deal value: its figures fall back to the text face)
 	_value.add_theme_font_size_override("font_size", 56)
 	_value.add_theme_constant_override("outline_size", 12)
 	_value.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
@@ -658,12 +658,14 @@ class _Head extends Control:
 		_draw_bust(bust.size.x)
 		draw_set_transform(Vector2.ZERO)
 		var x := name_at.x
-		var base := name_at.y + (GoodsCard.FONT.get_ascent(fs) - GoodsCard.FONT.get_descent(fs)) * 0.5
-		draw_string_outline(GoodsCard.FONT, Vector2(x, base), who, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.7))
-		draw_string(GoodsCard.FONT, Vector2(x, base), who, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.9, 0.7))
+		var df := Fonts.display() # (a name)
+		var dfs := Fonts.dsize(fs)
+		var base := name_at.y + (df.get_ascent(dfs) - df.get_descent(dfs)) * 0.5
+		draw_string_outline(df, Vector2(x, base), who, HORIZONTAL_ALIGNMENT_LEFT, -1, dfs, 8, Color(0, 0, 0, 0.7))
+		draw_string(df, Vector2(x, base), who, HORIZONTAL_ALIGNMENT_LEFT, -1, dfs, Color(1, 0.9, 0.7))
 		if side >= 0 and side < 4:
 			var e := fs * 1.25
-			var nx := x + GoodsCard.FONT.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 12.0
+			var nx := x + df.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, dfs).x + 12.0
 			draw_texture_rect_region(GoodsCard.atlas(), Rect2(Vector2(nx, name_at.y - e * 0.5), Vector2(e, e)), GoodsCard.emblem_rect(side))
 
 	func _draw_empty(r: Rect2) -> void:

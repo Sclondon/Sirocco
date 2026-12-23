@@ -324,7 +324,7 @@ func toast(icon: String, text: String, c: Color = Icon.AMBER) -> void:
 	row.add_child(Icon.make(icon, 48, c))
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", 34)
+	Fonts.use_display(l, 34)
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	l.add_theme_constant_override("outline_size", 8)
 	row.add_child(l)

@@ -14,7 +14,7 @@ const SYMBOLS := ["feeder", "wheel", "fence", "haggler", "collector", "charter",
 ## texels). The code-drawn engravings below are the stand-ins, kept for a name the atlas lacks.
 const BRONZE := Color(0.93, 0.7, 0.38)
 const INK := Color(1.0, 0.88, 0.62)
-const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
+var FONT: Font = Fonts.text() # (the line; the name in Fonts.display())
 
 var id := "" # a Cards.PARTS id, "" for an empty slot
 var skin := "desert"
@@ -56,7 +56,7 @@ func _draw() -> void:
 	var row: Dictionary = Cards.PARTS[id]
 	var x := c.x + r + 18.0
 	var w := size.x - x - 16.0
-	draw_string(FONT, Vector2(x, h * 0.4), String(row.name), HORIZONTAL_ALIGNMENT_LEFT, w, 40, INK)
+	draw_string(Fonts.display(), Vector2(x, h * 0.4), String(row.name), HORIZONTAL_ALIGNMENT_LEFT, w, Fonts.dsize(40), INK)
 	_wrap(String(row.say), Vector2(x, h * 0.4 + 36.0), w, 32, Color(0.86, 0.8, 0.7))
 
 

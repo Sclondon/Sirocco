@@ -24,6 +24,10 @@ var rune_color := Color(0.6, 1.0, 0.95)
 var outline := Color(0, 0, 0, 0.7)
 var outline_size := 10
 var wrap := true
+var face: Font = null: # the letters' face (Fonts.display() for a name); null: the theme's Label font (Fonts.text())
+	set(v):
+		face = v
+		_lay()
 const RUNE_WIDE := 1.35 # a rune may be this much wider than its letter
 const RUNE_MIN := 0.85 # and never drawn under this share of the font size
 var rune_scale := 1.3 # the rune font's size against the text's (its glyphs run smaller: 1.3 brings them near cap height)
@@ -56,7 +60,7 @@ func _notification(what: int) -> void:
 
 
 func _font() -> Font:
-	return get_theme_font("font", "Label")
+	return face if face != null else get_theme_font("font", "Label")
 
 
 ## True once every letter has arrived and turned readable.

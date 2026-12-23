@@ -16,7 +16,7 @@ const SIDE_CFG := "user://side.cfg" # last run's side
 ## What each side is good at, in a line (afd3's draft traits, 2026-12-23; the rules are RunState's).
 const SAY := ["Cards carried far sell for more", "Fuel costs 15% less", "Cheaper ships and parts, a tougher hull",
 	"Planets' wants pay far more"]
-const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
+var FONT: Font = Fonts.text()
 const LOGO := preload("res://assets/ui/title/mark.png") # the game's mark (Gust), small at the top (tools/bake_title.gd)
 const SETTLE := 9.0 # how fast the row eases onto a card (per second)
 const FADE := 0.22 # s, the backdrop dimming out and in while it moves to another world
