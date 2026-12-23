@@ -133,5 +133,33 @@ func _run() -> void:
 	_check("deny with nothing leaves", not sv.visible and main.talk.is_open())
 	main.talk.choose(0, true)
 	await _frames(10)
+	# a trader with no cards that still bids on yours: the swap opens and its half shows plainly that it has none
+	var keep: Array = (lt.list[i].hand as Array).duplicate()
+	var keep_paid: Array = (lt.list[i].paid as Array).duplicate()
+	var keep_gold := int(lt.list[i].gold)
+	lt.list[i].hand = []
+	lt.list[i].paid = []
+	lt.list[i].gold = 5000
+	sv = await _open(i)
+	_check("empty trader: swap opens", sv != null and sv.visible)
+	if sv != null:
+		_check("empty trader: its half shows none", sv._tcards.is_empty() and sv._head.empty.size.x > 40.0, str(sv._head.empty))
+		await _shot("swap_empty")
+		await _tap(sv._deny)
+		await _frames(6)
+		main.talk.choose(0, true)
+		await _frames(10)
+	# nothing to swap at all (no cards, no gold to bid): no Trade cards, only the parting choice
+	lt.list[i].gold = 0
+	main.meet_lane_trader(i, "trader")
+	await _frames(20)
+	var nch: int = (main.talk._spec.get("choices", []) as Array).size()
+	_check("nothing to trade: no Trade cards", nch == 1, "%d choices" % nch)
+	main.talk.choose(0, true)
+	await _frames(10)
+	_check("and it parts to flight", main.state == Main.S.FLY, "state %d" % main.state)
+	lt.list[i].hand = keep
+	lt.list[i].paid = keep_paid
+	lt.list[i].gold = keep_gold
 	print("SWAP fails ", fails)
 	quit()

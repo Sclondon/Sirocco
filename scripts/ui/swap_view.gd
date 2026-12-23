@@ -349,6 +349,10 @@ func _fit_w(w: float, n: int) -> float:
 
 func _row(list: Array[GoodsCard], x0: float, w: float, y: float, cw: float, pend: Array) -> void:
 	var n := list.size()
+	if list == _tcards:
+		# a trader with no cards: one empty card's outline where they would be, so the bare half reads as "none"
+		_head.empty = Rect2() if n > 0 else Rect2(Vector2(x0 + w * 0.5 - cw * 0.5, y) - _head.position, Vector2(cw, cw * 5.0 / 3.0))
+		_head.queue_redraw()
 	if n == 0:
 		return
 	var avail := w - 2.0 * ROW_PAD
@@ -413,6 +417,7 @@ class _Head extends Control:
 	var bust := Rect2() # where the bust is drawn, local
 	var name_at := Vector2() # the name's left middle, local
 	var fs := 40
+	var empty := Rect2() # local: an empty card's outline when the trader holds no cards
 
 	func set_who(c: Color, n: String, s: int) -> void:
 		col = c
@@ -421,6 +426,8 @@ class _Head extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
+		if empty.size.x > 0.0:
+			_draw_empty(empty)
 		draw_set_transform(bust.position)
 		_draw_bust(bust.size.x)
 		draw_set_transform(Vector2.ZERO)
@@ -432,6 +439,22 @@ class _Head extends Control:
 			var e := fs * 1.25
 			var nx := x + GoodsCard.FONT.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 12.0
 			draw_texture_rect_region(GoodsCard.atlas(), Rect2(Vector2(nx, name_at.y - e * 0.5), Vector2(e, e)), GoodsCard.emblem_rect(side))
+
+	func _draw_empty(r: Rect2) -> void:
+		var c := Color(1.0, 0.9, 0.7, 0.45)
+		var lw := maxf(2.0, r.size.x * 0.02)
+		var pts := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position])
+		for k in 4: # dashed
+			var a := pts[k]
+			var b := pts[k + 1]
+			var n := maxi(2, int(a.distance_to(b) / (lw * 6.0)))
+			for j in n:
+				if j % 2 == 0:
+					draw_line(a.lerp(b, float(j) / n), a.lerp(b, float(j + 1) / n), c, lw)
+		var m := r.get_center()
+		var s := r.size.x * 0.18 # an empty set: a ring struck through
+		draw_arc(m, s, 0.0, TAU, 32, c, lw * 1.5, true)
+		draw_line(m + Vector2(-s, s) * 1.3, m + Vector2(s, -s) * 1.3, c, lw * 1.5, true)
 
 	func _draw_bust(hh: float) -> void:
 		var pr := Rect2(Vector2.ZERO, Vector2(hh, hh))

@@ -2228,7 +2228,12 @@ func meet_lane_trader(i: int, v := "trader", deals := 0) -> void:
 		"run":
 			want = "a run"
 	var choices: Array = []
-	if deals < 2 and not bot and SwapView.ON:
+	var bids_any := false # (nothing to swap with an empty-handed trader that bids on none of yours: no "Trade cards")
+	for c: int in run.hand:
+		bids_any = bids_any or int(lt.bid(i, c).gold) > 0
+	if deals < 2 and not bot and SwapView.ON and ((t.hand as Array).is_empty() and not bids_any):
+		pass # nothing to trade: only the parting choice below
+	elif deals < 2 and not bot and SwapView.ON:
 		# its cards above, your hand below, the deal between (scripts/ui/swap_view.gd); the bot keeps the choices
 		choices.append({"text": EncounterLines.choice("swap"), "do": func() -> void: SwapView.open_for(self, i, v, deals)})
 	elif deals < 2:
