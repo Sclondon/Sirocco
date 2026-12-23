@@ -2482,7 +2482,9 @@ func _bot_port(delta: float) -> void:
 ## The territory game's news (RunState.news): one line each, a toast, never a pop-up; and when a system changed hands,
 ## its capital station is repainted (Lanes.refresh_factions; fleets re-dress on their own at trip ends).
 func _take_news() -> void:
-	if state == S.FLY and not (traffic != null and traffic.in_fight()) and not run.bribe_offer().is_empty(): # (never during a fight)
+	# (never during a fight; the hails' shared pause and planet clearance: never on the first frames after a take-off
+	# or over a landing)
+	if state == S.FLY and (traffic == null or traffic.may_meet()) and not run.bribe_offer().is_empty():
 		meet_envoy(run.offer)
 	if run.news.is_empty():
 		return
