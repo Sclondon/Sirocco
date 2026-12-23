@@ -1,0 +1,412 @@
+class_name Cards
+extends RefCounted
+## Cargo as playing cards (the user, 2026-12-23: "i think it might be interesting to turn trading into a card game
+## rather than pure money", then "Yes lets do poker hands but I'm not sure I like those suits, I feel like the spice
+## should be like, a fave card you know? A 2 is a low value common commodity, higher are rarer like gold or relics or
+## whatever", then "I dont need a separate game for the card game just implement it"). The rules only: what a card is,
+## what it is worth, how cards sold together score. RunState holds the hand, the ports' tables and the deals. Every
+## number is here (Claude's picks, tuned with tools/card_sim.gd).
+##
+## The RANK is the commodity, common to rare (RANK_GOOD: 2 Water ... 10 Gold, the three spices the face cards, Relics
+## the Ace). The SUIT is the faction whose worlds made the crate (the user, 2026-12-23: "The suit should instead be the
+## faction, maybe lets make only 4 factions"; Data.FACTIONS, suit_of_port). So a flush is cargo from one faction's space,
+## pairs and up the same good from several factions (unclaimed ports trade in all four), runs climb from common to
+## rare. A card id is suit x 13 + (rank - 2); JOKER (52) is contraband. The galaxy holds several copies of each
+## (COPIES), so an id is a kind of card, not one card.
+
+const JOKER := 52
+const SUITS := ["Ossuren", "Vael", "Karst", "Nacre"] # Data.FACTIONS order; names follow that table
+const RANKS := ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"]
+## The good each rank is (Data.GOODS index), 2 to A.
+const RANK_GOOD := [0, 9, 2, 10, 5, 4, 3, 11, 12, 1, 7, 8, 6]
+## A card is a lot of its good: worth this many of its crates at the market price (Data.GOODS "base", set steep by
+## rank: Water in the tens, Relics in the hundreds). Suits are equal.
+const LOT := 2.5 # so a Drifter's 8 cards carry about what its 20 crates did
+## Copies of each rank per suit, 2 to A, before RunState scales the pool to the ports' tables: rarer up the ranks.
+const COPIES := [6, 6, 6, 6, 5, 5, 5, 4, 4, 4, 3, 2, 2]
+
+## Set kinds: multiplier, and the want tag they answer.
+const KINDS := {
+	"single": [1.0, ""],
+	"pair": [1.3, "sets"],
+	"two_pair": [1.5, "sets"],
+	"three": [1.8, "sets"],
+	"run3": [1.5, "runs"],
+	"run4": [2.0, "runs"],
+	"flush4": [1.7, "flush"],
+	"full_house": [2.6, "sets"],
+	"four": [3.2, "sets"],
+	"run5": [2.8, "runs"],
+	"flush5": [2.2, "flush"],
+}
+const SUITED_K := 1.3 # a run all of one suit (a run of five in one suit is a straight flush: 3.6)
+const KIND_NAME := {"single": "Single", "pair": "Pair", "two_pair": "Two pair", "three": "Three of a kind",
+	"run3": "Run of 3", "run4": "Run of 4", "run5": "Run of 5", "flush4": "Flush", "flush5": "Flush of 5",
+	"full_house": "Full house", "four": "Four of a kind"}
+const WANT_K := 1.5 # a port's want: x this, once, then it is sated for SATED_DAYS
+const SATED_DAYS := 3.0
+const FACE_RANK := 11 # "faces": every card J or higher
+const EXACT_UP_TO := 10 # more cards than this are grouped by a quicker search (greedy over likely sets)
+
+
+static func suit(c: int) -> int:
+	return -1 if c >= JOKER else c / 13
+
+
+static func rank(c: int) -> int:
+	return 0 if c >= JOKER else c % 13 + 2
+
+
+static func is_joker(c: int) -> bool:
+	return c >= JOKER
+
+
+static func make(s: int, r: int) -> int:
+	return s * 13 + r - 2
+
+
+static func label(c: int) -> String:
+	return "Joker" if c >= JOKER else RANKS[c % 13]
+
+
+static func name_of(c: int) -> String:
+	return "Contraband" if c >= JOKER else String(Data.GOODS[good(c)]["name"])
+
+
+## The good (Data.GOODS) card c is: its rank's commodity. A joker wears no good (-1).
+static func good(c: int) -> int:
+	return -1 if c >= JOKER else int(RANK_GOOD[c % 13])
+
+
+static func rank_of_good(g: int) -> int:
+	var i := RANK_GOOD.find(g)
+	return -1 if i < 0 else i + 2
+
+
+## A card's worth at the base price (before a port's lean).
+static func base_value(c: int) -> float:
+	return 0.0 if c >= JOKER else Data.good_base(good(c)) * LOT
+
+
+## Tank units a card burns for (RunState.burn_card): only the spices, the face cards J, Q, K (Data.fuel_per).
+static func fuel_of(c: int) -> float:
+	if c >= JOKER:
+		return 0.0
+	return Data.fuel_per(good(c))
+
+
+## The suit of port p: its faction (Data.FACTIONS), or -1 at nobody's ports (the throne, Sol, unclaimed systems),
+## which trade in all four.
+static func suit_of_port(p: int) -> int:
+	return Data.planet_faction(p)
+
+
+## One port's want (the user's "Each port wants something, shown simply"): {kind, suit, rank}. kind: "suit" (a set
+## all from one faction: never its own), "rank" (a set of that commodity), "runs", "sets", "faces". Fixed per port.
+static func want(p: int) -> Dictionary:
+	var row: Dictionary = Data.PLANETS[p]
+	var dear: Array = row.get("dear", [])
+	match (p * 7 + 3) % 5:
+		0:
+			return {"kind": "suit", "suit": (maxi(suit_of_port(p), 0) + 1 + p % 3) % 4, "rank": 0}
+		1:
+			if not dear.is_empty() and rank_of_good(int(dear[0])) > 0:
+				return {"kind": "rank", "suit": -1, "rank": rank_of_good(int(dear[0]))}
+			return {"kind": "sets", "suit": -1, "rank": 0}
+		2:
+			return {"kind": "runs", "suit": -1, "rank": 0}
+		3:
+			return {"kind": "sets", "suit": -1, "rank": 0}
+	return {"kind": "faces", "suit": -1, "rank": 0}
+
+
+static func want_text(w: Dictionary) -> String:
+	match String(w.get("kind", "")):
+		"suit":
+			return "%s cargo" % SUITS[int(w.suit)]
+		"rank":
+			return String(Data.GOODS[RANK_GOOD[int(w.rank) - 2]]["name"])
+		"runs":
+			return "Runs"
+		"sets":
+			return "Pairs and more"
+		"faces":
+			return "Spices"
+	return ""
+
+
+# ------------------------------------------------------------------ scoring
+
+## Cards sold together as one set: {kind, base, mult, gold, wanted, steps} or {} if they are not one.
+## vals: each card's sale value here (same order); want_: the port's want, or {} when it is sated.
+## steps: [label, op, amount] in order, for the deal line's count-up: "=" the set's own multiplier, "+" adds, "x"
+## multiplies. A joker counts as the mean of the others.
+static func meld(cs: Array, vals: Array, want_: Dictionary) -> Dictionary:
+	var n := cs.size()
+	if n == 0 or n > 5:
+		return {}
+	var js := 0
+	var nat: Array = []
+	var sum := 0.0
+	for k in n:
+		if is_joker(cs[k]):
+			js += 1
+		else:
+			nat.append(cs[k])
+			sum += float(vals[k])
+	if nat.is_empty():
+		return {}
+	var base := roundi(sum + js * sum / nat.size())
+	var one_suit := true
+	var faces := true
+	var counts := {}
+	for c in nat:
+		one_suit = one_suit and suit(c) == suit(nat[0])
+		faces = faces and rank(c) >= FACE_RANK and rank(c) <= 13
+		counts[rank(c)] = int(counts.get(rank(c), 0)) + 1
+	var cands: Array = []
+	if n == 1:
+		cands.append("single")
+	var groups := counts.values()
+	groups.sort()
+	if counts.size() == 1 and n >= 2 and n <= 4:
+		cands.append(["", "", "pair", "three", "four"][n])
+	if counts.size() <= 2 and n == 4 and int(groups[-1]) <= 2:
+		cands.append("two_pair")
+	if counts.size() <= 2 and n == 5 and int(groups[-1]) <= 3:
+		cands.append("full_house")
+	if n >= 3 and counts.size() == nat.size():
+		var rs: Array = counts.keys()
+		rs.sort()
+		if int(rs[-1]) - int(rs[0]) <= n - 1:
+			cands.append("run%d" % n)
+	if n >= 4 and one_suit:
+		cands.append("flush%d" % n)
+	var best := {}
+	for kind in cands:
+		var row: Array = KINDS[kind]
+		var m: float = row[0]
+		var label_ := String(KIND_NAME[kind])
+		if String(kind).begins_with("run") and one_suit:
+			m *= SUITED_K
+			label_ = "Straight flush" if n == 5 else "%s, one world" % label_
+		var steps: Array = [[label_, "=", m]]
+		var wanted := false
+		if n >= 2:
+			match String(want_.get("kind", "")):
+				"suit":
+					wanted = one_suit and suit(nat[0]) == int(want_.suit)
+				"rank":
+					wanted = counts.has(int(want_.rank))
+				"runs", "sets":
+					wanted = String(row[1]) == want_.kind
+				"faces":
+					wanted = faces
+		if wanted:
+			steps.append(["Wanted here", "x", WANT_K])
+			m *= WANT_K
+		var g := roundi(base * m)
+		if best.is_empty() or g > int(best.gold):
+			best = {"kind": kind, "base": base, "mult": m, "gold": g, "wanted": wanted, "steps": steps}
+	return best
+
+
+## The best way to sell these cards at once: {gold, melds: [{cards (indices into cs), kind, base, mult, gold,
+## wanted, steps}]}, every card in exactly one (a joker left alone sells for nothing and is in none).
+static func partition(cs: Array, vals: Array, want_: Dictionary) -> Dictionary:
+	if cs.size() <= EXACT_UP_TO:
+		return _exact(cs, vals, want_)
+	return _greedy(cs, vals, want_)
+
+
+static func _exact(cs: Array, vals: Array, want_: Dictionary) -> Dictionary:
+	var n := cs.size()
+	if n == 0:
+		return {"gold": 0, "melds": []}
+	var full := (1 << n) - 1
+	var mel := {}
+	for m in range(1, full + 1):
+		var bits := 0
+		var x := m
+		while x != 0:
+			bits += 1
+			x &= x - 1
+		if bits > 5:
+			continue
+		var sub: Array = []
+		var sv: Array = []
+		for k in n:
+			if m & (1 << k):
+				sub.append(cs[k])
+				sv.append(vals[k])
+		var r := meld(sub, sv, want_)
+		if not r.is_empty():
+			mel[m] = r
+	var keys: Array = mel.keys()
+	var best := PackedInt64Array()
+	best.resize(full + 1)
+	var pick := PackedInt64Array()
+	pick.resize(full + 1)
+	for m in range(1, full + 1):
+		var low := m & -m
+		var b: int = best[m & ~low]
+		var bp := 0
+		for mm: int in keys:
+			if (mm & low) and (mm & m) == mm:
+				var v: int = int(mel[mm].gold) + best[m & ~mm]
+				if v > b:
+					b = v
+					bp = mm
+		best[m] = b
+		pick[m] = bp
+	var out: Array = []
+	var m := full
+	while m != 0:
+		var mm: int = pick[m]
+		if mm == 0:
+			m &= ~(m & -m)
+			continue
+		var r: Dictionary = mel[mm].duplicate()
+		r.cards = []
+		for k in n:
+			if mm & (1 << k):
+				r.cards.append(k)
+		out.append(r)
+		m &= ~mm
+	return {"gold": best[full], "melds": out}
+
+
+## Many cards (a big hold sold at once): take the best likely set, again and again, then the rest one by one.
+## Likely sets: same-rank groups (and two pairs / full houses of the two best), runs (one card a rank, one suit or
+## any), and each suit's best four and five. Not always the very best grouping, but close and fast.
+static func _greedy(cs: Array, vals: Array, want_: Dictionary) -> Dictionary:
+	var left: Array = range(cs.size())
+	var out: Array = []
+	var total := 0
+	while true:
+		var best := {}
+		var best_gain := 0.0
+		for idx: Array in _likely(cs, vals, left):
+			var sub: Array = []
+			var sv: Array = []
+			var single := 0.0
+			for k in idx:
+				sub.append(cs[k])
+				sv.append(vals[k])
+				single += float(vals[k])
+			var r := meld(sub, sv, want_)
+			if r.is_empty():
+				continue
+			var gain := float(r.gold) - single
+			if gain > best_gain:
+				best_gain = gain
+				best = r.duplicate()
+				best.cards = idx
+		if best.is_empty():
+			break
+		out.append(best)
+		total += int(best.gold)
+		for k in best.cards:
+			left.erase(k)
+	for k in left:
+		if not is_joker(cs[k]):
+			var r := meld([cs[k]], [vals[k]], want_)
+			r.cards = [k]
+			out.append(r)
+			total += int(r.gold)
+	return {"gold": total, "melds": out}
+
+
+static func _likely(cs: Array, vals: Array, left: Array) -> Array:
+	var out: Array = []
+	var by_rank := {}
+	var by_suit := {}
+	var jokers: Array = []
+	for k in left:
+		var c: int = cs[k]
+		if is_joker(c):
+			jokers.append(k)
+			continue
+		if not by_rank.has(rank(c)):
+			by_rank[rank(c)] = []
+		by_rank[rank(c)].append(k)
+		if not by_suit.has(suit(c)):
+			by_suit[suit(c)] = []
+		by_suit[suit(c)].append(k)
+	var dear := func(a: int, b: int) -> bool: return float(vals[a]) > float(vals[b])
+	var groups: Array = []
+	for r in by_rank:
+		var g: Array = by_rank[r]
+		g.sort_custom(dear)
+		for n in range(2, mini(g.size(), 4) + 1):
+			out.append(g.slice(0, n))
+		if not jokers.is_empty() and g.size() < 4:
+			out.append(g.slice(0, mini(g.size(), 3)) + [jokers[0]])
+		if g.size() >= 2:
+			groups.append(g)
+	groups.sort_custom(func(a: Array, b: Array) -> bool: return a.size() > b.size())
+	if groups.size() >= 2:
+		out.append(groups[0].slice(0, 2) + groups[1].slice(0, 2))
+		if groups[0].size() >= 3:
+			out.append(groups[0].slice(0, 3) + groups[1].slice(0, 2))
+	for s in by_suit:
+		var g: Array = by_suit[s]
+		g.sort_custom(dear)
+		if g.size() >= 4:
+			out.append(g.slice(0, 4))
+		if g.size() >= 5:
+			out.append(g.slice(0, 5))
+	for one_suit in [-1, 0, 1, 2, 3]:
+		for start in range(2, 13):
+			for n in range(3, 6):
+				var idx: Array = []
+				var ok := true
+				for r in range(start, start + n):
+					var pickk := -1
+					for k: int in by_rank.get(r, []):
+						if one_suit >= 0 and suit(cs[k]) != one_suit:
+							continue
+						if pickk < 0 or float(vals[k]) > float(vals[pickk]):
+							pickk = k
+					if pickk < 0:
+						ok = false
+						break
+					idx.append(pickk)
+				if ok:
+					out.append(idx)
+	return out
+
+
+## Would card c make a set with the hand? "" or the kind it would make: "three", "run", "flush", "pair" (the gentle
+## mark on a port's card).
+static func completes(hand: Array, c: int) -> String:
+	if is_joker(c):
+		return "any" if not hand.is_empty() else ""
+	var same_rank := 0
+	var same_suit := 0
+	var ranks := {}
+	for h in hand:
+		if is_joker(h):
+			continue
+		if rank(h) == rank(c):
+			same_rank += 1
+		if suit(h) == suit(c):
+			same_suit += 1
+		ranks[rank(h)] = true
+	if same_rank >= 2:
+		return "three"
+	var r := rank(c)
+	for lo in range(r - 2, r + 1):
+		if lo < 2 or lo + 2 > 14:
+			continue
+		var ok := true
+		for x in range(lo, lo + 3):
+			if x != r and not ranks.has(x):
+				ok = false
+		if ok:
+			return "run"
+	if same_suit >= 3:
+		return "flush"
+	if same_rank >= 1:
+		return "pair"
+	return ""

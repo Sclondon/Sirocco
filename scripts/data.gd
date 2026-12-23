@@ -4,16 +4,22 @@ extends RefCounted
 
 const GOODS := [ # goods: 0 water, 1 spice, 2 ore, 3 silk, 4 parts, 5 glass, 6 relics, 7 rose, 8 azure (7-8 are spice too)
 	{"name": "Water", "base": 24, "color": Color(0.45, 0.75, 0.95)},
-	{"name": "Spice", "base": 140, "color": Color(0.95, 0.5, 0.12), "fuel": 1.0, "grade": 1, "from": "Ochre"},
-	{"name": "Ore", "base": 45, "color": Color(0.62, 0.56, 0.5)},
-	{"name": "Silk", "base": 95, "color": Color(0.88, 0.42, 0.72)},
-	{"name": "Parts", "base": 75, "color": Color(0.5, 0.78, 0.55)},
-	{"name": "Glass", "base": 60, "color": Color(0.55, 0.95, 0.92)},
-	{"name": "Relics", "base": 240, "color": Color(0.98, 0.85, 0.3)},
+	{"name": "Spice", "base": 250, "color": Color(0.95, 0.5, 0.12), "fuel": 1.0, "grade": 1, "from": "Ochre"},
+	{"name": "Ore", "base": 40, "color": Color(0.62, 0.56, 0.5)},
+	{"name": "Silk", "base": 115, "color": Color(0.88, 0.42, 0.72)},
+	{"name": "Parts", "base": 88, "color": Color(0.5, 0.78, 0.55)},
+	{"name": "Glass", "base": 68, "color": Color(0.55, 0.95, 0.92)},
+	{"name": "Relics", "base": 560, "color": Color(0.98, 0.85, 0.3)},
 	# the finer spices (the user, 2026-12-22: "we need 3 types of spice from teh 3 spice planets as well, of different
 	# grades"): one grade per spice world, after the common Spice above (see SPICES below)
-	{"name": "Rose", "base": 250, "color": Color(0.92, 0.3, 0.72), "fuel": 1.6, "grade": 2, "from": "Ember"},
-	{"name": "Azure", "base": 420, "color": Color(0.35, 0.7, 1.0), "fuel": 2.5, "grade": 3, "from": "Cerule"},
+	{"name": "Rose", "base": 330, "color": Color(0.92, 0.3, 0.72), "fuel": 1.6, "grade": 2, "from": "Ember"},
+	{"name": "Azure", "base": 430, "color": Color(0.35, 0.7, 1.0), "fuel": 2.5, "grade": 3, "from": "Cerule"},
+	# four more commodities for the card ranks (the coordinator's ladder for the user's "A 2 is a low value common
+	# commodity, higher are rarer", 2026-12-23): 3 Salt, 5 Grain, 9 Medicine, 10 Gold (Cards.RANK_GOOD)
+	{"name": "Salt", "base": 31, "color": Color(0.92, 0.9, 0.84)},
+	{"name": "Grain", "base": 52, "color": Color(0.86, 0.72, 0.36)},
+	{"name": "Medicine", "base": 150, "color": Color(0.55, 0.9, 0.6)},
+	{"name": "Gold", "base": 195, "color": Color(1.0, 0.78, 0.25)},
 ]
 
 # The map: twelve great houses, the imperial world and our own Solar System (the user, 2026-12-21: "Lets have 12
@@ -970,6 +976,42 @@ static func planet_system(i: int) -> int:
 	return int(PLANETS[i]["system"])
 
 
+# ---------------------------------------------------------------- the four factions (the user, 2026-12-23: "The suit
+# should instead be the faction, maybe lets make only 4 factions"). Each holds its own system and two sworn to it; the
+# other houses' systems keep their names, planets and ships, which now fly in their faction's fleet. Corith (the
+# throne), Sol and the unclaimed systems belong to nobody. A card's suit is the faction whose worlds made it (Cards).
+# The four, their members and colours are the coordinator's proposal, put to the user 2026-12-23: change them here.
+const FACTIONS := [
+	{"name": "Ossuren", "systems": ["Ossuren", "Rusk", "Solenne"], "look": "bone and sand",
+		"col": Color(0.95, 0.76, 0.38), "dark": Color(0.42, 0.3, 0.14)},
+	{"name": "Vael", "systems": ["Vael", "Rhime", "Lirr"], "look": "water and ice",
+		"col": Color(0.45, 0.9, 0.88), "dark": Color(0.12, 0.3, 0.4)},
+	{"name": "Karst", "systems": ["Karst", "Sable", "Astrel"], "look": "iron and fire",
+		"col": Color(1.0, 0.45, 0.18), "dark": Color(0.25, 0.26, 0.3)},
+	{"name": "Nacre", "systems": ["Nacre", "Verdane", "Aurelline"], "look": "life and grown things",
+		"col": Color(1.0, 0.55, 0.55), "dark": Color(0.16, 0.38, 0.22)},
+]
+
+
+## The faction (FACTIONS index) holding system s, or -1 for nobody's.
+static func system_faction(s: int) -> int:
+	var n := system_name(s)
+	for f in FACTIONS.size():
+		if (FACTIONS[f]["systems"] as Array).has(n):
+			return f
+	return -1
+
+
+static func planet_faction(i: int) -> int:
+	return system_faction(planet_system(i))
+
+
+## The faction's name for system s ("" for nobody's): the key for voices, colours and emblems.
+static func faction_name(s: int) -> String:
+	var f := system_faction(s)
+	return "" if f < 0 else String(FACTIONS[f]["name"])
+
+
 ## Where planet (or moon) i is: round its star, or round its parent planet. True places; Main draws them shrunk.
 static func planet_pos(i: int) -> Vector3:
 	var d: Dictionary = PLANETS[i]
@@ -1031,9 +1073,9 @@ static func is_market(i: int) -> bool:
 ## - which raw and made goods come first turns with the port's number, so neighbours differ.
 ## Refuelling (RunState.fill) is a service, not the shelves: it works at every port. Traders and wrecks are not bound.
 const STOCK_MAX := 6
-const RAW := [0, 2, 5]
-const MADE := [3, 4, 6]
-const STOCK_LACKS := {"gas": [2, 5], "ice": [3], "lava": [0, 3], "salt": [0], "desert": [0]}
+const RAW := [0, 9, 2, 10, 5, 12] # water, salt, ore, grain, glass, gold
+const MADE := [4, 3, 11, 6] # parts, silk, medicine, relics
+const STOCK_LACKS := {"gas": [2, 5, 10, 12], "ice": [3, 10], "lava": [0, 3, 10], "salt": [0, 10], "desert": [0]}
 static var _stock: Array = []
 
 

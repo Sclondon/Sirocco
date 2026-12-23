@@ -2126,7 +2126,7 @@ func meet_trader(t: Node3D) -> void:
 	state = S.POPUP
 	_bot_wait = 0.5
 	var v := _trader_voice(t)
-	var who := "House %s" % v if v != "trader" else "Free trader"
+	var who := v if v != "trader" else "Free trader"
 	if v == "Corith":
 		who = "The Throne"
 	var spec := {"bust": "trader", "color": _voice_color(v), "name": EncounterLines.name_for(v, rng), "who": who}
@@ -2134,7 +2134,7 @@ func meet_trader(t: Node3D) -> void:
 		# buys what you carry at a premium
 		var g: int = held[rng.randi_range(0, held.size() - 1)]
 		var q := run.cargo[g]
-		var each := roundi(Data.good_base(g) * rng.randf_range(1.3, 1.6))
+		var each := roundi(Data.good_base(g) * Cards.LOT * rng.randf_range(1.3, 1.6)) # a card is a lot
 		var vars := {"q": q, "good": String(Data.GOODS[g]["name"]), "total": q * each}
 		spec["text"] = _say("trader_buys", v, vars)
 		spec["choices"] = [
@@ -2145,9 +2145,9 @@ func meet_trader(t: Node3D) -> void:
 	else:
 		# sells a good cheap
 		var g := rng.randi_range(0, Data.GOODS.size() - 1)
-		var q := mini(rng.randi_range(4, 10), run.space())
-		var each := roundi(Data.good_base(g) * rng.randf_range(0.45, 0.7))
-		var shown := maxi(q, 4) # (with a full hold it still names a lot, dimmed)
+		var q := mini(rng.randi_range(1, 3), run.space()) # cards
+		var each := roundi(Data.good_base(g) * Cards.LOT * rng.randf_range(0.45, 0.7))
+		var shown := maxi(q, 1) # (with a full hold it still names a lot, dimmed)
 		var cost := shown * each
 		var vars := {"q": shown, "good": String(Data.GOODS[g]["name"]), "total": cost}
 		spec["text"] = _say("trader_sells", v, vars)
@@ -2160,17 +2160,23 @@ func meet_trader(t: Node3D) -> void:
 	_talk().open(spec)
 
 
-## Whose voice a trader speaks in: the house that holds the system it flies in, else a free trader.
+## Whose voice a trader speaks in: the faction that holds the system it flies in (Data.FACTIONS), the throne at
+## Corith, else a free trader.
 func _trader_voice(t: Node3D) -> String:
 	var p := t.position if t != null and is_instance_valid(t) else ship.position
 	var s := Data.system_at(p)
 	if s < 0:
 		return "trader"
-	var n := Data.system_name(s)
-	return n if EncounterLines.NAMES.has(n) else "trader"
+	if Data.system_name(s) == "Corith":
+		return "Corith"
+	var n := Data.faction_name(s)
+	return n if n != "" and EncounterLines.NAMES.has(n) else "trader"
 
 
 func _voice_color(v: String) -> Color:
+	for f: Dictionary in Data.FACTIONS:
+		if String(f.name) == v:
+			return f.col
 	return Lanes.HOUSE_GLOW.get(v, Icon.AMBER)
 
 
@@ -2179,7 +2185,7 @@ func _meet_wreck(d: Node3D) -> void:
 	state = S.POPUP
 	_bot_wait = 0.5
 	var g := rng.randi_range(0, Data.GOODS.size() - 1)
-	var q := rng.randi_range(2, 6)
+	var q := rng.randi_range(1, 2) # cards
 	var gold := rng.randi_range(20, 90)
 	var fits := mini(q, run.space())
 	var got := "%d gold" % gold if fits <= 0 else "%d %s and %d gold" % [fits, String(Data.GOODS[g]["name"]), gold]
@@ -2225,8 +2231,7 @@ func _step_traders(delta: float) -> void:
 
 func _trader_buys(g: int, q: int, each: int) -> void:
 	run.gold += q * each
-	run.cargo[g] = 0
-	run.paid[g] = 0
+	run.drop_good(g)
 	_resume()
 
 

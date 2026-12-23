@@ -476,6 +476,45 @@ when near a planet, star chart. Keys are extra shortcuts. Symbols over words; nu
 Planet, wreck and star looks (Godot primitives; the ships are the user's fleet models now); the UI's drawn symbols and plain dark
 panels (to be concepted when the look is set); the name Sirocco and the system and planet names.
 
+### Card trading (branch `cards`, milestone 1; the user's asks, the rules and numbers Claude's picks)
+The user (2026-12-23): "i think it might be interesting to turn trading into a card game rather than pure money",
+then "I dont need a separate game for the card game just implement it", "Yes lets do poker hands but I'm not sure I
+like those suits, I feel like the spice should be like, a fave card you know? A 2 is a low value common commodity,
+higher are rarer like gold or relics or whatever", and "The suit should instead be the faction, maybe lets make only
+4 factions"; the four below were approved ("Yes rhats good").
+- **Rank is the commodity**, common to rare (`Cards.RANK_GOOD`): 2 Water, 3 Salt, 4 Ore, 5 Grain, 6 Glass, 7 Parts,
+  8 Silk, 9 Medicine, 10 Gold, J Spice, Q Rose, K Azure, A Relics; the joker is contraband. Salt, Grain, Medicine and
+  Gold are new `Data.GOODS` rows (9-12). The goods' bases climb about 1.3x a rank (Water 24 to Relics 560); a card
+  is a lot of `Cards.LOT` (2.5) crates at the port's price, so a Drifter's 8 cards carry what its 20 crates did.
+  Fuel keeps its old price (`RunState.FUEL_BASE` 140 a tank unit, scaled by the spice price's lean), though a Spice
+  card is now dearer.
+- **Suit is the faction** whose worlds made the crate (`Data.FACTIONS`, the coordinator's four, approved): Ossuren
+  (with Rusk, Solenne), Vael (Rhime, Lirr), Karst (Sable, Astrel), Nacre (Verdane, Aurelline). The other eight houses
+  are no longer factions; their systems, planets and ship designs stay, flying in their faction's fleet. Corith, Sol
+  and the unclaimed systems are nobody's and deal every suit alike (`RunState.NOBODY_SUIT`), so they are where pairs
+  are matched; faction ports deal mostly their own suit (`OWN_SUIT` 1 against `OTHER_SUIT` 0.12), so flushes are
+  built in one faction's space. Ports per suit (layer +1 / 0 / -1): Ossuren 2/4/0, Vael 0/5/0, Karst 0/6/0, Nacre
+  2/2/0, nobody 10/8/12 (`tools/card_suits.gd`). The lower layer has no faction seat: its tables are all mixed suits.
+- **Sets** (`Cards.meld`, `KINDS`) multiply the cards' summed sale there: pair 1.3, two pair 1.5, three 1.8, run of
+  3 1.5, of 4 2.0, of 5 2.8 (one suit x1.3, so a straight flush 3.6), flush of 4 1.7, of 5 2.2, full house 2.6, four
+  of a kind 3.2. Selling a hand groups it the best way (`Cards.partition`: exact up to 10 cards, a greedy pass above).
+  Four Waters at base: 768 gold against 300 to buy them.
+- **Wants**: each port wants one thing (`Cards.want`): another faction's suit, one commodity, runs, sets or the
+  spices; a set that answers it pays x1.5 once, then the port is sated for 3 days (`RunState.sated_until`).
+- **Tables**: a port lays out 3 + dev + res cards (3-9) from its back room every 3 days, never three of a kind
+  (pairs only when it can't fill otherwise); sold cards go to its back room; back-room cards drift between ports.
+  A card can't be sold back where it was bought until that port has restocked. The pool is 2.2x the cards on show,
+  copies by rank 6 (2-5) down to 2 (K, A) per suit. Buying costs 1.05x the sale value there.
+- **Fuel**: filled with gold only. Burning a J, Q or K card (Spice 1, Rose 1.6, Azure 2.5 tank units) is always the
+  player's choice (`RunState.burn_card`), never done by itself.
+- **The hold** is counted in cards (`RunState.HOLD_CARDS`: Drifter 8, Veil 8, Lancer 10, Mantle 12, Regent 14, Barge
+  18), +1 a hold upgrade.
+- **Bots** (`tools/card_sim.gd`, 6 runs of 150 days each, flying by distance with spice and no gates): the hauler ends
+  around 2,500-3,100 net worth (start ~1,700 with the tank), the set builders 1,500-2,100, random 0; the best runs
+  reach 4,600-7,700. Fuel between systems (~350 gold a tank unit far from spice) eats most of a thin hand, so the
+  numbers are low; to tune in milestone 2. A whole table bought and sold together next door pays at most 5.5x
+  (cheap-to-dear lean x3.2 and sets), a trade route, not a loop: selling back where you bought is blocked.
+
 ### Houses (the user's ask; names, traits and looks Claude's picks)
 The user (2026-12-21): "We should make up some of the great houses and have concept art so they can have unique
 identity in their ships and buildings etc." Twelve great houses, each holding one system, plus the imperial throne;

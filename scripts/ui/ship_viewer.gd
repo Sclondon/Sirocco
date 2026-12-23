@@ -400,7 +400,7 @@ func _stat(k: String) -> Array:
 	var run := main.run
 	match k:
 		"hold":
-			return [run.capacity(), run.capacity() + 15]
+			return [run.capacity(), run.capacity() + RunState.HOLD_STEP]
 		"hull":
 			return [int(run.max_hull()), int(run.max_hull()) + 40]
 		"engine":

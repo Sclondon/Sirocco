@@ -3,7 +3,9 @@ class_name EncounterLines
 ## should have a character text box say something, or the game narrator describes the event and your options").
 ## One table: LINES[kind][voice] is a list of variants, picked at random so repeats differ. Voices: "pirate", each
 ## house by its system's name (traders of that house), "trader" (Sol, the core, anyone else) and "narrator" (nobody
-## there). A missing voice falls back to "trader". Placeholders: {demand} {good} {q} {total} {port} {days} {got}.
+## there). Traders speak for the faction holding their system (Data.FACTIONS: Ossuren, Vael, Karst, Nacre, since the
+## user's "only 4 factions", 2026-12-23) or the throne (Corith); the sworn houses' own rows (Aurelline, Verdane, Sable,
+## Rhime, Solenne, Rusk, Lirr, Astrel) are kept but no longer spoken. A missing voice falls back to "trader". Placeholders: {demand} {good} {q} {total} {port} {days} {got}.
 ## Choice labels and their reasons are in CHOICES and REASONS. Tone: plain, dry, a bit strange; at most three short
 ## sentences a box. Words and names are Claude's.
 
