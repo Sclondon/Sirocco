@@ -1363,13 +1363,25 @@ regeneration (`git checkout -- <file>`, then `--import`).
   (`FlightOverlay._metal` / `_deep`). The throne's orders are at Sol (`_seat_system(-1)`, the order card says
   "Emperor" and "Sol", the letter's seal is his crown). The reputation race has his crown over a dashed line at the
   top, the goal the four columns climb toward. Look Claude's.
-  **The note row in flight** (`FlightOverlay._push` / `_run_notes`): crossing notes and the war's news share one place,
-  one compact line at a time (scaled down, never wider than the screen), each 2.6 s and a gap; a crossing replaces a
-  crossing, news waits and is dropped after 14 s. News is symbols, not sentences: the winner's emblem, an arrow (a
+  **The note row in flight** (`FlightOverlay`: `push_toast`, `push_standing`, `_push`, `_run_notes`): EVERY passing note
+  in flight goes through it (`Hud.toast` forwards there; the reputation panel's standing changes too), at most two
+  lines (the coordinator, after four stood at once in a robbery). The call line on top: warnings (icon "warn":
+  patrol, shield down, hunters, the thieves' port) at once and alone (the note line hides under one), and spoken
+  lines (words of more than 14 letters with a space) for 2.4 s, dropped if not shown within 3 s. The note line: one
+  compact line at a time (scaled down, never wider than the screen), each 2.6 s and a gap; gold or goods of one icon
+  waiting are summed ("+40" and "+25" become "+65"); standing changes are symbols only (`ReputationPanel.make_note`),
+  wait while a fight is on (`_fighting`: you fired on someone, a recent shield hit, the hand leaving, met pirates;
+  over 4 s after) and are joined per side (first step to last; nothing shown if they cancel); RunState's
+  "<Side>: <step>" news words are dropped. A crossing replaces a crossing, news waits and is dropped after 14 s. News is symbols, not sentences: the winner's emblem, an arrow (a
   shield when a push was thrown back), the system's name, the loser's emblem dimmed. From afd3's `run.war_events`
   (taken / broke / held / move): taken and broke only when your side wins or loses or within 3000 of the ship, held
   only when your side holds or attacks, move never; the rest is the chart's. The chart's dashed fronts come from
   `run.contested_by` (a real campaign), not the first stir of `rival`. Claude's picks.
+  **The stolen hand** (acd1e's `Piracy.stolen`, `stolen_at()`): on the chart (`MapUI._draw_stolen`) a skull on a red disc
+  with three cards fanned behind, a dashed red line to its lawless port, the days left under it; a tap (`_hunt`)
+  sets a free course to it and `FlightOverlay.hunting` keeps the course on the band as it flies (until it is caught
+  or gone or another course is set). In flight a red ring and an edge arrow (markers.gd); the radar mark is the
+  glass's owner's (af50). Check: scratchpad notes_check.gd. Claude's look.
   **The flight overlay** (the user, 2026-12-23: "There should be a way to toggle on a trade route and territory
   overlay while you fly around"): `scripts/fx/flight_overlay.gd` (`FlightOverlay`, `Hud.overlay`). The console's
   View key (under the radar) and O step it: off, trade routes, territory, both; kept in `user://settings.cfg`. The

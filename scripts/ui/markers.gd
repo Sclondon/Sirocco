@@ -104,6 +104,13 @@ func _draw() -> void:
 		_mark(cam, p.position, Color(1.0, 0.3, 0.2), 18.0, false)
 	for d in main.derelicts:
 		_mark(cam, d.position, Color(0.4, 0.8, 1.0), 18.0, true)
+	# the band with your stolen hand (Piracy.stolen), while it can be caught: a red ring, an arrow at the edge
+	var pir = main.lanes.piracy if main.lanes != null else null
+	if pir != null and not (pir.stolen as Dictionary).is_empty():
+		var sh = pir.stolen.ship
+		var at: Vector3 = (sh as Node3D).position if sh != null and is_instance_valid(sh) else pir.stolen_at()
+		if at != Vector3.INF:
+			_mark(cam, at, Color(1.0, 0.25, 0.2), 22.0, true)
 	if best_text != "" and not cam.is_position_behind(best_pos):
 		var sp := cam.unproject_position(best_pos)
 		draw_string_outline(font, sp + Vector2(-200, -14), best_text, HORIZONTAL_ALIGNMENT_CENTER, 400, 28, 6, Color(0, 0, 0, 0.7))

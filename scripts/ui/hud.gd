@@ -362,6 +362,9 @@ func refresh() -> void:
 
 
 func toast(icon: String, text: String, c: Color = Icon.AMBER) -> void:
+	if overlay != null and is_instance_valid(overlay): # (one queue for every flight note, at most two lines: FlightOverlay)
+		overlay.push_toast(icon, text, c)
+		return
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE

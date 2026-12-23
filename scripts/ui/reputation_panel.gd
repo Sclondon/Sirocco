@@ -543,8 +543,9 @@ func _text_c(at: Vector2, t: String, fs: int, c: Color) -> void:
 	_text(at - Vector2(w * 0.5, 0), t, fs, c)
 
 
-## Standing changes in play (RunState.step_changes, taken and cleared here): a small passing note in the toasts
-## column, the side's emblem, an up or down caret and the moon of the new step; no pop-up.
+## Standing changes in play (RunState.step_changes, taken and cleared here) go to the flight note row
+## (FlightOverlay.push_standing: joined per side, held through a fight), which shows make_note: the side's emblem,
+## an up or down caret and the moon of the new step; no pop-up.
 func _process(_delta: float) -> void:
 	if not _live() or main.hud == null or main.hud.toasts == null:
 		return
@@ -552,11 +553,12 @@ func _process(_delta: float) -> void:
 	if ch == null or ch.is_empty():
 		return
 	for c: Array in ch:
-		_note(int(c[0]), int(c[1]), int(c[2]))
+		if main.hud.overlay != null:
+			main.hud.overlay.push_standing(int(c[0]), int(c[1]), int(c[2]))
 	ch.clear()
 
 
-func _note(f: int, old: int, now: int) -> void:
+func make_note(f: int, old: int, now: int) -> Control:
 	var n := Control.new()
 	n.custom_minimum_size = Vector2(200, 72)
 	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -575,8 +577,4 @@ func _note(f: int, old: int, now: int) -> void:
 		_c = n
 		_moon(Vector2(x0 + 162.0, cy), 24.0, now, true, false, f)
 		_c = was)
-	main.hud.toasts.add_child(n)
-	var tw := n.create_tween()
-	tw.tween_interval(2.6)
-	tw.tween_property(n, "modulate:a", 0.0, 0.6)
-	tw.tween_callback(n.queue_free)
+	return n

@@ -88,6 +88,7 @@ var _legend: PanelContainer
 var _legend_rows: Array[Button] = []
 var _fronts: Array = [] # this frame's best chances (_best_fronts)
 var _letters: Array = [] # this frame's order letters: [tap rect, demand index]
+var _thief_box := Rect2() # the stolen hand's mark this frame (a tap sets course to it)
 var _dcard: DemandCard # an opened order (made on first use)
 var _rep: Button # the reputation key, beside the market's
 
@@ -742,6 +743,9 @@ func _zoom_at(at: Vector2, f: float) -> void:
 
 
 func _tap(at: Vector2) -> void:
+	if _thief_box.has_area() and _thief_box.has_point(at): # the thieves with your hand
+		_hunt()
+		return
 	for l: Array in _letters: # an order letter first: it opens
 		if (l[0] as Rect2).has_point(at):
 			_open_order(int(l[1]))
@@ -1403,6 +1407,7 @@ func _draw() -> void:
 	_draw_ships(span)
 	_draw_pick()
 	_draw_orders(marks)
+	_draw_stolen()
 	_draw_labels(marks)
 
 
@@ -2446,3 +2451,68 @@ func _open_order(i: int) -> void:
 				best = p
 	_dcard._to = best
 	_dcard._go.disabled = best < 0
+
+
+## The band that took your hand (Piracy.stolen, acd1e's), while it can still be caught: a pirate mark with small
+## cards behind it where it is now, its way to the lawless port as a dashed red line, the days left beside the
+## mark; a tap sets course to it (FlightOverlay keeps that course on the moving band). Claude's look.
+func _draw_stolen() -> void:
+	_thief_box = Rect2()
+	var pir = main.lanes.piracy if main.lanes != null else null
+	if pir == null or (pir.stolen as Dictionary).is_empty():
+		return
+	var at3: Vector3 = pir.stolen_at()
+	if at3 == Vector3.INF:
+		return
+	var red := Color(1.0, 0.32, 0.25)
+	var a := _to_screen(at3)
+	var b := _to_screen(pir.stolen.to)
+	var L := a.distance_to(b)
+	if L > 1.0:
+		var dash := 14.0 * _k
+		var d := 0.0
+		while d < L:
+			draw_line(a.lerp(b, d / L), a.lerp(b, minf(d + dash, L) / L), Color(red, 0.85), 3.0 * _k, true)
+			d += dash * 2.0
+		draw_arc(b, 12.0 * _k, 0.0, TAU, 24, Color(red, 0.9), 2.5 * _k, true)
+	var s := 22.0 * _k
+	# its cards, fanned behind the mark
+	for i in 3:
+		var t := (float(i) - 1.0) * 0.32
+		var c := a + Vector2(s * 1.05, -s * 0.35)
+		var w := Vector2(s * 0.48, s * 0.72)
+		var corners := PackedVector2Array()
+		for q: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			corners.append(c + (q * w).rotated(t) + Vector2(s * 0.25 * (i - 1), 0))
+		draw_colored_polygon(corners, Color(0.1, 0.08, 0.06))
+		corners.append(corners[0])
+		draw_polyline(corners, Icon.GOLD, 2.0 * _k, true)
+	# the mark: a skull on a red disc, pulsing
+	draw_circle(a, s * (0.95 + 0.08 * sin(_t * 4.0)), Color(red, 0.9), true, -1.0, true)
+	draw_circle(a + Vector2(0, -s * 0.16), s * 0.5, Color(0.08, 0.04, 0.03), true, -1.0, true)
+	draw_rect(Rect2(a + Vector2(-s * 0.3, s * 0.12), Vector2(s * 0.6, s * 0.4)), Color(0.08, 0.04, 0.03))
+	draw_circle(a + Vector2(-s * 0.2, -s * 0.18), s * 0.13, red, true, -1.0, true)
+	draw_circle(a + Vector2(s * 0.2, -s * 0.18), s * 0.13, red, true, -1.0, true)
+	# days left
+	var left := maxi(0, ceili(float(pir.stolen.until) - main.run.day))
+	var txt := "%dd" % left
+	var font := Skins.font()
+	var fs := int(30.0 * _k)
+	var tp := a + Vector2(-font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * 0.5, s * 1.0 + fs)
+	draw_string_outline(font, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(6 * _k), Color(0, 0, 0, 0.85))
+	draw_string(font, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, red)
+	_thief_box = Rect2(a - Vector2(s, s) * 1.3, Vector2(s, s) * 2.6)
+	_blocked.append(_thief_box)
+
+
+## Set course to the thieves where they are now; the overlay keeps it on them as they fly.
+func _hunt() -> void:
+	var pir = main.lanes.piracy if main.lanes != null else null
+	if pir == null:
+		return
+	var at3: Vector3 = pir.stolen_at()
+	if at3 == Vector3.INF:
+		return
+	main.set_route(-1, at3, [] as Array[Dictionary])
+	if main.hud.overlay != null:
+		main.hud.overlay.hunting = true

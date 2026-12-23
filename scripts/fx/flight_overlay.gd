@@ -218,6 +218,7 @@ func _process(delta: float) -> void:
 			_lay_walls(map)
 		_note_crossing(map)
 		_take_war()
+		_keep_hunt()
 	# routes
 	var r_on := shows_routes() and _vis > 0.0 and main.lanes != null
 	if r_on and _routes.mesh == null:
@@ -517,21 +518,36 @@ func _note_crossing(map: MapUI) -> void:
 
 
 # ---------------------------------------------------------------- the note row
-# One place for passing notes in flight (in the HUD's toast column): crossing into a side's ground and the war's
-# news, ONE at a time, a compact line of symbols never wider than the screen, each shown NOTE_SHOW s, faded, then a
-# NOTE_GAP before the next. A new crossing replaces a crossing on show or waiting; news waits its turn and is
-# dropped when older than NEWS_STALE. The war's news comes as events (`run.war_events`, afd3's): only what matters
-# here (a system taken or broken away where your side wins or loses, or near you; a failed attack only when it is
-# your side's or against your side); the rest is the chart's. Claude's picks.
+# Every passing note in flight goes through here (Hud.toast forwards to push_toast; the reputation panel's standing
+# changes to push_standing; crossings and the war's news from this file), into the HUD's toast column, AT MOST TWO
+# lines at once (the coordinator, 2026-12-23, after four stood at once in a robbery):
+#   the call line (top): warnings ("warn" icon: patrol, shield down, hunters, the thieves' port) shown at once and
+#     alone (the note line hides under a warning), and speech (a line of words from a ship near you) for a moment;
+#   the note line: one at a time, each NOTE_SHOW s, faded, then NOTE_GAP: crossings, the war's news, standing as
+#     symbols, gold and goods. Gold and goods of one kind waiting are summed into one; standing changes wait while
+#     a fight is on and are joined per side (the first step before, the last after) and shown when it ends; a
+#     standing given in words (RunState's "<Side>: <step>" news) is dropped, the symbols say it.
+# A new crossing replaces a crossing; news waits and is dropped after NEWS_STALE. War news is symbols (winner,
+# arrow, system, loser dimmed) from `run.war_events` (afd3's), only what matters here: taken or broke where your
+# side wins or loses or near you, held only when your side holds or attacks, a campaign's start never. Claude's picks.
 const NOTE_SHOW := 2.6
 const NOTE_FADE := 0.5
 const NOTE_GAP := 0.6
 const NEWS_STALE := 14.0
 const NEWS_NEAR := 3000.0 # news of a system within this of the ship is shown whoever's it is
 const NOTE_H := 72.0
+const CALL_SHOW := 2.4 # a warning or a spoken line on the call line
+const SAY_STALE := 3.0 # a spoken line not shown by then is dropped (it was about that moment)
+const FIGHT_QUIET := 4.0 # a fight is over this long after the last shot, hit or victim
 
-var _queue: Array = [] # waiting notes: {kind, f / s, to, from, t}
+var _queue: Array = [] # the note line's waiting notes: {kind, ..., t}
 var _note_t := 0.0 # time left of the note on show (its fade the last NOTE_FADE), then the gap below 0
+var _calls: Array = [] # the call line's waiting lines
+var _call: Control
+var _call_t := 0.0
+var _fight_seen := -100.0
+var hunting := false # the course is on the band with your stolen hand (the chart's tap): kept on it as it flies
+var _hunt_at := Vector3.INF
 
 
 func _now() -> float:
@@ -540,15 +556,113 @@ func _now() -> float:
 
 func _push(item: Dictionary) -> void:
 	item["t"] = _now()
-	if String(item["kind"]) == "cross":
-		_queue = _queue.filter(func(q: Dictionary) -> bool: return String(q["kind"]) != "cross")
-		if is_instance_valid(_note) and String(_note.get_meta("kind", "")) == "cross":
-			_note.queue_free() # (the later crossing replaces the earlier at once)
-			_note = null
-			_note_t = 0.0
-		_queue.push_front(item)
-	else:
-		_queue.append(item)
+	match String(item["kind"]):
+		"cross":
+			_queue = _queue.filter(func(q: Dictionary) -> bool: return String(q["kind"]) != "cross")
+			if is_instance_valid(_note) and String(_note.get_meta("kind", "")) == "cross":
+				_note.queue_free() # (the later crossing replaces the earlier at once)
+				_note = null
+				_note_t = 0.0
+			_queue.push_front(item)
+		"standing": # joined with one waiting for the same side
+			for q: Dictionary in _queue:
+				if String(q["kind"]) == "standing" and int(q["f"]) == int(item["f"]):
+					q["now"] = item["now"]
+					q["t"] = item["t"]
+					return
+			_queue.append(item)
+		"toast": # "+40" and "+25" of one icon waiting become "+65"
+			var n := _signed(String(item["text"]))
+			if n != 0:
+				for q: Dictionary in _queue:
+					if String(q["kind"]) == "toast" and String(q["icon"]) == String(item["icon"]) and _signed(String(q["text"])) != 0 \
+							and String(q["text"]).trim_prefix("+").trim_prefix("-").lstrip("0123456789") == String(item["text"]).trim_prefix("+").trim_prefix("-").lstrip("0123456789"):
+						var sum := _signed(String(q["text"])) + n
+						var rest := String(item["text"]).trim_prefix("+").trim_prefix("-").lstrip("0123456789")
+						q["text"] = ("+%d" % sum if sum > 0 else "%d" % sum) + rest
+						q["t"] = item["t"]
+						return
+			_queue.append(item)
+		_:
+			_queue.append(item)
+
+
+## The leading signed whole number of a note ("+40", "-1", "+3 Salt"), 0 if none.
+static func _signed(t: String) -> int:
+	if t.length() < 2 or not (t[0] == "+" or t[0] == "-") or not t[1].is_valid_int():
+		return 0
+	var digits := t.substr(1).rstrip(t.substr(1).lstrip("0123456789"))
+	var v := int(t.substr(1, digits.length()))
+	return v if t[0] == "+" else -v
+
+
+## Hud.toast lands here: a warning to the call line at once, a spoken line to the call line, the rest to the note line.
+func push_toast(icon: String, text: String, c: Color) -> void:
+	if icon == "map" and _standing_words(text):
+		return
+	if icon == "warn":
+		_calls = _calls.filter(func(q: Dictionary) -> bool: return String(q["kind"]) == "warn")
+		_calls.push_front({"kind": "warn", "icon": icon, "text": text, "c": c, "t": _now()})
+		if is_instance_valid(_call) and String(_call.get_meta("kind", "")) != "warn":
+			_call.queue_free() # (a warning comes at once: a spoken line on show gives way)
+			_call = null
+			_call_t = 0.0
+		return
+	if text.length() > 14 and text.contains(" "):
+		_calls.append({"kind": "say", "icon": icon, "text": text, "c": c, "t": _now()})
+		return
+	_push({"kind": "toast", "icon": icon, "text": text, "c": c})
+
+
+## A standing change (the reputation panel's): shown as its symbols, joined with others of that side.
+func push_standing(f: int, old: int, now: int) -> void:
+	_push({"kind": "standing", "f": f, "old": old, "now": now})
+
+
+func _standing_words(t: String) -> bool:
+	var i := t.find(": ")
+	if i < 0:
+		return false
+	var side := t.substr(0, i)
+	var step := t.substr(i + 2)
+	if not (step in RunState.REP_STEPS):
+		return false
+	for f in Data.FACTIONS.size():
+		if String(Data.FACTIONS[f].name) == side:
+			return true
+	return false
+
+
+## A fight is on: you fired on someone, a shield took a hit, or the hand is leaving; over FIGHT_QUIET after.
+func _fighting() -> bool:
+	var pir = main.lanes.piracy if main.lanes != null else null
+	var on := false
+	if pir != null:
+		on = not pir.ships().is_empty() or not (pir.get("_down") as Dictionary).is_empty() \
+			or float(pir.get("_now")) - float(pir.get("_shield_hit")) < 1.0
+	if not main.pirates.is_empty():
+		on = true
+	if on:
+		_fight_seen = _now()
+	return _now() - _fight_seen < FIGHT_QUIET
+
+
+## While hunting, move the free course onto where the band is now; stop when it is caught, gone or the course changed.
+func _keep_hunt() -> void:
+	if not hunting:
+		return
+	var pir = main.lanes.piracy if main.lanes != null else null
+	if pir == null or (pir.stolen as Dictionary).is_empty() or main.course >= 0 or main.course_goal == Vector3.INF \
+			or (_hunt_at != Vector3.INF and main.course_goal.distance_to(_hunt_at) > 1.0): # (another course was set)
+		hunting = false
+		_hunt_at = Vector3.INF
+		return
+	var sh = pir.stolen.ship
+	var at: Vector3 = (sh as Node3D).position if sh != null and is_instance_valid(sh) else pir.stolen_at()
+	if at == Vector3.INF:
+		return
+	main.course_goal = at
+	_hunt_at = at
 
 
 ## The war's events since last time, kept if they matter to the player.
@@ -576,7 +690,31 @@ func _take_war() -> void:
 func _run_notes(delta: float) -> void:
 	if main.hud == null or main.hud.toasts == null:
 		return
+	var fight := _fighting()
+	var now := _now()
+	# the call line
+	if is_instance_valid(_call):
+		_call_t -= delta
+		_call.modulate.a = clampf(_call_t / NOTE_FADE, 0.0, 1.0)
+		if _call_t <= 0.0:
+			_call.queue_free()
+			_call = null
+	if not is_instance_valid(_call):
+		while not _calls.is_empty():
+			var c: Dictionary = _calls.pop_front()
+			if String(c["kind"]) == "say" and now - float(c["t"]) > SAY_STALE:
+				continue
+			_call = _line(c)
+			main.hud.toasts.add_child(_call)
+			main.hud.toasts.move_child(_call, 0)
+			_call_t = CALL_SHOW + NOTE_FADE
+			break
+	var warned := is_instance_valid(_call) and String(_call.get_meta("kind", "")) == "warn"
+	# the note line (hidden, its clock held, under a warning)
 	if is_instance_valid(_note):
+		_note.visible = not warned
+		if warned:
+			return
 		_note_t -= delta
 		_note.modulate.a = clampf(_note_t / NOTE_FADE, 0.0, 1.0)
 		if _note_t <= 0.0:
@@ -584,19 +722,56 @@ func _run_notes(delta: float) -> void:
 			_note = null
 			_note_t = -NOTE_GAP
 		return
+	if warned:
+		return
 	if _note_t < 0.0:
 		_note_t += delta
 		return
-	var now := _now()
-	while not _queue.is_empty():
-		var q: Dictionary = _queue.pop_front()
-		if now - float(q["t"]) > (4.0 if String(q["kind"]) == "cross" else NEWS_STALE):
-			continue
+	for i in _queue.size():
+		var q: Dictionary = _queue[i]
+		var kind := String(q["kind"])
+		if kind == "standing" and fight:
+			continue # (waits for the fight's end)
+		_queue.remove_at(i)
+		var stale := 4.0 if kind == "cross" else (NEWS_STALE if kind in ["taken", "broke", "held"] else 30.0)
+		if kind != "standing" and now - float(q["t"]) > stale:
+			return # (dropped; the next comes next frame)
+		if kind == "standing" and int(q["old"]) == int(q["now"]):
+			return # (a fight's ups and downs came to nothing)
 		_show(q)
 		return
 
 
-## A note as parts laid out in a row: an emblem (holder, alpha), a mark (arrow, shield) or a name.
+## A call line: its icon and words, never wider than the screen (words wrap to a second row at most).
+func _line(c: Dictionary) -> Control:
+	var room := _room()
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.set_meta("kind", String(c["kind"]))
+	row.add_child(Icon.make(String(c["icon"]), 48, c["c"]))
+	var t := String(c["text"])
+	if t != "":
+		var l := Label.new()
+		l.text = t
+		l.add_theme_font_size_override("font_size", 34)
+		l.add_theme_color_override("font_color", Color(0.95, 0.9, 0.8) if String(c["kind"]) == "say" else c["c"])
+		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+		l.add_theme_constant_override("outline_size", 8)
+		var w := Skins.font().get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 34).x
+		if w > room - 60.0:
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.max_lines_visible = 2
+			l.custom_minimum_size.x = room - 60.0
+		row.add_child(l)
+	return row
+
+
+func _room() -> float:
+	return main.hud.toasts.get_viewport_rect().size.x / maxf(main.hud.toasts.get_global_transform().get_scale().x, 0.01) - 24.0
+
+
+## A note as parts laid out in a row: an emblem (holder, alpha), a mark (arrow, shield, icon) or a name.
 func _show(q: Dictionary) -> void:
 	var parts: Array = []
 	match String(q["kind"]):
@@ -613,6 +788,19 @@ func _show(q: Dictionary) -> void:
 			parts = [["emblem", int(q["to"]), 1.0], ["shield", _metal(int(q["to"]))], ["text", Data.system_name(int(q["s"])), Color(0.95, 0.9, 0.8)]]
 			if int(q["from"]) >= 0:
 				parts.append(["emblem", int(q["from"]), 0.35])
+		"standing": # the reputation panel draws its own: emblem, caret, the new step's moon
+			var n: Control = main.hud.rep.make_note(int(q["f"]), int(q["old"]), int(q["now"]))
+			n.set_meta("kind", "standing")
+			main.hud.toasts.add_child(n)
+			_note = n
+			_note_t = NOTE_SHOW + NOTE_FADE
+			return
+		"toast": # gold, goods and the like: Hud.toast's icon and number
+			var row := _line({"kind": "toast", "icon": q["icon"], "text": q["text"], "c": q["c"]})
+			main.hud.toasts.add_child(row)
+			_note = row
+			_note_t = NOTE_SHOW + NOTE_FADE
+			return
 	var note := Control.new()
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	note.set_meta("kind", String(q["kind"]))
@@ -623,7 +811,7 @@ func _show(q: Dictionary) -> void:
 	var w := 28.0
 	for p: Array in parts:
 		w += (emb if p[0] == "emblem" else (34.0 if p[0] != "text" else font.get_string_size(String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)) + gap
-	var room := main.hud.toasts.get_viewport_rect().size.x / maxf(main.hud.toasts.get_global_transform().get_scale().x, 0.01) - 24.0
+	var room := _room()
 	var k := minf(1.0, room / w) # (never wider than the screen: the whole row scales down)
 	note.custom_minimum_size = Vector2(minf(w, room), NOTE_H * k)
 	var rf := f_deep_for(parts)
