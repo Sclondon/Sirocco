@@ -1081,8 +1081,8 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   when you move your joystick rather than the lever that controls speed, which should instead control the fold jump",
   and it "needs to be modular for the components you have installed on your ship (or otherwise on the ship's screen
   HUD)"): a 3D cockpit console along the bottom of the screen, after Gulp's panel (`Gulp/docs/notes/panel-title-ui.md`).
-  Three housings: the helm (left: the stick, which leans; a red hull lamp that flashes under 30% hull; the chart and
-  ship-viewer keys), the centre (the screen, and under it the two layer keys), the rack (right: one socket per module kind). Look v2 (Claude's picks): dark glossy shells,
+  Three housings: the helm (left: the stick, which leans; a red hull lamp that flashes under 30% hull; the two layer
+  keys), the centre (the screen, and under it the chart and ship-viewer keys), the rack (right: one socket per module kind). Look v2 (Claude's picks): dark glossy shells,
   near-black face plates, bevels catching a gunmetal rim, amber strips along the tops and teal along the feet, glowing
   teal symbols on dark keys, sand inlays on the cheeks. v1 (sand paint and brass) is retired in `art/console/retired_v1/`.
   **Flight by the stick** (`Main._fly`): thrust = how far it is pushed (past a 0.12 dead zone), turn = its angle from
@@ -1100,11 +1100,15 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   over pirates, traders, wrecks and the tow; the end-of-run card stays on `PopupUI`.
   **Layer keys and pop-ups** (the user, 2026-12-23: "The land button should be context only button that pops up above
   the radar ... And the leave button should pop up over the joystick", then "the current land and take off buttons
-  change to the layer switching buttons"). The two keys under the screen switch layers: left (the model's `Dock`)
-  down, right (`Leave`) up (`Console.LAYER_KEYS`), each lit when `Main.can_switch_layer` allows it, dim otherwise.
+  change to the layer switching buttons"). Since "The layer switch buttons should go where the map buttons are and the map buttons where the layer switch
+  are" (the user, same day) the two keys over the stick switch layers: left (the model's `Chart`) down, right
+  (`View`) up (`Console.LAYER_KEYS`), and the chart and ship-viewer keys are under the screen (`Dock` left, `Leave`
+  right; `Console.TOOL_KEYS`, Icon `map` and `ship` drawn over them, always lit: `ConsoleModel.ALWAYS`). The new
+  console model (v4) has the same swap built in under its own names, each lit when `Main.can_switch_layer` allows it, dim otherwise.
   Their symbol is the chart's stack of three plates with the layer flown filled and a chevron, drawn in 2D over the
   key (`FlightGlyphs.layers`); the model's own arrows are hidden (`ConsoleModel.hide_signs`) and painted over, and
-  the node names stay until the new console model. The screen's up/down pair is gone. `FlightPops`
+  the node names stay until the new console model; all four keys' baked
+  symbols are hidden and painted over. The screen's up/down pair is gone. `FlightPops`
   (`scripts/ui/flight_pops.gd`, a child of Console, drawn in 2D, not part of the model): Land, a teal main-action
   plate centred just over the screen housing, only while `_can_dock` (in orbit over a port or at a station: two
   chevrons coming down onto a pad, a stall's awning in the corner), pulses once when it comes up;
