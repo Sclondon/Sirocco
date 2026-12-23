@@ -5,6 +5,8 @@ extends RefCounted
 const DAYS := 150
 const START_GOLD := 600
 const STEP := 1.025 # each unit bought raises a price by this much; each sold lowers it
+const MOOD_STEP := 0.035 # a good's galaxy-wide drift: up to this share a day ...
+const MOOD_PULL := 0.03 # ... pulled back toward 1 by this share a day (so it wanders, typically 8% off and at times 20%, over weeks)
 
 var gold := START_GOLD
 var day := 1.0
@@ -16,6 +18,10 @@ var levels := {"hold": 0, "hull": 0, "engine": 0, "guns": 0, "tank": 0}
 var fuel := 0.0 # spice in the tank (Data: spice is the ships' fuel); starts full
 var factors: Array = [] # per planet, per good: supply and demand drift round 1.0
 var visited: Array[bool] = []
+# per good, the galaxy-wide demand: a slow drift shared by every port, so goods trend up and down across the galaxy
+# (each port's own factor alone averages out flat over sixty ports). Claude's pick, 2026-12-22, for the market panel
+var mood: Array[float] = []
+var history: MarketHistory # every port's price a day, for the market panel (made in _init with a real past)
 var wing := 0 # fighters aboard or out (not lost); a lost one is replaced at a port (restock)
 var rng := RandomNumberGenerator.new()
 var _whole := 1
@@ -34,6 +40,12 @@ func _init() -> void:
 			f.append(rng.randf_range(0.85, 1.15))
 		factors.append(f)
 		visited.append(false)
+	for g in Data.GOODS.size():
+		mood.append(1.0)
+	# a real past for the market graphs: the same daily tick run PAST days before day 1, each day recorded
+	history = MarketHistory.new()
+	for k in MarketHistory.PAST:
+		_tick_markets()
 
 
 func capacity() -> int:
@@ -76,7 +88,7 @@ func price(p: int, g: int) -> int:
 		m = 0.55
 	elif (d["dear"] as Array).has(g):
 		m = 1.75
-	return maxi(1, roundi(Data.good_base(g) * m * float(factors[p][g])))
+	return maxi(1, roundi(Data.good_base(g) * m * float(factors[p][g]) * mood[g]))
 
 
 func avg_paid(g: int) -> int:
@@ -341,6 +353,10 @@ func _tick_markets() -> void:
 			var f: float = factors[p][g]
 			f = lerpf(f, 1.0, 0.05) * (1.0 + rng.randf_range(-0.04, 0.04))
 			factors[p][g] = clampf(f, 0.4, 2.5)
+	for g in mood.size():
+		mood[g] = clampf(lerpf(mood[g], 1.0, MOOD_PULL) * (1.0 + rng.randf_range(-MOOD_STEP, MOOD_STEP)), 0.65, 1.5)
+	if history != null:
+		history.record(self)
 
 
 func over() -> bool:

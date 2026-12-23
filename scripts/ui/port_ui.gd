@@ -212,6 +212,13 @@ func _build_tabs() -> void:
 		b.pressed.connect(func() -> void: show_tab(idx))
 		_tabs.add_child(b)
 		_tab_buttons.append(b)
+	# the galactic market: prices across the galaxy over time (opens over the port; MarketPanel)
+	var graph := Icon.button("graph", Vector2(96, 100))
+	graph.name = "Market"
+	graph.theme_type_variation = "Tab"
+	graph.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	graph.pressed.connect(func() -> void: main.hud.open_market())
+	_tabs.add_child(graph)
 	_launch = Icon.button("launch", Vector2(130, 100))
 	_launch.name = "Launch"
 	_launch.theme_type_variation = "BuyButton"

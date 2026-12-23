@@ -31,6 +31,7 @@ var dev: DevPanel
 var flash_rect: ColorRect
 var top_bar: PanelContainer
 var viewer: ShipViewer
+var market: MarketPanel
 var view_btn: Button
 var _taps := 0
 var _tap_time := 0.0
@@ -123,6 +124,9 @@ func setup(m: Main) -> void:
 	viewer = ShipViewer.new()
 	viewer.main = m
 	root.add_child(viewer)
+	market = MarketPanel.new()
+	market.main = m
+	root.add_child(market)
 	_build_title()
 	flash_rect = ColorRect.new()
 	flash_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -174,6 +178,11 @@ func _build_top() -> void:
 	view_btn.name = "ShipView"
 	view_btn.pressed.connect(func() -> void: open_viewer())
 	row.add_child(view_btn)
+	# the galactic market (the user, 2026-12-22: "a galactic market place panel")
+	var market_btn := Icon.button("graph", Vector2(100, 92))
+	market_btn.name = "Market"
+	market_btn.pressed.connect(func() -> void: open_market())
+	row.add_child(market_btn)
 
 
 func _spacer() -> Control:
@@ -295,6 +304,8 @@ func _hide_all() -> void:
 	top_bar.hide()
 	if viewer and viewer.visible:
 		viewer.close()
+	if market and market.visible:
+		market.close()
 	stick.release()
 	fire_btn.release()
 	if console:
@@ -355,3 +366,11 @@ func open_viewer() -> void:
 	var at_port := main.state == Main.S.PORT
 	var s := port.skin if port.skin != "" else "desert"
 	viewer.open(at_port, s)
+
+
+## Opens the galactic market on good g (-1: the overview), in the last market's skin; in flight it pauses the game.
+## Not while the star chart is open (it flies the real camera).
+func open_market(g := -1) -> void:
+	if map.visible:
+		return
+	market.open(g, port.skin if port.skin != "" else "desert")

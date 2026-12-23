@@ -578,6 +578,27 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `SPICE_CURVE`, `fuel_per(g)`, `is_spice(g)`. `RunState.fill` / `fill_cost` / `can_fill` / `fuel_grade(p)` share one
   walk (`_fill`): hold spice lowest grade first, then the grade cheapest per tank unit at that port. Numbers and sums
   in DESIGN.md "Three grades" (`tools/spice_sums.gd`). Traffic's pirate loot still reads only `cargo[Data.SPICE]`.
+- **The economy and the galactic market** (the user, 2026-12-22: "there needs to be some kind of galactic market
+  place panel, where you can see market place graphs of the economy"). How prices work (`RunState.price`): a good's
+  base (`Data.GOODS`) x the port's lean (cheap 0.55, dear 1.75, spice by `spice_markup`) x the port's own factor
+  (each day pulled 5% back toward 1 and nudged up to 4% at random, kept 0.4-2.5; each unit you buy there raises it
+  2.5%, each you sell lowers it) x the good's galaxy-wide `mood` (since 2026-12-22: shared by every port, each day
+  pulled 3% toward 1 and nudged up to 3.5%, kept 0.65-1.5, so goods trend over weeks; without it the mean over sixty
+  ports was flat). Traffic and events do not touch prices. Runs are not saved (only the best score), so there is no
+  old save to keep. **History** (`scripts/market_history.gd`, `RunState.history`): every port's price of every good
+  once a day, recorded at the end of each market tick; a new run first runs the same tick `MarketHistory.PAST`
+  (120) days before day 1, so the graphs open on a real past (~150 ms at start on the desktop; ~0.6 MB at most).
+  **The panel** (`scripts/ui/market_panel.gd` `MarketPanel`, `scripts/ui/market_graph.gd` `MarketGraph`,
+  `Hud.open_market(g)`): from the top bar's graph key in flight (pauses, not while the chart is open) and the port's
+  graph key (in the tab row). Goods keys with a count badge for what you carry; an overview of every good ranked by
+  its 14-day move with 30-day lines; a good's galaxy-wide mean as a large graph (30 d, 90 d, all), every port best
+  first (dearest first when you carry it, a gold price above what you paid), days away by the chart's planner, a tap
+  adds a port's line (three at most, blue solid, orange dashed, aqua dotted: the dataviz skill's validated dark
+  slots), its course key calls `MapUI.course_to`; touching the graph shows that day's prices. Today's point is the
+  live price, so the graph ends at the shop's price. Prices are seen live everywhere (Claude's pick, the
+  coordinator's default). The frame is a plain flat box (`MarketPanel._frame`) until the panel art is approved.
+  Movers proposed, not built (far-reaching, the user's call): traffic trades moving prices, distance from a good's
+  source, events (raids, shortages). Layout and numbers Claude's.
 - UI is built in code in `scripts/ui/`. Use `set_anchors_and_offsets_preset`, not `set_anchors_preset`, on fresh
   controls (the latter keeps their zero size: the port list came out empty).
 - **Decision: the trade screens are a local bazaar with goods holograms** (the user, 2026-12-21: "The trading ui needs
