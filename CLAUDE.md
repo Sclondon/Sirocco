@@ -1027,7 +1027,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   doors open (PortUI, 0-0.45, only while the HoldView scene is on); the deal line draws out from the middle with a
   glint on each tip (0.15-0.45); deny and accept lock in at its ends with an overshoot (0.42-0.58); the name fades
   up (0.4-0.6); the cargo cards slide out of the hold into their places (from 0.3, 0.04 apart); the shop's cards rise
-  from the planet 60 ms apart (from 0.45), turning to face with an overshoot, the engraving lit as they come, dust in
+  from the planet 60 ms apart (from 0.45), turning to face with an overshoot, rising face down and turning over (`GoodsCard.flip`, the card back; not on a quick tab return; no hologram while the back shows), the engraving lit as they come, dust in
   the world's colour, the model flickering in (`_holo_k`); the tabs rise last (PortUI, 0.8-1). A tap or drag during
   it ends it at once and counts as the press it is (`_input` calls `finish()` before the GUI picks the control).
   Launch on the trade page plays it backwards over `LEAVE_TIME` (0.6 s) and then undocks; coming back from another

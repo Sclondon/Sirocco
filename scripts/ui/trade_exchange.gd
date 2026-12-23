@@ -1651,6 +1651,13 @@ func _place_models() -> void:
 func enter(len := ENTER_TIME) -> void:
 	_u = 0.0
 	_u_rate = 1.0 / maxf(len, 0.01)
+	# the planet's cards rise face down and turn over (GoodsCard.flip, the card back); not on a quick tab return
+	for c in _tcards:
+		c.remove_meta("turned")
+		if len >= ENTER_TIME * 0.5:
+			c.face_down = true
+		elif c.face_down:
+			c.face_down = false
 	_u_then = Callable()
 	_cued.clear()
 	_anim()
@@ -1721,6 +1728,8 @@ func _card_beat(table: bool, card: Control) -> Vector2:
 func _holo_k(card: Control) -> float:
 	if _u >= 1.0:
 		return 1.0
+	if card is GoodsCard and (card as GoodsCard).showing_back():
+		return 0.0 # (no model over the card back)
 	var b := _card_beat(card.get_parent() == _table, card)
 	var e := phase(b.x, b.y)
 	if e <= 0.0:
@@ -1796,11 +1805,15 @@ func _anim() -> void:
 				c.modulate.a = 1.0
 				if side == 1:
 					c.self_modulate = Color.WHITE
+					if c.face_down and not c.has_meta("turned"):
+						c.face_down = false
 				continue
 			if side == 1:
-				var flip := _out(clampf(e / 0.6, 0.0, 1.0))
 				c.position = home + Vector2(0, (1.0 - _out(e)) * RISE)
-				c.scale = Vector2(maxf(0.02, flip), 0.85 + 0.15 * _back(e))
+				c.scale = Vector2(1.0, 0.85 + 0.15 * _back(e))
+				if c.face_down and e > 0.3 and _u_rate > 0.0 and not c.has_meta("turned"):
+					c.set_meta("turned", true)
+					c.flip(false, clampf(0.3 / maxf(_u_rate, 0.01), 0.15, 0.4)) # (turned over as it rises: the back, then its face)
 				c.modulate.a = clampf(e * 3.0, 0.0, 1.0)
 				var lit := 1.0 + 0.9 * sin(PI * clampf(e * 1.2, 0.0, 1.0))
 				c.self_modulate = Color(lit, lit, lit * 0.95)
