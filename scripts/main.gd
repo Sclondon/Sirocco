@@ -40,9 +40,12 @@ var map_load_ms := 0.0 # how long the last system's maps took to load (the arriv
 # a background load would still stop the frame): held here until it opens, so opening it reads them from memory
 var prefetch_margin := 450.0 # starts this far before a zone's edge (and within prefetch_gate of a gate to it)
 var prefetch_gate := 1200.0
+var prefetch_in_systems := false # also while another system is open (smooths overlapping pairs like Ossuren-Sol, ~+17 MB peak)
 var _prefetch_sys := -1
 var _prefetch := {} # path -> the loaded texture, held
+var _prefetch_old := {} # the last target's, held one frame more: when it opens this frame its maps are put on after this runs
 var _prefetch_queue: Array[String] = []
+var _prefetch_from := Vector3.INF # where the ship was last frame (how fast it closes decides how many load a frame)
 var point_far := 1500.0 # at or beyond this, a system is only a glowing point
 var point_size := 0.06 # the point's width as a share of its distance from the camera (a steady size on screen)
 var system_points: Array[MeshInstance3D] = []
@@ -533,6 +536,10 @@ func system_zone_at(p: Vector3, l: int) -> int:
 func _prefetch_step(from: Vector3) -> void:
 	var want := -1
 	var best := prefetch_margin
+	# only out in open space, where no system's maps are in: then holding the next one costs no more memory than
+	# being in one (inside a system it would be two at once; the coordinator's limit: no higher peak than before)
+	if active_system >= 0 and not prefetch_in_systems:
+		best = -INF
 	for s in Data.SYSTEMS.size():
 		if s == active_system or Data.system_layer(s) != Data.current_layer:
 			continue
@@ -540,18 +547,22 @@ func _prefetch_step(from: Vector3) -> void:
 		if d < best:
 			best = d
 			want = s
-	if gates != null:
+	var left := best
+	if gates != null and best > -INF:
 		var gbest := prefetch_gate
 		for g in gates.gates:
 			var to := int(g["sys"])
 			if to < 0 or to == active_system or int(g["layer"]) != Data.current_layer:
 				continue
 			var gd := from.distance_to(g["pos"])
-			if gd < gbest:
+			if gd < gbest and (want < 0 or gd - Gates.HALF < left): # (a gate only when nearer than the next zone)
 				gbest = gd
 				want = to
+				left = gd - Gates.HALF
+	_prefetch_old = {}
 	if want != _prefetch_sys:
-		_prefetch.clear()
+		_prefetch_old = _prefetch
+		_prefetch = {}
 		_prefetch_queue.clear()
 		_prefetch_sys = want
 		if want >= 0:
@@ -559,7 +570,13 @@ func _prefetch_step(from: Vector3) -> void:
 				if Data.planet_system(i) == want:
 					for e: Array in planets[i].get_meta("maps", []):
 						_prefetch_queue.append(String(e[2]))
-	var n := 3 if fold != null and fold.busy() else 1
+	# enough a frame to finish before it opens at the speed the ship is closing (at least one; all at once if no time)
+	var step := from.distance_to(_prefetch_from) if _prefetch_from != Vector3.INF else 0.0
+	_prefetch_from = from
+	var frames := maxf(left, 0.0) / maxf(step, 0.001) * 0.7
+	var n := maxi(1, ceili(_prefetch_queue.size() / maxf(frames, 1.0)))
+	if fold != null and fold.busy():
+		n = maxi(n, 3)
 	while n > 0 and not _prefetch_queue.is_empty():
 		var path: String = _prefetch_queue.pop_back()
 		if not _prefetch.has(path):
