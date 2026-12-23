@@ -544,7 +544,9 @@ def dress_head(side):
         box("base", (-X - 0.8, Y + 1.3, 1.4), (X + 0.8, Y + 2.7, L + 0.9), "brow_anvil")
         box("base", (-X - 1.6, Y + 2.7, 2.2), (X + 1.6, Y + 3.6, L + 0.4), "brow_top")
         quad("glow", (0, Y + 1.9, L + 0.9), Vector((3.0, 0, 0)), Vector((0, 0.14, 0)), (0, 0, 1), "slit")
-        box("base", (-W - 0.8, -H - 1.6, L - 0.4), (W + 0.8, -H - 0.45, L + 2.0), "chin")
+        # the chin ledge under the crest: its top no higher than the crest's foot (CREST_Y0), so the whole crest shows
+        # from the approach (it stood 0.75 m up it and hid the anvil, the coordinator, 2026-12-23)
+        box("base", (-W - 0.8, CREST_Y0 + 0.05, L - 0.4), (W + 0.8, -H - 0.05, L + 2.0), "chin")
         for s in (-1, 1):
             box("base2", (min(s * (X - 0.2), s * (X + 1.3)), -Y - 0.5, 1.4), (max(s * (X - 0.2), s * (X + 1.3)), Y - 0.2, L - 1.0), "jaw")
     elif side == "nacre":
