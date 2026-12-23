@@ -18,6 +18,7 @@ const GOLD := Color(0.95, 0.77, 0.42)
 const GOLD_D := Color(0.42, 0.29, 0.1)
 const SILVER := Color(0.76, 0.81, 0.9)
 const C := Vector2(108, 180)
+const CHOSEN := 4 # the user, 2026-12-23: "I like the symbol of the left one but rhe bg of the middle one": Gust on Mirage's ground
 
 var vp: SubViewport
 var painter: Painter
@@ -62,6 +63,10 @@ func _run() -> void:
 	for k in 4:
 		var img: Image = await _render(Vector2i(roundi(U.x * SS), roundi(U.y * SS)), _back.bind(k + 1))
 		img.save_png("%s/back_%d.png" % [OUT, k + 1])
+		if k + 1 == CHOSEN: # the chosen back, at the atlas card's size, for GoodsCard (face_down)
+			var small := img.duplicate() as Image
+			small.resize(roundi(U.x), roundi(U.y), Image.INTERPOLATE_LANCZOS)
+			small.save_png(GoodsCard.BACK_PATH)
 		print("BACK ", k + 1)
 	print("BACKS done")
 	quit()
@@ -456,36 +461,70 @@ func _wind_field(p: Painter) -> void:
 	var streams: Array = []
 	for j in 5:
 		streams.append(wind_stream(3.0 + j * 5.5, 96.0 - j * 11.0))
+	# a few fine rays far out round the mark, faint (the depth Mirage's halo gave, kept off the mark)
+	for i in 64:
+		var a := TAU * i / 64.0
+		var d := Vector2(cos(a), sin(a))
+		p.draw_line(C + d * 84.0, C + d * (98.0 if i % 4 == 0 else 91.0), Color(GOLD if i % 8 == 0 else SILVER, 0.22), 0.7, true)
 	_both(p, func(q: Painter) -> void:
-		for j in 2: # dune ridges low on the horizon, each with a sharp slip face, faint behind the wind
-			var pts := PackedVector2Array()
+		# a soft glow along the horizon under the dunes
+		for half in 2: # (up to the dunes and down past them, soft both ways)
+			var y0 := 44.0 if half == 0 else 80.0
+			var y1 := 80.0 if half == 0 else 112.0
+			var a0 := 0.0 if half == 0 else 0.07
+			var a1 := 0.07 if half == 0 else 0.0
+			q.draw_polygon(PackedVector2Array([Vector2(14, y0), Vector2(U.x - 14, y0), Vector2(U.x - 14, y1), Vector2(14, y1)]),
+					PackedColorArray([Color(GOLD, a0), Color(GOLD, a0), Color(GOLD, a1), Color(GOLD, a1)]))
+		# three ranges of dunes, far to near: long smooth windward slopes, one sharp crest each, filled dark gold
+		# fading down
+		for j in 3:
+			var base := 66.0 + j * 12.0
+			var amp := 7.0 + j * 2.5
+			var wl := 74.0 - j * 10.0
+			var ridge := PackedVector2Array()
 			for i in 121:
-				var x := lerpf(16, U.x - 16, i / 120.0)
-				# a long windward slope up to a sharp crest, a short steep slip face down
-				var u := fposmod(x / 52.0 + j * 0.41, 1.0)
-				var h := smoothstep(0.0, 1.0, u / 0.8 if u < 0.8 else (1.0 - u) / 0.2)
-				pts.append(Vector2(x, 70.0 + j * 11.0 - 9.0 * h))
-			q.draw_polyline(pts, Color(GOLD, 0.55 - j * 0.2), 1.0 - j * 0.2, true)
+				var x := lerpf(15, U.x - 15, i / 120.0)
+				var u := fposmod(x / wl + j * 0.37 + 0.2, 1.0)
+				var h := sin(PI * 0.5 * u / 0.78) if u < 0.78 else pow(1.0 - (u - 0.78) / 0.22, 1.6)
+				ridge.append(Vector2(x, base - amp * h))
+			var fill := ridge.duplicate()
+			var cols := PackedColorArray()
+			for k in ridge.size():
+				cols.append(Color(GOLD_D, 0.55 + j * 0.15))
+			for k in range(ridge.size() - 1, -1, -1):
+				fill.append(ridge[k] + Vector2(0, 16.0 + j * 3.0))
+				cols.append(Color(GOLD_D, 0.0))
+			q.draw_polygon(fill, cols)
+			q.draw_polyline(ridge, Color(GOLD, 0.45 + j * 0.2), 0.7 + j * 0.2, true)
 		for j in 3: # the high wind
 			var pts := PackedVector2Array()
 			for i in 41:
 				var t := i / 40.0
-				pts.append(Vector2(lerpf(18, U.x - 18, t), 27.0 + j * 7.0 + sin(t * 5.0 + j) * 3.0 - t * 6.0))
+				pts.append(Vector2(lerpf(18, U.x - 18, t), 25.0 + j * 7.0 + sin(t * 5.0 + j) * 3.0 - t * 6.0))
 			q.draw_polyline(pts, Color(SILVER, 0.45), 0.7, true)
 		for j in streams.size(): # the streams that make the swirl
 			q.draw_polyline(streams[j], GOLD if j == 0 else Color(SILVER, 0.62 - j * 0.07), 1.1 if j == 0 else 0.75, true)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 9
-		for i in 46: # grains riding the streams, thicker toward the arm
+		for i in 46: # grains riding the streams
 			var s: PackedVector2Array = streams[rng.randi_range(0, streams.size() - 1)]
 			var at := s[rng.randi_range(0, s.size() - 1)] + Vector2(rng.randf_range(-2.5, 2.5), rng.randf_range(-2.5, 2.5))
 			q.draw_circle(at, rng.randf_range(0.5, 1.1), GOLD, true, -1.0, true)
 		for i in 18: # and a few in the high wind
 			var x := rng.randf_range(18, U.x - 18)
-			q.draw_circle(Vector2(x, rng.randf_range(24, 46) - (x - 18) * 0.03), rng.randf_range(0.5, 1.0), GOLD, true, -1.0, true)
-		# the ship crossing, a long low silhouette
-		var sh := Vector2(64, 40)
-		var hull := PackedVector2Array([sh + Vector2(-16, 0), sh + Vector2(-6, -3), sh + Vector2(10, -3.5), sh + Vector2(20, 0),
-				sh + Vector2(10, 2.5), sh + Vector2(-8, 2.5)])
-		q.draw_colored_polygon(hull, GOLD)
-		q.draw_line(sh + Vector2(-16, 0), sh + Vector2(-34, -1.5), Color(SILVER, 0.7), 0.8, true))
+			q.draw_circle(Vector2(x, rng.randf_range(22, 44) - (x - 18) * 0.03), rng.randf_range(0.5, 1.0), GOLD, true, -1.0, true)
+		for st: Array in [[Vector2(34, 30), 2.6], [Vector2(150, 22), 2.0], [Vector2(186, 52), 2.2]]: # a few bright stars
+			_star(q, st[0], st[1], Color(SILVER, 0.85))
+		# the ship crossing: a long dune-barge hull, a raised bridge, a tail fin, the engine's glow and its trail
+		var o := Vector2(78, 36)
+		var hull := PackedVector2Array([Vector2(24, 0.6), Vector2(16, -1.6), Vector2(9, -2.2), Vector2(6, -4.6),
+				Vector2(-1, -4.8), Vector2(-4, -2.8), Vector2(-11, -2.8), Vector2(-15, -7.2), Vector2(-18.5, -7.2),
+				Vector2(-17.5, -2.6), Vector2(-21, -2.4), Vector2(-21, 2.6), Vector2(-12, 3.4), Vector2(8, 3.2), Vector2(17, 2.0)])
+		var pts := PackedVector2Array()
+		for v in hull:
+			pts.append(o + v)
+		q.draw_colored_polygon(pts, GOLD)
+		q.draw_line(o + Vector2(-2.5, -3.4), o + Vector2(4.5, -3.4), NIGHT, 0.7, true) # the bridge's window band
+		q.draw_line(o + Vector2(-12, 0.6), o + Vector2(12, 0.6), Color(GOLD_D, 0.9), 0.6, true) # a hull seam
+		q.draw_circle(o + Vector2(-22.5, 0.1), 1.8, Color(SILVER, 0.9), true, -1.0, true)
+		q.draw_line(o + Vector2(-24, 0.1), o + Vector2(-46, -1.4), Color(SILVER, 0.6), 0.9, true))

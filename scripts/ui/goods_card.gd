@@ -167,8 +167,48 @@ var title := "": # a name in place of the good's (the joker's "Contraband")
 		title = v
 		queue_redraw()
 
+## Face down: the back (Gust on the dunes, the user's pick 2026-12-23), baked by tools/bake_backs.gd at a card's
+## atlas size. `face_down` shows it at once; `flip(down, secs)` turns the card over about its middle (it narrows to an
+## edge, swaps faces there, widens again) and returns the Tween. `showing_back()` says which face is drawn now, for
+## whoever hides the card's hologram while the back shows.
+const BACK_PATH := "res://assets/ui/cards/back.png"
+var face_down := false:
+	set(v):
+		face_down = v
+		_turn = 1.0 if v else 0.0
+		if _flip_tw:
+			_flip_tw.kill()
+		queue_redraw()
+var _turn := 0.0 # 0 face up .. 1 face down; past 0.5 the back is drawn
+var _flip_tw: Tween
+
 static var _tex: Texture2D
+static var _back: Texture2D
 static var _badge: StyleBoxFlat
+
+
+static func back_tex() -> Texture2D:
+	if _back == null and ResourceLoader.exists(BACK_PATH):
+		var img: Image = (load(BACK_PATH) as Image).duplicate()
+		img.generate_mipmaps()
+		_back = ImageTexture.create_from_image(img)
+	return _back
+
+
+func showing_back() -> bool:
+	return _turn > 0.5
+
+
+func flip(down := not face_down, secs := 0.35) -> Tween:
+	if _flip_tw:
+		_flip_tw.kill()
+	face_down = down # (sets _turn: put it back to where the turn starts from)
+	_turn = 0.0 if down else 1.0
+	_flip_tw = create_tween()
+	_flip_tw.tween_method(func(t: float) -> void:
+		_turn = t
+		queue_redraw(), _turn, 1.0 if down else 0.0, secs).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	return _flip_tw
 
 
 func _init() -> void:
@@ -343,11 +383,21 @@ func _draw() -> void:
 	var s := size
 	var lit := state == PENDING or state == DRAGGED
 	var dim := Color(0.5, 0.5, 0.55) if state == SHORT else Color.WHITE
+	var m := Transform2D.IDENTITY
 	if state == DRAGGED: # lifted: a little bigger and tilted about its middle
-		draw_set_transform_matrix(Transform2D(deg_to_rad(-4.0), Vector2.ONE * 1.06, 0.0, s * 0.5) * Transform2D(0.0, -s * 0.5))
+		m = Transform2D(deg_to_rad(-4.0), Vector2.ONE * 1.06, 0.0, s * 0.5) * Transform2D(0.0, -s * 0.5)
+	if _turn > 0.0 and _turn < 1.0: # turning over: narrowed about the middle
+		m = m * Transform2D(0.0, Vector2(maxf(absf(cos(_turn * PI)), 0.02), 1.0), 0.0, s * 0.5) * Transform2D(0.0, -s * 0.5)
+	if m != Transform2D.IDENTITY:
+		draw_set_transform_matrix(m)
 	if lit:
 		var g := Color(metal.r, metal.g, metal.b, 0.95 if state == DRAGGED else 0.75)
 		draw_texture_rect_region(tex, Rect2(-s * (GLOW_K - 1.0) * 0.5, s * GLOW_K), GLOW, g)
+	if showing_back():
+		var bt := back_tex()
+		if bt:
+			draw_texture_rect(bt, Rect2(Vector2.ZERO, s), false, dim)
+			return
 	draw_texture_rect_region(tex, Rect2(Vector2.ZERO, s), GROUND, Color.WHITE)
 	if tint.a > 0.0:
 		_wash(s, dim)

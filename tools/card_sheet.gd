@@ -269,7 +269,7 @@ func _final(layer: CanvasLayer, cards: Array) -> void:
 func _backs(layer: CanvasLayer, cards: Array, k: int) -> void:
 	var dir := "res://art/cards/backs_v1/"
 	var back := _tex_mip(Image.load_from_file(ProjectSettings.globalize_path(dir + "back_%d.png" % k)))
-	var mark := _tex_mip(Image.load_from_file(ProjectSettings.globalize_path(dir + "mark_%d.png" % k)))
+	var mark := _tex_mip(Image.load_from_file(ProjectSettings.globalize_path(dir + "mark_%d.png" % (1 if k == 4 else k)))) # (4: Gust on Mirage's ground)
 	var night := Color(0.035, 0.055, 0.14)
 	var gold := Color(0.95, 0.77, 0.42)
 	_rect(layer, Rect2(0, 0, 1800, 900), Color(0.06, 0.06, 0.08))
