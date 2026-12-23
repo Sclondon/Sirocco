@@ -23,6 +23,17 @@ var sys_scale: Array[float] = []
 var shrink_near := 650.0 # at or inside this distance from a star, its system is true size
 var shrink_far := 1400.0 # at or beyond this, it is drawn at shrink_min
 var shrink_min := 0.04
+# One system at a time (the user, 2026-12-22: "there should only ever be 1 solar system active at 1 time"): each
+# system owns a zone round its star (sys_zone: its share of the gap to every same-layer neighbour, by their reaches,
+# less zone_slack, at most point_far), zones never touch, and only the system whose zone holds the ship is a place
+# (active_system); every other is its star point. Its shrink is squeezed into its zone (_zone), so it is a point by
+# the zone's edge. Through the live gate mouth the far system is drawn too (view only, gate_view).
+var active_system := -1
+var gate_view := -1
+var sys_zone: Array[float] = []
+var zone_slack := 40.0
+var _zones_gated := false # zones were built with the gates' ends in them
+var map_load_ms := 0.0 # how long the last system's maps took to load (the arrival hitch)
 var point_far := 1500.0 # at or beyond this, a system is only a glowing point
 var point_size := 0.06 # the point's width as a share of its distance from the camera (a steady size on screen)
 var system_points: Array[MeshInstance3D] = []
@@ -90,7 +101,10 @@ var _hold_goal := 0.0 # where the hold is easing to (the arrival height until th
 # The ship always flies at y 0: switching swoops the world up or down past it, and every system is drawn at
 # Data.layer_y(its layer, layer_f). Data.current_layer flips to the new layer halfway through the swoop.
 var layer_f := 0.0 # the layer as drawn: a whole number, easing between two over a switch
-var layer_switch_time := 1.5 # seconds a switch takes (the stick, throttle and guns work all the way, as in the orbit swoop)
+var layer_switch_time := 3.0 # seconds a switch takes (was 1.5; the stick, throttle and guns work all the way, as in the orbit swoop)
+var layer_dive := 0.35 # how far the ship noses over (radians at the middle of a switch; the camera tips a third of that)
+var _left_behind: Array[Node3D] = [] # ships, shots and wrecks of the layer being left: frozen there, receding with it
+var _dive := 0.0 # this frame's nose-over, -1 diving .. 1 climbing, times layer_dive
 var layer_point_dim := 0.35 # how bright other layers' star points are, against the current layer's far points
 var _layer_from := 0
 var _layer_to := 0
@@ -300,7 +314,8 @@ func _build_galaxy() -> void:
 func set_galaxy(depth: float, bright: float) -> void:
 	galaxy_depth = depth
 	galaxy_bright = bright
-	galaxy.position.y = -depth
+	galaxy.position.y = -depth - layer_f * Data.LAYER_GAP # (the galaxy is part of the world: it moves with the layers)
+	galaxy.set_top()
 	galaxy.set_bright(bright)
 
 
@@ -334,6 +349,14 @@ func _build_system_points() -> void:
 func _scale_systems() -> void:
 	var from := ship.position if ship != null and ship.visible else Vector3(cam.position.x, 0.0, cam.position.z)
 	var switching := _layer_t < 1.0
+	if sys_zone.is_empty() or (gates != null and not _zones_gated):
+		_build_zones()
+	var keep := active_system
+	active_system = -1
+	if not switching:
+		active_system = keep
+		active_system = system_zone_at(from, Data.current_layer)
+	gate_view = int(gates.gates[gates.live]["sys"]) if gates != null and gates.live >= 0 else -1
 	var lift: Array[float] = []
 	for s in Data.SYSTEMS.size():
 		var lay := Data.system_layer(s)
@@ -345,12 +368,33 @@ func _scale_systems() -> void:
 		c.y += lift[s]
 		stars[s].position = c
 		star_lights[s].position = c
-		var span := maxf(shrink_far - shrink_near, 1.0)
-		var t := clampf((shrink_far - d) / span, 0.0, 1.0)
+		var zn := _zone(s)
+		var t := clampf((zn.y - d) / maxf(zn.y - zn.x, 1.0), 0.0, 1.0)
 		t = t * t * (3.0 - 2.0 * t)
 		var k := lerpf(clampf(shrink_min, 0.001, 1.0), 1.0, t)
 		sys_scale[s] = k
-		var whole := live and d < point_far
+		# the active system is drawn even past its zone's edge (at a gate end: tiny, then growing); the system through the
+		# live gate mouth is drawn too, so the view through it is right and its maps are in before you come out
+		var whole := live and (s == active_system or s == gate_view)
+		var p := (smoothstep(lerpf(zn.x, zn.z, 0.5), zn.z, d) if whole else 1.0) if live else layer_point_dim
+		var pt := system_points[s]
+		pt.position = c
+		pt.visible = p > 0.0
+		pt.scale = Vector3.ONE * cam.global_position.distance_to(c) * point_size
+		(pt.material_override as StandardMaterial3D).albedo_color = (Data.SYSTEMS[s]["col"] as Color) * (2.5 * p)
+		if whole != bool(stars[s].get_meta("maps_on", false)): # its planets' maps: loaded only while it is a place
+			stars[s].set_meta("maps_on", whole)
+			var t0 := Time.get_ticks_usec()
+			for i in planets.size():
+				if Data.planet_system(i) == s:
+					Models.set_maps(planets[i], whole)
+			if whole:
+				map_load_ms = (Time.get_ticks_usec() - t0) / 1000.0
+		if not whole: # a point only: nothing else of it is drawn or worked out
+			if stars[s].visible:
+				stars[s].visible = false
+				star_lights[s].visible = false
+			continue
 		var sc := star_curve(s, d)
 		var close := 0.0
 		if _ride == planets.size() + s: # riding it: held at the size it had where the ship met it (a fixed surface)
@@ -369,31 +413,105 @@ func _scale_systems() -> void:
 		var glow := stars[s].get_node("Glow") as MeshInstance3D
 		var gd := cam.global_position.distance_to(c) / maxf(Data.star_radius(s) * star_k[s], 1.0)
 		(glow.material_override as StandardMaterial3D).albedo_color = (glow.get_meta("glow") as Color) * smoothstep(4.0, 9.0, gd)
-		stars[s].visible = whole
-		if whole != bool(stars[s].get_meta("maps_on", false)): # its planets' maps: loaded only while it is near
-			stars[s].set_meta("maps_on", whole)
-			for i in planets.size():
-				if Data.planet_system(i) == s:
-					Models.set_maps(planets[i], whole)
+		stars[s].visible = true
 		star_lights[s].omni_range = Data.system_reach(s) * 1.8 * k
-		star_lights[s].visible = whole
-		# the point: fades in over the last third before point_far, a steady size on screen
-		var p := smoothstep(point_far * 0.67, point_far, d) if live else layer_point_dim
-		var pt := system_points[s]
-		pt.position = c
-		pt.visible = p > 0.0
-		pt.scale = Vector3.ONE * cam.global_position.distance_to(c) * point_size
-		var col: Color = Data.SYSTEMS[s]["col"]
-		(pt.material_override as StandardMaterial3D).albedo_color = col * (2.5 * p)
+		star_lights[s].visible = true
 	for i in planets.size():
-		planets[i].visible = stars[Data.planet_system(i)].visible
 		var s := Data.planet_system(i)
+		var on := stars[s].visible
+		if planets[i].visible != on:
+			planets[i].visible = on
+		if not on:
+			continue
 		var c := Data.system_pos(s)
 		var at := c + (Data.planet_pos(i) - c) * sys_scale[s]
 		at.y += lift[s]
 		planets[i].position = at
 		planet_k[i] = sys_scale[s] * _shrink((gates.seen(from, at) if gates != null else from.distance_to(at)) - Data.planet_radius(i) * sys_scale[s], body_near, body_far, body_min)
 		planets[i].scale = Vector3.ONE * planet_k[i]
+
+
+## Each system's zone radius: its share of the gap to each same-layer neighbour (split by their reaches), less
+## zone_slack, so no two zones touch (the ship is never in two at once, and between them it is in none).
+func _build_zones() -> void:
+	sys_zone.clear()
+	var n := Data.SYSTEMS.size()
+	for s in n:
+		var r := point_far
+		var rs := Data.system_reach(s)
+		for o in n:
+			if o == s or Data.system_layer(o) != Data.system_layer(s):
+				continue
+			var dd := Data.system_pos(s).distance_to(Data.system_pos(o))
+			var ro := Data.system_reach(o)
+			r = minf(r, rs + maxf(dd - rs - ro, 0.0) * rs / maxf(rs + ro, 1.0) - zone_slack)
+		sys_zone.append(r)
+	# then out to take in its gate ends where that leaves the neighbours room (so coming out of a gate lands you in
+	# the system), one at a time against the others as they now stand, so zones still never touch
+	if gates != null:
+		for s in n:
+			var want := sys_zone[s]
+			for g in gates.gates:
+				if int(g["home"]) == s:
+					var gp: Vector3 = g["pos"]
+					want = maxf(want, Vector2(gp.x - Data.system_pos(s).x, gp.z - Data.system_pos(s).z).length() + Gates.HALF + 60.0)
+			for o in n:
+				if o != s and Data.system_layer(o) == Data.system_layer(s):
+					want = minf(want, Data.system_pos(s).distance_to(Data.system_pos(o)) - sys_zone[o] - zone_slack)
+			sys_zone[s] = minf(maxf(sys_zone[s], want), point_far)
+	# never inside its own outer planets: where two systems truly overlap (Data has such pairs), their zones do too,
+	# and system_zone_at keeps the one the ship is in, else the nearer star
+	for s in n:
+		sys_zone[s] = maxf(sys_zone[s], Data.system_reach(s) + 30.0)
+	_zones_gated = gates != null
+
+
+## The system on layer l whose zone holds p (on the plane), or -1 (open space). Where zones overlap, the active
+## system keeps it while p is still in its zone (no flicking between two), else the nearest star wins.
+func system_zone_at(p: Vector3, l: int) -> int:
+	if sys_zone.is_empty():
+		_build_zones()
+	var best := -1
+	var bd := INF
+	for s in Data.SYSTEMS.size():
+		if Data.system_layer(s) != l:
+			continue
+		var d := Vector2(p.x - Data.system_pos(s).x, p.z - Data.system_pos(s).z).length()
+		if d < minf(sys_zone[s], point_far) or _by_gate(p, s):
+			if s == active_system:
+				return s
+			if d < bd:
+				bd = d
+				best = s
+	return best
+
+
+## Is p in or just round one of system s's gate tubes? Gate ends often sit past the zone (neighbours are close),
+## so the tube is part of its home system's zone: coming out of a gate lands you in the system, drawn small (it grows
+## as you fly in) since it is still far.
+func _by_gate(p: Vector3, s: int) -> bool:
+	if gates == null:
+		return false
+	for g in gates.gates:
+		if int(g["home"]) != s:
+			continue
+		var ax: Vector3 = g["axis"]
+		var rel: Vector3 = p - (g["pos"] as Vector3)
+		rel.y = 0.0
+		var along := clampf(rel.dot(ax), -Gates.HALF - 80.0, Gates.HALF + 80.0)
+		if (rel - ax * along).length() < Gates.OUTER + 80.0:
+			return true
+	return false
+
+
+## System s's shrink squeezed into its zone: x true size inside, y shrunk to shrink_min, z only a point beyond.
+## A roomy system keeps the global shrink_near / shrink_far / point_far; a crowded one is true size past its
+## outermost planet and a point by its zone's edge.
+func _zone(s: int) -> Vector3:
+	var pz := minf(point_far, sys_zone[s])
+	var n := maxf(minf(shrink_near, pz - 400.0), minf(Data.system_reach(s) + 30.0, pz - 60.0))
+	var f := maxf(minf(shrink_far, pz - 30.0), n + 10.0)
+	return Vector3(n, f, maxf(pz, f + 1.0))
 
 
 ## How big star s is drawn (times its true size, inside its system) with the ship d from its centre.
@@ -913,7 +1031,8 @@ func _leave_step(delta: float) -> void:
 ## body, not folding, not mid-switch, not with pirates on it (Claude's pick: no escaping a fight by changing layer).
 func can_switch_layer(dir: int) -> bool:
 	return state == S.FLY and _layer_t >= 1.0 and Data.has_layer(Data.current_layer + dir) and not ship.sphere \
-		and _leaving < 0 and _ride < 0 and not fold.busy() and pirates.is_empty()
+		and _leaving < 0 and _ride < 0 and not fold.busy() and pirates.is_empty() \
+		and system_zone_at(ship.position, Data.current_layer) < 0 and system_zone_at(ship.position, Data.current_layer + dir) < 0 # (open space on both: one system at a time)
 
 
 ## Starts the swoop to the next layer up (dir +1) or down (-1); false when it can't now (see can_switch_layer).
@@ -934,25 +1053,54 @@ func switching_layer() -> bool:
 func _layer_step(delta: float) -> void:
 	if _layer_t >= 1.0:
 		return
+	if _layer_t == 0.0:
+		# the start: ships, shots and wrecks of this layer stay on it, frozen, and recede with it (no pop)
+		_left_behind.clear()
+		if traffic != null:
+			for g in traffic.groups:
+				for p in g["ships"]:
+					_left_behind.append(p)
+			for t in traffic.traders:
+				_left_behind.append(t["node"])
+			traffic.groups.clear()
+			traffic.traders.clear()
+		for b in bullets:
+			_left_behind.append(b["node"])
+		bullets.clear()
+		for d in derelicts:
+			_left_behind.append(d)
+		derelicts.clear()
+		for t in traders:
+			_left_behind.append(t)
+		traders.clear()
+		for n in _left_behind:
+			n.set_meta("left_y", n.position.y)
+			n.process_mode = Node.PROCESS_MODE_DISABLED
 	_layer_t = minf(1.0, _layer_t + delta / maxf(layer_switch_time, 0.1))
 	var e := _layer_t * _layer_t * (3.0 - 2.0 * _layer_t)
 	layer_f = lerpf(float(_layer_from), float(_layer_to), e)
 	if _layer_t >= 0.5 and Data.current_layer != _layer_to:
-		# halfway: the new layer is the one flown. Ships, shots and wrecks of the old one are left behind there.
-		Data.current_layer = _layer_to
-		if traffic != null:
-			traffic.clear()
-		for b in bullets:
-			(b["node"] as Node).queue_free()
-		bullets.clear()
-		for d in derelicts:
-			d.queue_free()
-		derelicts.clear()
-		for t in traders:
-			t.queue_free()
-		traders.clear()
+		Data.current_layer = _layer_to # halfway: the new layer is the one flown
+	for n in _left_behind:
+		if is_instance_valid(n):
+			n.position.y = float(n.get_meta("left_y", 0.0)) + Data.layer_y(_layer_from, layer_f)
+	galaxy.position.y = -galaxy_depth - layer_f * Data.LAYER_GAP
+	galaxy.set_top()
+	# the ship noses over (or up) and back, the camera tips a little with it (_follow_cam)
+	_dive = sin(PI * _layer_t) * signf(float(_layer_to - _layer_from)) * layer_dive
+	if ship.model != null:
+		ship.model.rotation.x = _dive
 	if _layer_t >= 1.0:
 		layer_f = float(_layer_to)
+		galaxy.position.y = -galaxy_depth - layer_f * Data.LAYER_GAP
+		galaxy.set_top()
+		_dive = 0.0
+		if ship.model != null:
+			ship.model.rotation.x = 0.0
+		for n in _left_behind:
+			if is_instance_valid(n):
+				n.queue_free()
+		_left_behind.clear()
 
 
 ## Puts the ship on layer l at once (a new run).
@@ -962,6 +1110,9 @@ func _set_layer(l: int) -> void:
 	_layer_from = l
 	_layer_to = l
 	_layer_t = 1.0
+	if galaxy != null:
+		galaxy.position.y = -galaxy_depth - layer_f * Data.LAYER_GAP
+		galaxy.set_top()
 
 
 func ship_pad() -> float:
@@ -1077,7 +1228,8 @@ func _save_best() -> void:
 
 func _process(delta: float) -> void:
 	for pl in planets:
-		pl.get_node("Body").rotate_y(delta * 0.03)
+		if pl.visible:
+			pl.get_node("Body").rotate_y(delta * 0.03)
 	match state:
 		S.TITLE:
 			_title_angle += delta * 0.05
@@ -1223,6 +1375,8 @@ func _follow_cam(delta: float, snap: bool) -> void:
 	var to := (look - cam.position).normalized()
 	if absf(to.dot(cu)) < 0.999:
 		cam.look_at(look, cu)
+	if _dive != 0.0:
+		cam.rotate_object_local(Vector3.RIGHT, _dive / 3.0) # (a layer switch: tips with the diving ship)
 	_clear_console()
 
 

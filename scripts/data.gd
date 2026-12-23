@@ -1023,7 +1023,8 @@ static func system_at(p: Vector3) -> int:
 # (current_layer): its systems are drawn whole, caught, docked at and met; the others show as faint star points
 # LAYER_GAP above or below it. Main.switch_layer swoops between them.
 const LAYERS := [1, 0, -1] # top to bottom: above the plane, the plane, below it
-const LAYER_GAP := 220.0 # drawn height between layers (other layers' star points sit this far up or down)
+const LAYER_GAP := 400.0 # height between layers (was 220; the user, 2026-12-22, wanted a switch to feel like diving
+# deeper into the galaxy, so more room to fall through)
 const LAYER_SLICE_LY := 1000.0 # real height (ly) the mid-plane layer spans each way; past it the next layer starts
 const LAYER_GROW := 4.0 # each further layer out spans this many slices (only matters if more layers are added)
 static var current_layer := 0 # the layer flown now (Main sets it)
@@ -1059,7 +1060,9 @@ static func layer_for(b_deg: float, d_ly: float) -> int:
 
 
 ## How far above (+) or below (-) the layer flown now layer l is drawn, with lf the layer as it moves in a switch
-## (Main.layer_f). The ship always flies at y 0; the world moves up and down past it.
+## (Main.layer_f). The ship always flies at y 0 and EVERYTHING else (systems, gates, lanes, outposts, destinations,
+## the galaxy itself, ships left behind) is drawn moved by the same amount, so a switch looks exactly like the ship
+## diving or climbing through a still galaxy (Main._layer_step).
 static func layer_y(l: int, lf: float) -> float:
 	return (float(l) - lf) * LAYER_GAP
 

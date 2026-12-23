@@ -93,6 +93,9 @@ func _ready() -> void:
 	_slider("orbit arrival latitude", 0.0, 89.0, 45.0,
 		"How far up over the body's top (degrees of latitude) the flydown carries the ship. The ship arrives on the flight plane at the equator, where 'down' to the planet is sideways; flying up over the top turns the ship and camera less.\n0: settles on the equator, the view turning a full quarter turn. 45 (default): an eighth of a turn. 80: nearly over the pole, the view barely turns but the ship climbs a long way round. Kept below 89.",
 		func() -> float: return main.orbit_entry_lat, func(v: float) -> void: main.orbit_entry_lat = clampf(v, 0.0, 89.0))
+	_slider("layer switch time", 0.0, 10.0, 3.0,
+		"How long, in seconds, a dive or climb to the next layer takes. The ship noses over and drops through the galaxy (everything moves past together), then levels out on the new layer; you keep the stick, throttle and guns the whole way.\n1: a quick hop. 3 (default): a dive you can feel. 6 and up: a long, slow descent. Kept above 0.1.",
+		func() -> float: return main.layer_switch_time, func(v: float) -> void: main.layer_switch_time = maxf(v, 0.1))
 	_slider("orbit camera back", 0.0, 80.0, 16.0,
 		"In orbit, how far behind the ship the camera sits (world units, times the hull's size; on a wide screen 1.3 times this). The cruise camera is 20 back.\nLow: right on the ship's tail, the ship big on screen. 16 (default): close to the cruise view, so arriving barely moves it. 40 and up: far back, the ship small over a wide stretch of surface.",
 		func() -> float: return main.orbit_cam_back, func(v: float) -> void: main.orbit_cam_back = maxf(v, 0.0))

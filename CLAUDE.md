@@ -46,8 +46,35 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `Data.current_layer` is the one flown; game logic keeps to it (`Data.on_layer(s)`, `planet_on_layer(i)`,
   `markets_here()`; `system_at`, orbit catching, docking, `_push_out`, the fold's drop-outs, the tow, the bot and the
   markers already do). The ship stays at y 0; other layers are drawn `Data.layer_y(l, main.layer_f)` above or below
-  (faint points, unnamed). `Main.switch_layer(dir)` / `can_switch_layer` / `switching_layer()`: a 1.5 s swoop with full
-  control; the layer flips halfway and traffic, traders, wrecks and shots are cleared. Gates, lanes, outposts and
+  (faint points, unnamed). `Main.switch_layer(dir)` / `can_switch_layer` / `switching_layer()`: a swoop with full
+  control; the layer flips halfway. **Decision: a switch is a dive, done by moving the whole world, galaxy included**
+  (the user, 2026-12-22: "when you go between them the layers move instead of you moving down deeper into the
+  galaxy"; the galaxy used to stay put while everything else slid). The ship keeps flying at y 0 (all the game's
+  logic, aiming, traffic, gates, lanes and orbit assume that plane), and everything else moves by the same amount:
+  systems, gates, lanes, outposts, destinations, and since then the galaxy (`galaxy.position.y = -galaxy_depth -
+  layer_f x LAYER_GAP`, then `galaxy.set_top()` for the star shader's top) and the ships, shots and wrecks of the
+  layer being left (`_left_behind`: frozen where they were and receding with their layer, freed at the end; they
+  used to be cleared with a pop halfway). So it cannot be told from the ship moving. Picked over a real ship height
+  because a height would touch every y = 0 assumption at once. The ship noses over by `layer_dive` (0.35 rad at the
+  middle) and the camera tips a third of that. `layer_switch_time` 3 s (was 1.5, dev slider), `Data.LAYER_GAP` 400
+  (was 220). Seen from each layer: on 0 the galaxy's top is 25 under the plane and the bulge rises through the
+  middle as before; on -1 the plane is 375 inside the arms (stars round and above you); on +1 it is 425 above the
+  top (the galaxy far below). The layer above is drawn above you, the one below below. A switch needs open space on
+  both layers (no system's zone, below). Numbers Claude's.
+  **One system at a time** (the user, 2026-12-22: "there should only ever be 1 solar system active at 1 time"):
+  `Main.active_system` (decided in `_scale_systems` by `system_zone_at`) is the only system drawn as a place (star,
+  planets, outposts, satellites, light, maps loaded); every other is its star point and costs no per-planet work.
+  Each system owns a zone (`sys_zone`, `_build_zones`): its share of the gap to each same-layer neighbour, split by
+  their reaches, less `zone_slack` (40), at most `point_far`, so zones never touch and flying between two there is
+  a stretch where none is active. Its shrink (`_zone`) is squeezed into the zone, true size past its outer planets
+  and a point by the zone's edge. Gate tubes count as their home system's zone (`_by_gate`): coming out of one makes
+  that system active at once, drawn small and growing as you fly in. Through the live gate mouth the far system is
+  drawn as well (`gate_view`), so the portal view is right and its maps are in before you come out: the one time
+  two are drawn. Where two systems truly overlap (Nacre-Sol, Sable-Sol: their planets' reaches cross) their zones
+  do too, and the one the ship is in keeps it, else the nearer star. Measured (desktop): a system's maps load in
+  30-130 ms when it opens (Sol the most), texture memory peaks at ~125 MB with Sol open. Trade, the chart, the
+  scanner, saves and lane traffic read `Data`, not what is drawn, so they work for every system. Numbers Claude's.
+  Gates, lanes, outposts and
   lane ships each carry a layer (`Gates.on_layer(i)`, a route's, group's or outpost's `"layer"`): only the layer
   flown is met, flown through, docked at, pushed off or drawn; over a switch the two layers' slide past at
   `layer_y`, others are hidden.
