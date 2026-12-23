@@ -10,6 +10,7 @@ var timing := false
 var turn := false
 var only: Array = []
 var main
+const HOUSE := {"karst": "Karst", "ossuren": "Ossuren"} # the trader busts shown (a v2 bust: ossuren)
 
 
 func _initialize() -> void:
@@ -70,8 +71,9 @@ func _open(kind: String) -> void:
 	if kind == "pirate":
 		main.meet_pirates([])
 	else:
-		tb.open({"bust": "trader", "voice": "Karst", "color": main._voice_color("Karst"), "name": "Foreman Ruhl", "who": "Karst",
-			"text": EncounterLines.line("trader_buys", "Karst", rng, {"q": 4, "good": "Ore", "total": 312}),
+		var v: String = HOUSE[kind]
+		tb.open({"bust": "trader", "voice": v, "color": main._voice_color(v), "name": "Trader", "who": v,
+			"text": EncounterLines.line("trader_buys", v, rng, {"q": 4, "good": "Ore", "total": 312}),
 			"choices": [{"text": "Sell 4 Ore", "note": "+312", "reply": "Logged.", "do": func(): pass},
 				{"text": "Keep it", "reply": "Logged.", "do": func(): pass}]})
 
@@ -108,7 +110,7 @@ func _run() -> void:
 	if timing:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
-	for kind in ["pirate", "karst"]:
+	for kind in ["pirate", "karst", "ossuren"]:
 		if not only.is_empty() and not kind in only:
 			continue
 		if main.state != Main.S.FLY:
@@ -165,10 +167,10 @@ func _run() -> void:
 		bv.position = back.position
 		bv.size = back.size
 		top.add_child(bv)
-		for kind in ["pirate", "karst"]:
+		for kind in ["pirate", "karst", "ossuren"]:
 			if not only.is_empty() and not kind in only:
 				continue
-			bv.show_speaker("pirate" if kind == "pirate" else "Karst", Color(1.0, 0.4, 0.3) if kind == "pirate" else main._voice_color("Karst"))
+			bv.show_speaker("pirate" if kind == "pirate" else HOUSE[kind], Color(1.0, 0.4, 0.3) if kind == "pirate" else main._voice_color(HOUSE[kind]))
 			bv._anim.pause()
 			if "--solid" in OS.get_cmdline_user_args(): # (an opaque lit check of the shape and its facing)
 				var sm := StandardMaterial3D.new()

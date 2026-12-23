@@ -5,6 +5,8 @@
 // The cut at the foot dissolves into light; `open` raises the figure out of the box's top edge (0 hidden, 1 whole).
 // Drawn opaque (so the figure hides its own back, which a blended mesh can't: its faces aren't sorted), with the
 // thinning at the foot and the rise dithered away; the see-through is the whole view's, BustView's modulate.
+// v2 busts (tools/build_bust_v2.py) carry baked maps instead (use_tex): how light each surface is comes from the colour
+// map's brightness times its occlusion map, and its form from the normal map; nothing glows. Same program either way.
 shader_type spatial;
 render_mode unshaded, cull_back;
 
@@ -13,6 +15,10 @@ uniform float open = 1.0;
 uniform float fade_lo = -0.2;  // model metres: nothing under this (the view's foot, on the box's edge, cuts higher)
 uniform float fade_hi = -0.1;  // whole from here up
 uniform float top = 0.66;      // the figure's height (for the rise and the sweep)
+uniform bool use_tex = false;
+uniform sampler2D col_tex : source_color, filter_linear_mipmap, hint_default_white;
+uniform sampler2D nrm_tex : filter_linear_mipmap, hint_default_white;
+uniform sampler2D ao_tex : filter_linear_mipmap, hint_default_white;
 const float BAYER[16] = float[](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 
 varying vec3 lpos;
@@ -28,12 +34,20 @@ float hash(float n) {
 void fragment() {
 	float v = COLOR.r;
 	float glow = COLOR.a;
+	vec3 n = NORMAL;
+	if (use_tex) {
+		vec3 alb = texture(col_tex, UV).rgb;
+		v = pow(dot(alb, vec3(0.3, 0.59, 0.11)), 0.4545) * texture(ao_tex, UV).r * 1.15;
+		glow = 0.0;
+		vec3 m = texture(nrm_tex, UV).rgb * 2.0 - 1.0;
+		n = normalize(TANGENT * m.x + BINORMAL * m.y + NORMAL * m.z);
+	}
 	vec3 key = normalize(vec3(-0.55, 0.65, 0.55));
 	vec3 fill = normalize(vec3(0.8, -0.1, 0.4));
-	float ndl = clamp(dot(NORMAL, key), 0.0, 1.0);
+	float ndl = clamp(dot(n, key), 0.0, 1.0);
 	// strong contrast between the lit and the shadowed side, so the form reads at a glance; a bright rim all round
-	float lit = 0.05 + 1.5 * pow(ndl, 1.3) + 0.12 * clamp(dot(NORMAL, fill), 0.0, 1.0);
-	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	float lit = 0.05 + 1.5 * pow(ndl, 1.3) + 0.12 * clamp(dot(n, fill), 0.0, 1.0);
+	float fres = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 3.0);
 	vec3 hi = mix(col.rgb, vec3(1.0), 0.6);
 	vec3 c = col.rgb * v * lit * 1.45 + hi * fres * 0.9 + hi * glow * 1.8;
 	float flick = 1.0 - 0.1 * step(0.92, hash(floor(TIME * 12.0)));

@@ -626,33 +626,61 @@ def vael_officer():
 		part(torus("trim", (sx * 0.2, 0.005, 0.17), 0.072, 0.006, (0, sx * 30, 0)), 0.8, "chest", lvl=0)
 
 
+def shell_plate(name, c, right, up, w, h, depth, ribs=9, value=0.85, bone="head", col=None):
+	"""A shallow oyster-like plate: an oval dish w x h bulging depth outward, ridged from its hinge (the lower edge) out
+	to a scalloped rim; c its middle, right and up its axes (out is their cross)."""
+	right, up = Vector(right).normalized(), Vector(up).normalized()
+	out = right.cross(up).normalized()
+	rings = []
+	for k in range(1, 7):
+		r = k / 6
+		ring = []
+		for i in range(24):
+			a = 2 * math.pi * i / 24
+			rr = r * (1 + 0.06 * r * max(0.0, math.sin(a)) * math.cos(a * ribs) ** 2)
+			x, y = math.cos(a) * w / 2 * rr, math.sin(a) * h / 2 * rr
+			z = depth * (1 - rr * rr) + 0.003 * r * math.cos(a * ribs * 2)
+			ring.append(c + right * x + up * y + out * z)
+		rings.append(ring)
+	ob = loft(name, rings, cap0=True, cap1=False)
+	solidify(ob, 0.006)
+	fix_out(ob)
+	return part(ob, value, bone, lvl=0, col=col)
+
+
 def nacre():
-	"""A Nacre trader: a heavy-set, middle-aged trader, the face bare (lilac skin, three pale lit eyes); a ridged
-	amethyst shell mantle; a conch spiralling off the back of one side of the head, pearl, tapering to a point."""
-	COLS.update({"": AMETH, "torso": AMETH, "arm": AMETH, "mantle": AMETH, "skull": (0.66, 0.56, 0.7),
-		"neck": (0.62, 0.52, 0.66), "brow": (0.62, 0.52, 0.66), "nose": (0.62, 0.52, 0.66), "eye": (0.95, 0.95, 1.0),
-		"conch": PEARL, "lip": LILAC, "gill": LILAC, "cap": PEARL})
-	body(1.16, 0.36, 1.1)
-	mantle("mantle", 0.45, 1.16, folds=15, amp=0.05, jag=0.0, phase=0.0)
-	part(ellipsoid("cap", (0, 0.015, 0.45), (0.084, 0.1, 0.09), 20, 12), 0.8, "head")
-	face(0.5)
+	"""A Nacre trader (redesigned 2026-12-23, the user: no curl): a calm pale face with the third eye, inside a hood of
+	overlapping oyster-like plates (ridged, like the officer's fan) opening round it; a mantle of layered nacre in
+	three scalloped tiers; a pearl at the throat."""
+	COLS.update({"": AMETH, "torso": AMETH, "arm": AMETH, "tier": PEARL, "skull": (0.8, 0.74, 0.82),
+		"neck": (0.76, 0.7, 0.8), "brow": (0.78, 0.72, 0.8), "nose": (0.78, 0.72, 0.8), "eye": (0.95, 0.95, 1.0),
+		"plate": PEARL, "back": LILAC, "pearl": PEARL, "clasp": LILAC})
+	body(1.08, 0.36, 1.05)
+	part(ellipsoid("skull", (0, 0.0, 0.405), (0.074, 0.09, 0.1), 20, 12), 0.75, "head")
+	face(0.7)
 	part(ellipsoid("eye", (0, -0.094, 0.462), (0.01, 0.006, 0.01), 10, 6), 0.95, "head", glow=0.6, lvl=0)
-	for sx in (-1, 1):
-		for k in range(3):
-			part(box("gill", (-0.003, -0.012, -0.012), (0.003, 0.012, 0.012), 6, 8), 0.6, "head", lvl=0)
-			place(PARTS[-1][0], (sx * 0.078, -0.02 + k * 0.02, 0.36), (0, 0, 0))
-	# the conch: two turns from the head's back-left, shrinking to a point and drifting back and up
-	c = Vector((0.11, 0.05, 0.55))
-	ax = Vector((0.35, 0.45, 0.5)).normalized()
-	pts, radii = [], []
-	n = 40
-	for k in range(n):
-		t = k / (n - 1)
-		th = math.radians(-137) + t * 2.2 * 2 * math.pi
-		rho = 0.13 * (1 - t) ** 1.2 + 0.01
-		pts.append(c + Vector((math.cos(th) * rho, 0.0, math.sin(th) * rho)) + ax * 0.16 * t)
-		radii.append(0.04 * (1 - t) ** 1.1 + 0.004)
-	part(tube("conch", pts, radii, 14), 0.85, "head", lvl=0)
+	part(ellipsoid("back", (0, 0.03, 0.43), (0.095, 0.09, 0.115), 20, 12), 0.6, "head", col=LILAC)  # the hood's lining
+	# the hood: an inner ring of plates round the face, an outer ring behind and over them
+	F = Vector((0, 0.0, 0.41))
+	for layer, (R, back, w, h, n, a0, a1) in enumerate(((0.098, 0.0, 0.1, 0.08, 7, 210, -30), (0.12, 0.05, 0.13, 0.1, 6, 200, -20))):
+		for k in range(n):
+			th = math.radians(a0 + (a1 - a0) * k / (n - 1))
+			rad = Vector((math.cos(th), 0, math.sin(th) * 1.12))
+			c = F + rad * R + Vector((0, back + 0.02 * (1 - abs(math.sin(th))), 0))
+			tang = Vector((-math.sin(th), 0, math.cos(th)))
+			up = (rad + Vector((0, 0.5 + layer * 0.3, 0))).normalized()
+			shell_plate("plate" if layer == 0 else "back", c, tang, up, w, h, 0.018, col=PEARL if layer == 0 else LILAC)
+	# the mantle: three tiers of nacre, each a scalloped cape over the one below
+	for k, (z, r0, r1, drop) in enumerate(((0.24, 0.1, 0.2, 0.07), (0.205, 0.14, 0.235, 0.08), (0.165, 0.18, 0.26, 0.09))):
+		inner = sring(0, 0.01, z, r0 * BODY_W, r0 * 0.85, 36, 2.4)
+		outer = sring(0, 0.01, z - drop, r1 * BODY_W, r1 * 0.62, 36, 2.4, folds=12, fold_amp=0.05)
+		mid = [a.lerp(b, 0.5) + Vector((0, 0, 0.012)) for a, b in zip(inner, outer)]
+		ob = loft("tier", [outer, mid, inner], cap0=False, cap1=False)
+		solidify(ob, 0.008)
+		fix_out(ob)
+		part(ob, 0.85 - 0.1 * k, "chest", lvl=1, col=PEARL if k != 1 else LILAC)
+	part(torus("clasp", (0, -0.085, 0.265), 0.02, 0.005, (90, 0, 0), 24, 8), 0.6, "chest", lvl=0)
+	part(ellipsoid("pearl", (0, -0.1, 0.262), (0.022, 0.022, 0.022), 16, 10), 0.95, "chest", glow=0.25, lvl=0)
 
 
 def nacre_officer():
@@ -715,32 +743,46 @@ def keeper():
 
 
 def corith():
-	"""The Emperor's officer (Corith): upright, broad; a tall stepped mitre in white marble with gold lines between the
-	steps, a gold eight-pointed star on its top; a smooth gold mask with a black eye line; a black high collar rimmed in
-	gold; stepped white epaulettes; a gold star on the chest."""
+	"""The Emperor's officer (Corith; redesigned 2026-12-23, the user: no stepped tower): the Emperor's emblem as a sun
+	crown, a low broad disc of heavy gold rays behind the head; a smooth severe gold mask with a black eye line; a high
+	dark collar up to the jaw, rimmed in gold; marble plates on the chest and shoulders. Compact: the crown spreads, it
+	doesn't climb."""
 	COLS.update({"": BLACK, "torso": BLACK, "arm": BLACK, "collar": BLACK, "rim": GOLD, "mask": GOLD, "eyes": BLACK,
-		"step": MARBLE, "line": GOLD, "star": GOLD, "ep": MARBLE, "epline": GOLD, "breast": MARBLE})
-	body(1.06, 0.2)
-	part(box("breast", (-0.13, -0.13, -0.08), (0.13, -0.06, 0.19), 3.0, 24), 0.8, "chest", lvl=1)
+		"disc": GOLD, "ray": GOLD, "boss": GOLD, "band": GOLD, "ep": MARBLE, "epline": GOLD, "breast": MARBLE, "sun": GOLD})
+	body(1.08, 0.2)
+	part(box("breast", (-0.13, -0.13, -0.08), (0.13, -0.06, 0.2), 3.0, 24), 0.8, "chest", lvl=1)
 	part(loft("collar", [sring(0, 0.012, z, rx, ry, 32, 3.0) for z, rx, ry in
-		((0.2, 0.12, 0.11), (0.28, 0.11, 0.1), (0.34, 0.112, 0.104))]), 0.2, blend(0.24, 0.34), hard=True)
-	part(loft("rim", [sring(0, 0.012, z, 0.117, 0.109, 32, 3.0) for z in (0.335, 0.348)]), 0.85, "head", lvl=0)
-	part(ellipsoid("mask", (0, -0.008, 0.41), (0.082, 0.098, 0.105), 20, 12), 0.85, "head")
-	eyes = loft("eyes", [sring(0, -0.008, z, 0.0835, 0.0995, 24, 2.0, a0=-145, a1=-35) for z in (0.418, 0.426)], closed=False)
+		((0.19, 0.13, 0.12), (0.27, 0.112, 0.104), (0.32, 0.108, 0.1), (0.35, 0.12, 0.112))]), 0.2, blend(0.24, 0.34), hard=True)
+	part(loft("rim", [sring(0, 0.012, z, 0.123, 0.115, 32, 3.0) for z in (0.345, 0.358)]), 0.85, "head", lvl=0)
+	part(ellipsoid("mask", (0, -0.008, 0.425), (0.078, 0.094, 0.1), 20, 12), 0.85, "head")
+	part(loft("mask", [sring(0, cy, z, rx, 0.012, 12, 2.0) for z, rx, cy in ((0.37, 0.004, -0.1), (0.41, 0.008, -0.106),
+		(0.445, 0.006, -0.103))]), 0.85, "head", lvl=1)
+	eyes = loft("eyes", [sring(0, -0.008, z, 0.0795, 0.0955, 24, 2.0, a0=-145, a1=-35) for z in (0.43, 0.437)], closed=False)
 	solidify(eyes, 0.004)
 	part(eyes, 0.05, "head", lvl=0)
-	z = 0.46
-	for i, (rx, ry, h) in enumerate(((0.1, 0.112, 0.06), (0.085, 0.096, 0.07), (0.068, 0.078, 0.07), (0.05, 0.058, 0.07),
-		(0.032, 0.038, 0.07))):
-		part(box("step%d" % i, (-rx, -ry, z), (rx, ry, z + h), 8.0, 24), 0.9, "head", hard=True)
-		part(box("line%d" % i, (-rx - 0.005, -ry - 0.005, z + h - 0.008), (rx + 0.005, ry + 0.005, z + h), 8.0, 24), 0.8, "head", lvl=0)
-		z += h
-	st = loft("star", [sring(0, 0, zz, 0.05, 0.05, 16, 0.6) for zz in (-0.007, 0.007)])
-	part(place(st, (0, 0, z + 0.05), (90, 0, 22.5)), 0.85, "head", hard=True)
-	st2 = loft("star", [sring(0, 0, zz, 0.05, 0.05, 16, 0.6) for zz in (-0.006, 0.006)])
-	part(place(st2, (0, 0, z + 0.05), (90, 0, 0)), 0.85, "head", hard=True)
-	ch = loft("star", [sring(0, 0, zz, 0.045, 0.045, 16, 0.6) for zz in (-0.006, 0.006)])
-	part(place(ch, (0, -0.136, 0.08), (90, 0, 22.5)), 0.85, "chest", hard=True)
+	part(loft("band", [sring(0, -0.008, z, rx, ry, 28, 2.0) for z, rx, ry in ((0.465, 0.07, 0.086), (0.482, 0.064, 0.08))]), 0.85, "head", lvl=0)
+	# the sun crown: a broad gold disc standing behind the head, a boss at its heart, heavy rays round its upper rim
+	C = Vector((0, 0.085, 0.45))
+	disc = loft("disc", [sring(0, 0, zz, 0.19, 0.13, 40, 2.0) for zz in (-0.008, 0.008)])
+	part(place(disc, tuple(C), (90, 0, 0)), 0.85, "head", hard=True)
+	part(ellipsoid("boss", (0, 0.07, 0.45), (0.05, 0.02, 0.05), 20, 10), 0.9, "head", lvl=0)
+	for k in range(15):
+		a = math.radians(-12 + 204 * k / 14)
+		long_ = k % 2 == 0
+		base = C + Vector((math.cos(a) * 0.17, 0, math.sin(a) * 0.115))
+		d = Vector((math.cos(a), 0, math.sin(a) * 0.75)).normalized()
+		L = 0.075 if long_ else 0.045
+		w = 0.022 if long_ else 0.016
+		side = Vector((-d.z, 0, d.x))
+		rings = []
+		for t, s in ((0.0, 1.0), (0.6, 0.6), (1.0, 0.08)):
+			p = base + d * L * t
+			rings.append([p + side * w * s * math.cos(q) + Vector((0, 0.01 * s * math.sin(q), 0)) for q in
+				[2 * math.pi * i / 6 for i in range(6)]])
+		ob = loft("ray", rings)
+		fix_out(ob)
+		part(ob, 0.85, "head", hard=True)
+	part(torus("sun", (0, -0.13, 0.08), 0.03, 0.006, (90, 0, 0), 24, 8), 0.85, "chest", lvl=0)
 	for sx in (-1, 1):
 		for k in range(3):
 			e = box("ep", (-0.07 + k * 0.01, -0.085, -0.012), (0.07 - k * 0.01, 0.085, 0.012), 10, 20)

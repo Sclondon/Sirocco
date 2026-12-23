@@ -8,9 +8,15 @@ extends SubViewportContainer
 ##
 ## The talk box drives it: show_speaker(kind, col) when it opens, talking(true/false) while the text types,
 ## react() when a choice is taken, open_k(k) with its unfold, clear() when it has folded away.
+##
+## v2 busts (tools/build_bust_v2.py: modelled properly, maps baked from a dense model) come with <name>_col.png,
+## _nrm.png and _ao.png beside the glb; the shader reads those instead of the vertex colours. Every model is framed by
+## its own size (_fit): the cut at FOOT on the box's edge, the top of its headdress and its width inside the stage
+## (the talk box's stage is about square, 390x400 units at most: a785's numbers).
 
 const SHADER := preload("res://shaders/bust_holo.gdshader")
 const DIR := "res://assets/models/busts/%s.glb"
+const MAPS := "res://assets/models/busts/%s_%s.png"
 ## Which model a speaker wears: the talk box's bust or voice names (houses by name). Officers are "<house> patrol"
 ## (the box's who); the highliners' keeper comes as "Highliner" (the first word of "Highliner Authority").
 const MODELS := {"pirate": "pirate", "Karst": "karst", "karst": "karst", "Ossuren": "ossuren", "Vael": "vael",
@@ -18,8 +24,9 @@ const MODELS := {"pirate": "pirate", "Karst": "karst", "karst": "karst", "Ossure
 	"Nacre patrol": "nacre_officer", "keeper": "keeper", "Highliner": "keeper", "Corith": "corith",
 	"Imperial": "corith", "Corith patrol": "corith", "Imperial patrol": "corith"}
 const FOV := 21.0
-const LOOK_AT := Vector3(0.0, 0.325, 0.0) # the figure's middle (model metres: the cut at y 0, the head's top ~0.6)
-const FRAME_H := 0.54 # metres of figure the view's height holds: the head and the full shoulders fill the stage
+const FOOT := 0.055 # model metres: the height cut by the stage's foot (the box's top edge), about mid chest
+const FRAME_H := 0.54 # metres of figure the view's height holds when no model is loaded; a model sets its own (_fit)
+const ROOM := 0.015 # metres kept clear over the top and at the sides
 const YAW := -14.0 # degrees: turned a little, so the form reads
 
 var vp: SubViewport
@@ -30,6 +37,8 @@ var _mat: ShaderMaterial
 var _kind := ""
 var _talking := false
 var _reacting := false
+var _frame_h := FRAME_H
+var _half_w := 0.0 # the model's widest reach from the middle, as turned (0: fit the height only)
 
 
 func _init() -> void:
@@ -73,6 +82,11 @@ func show_speaker(kind: String, col: Color) -> void:
 	vp.add_child(_model)
 	for m in _model.find_children("*", "MeshInstance3D", true, false):
 		(m as MeshInstance3D).material_override = _mat
+	var tex := ResourceLoader.exists(MAPS % [file, "col"])
+	_mat.set_shader_parameter("use_tex", tex)
+	for k in ["col", "nrm", "ao"]:
+		_mat.set_shader_parameter(k + "_tex", load(MAPS % [file, k]) if tex else null)
+	_fit()
 	_anim = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if _anim != null:
 		for n in ["idle", "talk"]:
@@ -116,6 +130,36 @@ func _free_model() -> void:
 		_model.queue_free()
 	_model = null
 	_anim = null
+	for k in ["col", "nrm", "ao"]:
+		_mat.set_shader_parameter(k + "_tex", null)
+
+
+## The model's top and width as turned (its meshes' boxes at rest): the view holds from FOOT to the top, or wider.
+func _fit() -> void:
+	var top := FOOT + FRAME_H
+	var half := 0.0
+	var first := true
+	for m in _model.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		var box: AABB = mi.get_aabb()
+		var tf: Transform3D = _model.transform * _rel(mi)
+		for i in 8:
+			var p: Vector3 = tf * box.get_endpoint(i)
+			top = p.y if first else maxf(top, p.y)
+			half = maxf(half, absf(p.x))
+			first = false
+	_frame_h = maxf(top + ROOM - FOOT, 0.3)
+	_mat.set_shader_parameter("top", top)
+	_half_w = half + ROOM
+	_frame()
+
+
+func _rel(n: Node3D) -> Transform3D:
+	var t := Transform3D()
+	while n != null and n != _model:
+		t = n.transform * t
+		n = n.get_parent() as Node3D
+	return t
 
 
 func _idle() -> void:
@@ -133,15 +177,22 @@ func _on_finished(n: StringName) -> void:
 		_play("talk" if _talking else "idle", 0.3)
 
 
-## The camera frames FRAME_H metres of figure in the view's height round LOOK_AT, a little above its eyes' level.
+## The camera frames the figure from FOOT up: _frame_h metres in the view's height, more if its width needs it.
 func _frame() -> void:
-	var d := FRAME_H * 0.5 / tan(deg_to_rad(FOV * 0.5))
+	var aspect := 1.0
+	if size.x > 1.0 and size.y > 1.0:
+		aspect = size.x / size.y
+	var h := maxf(_frame_h, _half_w * 2.0 / aspect)
+	var look := Vector3(0.0, FOOT + h * 0.5, 0.0)
+	var d := h * 0.5 / tan(deg_to_rad(FOV * 0.5))
 	var dir := Vector3(0.0, 0.06, 1.0).normalized()
 	# (a transform, not look_at: this runs before the camera is in the tree)
-	cam.transform = Transform3D(Basis(), LOOK_AT + dir * d).looking_at(LOOK_AT, Vector3.UP)
+	cam.transform = Transform3D(Basis(), look + dir * d).looking_at(look, Vector3.UP)
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED and cam != null:
+		_frame()
 	if what == NOTIFICATION_VISIBILITY_CHANGED and vp != null and not is_visible_in_tree():
 		stretch = false
 		vp.size = Vector2i(2, 2)
