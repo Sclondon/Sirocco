@@ -945,7 +945,7 @@ regeneration (`git checkout -- <file>`, then `--import`).
   that counts up; money losses show no card (the money panel flashes them); at most 3 waiting, the least important
   dropped, stale ones skipped; waits while a box is open, folds when flight is hidden. Every in-flight `Hud.toast` and
   FlightOverlay note goes there, in a few words beside its emblem or icon ("Vael took Sennet"), except a trader's
-  spoken plea (the call line). Markers moves the look-at label off an open card. Held sideways the card is scaled so a
+  spoken plea (the call line). An open card may cover the look-at label (the user: "It can just cover the planets names"). Held sideways the card is scaled so a
   unit is at least 0.5 px. Checks `tools/projector_check.gd` (burst, box, dock; `--clip` with `--fixed-fps 30`),
   stills `tools/projector_shots.gd`. Timings and words Claude's picks.
 - **Decision: towed hands are one MultiMesh of camera-facing cards** (the user, relayed 2026-12-23: "The npc traders
