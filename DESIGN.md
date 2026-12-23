@@ -459,6 +459,35 @@ long tubes). What we picked, from the coordinator's brief:
   free. Words in `encounter_lines.gd` (voice "keeper", "Highliner Authority"; names are placeholders).
 - `tools/toll_check.gd` flies all of it: pay, turn round inside, the second passage, turn away, too poor, folding at
   a shut mouth.
+- The table above is for the old nine fixed pairs. Since the highliners move, a pair's toll is worked out from
+  wherever it is parked (the same sum); retuning for the scarcer tubes is milestone 3 of the moving highliners.
+
+### Moving highliners (the user's ask; the schedule, rules and numbers Claude's picks)
+The user (2026-12-23, through the coordinator): "There should only ever be 6, and they should move around the map",
+"And they should do cross layer", "They dont need ti always cross layers, it just should be allowed".
+- **Six tubes, three pairs.** Each pair parks 12-20 days (its own clock; the first stops are staggered), then both
+  ends leave together and arrive 1-2 days later somewhere new. Under way it can't be used or met.
+- **Where next**: each end is scored by gap (far apart is better; under 1800 is never picked), days since that place
+  was last visited (capped at 60) and a random share; Sol and the core get a bonus 30% of the time. Ends come from
+  every layer, so a pair may join two layers or one; there is no quota (the user: allowed, not always). An end is
+  placed by the old rules (just past the system's furthest planet, up to 50 degrees round, clear of other systems)
+  and also 700 from every other tube on its layer, including the stretch a leaving tube runs out along, clear of
+  stations and waystations, and off the trade lanes when that fits.
+- **The same each run with the same seed**: the run's own seed (from its random generator) and the day decide every
+  stop; another run, other stops.
+- **Leaving and arriving** are events: the tube lights up, moves off along its axis and folds away; arriving is the
+  same backwards (5 s each). The bow wave in the wake-lens style is milestone 2.
+- **Never with you in it**: a pair waits past its day while the player is in either tube, lined up to enter, inside
+  a paid passage or with the camera still behind, and an arrival waits while the ship is where a tube would appear.
+- **The chart** shows each tube that is there, its link (to another layer with a chevron), days left, and in the last
+  3 days the next stop, faint and dashed. The planner uses a tube that changes layer as the layer change when that is
+  quicker, and leaves out tubes that will have gone by the time you get there. A planned tube that leaves anyway: the
+  keeper says "the highliner has gone" (`tube_gone`), and the route is planned again.
+- **Crossing layers** is seamless: same heading and speed, the far layer seen through the mouth, and once out the
+  system, traffic, scanner, wake and layer keys are the new layer's. No layer switch in or by a tube.
+- **Lane traffic** no longer runs through tubes (so it never waits on one).
+- Measured (`tools/highliner_check.gd --log`, 150 days): at most six tubes, closest two on a layer 798 apart, 23
+  stops, 15 of them crossing layers, 19 of 26 places visited, 72 ms to simulate.
 
 ### Ship effects (the user's ask; looks Claude's picks)
 Every hull has its own engine glow, set in its row of `Data.HULLS` and placed on that model's nozzles: Drifter four

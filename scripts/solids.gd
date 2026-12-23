@@ -71,8 +71,9 @@ static func all_on(main: Main, l: int, from := Vector3.ZERO, reach := INF) -> Ar
 				if not far.call(c, float(o["rim"])):
 					out.append([c, c, float(o["rim"]), -1])
 	if main.gates != null:
-		for g in main.gates.gates:
-			if int(g.get("layer", 0)) != l:
+		for gi in main.gates.gates.size():
+			var g: Dictionary = main.gates.gates[gi]
+			if int(g.get("layer", 0)) != l or not main.gates.here(gi):
 				continue
 			var c: Vector3 = g["pos"]
 			var ax: Vector3 = g["axis"]

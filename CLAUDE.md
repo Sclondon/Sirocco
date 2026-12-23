@@ -705,14 +705,35 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
 - **Decision: Wheel gates are seamless portals** (the user, 2026-12-21: "The wheel ship needs to be a much longer
   tube", "They should act as shortcuts between systems", "Rather than docking its a tube you fly through", "It needs
   like a portal non euclidean feature"). `scripts/gates.gd` (`Main.gates`): the Wheel's model (`spacing_guild.glb`,
-  71 m) at 7x (bore radius ~24.5: the carriers' widest, 17.5-21, pass with room) as linked pairs placed from `Data` at
-  start: the hubs first (Sol and the galactic core, up to 3 gates each, so the far arms reach home and the middle),
-  then other systems (one gate each), longest cut first; each end just past its furthest planet (allowed up to 50
-  degrees round from the straight line where a neighbour is in the way), the whole tube clear of other systems,
-  gates 700 apart, a pair's tubes 1200+ apart. **A pair joins two ends on the same layer** (Claude's pick: crossing
-  layers would break the pure move below), placed layer by layer: up to 7 pairs on the middle layer (with Sol and the
-  core), up to `layer_pairs` (3) on each other. On the real-places map: middle Lirr-Sol, Core-Nacre, Core-Sable,
-  Verdane-Sol, Ossuren-Rhime; upper Thessa-Fenn, Aurelline-Rusk; lower Ilis-Orrin, Sedge-Tamsin. Both tubes of a pair lie
+  71 m) at 7x (bore radius ~24.5: the carriers' widest, 17.5-21, pass with room) as linked pairs.
+  **Decision: six highliners that move** (the user, 2026-12-23: "There should only ever be 6, and they should move
+  around the map", "And they should do cross layer", "They dont need ti always cross layers, it just should be
+  allowed"; schedule rules and numbers Claude's, DESIGN.md "Moving highliners"). Three pairs (gates 2p and 2p+1,
+  `Gates.ships[p]`), each parked `PARK_MIN`-`PARK_MAX` (12-20) days on its own clock, then both ends leave (lit up,
+  drifting `DRIFT` along the axis, folding away), are under way 1-2 days (`TRAVEL`) and unusable, and arrive at new
+  places (the reverse). Ends are picked by `_pick` from every system on every layer and the core: long unvisited
+  (`visited`), far apart (1800+), hubs (Sol, the core) favoured `HUB_CHANCE`; placed by `_fit` (each end just past its
+  furthest planet, up to 50 degrees round, clear of other systems, of stations and waystations
+  (`_clear_of_outposts`), 700 from every other tube including the way it runs out leaving (`_free_at`), off the lanes
+  if it can). Deterministic from the run's seed (`main.rng`, read once per run) and the day: `hash([seed, p, stop])`.
+  It never leaves with the player engaged (`_engaged`: paid or asked, in or lined up at a tube, the camera behind)
+  and never arrives on top of the ship (`_in_the_way`); it waits instead. Holds while the encounter box or chart is
+  open. API for the chart and others: `here(i)`, `parked(i)`, `on_layer(i)`, `days_left(i)`, `stop_of(i)`,
+  `still(i, stop)`, `schedule()` (one row a pair: phase, ends, names, layers, days left, toll, next stop),
+  `NEXT_AHEAD` (3: the chart shows the next stop in a pair's last 3 days). Mouth beacons are children of each tube,
+  so they ride with it. **Cross-layer pairs**: the move is still pure in the plane (`offset(i)`), plus a layer step
+  (`layer_step(i)`, `drawn_offset(i)` for the portal camera and ghost). Through a mouth that changes layer the far
+  layer's systems and lanes are drawn (`peek_layer()`, `view_system()`); crossing calls `Main.cross_layer` (the layer
+  flips at once: active system, traffic, scanner, wake, layer keys) and the camera moves with its old world, so
+  nothing jumps; the galaxy, which sits a different height under each layer, is let down inside the tube going down
+  (`_galaxy_pre`, `Galaxy.set_pre`) and eased after the camera is across going up (`Galaxy.ease_layer`,
+  `ease_hold`). No layer switch inside or by a tube (`near_tube`). Lane traffic no longer runs through tubes, so it
+  does not depend on them. The chart: only tubes that are there, each link drawn to its partner's layer with a
+  chevron, days left under each, the next stop faint and dashed near the end; the planner (`MapUI.plan`) takes 0-2
+  tubes, uses a cross-layer tube as the layer change when quicker, and skips tubes that will have gone; a planned
+  tube that leaves drops the passage, the keeper says so (`tube_gone`) and the route is replanned
+  (`Main._check_via`). Checks: `tools/highliner_check.gd` (`--log` 150 days, `--wait`, `--replan`, `--cross` every
+  layer pair both ways with frames compared across the plane and turning back halfway, `--chart` stills). Both tubes of a pair lie
   along the same line, so going through is a pure move (no turn; the sky matches). A plane halfway down each tube is
   the portal: a second camera in a SubViewport sits at the partner by the same move as the play camera, near distance
   set each frame to just short of the partner's plane (Godot 4 has no oblique near plane; Donitzo's Simple Portal
@@ -732,14 +753,13 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   portal shader's red `shut` field) and the ship glances off (`_refuse`). Shown on the look-at label, the scanner and
   the chart's card; the chart's planner skips what you can't pay and weighs tolls against days and spice
   (`MapUI.DAY_GOLD`). `tools/toll_check.gd` flies every case; `tools/toll_table.gd` prints tolls against savings.
-  Lane traffic runs through gates (below); 40% of pirate groups lurk by a mouth. Labelled on look with the
+  40% of pirate groups lurk by a parked mouth on their layer. Labelled on look with the
   system it leads to. The Wheel is out of the shipyard (`"retired"` in its `Data.HULLS` row, kept so hull numbers
   keep their places; `Data.for_sale`). Picture check: `tools/gate_shots.gd`. Numbers and places Claude's picks.
 - **Decision: lane traffic, after Freelancer** (the user, 2026-12-21: "There needs to be traffic along trade routes,
   fleets, satellite starion outposts etc like Freelancer"). `scripts/lanes.gd` (`Main.lanes`), all generated from
   `Data` at start: routes (polylines bent round stars) from each capital to its system's other ports, capital to
-  capital to the two nearest systems (the trade lanes), capital out through a gate (linked on from the partner's
-  middle), and a patrol loop round each capital; trade lanes join capitals on the same layer only (51 routes on the middle layer,
+  capital to the two nearest systems (the trade lanes) (no routes through gates since the highliners move), and a patrol loop round each capital; trade lanes join capitals on the same layer only (51 routes on the middle layer,
   26 above, 24 below). Groups move along them: lone
   traders, freighter convoys (three `monolith_cruiser` with two house escorts), house patrols of three in formation
   (~96 groups, ~260 ships). Far off (past 1300 from the camera) a group is ONE light; nearer, each ship is a light;

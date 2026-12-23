@@ -386,14 +386,15 @@ func _scale_systems() -> void:
 	if not switching:
 		active_system = keep
 		active_system = system_zone_at(from, Data.current_layer)
-	gate_view = int(gates.gates[gates.live]["sys"]) if gates != null and gates.live >= 0 else -1
+	gate_view = gates.view_system() if gates != null else -1
+	var peek := gates.peek_layer() if gates != null else -99
 	_prefetch_step(from)
 	var lift: Array[float] = []
 	for s in Data.SYSTEMS.size():
 		var lay := Data.system_layer(s)
 		lift.append(Data.layer_y(lay, layer_f))
 		# live: the layer flown (and, over a switch, the one left and the one coming); the others are faint points
-		var live := lay == Data.current_layer or (switching and (lay == _layer_from or lay == _layer_to))
+		var live := lay == Data.current_layer or (switching and (lay == _layer_from or lay == _layer_to)) or lay == peek
 		var c := Data.system_pos(s)
 		var d := gates.seen(from, c) if gates != null else from.distance_to(c) # (through a gate's mouth too)
 		c.y += lift[s]
@@ -486,19 +487,8 @@ func _build_zones() -> void:
 			var ro := sys_outer[o]
 			r = minf(r, rs + maxf(dd - rs - ro, 0.0) * rs / maxf(rs + ro, 1.0) - zone_slack)
 		sys_zone.append(r)
-	# then out to take in its gate ends where that leaves the neighbours room (so coming out of a gate lands you in
-	# the system), one at a time against the others as they now stand, so zones still never touch
-	if gates != null:
-		for s in n:
-			var want := sys_zone[s]
-			for g in gates.gates:
-				if int(g["home"]) == s:
-					var gp: Vector3 = g["pos"]
-					want = maxf(want, Vector2(gp.x - Data.system_pos(s).x, gp.z - Data.system_pos(s).z).length() + Gates.HALF + 60.0)
-			for o in n:
-				if o != s and Data.system_layer(o) == Data.system_layer(s):
-					want = minf(want, Data.system_pos(s).distance_to(Data.system_pos(o)) - sys_zone[o] - zone_slack)
-			sys_zone[s] = minf(maxf(sys_zone[s], want), point_far)
+	# (zones were stretched out to take in their gate ends until 2026-12-23: the highliners move now, so a tube counts
+	# in its home system's zone by _by_gate while it is there instead)
 	# never inside its own outer planets: where two systems truly overlap (Data has such pairs), their zones do too,
 	# and system_zone_at keeps the one the ship is in, else the nearer star
 	for s in n:
@@ -554,9 +544,10 @@ func _prefetch_step(from: Vector3) -> void:
 	var left := best
 	if gates != null and best > -INF:
 		var gbest := prefetch_gate
-		for g in gates.gates:
+		for gi in gates.gates.size():
+			var g: Dictionary = gates.gates[gi]
 			var to := int(g["sys"])
-			if to < 0 or to == active_system or int(g["layer"]) != Data.current_layer:
+			if to < 0 or to == active_system or not gates.on_layer(gi) or not gates.parked(gi):
 				continue
 			var gd := from.distance_to(g["pos"])
 			if gd < gbest and (want < 0 or gd - Gates.HALF < left): # (a gate only when nearer than the next zone)
@@ -599,8 +590,9 @@ func _by_gate(p: Vector3, s: int) -> bool:
 				return true
 	if gates == null:
 		return false
-	for g in gates.gates:
-		if int(g["home"]) != s:
+	for gi in gates.gates.size():
+		var g: Dictionary = gates.gates[gi]
+		if int(g["home"]) != s or not gates.here(gi):
 			continue
 		var ax: Vector3 = g["axis"]
 		var rel: Vector3 = p - (g["pos"] as Vector3)
@@ -1311,7 +1303,7 @@ func _leave_step(delta: float) -> void:
 ## body, not folding, not mid-switch, not with pirates on it (Claude's pick: no escaping a fight by changing layer).
 func can_switch_layer(dir: int) -> bool:
 	return state == S.FLY and _layer_t >= 1.0 and Data.has_layer(Data.current_layer + dir) and not ship.sphere \
-		and _leaving < 0 and _ride < 0 and not fold.busy() and pirates.is_empty() \
+		and _leaving < 0 and _ride < 0 and not fold.busy() and pirates.is_empty() and (gates == null or not gates.near_tube(ship.position)) \
 		and system_zone_at(ship.position, Data.current_layer) < 0 and system_zone_at(ship.position, Data.current_layer + dir) < 0 # (open space on both: one system at a time)
 
 
@@ -1381,6 +1373,17 @@ func _layer_step(delta: float) -> void:
 		_left_behind.clear()
 
 
+## A highliner passage that changes layer (Gates.step_ship, as the ship crosses the plane): the world is flipped to
+## layer l at once, as a finished switch would leave it, and the galaxy eases from where it was seen through the
+## mouth (Galaxy.ease_layer). The ship never leaves the plane; the camera crosses on its own a moment later.
+## Ships and wrecks of the layer left fade with their layer (Traffic) as after a switch.
+func cross_layer(l: int) -> void:
+	var before := layer_f
+	_set_layer(l)
+	if galaxy != null:
+		galaxy.ease_layer(before)
+
+
 ## Puts the ship on layer l at once (a new run).
 func _set_layer(l: int) -> void:
 	Data.current_layer = l
@@ -1429,6 +1432,20 @@ func set_route(i: int, goal: Vector3, via: Array[Dictionary], leave_chart := tru
 		close_map()
 
 
+## A planned passage whose highliner has left or moved: plan again (the chart's way), with a note.
+func _check_via() -> void:
+	if gates == null or course_via.is_empty():
+		return
+	for v: Dictionary in course_via:
+		if v.has("gate") and not gates.still(int(v["gate"]), int(v.get("stop", -1))):
+			course_via.clear()
+			if hud != null:
+				hud.toast("cross", EncounterLines.line("tube_gone", "keeper", rng, {}), Color(1.0, 0.7, 0.4))
+			if course >= 0 and hud != null and hud.map != null:
+				hud.map.course_to(course, false)
+			return
+
+
 func has_course() -> bool:
 	return course_point() != Vector3.INF
 
@@ -1437,6 +1454,7 @@ func has_course() -> bool:
 ## Vector3.INF with no course.
 func course_point() -> Vector3:
 	var p := ship.position
+	_check_via()
 	while course_via.size() > 0:
 		var v: Dictionary = course_via[0]
 		if p.distance_to(v["exit"]) < 700.0 and p.distance_to(v["entry"]) > 1000.0:

@@ -76,10 +76,13 @@ func _run() -> void:
 	main.traffic.enabled = false
 	main.traffic.clear()
 	main.hud.lever.set_lever(1.0)
+	for i in 3:
+		await process_frame # (the run's own highliner schedule starts on its first frame: Gates._sched_step)
 	for i in main.gates.gates.size():
 		if main.gates.on_layer(i):
 			gi = i
 			break
+	main.gates.ships[gi >> 1]["until"] = 9999.0 # (kept parked for the whole check: highliners move, Gates._sched_step)
 	var t: int = main.gates.toll(gi)
 	print("GATE %d to %s, toll %d" % [gi, main.gates.dest_name(gi), t])
 	main.run.gold = 1000
