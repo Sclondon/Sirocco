@@ -25,6 +25,7 @@ func hail(icon: String, icon_color: Color, lines: Array, options: Array) -> void
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS # (the panel kit's art is 2x, mipmapped)
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.4)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -97,6 +98,9 @@ func open(icon: String, icon_color: Color, lines: Array, options: Array) -> void
 			t = "-" + t # paying: money goes out
 			b.theme_type_variation = "SellButton"
 			col = Icon.GOLD
+		elif k == "restart" and not Skins.use_v1:
+			b.theme_type_variation = "BuyButton" # (the end card's one way on: the kit's main teal action)
+			col = Skins.pal(skin)["buy_text"]
 		elif k == "fire":
 			b.theme_type_variation = "BuyButton"
 			b.self_modulate = Color(1.0, 0.55, 0.45)

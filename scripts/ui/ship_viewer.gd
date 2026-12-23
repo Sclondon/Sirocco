@@ -59,6 +59,7 @@ var _fitted: Array = []
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS # (the panel kit's art is 2x, mipmapped)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_bg = TextureRect.new()
 	_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -69,6 +70,7 @@ func _ready() -> void:
 	_view = SubViewportContainer.new()
 	_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_view.stretch = true
+	_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR # (its picture has no mipmaps)
 	_view.mouse_filter = Control.MOUSE_FILTER_STOP
 	_view.gui_input.connect(_view_input)
 	add_child(_view)

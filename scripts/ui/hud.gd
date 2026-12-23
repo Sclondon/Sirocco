@@ -145,6 +145,13 @@ func _build_top() -> void:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.06, 0.04, 0.03, 0.75)
 	sb.set_content_margin_all(12)
+	if not Skins.use_v1:
+		# the panel kit: its keys and hull bar, an amber line under the strip (the full frame is too heavy for a bar)
+		top_bar.theme = Skins.theme("desert")
+		top_bar.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		sb.border_color = Color(Icon.AMBER, 0.55)
+		sb.border_width_bottom = 2
+		sb.bg_color = Color(0.03, 0.025, 0.02, 0.8)
 	top_bar.add_theme_stylebox_override("panel", sb)
 	root.add_child(top_bar)
 	var row := HBoxContainer.new()
