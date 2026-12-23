@@ -113,8 +113,10 @@ func _process(delta: float) -> void:
 			_hid_ship = true
 		return
 	if _hid_ship:
+		# shown again whatever the port was left into: flight, or a box or the chart opening in the same frame (it was
+		# shown only into FLY, so a box opening as you launched left the ship and its towed hand undrawn for good)
 		_hid_ship = false
-		if m.state == Main.S.FLY: # (the end card and a new run set it themselves)
+		if m.state != Main.S.END and m.state != Main.S.TITLE: # (the end card and a new run set it themselves)
 			m.ship.visible = true
 	if _in >= 0.0:
 		_in = -1.0
