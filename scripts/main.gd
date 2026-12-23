@@ -26,7 +26,7 @@ var shrink_near := 650.0 # at or inside this distance from a star, its system is
 var shrink_far := 1400.0 # at or beyond this, it is drawn at shrink_min
 var shrink_min := 0.04
 # One system at a time (the user, 2026-12-22: "there should only ever be 1 solar system active at 1 time"): each
-# system owns a zone round its star (sys_zone: its share of the gap to every same-layer neighbour, by their reaches,
+# system owns a zone round its star (sys_zone: its share of the gap to every neighbour, by their reaches,
 # less zone_slack, at most point_far), zones never touch, and only the system whose zone holds the ship is a place
 # (active_system); every other is its star point. Its shrink is squeezed into its zone (_zone), so it is a point by
 # the zone's edge. Through the live gate mouth the far system is drawn too (view only, gate_view).
@@ -48,6 +48,12 @@ var _prefetch := {} # path -> the loaded texture, held
 var _prefetch_old := {} # the last target's, held one frame more: when it opens this frame its maps are put on after this runs
 var _prefetch_queue: Array[String] = []
 var _prefetch_from := Vector3.INF # where the ship was last frame (how fast it closes decides how many load a frame)
+# planet maps by drawn size (Models.set_detail): a map W texels wide gives W / PI texels across a disc's middle, so
+# a tier holds a texel a pixel up to W / PI pixels across (small 81, mid 163); a body asks for the next tier in the
+# background from detail_up of that and puts it on when loaded, and steps back under detail_down of it
+var detail_up := 0.8
+var detail_down := 0.55
+var _detail_wait := {} # planet -> [tier, its map paths still loading]
 var point_far := 1500.0 # at or beyond this, a system is only a glowing point
 var point_size := 0.06 # the point's width as a share of its distance from the camera (a steady size on screen)
 var system_points: Array[MeshInstance3D] = []
@@ -128,18 +134,6 @@ var _just_left := -1 # the body just left: its orbit does not catch the ship aga
 var _orbit_t := 0.0 # 0 on the plane .. 1 riding the body; eases the ship's up and the camera's
 var _hold := 0.0 # the height over the surface the ship keeps in orbit
 var _hold_goal := 0.0 # where the hold is easing to (the arrival height until the player climbs or dives)
-# Layers (the user, 2026-12-21: "lets add layers you can switch between, the current layer being the top"; Data.LAYERS).
-# The ship always flies at y 0: switching swoops the world up or down past it, and every system is drawn at
-# Data.layer_y(its layer, layer_f). Data.current_layer flips to the new layer halfway through the swoop.
-var layer_f := 0.0 # the layer as drawn: a whole number, easing between two over a switch
-var layer_switch_time := 3.0 # seconds a switch takes (was 1.5; the stick, throttle and guns work all the way, as in the orbit swoop)
-var layer_dive := 0.35 # how far the ship noses over (radians at the middle of a switch; the camera tips a third of that)
-var _left_behind: Array[Node3D] = [] # ships, shots and wrecks of the layer being left: frozen there, receding with it
-var _dive := 0.0 # this frame's nose-over, -1 diving .. 1 climbing, times layer_dive
-var layer_point_dim := 0.35 # how bright other layers' star points are, against the current layer's far points
-var _layer_from := 0
-var _layer_to := 0
-var _layer_t := 1.0 # 0..1 over a switch; 1 when none is running
 var planet_k: Array[float] = [] # each planet's drawn size (system shrink times its own)
 var star_k: Array[float] = [] # each star's drawn size
 var galaxy: Galaxy
@@ -169,12 +163,25 @@ var shake := 0.0
 # bit behind movements"): how long it takes to catch up, in seconds (a time constant: after it, about two thirds of
 # the way). 0: locked to the ship. Over a planet the orbit camera blends it out.
 var cam_lag := 0.3
+# How far the cruise chase camera looks down, degrees (sideways 10 less). The user, 2026-12-23: "The camera needs to
+# be a tad more top down as well" (it was about 23.4: 20 back, 19 up, looking 24 ahead). Raised and tilted, not moved
+# away: the camera keeps its distance from the ship and the ship its place on screen (CAM_DIST, CAM_BELOW), so only
+# the angle changes; the horizon sits about a quarter down a phone held upright. Close to orbit's 30, so the swoop
+# into orbit turns the view less.
+var cam_pitch := 33.0
+const CAM_DIST := [27.59, 24.17] # (portrait, sideways) the camera's distance from the ship, times the hull factor
+# Degrees the ship is drawn below the view's centre, upright. 20.1 put it ~62% down a phone; 3 puts it about half way
+# down, so the hand towed in a line behind it hangs below it down to the console (the coordinator, 2026-12-23, after
+# the user's "Your hand should be towed in a line behind you"). Sideways it stays CAM_BELOW_WIDE.
+var cam_below := 3.0
+const CAM_BELOW_WIDE := 11.0
 var _cam_f := Vector3.ZERO # the heading the camera follows: the ship's, eased by cam_lag
 var _title_angle := 0.0
 var _bot_wait := 0.0
 var _ship_kind := 0
 var traders: Array[Node3D] = [] # passing trader ships (looks only; the deal is the card)
 var fold: FoldDrive # the long-distance drive and its wake (scripts/fold_drive.gd)
+var dash: Dash # the swipe dash / dodge (scripts/dash.gd)
 var traffic: Traffic # pirates, traders and wrecks out in the world (scripts/traffic.gd)
 var wonders: Wonders # black hole, pulsar, nebulae, comets between the systems (scripts/wonders.gd)
 var gates: Gates # the Wheel gates, portals between far systems (scripts/gates.gd)
@@ -195,6 +202,9 @@ func _ready() -> void:
 	fold = FoldDrive.new()
 	fold.main = self
 	add_child(fold)
+	dash = Dash.new()
+	dash.main = self
+	add_child(dash)
 	traffic = Traffic.new()
 	traffic.main = self
 	add_child(traffic)
@@ -287,7 +297,7 @@ func _build_world() -> void:
 		planet_k.append(1.0)
 
 	ship = Ship.new()
-	ship.setup(Models.hull_ship(0), Data.engine_for(String(Data.HULLS[0]["model"])))
+	ship.setup(Models.hull_ship(0), Models.hull_engine(0))
 	add_child(ship)
 	ship.hide()
 
@@ -345,7 +355,7 @@ func _build_galaxy() -> void:
 func set_galaxy(depth: float, bright: float) -> void:
 	galaxy_depth = depth
 	galaxy_bright = bright
-	galaxy.place(layer_f, depth) # (the galaxy is part of the world: it moves with the layers; Galaxy.place)
+	galaxy.place(depth)
 	galaxy.set_bright(bright)
 
 
@@ -378,25 +388,14 @@ func _build_system_points() -> void:
 ## point fades in over it; beyond point_far only the point is drawn (planets, star and light hidden).
 func _scale_systems() -> void:
 	var from := ship.position if ship != null and ship.visible else Vector3(cam.position.x, 0.0, cam.position.z)
-	var switching := _layer_t < 1.0
 	if sys_zone.is_empty() or (gates != null and not _zones_gated) or (lanes != null and not _zones_laned):
 		_build_zones()
-	var keep := active_system
-	active_system = -1
-	if not switching:
-		active_system = keep
-		active_system = system_zone_at(from, Data.current_layer)
-	gate_view = int(gates.gates[gates.live]["sys"]) if gates != null and gates.live >= 0 else -1
+	active_system = system_zone_at(from)
+	gate_view = gates.view_system() if gates != null else -1
 	_prefetch_step(from)
-	var lift: Array[float] = []
 	for s in Data.SYSTEMS.size():
-		var lay := Data.system_layer(s)
-		lift.append(Data.layer_y(lay, layer_f))
-		# live: the layer flown (and, over a switch, the one left and the one coming); the others are faint points
-		var live := lay == Data.current_layer or (switching and (lay == _layer_from or lay == _layer_to))
 		var c := Data.system_pos(s)
 		var d := gates.seen(from, c) if gates != null else from.distance_to(c) # (through a gate's mouth too)
-		c.y += lift[s]
 		stars[s].position = c
 		star_lights[s].position = c
 		var zn := _zone(s)
@@ -406,8 +405,8 @@ func _scale_systems() -> void:
 		sys_scale[s] = k
 		# the active system is drawn even past its zone's edge (at a gate end: tiny, then growing); the system through the
 		# live gate mouth is drawn too, so the view through it is right and its maps are in before you come out
-		var whole := live and (s == active_system or s == gate_view)
-		var p := (smoothstep(lerpf(zn.x, zn.z, 0.5), zn.z, d) if whole else 1.0) if live else layer_point_dim
+		var whole := s == active_system or s == gate_view
+		var p := smoothstep(lerpf(zn.x, zn.z, 0.5), zn.z, d) if whole else 1.0
 		var pt := system_points[s]
 		pt.position = c
 		pt.visible = p > 0.0
@@ -456,13 +455,54 @@ func _scale_systems() -> void:
 			continue
 		var c := Data.system_pos(s)
 		var at := c + (Data.planet_pos(i) - c) * sys_scale[s]
-		at.y += lift[s]
 		planets[i].position = at
 		planet_k[i] = sys_scale[s] * _shrink((gates.seen(from, at) if gates != null else from.distance_to(at)) - Data.planet_radius(i) * sys_scale[s], body_near, body_far, body_min)
 		planets[i].scale = Vector3.ONE * planet_k[i]
+	_map_detail()
 
 
-## Each system's zone radius: its share of the gap to each same-layer neighbour (split by their reaches), less
+## Full or small maps for each drawn body by how big it is on screen (Models.small_path, set_detail).
+func _map_detail() -> void:
+	var px := get_viewport().get_visible_rect().size.y / (2.0 * tan(deg_to_rad(cam.fov) * 0.5))
+	for i in planets.size():
+		var p := planets[i]
+		if not p.visible or not bool(stars[Data.planet_system(i)].get_meta("maps_on", false)):
+			_detail_wait.erase(i)
+			continue
+		var r := Data.planet_radius(i) * p.scale.x
+		var d := maxf(cam.global_position.distance_to(p.global_position) - r, 0.01)
+		var across := 2.0 * r / d * px
+		var t := Models.tier(p)
+		var want := t
+		while want < 2 and across > 256.0 * (1 << want) / PI * detail_up: # (the tier's map is 256 << tier wide)
+			want += 1
+		while want > 0 and across < 256.0 * (1 << (want - 1)) / PI * detail_down:
+			want -= 1
+		if want < t: # stepping down: at once (the smaller map is in memory or quick)
+			Models.set_detail(p, want)
+			_detail_wait.erase(i)
+			continue
+		if want == t:
+			_detail_wait.erase(i)
+			continue
+		if not _detail_wait.has(i) or int(_detail_wait[i][0]) != want:
+			var paths := Models.tier_paths(p, want)
+			for path in paths:
+				ResourceLoader.load_threaded_request(path)
+			_detail_wait[i] = [want, paths]
+		var ready := true
+		for path: String in _detail_wait[i][1]:
+			if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				ready = false
+		if ready:
+			for path: String in _detail_wait[i][1]:
+				if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_LOADED:
+					ResourceLoader.load_threaded_get(path) # (now in the cache, so set_detail's load() is instant)
+			Models.set_detail(p, want)
+			_detail_wait.erase(i)
+
+
+## Each system's zone radius: its share of the gap to each neighbour (split by their reaches), less
 ## zone_slack, so no two zones touch (the ship is never in two at once, and between them it is in none).
 func _build_zones() -> void:
 	sys_zone.clear()
@@ -480,25 +520,14 @@ func _build_zones() -> void:
 		var r := point_far
 		var rs := sys_outer[s]
 		for o in n:
-			if o == s or Data.system_layer(o) != Data.system_layer(s):
+			if o == s:
 				continue
 			var dd := Data.system_pos(s).distance_to(Data.system_pos(o))
 			var ro := sys_outer[o]
 			r = minf(r, rs + maxf(dd - rs - ro, 0.0) * rs / maxf(rs + ro, 1.0) - zone_slack)
 		sys_zone.append(r)
-	# then out to take in its gate ends where that leaves the neighbours room (so coming out of a gate lands you in
-	# the system), one at a time against the others as they now stand, so zones still never touch
-	if gates != null:
-		for s in n:
-			var want := sys_zone[s]
-			for g in gates.gates:
-				if int(g["home"]) == s:
-					var gp: Vector3 = g["pos"]
-					want = maxf(want, Vector2(gp.x - Data.system_pos(s).x, gp.z - Data.system_pos(s).z).length() + Gates.HALF + 60.0)
-			for o in n:
-				if o != s and Data.system_layer(o) == Data.system_layer(s):
-					want = minf(want, Data.system_pos(s).distance_to(Data.system_pos(o)) - sys_zone[o] - zone_slack)
-			sys_zone[s] = minf(maxf(sys_zone[s], want), point_far)
+	# (zones were stretched out to take in their gate ends until 2026-12-23: the highliners move now, so a tube counts
+	# in its home system's zone by _by_gate while it is there instead)
 	# never inside its own outer planets: where two systems truly overlap (Data has such pairs), their zones do too,
 	# and system_zone_at keeps the one the ship is in, else the nearer star
 	for s in n:
@@ -507,9 +536,9 @@ func _build_zones() -> void:
 	_zones_laned = lanes != null
 
 
-## The system on layer l whose zone holds p (on the plane), or -1 (open space). Where zones overlap, the active
+## The system whose zone holds p (on the plane), or -1 (open space). Where zones overlap, the active
 ## system keeps it while p is still in its zone (no flicking between two), else the nearest star wins.
-func system_zone_at(p: Vector3, l: int) -> int:
+func system_zone_at(p: Vector3) -> int:
 	if sys_zone.is_empty():
 		_build_zones()
 	var best := -1
@@ -518,8 +547,6 @@ func system_zone_at(p: Vector3, l: int) -> int:
 	var cd := INF
 	var keep := false
 	for s in Data.SYSTEMS.size():
-		if Data.system_layer(s) != l:
-			continue
 		var d := Vector2(p.x - Data.system_pos(s).x, p.z - Data.system_pos(s).z).length()
 		if d < sys_outer[s] and d < cd:
 			cd = d
@@ -545,7 +572,7 @@ func _prefetch_step(from: Vector3) -> void:
 	if active_system >= 0 and not prefetch_in_systems:
 		best = -INF
 	for s in Data.SYSTEMS.size():
-		if s == active_system or Data.system_layer(s) != Data.current_layer:
+		if s == active_system:
 			continue
 		var d := Vector2(from.x - Data.system_pos(s).x, from.z - Data.system_pos(s).z).length() - minf(sys_zone[s], point_far)
 		if d < best:
@@ -554,9 +581,10 @@ func _prefetch_step(from: Vector3) -> void:
 	var left := best
 	if gates != null and best > -INF:
 		var gbest := prefetch_gate
-		for g in gates.gates:
+		for gi in gates.gates.size():
+			var g: Dictionary = gates.gates[gi]
 			var to := int(g["sys"])
-			if to < 0 or to == active_system or int(g["layer"]) != Data.current_layer:
+			if to < 0 or to == active_system or not gates.parked(gi):
 				continue
 			var gd := from.distance_to(g["pos"])
 			if gd < gbest and (want < 0 or gd - Gates.HALF < left): # (a gate only when nearer than the next zone)
@@ -573,7 +601,7 @@ func _prefetch_step(from: Vector3) -> void:
 			for i in planets.size():
 				if Data.planet_system(i) == want:
 					for e: Array in planets[i].get_meta("maps", []):
-						_prefetch_queue.append(String(e[2]))
+						_prefetch_queue.append(Models.small_path(String(e[2]))) # (the small maps: a body loads its full ones when near)
 	# enough a frame to finish before it opens at the speed the ship is closing (at least one; all at once if no time)
 	var step := from.distance_to(_prefetch_from) if _prefetch_from != Vector3.INF else 0.0
 	_prefetch_from = from
@@ -599,8 +627,9 @@ func _by_gate(p: Vector3, s: int) -> bool:
 				return true
 	if gates == null:
 		return false
-	for g in gates.gates:
-		if int(g["home"]) != s:
+	for gi in gates.gates.size():
+		var g: Dictionary = gates.gates[gi]
+		if int(g["home"]) != s or not gates.here(gi):
 			continue
 		var ax: Vector3 = g["axis"]
 		var rel: Vector3 = p - (g["pos"] as Vector3)
@@ -653,13 +682,6 @@ func body_pos(b: int) -> Vector3:
 	if b >= planets.size() + stars.size(): # a destination between the systems (scripts/wonders.gd)
 		return wonders.body_pos(b - planets.size() - stars.size())
 	return Data.planet_pos(b) if b < planets.size() else Data.system_pos(b - planets.size())
-
-
-## Whether body b (see body_pos) is on the layer flown now (destinations: Wonders.orbitable checks their layer).
-func body_on_layer(b: int) -> bool:
-	if b >= planets.size() + stars.size():
-		return true
-	return Data.planet_on_layer(b) if b < planets.size() else Data.on_layer(b - planets.size())
 
 
 ## The surface the ship orbits body b over: a planet's radius, a star's drawn radius where the ship meets it.
@@ -723,30 +745,38 @@ func show_title() -> void:
 	hud.show_title(best)
 
 
+## The end card's restart: back to the title scene with the choosing screen open (a new side, or the same).
+func restart() -> void:
+	show_title()
+	hud.title.reopen_pick()
+
+
 func start_run() -> void:
 	_clear_space()
-	run = RunState.new()
+	run = RunState.new(0, 0, StartPick.last_planet(), StartPick.last_hull()) # the start world and hull picked on the title (StartPick; the side is the world's)
 	course = -1
 	course_via.clear()
 	course_goal = Vector3.INF
 	if hud != null and hud.map != null:
 		hud.map.clear_pick() # (the chart's pick and its route belong to the run: a new run opens the chart with none)
 	refit_ship()
-	_set_layer(Data.system_layer(Data.planet_system(0))) # (the home world's layer)
 	ship.show()
 	ship.speed = 0.0
 	# start beside the home planet, facing along its orbit rather than into its star
-	var home := Data.planet_pos(0) - Data.system_pos(Data.planet_system(0))
-	ship.position = Data.planet_pos(0) + Vector3(-home.z, 0.0, home.x).normalized() * 100.0
+	var h0 := run.home # the side's seat (RunState.HOMES)
+	var home := Data.planet_pos(h0) - Data.system_pos(Data.planet_system(h0))
+	ship.position = Data.planet_pos(h0) + Vector3(-home.z, 0.0, home.x).normalized() * 100.0
 	hud.lever.set_lever(0.0) # (no held cruise: the ship moves while the stick is pushed)
-	_dock(0, false)
+	_dock(h0, false)
+	if run.first_port >= 0: # the first hand's match waits there (RunState._start_hand): its course is set, the chart shows it
+		set_route(run.first_port, Vector3.INF, [] as Array[Dictionary], false)
 
 
 ## Puts the model of the run's hull on the ship (after a start or buying a hull at the shipyard).
 func refit_ship() -> void:
 	if _ship_kind != run.kind:
 		_ship_kind = run.kind
-		ship.setup(Models.hull_ship(run.kind), Data.engine_for(String(Data.HULLS[run.kind]["model"])))
+		ship.setup(Models.hull_ship(run.kind), Models.hull_engine(run.kind))
 	# a carrier is heavy: the bigger the hull, the slower it turns, gathers speed and banks (Claude's numbers)
 	var ss := ship_size()
 	ship.turn_rate = 1.7 / pow(ss, 0.35)
@@ -815,6 +845,7 @@ func _dock(i: int, pass_day: bool) -> void:
 	run.visited[i] = true
 	if pass_day:
 		run.advance(1.0)
+		_take_news()
 	var restock := run.restock() # lost fighters replaced at the port
 	if restock > 0:
 		hud.toast("coin", "-%d" % restock, Icon.GOLD)
@@ -1128,8 +1159,6 @@ func _orbit(delta: float) -> void:
 		for b in planets.size() + stars.size() + wonders.count():
 			if b >= planets.size() + stars.size() and not wonders.orbitable(b - planets.size() - stars.size()):
 				continue # (only the black hole and the pulsar can be ridden)
-			if not body_on_layer(b):
-				continue # (worlds and stars on other layers are out of reach)
 			if b >= planets.size() and b < planets.size() + stars.size() and b != _ride and not _star_catchable(b - planets.size()):
 				continue
 			var over := ship.position.distance_to(body_pos(b)) - body_radius(b)
@@ -1307,93 +1336,6 @@ func _leave_step(delta: float) -> void:
 
 
 ## How close the ship's centre may come to a planet's surface: grows with the hull, so no hull clips the sphere.
-# ---------------------------------------------------------------- layers
-
-## Whether the ship can switch to the layer dir (+1 up, -1 down) from the one it flies now: on the plane, not over a
-## body, not folding, not mid-switch, not with pirates on it (Claude's pick: no escaping a fight by changing layer).
-func can_switch_layer(dir: int) -> bool:
-	return state == S.FLY and _layer_t >= 1.0 and Data.has_layer(Data.current_layer + dir) and not ship.sphere \
-		and _leaving < 0 and _ride < 0 and not fold.busy() and pirates.is_empty() \
-		and system_zone_at(ship.position, Data.current_layer) < 0 and system_zone_at(ship.position, Data.current_layer + dir) < 0 # (open space on both: one system at a time)
-
-
-## Starts the swoop to the next layer up (dir +1) or down (-1); false when it can't now (see can_switch_layer).
-func switch_layer(dir: int) -> bool:
-	if not can_switch_layer(dir):
-		return false
-	_layer_from = Data.current_layer
-	_layer_to = Data.current_layer + dir
-	_layer_t = 0.0
-	return true
-
-
-## True while a switch is running.
-func switching_layer() -> bool:
-	return _layer_t < 1.0
-
-
-func _layer_step(delta: float) -> void:
-	if _layer_t >= 1.0:
-		return
-	if _layer_t == 0.0:
-		# the start: ships, shots and wrecks of this layer stay on it, frozen, and recede with it (no pop)
-		_left_behind.clear()
-		if traffic != null:
-			for g in traffic.groups:
-				for p in g["ships"]:
-					_left_behind.append(p)
-			for t in traffic.traders:
-				_left_behind.append(t["node"])
-			traffic.groups.clear()
-			traffic.traders.clear()
-		for b in bullets:
-			_left_behind.append(b["node"])
-		bullets.clear()
-		for d in derelicts:
-			_left_behind.append(d)
-		derelicts.clear()
-		for t in traders:
-			_left_behind.append(t)
-		traders.clear()
-		for n in _left_behind:
-			n.set_meta("left_y", n.position.y)
-			n.process_mode = Node.PROCESS_MODE_DISABLED
-	_layer_t = minf(1.0, _layer_t + delta / maxf(layer_switch_time, 0.1))
-	var e := _layer_t * _layer_t * (3.0 - 2.0 * _layer_t)
-	layer_f = lerpf(float(_layer_from), float(_layer_to), e)
-	if _layer_t >= 0.5 and Data.current_layer != _layer_to:
-		Data.current_layer = _layer_to # halfway: the new layer is the one flown
-	for n in _left_behind:
-		if is_instance_valid(n):
-			n.position.y = float(n.get_meta("left_y", 0.0)) + Data.layer_y(_layer_from, layer_f)
-	galaxy.place(layer_f, galaxy_depth)
-	# the ship noses over (or up) and back, the camera tips a little with it (_follow_cam)
-	_dive = sin(PI * _layer_t) * signf(float(_layer_to - _layer_from)) * layer_dive
-	if ship.model != null:
-		ship.model.rotation.x = _dive
-	if _layer_t >= 1.0:
-		layer_f = float(_layer_to)
-		galaxy.place(layer_f, galaxy_depth)
-		_dive = 0.0
-		if ship.model != null:
-			ship.model.rotation.x = 0.0
-		for n in _left_behind:
-			if is_instance_valid(n):
-				n.queue_free()
-		_left_behind.clear()
-
-
-## Puts the ship on layer l at once (a new run).
-func _set_layer(l: int) -> void:
-	Data.current_layer = l
-	layer_f = float(l)
-	_layer_from = l
-	_layer_to = l
-	_layer_t = 1.0
-	if galaxy != null:
-		galaxy.place(layer_f, galaxy_depth)
-
-
 func ship_pad() -> float:
 	return 4.0 + 3.0 * ship_size()
 
@@ -1431,6 +1373,20 @@ func set_route(i: int, goal: Vector3, via: Array[Dictionary], leave_chart := tru
 		close_map()
 
 
+## A planned passage whose highliner has left or moved: plan again (the chart's way), with a note.
+func _check_via() -> void:
+	if gates == null or course_via.is_empty():
+		return
+	for v: Dictionary in course_via:
+		if v.has("gate") and not gates.still(int(v["gate"]), int(v.get("stop", -1))):
+			course_via.clear()
+			if hud != null:
+				hud.toast("cross", EncounterLines.line("tube_gone", "keeper", rng, {}), Color(1.0, 0.7, 0.4))
+			if course >= 0 and hud != null and hud.map != null:
+				hud.map.course_to(course, false)
+			return
+
+
 func has_course() -> bool:
 	return course_point() != Vector3.INF
 
@@ -1439,6 +1395,7 @@ func has_course() -> bool:
 ## Vector3.INF with no course.
 func course_point() -> Vector3:
 	var p := ship.position
+	_check_via()
 	while course_via.size() > 0:
 		var v: Dictionary = course_via[0]
 		if p.distance_to(v["exit"]) < 700.0 and p.distance_to(v["entry"]) > 1000.0:
@@ -1467,13 +1424,15 @@ func end_run() -> void:
 	hud.show_flight()
 	hud.flight.hide()
 	hud.popup.open("star", Icon.GOLD, [["coin", str(nw)], ["star", str(best)]], [
-		{"icon": "restart", "do": func() -> void: start_run()},
+		{"icon": "restart", "do": func() -> void: restart()},
 	])
 
 
 func _clear_space() -> void:
 	if fold != null:
 		fold.stop()
+	if dash != null:
+		dash.stop()
 	if wing != null:
 		wing.stow()
 	if traffic != null:
@@ -1541,7 +1500,7 @@ func _process(delta: float) -> void:
 						talk.choose(1 if pirates.size() > 0 else 0, true)
 					else:
 						hud.popup.choose(1 if pirates.size() > 0 else 0)
-			if talk != null and talk.is_open() and _land < 0:
+			if ((talk != null and talk.is_open()) or SwapView.is_up(self)) and _land < 0:
 				_follow_cam(delta, false) # (keeps the ship drawn above the encounter box: _clear_console)
 		_:
 			pass
@@ -1562,8 +1521,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		dock_near()
 	elif event.is_action_pressed("launch"):
 		wing.toggle()
-	elif event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_PAGEUP or event.keycode == KEY_PAGEDOWN):
-		switch_layer(1 if event.keycode == KEY_PAGEUP else -1) # (keys; the console's control is the console agent's)
 	elif event.is_action_pressed("map"):
 		if state == S.MAP:
 			close_map()
@@ -1594,10 +1551,10 @@ func _fly(delta: float) -> void:
 	ship.steer = clampf(steer, -1.0, 1.0)
 	ship.throttle = thrust
 	ship.max_speed = run.max_speed() * (Data.RESERVE_SPEED if run.dry() else 1.0) # dry: reserve thrust only
-	_layer_step(delta)
 	var was := ship.position
 	fold.step(delta)
 	ship.step(delta)
+	dash.step(delta) # (a dash is laid over the ship's own move, then walked by the sweep like any move)
 	_sweep(was)
 	_burn_fuel(delta)
 	if gates != null:
@@ -1605,6 +1562,7 @@ func _fly(delta: float) -> void:
 	_orbit(delta)
 	_push_out(ship, orbit_floor() if ship.sphere else ship_pad())
 	run.advance(delta / DAY_SECONDS * fold.day_rate())
+	_take_news()
 
 	ship.cooldown -= delta
 	if firing and ship.cooldown <= 0.0:
@@ -1621,8 +1579,6 @@ func _fly(delta: float) -> void:
 	near_planet = -1 # the nearest port in orbit reach (worlds without one can be orbited, not docked at)
 	var near_best := INF
 	for i in planets.size():
-		if not Data.planet_on_layer(i):
-			continue
 		var over := ship.position.distance_to(Data.planet_pos(i)) - Data.planet_radius(i)
 		if over < orbit_reach and over < near_best:
 			near_best = over
@@ -1643,8 +1599,12 @@ func _follow_cam(delta: float, snap: bool) -> void:
 	# bigger hulls: the camera sits further back, though by less than the hull grows, so a carrier fills more of
 	# the view than a small ship would (k 1.7 for the Drifter, 3.3 for the Barge; was 1-1.8 before the carriers)
 	var k := pow(ship_size(), 0.75) * 0.88
-	var back := (20.0 if portrait else 22.0) * k
-	var up := gates.cam_up((19.0 if portrait else 10.0) * k, ship.position) # low enough to pass through a gate
+	var pitch := deg_to_rad(clampf(cam_pitch if portrait else cam_pitch - 10.0, 2.0, 85.0))
+	var dist: float = CAM_DIST[0 if portrait else 1] * k
+	var down := minf(pitch + deg_to_rad(cam_below if portrait else CAM_BELOW_WIDE), deg_to_rad(89.0))
+	var back := dist * cos(down)
+	var up := gates.cam_up(dist * sin(down), ship.position) # low enough to pass through a gate
+	var ahead := dist * sin(down) / tan(pitch) - back # (the look point: the view's centre ray meets the plane there)
 	cam.keep_aspect = Camera3D.KEEP_WIDTH if portrait else Camera3D.KEEP_HEIGHT
 	cam.fov = 62.0 + (fold.fov_add() if fold != null else 0.0)
 	var f := _lagged_forward(delta, snap)
@@ -1652,7 +1612,7 @@ func _follow_cam(delta: float, snap: bool) -> void:
 	# with the planet's curve filling the lower view
 	var cu := ship.up if ship.sphere else Vector3.UP
 	var want := ship.position - f * back + cu * up
-	var look := ship.position + f * (24.0 if portrait else 20.0) * k
+	var look := ship.position + f * ahead
 	if ship.sphere:
 		# skimming a body: behind and over the ship along its radius, pitched a little further down than the cruise
 		# camera, so the surface fills the play area above the console (the user: "you cant even see it behind the
@@ -1686,9 +1646,9 @@ func _follow_cam(delta: float, snap: bool) -> void:
 	var to := (look - cam.position).normalized()
 	if absf(to.dot(cu)) < 0.999:
 		cam.look_at(look, cu)
-	if _dive != 0.0:
-		cam.rotate_object_local(Vector3.RIGHT, _dive / 3.0) # (a layer switch: tips with the diving ship)
 	_clear_console()
+	if dash != null and not snap:
+		cam.rotate_object_local(Vector3.BACK, dash.lean())
 
 
 ## The heading the chase camera follows: the ship's, eased over cam_lag (frame-rate free), so a turn shows the ship
@@ -1716,9 +1676,11 @@ func _clear_console() -> void:
 	var vp := get_viewport().get_visible_rect().size
 	var limit := hud.console.top() / maxf(hud.console.size.y, 1.0) - 0.035 # (a share of the screen's height)
 	# while the encounter box is open, above the box instead, eased in and out so the view doesn't jump
-	_talk_lift = move_toward(_talk_lift, 1.0 if talk != null and talk.is_open() else 0.0, get_process_delta_time() * 2.5)
-	if _talk_lift > 0.0 and talk != null:
-		limit = lerpf(limit, minf(limit, talk.top_share() - 0.04), smoothstep(0.0, 1.0, _talk_lift))
+	var box_open := (talk != null and talk.is_open()) or SwapView.is_up(self) # (the trader's swap view too)
+	_talk_lift = move_toward(_talk_lift, 1.0 if box_open else 0.0, get_process_delta_time() * 2.5)
+	if _talk_lift > 0.0 and (talk != null or SwapView.is_up(self)):
+		var box_top := minf(talk.top_share() if talk != null and talk.is_open() else 1.0, SwapView.top_of(self))
+		limit = lerpf(limit, minf(limit, box_top - 0.04), smoothstep(0.0, 1.0, _talk_lift))
 	var f := ship.forward()
 	var u := ship.up if ship.sphere else Vector3.UP
 	var low := 0.0
@@ -1771,22 +1733,17 @@ func _sweep(was: Vector3) -> void:
 		_push_out(ship, ship_pad())
 		if gates != null:
 			for i in gates.gates.size():
-				if gates.on_layer(i):
-					ship.position += gates._wall_push(i, ship.position, beam)
+				ship.position += gates._wall_push(i, ship.position, beam)
 		at = ship.position
 
 
 func _push_out(n: Node3D, pad: float) -> void:
 	for i in planets.size():
-		if not Data.planet_on_layer(i):
-			continue
 		var d := n.position - Data.planet_pos(i)
 		var m := Data.planet_radius(i) + pad
 		if d.length() < m:
 			n.position = Data.planet_pos(i) + d.normalized() * m
 	for s in Data.SYSTEMS.size():
-		if not Data.on_layer(s):
-			continue
 		var ds := n.position - Data.system_pos(s)
 		if n == ship and ship.sphere and _ride == planets.size() + s:
 			# riding this star: its surface is held at star_ride_radius, and the ship keeps pad over it
@@ -1825,7 +1782,12 @@ func _fire_player() -> void:
 	var dir := f
 	var target: Pirate = null
 	var best_a := 0.4
-	for p in pirates:
+	var marks: Array = pirates.duplicate()
+	if lanes != null and lanes.skirmish != null:
+		marks.append_array(lanes.skirmish.ships()) # (a skirmish near you: the player may join in)
+	if lanes != null and lanes.piracy != null:
+		marks.append_array(lanes.piracy.ships()) # (ships you have fired on; aim never picks a peaceful one)
+	for p: Pirate in marks:
 		var to := p.position - ship.position
 		if to.length() > 230.0:
 			continue
@@ -1864,14 +1826,25 @@ func _step_bullets(delta: float) -> void:
 		if b["mine"]:
 			for p in pirates:
 				if p.position.distance_to(n.position) < 4.5:
-					p.hp -= float(b["dmg"])
+					if lanes != null and lanes.piracy != null:
+						lanes.piracy.strike(p, float(b["dmg"])) # (its shield first, then the hit ends it)
+					else:
+						p.hp -= float(b["dmg"])
 					hit = true
 					break
+			if not hit and lanes != null and lanes.skirmish != null and lanes.skirmish.hit(n.position, float(b["dmg"])):
+				hit = true
+			if not hit and lanes != null and lanes.piracy != null and lanes.piracy.hit(n.position, float(b["dmg"])):
+				hit = true # (any ship, its towed cards, a wreck's loose cards: Piracy)
 		elif wing.hit(n.position, float(b["dmg"])):
 			hit = true # (a fighter in the way)
+		elif lanes != null and lanes.piracy != null and lanes.piracy.tow_hit(n.position, float(b["dmg"]), String(b.get("by", "pirate"))):
+			hit = true # (your towed hand is under your shield too)
+			if state != S.FLY:
+				return
 		elif hits_ship(n.position):
 			hit = true
-			damage_player(float(b["dmg"]))
+			damage_player(float(b["dmg"]), String(b.get("by", "pirate")))
 			if state != S.FLY: # wrecked: _clear_space has emptied the list already
 				return
 		if hit:
@@ -1903,6 +1876,7 @@ func _step_pirates(delta: float) -> void:
 			var t := p.position.distance_to(mark) / 130.0
 			var aim := (mark + mark_vel * t * 0.7 - p.position).normalized()
 			_spawn_bullet(p.position + p.forward() * 3.0, aim * 130.0, false, p.damage)
+			bullets[-1]["by"] = "patrol" if p.has_meta("kill") else "pirate" # (who downs you decides the hand's fate)
 		if p.hp <= 0.0:
 			_blast(p.position, 9.0, Color(1.0, 0.55, 0.2))
 			var loot := rng.randi_range(40, 120) + int(run.day)
@@ -1928,7 +1902,12 @@ func hits_ship(p: Vector3) -> bool:
 	return _hull_box.has_point(q)
 
 
-func damage_player(d: float) -> void:
+## A hit of d on your ship by `by` ("pirate", "patrol"...; "" a bump). The shield is all (the user: "if you get hit
+## without shields thats it"): Piracy.absorb takes it from the shield or downs you.
+func damage_player(d: float, by := "pirate") -> void:
+	if lanes != null and lanes.piracy != null:
+		lanes.piracy.absorb(d, by) # (its own looks: no red wash over the screen)
+		return
 	run.hull -= d
 	shake = 0.35
 	hud.flash()
@@ -1936,13 +1915,16 @@ func damage_player(d: float) -> void:
 		_wrecked()
 
 
-func _wrecked() -> void:
-	# lose the cargo, get towed to the nearest port with a patched hull; not game over
-	_clear_space()
-	run.lose_cargo()
-	run.hull = run.max_hull() * 0.3
-	run.advance(5.0)
+func _wrecked(by := "") -> void:
+	# downed (hit with the shield gone): RunState.downed settles the hand and the tow; or the run ends there
 	var nearest := nearest_port()
+	run.downed(by, nearest, ship.position.distance_to(Data.planet_pos(nearest)))
+	_clear_space()
+	if run.over():
+		end_run()
+		return
+	run.advance(5.0)
+	_take_news()
 	state = S.POPUP
 	_bot_wait = 0.5
 	hud.flight.hide()
@@ -2020,6 +2002,57 @@ func meet_pirates(group: Array) -> void:
 	]})
 
 
+## A faction patrol meets you (Lanes._patrols, by run.patrol_mood): "stop" an inspection (open the hold: contraband,
+## the jokers, is taken; or refuse), "attack" a fight: its warships turn on you as hostile ships (Lanes.turn_hostile).
+## Reputation moves by run.rep_event. Words in EncounterLines (patrol_*); look and rules Claude's.
+func meet_patrol(g: Dictionary, mood: String) -> void:
+	var f := int(g.get("fac", -1))
+	var v := String(Data.FACTIONS[f].name) if f >= 0 else "Corith"
+	state = S.POPUP
+	_bot_wait = 0.5
+	var spec := {"bust": "trader", "color": _voice_color(v), "name": EncounterLines.name_for(v, rng), "who": "%s patrol" % v}
+	if mood == "attack":
+		for p in lanes.turn_hostile(g):
+			pirates.append(p)
+		var can_fold := ShipModules.components(run).has("fold")
+		spec["text"] = _say("patrol_attack", v)
+		spec["choices"] = [
+			{"text": EncounterLines.choice("fight"), "note": "Hull at risk", "note_color": Color(1.0, 0.45, 0.35),
+				"reply": _say("patrol_fight", "narrator"), "do": func() -> void:
+					if f >= 0:
+						run.rep_event(f, "fight_patrol")
+					_resume()},
+			{"text": EncounterLines.choice("fold"), "note": "Spice", "note_color": Color(1.0, 0.6, 0.2),
+				"enabled": can_fold and not run.dry(), "reason": EncounterLines.REASONS["no_fold" if not can_fold else "dry"],
+				"reply": _say("pirate_fold", "pirate"), "do": _fold_away},
+		]
+	else:
+		var found := 0
+		for c in run.hand:
+			found += 1 if Cards.is_joker(c) else 0
+		spec["text"] = _say("patrol_stop", v)
+		spec["choices"] = [
+			{"text": EncounterLines.choice("submit"), "note": "Contraband taken" if found > 0 else "",
+				"note_color": Color(1.0, 0.45, 0.35),
+				"reply": _say("patrol_found" if found > 0 else "patrol_clean", v), "do": func() -> void:
+					if found > 0:
+						for i in range(run.hand.size() - 1, -1, -1):
+							if Cards.is_joker(run.hand[i]):
+								run.hand.remove_at(i)
+								run.hand_from.remove_at(i)
+						run._sync()
+						if f >= 0:
+							run.rep_event(f, "contraband")
+					_resume()},
+			{"text": EncounterLines.choice("refuse_inspection"), "note": "Reputation", "note_color": Color(1.0, 0.6, 0.2),
+				"reply": _say("patrol_refused", v), "do": func() -> void:
+					if f >= 0:
+						run.rep_event(f, "refused_inspection")
+					_resume()},
+		]
+	_talk().open(spec)
+
+
 ## The encounter box (built on first use, over the HUD).
 func _talk() -> TalkBox:
 	if talk == null:
@@ -2052,7 +2085,7 @@ func _pay_pirates(demand: int) -> void:
 func nearest_port() -> int:
 	var nearest := 0
 	var nd := INF
-	for i in Data.markets_here():
+	for i in Data.markets():
 		var d := ship.position.distance_to(Data.planet_pos(i))
 		if d < nd:
 			nd = d
@@ -2093,6 +2126,7 @@ func _offer_tow() -> void:
 func _tow(port: int, cost: int) -> void:
 	run.gold -= cost
 	run.advance(3.0)
+	_take_news()
 	_clear_space()
 	_dock(port, false)
 
@@ -2121,6 +2155,11 @@ func _step_derelicts(delta: float) -> void:
 ## The ship has flown up to a trader (Traffic): its captain speaks in their house's voice (TalkBox, EncounterLines),
 ## buying what you carry or selling a good cheap.
 func meet_trader(t: Node3D) -> void:
+	if run.traders != null: # (since 2026-12-23 every trader is a real one with a hand: the made-up offers below are unused)
+		var i := int(t.get_meta("trader")) if t != null and is_instance_valid(t) and t.has_meta("trader") \
+				else (t.get_instance_id() if t != null else 0) % run.traders.list.size()
+		meet_lane_trader(i, _trader_voice(t))
+		return
 	var held: Array[int] = []
 	for g in Data.GOODS.size():
 		if run.cargo[g] > 0:
@@ -2128,7 +2167,7 @@ func meet_trader(t: Node3D) -> void:
 	state = S.POPUP
 	_bot_wait = 0.5
 	var v := _trader_voice(t)
-	var who := "House %s" % v if v != "trader" else "Free trader"
+	var who := v if v != "trader" else "Free trader"
 	if v == "Corith":
 		who = "The Throne"
 	var spec := {"bust": "trader", "color": _voice_color(v), "name": EncounterLines.name_for(v, rng), "who": who}
@@ -2136,7 +2175,7 @@ func meet_trader(t: Node3D) -> void:
 		# buys what you carry at a premium
 		var g: int = held[rng.randi_range(0, held.size() - 1)]
 		var q := run.cargo[g]
-		var each := roundi(Data.good_base(g) * rng.randf_range(1.3, 1.6))
+		var each := roundi(Data.good_base(g) * Cards.LOT * rng.randf_range(1.3, 1.6)) # a card is a lot
 		var vars := {"q": q, "good": String(Data.GOODS[g]["name"]), "total": q * each}
 		spec["text"] = _say("trader_buys", v, vars)
 		spec["choices"] = [
@@ -2146,10 +2185,10 @@ func meet_trader(t: Node3D) -> void:
 		]
 	else:
 		# sells a good cheap
-		var g := rng.randi_range(0, Data.GOODS.size() - 1)
-		var q := mini(rng.randi_range(4, 10), run.space())
-		var each := roundi(Data.good_base(g) * rng.randf_range(0.45, 0.7))
-		var shown := maxi(q, 4) # (with a full hold it still names a lot, dimmed)
+		var g: int = Cards.RANK_GOOD[rng.randi_range(0, Cards.RANK_GOOD.size() - 1)] # (goods that are cards)
+		var q := mini(rng.randi_range(1, 3), run.space()) # cards
+		var each := roundi(Data.good_base(g) * Cards.LOT * rng.randf_range(0.45, 0.7))
+		var shown := maxi(q, 1) # (with a full hold it still names a lot, dimmed)
 		var cost := shown * each
 		var vars := {"q": shown, "good": String(Data.GOODS[g]["name"]), "total": cost}
 		spec["text"] = _say("trader_sells", v, vars)
@@ -2162,17 +2201,72 @@ func meet_trader(t: Node3D) -> void:
 	_talk().open(spec)
 
 
-## Whose voice a trader speaks in: the house that holds the system it flies in, else a free trader.
+## A lane trader (RunState.traders, LaneTraders) shows its real hand (the user, 2026-12-23: "The npc traders should be
+## real traders, and should haul their hands behind them"): buy one of its cards (it asks more for one its own set
+## needs) or sell it one of yours (it pays gladly for one that completes its set); up to two deals, then Done.
+func meet_lane_trader(i: int, v := "trader", deals := 0) -> void:
+	var lt: LaneTraders = run.traders
+	var t: Dictionary = lt.list[i]
+	if int(t.side) >= 0:
+		v = String(Data.FACTIONS[int(t.side)].name)
+	state = S.POPUP
+	_bot_wait = 0.5
+	var want := "cheap cards"
+	match String(t.goal.kind):
+		"suit":
+			want = "%s cards" % String(Data.FACTIONS[int(t.goal.v)].name)
+		"rank":
+			want = String(Data.GOODS[Cards.RANK_GOOD[int(t.goal.v) - 2]].name)
+		"run":
+			want = "a run"
+	var choices: Array = []
+	if deals < 2 and not bot and SwapView.ON:
+		# its cards above, your hand below, the deal between (scripts/ui/swap_view.gd); the bot keeps the choices
+		choices.append({"text": EncounterLines.choice("swap"), "do": func() -> void: SwapView.open_for(self, i, v, deals)})
+	elif deals < 2:
+		var off := lt.offer(i)
+		for j in off.size():
+			var o: Dictionary = off[j]
+			choices.append({"text": EncounterLines.choice("lane_buy", {"card": "%s %s" % [String(Data.FACTIONS[Cards.suit(int(o.card))].name), Cards.name_of(int(o.card))]}), "note": "-%d" % int(o.ask),
+				"note_color": Icon.GOLD, "enabled": run.gold >= int(o.ask) and run.space() > 0,
+				"reason": EncounterLines.REASONS["gold" if run.space() > 0 else "hold"],
+				"reply": _say("trader_deal", v), "do": func() -> void:
+					lt.player_buy(i, j)
+					meet_lane_trader(i, v, deals + 1)})
+		var bids: Array = []
+		for k in run.hand.size():
+			var b := lt.bid(i, run.hand[k])
+			if int(b.gold) > 0:
+				bids.append([float(b.gold) * (2.0 if b.need else 1.0), k, b])
+		bids.sort_custom(func(a, b) -> bool: return float(a[0]) > float(b[0]))
+		for x in bids.slice(0, 2):
+			var k: int = x[1]
+			choices.append({"text": EncounterLines.choice("lane_sell", {"card": "%s %s" % [String(Data.FACTIONS[Cards.suit(run.hand[k])].name) if not Cards.is_joker(run.hand[k]) else "", Cards.name_of(run.hand[k])]}), "note": "+%d" % int(x[2].gold),
+				"note_color": Icon.GOLD, "reply": _say("trader_deal", v), "do": func() -> void:
+					lt.player_sell(i, k)
+					meet_lane_trader(i, v, deals + 1)})
+	choices.append({"text": EncounterLines.choice("done" if deals > 0 else "no"), "reply": _say("trader_no", v), "do": _resume})
+	_talk().open({"bust": "trader", "color": _voice_color(v), "name": EncounterLines.name_for(v, rng), "who": v if v != "trader" else "Free trader",
+		"text": _say("lane_offer", v, {"want": want}), "choices": choices})
+
+
+## Whose voice a trader speaks in: the faction that holds the system it flies in (Data.FACTIONS), the throne at
+## Corith, else a free trader.
 func _trader_voice(t: Node3D) -> String:
 	var p := t.position if t != null and is_instance_valid(t) else ship.position
 	var s := Data.system_at(p)
 	if s < 0:
 		return "trader"
-	var n := Data.system_name(s)
-	return n if EncounterLines.NAMES.has(n) else "trader"
+	if Data.system_name(s) == "Corith":
+		return "Corith"
+	var n := Data.faction_name(s)
+	return n if n != "" and EncounterLines.NAMES.has(n) else "trader"
 
 
 func _voice_color(v: String) -> Color:
+	for f: Dictionary in Data.FACTIONS:
+		if String(f.name) == v:
+			return f.col
 	return Lanes.HOUSE_GLOW.get(v, Icon.AMBER)
 
 
@@ -2181,7 +2275,7 @@ func _meet_wreck(d: Node3D) -> void:
 	state = S.POPUP
 	_bot_wait = 0.5
 	var g := rng.randi_range(0, Data.GOODS.size() - 1)
-	var q := rng.randi_range(2, 6)
+	var q := rng.randi_range(1, 2) # cards
 	var gold := rng.randi_range(20, 90)
 	var fits := mini(q, run.space())
 	var got := "%d gold" % gold if fits <= 0 else "%d %s and %d gold" % [fits, String(Data.GOODS[g]["name"]), gold]
@@ -2227,8 +2321,7 @@ func _step_traders(delta: float) -> void:
 
 func _trader_buys(g: int, q: int, each: int) -> void:
 	run.gold += q * each
-	run.cargo[g] = 0
-	run.paid[g] = 0
+	run.drop_good(g)
 	_resume()
 
 
@@ -2252,7 +2345,7 @@ func _bot_fly() -> Vector2:
 	if course < 0:
 		# one of the three nearest ports: a trader's hop, not a random port across the galaxy (a far pick took more than
 		# the smoke test's two minutes to reach, so it saw no dock)
-		var ports := Data.markets_here()
+		var ports := Data.markets()
 		ports.erase(docked_at)
 		var here := ship.position
 		ports.sort_custom(func(a: int, b: int) -> bool: return here.distance_to(Data.planet_pos(a)) < here.distance_to(Data.planet_pos(b)))
@@ -2267,8 +2360,6 @@ func _bot_fly() -> Vector2:
 	var to := target - ship.position
 	# go round stars
 	for s in Data.SYSTEMS.size():
-		if not Data.on_layer(s):
-			continue
 		var off := ship.position - Data.system_pos(s)
 		if off.length() < _star_stop(s, ship_pad() + 10.0) + 100.0: # its drawn surface where the ship would meet it
 			to += off.normalized() * 200.0
@@ -2306,3 +2397,47 @@ func _bot_port(delta: float) -> void:
 		run.repair()
 	course = -1
 	undock()
+
+
+## The territory game's news (RunState.news): one line each, a toast, never a pop-up; and when a system changed hands,
+## its capital station is repainted (Lanes.refresh_factions; fleets re-dress on their own at trip ends).
+func _take_news() -> void:
+	if state == S.FLY and not run.bribe_offer().is_empty():
+		meet_envoy(run.offer)
+	if run.news.is_empty():
+		return
+	for line in run.news:
+		hud.toast("map", line)
+	run.news.clear()
+	if lanes != null:
+		lanes.refresh_factions()
+
+
+## A rival's envoy offers a bribe to switch sides (RunState.bribe_offer; the user, 2026-12-23: "Maybe they can try to
+## bribe you to switch sides mid game via event"). Take it and switch, refuse (your side thanks you), or play along
+## (a smaller sum to sell one hand in their space; risky). Lines in EncounterLines "envoy_*".
+func meet_envoy(offer: Dictionary) -> void:
+	var f := int(offer.faction)
+	var v := String(Data.FACTIONS[f].name)
+	state = S.POPUP
+	_bot_wait = 0.5
+	var vars := {"gift": offer.say_gift, "side": Data.FACTIONS[run.side].name, "f": v}
+	_talk().open({"bust": "trader", "color": _voice_color(v), "name": EncounterLines.name_for(v, rng), "who": "%s envoy" % v,
+		"text": _say("envoy_offer", v, vars), "choices": [
+		{"text": EncounterLines.choice("switch", vars), "note": String(offer.say_gift), "note_color": Icon.GOLD,
+			"reply": _say("envoy_taken", v), "do": func() -> void:
+				var line := run.take_bribe()
+				hud.toast("map", line)
+				refit_ship()
+				if lanes != null:
+					lanes.refresh_factions()
+				_resume()},
+		{"text": EncounterLines.choice("refuse"), "note": "+300", "note_color": Icon.GOLD,
+			"reply": _say("envoy_refused", v), "do": func() -> void:
+				hud.toast("map", run.refuse_bribe())
+				_resume()},
+		{"text": EncounterLines.choice("along"), "note": "Risky", "note_color": Color(1.0, 0.6, 0.2),
+			"reply": _say("envoy_along", v), "do": func() -> void:
+				hud.toast("coin", run.play_along(), Icon.GOLD)
+				_resume()},
+	]})

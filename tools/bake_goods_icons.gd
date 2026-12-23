@@ -7,14 +7,23 @@ extends SceneTree
 ## Needs a renderer, so not --headless:
 ##   "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 400x400 -s res://tools/bake_goods_icons.gd
 ## then "$G" --headless --path . --import
+## -- --only=salt,grain bakes only those. Retired goods (a "retired" row: Parts) are never baked: their models share
+## palette cells with newer goods now and would come out in the wrong colours; their old pictures stay as they are.
 
 const ICON := 160
 const OUT := "res://assets/ui/goods"
 const TILT := -14.0 # degrees, as the trade screen's camera
 const TURN := 20.0 # degrees round the upright axis, so the pictures have depth
+const MARBLE_AT := 3.0 # seconds: the spice marbles are pictured at this moment of their loops
+
+
+var only: Array = []
 
 
 func _initialize() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--only="):
+			only = Array(a.substr(7).split(","))
 	_run()
 
 
@@ -43,6 +52,8 @@ func _run() -> void:
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	for g in Data.GOODS.size():
 		var key := String(Data.GOODS[g]["name"]).to_lower()
+		if bool(Data.GOODS[g].get("retired", false)) or (not only.is_empty() and not only.has(key)):
+			continue
 		var path := "res://assets/models/goods/%s.glb" % key
 		if not ResourceLoader.exists(path):
 			path = "res://assets/models/goods/crate.glb"
@@ -52,6 +63,11 @@ func _run() -> void:
 		var box := AABB()
 		var first := true
 		for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+			if mi.name.begins_with("Marble"): # a spice marble keeps its own material, held at a good moment
+				var mm := (mi.get_active_material(0) as ShaderMaterial).duplicate() as ShaderMaterial
+				mm.set_shader_parameter("still", MARBLE_AT)
+				mi.material_override = mm
+				continue
 			mi.material_override = mat
 		await process_frame
 		for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):

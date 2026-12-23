@@ -51,7 +51,7 @@ func _draw() -> void:
 			best_pos = main.planets[i].position + Vector3(0, Data.planet_radius(i) * k * 1.1, 0)
 			best_col = Color(1.0, 0.85, 0.45) if i == main.course else Color(1.0, 0.9, 0.8)
 	for s in Data.SYSTEMS.size():
-		if s == here or not Data.on_layer(s): # (other layers' systems are unnamed points)
+		if s == here:
 			continue
 		var pos := Data.system_pos(s)
 		var a := _angle_off(from, fwd, pos)
@@ -67,7 +67,7 @@ func _draw() -> void:
 	var toll_ok := true
 	if main.gates != null:
 		for i in main.gates.gates.size():
-			if not main.gates.on_layer(i):
+			if not main.gates.here(i):
 				continue
 			var g: Dictionary = main.gates.gates[i]
 			var gp: Vector3 = g["pos"]
@@ -84,8 +84,6 @@ func _draw() -> void:
 	# the destinations between the systems: Sgr A*, nebulae, the pulsar, comets (scripts/wonders.gd)
 	if main.wonders != null:
 		for k in main.wonders.count():
-			if not main.wonders.on_layer(k):
-				continue # another layer's: a faint point, not named
 			var wp := main.wonders.pos(k)
 			var a := _angle_off(from, fwd, wp)
 			if a < best_angle:
@@ -106,6 +104,13 @@ func _draw() -> void:
 		_mark(cam, p.position, Color(1.0, 0.3, 0.2), 18.0, false)
 	for d in main.derelicts:
 		_mark(cam, d.position, Color(0.4, 0.8, 1.0), 18.0, true)
+	# the band with your stolen hand (Piracy.stolen), while it can be caught: a red ring, an arrow at the edge
+	var pir = main.lanes.piracy if main.lanes != null else null
+	if pir != null and not (pir.stolen as Dictionary).is_empty():
+		var sh = pir.stolen.ship
+		var at: Vector3 = (sh as Node3D).position if sh != null and is_instance_valid(sh) else pir.stolen_at()
+		if at != Vector3.INF:
+			_mark(cam, at, Color(1.0, 0.25, 0.2), 22.0, true)
 	if best_text != "" and not cam.is_position_behind(best_pos):
 		var sp := cam.unproject_position(best_pos)
 		draw_string_outline(font, sp + Vector2(-200, -14), best_text, HORIZONTAL_ALIGNMENT_CENTER, 400, 28, 6, Color(0, 0, 0, 0.7))

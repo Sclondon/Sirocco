@@ -11,6 +11,7 @@ extends Node
 
 const SCALE := 0.25 # the slope picture's size, a share of the screen's
 const MAX_MASKS := 8
+const MAX_LINES := 4 # strips kept unbent (beams), see _lines
 const PROBE_AT := 40 # the ribbon frame on which the slope picture is read back once
 
 var galaxy: Galaxy
@@ -73,7 +74,7 @@ func setup(g: Galaxy, mesh: Mesh, base: float, spread: float, wide: float) -> vo
 func _process(_delta: float) -> void:
 	if _vp == null:
 		return
-	var on := galaxy._ribbon.is_visible_in_tree() or _warm > 0
+	var on := galaxy.lens_on() or _warm > 0 # (folds and highliners only: the small wake keeps to the ribbon)
 	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 	_rect.visible = on
 	if not on:
@@ -143,6 +144,49 @@ func _masks(c: Camera3D, sz: Vector2) -> void:
 		arr[i] = list[i]
 	_mat.set_shader_parameter("masks", arr)
 	_mat.set_shader_parameter("mask_count", list.size())
+	_lines(c, sz)
+
+
+## Long thin things standing out of the plane across the wake (the Crab Pulsar's beams, Wonders.beams): screen
+## strips from end to end, as wide as drawn, with no shift on or from them, as the ships. Bent, a beam broke where it
+## crossed a crest (the coordinator's still, 2026-12-23).
+func _lines(c: Camera3D, sz: Vector2) -> void:
+	var segs := PackedVector4Array()
+	var wide := PackedFloat32Array()
+	segs.resize(MAX_LINES)
+	wide.resize(MAX_LINES)
+	var n := 0
+	var w = main.get("wonders") if main != null else null
+	if w != null and w.get("beams") is Array:
+		for b in w.beams:
+			if n >= MAX_LINES or not is_instance_valid(b) or not b.is_visible_in_tree():
+				continue
+			var t: Transform3D = b.global_transform
+			var a: Vector3 = t.origin
+			var e: Vector3 = t * Vector3(0, 0, 1)
+			var near_end := c.global_position + (-c.global_transform.basis.z) * (c.near + 0.5)
+			# clip the strip to the camera's front side (a beam can run past it)
+			var fwd := -c.global_transform.basis.z
+			var da := (a - near_end).dot(fwd)
+			var de := (e - near_end).dot(fwd)
+			if da < 0.0 and de < 0.0:
+				continue
+			if da < 0.0:
+				a = a.lerp(e, da / (da - de))
+			elif de < 0.0:
+				e = e.lerp(a, de / (de - da))
+			var sa := c.unproject_position(a)
+			var se := c.unproject_position(e)
+			# its drawn half width: the plume's width (the scale's x, a cross of two cards) at the nearer end
+			var half: float = t.basis.x.length() * 0.5
+			var pn := a if da < de else e
+			var px := (c.unproject_position(pn + c.global_transform.basis.x * half) - c.unproject_position(pn)).length()
+			segs[n] = Vector4(sa.x / sz.x, sa.y / sz.y, se.x / sz.x, se.y / sz.y)
+			wide[n] = clampf(px, 2.0, 40.0) + 3.0
+			n += 1
+	_mat.set_shader_parameter("lines", segs)
+	_mat.set_shader_parameter("line_w", wide)
+	_mat.set_shader_parameter("line_count", n)
 
 
 ## Some renderers write the 3D picture as sRGB (it would warp the stored shift); read a pixel holding 0.5 once and

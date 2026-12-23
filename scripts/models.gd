@@ -86,10 +86,74 @@ static func house_ship(model_name: String) -> Node3D:
 
 ## Hull h as the player flies it: a carrier, its model drawn Data.CARRIER_SCALE times its size. The root is scaled,
 ## so the engine glow (a child, placed and sized in model metres) grows with it. (Ship previews reframe it anyway.)
+## A house design (a "house:<model>" row, the user's "use your planet's ship") is fitted to the row's size first:
+## the glb's own children are scaled by hull_fit(h), so Main's box (_model_box), muzzles, bay, orbit floor, console
+## clearance, the tow's start and the gates' ghost all read the fitted hull the same as a fleet hull's.
 static func hull_ship(h: int) -> Node3D:
-	var m := fleet(String(Data.HULLS[h]["model"]))
+	var model := String(Data.HULLS[h]["model"])
+	var m: Node3D
+	if model.begins_with("house:"):
+		m = house_ship(model.substr(6))
+		var k := hull_fit(h)
+		for c in m.get_child(0).get_children():
+			if c is Node3D:
+				(c as Node3D).transform = (c as Node3D).transform.scaled(Vector3.ONE * k)
+	else:
+		m = fleet(model)
 	m.scale = Vector3.ONE * Data.CARRIER_SCALE
 	return m
+
+
+# The engine colour of a house design flown by the player (pale cyan-white, no side's colour), and no banner light,
+# so you are never taken for that side's patrol at a glance (the coordinator's brief). Claude's pick.
+const PLAYER_ENGINE := {"col": Color(0.55, 0.95, 1.0), "core": Color(0.92, 1.0, 1.0)}
+static var _fits := {}
+
+
+## How much a house design is scaled to stand as hull h: the row's size (its largest dimension, m) over the model's
+## own, measured once from the glb. 1 for fleet hulls.
+static func hull_fit(h: int) -> float:
+	var model := String(Data.HULLS[h]["model"])
+	if not model.begins_with("house:"):
+		return 1.0
+	if not _fits.has(model):
+		var n := house_ship(model.substr(6))
+		var box := AABB()
+		var first := true
+		for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+			var t := Transform3D.IDENTITY
+			var p: Node = mi
+			while p != null and p != n:
+				if p is Node3D:
+					t = (p as Node3D).transform * t
+				p = p.get_parent()
+			var b := t * mi.get_aabb()
+			box = b if first else box.merge(b)
+			first = false
+		n.free()
+		var big := maxf(box.size.x, maxf(box.size.y, box.size.z))
+		_fits[model] = float(Data.HULLS[h]["size"]) / big if big > 0.01 else 1.0
+	return float(_fits[model])
+
+
+## Hull h's engine glow row, in the hull's own metres (EngineGlow.setup): a fleet hull's row as it is; a house design
+## its house's nozzles (Data.HOUSE_SHIPS) fitted by hull_fit, in PLAYER_ENGINE's colours.
+static func hull_engine(h: int) -> Dictionary:
+	var model := String(Data.HULLS[h]["model"])
+	if not model.begins_with("house:"):
+		return Data.HULLS[h].get("engine", {})
+	var e: Dictionary = Data.engine_for(model).duplicate(true)
+	var k := hull_fit(h)
+	var noz: Array = []
+	for v: Vector3 in e.get("nozzles", []):
+		noz.append(v * k)
+	e["nozzles"] = noz
+	for key in ["size", "len", "ring"]:
+		if e.has(key):
+			e[key] = float(e[key]) * k
+	e["col"] = PLAYER_ENGINE["col"]
+	e["core"] = PLAYER_ENGINE["core"]
+	return e
 
 
 ## A carrier's fighter of `kind` (Data.FIGHTER_KINDS: interceptor, bomber, drone, scout), from
@@ -108,7 +172,7 @@ static func fighter(kind: String = "interceptor") -> Node3D:
 static func planet(i: int) -> Node3D:
 	var look := Data.planet_look(i)
 	var radius := Data.planet_radius(i)
-	var key := Data.planet_name(i).to_lower()
+	var key := Data.planet_key(i)
 	var sun := Data.system_pos(Data.planet_system(i))
 	var sun_col: Color = Data.SYSTEMS[Data.planet_system(i)]["col"]
 	var root := Node3D.new()
@@ -204,7 +268,7 @@ static func planet(i: int) -> Node3D:
 		ms.rings = 12
 		var mm := ShaderMaterial.new()
 		mm.shader = PLANET_SHADER
-		_map(root, mm, "surface", "res://assets/planets/%s_surface.png" % String(sc[4]))
+		_map(root, mm, "surface", "res://assets/planets/%s_surface.png" % String(sc[4]), false) # (tiny always: the small map)
 		mm.set_shader_parameter("liquid_shine", 0.0)
 		mm.set_shader_parameter("land_rough", 0.95)
 		mm.set_shader_parameter("atmo_strength", 0.0)
@@ -262,18 +326,76 @@ static func _annulus(r0: float, r1: float, seg: int) -> ArrayMesh:
 
 ## Notes a map to load later: planet maps are loaded only while their system is near (Main.set_system_maps), so
 ## the 46 bodies' textures are never all in memory at once on a phone.
-static func _map(root: Node3D, m: Material, param: String, path: String) -> void:
-	root.set_meta("maps", (root.get_meta("maps", []) as Array) + [[m, param, path]])
+## `detail` false keeps it at the small map even up close (scenery moons). Tiers: MAP_TIERS below.
+static func _map(root: Node3D, m: Material, param: String, path: String, detail := true) -> void:
+	root.set_meta("maps", (root.get_meta("maps", []) as Array) + [[m, param, path, detail]])
 
 
-## Loads (on) or lets go of (off) every map a planet node noted with _map.
-static func set_maps(root: Node3D, on: bool) -> void:
+## Decision: planet maps by drawn size (the coordinator, 2026-12-23: "a small version for the far bodies of the
+## active system, the full map only for the one or two you're near, eased in before it's noticeable"; no lower
+## resolution up close). Each surface and cloud map has copies at 256x128 (assets/planets/small/) and 512x256
+## (mid/), made by tools/bake_small_maps.gd. A body draws the smallest that still gives at least a texel a pixel
+## across its disc (Main._map_detail picks the tier, loads the next one in the background and puts it on here), so at
+## each switch the bigger map's mip level is the smaller map's size and nothing changes on screen; the full 1024x512
+## map only for the one or two you're near. Memory a map (RGBA8 with mips): 0.17 MB small, 0.67 mid, 2.8 full.
+## Mipmapping and on-demand loading of a lower level is the usual texture streaming; Godot 4 has none built in.
+const MAP_TIERS := ["small", "mid", ""] # 0, 1, 2 = full
+
+
+## The map at tier t (0 small, 1 mid, 2 full) for a full map's path, or the full path when there is no copy.
+static func tier_path(path: String, t: int) -> String:
+	if t >= 2:
+		return path
+	var s := path.get_base_dir() + "/" + String(MAP_TIERS[t]) + "/" + path.get_file()
+	return s if ResourceLoader.exists(s) else path
+
+
+static func small_path(path: String) -> String:
+	return tier_path(path, 0)
+
+
+## The maps of a planet node at tier t that set_detail would load (only those with smaller copies).
+static func tier_paths(root: Node3D, t: int) -> PackedStringArray:
+	var out := PackedStringArray()
 	for e: Array in root.get_meta("maps", []):
-		var tex: Texture2D = load(String(e[2])) if on else null
-		if e[0] is ShaderMaterial:
-			(e[0] as ShaderMaterial).set_shader_parameter(String(e[1]), tex)
-		else:
-			(e[0] as StandardMaterial3D).albedo_texture = tex
+		if _tiered(e) and not out.has(tier_path(String(e[2]), t)):
+			out.append(tier_path(String(e[2]), t))
+	return out
+
+
+static func _tiered(e: Array) -> bool:
+	return e.size() > 3 and bool(e[3]) and small_path(String(e[2])) != String(e[2])
+
+
+## The tier a planet node draws now (0 until Main raises it).
+static func tier(root: Node3D) -> int:
+	return int(root.get_meta("tier", 0))
+
+
+## Loads (on) or lets go of (off) every map a planet node noted with _map, at its tier (set_detail).
+static func set_maps(root: Node3D, on: bool) -> void:
+	if not on:
+		root.set_meta("tier", 0) # (back on, it starts small and Main decides again)
+	var t := tier(root)
+	for e: Array in root.get_meta("maps", []):
+		_put(e, load(tier_path(String(e[2]), t if _tiered(e) else 0)) if on else null)
+
+
+## Puts a planet's maps at tier t (only on a planet whose maps are on: its system is drawn).
+static func set_detail(root: Node3D, t: int) -> void:
+	if tier(root) == t:
+		return
+	root.set_meta("tier", t)
+	for e: Array in root.get_meta("maps", []):
+		if _tiered(e):
+			_put(e, load(tier_path(String(e[2]), t)))
+
+
+static func _put(e: Array, tex: Texture2D) -> void:
+	if e[0] is ShaderMaterial:
+		(e[0] as ShaderMaterial).set_shader_parameter(String(e[1]), tex)
+	else:
+		(e[0] as StandardMaterial3D).albedo_texture = tex
 
 
 ## Star s: its disc with the shared star shader (Data.SYSTEMS colours), a corona and a wide soft glow, both

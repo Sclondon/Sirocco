@@ -37,61 +37,60 @@ The user (2026-12-21): "Lets have 12 systems that make up the great houses and a
 system should be added as well, and planets should have moons you can visit / orbit as well (and for gas giants with
 many, some out of plane you can't, theyre just for setting.)", then "the galaxy should be the milky way and the
 systems based on real stars", then "yes the center of the milky way is the center of the map", "Their positions
-should be accurate" and, on layers, "Instead of everything being on the same plane, lets add layers you can switch
-between, the current layer being the top" and "Obviously other systems and anything can go on the other layers".
+should be accurate". (Layers came and went: see "One plane" below.)
 Every system sits on a real star, cluster or star-forming region at its REAL place (`Data.SYSTEMS`: `real`, `type`,
 galactic longitude `l`, latitude `b`, distance `ly`): `Data.system_pos` is `Data.galactic(l, ly x cos b)` (the
-galaxy agent's mapping: Sagittarius A* at the origin, the Sun 3200 toward +z, directions true, distance squeezed), and
+galaxy agent's mapping: Sagittarius A* at the origin, the Sun 3520 toward +z (3200 before one plane), directions true, distance squeezed), and
 nothing is nudged by hand. Values looked up 2026-12-21: maser parallaxes from Reid et al. 2019 (VizieR J/ApJ/885/131),
 globular clusters from Baumgardt & Vasiliev 2021, stars from Gaia-era papers (Eta Carinae 2.3 kpc, LBV 1806-20 8.7
 kpc Bibby 2008, Westerlund 1 ~4.1 kpc, Rho Cassiopeiae 2.8 kpc). The core is the middle of the map: to have systems
 round it, the houses moved from their first near stars (Alpha Centauri, Vega...) to objects spread over the disc,
-the Perseus and Outer arms, Norma, and one beyond the core (Claude's picks, keeping 1250+ between any two on a
-layer and the throne clear of Sgr A* itself). The throne, Corith, is LBV 1806-20, one of the most luminous stars
+the Perseus and Outer arms, Norma, one beyond the core and globular clusters of the halo (Claude's picks, keeping
+1450+ between any two, reaches clear, and the throne clear of Sgr A* itself). The throne, Corith, is LBV 1806-20, one of the most luminous stars
 known, 590 from Sgr A*. Sol stays on the Sun.
 
-**Layers.** A layer is a slice of real height over the galaxy's mid-plane (ly x sin b): within 1000 ly of it is the
-plane (layer 0), above is layer +1, below is layer -1 (`Data.layer_for`, `LAYER_SLICE_LY`; nearly every disc object
-is within a few hundred ly, so the other layers hold the globular clusters of the halo). Every layer is flown on the
-same flat plane (the ship stays at y 0); only the layer flown (`Data.current_layer`) is live: its systems are drawn
-whole, caught, docked at and met, and the others show as faint star points `LAYER_GAP` (220) above or below it,
-unnamed (`Data.layer_y`). `Main.switch_layer(dir)` swoops the world up or down past the ship over 1.5 s (the stick,
-throttle and guns work throughout, as in the orbit swoop); the new layer becomes the one flown halfway, and ships,
-shots and wrecks of the old one stay behind. Not while over a body, folding, mid-switch or with pirates on you
-(Claude's pick). Keys PageUp / PageDown for now; the console's control is the console agent's. Destinations take a
-layer the same way (the galaxy agent's; the Cat's Eye is on +1). Two houses live on the layer above: Rusk (Omega
-Centauri, with Ochre, a spice world) and Aurelline. The systems with no house there and below have made-up names.
+**One plane** (the user, 2026-12-23: "I'm not sure layers are adding anything", then "Yes lets remove layers and put
+everything in"). From 2026-12-21 to 2026-12-23 the systems were on three layers by their real height (ly x sin b),
+flown one at a time with a dive between them (git tag `layers-v1` holds that version). Now all 25 systems and every
+destination are on the one plane, at d x cos b; the real height is not drawn. To fit them all with every pair 1450+
+apart and reaches clear, the map is 1.1x larger (`Data.GAL_CORE` 3520, the galaxy's haze square scaled to match:
+`HAZE_MID` 1210, `HAZE_HALF` 5610), twelve systems moved to new real objects, and nine names traded places so each
+faction's houses lie near its seat (a name keeps its planets, house, stock and danger; the place keeps the real
+object and the star). The four spice worlds, one per faction: Ochre (Rusk), Ember (now at Aurelline), Cerule (now
+at Lirr) and Carmine (new, at Sable, Karst's). Still nearer a rival seat than their own: Astrel (Ossuren 2544
+against Karst 2852) and Aurelline (Vael 3013 against Nacre 3185); no real place within the rules fixes those.
+The galaxy keeps the old middle layer's look (the top 25 under the plane, the bulge through it); the deep stars and
+lower haze sheets made for the lower layer are gone. Real objects and the trade are Claude's picks.
 Stars are drawn at sizes by type (60 to 150); five have a companion drawn beside them (`pair`, scenery). Reach per
-system 420 to 820. The map spans ~7300 x 10200 on the layers; `WORLD_EDGE` 6900 from Sgr A*. The real name shows
-small on the zoomed star chart only.
+system 420 to 820. `WORLD_EDGE` 6900 from Sgr A*. The real name shows small on the zoomed star chart only.
 
-| # | House | Real object, layer | Planets (capital first; moons under their planet) |
+| # | House | Real object | Planets (capital first; moons under their planet) |
 | --- | --- | --- | --- |
-| 0 | Ossuren (home) | Rho Cassiopeiae (yellow hypergiant), 0 | Zahra, Ennedi |
-| 1 | Vael | NGC 3603 (young massive cluster), 0 | Nefta, Kesh, Ourika |
-| 2 | Karst | Westerlund 1 (red supergiant W26), 0 | Siwa, Tamar |
-| 3 | Aurelline | G097.53+03.18 (Outer arm), **+1** | Dakhla, Hadra |
-| 4 | Nacre | Sh2-269 (Perseus arm), 0 | Corvel, Brisk (no port) |
-| 5 | Rusk | Omega Centauri (globular), **+1** | Ochre (spice world), Tallow (gas, no port; moon Sennet) |
-| 6 | Astrel | W51 (pair), 0 | Vesper, Grail |
-| 7 | Verdane | G075.29+01.32 (Outer arm), 0 | Lumen (moon Pell, no port), Halcyon (no port) |
-| 8 | Corith, the throne | LBV 1806-20, 0 | Aurel, Regalia (gas, no port; moon Crest), Bastion |
-| 9 | Lirr | G007.47+00.05, beyond the core (pair), 0 | Cinder, Mire (no port) |
-| 10 | Rhime | G048.60+00.02, Perseus arm (pair), 0 | Glacis, Pale (gas, no port; moon Sleet, no port) |
-| 11 | Solenne | G031.24-00.11, Perseus arm, 0 | Mirage, Ember (spice world) |
-| 12 | Sable | Eta Carinae (pair), 0 | Shroud, Cerule (spice world) |
-| 13 | Sol | the Sun, 0 | Mercury, Venus, Earth (Moon), Mars, Jupiter (Io, Europa, Ganymede, Callisto), Saturn (Titan), Uranus, Neptune |
-| 14 | Ivren | M13, +1 | Halde, Wenna |
-| 15 | Calder | M5, +1 | Brae, Tolt |
-| 16 | Thessa | M56, +1 | Cairn, Mereth |
-| 17 | Ombral | M14, +1 | Sorrel, Parr |
-| 18 | Fenn | NGC 4147, +1 | Ashby, Wick |
-| 19 | Yarrow | 47 Tucanae, -1 | Tarn, Gorse |
-| 20 | Sedge | M15, -1 | Quill, Dross |
-| 21 | Varn | M22, -1 | Lusk, Scree |
-| 22 | Ilis | M54 (heart of the Sagittarius dwarf galaxy, beyond the core), -1 | Rook, Hollin |
-| 23 | Tamsin | NGC 2808, -1 | Fable, Gloam |
-| 24 | Orrin | NGC 1851, -1 | Wold, Cress |
+| 0 | Ossuren (home) | Rho Cassiopeiae (yellow hypergiant) | Zahra, Ennedi |
+| 1 | Vael | NGC 3603 (young massive cluster) | Nefta, Kesh, Ourika |
+| 2 | Karst | Westerlund 1 (red supergiant W26) | Siwa, Tamar |
+| 3 | Aurelline | NGC 2298 (globular) | Dakhla, Hadra, Ember (spice world) |
+| 4 | Nacre | Sh2-269 (Perseus arm) | Corvel, Brisk (no port) |
+| 5 | Rusk | G097.53+03.18 (Outer arm) | Ochre (spice world), Tallow (gas, no port; moon Sennet) |
+| 6 | Astrel | W51 (pair) | Vesper, Grail |
+| 7 | Verdane | G240.31+00.07 (Perseus arm) | Lumen (moon Pell, no port), Halcyon (no port) |
+| 8 | Corith, the throne | LBV 1806-20 | Aurel, Regalia (gas, no port; moon Crest), Bastion |
+| 9 | Lirr | NGC 5286 (globular) | Cinder, Mire (no port), Cerule (spice world) |
+| 10 | Rhime | Eta Carinae (pair) | Glacis, Pale (gas, no port; moon Sleet, no port) |
+| 11 | Solenne | G075.29+01.32 (Outer arm) | Mirage |
+| 12 | Sable | G031.24-00.11 (Perseus arm) | Shroud, Carmine (spice world) |
+| 13 | Sol | the Sun | Mercury, Venus, Earth (Moon), Mars, Jupiter (Io, Europa, Ganymede, Callisto), Saturn (Titan), Uranus, Neptune |
+| 14 | Ivren | IC 1257 (globular) | Halde, Wenna |
+| 15 | Calder | NGC 5634 (globular) | Brae, Tolt |
+| 16 | Thessa | NGC 6426 (globular) | Cairn, Mereth |
+| 17 | Ombral | NGC 6356 (globular) | Sorrel, Parr |
+| 18 | Fenn | G048.60+00.02 (Perseus arm) | Ashby, Wick |
+| 19 | Yarrow | BH 176 (globular) | Tarn, Gorse |
+| 20 | Sedge | Pal 1 (globular) | Quill, Dross |
+| 21 | Varn | NGC 5986 (globular) | Lusk, Scree |
+| 22 | Ilis | M54 (heart of the Sagittarius dwarf galaxy, beyond the core) | Rook, Hollin |
+| 23 | Tamsin | NGC 1261 (globular) | Fable, Gloam |
+| 24 | Orrin | G007.47+00.05 (beyond the core) | Wold, Cress |
 
 Sol is scaled to game distances (orbits 200-760, Jupiter 74 and Earth 30 across in radius, not true ratios) and uses
 real names and looks: Earth's map by latitude (green tropics, desert belts, forest, tundra, ice caps; `kind` "earth"),
@@ -139,7 +138,7 @@ loaded only while their system is drawn (`Models.set_maps`, from `Main._scale_sy
 | | Moon | Glass | Relics |
 | | Europa | Water | Relics |
 | | Titan | Ore | Relics |
-| Layers +1 and -1 | (two ports per system) | see each row's cheap / dear in `Data.PLANETS` | |
+| Systems 14-24 | (two ports per system) | see each row's cheap / dear in `Data.PLANETS` | |
 
 No port wants what another port of its own system makes, so the money is in the trips between systems. Systems,
 planets, looks, places and trades are Claude's picks.
@@ -459,6 +458,49 @@ long tubes). What we picked, from the coordinator's brief:
   free. Words in `encounter_lines.gd` (voice "keeper", "Highliner Authority"; names are placeholders).
 - `tools/toll_check.gd` flies all of it: pay, turn round inside, the second passage, turn away, too poor, folding at
   a shut mouth.
+- The table above is for the old nine fixed pairs. Since the highliners move, a pair's toll is worked out from
+  wherever it is parked (the same sum); retuning for the scarcer tubes is milestone 3 of the moving highliners.
+
+### Moving highliners (the user's ask; the schedule, rules and numbers Claude's picks)
+The user (2026-12-23, through the coordinator): "There should only ever be 6, and they should move around the map" (and, while there were layers, "And they should
+do cross layer"; gone with the layers); then "Do the highliners teleport? They should actually move around".
+- **Six tubes, three pairs.** Each pair parks 12-20 days (its own clock; the first stops are staggered), then both
+  ends fly to a new place as ships. Under way they can't be crossed (the mouths are dark) but are drawn, solid and met.
+- **The journey** (since 2026-12-23; it replaced the fold-away): the mouths go dark and lights run along the hull
+  (0.3 day), each tube swings slowly onto its course (0.8 day), its engines (four glows the size of houses and a long
+  plume at the end it flies from) light, and it flies its own way, round anything solid (planned once when it leaves:
+  bends beside what is in the way, smoothed, then eased clear), at 320 units a day (twice cruise) with 0.8 day to
+  get up to speed and to stop, a big slow bow wave in the wake lens the whole way. At the new place it turns to its
+  new axis (0.8 day) and waits dark; the pair lights up and opens (0.3 day) when the later one is in. A tube flies
+  nose first whichever end turns least (the tube is the same both ends), and the ends are matched to the new places
+  the shorter way round. Journeys come to 5-10 days.
+- **Near enough**: a new stop is taken only if the journey is at most a third of its life (journey and the days it
+  will stand), by the ways as they will be flown; if none of 80 fits, the shortest found. Over 150 days a pair is
+  open about two thirds of the time (62-69%); the worst journey was 41% of its stop.
+- **Where next**: each end is scored by gap (far apart is better; under 1800 is never picked), days since that place
+  was last visited (capped at 60) and a random share; Sol and the core get a bonus 30% of the time. Ends come from
+  every system and the core. An end is
+  placed by the old rules (just past the system's furthest planet, up to 50 degrees round, clear of other systems)
+  and also 700 from every other tube, including the stretch a leaving tube runs out along, clear of
+  stations and waystations, and off the trade lanes when that fits.
+- **The same each run with the same seed**: the run's own seed (from its random generator) and the day decide every
+  stop; another run, other stops.
+- **Never with you in it**: a pair waits past its day while the player is in either tube, lined up to enter, inside
+  a paid passage or with the camera still behind; its journey starts from when it went.
+- **In the way**: ships ahead of a moving tube (up to 260 ahead while its engines burn) and beside it are eased
+  aside at up to 40 units a second, gentler further off, never shoved; its hull slides them along with no bump.
+  Far off it is a moving point of light, by the same curve as a parked one.
+- **The chart** shows each tube that is there, its link, days left, and in the last
+  3 days the next stop, faint and dashed; a tube on its way where it is now, a dashed course to its new place, the
+  days until the pair opens and a faint link between the two new places. The planner leaves out tubes that will have gone by the time you get there. A planned tube that leaves anyway: the
+  keeper says "the highliner has gone" (`tube_gone`), and the route is planned again.
+- **Crossing** is seamless: same heading and speed, the far side seen through the mouth, and once out the far end's
+  system is the active one.
+- **Lane traffic** no longer runs through tubes (so it never waits on one).
+- Measured on one plane (`tools/highliner_check.gd --log`, 150 days, 2026-12-23, flying): at most six tubes, two
+  parked tubes never within 1012, 18 stops, open 67% of the time, longest journey 10.1 days. `--event` sets the
+  ship beside a tube's way: it passes 88 off the hull with no step over 2.7 a frame, bow wave on, and opens at its
+  new places.
 
 ### Ship effects (the user's ask; looks Claude's picks)
 Every hull has its own engine glow, set in its row of `Data.HULLS` and placed on that model's nozzles: Drifter four
@@ -475,6 +517,259 @@ when near a planet, star chart. Keys are extra shortcuts. Symbols over words; nu
 ### Placeholders to replace
 Planet, wreck and star looks (Godot primitives; the ships are the user's fleet models now); the UI's drawn symbols and plain dark
 panels (to be concepted when the look is set); the name Sirocco and the system and planet names.
+
+### Card trading (branch `cards`, milestone 1; the user's asks, the rules and numbers Claude's picks)
+The user (2026-12-23): "i think it might be interesting to turn trading into a card game rather than pure money",
+then "I dont need a separate game for the card game just implement it", "Yes lets do poker hands but I'm not sure I
+like those suits, I feel like the spice should be like, a fave card you know? A 2 is a low value common commodity,
+higher are rarer like gold or relics or whatever", and "The suit should instead be the faction, maybe lets make only
+4 factions"; the four below were approved ("Yes rhats good").
+- **Rank is the commodity**, common to rare (`Cards.RANK_GOOD`): 2 Water, 3 Salt, 4 Ore, 5 Grain, 6 Glass, 7 Parts,
+  8 Silk, 9 Medicine, 10 Gold, J Spice, Q Rose, K Azure, A Relics; the joker is contraband. Salt, Grain, Medicine and
+  Gold are new `Data.GOODS` rows (9-12). The goods' bases climb about 1.3x a rank (Water 24 to Relics 560); a card
+  is a lot of `Cards.LOT` (2.5) crates at the port's price, so a Drifter's 8 cards carry what its 20 crates did.
+  A card feels a port's cheap or dear lean only to the power `RunState.LEAN_POW` (0.5: cheap 0.74, dear 1.32), so a
+  plain cheap-to-dear haul is about 1.8x and sets are the big money. Each card bought or sold moves its good's price
+  there by `CARD_STEP` (6%). Fuel is cheaper than the goods market had it: `RunState.FUEL_BASE` 60 a tank unit (was
+  140, priced for 20-crate holds), 29 to 166 gold by the spice price's lean; a hop inside a system ~0.5 units, a jump
+  between systems ~2.2. The run starts with 800 gold (was 600).
+- **Suit is the faction** whose worlds made the crate (`Data.FACTIONS`, the coordinator's four, approved): Ossuren
+  (with Rusk, Solenne), Vael (Rhime, Lirr), Karst (Sable, Astrel), Nacre (Verdane, Aurelline). The other eight houses
+  are no longer factions; their systems, planets and ship designs stay, flying in their faction's fleet. Corith, Sol
+  and the unclaimed systems are nobody's and deal every suit alike (`RunState.NOBODY_SUIT`), so they are where pairs
+  are matched; faction ports deal mostly their own suit (`OWN_SUIT` 1 against `OTHER_SUIT` 0.12), so flushes are
+  built in one faction's space. Ports per suit (layer +1 / 0 / -1): Ossuren 2/4/0, Vael 0/5/0, Karst 0/6/0, Nacre
+  2/2/0, nobody 10/8/12 (`tools/card_suits.gd`). The lower layer has no faction seat: its tables are all mixed suits.
+- **Sets** (`Cards.meld`, `KINDS`) multiply the cards' summed sale there: pair 1.6, two pair 2.0, three 2.4, run of
+  3 2.0, of 4 2.8, of 5 3.8 (one suit x1.3, so a straight flush 4.9), flush of 4 2.4, of 5 3.2, full house 3.4, four
+  of a kind 4.2. Selling a hand groups it the best way (`Cards.partition`: exact up to 8 cards, a greedy pass above).
+  Four Waters at base: 1,008 gold against 252 to buy them.
+- **Wants**: each port wants one thing (`Cards.want`): another faction's suit, one commodity, runs, sets or the
+  spices; a set that answers it pays x2 once, then the port is sated for 3 days (`RunState.sated_until`).
+- **Tables**: a port lays out 3 + dev + res cards (3-9) from its back room every 3 days, never three of a kind
+  (pairs only when it can't fill otherwise); sold cards go to its back room; back-room cards drift between ports.
+  A card can't be sold back where it was bought until that port has restocked. The pool is 2.2x the cards on show,
+  copies by rank 6 (2-5) down to 2 (K, A) per suit. Buying costs 1.05x the sale value there.
+- **Fuel is spice cards** (the user, 2026-12-23: "The fuel gauge should be a little bubble filled with your spice
+  melange fluid, and you should have to consume spice cards to fill it up"; the rest is the coordinator's reading and
+  Claude's numbers). Gold buys no fuel (`fill` / `fill_cost` / `can_fill` retired to 0 / false). The tank fills only
+  by `RunState.consume_spice(i)`, a hand card, in flight or at port, gone for good (counted in `destroyed`): a share
+  of the tank by rarity (`SPICE_FILL`: Ochre 0.5, Amaranth 0.7, Cerule 0.95, Solferine 1.3; x1.5 with the feeder
+  part), overfill lost, refused while the tank lacks under 10%. `fuel_mix` keeps each spice's share in the tank for
+  the gauge. A run starts with a full tank of Ochre. **Only folding burns spice** (`BURN_FOLD` 0.6 a second, about 0.3 a
+  day of distance folded, so an Ochre card folds ~17 days of travel); cruising burns none (the coordinator: "Cruising
+  must never need fuel"; `BURN_CRUISE` 0, `RESERVE_SPEED` 1), so dry only means no fold: never a dead end, also after
+  being downed with an empty hand. A spice card costs ~1,000 gold at most ports, so folding is a luxury and spice a
+  real choice: burn, sell or keep for the set. Ochre is dealt at every port (5 copies a suit, was 3). Vael's trait: "Spice lasts longer"
+  (burns at 0.85). The bots fold with a spice card that makes no pair and buy none just to fold (`BUY_SPICE`); measured (16 runs a side):
+  captains burn 1-2 a run, careless ones 1-1.5, and folding every long leg would take 2-4 tanks a run, about an Ochre
+  every 20-25 days (`tools/card_sim.gd` SPICE line).
+- **The hold** is counted in cards (`RunState.HOLD_CARDS`: Drifter 8, Veil 8, Lancer 10, Mantle 12, Regent 14, Barge
+  18), +1 a hold upgrade.
+- **Hull prices** (raised for the card economy): Mantle 4,000 (was 2,500), Lancer 6,000 (3,500), Barge 20,000
+  (6,000), Veil 18,000 (9,000), Regent 32,000 (13,000).
+- **Bots** (`tools/card_sim.gd`, 10 runs of 150 days, flying by distance with spice, no gates or pirates; net worth
+  starts ~1,380 with the tank). The "captain" is the sensible player the numbers are tuned for (remembers tables, buys
+  toward sets, weighs wants, sale, table and spice per day of the trip). Median / best net worth at day 5, 10, 20, 40,
+  80, 150: 1,377/1,392, 1,566/2,126, 2,519/7,096, 3,736/6,307, 18,124/55,629, 74,173/107,200; first upgrade day 11,
+  Mantle day 38 (earliest 19), Barge day 82 (earliest 57, 9 of 10 runs). The hauler (singles, buys what sells for more
+  nearby): 1,384, 1,505, 1,783, 1,856, 2,301, 2,491 (a Mantle in 1 run of 10). The clumsy bot: 1,266, 1,246, 1,129,
+  1,070, 457, 0: it limps, broke only late. At landing the captain sees a three, run or flush mark 69% of the time,
+  any mark 85%. Wanted full houses, pairs and two pairs earn the most. A whole table bought and sold at the best port
+  nearby: median 3.6x, tenth best 5x, best 6.8x (Shroud to Corvel, with sets and a want); selling back where you
+  bought is blocked, so it is a route, not a loop. The targets are the coordinator's (2x by day 20, Mantle day 35-45,
+  Barge day 80-100).
+- **Milestone 2** (the coordinator's brief, 2026-12-23: a gentle first trip, then parts and the great houses' demands
+  as late-game sinks; all names, effects and numbers Claude's picks, tuned with `tools/card_sim.gd`):
+  - **The first hand** (`RunState._start_hand`): two cards, one whose match lies on the table of the nearest market
+    in the home system (Zahra's: Ennedi), held there until you arrive, and a Water to fill. The game sets the first
+    course to that port (`RunState.first_port`, `Main.start_run`). Buy the match, sell the pair at the next port.
+    Bots' first set sale: captain day 7 (28 s), hauler day 11.
+  - **Parts** (`Cards.PARTS`, `RunState.parts`, `offers`, `buy_part`, `sell_part`, `mods`): fitted in part slots by
+    hull (`RunState.PART_SLOTS`: Drifter 2, Veil 3, Lancer 3, Mantle 3, Barge 4, Regent 5), bought at ports (as many
+    on offer as the port's development, changing every 12 days; tier 1 anywhere, 2 at developed ports, 3 at the most
+    developed; charters only in their faction's space), sold back for half. As they read in the game:
+    Spice Feeder 1,200 "Spice cards burn for half again as much fuel"; Ace Wheel 1,500 "Relics also count as 1 in
+    runs"; Haggler 3,000 "Cards cost 15% less"; Fence 4,000 "Single cards x1.25"; Collector 4,000 "Flushes from 3
+    cards" (Flush of 3, x1.8); Ossuren / Vael / Karst / Nacre Charter 4,500 "<house> sets and singles x1.3"; Open
+    Berths 8,000 "+0.1 on every set for each empty berth"; Broker 9,000 "+0.5 on every set"; Spice Mill 12,000
+    "Sets of spices x1.5"; Reliquary 14,000 "+0.5 on a set for each Relic in it"; Twin Mirror 18,000 "Pairs pay as
+    three of a kind"; Patron's Ear 25,000 "Wants pay x3". Each shows as a step in the sale's sum.
+  - **Great-house demands** (`RunState.demands`, `NEEDS`, `_tick_demands`, `demand_text`, `seat_port`): the four
+    factions and the throne post up to 2 at once, one every 9 days (4 after one is met), each open 25 days: three of a
+    kind, a pair or more of a named good, a run of 4, a flush of the faction's suit, a set of spices or a full house,
+    sold at the poster's seat. Prize 1,200-4,000 by need, grown by 1 + day/40 (so x4.75 at day 150). `quote` adds the
+    prize to the deal (`demand`, `prize`); `met` keeps the record.
+  - **Hull prices** now Mantle 9,000, Lancer 7,500, Barge 30,000, Veil 20,000, Regent 40,000; start gold 650 (was 800).
+  - **Bots after milestone 2** (12 runs; the captain buys parts and swaps a cheap one for one at least twice its
+    price, and chases demands): captain median / best at day 5, 10, 20, 40, 80, 150: 1,388/1,464, 2,127/2,192,
+    3,417/3,928, 7,269/19,792, 22,462/28,478, 32,644/102,822; Mantle day 41 (earliest 23), Barge day 92 (11 of 12).
+    It bought 89 parts in 12 runs, every kind but two charters. Hauler 1,498, 1,606, 1,883, 1,732, 2,629, 2,694;
+    clumsy goes broke by day 150. Net worth does not count parts, so the late curve flattening is the sink working.
+  - **Demands met far more often** (the coordinator, 2026-12-23: they are the goal a player flies toward; about 3-5 a
+    run for the sensible bot): up to 3 open, one every 6 days, 30 days to meet; taken at any port of a system the
+    poster holds now (`RunState.takes`; the throne at Corith); kinds come in by day (a pair of a good and three of a
+    kind from the start, a flush from day 12, a run of 4 from 20, spices from 35, a full house from 45); 70% are built
+    on the hand (a pair of a good it holds, a flush of its strongest suit). Prizes 700-3,000 x (1 + day / 50).
+    `RunState.toward(d)` says how far the hand is toward one (0..1), for the screens; `meets_open` for bots.
+  - **Tables at most 6 cards** (the user: "6 should just be the max, depends on the development and resources of
+    the planet"): `table_size` = 1 + dev + res, 3 to 6 (was 3 + dev + res, up to 9). Set multipliers raised about 15%
+    to make up for it. The first hand's match is held on its table until the player deals there (at most 15 days).
+- **Territory** (the user, 2026-12-23: "The factions should vye for territory over the map over time as well"; rules
+  the coordinator's reading, numbers Claude's, `RunState` "territory"): the seats, Corith and Sol never change hands.
+  Every other system with a market has a holder (a faction or nobody) and at most one rival, the faction with the most
+  pull there (held systems nearby, a seat counting 1.6, pull halving at 1,400; a faction past three systems pulls
+  less), or nobody's unrest (stronger the more the holder holds). The rival's gain drifts each day by pull against
+  hold plus chance and changes hands at 1; a new holder starts at -0.2. No faction holds more than 6 systems; free
+  systems never fall under a third. Sets sold of the rival's suit there push it on (+0.04), the holder's hold it back;
+  a met demand pushes its poster on round that port (+0.25). Past 0.35 a system is contested and deals the rival's
+  suit too. `RunState.territory` (system -> {f, rival, gain}) is what the chart reads; `Data.held` carries holdings so
+  `Data.system_faction` is live everywhere; `RunState.news` lines are shown as toasts by `Main._take_news`, which also
+  calls `Lanes.refresh_factions`. `tools/territory_sim.gd` (no player, 20 runs, before layers were removed): changes
+  median 10 (7-18), biggest holder 6, free share at least 0.37, fixed systems never moved. With bots (12 runs each):
+  ~11-12 changes a run. On the one-plane map (2026-12-23, 40 runs): median 12 changes (6-21), 3 by day 20. Each
+  faction's pull is scaled by `FAC_K` [0.74, 1.08, 0.75, 1.46] (tuned with `territory_sim.gd`, lane traders on):
+  left alone the throne goes Ossuren 56, Vael 39, Karst 51, Nacre 54 of 200 (2026-12-23), so `ALONE_WIN` is [0.28,
+  0.195, 0.255, 0.27]. A set sold pushes at `INF_K` 0.45 (was 0.05). Fronts: any system within `FRONT_DIST` (2,200) of one your side holds (2-5 at the start);
+  `best_fronts(n)` ranks them for the chart.
+- **Starts: a planet and a ship** (the user, 2026-12-23: "Instead of choosing a starting faction, you choose a starting
+  planet (ergo faction as well), which also determines your starting hand (each planet has is own weighted randkm
+  starting hand). You should also be able to choose your starting ship out of the 4 basic, and unlock the others as
+  starters somehow", then "The starter ships should be comparable, the other ships should be the expensive ones to
+  buy", then "You should also be able ro use your planers ship as an option, ans unlock it if you win with jt"; the
+  readings below are the coordinator's, the numbers Claude's). Twelve starts, `Data.starts(f)`: the main port of each
+  of a side's three systems; the side is `Data.start_side(p)` (its system's faction at the start; a system that later
+  falls changes nothing). `RunState.new(seed, 0, planet, hull)`. The first hand (`_start_hand`): `START_HAND` 3 cards
+  from `start_deal_odds(p)` (its cheap goods x5, what it sells x2, others 0.6, its dear goods 0.2, Relics half, spice
+  0.08, 0.25 on a spice world, its own spice 1.2), 65% in the side's suit, redrawn up to 24 times toward
+  `START_WORTH` (500 at home) with the gold evening the rest; with no pair, a 4-10 card's match is laid on the nearest
+  port's table (`first_port`). Gold by start (`START_ADJ`, -700 to +800, replacing `SIDE_GOLD`) evens day-20 worth over
+  the twelve (captains in the basic ships, `tools/card_sim.gd --start=all`). The old fixed deal is `_start_hand_v1`,
+  unused. **Ships** (hand / shield / speed / tank / guns / part slots / fighters / price): basic, all 1,500 (a switch
+  costs 750): Drifter 7/50/40/10/10/3/0, all round; Lancer 7/60/42/10/18/2/0, guns; Mantle 8/50/38/12/8/2/2, a card more
+  and fighters, slow; Veil 6/40/52/12/12/3/0, fast and frail. Big: Barge 11/100/30/24/8/5/6 at 12,000, Regent
+  10/100/50/18/16/5/4 at 16,000 (captains in basic ships bought the Barge around day 45-70 at 9,000, so it rose). **House
+  ships**: each start planet's own house design (`class` "house", `Data.house_hull(p)`, `house_hulls()`), Drifter's
+  numbers with one lean that fits the house (Ossuren a card more and slower, Rusk guns, Solenne tank, Vael shield,
+  Rhime tank and shield, Lirr speed, Karst guns, Sable shield, Astrel parts, Nacre parts, Verdane fighters, Aurelline a
+  card more and frailer), sold only at its own system's ports (`for_sale_at`); always a start choice at its own planet
+  (`start_ok`), anywhere once won with. **Unlocks** kept between runs (`user://unlocks.cfg`, `note_unlocks()` once at a
+  run's end, never from tools; `unlocked`, `unlock_progress`, `short_goal`, `house_won`): Barge by earning 25,000 from
+  deals in a run (`run.earned`), Regent by your side taking the throne without switching, a house ship by taking the
+  throne in a run begun in it (by the ship started in, the coordinator's pick). A big start scores without the
+  trade-in it was given (`start_gift`): started in a Barge or Regent, captains ended ~15% richer and took the throne
+  about as often, so that is the whole of its price.
+- **Campaigns** (the coordinator, 2026-12-23, after the first time-lapse: "the war doesn't look like a war"; nearly
+  every sworn system was contested all the time and the map hardly changed). `RunState` "campaigns", numbers
+  Claude's, `tools/territory_sim.gd`. Each side presses one aim at a time: a system it borders (within `FRONT_DIST`),
+  scored by its reach there, free systems x3, spice worlds x1.5, the leader's systems x1.3, one it lost in the last 30
+  days x2.5 (the counter-push), and pushes from sets sold there. A campaign runs 10-16 days. Its gain grows each day
+  by the side's pull against the holder's hold, plus a drive (`CAMP_DRIVE` x the side's `CAMP_K`, evened so each
+  side takes the throne about as often alone) and chance. Past 0.35 the system is contested (`contested_by`) and
+  stays so until the campaign ends: taken at 1, or thrown back (at -0.5 or when time runs out). A side thrown back
+  leaves that system alone for 25 days and rests 3-8 days before its next aim. A loser drops a weak campaign
+  elsewhere to win its system back. Pushes from sets sold (yours, traders') feed the campaign, and a strong hand sold
+  for the campaigning side moves its gain at once (`HAND_GAIN` 0.15 of its push), so a pushed system falls within a
+  couple of strong hands. Push of 1.5 in a system no side is pressing starts a campaign there (a second one at most).
+  Only campaign targets are ever contested. Systems not under campaign settle. A side past 5 systems presses less.
+  The war goes out as `RunState.war_events` ({kind move / taken / held / broke, s, to, from, day}); the overlay and
+  chart show them as symbols (the map agent's). `tools/territory_timelapse.gd` films the chart a day a frame, with no
+  player marks and the news beside it.
+- **The Emperor** (the user, 2026-12-23: "Sol should have its own territory as the emperor"; the rest is the
+  coordinator's reading): a fifth holder, `Data.EMPEROR` (4), `EMPEROR_ROW`, holding Sol (the seat) and Corith (a
+  distant holding by the core, its art kept). Not a card suit, not a side, not in the race for the throne, so
+  `system_faction` stays -1 there and only `Data.system_holder(s)` / `holder_row(h)` report it (the chart, curtains,
+  fleets). Its systems never fall and are never campaigned against; trade there pushes no side. The throne's orders
+  are taken at Sol (`seat_port(-1)`, `takes(-1, p)`). No standing with the Emperor; a crime seen in its space adds
+  0.5 to your bounty. Pirates don't sell there (`lawless_port`).
+- **Your side** (the user: "Yes backing a faction sounds fun", then "I think you should just pick a faction at the
+  beginning"; traits and numbers Claude's): you start docked at the side's seat (Ossuren Zahra, Vael Nefta, Karst
+  Siwa, Nacre Corvel) with the gentle two-card hand (its match at the nearest port of the seat's system, else the
+  nearest port; Corvel's system has Brisk as a small second port since 2026-12-23). The first hand's match is now
+  picked by value: a middle card (4-10) whose sale at home is nearest 200 gold and whose match is on that port's
+  table. Starts are evened with a little gold by side (`SIDE_GOLD` 200 / 0 / 100 / 100: Vael's first hand sells best).
+  Traits, as the game words them (`RunState.trait_text`, agreed with the faction screen):
+  - Ossuren: "Cards carried far sell for more (+8% per 1,000 flown, up to +40%)": `haul_k`, from where the card was
+    bought to where it is sold, shown in `sell_value(p, i)`. It replaced "singles and pairs x1.15", which wasn't hauling.
+  - Vael: "Spice lasts longer" (`VAEL_FUEL_K` 0.85, the burn rate; was "Fuel costs 15% less" while gold bought fuel).
+  - Karst: "Ships and parts 20% cheaper, hull 20% tougher".
+  - Nacre: "Planets' wants pay x2.5". Sets sold push territory for the port's holder, more for your own side, double where contested, and on a
+  front for your side. On the last day the faction holding most systems takes the throne. Score: gold x1 if your side
+  lost; if it won, x(1 + 0.25 / its share of thrones when left alone), 2 to 3 (`ALONE_WIN`, measured without the
+  player, so hanging back can't steer it).
+- **Reputation** (the user: "We need a reputation screen for the factions then probably"; steps and numbers Claude's):
+  -100..100 per faction, five steps Hostile, Cold, Neutral, Friendly, Sworn. Card prices x1.2 / 1.08 / 1 / 0.96 / 0.92;
+  tables 2 and 1 cards smaller at Hostile and Cold; patrols attack / stop / ignore / help / help; Hostile won't sell
+  parts or take orders. Moved by sets sold in its suit, wants met, orders met (+12), fighting its patrols (-15),
+  contraband (-10), refused inspections (-8), and rests toward its start (your side 40, others -20). `rep_view(f)`.
+- **Bribes** (the user: "Maybe they can try to bribe you to switch sides mid game via event"): at most 2 envoys a run,
+  12 days apart: switch (gold, cards, a part or a system), refuse (+300 and thanks), or play along (a smaller sum, 40%
+  risk of being found out, shown only as "Risky"). A turncoat's win bonus is x 0.75 x (1 - switch day / run length).
+- **Bot checks** (`card_sim.gd`, captain, 12 runs a side, 2026-12-23, hull prices Mantle 5,500, Lancer 4,500, Veil
+  11,000, Regent 22,000, Barge 16,000): first upgrade median day 8-31 by side, Mantle day 45-93, Barge in 4-8 of 12
+  runs (median day 93-139). A captain that values its own side's push (`--bias=2.5`) wins the throne Ossuren 8,
+  Vael 8, Karst 3, Nacre 9 of 12; Karst lags. Holds 7-9 (base) beat smaller and larger tables on money for three sides
+  of four, so kept. Bribes always taken: score medians within ~5% of never (money up, win bonus down). 110 days: thrones
+  5-7 of 12 a side (closer but the captain matters less); 150 kept.
+- **The spices** (the user, 2026-12-23: "Spice needs renamed as together they are known as 'Spice'", "They should be
+  named after their planets", "Amaranth and Solferine"): J Ochre, Q Amaranth (was Rose/Ember, Nacre's world), K Cerule
+  (was Azure), A Solferine (was Carmine, Karst's world); "Spice" means all four. Planets carry the same names; map
+  files keep their old keys (`Data.planet_key`). Each spice world deals all four spices, mostly its own (x6) and in
+  its holder's suit only (re-suited when the world changes hands); other spices turn up elsewhere at 0.4.
+- **Envoys come spread out**: the n-th no sooner than day 20 + 45n (`BRIBE_SPREAD`), so a late offer exists to take.
+- **Lane traders are real traders** (the user, 2026-12-23: "The npc traders should be real traders, and should haul
+  their hands behind them"; rules and numbers Claude's, `scripts/lane_traders.gd`, `RunState.traders`): 48 traders as
+  data, seeded. Each holds a real hand (3-7 cards by ship) bought off port tables and sold into back rooms, so no card
+  is made or lost; is loyal to a side (65%) or free; and has one goal: a suit, a rank, a run, or hauling cheap to
+  dear. Daily, a trader that has arrived sells (a set meeting its goal, singles that pay 1.2x what it paid, anything
+  when full), buys (at most 2, leaving at least 3 on the table, never at the player's first port) and picks its next
+  port by its hand's value there, wanted cards on tables, loyalty and distance. A set it sells pushes territory like
+  the player's at 0.15 of the strength (`INF_SHARE`), for its side where that side holds or borders the system.
+  Meeting one in flight shows its real hand (`Main.meet_lane_trader`): buy a card (it asks 1.15x, 1.6x for one its
+  goal needs) or sell one (it bids 0.8x, 1.35x for one it needs), up to two deals. The old made-up trader offers are
+  unused. Back rooms drift slower (`DRIFT` 0.2, was 0.35) now that traders carry cards. Checks: `tools/trader_check.gd`
+  (cards conserved, tables under 2 cards on 0-0.6% of port-days, the first hand's match kept),
+  `tools/lane_trader_meet.gd` (a buy, a sale and Done; cards counted).
+- **Piracy** (the user, 2026-12-23: "You should be able to shoot other ships such as traders, if you kill them you can
+  steal the cards, but shooting the cards destroys them as well (if you get their shields down)", then "It should
+  effect reputation (if detected eg in controlled space or seen by nearby ships) and yes pirates and patrols should
+  attack this way was well, but the pirates shouldn't try to destroy your cargo just steal it"). The fighting and
+  what is seen are the flight's; the rules (`RunState` "piracy", numbers Claude's):
+  - Every card is always somewhere: a table, a back room, a hand (yours or a trader's), a book (a pirate's hold, a
+    wreck, cards drifting: `book_new`, `book_take`, `book_burn`, `book_close`) or destroyed for good (`destroyed`).
+    `card_total()` counts them all. Pirates carry small hands taken from lawless back rooms (`pirate_hand`); they cut
+    your cards loose and tow them (`lose_hand_card(k, "cut")`), never burn them; patrols' stray shots burn
+    (`"burn"`). What a pirate gets away with is sold at a lawless port (`lawless_port`).
+  - `act(f, what, seen, s)`: only a seen deed counts. Standing -6 for firing on a side's ship, -18 for killing its
+    trader, -25 for a convoy ship; twice that against your own side, whose perks then stop for 20 days. The victim's
+    chief rival is pleased (+3). A wanted level with the victim's side (+0.5 / 1.5 / 2, falling 0.04 a day): from 0.5
+    its patrols stop you, from 1 its tables are shut to you, from 2 its patrols attack. Free traders raise a bounty
+    instead (bounty hunters from 1). Paid off at 350 a level at one of that side's ports (a bounty at any port).
+    Seen loot is marked: contraband with that side's patrols until sold. Unseen kills leave clean cards.
+  - A convoy killed in a contested system pushes against its side there (0.06), seen or not.
+  - **Shields are all** (the user, 2026-12-23: "I think you should only have a shield gauge its just about protecting
+    the cards, if you get hit without shields thats it"). Hull and repair are gone from the rules (`run.hull` and
+    `max_hull()` remain only as other names for the shield; `repair()` refills it free when docked). Every ship's base
+    shield is half its old hull row (Drifter 50, Barge and Regent 100), +25 a level (the shipyard's shield row took
+    the hull row's place and prices: 400 / 900 / 1,900 / 3,600), recharging 4 a second +1.5 a level after 3 s out
+    of fire; Karst's are 20% stronger. Hit with the shield down: `run.downed(by, port, dist)` (the coordinator's
+    default until the user answers): the whole hand goes to the pirates' book (they own it) or burns, a tow to the
+    nearest port that never leaves you under 250 gold, and two cheap cards from its back room if you have none; play
+    goes on. `END_ON_DOWN` (false) is the switch for ending and scoring the run there instead. Repairs cost the bots
+    nothing before (they took no damage), so no prices moved for them.
+  - Four or more kills and the end title is a pirate's: Raider, Corsair, Dread Corsair, Pirate King (with the throne).
+  - The pirate bot (`card_sim.gd --styles=pirate`): trades as the captain and kills a lane trader about every second
+    leg (seen 70% in a side's space, 35% outside), half the loot burnt in the fight, 350 in repairs, patrols and
+    hunters cost it cards and gold while wanted, and it pays fines when it can spare twice the sum.
+    Results (24 runs a side): 6.5-7.2 kills and 9-11 cards
+    destroyed a run; worth at day 150 6,800-8,500 against the captain's 6,300-7,700, score medians 8,200-14,300
+    against 7,300-12,200. About a good trader's money, with the fights' risk the sim can't count.
+- **Bot checks with traders in** (`card_sim.gd`, captain, `--bias=2.5`, 60 runs a side, 2026-12-23; Mantle 4,800,
+  Barge 11,500): day-20 median worth Ossuren 2,013, Vael 2,220, Karst 2,057, Nacre 2,242 (within 11%). Mantle median
+  day 45 / 34 / 52 / 52, Barge in 27-31 of 60 runs (was 19-27 at 13,000). The captain's side takes the throne
+  Ossuren 31, Vael 36, Karst 33, Nacre 35 of 60 (52-60%; Karst was 25%; aimed for 60-75%, short by a few). Envoys
+  taken late (`--bribe=late`, 24 runs a side): 6-9 switches a side, score medians within the never-taken spread. The
+  clumsy bot (30 runs a side) is broke (gold and hand under 150) at median day 68-91, earliest 37-53.
 
 ### Houses (the user's ask; names, traits and looks Claude's picks)
 The user (2026-12-21): "We should make up some of the great houses and have concept art so they can have unique

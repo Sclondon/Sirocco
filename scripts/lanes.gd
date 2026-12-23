@@ -56,6 +56,39 @@ const HOUSE_GLOW := {
 	"Lirr": Color(0.8, 0.95, 1.0), "Nacre": Color(1.0, 0.6, 0.7), "Astrel": Color(0.4, 0.4, 1.0),
 	"Corith": Color(1.0, 0.88, 0.55),
 }
+const THRONE := "Corith" # the one house outside the four factions that keeps warships, at home only
+const THRONE_COL := Color(0.85, 0.9, 1.0) # its fleet's light: pale silver, apart from the four sides' colours
+## Warships' hulls are multiplied this far toward their side's hue (the coordinator, 2026-12-23: "a multiply on the
+## shared material, 20 to 30 percent"): one copy of each of the design's materials per colour, cached (_tinted).
+const HULL_TINT := 0.28
+## A side's lights where its card metal will not do as a glow: Karst's maroon (0.78, 0.3, 0.33) read as rose beside the
+## pirates' red, and a crimson (0.86, 0.12, 0.3) read hot pink: its engines, banners and far lights are a deep dark red with
+## no blue, darker and redder than the pirates' orange, its engine core the same red brightened, not white (a white
+## core washes red to pink; the coordinator, 2026-12-23).
+const FLEET_LIGHT := {"Karst": Color(0.7, 0.06, 0.08)}
+## Faction patrols toward the player follow run.patrol_mood(f) (afd3's reputation steps): "help" go after the pirates
+## fighting you (as before), "ignore" leave your fights alone, "stop" close in and inspect you (Main.meet_patrol),
+## "attack" turn on you: their warships become hostile ships for the fight (turn_hostile) and the group is hidden
+## until it is out of sight. Each group stops or attacks you once a run; meetings share Traffic's pause (may_stop).
+## An inspection is signalled from CALL_REACH: the patrol leaves its route and closes in at PURSUE_SPEED (over the
+## carriers' cruise, so only a fold or fast engines get away); within STOP_REACH the box opens. Outrun past GONE it
+## counts as a refusal. At most one inspection every INSPECT_DAYS in a side's space, INSPECT_SEAT near its seat (the
+## group is from it), INSPECT_CONTRA with contraband aboard (the coordinator, 2026-12-23: rivals start "Cold", so
+## this must not nag). A call held CALL_GIVE_UP seconds (you sat in orbit or in a fight) is dropped without blame.
+const CALL_REACH := 420.0
+const STOP_REACH := 220.0
+const PURSUE_SPEED := 62.0
+const INSPECT_DAYS := 7.0
+const INSPECT_SEAT := 3.0
+const INSPECT_CONTRA := 2.0
+const CALL_GIVE_UP := 40.0
+const ATTACK_REACH := 320.0
+var _inspected := -1000.0 # the day of the last inspection call
+var skirmish: Skirmish # holder against rival in a contested system, near the player (scripts/skirmish.gd)
+var piracy: Piracy # shooting any ship, shields, cards taken by force (scripts/piracy.gd)
+var tow: CardTow # the hands hauled behind traders and the player (scripts/card_tow.gd)
+const PATROL_HP := 45.0 # a warship turned on you (a pirate has 30)
+const BANNER_K := 0.45 # a banner light's size against the warship's widest (was 0.3; "half as big again")
 
 # outposts shrink with the ship's distance like planets do, only harder (the user, 2026-12-22: "the space stations
 # should not be big from far away"): true size within outpost_near of the rim, outpost_min beyond outpost_far, the
@@ -89,21 +122,36 @@ var rng := RandomNumberGenerator.new()
 var _ends := {} # place key -> [[route, at_end], ...]
 var _buckets := {} # colour key -> {mm, mi}
 var _pool := {} # model|colour -> Array[Node3D]
+var _tints := {} # material instance id|colour -> its tinted copy (warship hulls)
 var _house_mats := {} # house -> its outposts' one material
 var _near_count := 0
 var _reach := 1.0 # how far specks show, times FarSize's (longer at fold speed)
 var _cut := 0.0 # the cap's cut, eased
 var _fire_t := 0.0
 var _frame := 0
+var _reslot := false # a group re-dressed: its ships' lights move to their new colours' buffers
 
 
 
 func build() -> void:
 	rng.seed = 2112
+	skirmish = Skirmish.new()
+	skirmish.main = main
+	add_child(skirmish)
+	piracy = Piracy.new()
+	piracy.main = main
+	piracy.lanes = self
+	add_child(piracy)
+	tow = CardTow.new()
+	tow.lanes = self
+	tow.main = main
+	add_child(tow)
+	tow.setup()
 	_build_routes()
 	_build_groups()
 	_build_outposts()
 	_bend_routes()
+	_mark_traders()
 	_place_members()
 	_slot_lights()
 	if main.cam != null:
@@ -132,17 +180,13 @@ func _key(p: Vector3) -> String:
 	return "%d,%d" % [roundi(p.x), roundi(p.z)]
 
 
-## a to b on layer l, bent out round any star of that layer near the way. Why it once never ended (the start froze
-## at star_big 1.25): it bent round the stars of every layer, and a bend made round another layer's star landed
-## inside Thessa's keep-out (an upper-layer lane); a segment that starts inside a keep-out always dips into it, so
-## it was bent again and again. Now only the route's own layer counts, a bend goes only where it is clear of every
-## keep-out (further out, or round the other side), and a star whose keep-out holds an end (a port close to its
-## sun) is kept out only to just inside that end. The 24-point cap stays as a safety net.
-func _detour(a: Vector3, b: Vector3, l: int) -> Array[Vector3]:
+## a to b, bent out round any star near the way. A bend goes only where it is clear of every keep-out (further
+## out, or round the other side), and a star whose keep-out holds an end (a port close to its sun) is kept out only
+## to just inside that end, so it converges (a bend inside another keep-out used to bend again and again). The
+## 24-point cap stays as a safety net.
+func _detour(a: Vector3, b: Vector3) -> Array[Vector3]:
 	var stars: Array = [] # [centre, keep-out radius]
 	for s in Data.SYSTEMS.size():
-		if Data.system_layer(s) != l:
-			continue
 		var c := Data.system_pos(s)
 		var r := Data.star_radius(s) * maxf(main.star_big, 1.0) + 70.0
 		r = minf(r, minf(c.distance_to(a), c.distance_to(b)) * 0.9) # (an end inside it: keep out only to just inside the end)
@@ -200,7 +244,7 @@ func _add_route(pts: Array[Vector3], kind: String, sys: int, loop := false) -> i
 	for k in range(1, pts.size()):
 		cum.append(cum[k - 1] + pts[k - 1].distance_to(pts[k]))
 	var i := routes.size()
-	routes.append({"pts": pts, "cum": cum, "len": cum[cum.size() - 1], "kind": kind, "sys": sys, "loop": loop, "layer": Data.system_layer(sys),
+	routes.append({"pts": pts, "cum": cum, "len": cum[cum.size() - 1], "kind": kind, "sys": sys, "loop": loop,
 		"link_end": -1, "link_start": -1})
 	if not loop:
 		for e in [[pts[0], false], [pts[pts.size() - 1], true]]:
@@ -223,7 +267,7 @@ func _build_routes() -> void:
 		# the capital to each other market of its system
 		for i in Data.PLANETS.size():
 			if i != cap and Data.planet_system(i) == s and _market(i):
-				_add_route(_detour(cp, Data.planet_pos(i), Data.system_layer(s)), "local", s)
+				_add_route(_detour(cp, Data.planet_pos(i)), "local", s)
 		# a patrol loop round the capital
 		var loop: Array[Vector3] = []
 		var lr := Data.planet_radius(cap) + 170.0
@@ -235,7 +279,7 @@ func _build_routes() -> void:
 	for w in Data.spice_worlds():
 		var ws := Data.planet_system(w)
 		if caps[ws] >= 0 and caps[ws] != w:
-			_add_route(_detour(Data.planet_pos(w), Data.planet_pos(caps[ws]), Data.system_layer(ws)), "spice", ws)
+			_add_route(_detour(Data.planet_pos(w), Data.planet_pos(caps[ws])), "spice", ws)
 	# the trade lanes: each capital to its two nearest systems' capitals
 	var done := {}
 	for s in Data.SYSTEMS.size():
@@ -243,7 +287,7 @@ func _build_routes() -> void:
 			continue
 		var near: Array = []
 		for o in Data.SYSTEMS.size():
-			if o != s and caps[o] >= 0 and Data.system_layer(o) == Data.system_layer(s): # (lanes keep to a layer)
+			if o != s and caps[o] >= 0:
 				near.append([Data.system_pos(s).distance_to(Data.system_pos(o)), o])
 		near.sort_custom(func(x, y): return x[0] < y[0])
 		for n in mini(2, near.size()):
@@ -252,26 +296,9 @@ func _build_routes() -> void:
 			if done.has(key):
 				continue
 			done[key] = true
-			_add_route(_detour(Data.planet_pos(caps[s]), Data.planet_pos(caps[o]), Data.system_layer(s)), "lane", s)
-	# out through each Wheel gate: capital -> just off the mouth -> the gate's middle, linked to the partner's way on
-	if main.gates != null:
-		var by_gate := {}
-		for gi in main.gates.gates.size():
-			var g: Dictionary = main.gates.gates[gi]
-			var home: int = g.get("home", _nearest_system(g["pos"]))
-			if home < 0 or caps[home] < 0: # (a gate at the galactic core has no capital: no route)
-				continue
-			var ax: Vector3 = g["axis"]
-			# the mouth facing home
-			var sgn := 1.0 if (Data.system_pos(home) - (g["pos"] as Vector3)).dot(ax) < 0.0 else -1.0
-			var mouth: Vector3 = g["pos"] - ax * sgn * (Gates.HALF + 80.0)
-			var pts := _detour(Data.planet_pos(caps[home]), mouth, Data.system_layer(home))
-			pts.append(g["pos"])
-			by_gate[gi] = _add_route(pts, "gate", home)
-		for gi in by_gate.keys():
-			var partner: int = main.gates.gates[gi]["to"]
-			if by_gate.has(partner):
-				routes[by_gate[gi]]["link_end"] = by_gate[partner] # reaching the middle: on from the partner's middle
+			_add_route(_detour(Data.planet_pos(caps[s]), Data.planet_pos(caps[o])), "lane", s)
+	# (no routes out through the Wheel gates since 2026-12-23: the six highliners move, and lane traffic must not
+	# depend on them; the user: "There should only ever be 6, and they should move around the map")
 
 
 func _nearest_system(p: Vector3) -> int:
@@ -303,8 +330,6 @@ func _at(r: Dictionary, d: float) -> Array:
 func nearest(p: Vector3, in_system := false) -> Array:
 	var best := [INF, Vector3.FORWARD, p]
 	for r in routes:
-		if int(r["layer"]) != Data.current_layer:
-			continue
 		if r["kind"] != "lane" and not (in_system and r["kind"] in ["local", "spice"]):
 			continue
 		var pts: Array[Vector3] = r["pts"]
@@ -317,6 +342,91 @@ func nearest(p: Vector3, in_system := false) -> Array:
 				best = [d, ab.normalized(), q]
 	return best
 
+
+# ---------------------------------------------------------------- the traders' own legs
+
+## The route a group flies: its own leg (a lane trader between two ports) or a lane.
+func _rt(g: Dictionary) -> Dictionary:
+	return g["leg"] if g.has("leg") else routes[g["route"]]
+
+
+## The first LaneTraders.COUNT plain trader groups are the run's traders (run.traders.list, matched by index: afd3's
+## rules); the rest stay plain lights that never hail.
+func _mark_traders() -> void:
+	var n := 0
+	for g in groups:
+		if g["duty"] == "trader" and n < LaneTraders.COUNT:
+			g["lt"] = n
+			n += 1
+
+
+## Places lane trader g from its data: between ports at and to, (day - left) / (eta - left) of the way along its own
+## leg (the straight way bent round solids like a lane, so it lifts off and lands like lane ships), hidden while in
+## port. Its hand is the tow's. False when there is no data (it then flies its lane as before).
+func _lane_trader(g: Dictionary) -> bool:
+	if main.run == null or main.run.traders == null or int(g["lt"]) >= main.run.traders.list.size():
+		return false
+	var t: Dictionary = main.run.traders.list[int(g["lt"])]
+	g["hand"] = t.hand
+	g["side"] = int(t.side)
+	if g.get("struck", false): # (you fired on it: it flies as Piracy's ship until you are well away)
+		g["away"] = true
+		return true
+	var a := int(t.at)
+	var b := int(t.to)
+	var span := float(t.eta) - float(t.left)
+	var u := clampf((main.run.day - float(t.left)) / span, 0.0, 1.0) if span > 0.001 else 1.0
+	if a == b or u >= 1.0:
+		g["away"] = true
+		return true
+	var key := "%d-%d-%.3f" % [a, b, float(t.left)]
+	if g.get("leg_key", "") != key:
+		g["leg"] = _leg_route(a, b)
+		g["leg_key"] = key
+		g["met"] = false # (a new trip: it may hail again)
+	if g.get("away", false) and g["near"] and float(g["members"][0].get("dock", 1.0)) > 0.0 and u > 0.08:
+		return true # (became due in view: wait for the next leg rather than appear mid-way)
+	g["away"] = false
+	g["dir"] = 1.0
+	g["d"] = u * float(g["leg"]["len"])
+	return true
+
+
+## A leg's route from port a to port b: straight, bent round every solid between (not its two planets) like the lanes.
+func _leg_route(a: int, b: int) -> Dictionary:
+	var pa := Data.planet_pos(a)
+	var pb := Data.planet_pos(b)
+	var pts: Array[Vector3] = [pa, pb]
+	var keep: Array = []
+	for sd in Solids.all(main):
+		var ca := Solids.on_seg(sd[0], sd[1], pa)
+		var cb := Solids.on_seg(sd[0], sd[1], pb)
+		if ca.distance_to(pa) < 1.0 or cb.distance_to(pb) < 1.0:
+			continue
+		var rr: float = minf(float(sd[2]) + LANE_PAD, minf(ca.distance_to(pa), cb.distance_to(pb)) * 0.9)
+		if (_seg_seg(pa, pb, sd[0], sd[1])[3] as float) < rr + 400.0:
+			keep.append([sd[0], sd[1], rr])
+	if not keep.is_empty():
+		pts = _round(_bend(pts, keep, false), keep, false)
+	var cum := PackedFloat32Array([0.0])
+	for k in range(1, pts.size()):
+		cum.append(cum[k - 1] + pts[k - 1].distance_to(pts[k]))
+	return {"pts": pts, "cum": cum, "len": cum[cum.size() - 1], "kind": "leg", "sys": -1, "loop": false,
+		"link_end": -1, "link_start": -1}
+
+
+## The traders' day: cards sold sink into the port (seen only near it), a lost trader's group is hidden till its
+## replacement sets out. Buys need nothing here: the new cards are in the hand it lifts off with.
+func _trader_events() -> void:
+	if main.run == null or main.run.traders == null:
+		return
+	for e: Dictionary in main.run.traders.take_events():
+		var p := int(e.get("port", -1))
+		var cards: Array = e.get("cards", [])
+		if p < 0 or cards.is_empty() or tow == null:
+			continue
+		if String(e.kind) == "sell":
+			tow.sink(cards, p)
 
 # ---------------------------------------------------------------- groups
 
@@ -366,49 +476,129 @@ func _spice_convoys() -> void:
 			groups[groups.size() - 1]["dir"] = -1.0 if o[1] else 1.0
 
 
-func _house_col(s: int) -> Color:
-	return HOUSE_GLOW.get(Data.system_name(s), Color(0.8, 0.85, 1.0))
+## Who keeps warships for system s (the four factions, the user, 2026-12-23; Data.FACTIONS): [colour, designs with
+## the lead first, faction], or [] where nobody does (Sol and unclaimed space: plain traders and pirates there).
+## A faction's fleet flies its three houses' own ship designs, the lead the design of the house whose system it is
+## from, so all twelve stay in use; engines, banner lights and scanner marks in the faction's colour. Corith (the
+## throne) flies its own at home. Read live (Data.system_faction): a system that changes hands sends out its new
+## side's ships from their next trip (_redress), and ships already flying finish theirs in the old colours.
+func fleet_for(s: int) -> Array:
+	var f := Data.system_faction(s) if s >= 0 else -1
+	if f >= 0:
+		var fr: Dictionary = Data.FACTIONS[f]
+		var lead := Data.system_name(s)
+		var designs: Array = [Data.navy_model(lead)]
+		for n in fr["systems"]:
+			if String(n) != lead:
+				designs.append(Data.navy_model(String(n)))
+		return [FLEET_LIGHT.get(fr["name"], fr["col"]) as Color, designs, f]
+	if s >= 0 and Data.imperial_system(s): # (the Emperor's: Sol and Corith, in Corith's design and his pale colours)
+		return [Data.EMPEROR_ROW.col as Color, [Data.navy_model(THRONE)], -1]
+	return []
 
 
-func _add_group(kind: String, ri: int, d: float, house_sys := -1) -> void:
-	var r: Dictionary = routes[ri]
-	var house := _house_col(r["sys"] if house_sys < 0 else house_sys)
-	var navy := Data.navy_model(Data.system_name(r["sys"] if house_sys < 0 else house_sys)) # the house's own ship, else the gunship
+## Warship i of a fleet (fleet_for): its design and colour; with no fleet, a hired gunship in a trader's colours.
+func _warship(fleet: Array, i: int, slot: Vector2) -> Dictionary:
+	if fleet.is_empty():
+		return {"model": NAVY_MODEL, "col": TRADER_COL, "slot": slot}
+	var designs: Array = fleet[1]
+	return {"model": designs[i % designs.size()], "col": fleet[0], "slot": slot, "banner": true}
+
+
+## A group's ships for its kind and its home system's fleet: [kind, members, speed]. A patrol from where nobody keeps
+## warships stands down as a lone trader (its "duty" stays patrol, so it is a patrol again if a faction takes its home).
+func _crew(duty: String, home: int, salt: int) -> Array:
+	var fleet := fleet_for(home)
+	var kind := duty
 	var members: Array = []
 	var speed := 34.0
+	if duty == "patrol" and fleet.is_empty():
+		kind = "trader"
 	match kind:
 		"trader":
-			members.append({"model": Data.TRADER_MODELS[rng.randi_range(0, Data.TRADER_MODELS.size() - 1)],
-				"col": TRADER_COL, "slot": Vector2.ZERO})
+			members.append({"model": Data.TRADER_MODELS[salt % Data.TRADER_MODELS.size()], "col": TRADER_COL, "slot": Vector2.ZERO})
 		"convoy":
 			speed = 26.0
 			for j in 3:
 				members.append({"model": FREIGHT_MODEL, "col": FREIGHT_COL, "slot": Vector2(0.0, j * 34.0)})
-			members.append({"model": navy, "col": house, "slot": Vector2(-22.0, 10.0)})
-			members.append({"model": navy, "col": house, "slot": Vector2(22.0, 58.0)})
+			members.append(_warship(fleet, 0, Vector2(-22.0, 10.0)))
+			members.append(_warship(fleet, 1 + salt % 2, Vector2(22.0, 58.0)))
 		"spice":
 			speed = 24.0
 			for j in 2:
 				members.append({"model": FREIGHT_MODEL, "col": SPICE_COL, "slot": Vector2(0.0, j * 34.0)})
-			members.append({"model": navy, "col": house, "slot": Vector2(0.0, -26.0)})
-			members.append({"model": navy, "col": house, "slot": Vector2(-22.0, 20.0)})
-			members.append({"model": navy, "col": house, "slot": Vector2(22.0, 46.0)})
+			members.append(_warship(fleet, 0, Vector2(0.0, -26.0)))
+			members.append(_warship(fleet, 1, Vector2(-22.0, 20.0)))
+			members.append(_warship(fleet, 2, Vector2(22.0, 46.0)))
 		"patrol":
 			speed = 42.0
-			members.append({"model": navy, "col": house, "slot": Vector2.ZERO})
-			members.append({"model": navy, "col": house, "slot": Vector2(-16.0, 14.0)})
-			members.append({"model": navy, "col": house, "slot": Vector2(16.0, 14.0)})
+			members.append(_warship(fleet, 0, Vector2.ZERO))
+			members.append(_warship(fleet, 1, Vector2(-16.0, 14.0)))
+			members.append(_warship(fleet, 2, Vector2(16.0, 14.0)))
 	for m in members:
 		m["node"] = null
 		m["pos"] = Vector3.ZERO
-	groups.append({"kind": kind, "route": ri, "d": d, "dir": 1.0 if rng.randf() < 0.5 else -1.0, "speed": speed,
-		"members": members, "hailed": false, "chase": null, "free": Vector3.INF, "p": Vector3.ZERO, "near": false,
-		"had": false, "layer": int(r["layer"])})
+	return [kind, members, speed]
+
+
+func _add_group(kind: String, ri: int, d: float, house_sys := -1) -> void:
+	var r: Dictionary = routes[ri]
+	var home: int = r["sys"] if house_sys < 0 else house_sys
+	var salt := rng.randi_range(0, 1 << 20)
+	var c := _crew(kind, home, salt)
+	groups.append({"kind": c[0], "duty": kind, "home": home, "salt": salt, "fac": Data.system_faction(home) if home >= 0 else -1,
+		"route": ri, "d": d, "dir": 1.0 if rng.randf() < 0.5 else -1.0, "speed": c[2],
+		"members": c[1], "hailed": false, "chase": null, "free": Vector3.INF, "p": Vector3.ZERO, "near": false,
+		"had": false})
+
+
+## Between trips: a group whose home has changed hands since it set out takes its new side's ships and colours (none
+## of its ships drawn as a model just then, so nothing swaps in view; else at its next trip's end).
+func _redress(g: Dictionary) -> void:
+	var home: int = g.get("home", -1)
+	var f := Data.system_faction(home) if home >= 0 else -1
+	if f == int(g.get("fac", -1)) or g["had"] or g["chase"] != null:
+		return
+	for m in g["members"]:
+		if m["node"] != null:
+			return
+	var c := _crew(String(g["duty"]), home, int(g["salt"]))
+	g["kind"] = c[0]
+	g["members"] = c[1]
+	g["speed"] = c[2]
+	g["fac"] = f
+	_reslot = true
+
+
+## Stations take their system's side's palette again, and groups re-dress at their next trip's end: call when a
+## system changes hands (the territory game, afd3's).
+func refresh_factions() -> void:
+	for o in outposts:
+		if String(OUTPOST_MODEL.get(String(o["kind"]), "")) != "station" or int(o.get("market", -1)) < 0:
+			continue
+		var mats := _palette(int(o["sys"]))
+		for c in (o["node"] as Node3D).find_children("*", "MeshInstance3D", true, false):
+			var mi := c as MeshInstance3D
+			mi.material_override = _house_mat(mats, mi.mesh.surface_get_material(0), "station")
+
+
+## The station palette a system's outposts wear: its faction's (the four houses' own palettes), else its own house's
+## (Corith), else neutral.
+func _palette(s: int) -> String:
+	var f := Data.system_faction(s) if s >= 0 else -1
+	if f >= 0:
+		return String(Data.FACTIONS[f]["name"]).to_lower()
+	if s >= 0 and Data.imperial_system(s):
+		return "corith" # (the Emperor's dress, Sol's too)
+	return Data.system_name(s).to_lower() if s >= 0 else "neutral"
 
 
 ## Called by Main._fly (and on the title, so the sky is busy there too).
 func step(delta: float) -> void:
+	_trader_events()
 	for g in groups:
+		if g.has("lt") and g["chase"] == null and _lane_trader(g):
+			continue
 		if g["chase"] != null or g["free"] != Vector3.INF:
 			_step_free(g, delta)
 			continue
@@ -424,6 +614,7 @@ func step(delta: float) -> void:
 
 ## At the end of a route: on through a gate, or onto another route from that place (or back the way it came).
 func _turnout(g: Dictionary) -> void:
+	_redress(g)
 	var r: Dictionary = routes[g["route"]]
 	var at_end := float(g["d"]) >= float(r["len"])
 	if at_end and int(r["link_end"]) >= 0:
@@ -463,7 +654,7 @@ func _group_frame(g: Dictionary) -> Array:
 	if g["free"] != Vector3.INF:
 		var f: Vector3 = g.get("free_dir", Vector3.FORWARD)
 		return [g["free"], f]
-	var at := _at(routes[g["route"]], g["d"])
+	var at := _at(_rt(g), g["d"])
 	return [at[0], (at[1] as Vector3) * float(g["dir"])]
 
 
@@ -489,24 +680,32 @@ func member_at(g: Dictionary, m: Dictionary, p: Vector3, f: Vector3) -> Vector3:
 	var sl: Vector2 = m["slot"]
 	var sq := 1.0
 	if g["free"] == Vector3.INF:
-		var r: Dictionary = routes[g["route"]]
+		var r: Dictionary = _rt(g)
 		if r["kind"] == "gate": # (its end is the gate's middle)
 			sq = smoothstep(Gates.HALF + 30.0, Gates.HALF + 260.0, float(r["len"]) - float(g["d"]))
 	var right := (float(g.get("kr", KEEP_RIGHT)) + float(g.get("pass", 0.0))) * sq
-	return p + side * (sl.x * lerpf(0.15, 1.0, sq) + right) - f * sl.y
+	return p + side * (sl.x * lerpf(0.15, 1.0, sq) + right) - f * sl.y + (g.get("dodge", Vector3.ZERO) as Vector3)
 
 
 ## Overtaking, near the player only: a group closing on a slower one ahead on its way swings out, and back after.
 func _overtake(delta: float) -> void:
 	for g in groups:
 		g["kr"] = move_toward(float(g.get("kr", KEEP_RIGHT)), KEEP_RIGHT if g["free"] == Vector3.INF else 0.0, 15.0 * delta) # (off its route it flies on its own line)
+		# a highliner on its way: the whole formation eases aside (Gates.nudge) and drifts back onto its lane after
+		var dg: Vector3 = g.get("dodge", Vector3.ZERO)
+		var dn := main.gates.nudge((g["p"] as Vector3) + dg, 30.0, delta) if g["near"] and main.gates != null else Vector3.ZERO
+		dg = dg + dn if dn != Vector3.ZERO else dg.move_toward(Vector3.ZERO, 15.0 * delta)
+		if dg == Vector3.ZERO:
+			g.erase("dodge")
+		else:
+			g["dodge"] = dg
 		if not g["near"] or g["free"] != Vector3.INF:
 			if g.has("pass"):
 				g["pass"] = 0.0
 			continue
 		var want := 0.0
 		for o in groups:
-			if o == g or not o["near"] or o["free"] != Vector3.INF or o["route"] != g["route"] or float(o["dir"]) != float(g["dir"]):
+			if o == g or not o["near"] or o["free"] != Vector3.INF or o["route"] != g["route"] or o.has("leg") or g.has("leg") or float(o["dir"]) != float(g["dir"]):
 				continue
 			var ahead := (float(o["d"]) - float(g["d"])) * float(g["dir"])
 			if ahead > -70.0 and ahead < 160.0 and float(g["speed"]) > float(o["speed"]):
@@ -515,21 +714,18 @@ func _overtake(delta: float) -> void:
 		g["pass"] = move_toward(float(g.get("pass", 0.0)), want, 14.0 * delta)
 
 
-## Bends every route round what is solid on its layer (not round the planets it starts or ends at, nor the gate it
+## Bends every route round what is solid (not round the planets it starts or ends at, nor the gate it
 ## runs into), then rounds the bends. Run once, after the outposts are placed. Groups keep their route and place.
 func _bend_routes() -> void:
 	var t0 := Time.get_ticks_usec()
-	var by_layer := {}
+	var solids := Solids.all(main)
 	var left := 0
 	for r in routes:
-		var l := int(r["layer"])
-		if not by_layer.has(l):
-			by_layer[l] = Solids.all_on(main, l)
 		var pts: Array[Vector3] = r["pts"]
 		var a := pts[0]
 		var b := pts[pts.size() - 1]
 		var keep: Array = []
-		for s in by_layer[l]:
+		for s in solids:
 			var ca := Solids.on_seg(s[0], s[1], a)
 			var cb := Solids.on_seg(s[0], s[1], b)
 			if (int(s[3]) >= 0 or int(s[3]) == -2) and (ca.distance_to(a) < 1.0 or cb.distance_to(b) < 1.0):
@@ -738,8 +934,6 @@ func _patrols(delta: float) -> void:
 	if fire:
 		_fire_t = 0.45
 	for g in groups:
-		if int(g["layer"]) != Data.current_layer:
-			continue
 		if g["kind"] == "convoy" or g["kind"] == "spice":
 			# escorts keep station and shoot pirates that come within reach of the convoy
 			if fire and (g["p"] as Vector3).distance_to(main.ship.position) < FarSize.GONE: # (only where they can be seen)
@@ -751,18 +945,132 @@ func _patrols(delta: float) -> void:
 			continue
 		var fr := _group_frame(g)
 		var p: Vector3 = fr[0]
-		if p.distance_to(main.ship.position) > FarSize.GONE: # (only fights that can be seen)
+		var to_me := p.distance_to(main.ship.position)
+		if g.get("away", false):
+			# turned on you: hidden until out of sight, then back on its route whole
+			if to_me > FarSize.GONE + 200.0:
+				g["away"] = false
+			continue
+		if g.get("calling", false):
+			_calling(g, to_me, delta)
+			continue
+		if to_me > FarSize.GONE: # (only fights that can be seen)
+			continue
+		var mood := patrol_mood(g)
+		var may: bool = not g.get("stopped", false) and main.traffic != null and main.traffic.may_stop()
+		if mood == "attack" and may and to_me < ATTACK_REACH:
+			g["stopped"] = true
+			main.meet_patrol(g, mood)
+			continue
+		if mood == "stop" and may and to_me < CALL_REACH and inspection_due(g):
+			# signal: leave the route and close in (_step_free pursues while "calling")
+			g["calling"] = true
+			g["call_t"] = 0.0
+			g["chase"] = null
+			g["free"] = p
+			g["free_dir"] = fr[1]
+			_inspected = main.run.day
+			var v := String(Data.FACTIONS[int(g["fac"])].name)
+			main.hud.toast("warn", EncounterLines.line("patrol_call", v, rng), Data.FACTIONS[int(g["fac"])].col)
 			continue
 		var target: Pirate = g["chase"] if g["chase"] != null and is_instance_valid(g["chase"]) else null
 		if target == null:
 			g["chase"] = null
 			target = _pirates_near(p, 650.0)
+			if target != null and target.has_meta("kill"):
+				target = null # (a side's warship fighting you is no pirate: patrols leave it to you)
+			if target != null and mood != "help" and main.pirates.has(target) and not Data.imperial_system(int(g["home"])):
+				target = null # (your fight: only a side that likes you joins it; the Emperor's keep the peace for anyone)
 			if target != null:
 				g["chase"] = target
 				g["free"] = p
 				g["free_dir"] = fr[1]
 		if target != null and fire and target.position.distance_to(p) < 190.0:
 			_shoot(g, target)
+
+
+## What group g's side does about the player (run.patrol_mood; "help" before the reputation step existed).
+func patrol_mood(g: Dictionary) -> String:
+	if main.run == null or not main.run.has_method("patrol_mood"):
+		return "help"
+	return String(main.run.patrol_mood(int(g.get("fac", -1))))
+
+
+## Days between inspection calls for group g's side: shorter from its seat and with contraband aboard.
+func inspection_gap(g: Dictionary) -> float:
+	var gap := INSPECT_DAYS
+	var f := int(g.get("fac", -1))
+	if f >= 0 and int(g.get("home", -1)) >= 0 \
+			and Data.system_name(int(g["home"])) == String((Data.FACTIONS[f].systems as Array)[0]):
+		gap = INSPECT_SEAT
+	for c in main.run.hand:
+		if Cards.is_joker(c):
+			return minf(gap, INSPECT_CONTRA)
+	return gap
+
+
+func inspection_due(g: Dictionary) -> bool:
+	return float(main.run.day) - _inspected >= inspection_gap(g)
+
+
+## A patrol that signalled you: close enough (and nothing else on: no orbit, fold or fight) the inspection opens;
+## outrun past GONE it is a refusal; held too long it gives up.
+func _calling(g: Dictionary, to_me: float, delta: float) -> void:
+	g["call_t"] = float(g.get("call_t", 0.0)) + delta
+	var f := int(g.get("fac", -1))
+	if to_me < STOP_REACH and main.traffic != null and main.traffic._free():
+		g["calling"] = false
+		g["stopped"] = true
+		main.meet_patrol(g, "stop")
+	elif to_me > FarSize.GONE:
+		g["calling"] = false
+		g["stopped"] = true
+		if f >= 0:
+			main.run.rep_event(f, "refused_inspection")
+			var v := String(Data.FACTIONS[f].name)
+			main.hud.toast("cross", EncounterLines.line("patrol_ran", v, rng), Color(1.0, 0.45, 0.35))
+	elif float(g["call_t"]) > CALL_GIVE_UP:
+		g["calling"] = false
+
+
+## A warship as a free-flying ship (Pirate) in its design, hull tint and engine colour, PATROL_HP: a patrol turned on
+## you, or a side in a skirmish (scripts/skirmish.gd).
+func warship(model: String, col: Color) -> Pirate:
+	var t := Models.house_ship(model.substr(6)) if model.begins_with("house:") else Models.fleet(model)
+	if model.begins_with("house:"):
+		_tint_hull(t, col)
+	var e := Data.engine_for(model).duplicate(true)
+	e["col"] = col
+	e["core"] = col.lerp(Color.WHITE, 0.6) if col.v > 0.75 else col * 1.4
+	var pr := Pirate.new()
+	pr.setup(t, e)
+	pr.hp = PATROL_HP
+	return pr
+
+
+## Group g turns on the player: each warship becomes a hostile ship (Pirate) where it is drawn, in its own design and
+## engine colour, and the group is hidden (away) until it is out of sight. Returns the ships for Main's fight.
+func turn_hostile(g: Dictionary) -> Array:
+	var out: Array = []
+	for m in g["members"]:
+		var model := String(m["model"])
+		if not (model == NAVY_MODEL or model.begins_with("house:")):
+			continue
+		var pr := warship(model, m["col"])
+		pr.set_meta("kill", true) # (fights to kill: its shots burn towed cards; Piracy)
+		pr.set_meta("fac", int(g.get("fac", -1)))
+		var at: Vector3 = m["dp"] if m.has("dp") else m["pos"]
+		at.y = 0.0
+		pr.position = at
+		var to := main.ship.position - at
+		pr.heading = atan2(-to.x, -to.z)
+		pr.rotation.y = pr.heading
+		main.add_child(pr)
+		out.append(pr)
+		if m["node"] != null:
+			_release(m)
+	g["away"] = true
+	return out
 
 
 ## One shot from one of group g's warships at a pirate: a bullet of yours in your fight, else a hit on the spot.
@@ -792,8 +1100,12 @@ func _shoot(g: Dictionary, target: Pirate) -> void:
 func _step_free(g: Dictionary, delta: float) -> void:
 	var p: Vector3 = g["free"]
 	var goal: Vector3
+	var speed := 58.0
 	var target: Pirate = g["chase"] if g["chase"] != null and is_instance_valid(g["chase"]) else null
-	if target != null:
+	if g.get("calling", false):
+		goal = main.ship.position + (p - main.ship.position).normalized() * 100.0 # (an inspection: draw up beside the player)
+		speed = PURSUE_SPEED
+	elif target != null:
 		goal = target.position + (p - target.position).normalized() * 110.0 # stand off and shoot
 	else:
 		g["chase"] = null
@@ -804,10 +1116,10 @@ func _step_free(g: Dictionary, delta: float) -> void:
 	var to := goal - p
 	to.y = 0.0
 	if to.length() > 1.0:
-		var want := Solids.steer(p, to.normalized(), 58.0, 55.0) # (round anything solid in the way)
+		var want := Solids.steer(p, to.normalized(), speed, 55.0) # (round anything solid in the way)
 		var f: Vector3 = (g.get("free_dir", to.normalized()) as Vector3).slerp(want, minf(1.0, delta * 2.0)).normalized()
 		g["free_dir"] = f
-		g["free"] = p + f * minf(58.0 * delta, to.length())
+		g["free"] = p + f * minf(speed * delta, to.length())
 
 
 # ---------------------------------------------------------------- drawing
@@ -816,6 +1128,9 @@ func _process(delta: float) -> void:
 	if main == null or main.cam == null or routes.is_empty():
 		return
 	Solids.update(main) # (what free ships steer round, near the player)
+	if _reslot:
+		_reslot = false
+		_slot_lights()
 	if main.state != Main.S.FLY and main.state != Main.S.PORT:
 		step(delta) # the title and menus: keep it moving (Main._fly steps it in flight)
 	_patrols(delta)
@@ -827,19 +1142,21 @@ func _process(delta: float) -> void:
 	# at fold speed specks show from further off, so ships grow out of nothing instead of bursting up ahead
 	var flying := main.state == Main.S.FLY and main.ship.visible
 	_reach = move_toward(_reach, FarSize.reach_for(main.ship.speed) if flying else 1.0, delta * 1.5)
-	# each group's frame of drawing: its layer's share and height, and its system's shrink where it is
+	# each group's frame of drawing: its system's shrink where it is
 	for gi in groups.size():
 		var g: Dictionary = groups[gi]
 		if (gi + _frame) % 15 == 0 or not g.has("sys"):
-			g["sys"] = _sys_at(g["p"], int(g["layer"])) # (re-checked every 15 frames, a few at a time)
+			g["sys"] = _sys_at(g["p"]) # (re-checked every 15 frames, a few at a time)
 		_group_view(g)
+		if g.get("away", false):
+			g["ke"] = 0.0 # (turned on you: its lights hidden too)
 	# every ship of a near group: its drawn place, distance, and shares as a model and as a speck
 	var near: Array = []
 	var pick := FarSize.SPECK + FarSize.MODEL_FADE # (no model past this: it has shrunk to nothing)
 	for g in groups:
-		if not g["near"] or float(g["lf"]) <= 0.0:
+		if not g["near"] or g.get("away", false):
 			continue
-		var live := main.state == Main.S.FLY and float(g["lf"]) > 0.0
+		var live := main.state == Main.S.FLY
 		for m in g["members"]:
 			_entry(g, m) # (its drawn place, landing or lifting off at a planet)
 			var dp: Vector3 = m["dp"]
@@ -887,17 +1204,22 @@ func _process(delta: float) -> void:
 		else:
 			n.rotation = Vector3(0.0, atan2(-f.x, -f.z), 0.0)
 		_heat(n, float(m["heat"]))
-		var s := FarSize.model_k(float(e[0])) * float(m["cap"]) * float(g["lf"]) * float(g["ke"]) * float(m["dock"])
+		var s := FarSize.model_k(float(e[0])) * float(m["cap"]) * float(g["ke"]) * float(m["dock"])
 		n.scale = Vector3.ONE * maxf(s, 0.001)
 		# sized by the distance through a live gate mouth when that is shorter: then it is drawn for the portal's view
 		# only, so the main view doesn't show it full size far off beyond the mouth
 		_portal_only(n, float(e[0]) < (m["dp"] as Vector3).distance_to(me) - 1.0)
 		# hails: never from a ship landing or lifting off (efwd set), never the same group twice (met), and only by
 		# Traffic.may_hail's shared rules (a pause after any encounter, flown up to on purpose, clear of planets)
-		if g["kind"] == "trader" and not g.get("met", false) and m["efwd"] == null and int(g["layer"]) == Data.current_layer \
+		if g["kind"] == "trader" and not g.get("met", false) and m["efwd"] == null \
+				and (g.has("lt") or main.run == null or main.run.traders == null) \
 				and main.traffic != null and main.traffic.may_hail(m["pos"]):
 			g["hailed"] = true
 			g["met"] = true
+			if g.has("lt"):
+				n.set_meta("trader", int(g["lt"]))
+			elif n.has_meta("trader"):
+				n.remove_meta("trader")
 			main.meet_trader(n)
 	_draw_lights(cam_p, me)
 	_draw_outposts(delta)
@@ -930,13 +1252,10 @@ func _portal_only(n: Node3D, thru: bool) -> void:
 		(v as VisualInstance3D).layers = PORTAL_ONLY if thru else 1
 
 
-## Group g's view this frame: "lf" its layer's share (1 on the layer flown, fading over a switch), "lift" its layer's
-## height, "ke" its system's shrink where it is (blended in from the edge of the system's reach, so a ship flying
+## Group g's view this frame: "ke" its system's shrink where it is (blended in from the edge of the system's reach, so a ship flying
 ## into a system that is drawn small shrinks into it smoothly instead of jumping), "c" that system's star.
 func _group_view(g: Dictionary) -> void:
 	var sys: int = g["sys"]
-	g["lf"] = clampf(1.0 - absf(float(g["layer"]) - main.layer_f), 0.0, 1.0)
-	g["lift"] = Data.layer_y(int(g["layer"]), main.layer_f)
 	var ke := 1.0
 	var c := Vector3.ZERO
 	if sys >= 0:
@@ -949,12 +1268,10 @@ func _group_view(g: Dictionary) -> void:
 	g["c"] = c
 
 
-## Where a ship of group g at true place p is drawn (its system's shrink and its layer's height).
+## Where a ship of group g at true place p is drawn (its system's shrink).
 func _drawn_at(g: Dictionary, p: Vector3) -> Vector3:
 	var c: Vector3 = g["c"]
-	var dp := c + (p - c) * float(g["ke"]) if int(g["sys"]) >= 0 else p
-	dp.y += float(g["lift"])
-	return dp
+	return c + (p - c) * float(g["ke"]) if int(g["sys"]) >= 0 else p
 
 
 
@@ -971,7 +1288,7 @@ func _entry(g: Dictionary, m: Dictionary) -> void:
 	m["dock"] = 1.0
 	m["efwd"] = null
 	m["heat"] = 0.0
-	var r: Dictionary = routes[g["route"]]
+	var r: Dictionary = _rt(g)
 	if g["free"] != Vector3.INF or r["loop"]:
 		return
 	if not r.has("ends"):
@@ -1022,10 +1339,10 @@ func _planet_at(p: Vector3) -> int:
 	return -1
 
 
-## The system whose reach p is in on layer l, or -1 (Data.system_at only knows the layer flown).
-func _sys_at(p: Vector3, l: int) -> int:
+## The system whose reach p is in, or -1.
+func _sys_at(p: Vector3) -> int:
 	for s in Data.SYSTEMS.size():
-		if Data.system_layer(s) == l and Vector2(p.x - Data.system_pos(s).x, p.z - Data.system_pos(s).z).length() < Data.system_reach(s):
+		if Vector2(p.x - Data.system_pos(s).x, p.z - Data.system_pos(s).z).length() < Data.system_reach(s):
 			return s
 	return -1
 
@@ -1069,6 +1386,8 @@ func _bucket(c: Color) -> Dictionary:
 ## written in place and each buffer handed over once. Far off a group is one light (its first ship's slot, bigger;
 ## the others drawn at size 0); a ship drawn as a full model has no light.
 func _slot_lights() -> void:
+	for b in _buckets.values():
+		(b["list"] as Array).clear()
 	for gi in groups.size():
 		var g: Dictionary = groups[gi]
 		g["i"] = gi
@@ -1103,7 +1422,7 @@ func _draw_lights(cam_p: Vector3, me: Vector3) -> void:
 				continue # (already hidden in the group's one light)
 			var sz := 0.0
 			var p := Vector3.ZERO
-			var share := float(g["lf"]) * float(g["ke"])
+			var share := float(g["ke"])
 			if share > 0.0:
 				if near:
 					# its speck: growing in as its model shrinks out (and standing in for a model the cap dropped)
@@ -1143,16 +1462,44 @@ func _take(model: String, c: Color) -> Node3D:
 		n.show()
 		return n
 	var t := Models.house_ship(model.substr(6)) if model.begins_with("house:") else Models.fleet(model)
+	if model.begins_with("house:"):
+		_tint_hull(t, c) # before the engine glow joins it
 	var e := Data.engine_for(model).duplicate(true)
 	e["col"] = c
-	e["core"] = c.lerp(Color.WHITE, 0.6)
+	e["core"] = c.lerp(Color.WHITE, 0.6) if c.v > 0.75 else c * 1.4 # (dark lights keep their hue in the core)
 	var tg := EngineGlow.new()
 	t.get_child(0).add_child(tg)
 	tg.setup(e)
 	tg.power = 0.8
+	if model.begins_with("house:"): # a warship flies its side's light over its spine (the hull keeps its own texture)
+		var box := Main._model_box(t)
+		var bl := Fx.sprite("glow", c * 1.5, maxf(maxf(box.size.x, box.size.z) * BANNER_K, 3.0))
+		bl.name = "Banner"
+		bl.position = Vector3(box.get_center().x, box.end.y + 0.4, box.get_center().z)
+		t.add_child(bl)
 	t.set_meta("pool", key)
 	add_child(t)
 	return t
+
+
+## Multiplies a warship's hull gently toward its side's hue (HULL_TINT): its texture kept, the albedo colour of a
+## copy of each material, one copy per material and colour for every ship of that design and side. A pale colour
+## (the throne's silver) keeps its paleness; others are taken at full saturation so the tint reads at that strength.
+func _tint_hull(t: Node3D, c: Color) -> void:
+	var hue := Color.from_hsv(c.h, c.s if c.s < 0.3 else 0.9, 1.0)
+	var mul := Color.WHITE.lerp(hue, HULL_TINT)
+	for n in t.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		for k in mi.mesh.get_surface_count():
+			var src := mi.get_active_material(k) as BaseMaterial3D
+			if src == null:
+				continue
+			var key := "%d|%s" % [src.get_instance_id(), c.to_html()]
+			if not _tints.has(key):
+				var cp := src.duplicate() as BaseMaterial3D
+				cp.albedo_color = src.albedo_color * mul
+				_tints[key] = cp
+			mi.set_surface_override_material(k, _tints[key])
 
 
 func _release(m: Dictionary) -> void:
@@ -1217,12 +1564,12 @@ func _house_mat(house: String, base: Material, file := "") -> Material:
 	return mat
 
 
-func _add_outpost(kind: String, p: Vector3, market := -1, house := "neutral", layer := 0) -> void:
+func _add_outpost(kind: String, p: Vector3, market := -1, house := "neutral") -> void:
 	var n := _outpost_model(kind, house)
 	n.position = p
 	add_child(n)
 	outposts.append({"node": n, "pos": p, "kind": kind, "market": market, "spin": rng.randf_range(-0.1, 0.1),
-		"phase": rng.randf() * TAU, "sys": _sys_at(p, layer), "k": -1.0, "layer": layer, "lift": INF, "own": -1.0,
+		"phase": rng.randf() * TAU, "sys": _sys_at(p), "k": -1.0, "own": -1.0,
 		"rim": STATION_R if String(OUTPOST_MODEL.get(kind, "")) == "station" else float(SAT_R.get(kind, 4.0)),
 		"lamp": n.find_child("Lamp", true, false) if kind == "beacon" else null})
 
@@ -1237,8 +1584,8 @@ func _build_outposts() -> void:
 		var out := cp - c
 		out = out.normalized() if out.length() > 1.0 else Vector3.RIGHT
 		# the capital's station, off its far side from the star: dock there for the capital's market
-		var house := Data.system_name(s).to_lower()
-		_add_outpost("station", cp + out.rotated(Vector3.UP, 0.5) * (Data.planet_radius(cap) + 230.0 + STATION_R), cap, house, Data.system_layer(s)) # (outside the patrol loop)
+		var house := _palette(s) # (its side's palette: the faction's, Corith's own, else neutral)
+		_add_outpost("station", cp + out.rotated(Vector3.UP, 0.5) * (Data.planet_radius(cap) + 230.0 + STATION_R), cap, house) # (outside the patrol loop)
 		outposts[-1]["sys"] = s # (it may sit past the system's reach: it is still that system's, drawn and opened with it)
 		# satellites circling its planets (not moons): four round the capital, three round other ports, one elsewhere;
 		# every other one in the low band (one of each kind round a port)
@@ -1252,7 +1599,7 @@ func _build_outposts() -> void:
 				var low := j % 2 == 0 if count > 1 else false
 				if not low and not high_ok:
 					continue
-				_add_outpost(kinds[j % 3], Data.planet_pos(i), -1, house, Data.system_layer(s))
+				_add_outpost(kinds[j % 3], Data.planet_pos(i), -1, house)
 				var o: Dictionary = outposts[-1]
 				o["sys"] = s
 				var ax := Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0)).normalized()
@@ -1269,16 +1616,9 @@ func _build_outposts() -> void:
 	for r in routes:
 		if r["kind"] == "lane":
 			var mid: Vector3 = _at(r, float(r["len"]) * 0.5)[0]
-			if _sys_at(mid, int(r["layer"])) < 0 and _clear_of_planets(mid + Vector3(0, 0, STATION_R + 40.0), 260.0):
-				_add_outpost("waystation", mid + Vector3(0, 0, STATION_R + 40.0), -1, "neutral", int(r["layer"])) # (beside the lane, not in it)
-	# beacons either side of each gate mouth
-	if main.gates != null:
-		for g in main.gates.gates:
-			var ax: Vector3 = g["axis"]
-			var side := Vector3(-ax.z, 0.0, ax.x)
-			for sgn in [-1.0, 1.0]:
-				_add_outpost("beacon", (g["pos"] as Vector3) + ax * sgn * (Gates.HALF + 30.0) + side * (Gates.OUTER + 25.0), -1, Data.system_name(int(g.get("home", -1))).to_lower() if int(g.get("home", -1)) >= 0 else "neutral", int(g["layer"]))
-
+			if _sys_at(mid) < 0 and _clear_of_planets(mid + Vector3(0, 0, STATION_R + 40.0), 260.0):
+				_add_outpost("waystation", mid + Vector3(0, 0, STATION_R + 40.0), -1, "neutral") # (beside the lane, not in it)
+	# (the beacons by each gate mouth ride with the highliners now: Gates._beacons)
 
 func _draw_outposts(delta: float) -> void:
 	var t := Time.get_ticks_msec() / 1000.0
@@ -1288,20 +1628,16 @@ func _draw_outposts(delta: float) -> void:
 		var n: Node3D = o["node"]
 		var s: int = o["sys"]
 		var k := main.sys_scale[s] if s >= 0 else 1.0
-		var lift := Data.layer_y(int(o["layer"]), main.layer_f)
-		var vis: bool = absf(float(o["layer"]) - main.layer_f) < 1.0 \
-			and (main.stars[s].visible if s >= 0 else cam_p.distance_to(o["pos"]) < 2500.0)
+		var vis: bool = (main.stars[s].visible if s >= 0 else cam_p.distance_to(o["pos"]) < 2500.0)
 		if vis != n.visible:
 			n.visible = vis
 		if not vis:
 			continue
 		if o.has("orbit"):
 			_circle(o, t)
-		elif k != float(o["k"]) or lift != float(o["lift"]): # (moved only when its system's drawn size or its layer's height changes)
+		elif k != float(o["k"]): # (moved only when its system's drawn size changes)
 			o["k"] = k
-			o["lift"] = lift
 			n.position = Data.system_pos(s) + ((o["pos"] as Vector3) - Data.system_pos(s)) * k if s >= 0 else o["pos"]
-			n.position.y += lift
 		# its own shrink on top of the system's, about its own centre (its place, rim, docking and push stay true)
 		var rim := float(o["rim"]) * k
 		var d := (main.gates.seen(from, n.position) if main.gates != null else from.distance_to(n.position)) - rim
@@ -1389,7 +1725,7 @@ func _circle(o: Dictionary, t: float) -> void:
 ## holding off); -1 if none.
 func dock_market(p: Vector3) -> int:
 	for o in outposts:
-		if int(o["market"]) >= 0 and int(o["layer"]) == Data.current_layer and p.distance_to(o["pos"]) < STATION_R + 70.0:
+		if int(o["market"]) >= 0 and p.distance_to(o["pos"]) < STATION_R + 70.0:
 			return o["market"]
 	return -1
 
@@ -1399,7 +1735,7 @@ func push(n: Node3D, pad: float) -> void:
 	if absf(n.position.y) > 60.0 or (n == main.ship and main.ship.sphere):
 		return
 	for o in outposts:
-		if not String(o["kind"]).ends_with("station") or int(o["layer"]) != Data.current_layer:
+		if not String(o["kind"]).ends_with("station"):
 			continue
 		var d: Vector3 = n.position - (o["pos"] as Vector3)
 		d.y = 0.0
@@ -1415,7 +1751,7 @@ func spice_ahead(p: Vector3, reach: float, ahead: float) -> Array:
 	var best: Array = []
 	var bd := reach
 	for g in groups:
-		if g["kind"] != "spice" or g["free"] != Vector3.INF or int(g["layer"]) != Data.current_layer:
+		if g["kind"] != "spice" or g["free"] != Vector3.INF:
 			continue
 		var d := (g["p"] as Vector3).distance_to(p)
 		if d < bd:

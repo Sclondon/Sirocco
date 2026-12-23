@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://csy81d5sm0aqm"
+path="res://.godot/imported/arcana.png-74960ee6146d44ffb9ab3dff4a9a8230.image"
+
+[deps]
+
+source_file="res://assets/ui/cards/arcana.png"
+dest_files=["res://.godot/imported/arcana.png-74960ee6146d44ffb9ab3dff4a9a8230.image"]
+
+[params]
+

@@ -39,7 +39,7 @@ var hail := 45.0 # a trader hails within this (times the hull's size)
 ## Hails are something you run into, not pop-ups (the coordinator, 2026-12-23, after a release check met ~12 trader
 ## hails in a row flying to Earth, one every 2-3 s): one shared pause after ANY encounter (hail_days game days AND
 ## hail_wait seconds of flight, whichever is longer), never from a ship landing or lifting off, never near a planet
-## (hail_planet_clear from any surface on the layer: landing, or an orbit about to catch you), never the same ship
+## (hail_planet_clear from any surface: landing, or an orbit about to catch you), never the same ship
 ## twice, and only when you fly up to it on purpose (heading at it within hail_aim, or slowed under hail_slow of top
 ## speed near it). Pirates keep their own rule but wait pirate_pause seconds of flight after another encounter.
 ## Numbers Claude's (the coordinator's starting points).
@@ -57,7 +57,7 @@ var rng := RandomNumberGenerator.new()
 var _t_pirate := 4.0
 var _t_trader := 0.5
 var _t_wreck := 8.0
-var _going: Array[Dictionary] = [] # ships and wrecks on their way out of sight: {node, vel, layer} or {node, t, life}
+var _going: Array[Dictionary] = [] # ships and wrecks on their way out of sight: {node, vel} or {node, t, life}
 
 
 func _ready() -> void:
@@ -73,18 +73,40 @@ func _process(_delta: float) -> void:
 
 ## Can ship or group at pos hail the player now (the rules above)? Lanes and traders both ask.
 func may_hail(pos: Vector3) -> bool:
-	if not enabled or not _free() or _flown < hail_wait or main.run.day - _met_day < hail_days:
+	if not _may_meet():
 		return false
 	var s: Ship = main.ship
 	var to := pos - s.position
 	to.y = 0.0
 	if to.length() > hail * _reach_k():
 		return false
-	for i in Data.PLANETS.size():
-		if Data.planet_on_layer(i) and s.position.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + hail_planet_clear:
-			return false
 	var aimed := to.length() < 1.0 or s.forward().dot(to.normalized()) > cos(hail_aim)
 	return aimed or s.speed < hail_slow * maxf(s.max_speed, 1.0)
+
+
+## The shared part of every meeting that comes to you or that you fly up to: free, the pause after the last encounter
+## run out, clear of planets.
+func _may_meet() -> bool:
+	if not enabled or not _free() or _flown < hail_wait or main.run.day - _met_day < hail_days:
+		return false
+	var s: Ship = main.ship
+	for i in Data.PLANETS.size():
+		if s.position.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + hail_planet_clear:
+			return false
+	return true
+
+
+## Can a faction patrol stop or attack the player now (Lanes, by run.patrol_mood)? Free, clear of planets and the
+## pirates' short pause after another encounter; how often is Lanes' (inspection_gap, in days). The patrol comes to
+## you, so no "on purpose".
+func may_stop() -> bool:
+	if not enabled or not _pirates_free():
+		return false
+	var s: Ship = main.ship
+	for i in Data.PLANETS.size():
+		if s.position.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + hail_planet_clear:
+			return false
+	return true
 
 
 ## A meeting with pirates: their own rule, after the shared short pause.
@@ -123,6 +145,10 @@ func step(delta: float) -> void:
 
 
 ## Can a meeting start now?
+const SAFE_DAYS := 5.0
+const SAFE_REACH := 2500.0
+
+
 func _free() -> bool:
 	return main.state == Main.S.FLY and not main.fold.busy() and main.near_planet < 0 and main.orbit_body < 0 \
 		and main.pirates.is_empty()
@@ -162,10 +188,10 @@ func _clear(p: Vector3, pad: float) -> bool:
 	if p.length() > Data.WORLD_EDGE - 60.0:
 		return false
 	for i in Data.PLANETS.size():
-		if Data.planet_on_layer(i) and p.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + pad:
+		if p.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + pad:
 			return false
 	for s in Data.SYSTEMS.size():
-		if Data.on_layer(s) and p.distance_to(Data.system_pos(s)) < Data.star_radius(s) * maxf(main.star_big, 1.0) + pad:
+		if p.distance_to(Data.system_pos(s)) < Data.star_radius(s) * maxf(main.star_big, 1.0) + pad:
 			return false
 	return true
 
@@ -175,11 +201,7 @@ func _lane(p: Vector3) -> Array:
 	var best := INF
 	var dir := Vector3.FORWARD
 	for a in Data.SYSTEMS.size():
-		if not Data.on_layer(a):
-			continue
 		for b in range(a + 1, Data.SYSTEMS.size()):
-			if not Data.on_layer(b):
-				continue
 			var pa := Data.system_pos(a)
 			var pb := Data.system_pos(b)
 			var ab := pb - pa
@@ -211,6 +233,10 @@ func danger(p: Vector3) -> float:
 # ---------------------------------------------------------------- pirates
 
 func _try_pirates() -> void:
+	# no pirates near home in the first days (the coordinator's call: a start to learn in)
+	if main.run != null and main.run.day < SAFE_DAYS \
+			and main.ship.position.distance_to(Data.planet_pos(main.run.home)) < SAFE_REACH:
+		return
 	var p := _spot(SPAWN_MIN, SPAWN_MAX, 1.3)
 	var lurk := false
 	if main.gates != null and rng.randf() < 0.4:
@@ -364,7 +390,7 @@ func _step_groups(delta: float) -> void:
 func _try_trader() -> void:
 	var me := Vector3(main.ship.position.x, 0.0, main.ship.position.z)
 	for k in 6:
-		var ports := Data.markets_here() # traders run between ports only (on the layer flown)
+		var ports := Data.markets() # traders run between ports only
 		var a: int = ports[rng.randi_range(0, ports.size() - 1)]
 		ports.erase(a)
 		var b: int = ports[rng.randi_range(0, ports.size() - 1)]
@@ -414,7 +440,7 @@ func _step_traders(delta: float) -> void:
 			tr["wait"] = float(tr["wait"]) - delta
 			if float(tr["wait"]) <= 0.0:
 				var from: int = tr["to"]
-				var ports := Data.markets_here()
+				var ports := Data.markets()
 				ports.erase(from)
 				var nxt: int = ports[rng.randi_range(0, ports.size() - 1)]
 				tr["to"] = nxt
@@ -509,7 +535,7 @@ func dev_spawn(k: int) -> void:
 			var nd := INF
 			for i in Data.PLANETS.size():
 				var d := p.distance_to(Data.planet_pos(i))
-				if d < nd and d > 200.0 and Data.is_market(i) and Data.planet_on_layer(i):
+				if d < nd and d > 200.0 and Data.is_market(i):
 					nd = d
 					near = i
 			var t := _add_trader(p, near)
@@ -560,8 +586,7 @@ func _draw_far() -> void:
 	for o in _going:
 		if o.has("vel"):
 			var n: Node3D = o["node"]
-			var fade := clampf(1.0 - absf(float(o["layer"]) - main.layer_f), 0.0, 1.0) # (left on another layer)
-			_size_ship(n, (n as Pirate).model, from, cam_p, fade)
+			_size_ship(n, (n as Pirate).model, from, cam_p, 1.0)
 
 
 ## Sizes one ship's model (m) and speck by its distance; fade: a share on top (0 hides it).
@@ -588,7 +613,7 @@ func depart(p: Pirate) -> void:
 		f = away.normalized() # (turned to fly off, not back through)
 	p.heading = atan2(-f.x, -f.z)
 	p.rotation.y = p.heading
-	_going.append({"node": p, "vel": f * maxf(p.max_speed, 30.0), "layer": Data.current_layer})
+	_going.append({"node": p, "vel": f * maxf(p.max_speed, 30.0)})
 
 
 ## Something that must go while near (a wreck picked up): shrinks to nothing over t seconds where it is, then freed.
@@ -612,8 +637,7 @@ func _step_going(delta: float) -> void:
 			n.position += v * delta
 			if v.length() > 0.1:
 				n.rotation.y = atan2(-v.x, -v.z)
-			n.position.y = Data.layer_y(int(o["layer"]), main.layer_f)
-			if _dist(from, n.position) > FarSize.GONE + 20.0 or absf(float(o["layer"]) - main.layer_f) >= 1.0:
+			if _dist(from, n.position) > FarSize.GONE + 20.0:
 				n.queue_free()
 				_going.remove_at(i)
 			continue

@@ -6,7 +6,9 @@ kept out of the export.
 ## Browser (the numbers that matter for phones)
 
 1. Export the build to check into a scratch folder (a clean worktree at the commit, full `--import`, then
-   `--export-release "Web" <dir>/index.html`). For live, a worktree at the live commit has its `build/` already.
+   `--export-release "Web" <dir>/index.html`, then `node tools/patch_web_gl.js <dir>/index.js`). For live, a
+   worktree at the live commit has its `build/` already. `serve.js` refuses a build whose `index.js` is not patched
+   (`node tools/patch_web_gl.js <dir>/index.js --check` says the same): unpatched, the JS heap grows ~15 MB a minute.
 2. `node tools/rc_check/serve.js <newDir> <liveDir>` serves both on 127.0.0.1:8765, unchanged on disk. It adds
    `hook.js` to each `index.html` as it is served. Stop the server when done.
 3. Open `http://127.0.0.1:8765/h?b=tip` (or `b=live`) in your own Chrome tab: a 390x844 frame.

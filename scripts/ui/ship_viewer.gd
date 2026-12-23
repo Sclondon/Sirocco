@@ -8,10 +8,13 @@ extends Control
 ## Marker places: engines from the hull's nozzles in Data.HULLS; guns, hold, hull and fold drive from the model's
 ## bounds (nose -Z), so every hull gets them without per-hull data.
 
-const KEYS := ["engine", "guns", "hold", "hull", "tank", "fold", "bay"]
-const ICONS := {"hold": "crate", "hull": "hull", "engine": "engine", "guns": "fire", "fold": "fold", "bay": "launch", "tank": "fuel"}
+## No hull any more (the user, 2026-12-23: "I think you should only have a shield gauge its just about protecting the
+## cards"): the hull's marker is the shield's (its upgrade, Data.UPGRADE_KEYS), no repair. The tank fills only from
+## spice cards ("you should have to consume spice cards to fill it up"), so it has no fill key here.
+const KEYS := ["engine", "guns", "hold", "shield", "tank", "fold", "bay"]
+const ICONS := {"hold": "crate", "hull": "hull", "shield": "hull", "engine": "engine", "guns": "fire", "fold": "fold", "bay": "launch", "tank": "fuel"}
 ## Always fitted (the hull itself and what every ship has); the rest only when ShipModules lists them.
-const CORE := ["engine", "hold", "hull", "tank"]
+const CORE := ["engine", "hold", "shield", "tank"]
 
 var main: Main
 var docked := false
@@ -129,6 +132,7 @@ func _ready() -> void:
 	_body.add_child(_close)
 	resized.connect(_fit)
 	hide()
+	_release()
 
 
 func _build_panel() -> void:
@@ -232,12 +236,13 @@ func open(at_port: bool, s: String) -> void:
 	_want_dist = _home_dist()
 	_want_yaw = 0.7
 	_want_pitch = -0.35
+	_view.stretch = true # (its picture at full size again: see close)
 	show()
 	_fit()
 	if not docked and not get_tree().paused:
 		get_tree().paused = true
 		_paused_game = true
-	pick("hull")
+	pick("shield")
 
 
 ## The markers this ship gets: the core parts, plus the fitted components from ShipModules.components (the same
@@ -257,6 +262,7 @@ static func fitted(run: RunState) -> Array:
 
 func close() -> void:
 	hide()
+	_release()
 	if _paused_game:
 		get_tree().paused = false
 		_paused_game = false
@@ -264,15 +270,28 @@ func close() -> void:
 		main.hud.port.refresh()
 
 
+## While closed the view holds no picture and no hull (memory on phones, the coordinator's memory work, 2026-12-23):
+## a SubViewport keeps its colour and depth allocated until its size changes, so it drops to 2x2; the hull model (and
+## any full-size maps it carries) is freed and loaded again on open.
+func _release() -> void:
+	_view.stretch = false
+	_vp.size = Vector2i(2, 2)
+	if _model != null:
+		_model.queue_free()
+		_model = null
+	_kind = -1
+
+
 func _load_ship(h: int) -> void:
 	_kind = h
 	if _model != null:
 		_model.queue_free()
 	_model = Models.hull_ship(h)
+	Models.full_maps(_model) # the fleet's maps ship at 512; the viewer fills the screen with the hull
 	_pivot.add_child(_model)
 	_box = _aabb(_model)
 	var c := _box.get_center()
-	var noz: Array = Data.HULLS[h]["engine"]["nozzles"]
+	var noz: Array = Models.hull_engine(h).get("nozzles", [])
 	var e := Vector3.ZERO
 	for n: Vector3 in noz:
 		e += n
@@ -281,7 +300,7 @@ func _load_ship(h: int) -> void:
 		"engine": e,
 		"guns": Vector3(c.x, c.y + _box.size.y * 0.3, _box.position.z + _box.size.z * 0.08),
 		"hold": Vector3(c.x, c.y - _box.size.y * 0.2, c.z + _box.size.z * 0.05),
-		"hull": Vector3(_box.end.x - _box.size.x * 0.12, c.y, c.z - _box.size.z * 0.1),
+		"shield": Vector3(_box.end.x - _box.size.x * 0.12, c.y, c.z - _box.size.z * 0.1),
 		"fold": Vector3(c.x, _box.end.y - _box.size.y * 0.1, c.z + _box.size.z * 0.25),
 		"bay": Vector3(c.x, _box.position.y + _box.size.y * 0.12, c.z + _box.size.z * 0.15),
 		"tank": Vector3(_box.position.x + _box.size.x * 0.15, c.y, c.z + _box.size.z * 0.3),
@@ -377,22 +396,12 @@ func refresh() -> void:
 	if cost >= 0:
 		_p_buy_l.text = str(cost)
 		_p_buy.disabled = run.gold < cost
-	var hull := focus == "hull"
+	var shield := focus == "shield"
 	var tank := focus == "tank"
-	_p_bar.get_parent().visible = hull or tank
-	_p_bar.max_value = run.fuel_max() if tank else run.max_hull()
-	_p_bar.value = run.fuel if tank else run.hull
-	(_p_fix.get_meta("icon") as Icon).set_kind("fuel" if tank else "wrench", Icon.AMBER)
-	if tank:
-		var fc := run.fill_cost(main.docked_at) if docked else 0
-		_p_fix.visible = docked and run.fuel_gap() > 0.01
-		_p_fix_l.text = str(fc)
-		_p_fix.disabled = not run.can_fill(main.docked_at)
-	else:
-		var rc := run.repair_cost()
-		_p_fix.visible = hull and docked and rc > 0
-		_p_fix_l.text = str(rc)
-		_p_fix.disabled = run.gold <= 0
+	_p_bar.get_parent().visible = shield or tank
+	_p_bar.max_value = run.fuel_max() if tank else run.shield_max()
+	_p_bar.value = run.fuel if tank else run.shield
+	_p_fix.visible = false # (no repair, no fill for gold)
 	_fit.call_deferred()
 
 
@@ -400,9 +409,9 @@ func _stat(k: String) -> Array:
 	var run := main.run
 	match k:
 		"hold":
-			return [run.capacity(), run.capacity() + 15]
-		"hull":
-			return [int(run.max_hull()), int(run.max_hull()) + 40]
+			return [run.capacity(), run.capacity() + RunState.HOLD_STEP]
+		"shield":
+			return [int(run.shield_max()), int(run.shield_max() + RunState.SHIELD_STEP)]
 		"engine":
 			return [int(run.max_speed()), int(run.max_speed()) + 9]
 		"guns":

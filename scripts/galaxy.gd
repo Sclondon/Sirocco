@@ -44,33 +44,15 @@ const SQUASH_TAIL := 0.06
 const HAZE_LAYERS := [[-40.0, 0.0, 1.0, 0.3], [-280.0, 0.05, 0.97, 0.4], [-750.0, 0.1, 0.93, 0.55]]
 const GLOW_PATH := "res://assets/galaxy/star_glow.png" # loaded, not preloaded, so the bake tool can run before they exist
 const HAZE_PATH := "res://assets/galaxy/haze.png"
-# The galaxy from each layer (the user, 2026-12-22: "you moving down deeper into the galaxy"). The squashed cloud
-# above is only ~240 deep, and the lower layer flies 375 under its top, so a second, deep population fills the slab
-# round and below it at true depth (not squashed): stars, glowing clouds and two more haze sheets. It shows faintly
-# from the middle layer and thickens as the ship dives (place()). Above the middle layer the galaxy rises only
-# UP_GAP a layer (systems still move Data.LAYER_GAP), so from the upper layer it is big and close under the ship.
-const DEEP_STARS := 16000
-const DEEP_TOP := 120.0 # the deep stars' depth range below the top (true units)
-const DEEP_BOTTOM := 1050.0
-const DEEP_CLUMPS := 26 # glowing clouds in the deep: each DEEP_PUFFS big faint puffs
-const DEEP_PUFFS := 8
-# deep haze sheets: [depth below the top (true, not squashed), turn, scale, strength]
-const DEEP_HAZE := [[-560.0, 0.15, 1.15, 0.42], [-880.0, 0.21, 1.35, 0.38]] # wider, so the lower layer sees less of their edge
-const UP_GAP := 150.0 # how far the galaxy drops a layer above the middle one
-const DEEP_AT_MID := 0.15 # the deep haze's share of its strength seen from the middle layer (1 on the lower layer)
-const DEEP_STARS_AT_MID := 0.35 # the same for the deep stars
-const UP_BOOST := 0.35 # the haze this much brighter from the upper layer
 # the haze picture's square on the map: centred HAZE_MID toward the Sun from the core, HAZE_HALF each way (the
 # squeezed Milky Way reaches ~6100 toward the Sun's side, ~3900 past the core and ~5000 to either side)
-const HAZE_MID := 1100.0
-const HAZE_HALF := 5100.0
+const HAZE_MID := 1210.0 # (1100 x the map scale 1.1, Data.GAL_CORE: the baked picture scales with the map)
+const HAZE_HALF := 5610.0 # (5100 x 1.1)
 
 var stars: MultiMeshInstance3D
 var haze: MultiMeshInstance3D
-var deep: MultiMeshInstance3D # the deep stars and clouds (see DEEP_STARS)
-var _deep_mat: ShaderMaterial
 var _bright := 1.0
-var _lf := 0.0 # the layer the galaxy was last placed for (Main.layer_f)
+var _depth := 0.0
 var _star_mat: ShaderMaterial
 ## The wake (the user, 2026-12-20: "The wake should be left in like the galaxy soup medium"): places the ship passed,
 ## each [x, z, time, strength]; the star shader parts the top of the cloud round them. Claude's numbers.
@@ -105,6 +87,17 @@ const FREE_REACH := 300.0 # how far a let-go bow wave runs on before it stops, a
 const FREE_SETTLE := 3.5 # and how many seconds it takes to settle; both grow up to 1.5x after a long fold (20 s)
 const RELEASE_ON := 0.5 # a wake this strong counts as folding (strength: speed / FOLD_SPEED x wake_strength)
 const RELEASE_OFF := 0.35 # and one that falls under this from folding is let go
+## The small wake (the user, 2026-12-23: "You should always leave a small wake"): the same ribbon at any speed, a share
+## of the fold's size, from nothing at rest; the fold's wave swells out of it and sinks back into it. Claude's numbers.
+const CRUISE_W := 0.125 # the strength at cruise (40 / FOLD_SPEED)
+const SMALL_W := 0.085 # its width, a share of the fold's (about three to four ship widths across at the foot of the screen)
+const SMALL_AMP := 0.4 # its light at cruise (faint: the towed cards stand alone in it)
+const LENS_FROM := 0.25 # the lens pass is on only while a wave this strong (a fold's) is drawn: lens_on()
+const TURN_W := 0.06 # the small wake stronger in a hard turn (at TURN_FULL radians a second)
+const TURN_FULL := 1.2
+const DASH_W := 0.08 # and on a dash
+var _turn_fwd := Vector3.ZERO
+var _turn_k := 0.0
 const RIBBON_COLS := [-1.0, -0.86, -0.74, -0.37, 0.0, 0.37, 0.74, 0.86, 1.0] # across, share of the half-width
 var _ribbon: MeshInstance3D
 ## A wake: the cross-sections it laid, oldest first, each laid once where its stern passed and never moved after
@@ -129,8 +122,9 @@ class Wave:
 	var age := 0.0 # seconds since let go
 	var settle := 3.5 # seconds to settle
 	var tau := 1.0 # its speed falls by e every this many seconds
-	var fade := -1.0 # cleared quickly (a layer change, an orbit): seconds left of a short fade, or -1
+	var fade := -1.0 # cleared quickly (an orbit, docking): seconds left of a short fade, or -1
 	var gain := 1.0 # the whole wave's light, lowered by that fade
+	var other := false # made by something other than the ship (a highliner): not counted in the ship's two free waves
 
 	func add(q: Vector3, dd: Vector3, tt: float, vv: float, ww: float) -> void:
 		p.append(q)
@@ -436,14 +430,13 @@ func build() -> void:
 	var hm := MultiMesh.new()
 	hm.transform_format = MultiMesh.TRANSFORM_3D
 	hm.use_colors = true
-	hm.mesh = _two_sided_plane(HAZE_HALF * 2.0) # seen from below too (the lower layer flies under the top sheets)
-	hm.instance_count = HAZE_LAYERS.size() + DEEP_HAZE.size()
-	for k in HAZE_LAYERS.size() + DEEP_HAZE.size():
-		var deep_sheet := k >= HAZE_LAYERS.size()
-		var l: Array = DEEP_HAZE[k - HAZE_LAYERS.size()] if deep_sheet else HAZE_LAYERS[k]
+	hm.mesh = _two_sided_plane(HAZE_HALF * 2.0) # (both windings: seen from below too, as when the camera dips under the top)
+	hm.instance_count = HAZE_LAYERS.size()
+	for k in HAZE_LAYERS.size():
+		var l: Array = HAZE_LAYERS[k]
 		# each layer turned and scaled a little about the core, so the arms seem to twist down through the disc
 		var b := Basis(Vector3.UP, float(l[1])).scaled(Vector3.ONE * float(l[2]))
-		var hy := float(l[0]) if deep_sheet else -squash(-float(l[0]))
+		var hy := -squash(-float(l[0]))
 		var t := Transform3D(b, b * Vector3(0, 0, HAZE_MID) + Vector3(0, hy, 0))
 		hm.set_instance_transform(k, t)
 		var s: float = l[3]
@@ -459,8 +452,6 @@ func build() -> void:
 	haze.material_override = _haze_mat
 	haze.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(haze)
-	_build_deep(rng)
-	_layer_look()
 
 
 ## bright: 0 is gone, 1 as baked. The haze gets the same.
@@ -468,36 +459,14 @@ func set_bright(bright: float) -> void:
 	_bright = bright
 	_star_mat.set_shader_parameter("bright", bright)
 	_haze_mat.set_shader_parameter("bright", bright)
-	_layer_look()
 
 
-## Where the galaxy sits for the layer flown (lf: Main.layer_f, eased through a switch) with its top depth below the
-## middle layer's plane: down a whole Data.LAYER_GAP a layer below the middle one (the lower layer is inside it), up
-## only UP_GAP a layer above it. Also sets the top for the shader and the layer's look. Main calls it every frame of a
-## switch.
-func place(lf: float, depth: float) -> void:
-	_lf = lf
-	position.y = -depth - (lf * Data.LAYER_GAP if lf < 0.0 else lf * UP_GAP)
+## Where the galaxy sits: its top depth below the flight plane. Also sets the top for the shader.
+## (Until one plane, 2026-12-23, it also moved with the layers: tag layers-v1.)
+func place(depth: float) -> void:
+	_depth = depth
+	position.y = -depth
 	set_top()
-	_layer_look()
-
-
-## The look by layer, eased with lf: the deep haze and stars grow from faint (middle layer) to full (lower layer);
-## the haze brightens toward the upper layer.
-func _layer_look() -> void:
-	if haze == null:
-		return
-	var down := smoothstep(0.0, 1.0, clampf(-_lf, 0.0, 1.0))
-	var up := smoothstep(0.0, 1.0, clampf(_lf, 0.0, 1.0))
-	for k in HAZE_LAYERS.size() + DEEP_HAZE.size():
-		var s: float
-		if k < HAZE_LAYERS.size():
-			s = float(HAZE_LAYERS[k][3]) * (1.0 + UP_BOOST * up)
-		else:
-			s = float(DEEP_HAZE[k - HAZE_LAYERS.size()][3]) * lerpf(DEEP_AT_MID, 1.0, down)
-		haze.multimesh.set_instance_color(k, Color(s, s, s))
-	if _deep_mat != null:
-		_deep_mat.set_shader_parameter("bright", _bright * lerpf(DEEP_STARS_AT_MID, 1.0, down))
 
 
 ## A flat square facing up AND down (both windings), so the haze shows from either side with the shared culling.
@@ -515,52 +484,6 @@ func _two_sided_plane(size: float) -> ArrayMesh:
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	return m
-
-
-## The deep population (see DEEP_STARS): stars along the arms and between them, and glowing clouds, at true depth
-## from DEEP_TOP to DEEP_BOTTOM, a third MultiMesh with its own material of the same shader (no new program). Its
-## near fade covers every star (top_y far below), so nothing blots the lens as the ship flies through them.
-func _build_deep(rng: RandomNumberGenerator) -> void:
-	var count := DEEP_STARS + DEEP_CLUMPS * DEEP_PUFFS
-	var buf := PackedFloat32Array()
-	buf.resize(count * 16)
-	var i := 0
-	for n in DEEP_STARS:
-		var q := arm_fast(rng, 1.6) if rng.randf() < 0.65 else Vector2(rng.randf_range(-HAZE_HALF, HAZE_HALF), HAZE_MID + rng.randf_range(-HAZE_HALF, HAZE_HALF))
-		if q.length() > HAZE_HALF * 1.1:
-			q = arm_fast(rng, 1.6)
-		var d := lerpf(DEEP_TOP, DEEP_BOTTOM, pow(rng.randf(), 0.8))
-		var c := _warm(rng) if rng.randf() < 0.45 else _young(rng)
-		_put(buf, i, Vector3(q.x, -d, q.y), _size(rng) * 1.05, c * rng.randf_range(0.35, 0.8), true)
-		i += 1
-	var tints := [Color(1.0, 0.35, 0.6), Color(0.45, 0.55, 1.0), Color(0.6, 0.35, 0.95), Color(0.35, 0.75, 0.9)]
-	for n in DEEP_CLUMPS:
-		var at := arm_point(rng, 0.6)
-		var depth := rng.randf_range(300.0, 950.0)
-		var tint: Color = tints[rng.randi() % tints.size()]
-		for m in DEEP_PUFFS:
-			var p := Vector3(at.x, -depth, at.z) + Vector3(rng.randfn(0.0, 1.0) * 200.0, rng.randfn(0.0, 1.0) * 110.0, rng.randfn(0.0, 1.0) * 200.0)
-			p.y = minf(p.y, -DEEP_TOP)
-			_put(buf, i, p, rng.randf_range(200.0, 420.0), tint * rng.randf_range(0.035, 0.06), true)
-			i += 1
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = quad
-	mm.instance_count = count
-	mm.buffer = buf
-	_deep_mat = ShaderMaterial.new()
-	_deep_mat.shader = _star_mat.shader
-	_deep_mat.set_shader_parameter("tex", load(GLOW_PATH))
-	_deep_mat.set_shader_parameter("top_y", -100000.0)
-	_deep_mat.render_priority = -10
-	deep = MultiMeshInstance3D.new()
-	deep.multimesh = mm
-	deep.material_override = _deep_mat
-	deep.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(deep)
 
 
 ## Called every frame with the ship: leaves a place in the trail as it moves and hands the trail to the stars.
@@ -597,6 +520,7 @@ func stir(pos: Vector3, speed: float, delta: float, fwd := Vector3.ZERO) -> void
 		oldest = maxf(oldest, age)
 	var now_w := clampf(speed / FOLD_SPEED, 0.0, 1.5) * wake_strength
 	var mn := get_parent()
+	now_w = _small_boost(now_w, fwd, delta, mn)
 	if mn != null and mn.has_method("ship_half"):
 		_wave.hull = mn.call("ship_half")
 	if now_w >= RELEASE_ON:
@@ -619,6 +543,23 @@ func stir(pos: Vector3, speed: float, delta: float, fwd := Vector3.ZERO) -> void
 		m.set_shader_parameter("trail", live)
 		m.set_shader_parameter("box", Vector4(lo.x - reach, lo.y - reach, hi.x + reach, hi.y + reach))
 		m.set_shader_parameter("top_y", global_position.y)
+
+
+## The small wake swells in a hard turn and on a dash (the coordinator's brief), eased, and never past LENS_FROM, so it
+## stays the cheap wake (no lens pass) however it is flown.
+func _small_boost(w: float, fwd: Vector3, delta: float, mn: Node) -> float:
+	var f := Vector3(fwd.x, 0.0, fwd.z)
+	var want := 0.0
+	if f.length() > 0.01 and _turn_fwd.length() > 0.01 and delta > 0.0:
+		want = clampf(absf(_turn_fwd.signed_angle_to(f.normalized(), Vector3.UP)) / delta / TURN_FULL, 0.0, 1.0) * TURN_W
+	_turn_fwd = f.normalized() if f.length() > 0.01 else _turn_fwd
+	var dash = mn.get("dash") if mn != null else null
+	if dash != null and float(dash.get("_t")) >= 0.0:
+		want += DASH_W
+	_turn_k = move_toward(_turn_k, want, delta * (0.4 if want > _turn_k else 0.15))
+	if w >= LENS_FROM or w <= 0.01:
+		return w
+	return minf(w + _turn_k * smoothstep(0.0, CRUISE_W, w), LENS_FROM - 0.01)
 
 
 ## The ribbon's cross-sections (the user, 2026-12-22, of the wake on an iPhone: "glitchy zig zags"). Each is laid once,
@@ -679,6 +620,11 @@ func _build_ribbons(pos: Vector3, fwd: Vector3) -> void:
 	var own := _wave_arrays(_wave, pos, fwd, _wave.front_w)
 	if not own.is_empty():
 		parts.append(own)
+	for id in _driven:
+		var dw: Wave = _driven[id]
+		var da := _wave_arrays(dw, dw.pos, dw.dir, dw.front_w)
+		if not da.is_empty():
+			parts.append(da)
 	var keep: Array[Wave] = []
 	for f in _free:
 		var a := _wave_arrays(f, f.pos, f.dir, f.front_w)
@@ -693,12 +639,14 @@ func _build_ribbons(pos: Vector3, fwd: Vector3) -> void:
 	var verts := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var colors := PackedColorArray()
+	var uv2s := PackedVector2Array()
 	var idx := PackedInt32Array()
 	for a in parts:
 		var base := verts.size()
 		verts.append_array(a[0])
 		uvs.append_array(a[1])
 		colors.append_array(a[2])
+		uv2s.append_array(a[4])
 		var ix: PackedInt32Array = a[3]
 		for q in ix.size():
 			ix[q] += base
@@ -708,6 +656,7 @@ func _build_ribbons(pos: Vector3, fwd: Vector3) -> void:
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2s
 	arrays[Mesh.ARRAY_INDEX] = idx
 	_ribbon_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	_ribbon_mesh.surface_set_material(0, _ribbon_mat)
@@ -730,10 +679,14 @@ func _let_go(pos: Vector3, fwd: Vector3) -> void:
 	f.free = true
 	f.age = 0.0
 	_free.append(f)
-	if _free.size() > 2:
-		_free[0].fade = minf(_free[0].fade, 0.4) if _free[0].fade >= 0.0 else 0.4
-		if _free.size() > 3:
-			_free.remove_at(0)
+	var mine: Array[Wave] = []
+	for o in _free:
+		if not o.other:
+			mine.append(o)
+	if mine.size() > 2:
+		mine[0].fade = minf(mine[0].fade, 0.4) if mine[0].fade >= 0.0 else 0.4
+		if mine.size() > 3:
+			_free.erase(mine[0])
 	_wave = Wave.new()
 	_wave.hull = f.hull
 
@@ -754,11 +707,53 @@ func _step_free(delta: float) -> void:
 		_lay_ribbon(f, f.pos, f.dir, sp, delta, k)
 
 
-## Docked, over a planet, in a layer switch (no stir): free waves still settle (and fade) on their own. They hold
+## Bow waves of other things (a highliner leaving or arriving, Gates._bow), in the same mesh and lens as the ship's
+## (the user's wake-lens style): the caller drives one by its id each frame while the thing moves (its centre, heading,
+## speed, strength 0..1 and half extents), then lets it go (wake_let_go), and it runs on and settles like the ship's
+## does at the end of a fold. Claude's.
+var _driven := {}
+
+
+func wake_drive(id: int, pos: Vector3, dir: Vector3, speed: float, w: float, half: Vector3, delta: float) -> void:
+	if _ribbon_mesh == null:
+		return
+	var f: Wave = _driven.get(id)
+	if f == null:
+		f = Wave.new()
+		f.other = true
+		_driven[id] = f
+	var d := Vector3(dir.x, 0.0, dir.z).normalized()
+	f.hull = half
+	f.pos = Vector3(pos.x, 0.0, pos.z)
+	f.dir = d
+	f.speed = maxf(speed, f.speed * 0.9)
+	f.front_w = move_toward(f.front_w, w, delta * 3.0)
+	_lay_ribbon(f, f.pos, d, speed, delta, f.front_w)
+
+
+## Lets a driven bow wave go: it runs on at least at run_on (so a wave whose maker stopped still rolls past it) and
+## settles over settle seconds.
+func wake_let_go(id: int, run_on := 0.0, settle := FREE_SETTLE) -> void:
+	var f: Wave = _driven.get(id)
+	if f == null:
+		return
+	_driven.erase(id)
+	if f.p.is_empty():
+		return
+	f.free = true
+	f.speed = maxf(maxf(f.speed, run_on), 1.0)
+	f.w0 = f.front_w
+	f.settle = settle
+	f.tau = FREE_REACH / f.speed
+	f.age = 0.0
+	_free.append(f)
+
+
+## Docked or over a planet (no stir): free waves still settle (and fade) on their own. They hold
 ## still while the game holds (an encounter box, the chart), like everything else. (If stir ran last frame it runs
 ## this one too, whichever of the two is processed first.)
 func _process(delta: float) -> void:
-	if _ribbon_mesh == null or _free.is_empty() or _stirred >= Engine.get_process_frames() - 1:
+	if _ribbon_mesh == null or (_free.is_empty() and _driven.is_empty()) or _stirred >= Engine.get_process_frames() - 1:
 		return
 	var mn := get_parent()
 	if mn != null and "state" in mn and (mn.state == Main.S.POPUP or mn.state == Main.S.MAP):
@@ -777,18 +772,23 @@ func _wave_arrays(wk: Wave, pos: Vector3, fwd: Vector3, now_w: float) -> Array:
 	# the bow wave: the live front, carried with the ship, from its point a little ahead of the nose back to the stern
 	# (sections closer together at the point, where it curves most), then the laid sections
 	var stern := Vector3(pos.x, 0.0, pos.z) - d0 * wk.hull.z
-	var bow := _bow_reach(wk.hull)
+	var ws0 := _shape(now_w) # (the bow wave's size now: the small wake's, or swelling to the fold's)
+	var bow := _bow_reach(wk.hull, ws0)
 	# a let-go wave broadens as it settles: its point rounds out and its whole V opens a little
 	var grow := 90.0 * smoothstep(0.0, 1.0, wk.age / wk.settle) if wk.free else 0.0
 	var pts: Array[Vector3] = []
 	var dirs: Array[Vector3] = []
 	var back: Array[float] = []
 	var alpha: Array[float] = []
+	var shp: Array[float] = [] # each section's size, a share of the fold's (_shape)
+	var lns: Array[float] = [] # and the share of its light the lens bends by (_lens_share)
 	for f in [0.0, 0.04, 0.12, 0.25, 0.45, 0.7, 1.0]:
 		pts.append(stern + d0 * bow * (1.0 - f))
 		dirs.append(d0)
 		back.append(bow * f + grow)
 		alpha.append(wk.gain * _ribbon_alpha(now_w, 0.0))
+		shp.append(ws0)
+		lns.append(_lens_share(now_w))
 	var fr := pts.size() - 1 # the stern's index
 	var total := 0.0
 	for k in range(m - 1, -1, -1):
@@ -803,6 +803,8 @@ func _wave_arrays(wk: Wave, pos: Vector3, fwd: Vector3, now_w: float) -> Array:
 		dirs.append(wk.d[k])
 		back.append(maxf(bow + grow + maxf(age * wk.v[k], total), back[back.size() - 1])) # never less than the way behind (speeding up)
 		alpha.append(wk.gain * _ribbon_alpha(wk.w[k], age))
+		shp.append(_shape(wk.w[k]))
+		lns.append(_lens_share(wk.w[k]))
 	var n := pts.size()
 	if n < fr + 2 or total < RIBBON_STEP:
 		return []
@@ -863,14 +865,16 @@ func _wave_arrays(wk: Wave, pos: Vector3, fwd: Vector3, now_w: float) -> Array:
 	var verts := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var colors := PackedColorArray()
+	var uv2s := PackedVector2Array()
 	verts.resize(n * cols)
 	uvs.resize(n * cols)
+	uv2s.resize(n * cols)
 	colors.resize(n * cols)
 	for k in n:
 		# just under the ship at the stern, sinking into the soup behind
 		var at := pts[k]
 		at.y = lerpf(pos.y - 5.0, top - 8.0, smoothstep(0.0, RIBBON_SINK, back[k]))
-		var hw := _ribbon_half(back[k])
+		var hw := _ribbon_half(back[k], shp[k])
 		var a := _soft_min(hw, lim_minus[k])
 		var b := _soft_min(hw, lim_plus[k])
 		for j in cols:
@@ -878,9 +882,12 @@ func _wave_arrays(wk: Wave, pos: Vector3, fwd: Vector3, now_w: float) -> Array:
 			var across := maxf(f * hw, -a) if f < 0.0 else minf(f * hw, b)
 			verts[k * cols + j] = at + sides[k] * across
 			uvs[k * cols + j] = Vector2(0.5 + 0.5 * across / hw, back[k])
+			uv2s[k * cols + j] = Vector2(shp[k], lns[k]) # (UV2: the size share and the lens share, for both shaders)
 			# red: how far in from the nearer of the two sides as they really end (a turn can cut one short), for the shader
 			# to fade the edges; from the nearer, so a side cut short dims the middle too and both halves fade together
 			var inn := minf(across + a, b - across)
+			# (the small wake is narrow beside a tight cruise turn: there only the cut side fades, so the outer arm stays)
+			inn = lerpf(across + a if across < 0.0 else b - across, inn, smoothstep(SMALL_W, 1.0, shp[k]))
 			# green and blue: the across direction in the world (the shader's lens shifts the medium that way)
 			colors[k * cols + j] = Color(clampf(inn / (0.3 * hw + 2.0), 0.0, 1.0), 0.5 + 0.5 * sides[k].x, 0.5 + 0.5 * sides[k].z, alpha[k])
 	# one winding, seen from above (the play camera always is; the wake settles before an orbit): clockwise as seen
@@ -898,7 +905,7 @@ func _wave_arrays(wk: Wave, pos: Vector3, fwd: Vector3, now_w: float) -> Array:
 			idx[i + 4] = b0 + 1
 			idx[i + 5] = b0
 			i += 6
-	return [verts, uvs, colors, idx]
+	return [verts, uvs, colors, idx, uv2s]
 
 
 ## The lesser of a and b, rounded where they meet (never more than either), so the inner edge has no corner there.
@@ -913,24 +920,61 @@ func _soft_min(a: float, b: float) -> float:
 
 ## The ribbon's half-width at a distance behind the bow wave's point (wake_field.gdshaderinc sums the same): rounded
 ## at the point (RIBBON_TIP), then opening fast and levelling off.
-func _ribbon_half(back: float) -> float:
-	var g := RIBBON_WIDE * (1.0 - exp(-back / RIBBON_SPREAD))
-	return sqrt(RIBBON_TIP * RIBBON_TIP + g * g)
+func _ribbon_half(back: float, ws := 1.0) -> float:
+	var g := RIBBON_WIDE * ws * (1.0 - exp(-back / (RIBBON_SPREAD * ws)))
+	return sqrt(RIBBON_TIP * ws * RIBBON_TIP * ws + g * g)
 
 
 ## How far ahead of the stern the bow wave's point is: a little past the nose, and far enough that the crests (at
 ## 0.74 of the half-width) pass clear of the hull's widest point beside its middle, for any hull.
-func _bow_reach(hull: Vector3) -> float:
+func _bow_reach(hull: Vector3, ws := 1.0) -> float:
 	var need := (hull.x * 1.15 + 2.0) / 0.74
-	var g := sqrt(maxf(need * need - RIBBON_TIP * RIBBON_TIP, 0.0))
-	var at_mid := -RIBBON_SPREAD * log(maxf(1.0 - g / RIBBON_WIDE, 0.05))
+	var g := sqrt(maxf(need * need - RIBBON_TIP * ws * RIBBON_TIP * ws, 0.0))
+	var at_mid := -RIBBON_SPREAD * ws * log(maxf(1.0 - g / (RIBBON_WIDE * ws), 0.05))
 	var margin := maxf(0.5 * hull.z + 4.0, at_mid - hull.z)
 	return 2.0 * hull.z + margin
 
 
-## How bright a stretch of ribbon is: strong only when folding (a strength near 1), fading with its age.
+## How bright a stretch of ribbon is: the small wake's (any speed: from nothing at rest to SMALL_AMP at cruise, a
+## little more when faster, as on a dash or in a turn) or the fold's (strong near a strength of 1), whichever is more,
+## fading with its age.
 func _ribbon_alpha(w: float, age: float) -> float:
-	return pow(clampf(w, 0.0, 1.5), 1.5) * exp(-age / RIBBON_FADE)
+	return maxf(_fold_alpha(w), _small_alpha(w)) * exp(-age / RIBBON_FADE)
+
+
+func _fold_alpha(w: float) -> float:
+	return pow(clampf(w, 0.0, 1.5), 1.5)
+
+
+func _small_alpha(w: float) -> float:
+	return SMALL_AMP * (smoothstep(0.0, CRUISE_W, w) + 0.3 * clampf((w - CRUISE_W) / CRUISE_W, 0.0, 1.0))
+
+
+## The wake's size at a strength, a share of the fold's: SMALL_W for the small wake, swelling to the whole V as the
+## fold gathers (and sinking back as a let-go wave settles).
+func _shape(w: float) -> float:
+	return lerpf(SMALL_W, 1.0, smoothstep(0.2, 0.6, w))
+
+
+## The share of a stretch's light that the lens bends by (the fold's part; the small wake gets none: it stays the
+## ribbon's own threads and edge, which cost nothing more).
+func _lens_share(w: float) -> float:
+	var a := maxf(_fold_alpha(w), _small_alpha(w))
+	return _fold_alpha(w) / a if a > 0.0001 else 0.0
+
+
+## Whether the lens pass is needed: a fold's wave (the ship's, or one let go still settling) or another thing's bow
+## wave (a highliner) is drawn. The small wake alone never turns it on (the user's "always leave a small wake": it is on
+## nearly all the time, so it keeps to the ribbon).
+func lens_on() -> bool:
+	if _ribbon == null or not _ribbon.is_visible_in_tree():
+		return false
+	if not _driven.is_empty() or _wave.front_w >= LENS_FROM:
+		return true
+	for f in _free:
+		if f.w0 >= LENS_FROM:
+			return true
+	return false
 
 
 ## Forget the trail (a new run, a dock).
@@ -946,6 +990,8 @@ func calm() -> void:
 		f.tau = 1.0
 		f.w0 = f.front_w
 		_free.append(f)
+	for id in _driven.keys():
+		wake_let_go(id)
 	for f in _free:
 		f.fade = minf(f.fade, 0.4) if f.fade >= 0.0 else 0.4
 	var hull := _wave.hull
@@ -971,8 +1017,7 @@ func _additive(tex: Texture2D) -> StandardMaterial3D:
 	return m
 
 
-## System stars the bulge keeps clear of above the plane (its stars there are flipped below it): the middle layer's
-## only (the galaxy is built once; the other layers are drawn LAYER_GAP up or down, as points), within CLEAR_SPOT.
+## System stars the bulge keeps clear of above the plane (its stars there are flipped below it), within CLEAR_SPOT.
 ## Corith sits 587 from the core, so a wider clearing cut into the bulge.
 const CLEAR_SPOT := 300.0
 
@@ -980,8 +1025,7 @@ const CLEAR_SPOT := 300.0
 func _clear_spots() -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	for s in Data.SYSTEMS.size():
-		if Data.system_layer(s) == 0:
-			out.append(Data.system_pos(s))
+		out.append(Data.system_pos(s))
 	return out
 
 
@@ -1028,7 +1072,7 @@ func _warm(rng: RandomNumberGenerator) -> Color:
 	return Color(1.0, 0.42, 0.32) # red
 
 
-func _put(buf: PackedFloat32Array, i: int, p: Vector3, s: float, c: Color, raw := false) -> void:
+func _put(buf: PackedFloat32Array, i: int, p: Vector3, s: float, c: Color) -> void:
 	var o := i * 16
 	buf[o] = s
 	buf[o + 1] = 0.0
@@ -1037,7 +1081,7 @@ func _put(buf: PackedFloat32Array, i: int, p: Vector3, s: float, c: Color, raw :
 	buf[o + 4] = 0.0
 	buf[o + 5] = s
 	buf[o + 6] = 0.0
-	buf[o + 7] = p.y if p.y > 0.0 or raw else -squash(-p.y) # the bulge above the top (and the deep) are not squashed
+	buf[o + 7] = p.y if p.y > 0.0 else -squash(-p.y) # the bulge above the top is not squashed
 	buf[o + 8] = 0.0
 	buf[o + 9] = 0.0
 	buf[o + 10] = s
@@ -1048,8 +1092,7 @@ func _put(buf: PackedFloat32Array, i: int, p: Vector3, s: float, c: Color, raw :
 	buf[o + 15] = 1.0
 
 
-## Tell the star and haze materials where the galaxy's top is now (Main calls it whenever it moves the node, as in a
-## layer switch): the near fade and the stir only act on stars above that top, and stir() sets it only while stirring.
+## Tell the star and haze materials where the galaxy's top is now (place() calls it whenever it moves the node): the near fade and the stir only act on stars above that top, and stir() sets it only while stirring.
 func set_top() -> void:
 	for m in [_star_mat, _haze_mat]:
 		if m != null:

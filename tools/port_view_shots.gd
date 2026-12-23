@@ -39,7 +39,7 @@ func _initialize() -> void:
 				var look: Dictionary = Data.PLANETS[p]["look"]
 				var kind := String((look.get("gen", {}) as Dictionary).get("type", look.get("kind", "")))
 				var col: Color = look.get("dot", look.get("chart", Color.GRAY))
-				print("WORLD %s kind=%s skin=%s lum=%.2f r=%.0f here=%s" % [Data.planet_name(p), kind, Skins.for_planet(p), col.get_luminance(), Data.planet_radius(p), Data.planet_on_layer(p)])
+				print("WORLD %s kind=%s skin=%s lum=%.2f r=%.0f" % [Data.planet_name(p), kind, Skins.for_planet(p), col.get_luminance(), Data.planet_radius(p)])
 			quit()
 			return
 	DirAccess.make_dir_recursive_absolute(out)

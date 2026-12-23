@@ -64,6 +64,9 @@ uniform vec2 near_fade = vec2(30.0, 160.0); // bulge stars above the galaxy top 
 #include "res://scripts/fx/wake_field.gdshaderinc"
 
 varying float v_stir;
+const float SMALL_DUST = -0.7; // the small wake's dust and edge against the fold's: hardly any dust, a faint edge
+const float SMALL_GLINT = 1.0;
+varying vec2 v_shape; // the ribbon (mode 2): UV2, its size as a share of the fold's (the small wake, Galaxy._shape) and the lens's share
 varying vec3 v_world;
 varying float v_tw; // stars: this frame's twinkle (a brightness factor near 1)
 varying vec4 v_axes; // haze: the plane's own x and z axes in the world (xz), to turn a world shift into a picture shift
@@ -122,6 +125,7 @@ bool in_box(vec3 w) {
 
 void vertex() {
 	v_stir = 0.0;
+	v_shape = vec2(max(UV2.x, 0.05), UV2.y);
 	v_tw = 1.0;
 	v_axes = vec4(MODEL_MATRIX[0].xz, MODEL_MATRIX[2].xz);
 	if (mode != 0) {
@@ -189,7 +193,7 @@ void fragment() {
 		float ax;
 		float crest;
 		float rw;
-		wake_wave(UV, COLOR, ribbon_base, ribbon_spread, ribbon_wide, ribbon_strength, TIME * 1.2566, side, along, slope,
+		wake_wave(UV, COLOR, ribbon_base * v_shape.x, ribbon_spread * v_shape.x, ribbon_wide * v_shape.x, ribbon_strength, TIME * 1.2566, side, along, slope,
 			ridge, amp, hw, ax, crest, rw);
 		float back = UV.y;
 		// read from where the wave pushed it from (across by the slope, dragged back along the ridges)
@@ -202,13 +206,15 @@ void fragment() {
 		// seen most where space is strained (the ridges, steep slopes); fading softly out past the crests
 		float strain = 0.45 + 0.8 * ridge + min(abs(slope) * lens * 0.3, 0.8);
 		float outer = 1.0 - smoothstep(crest - rw, mix(crest, hw, 0.8), ax);
-		vec3 medium = dust_col * min(dst * strain, 1.0) * 0.16 * outer * amp * dust_gain;
+		// the small wake (no lens behind it: v_shape.y, the lens's share, is 0) carries its dust and edge brighter
+		float small = 1.0 - v_shape.y;
+		vec3 medium = dust_col * min(dst * strain, 1.0) * 0.16 * outer * amp * dust_gain * (1.0 + SMALL_DUST * small);
 		// the lens edge: a thin broken line on each crest, blue on its inner side and warm on its outer
 		float th = max(0.8 + back * 0.02, px * 2.0); // (never under 2 px: thinner lines shimmer)
 		float gb = exp(-pow((ax - (crest - th * 0.9)) / th, 2.0));
 		float gw = exp(-pow((ax - (crest + th * 0.9)) / th, 2.0));
 		float brk = smoothstep(0.25, 0.7, texture(tex, w * 0.035).r);
-		float gl = 0.3 * amp * glint_gain * (0.4 + 0.6 * brk) / (1.0 + back * 0.004);
+		float gl = 0.3 * amp * glint_gain * (0.4 + 0.6 * brk) / (1.0 + back * 0.004) * (1.0 + SMALL_GLINT * small);
 		ALBEDO = medium + (vec3(0.3, 0.5, 1.0) * gb + vec3(1.0, 0.62, 0.32) * gw) * gl;
 	} else {
 		vec2 uv = UV;

@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" load_steps=3 format=3]
+
+[ext_resource type="Shader" path="res://shaders/marble.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/models/goods/marble_noise.png" id="2"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1")
+shader_parameter/noise_tex = ExtResource("2")
+shader_parameter/kind = 0
+shader_parameter/centre = Vector3(0, 0.5, 0)
+shader_parameter/col_deep = Color(0.3, 0.1, 0.03, 1)
+shader_parameter/col_main = Color(0.86, 0.4, 0.12, 1)
+shader_parameter/col_hot = Color(1, 0.66, 0.3, 1)
+shader_parameter/col_glint = Color(1, 0.8, 0.42, 1)
+shader_parameter/bright = 1.0
+shader_parameter/still = -1.0

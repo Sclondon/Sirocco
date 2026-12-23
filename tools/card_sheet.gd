@@ -11,6 +11,10 @@ const BIG := Vector2(180, 300)
 var main: Node
 var f := 0
 var out := "user://card_sheet.png"
+var _last := 0
+var _stage: HoloStage
+var _gpu: Array = []
+var _frame: Array = []
 
 
 func _initialize() -> void:
@@ -25,6 +29,29 @@ func _process(_d: float) -> bool:
 	f += 1
 	if f == 40:
 		_build()
+	var args := OS.get_cmdline_user_args()
+	if "--clip" in args and f >= 100: # --marbles --clip: 6 s of frames (run with --fixed-fps 30) of the large row
+		var img := root.get_texture().get_image()
+		img = img.get_region(Rect2i(0, 0, 1300, 540))
+		img.save_png("%s/f_%03d.png" % [out, f - 100])
+		return f - 100 >= 179
+	if "--perf" in args and f >= 100: # six spice cards at phone size: frame times (CPU and GPU, ms)
+		var vp := _stage.vp.get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(vp, true)
+		var now := Time.get_ticks_usec()
+		if f > 160:
+			_gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+			_frame.append((now - _last) / 1000.0)
+		_last = now
+		if f == 460:
+			_frame.sort()
+			_gpu.sort()
+			print("PERF %s frame median %.2f ms (worst %.2f), the models' view on the GPU median %.2f ms (worst %.2f), frames %d" % [
+				"marbles" if "--marbles" in args else "other goods", _frame[_frame.size() / 2], _frame[-1],
+				_gpu[_gpu.size() / 2], _gpu[-1], _gpu.size()])
+			root.get_texture().get_image().save_png(out)
+			return true
+		return false
 	if f == 160:
 		root.get_texture().get_image().save_png(out)
 		print("SHEET ", out)
@@ -54,11 +81,24 @@ func _build() -> void:
 		_suits(layer, cards)
 	elif "--flush" in OS.get_cmdline_user_args():
 		_flush(layer, cards)
+	elif Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool: return a.begins_with("--backs=")):
+		var bk := 1
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--backs="):
+				bk = int(a.substr(8))
+		_backs(layer, cards, bk)
+	elif "--perf" in OS.get_cmdline_user_args():
+		_perf(layer, cards)
+	elif "--marbles" in OS.get_cmdline_user_args():
+		_marbles(layer, cards)
+	elif "--final" in OS.get_cmdline_user_args():
+		_final(layer, cards)
 	elif "--deck" in OS.get_cmdline_user_args():
 		_deck(layer, cards)
 	else:
 		_goods(layer, cards)
 	var stage := HoloStage.new()
+	_stage = stage
 	layer.add_child(stage)
 	stage.position = Vector2.ZERO
 	stage.size = Vector2(root.size)
@@ -207,3 +247,104 @@ func _card(layer: CanvasLayer, g: int, at: Vector2, sz: Vector2) -> GoodsCard:
 		c.moved = 2
 		c.state = GoodsCard.PENDING
 	return c
+
+
+## --final: the final deck (2026-12-23): the thirteen of Nacre in order (Xenon's lilac on the purple), the four spices
+## large in Karst (Carmine on the maroon), 10 to Ace of Vael, and Carmine and Xenon of every house at phone size.
+func _final(layer: CanvasLayer, cards: Array) -> void:
+	for i in 13:
+		cards.append(_dealt(layer, GoodsCard.SUIT_D, i + 2, Vector2(20 + i * 136, 20), Vector2(130, 217)))
+	for i in 4:
+		cards.append(_dealt(layer, GoodsCard.SUIT_C, 11 + i, Vector2(20 + i * 244, 260), Vector2(228, 380)))
+	for i in 5:
+		cards.append(_dealt(layer, GoodsCard.SUIT_B, 10 + i, Vector2(1000 + i * 160, 260), Vector2(150, 250)))
+	for s in 4:
+		cards.append(_dealt(layer, s, 14, Vector2(1000 + s * 116, 530), SMALL))
+		cards.append(_dealt(layer, s, 9, Vector2(1000 + s * 116, 712), SMALL))
+
+
+## --backs=<k>: card back candidate k (tools/bake_backs.gd): the back large, at 104 and 40 px, a fanned hand of five
+## backs, a face beside its back; the mark alone gold on night blue and black on white at 360, 128, 64 and 32 px; the
+## mark with the title lettering.
+func _backs(layer: CanvasLayer, cards: Array, k: int) -> void:
+	var dir := "res://art/cards/backs_v1/"
+	var back := _tex_mip(Image.load_from_file(ProjectSettings.globalize_path(dir + "back_%d.png" % k)))
+	var mark := _tex_mip(Image.load_from_file(ProjectSettings.globalize_path(dir + "mark_%d.png" % (1 if k == 4 else k)))) # (4: Gust on Mirage's ground)
+	var night := Color(0.035, 0.055, 0.14)
+	var gold := Color(0.95, 0.77, 0.42)
+	_rect(layer, Rect2(0, 0, 1800, 900), Color(0.06, 0.06, 0.08))
+	_pic(layer, back, Rect2(20, 20, 300, 500))
+	_pic(layer, back, Rect2(340, 20, 104, 173))
+	_pic(layer, back, Rect2(460, 20, 40, 67))
+	for i in 5: # a fanned hand of backs at phone size
+		var t := _pic(layer, back, Rect2(400 + i * 34, 250, 104, 173))
+		t.pivot_offset = Vector2(52, 260)
+		t.rotation = deg_to_rad((i - 2) * 7.0)
+	cards.append(_dealt(layer, 1, 12, Vector2(340, 560), Vector2(180, 300)))
+	_pic(layer, back, Rect2(530, 560, 180, 300))
+	# the mark alone: gold on night, black on white
+	for j in 2:
+		var x := 760 + j * 520
+		_rect(layer, Rect2(x, 20, 500, 500), night if j == 0 else Color.WHITE)
+		var ink := gold if j == 0 else Color.BLACK
+		_pic(layer, mark, Rect2(x + 20, 30, 300, 300), ink)
+		_pic(layer, mark, Rect2(x + 340, 30, 128, 128), ink)
+		_pic(layer, mark, Rect2(x + 340, 180, 64, 64), ink)
+		_pic(layer, mark, Rect2(x + 420, 180, 32, 32), ink)
+		# the 32 px icon on a rounded tile, as a browser or app icon shows it
+		_rect(layer, Rect2(x + 340, 270, 48, 48), gold.darkened(0.2) if j == 1 else Color(0.02, 0.03, 0.08))
+		_pic(layer, mark, Rect2(x + 348, 278, 32, 32), night if j == 1 else gold)
+		_pic(layer, mark, Rect2(x + 20, 350, 150, 150), ink)
+		var title := _tex_mip(Image.load_from_file(ProjectSettings.globalize_path("res://assets/ui/title/title.png")))
+		_pic(layer, title, Rect2(x + 180, 390, 310, 56), Color.WHITE if j == 0 else Color(0.1, 0.1, 0.12))
+	# the mark over the lettering, as on the title screen
+	_rect(layer, Rect2(760, 540, 1020, 340), night)
+	_pic(layer, mark, Rect2(1170, 555, 200, 200), gold)
+	_pic(layer, _tex_mip(Image.load_from_file(ProjectSettings.globalize_path("res://assets/ui/title/title.png"))),
+			Rect2(950, 770, 640, 116))
+
+
+func _tex_mip(img: Image) -> ImageTexture:
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+func _pic(layer: CanvasLayer, tex: Texture2D, r: Rect2, tint := Color.WHITE) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = tex
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_SCALE
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	t.position = r.position
+	t.size = r.size
+	t.modulate = tint
+	layer.add_child(t)
+	return t
+
+
+func _rect(layer: CanvasLayer, r: Rect2, c: Color) -> void:
+	var cr := ColorRect.new()
+	cr.color = c
+	cr.position = r.position
+	cr.size = r.size
+	layer.add_child(cr)
+
+
+## --marbles: the four spices (J Ochre, Q Amaranth, K Cerule, A Solferine) large, each in another house, then each at
+## true phone size in two houses. --clip films the large row (frames to the --out folder).
+func _marbles(layer: CanvasLayer, cards: Array) -> void:
+	for i in 4:
+		cards.append(_dealt(layer, [0, 3, 1, 2][i], 11 + i, Vector2(20 + i * 320, 20), Vector2(300, 500)))
+	for i in 4:
+		for j in 2:
+			cards.append(_dealt(layer, [[2, 1], [0, 2], [3, 0], [1, 3]][i][j], 11 + i,
+					Vector2(1310 + (i % 2) * 240 + j * 116, 20 + (i / 2) * 190), SMALL))
+
+
+## --perf (at 390x844): six cards at phone size in two rows of three, as a planet's table shows them; with --marbles
+## spices (two of them twice), else six plain goods.
+func _perf(layer: CanvasLayer, cards: Array) -> void:
+	var marbles := "--marbles" in OS.get_cmdline_user_args()
+	var ranks := [11, 12, 13, 14, 11, 12] if marbles else [2, 3, 4, 5, 6, 7]
+	for i in 6:
+		cards.append(_dealt(layer, i % 4, ranks[i], Vector2(20 + (i % 3) * 120, 430 + (i / 3) * 190), SMALL))

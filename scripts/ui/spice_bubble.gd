@@ -1,0 +1,100 @@
+class_name SpiceBubble
+extends Control
+## The tank as a small glass bubble of spice fluid (the user, 2026-12-23: "The fuel gauge should be a little bubble
+## filled with your spice melange fluid, and you should have to consume spice cards to fill it up"). On the trade
+## screen it sits on the tray's rim (PortUI's slim header) in the tank's place: a spice card pulled from the hand and
+## dropped on it dissolves into it (TradeExchange, RunState.consume_spice). While a spice card is held it swells a
+## little and shows how far that card would fill it (`preview`, a share of the tank). Drawn in code for now: the
+## desk's gauge look is af50922ea7bbf7e3d's, so this one is a stand-in to match to it. Numbers Claude's.
+
+var level := 0.0 # tank share 0..1
+var preview := 0.0 # what the held card would add (share); 0 none
+var low := false # under a quarter: the fluid reddens
+var _swell := 0.0
+var _flash := 0.0
+var _shown := 0.0 # eased level
+
+
+func _init() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	custom_minimum_size = Vector2(76, 76)
+
+
+## A card dissolved into it: a bright swirl, and the level eases up to the new one.
+func gulp() -> void:
+	_flash = 1.0
+
+
+func _process(delta: float) -> void:
+	_swell = move_toward(_swell, 1.0 if preview > 0.0 else 0.0, delta * 6.0)
+	_flash = maxf(0.0, _flash - delta * 1.6)
+	_shown = lerpf(_shown, level, minf(1.0, delta * 5.0))
+	if is_visible_in_tree():
+		queue_redraw()
+
+
+func _draw() -> void:
+	var s := size
+	var c := s * 0.5
+	var r := minf(s.x, s.y) * 0.42 * (1.0 + 0.12 * _swell)
+	var t := Time.get_ticks_msec() / 1000.0
+	var fluid := Color(0.95, 0.5, 0.16) if not low else Color(1.0, 0.32, 0.22)
+	# the glass, dark inside
+	draw_circle(c, r, Color(0.04, 0.03, 0.03, 0.85), true, -1.0, true)
+	# the fluid: the circle cut at its surface, a slow slosh on it
+	var fill := clampf(_shown, 0.0, 1.0)
+	_fluid(c, r * 0.9, fill, t, fluid)
+	if preview > 0.0: # what the card would add, paler, over it
+		var to := clampf(_shown + preview, 0.0, 1.0)
+		var ghost := fluid.lightened(0.45)
+		ghost.a = 0.35 + 0.15 * sin(t * 6.0)
+		_band(c, r * 0.9, fill, to, t, ghost)
+	if _flash > 0.0:
+		draw_circle(c, r * (1.0 + 0.4 * (1.0 - _flash)), Color(1.0, 0.75, 0.4, 0.5 * _flash), false, 4.0, true)
+	# the rim and a highlight
+	draw_arc(c, r, 0.0, TAU, 48, Color(0.85, 0.7, 0.5, 0.9), 3.0, true)
+	draw_arc(c, r * 0.72, PI * 1.1, PI * 1.45, 12, Color(1, 1, 1, 0.45), 3.0, true)
+
+
+func _surface(c: Vector2, r: float, f: float, t: float) -> float:
+	return c.y + r - 2.0 * r * f # the fluid's top, y
+
+
+func _fluid(c: Vector2, r: float, f: float, t: float, col: Color) -> void:
+	if f <= 0.001:
+		return
+	var pts := PackedVector2Array()
+	var y0 := _surface(c, r, f, t)
+	var n := 28
+	for k in n + 1: # the surface, left to right, with a slosh
+		var x := c.x - r + 2.0 * r * k / n
+		var dx := x - c.x
+		var h := sqrt(maxf(0.0, r * r - dx * dx))
+		var y := y0 + sin(t * 2.3 + k * 0.5) * r * 0.05
+		y = clampf(y, c.y - h, c.y + h)
+		pts.append(Vector2(x, y))
+	for k in range(n, -1, -1): # the bowl, right to left
+		var x := c.x - r + 2.0 * r * k / n
+		var dx := x - c.x
+		pts.append(Vector2(x, c.y + sqrt(maxf(0.0, r * r - dx * dx))))
+	if pts.size() >= 3:
+		draw_colored_polygon(pts, col)
+
+
+func _band(c: Vector2, r: float, a: float, b: float, t: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	var ya := _surface(c, r, a, t)
+	var yb := _surface(c, r, b, t)
+	var n := 24
+	for k in n + 1:
+		var x := c.x - r + 2.0 * r * k / n
+		var dx := x - c.x
+		var h := sqrt(maxf(0.0, r * r - dx * dx))
+		pts.append(Vector2(x, clampf(yb, c.y - h, c.y + h)))
+	for k in range(n, -1, -1):
+		var x := c.x - r + 2.0 * r * k / n
+		var dx := x - c.x
+		var h := sqrt(maxf(0.0, r * r - dx * dx))
+		pts.append(Vector2(x, clampf(ya, c.y - h, c.y + h)))
+	if pts.size() >= 3:
+		draw_colored_polygon(pts, col)

@@ -4,6 +4,12 @@
 const http = require("http"), fs = require("fs"), path = require("path");
 const roots = { tip: process.argv[2], live: process.argv[3] };
 const hook = path.join(__dirname, "hook.js");
+// The build to check must have its GL ids patched (tools/patch_web_gl.js): unpatched, the JS heap grows ~15 MB a minute.
+const tipJs = path.join(roots.tip || "", "index.js");
+if (!fs.existsSync(tipJs) || !fs.readFileSync(tipJs, "utf8").includes("table.__free")) {
+	console.error("RELEASE CHECK FAILS: " + tipJs + " is not patched. Run: node tools/patch_web_gl.js " + tipJs);
+	process.exit(1);
+}
 const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".png": "image/png", ".pck": "application/octet-stream" };
 http.createServer((req, res) => {
 	const u = new URL(req.url, "http://x");

@@ -60,33 +60,36 @@ ATLAS = os.path.join(ROOT, "assets", "console", "console_v4_atlas.png")
 BLEND = os.path.join(ROOT, "art", "console", "console_v4.blend")
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 BAKE = "--no-bake" not in ARGS
+DRY = "--dry" in ARGS
 SAMPLES = int(ARGS[ARGS.index("--samples") + 1]) if "--samples" in ARGS else 64
 LOOK = ARGS[ARGS.index("--look") + 1] if "--look" in ARGS else ""
 ATLAS_SIZE = 1024
+if DRY:  # (the bake goes beside the pictures)
+    ATLAS = os.path.join(LOOK, "atlas_dry.png")
 
 # the view (shared with the game: the camera is in the glb)
 CAM_PITCH = 40.0      # degrees the camera looks down
 CAM_DIST = 9.0
 CAM_AT = (0.0, 0.2, 0.35)
 CAM_FRAME = 8.0       # metres across at CAM_AT's distance
-CAM_ASPECT = 390.0 / 219.0  # the strip: 219 px tall on a 390 x 844 phone (26%)
+CAM_ASPECT = 390.0 / 200.0  # the strip: 200 px tall on a 390 x 844 phone (24%; 219 before the shelf was tightened)
 
 # where things stand on the desk (x, y)
 STICK = (-2.5, -0.4)  # the helm's own: no layer keys since the user removed layers (2026-12-23)
-CHART = (-0.78, -1.3)  # the map pair under the radar, the layer pair beside the stick (the user, 2026-12-23)
-VIEW = (0.78, -1.3)
-RADAR = (0.0, 1.0)
-RADAR_R = 0.92        # the glass's radius
+CHART = (-0.6, -0.92)  # the chart and overlay keys under the radar, even margins all round (the user, 2026-12-23)
+VIEW = (0.6, -0.92)
+RADAR = (0.0, 0.74)
+RADAR_R = 1.0         # the glass's radius (0.92 before: it shows more now, and its names were small)
 RADAR_UP = 0.62       # how high the glass's middle stands over the desk
 RADAR_TILT = 32.0     # degrees the glass leans back from facing the camera square (it faces up-and-toward)
-FIRE = (2.4, -1.0)  # large and alone at the front
+FIRE = (2.4, -0.9)  # large and alone at the front
 FIRE_R = 0.5         # the fire button's radius
 LEVER_X = 3.0        # at the outer edge
 LEVER_LO = 0.05
 LEVER_HI = 1.45
 LAMP_X = 2.62  # the lamps on the lever's inner side
 LAUNCH = (1.98, 0.75)
-KEY = 0.56
+KEY = 0.62
 BOWL = 0.64
 
 # the shelves: three cast sections with narrow seams, plan outlines (x, y) rounded by corner cutting
@@ -94,8 +97,8 @@ TOP_SIDE = 0.3        # the side shelves' top at y 0 (they rise 0.1 per metre to
 TOP_MID = 0.1         # the centre shelf sits a step lower and juts forward
 SLOPE = 0.1
 SLAB = 0.34           # the cast top's thickness; under it the dark drop
-HELM_PLAN = [(-14.0, -1.45), (-13.2, -1.75), (-1.52, -1.75), (-1.58, 0.2), (-1.58, 2.4), (-14.0, 2.4)]
-MID_PLAN = [(-1.28, -1.9), (1.28, -1.9), (1.44, -0.4), (1.48, 2.4), (-1.48, 2.4), (-1.44, -0.4)]
+HELM_PLAN = [(-14.0, -1.35), (-13.2, -1.62), (-1.52, -1.62), (-1.58, 0.2), (-1.58, 2.4), (-14.0, 2.4)]
+MID_PLAN = [(-1.28, -1.68), (1.28, -1.68), (1.44, -0.4), (1.48, 2.4), (-1.48, 2.4), (-1.44, -0.4)]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -692,7 +695,7 @@ def on_collar(a):
     return F_GLASS @ m
 
 
-for g, (nm, a0) in enumerate((("Hull", 198), ("Fuel", 252), ("Fold", 306))):
+for g, (nm, a0) in enumerate((("Fold", 248),)):  # (hull and fuel off the collar: the gauge tubes, 2026-12-23)
     for k in range(5):
         Fg = on_collar(math.radians(a0 + (0 if k == 0 else 7.5 + k * 9.0)))
         if k == 0:
@@ -701,7 +704,7 @@ for g, (nm, a0) in enumerate((("Hull", 198), ("Fuel", 252), ("Fold", 306))):
                                                                       "bronze_b"), desk_root)
             continue
         make("Gauge%s%d" % (nm, k),
-             lambda bm, Fg=Fg: prism(bm, Fg, blob(0, 0, 0.078, 0.05, 4.0, 12), -0.05, 0.035, "lamp", 0.85), desk_root)
+             lambda bm, Fg=Fg: prism(bm, Fg, blob(0, 0, 0.096, 0.062, 4.0, 12), -0.05, 0.035, "lamp", 0.85), desk_root)
 
 # ---------------------------------------------------------------- the helm: stick, keys, hull lamp
 
@@ -782,7 +785,9 @@ for k, (sx, sy) in enumerate(((PLATE[0] + 0.14, PLATE[1] + 0.14), (PLATE[2] - 0.
                               (PLATE[0] + 0.14, PLATE[3] - 0.14), (PLATE[2] - 0.14, PLATE[3] - 0.14))):
     make("PanelScrew%d" % k, lambda bm, sx=sx, sy=sy: revolve(bm, [(0, -0.02), (0.04, -0.02), (0.04, 0.01), (0, 0.02)], 8,
                                                               frame(sx, sy), "bronze"), desk_root)
-make("CarveMidKeys", lambda bm: strokes(bm, desk_frame(TOP_MID), [([(-1.12, -0.74), (1.12, -0.74)], False)], 0.045, -0.02,
+# the chart and overlay keys share one carved frame (the user, 2026-12-23: "too much dead space below the radar")
+KEYS_FRAME = (CHART[0] - 0.53, CHART[1] - 0.5, VIEW[0] + 0.53, CHART[1] + 0.5)
+make("CarveMidKeys", lambda bm: strokes(bm, desk_frame(TOP_MID), [(rounded_rect(*KEYS_FRAME, 0.22), True)], 0.045, -0.02,
                                         0.006, "ceramic_d"), desk_root)
 make("CarveRackFront", lambda bm: strokes(bm, desk_frame(TOP_SIDE), [([(3.15, -1.58), (5.5, -1.58)], False)], 0.045, -0.02,
                                           0.006, "ceramic_d"), desk_root)
@@ -808,9 +813,139 @@ def circle(r, n=16):
 
 key("Chart", F_CHART, desk_root, [(circle(0.16), True), ([(-0.03, 0.0), (0.03, 0.0)], False),
                                   ([(0.13, 0.08), (0.17, 0.12)], False)])
-key("View", F_VIEW, desk_root, [([(0.0, 0.17), (0.11, -0.1), (0.0, -0.04), (-0.11, -0.1)], True),
-                                ([(-0.19, 0.12), (-0.19, 0.19), (-0.12, 0.19)], False),
-                                ([(0.19, -0.12), (0.19, -0.19), (0.12, -0.19)], False)])
+# the overlay key (the user, 2026-12-23; the symbol agreed with the overlay's owner; made simpler and bolder on the
+# coordinator's "a muddle at phone size"): one route curving up across the key with a big dot at each end (ViewGlow,
+# lit for routes), over one border line along the bottom (ViewBorderGlow, lit for territory)
+_ra = [(-0.15 + 0.3 * t, -0.01 + 0.15 * t + 0.05 * math.sin(t * math.pi)) for t in [k / 8 for k in range(9)]]
+_dot = lambda c: ([(c[0] + 0.045 * math.cos(a), c[1] + 0.045 * math.sin(a)) for a in [2 * math.pi * i / 10 for i in range(10)]], True)
+view_key = key("View", F_VIEW, desk_root, [(_ra, False), _dot(_ra[0]), _dot(_ra[-1])])
+_kk = KEY / 0.5
+make("ViewBorderGlow", lambda bm: strokes(bm, F_VIEW, [([(-0.19 * _kk, -0.13 * _kk), (0.19 * _kk, -0.13 * _kk)], False)],
+                                          0.075 * _kk, 0.08, 0.125, "bronze_b"), view_key)
+
+# ---------------------------------------------------------------- the pop-up plate (behind the radar)
+# The user, 2026-12-23: "The leave button then instead should pop up above the radar, and not just a disembodied button
+# but like a digetic panel pops up out of rhe controls". A slot in the centre shelf behind the collar, closed by a
+# bronze shutter (PlateShutter, hinged at its back edge); a ceramic plate in a bronze frame on two bronze arms with a
+# dark glass face carrying the leave symbol (PlateGlow: a planet's limb, an arrow climbing off it). The plate is built
+# standing up (PlateHi) and exported folded away under the desk (PlateLo); ConsoleModel moves "Plate" between the two.
+# General: another symbol on the same plate later is one more <X>Glow under "Plate".
+SLOT = (0.0, 2.2)
+PLATE_ARM = 1.1        # along the plate's up from the slot to its foot: clears the collar on screen by ~12 px
+PLATE_W, PLATE_H = 1.5, 1.3
+_P0 = Vector((SLOT[0], SLOT[1], H(*SLOT)))
+_pn = (Vector((0.0, -6.69, 6.14)) - (_P0 + Vector((0, 0.5, 1.5)))).normalized()  # its face toward the camera
+_pn = Vector((0, _pn.y, _pn.z)).normalized()
+_pv = Vector((0, _pn.z, -_pn.y))  # up the plate, leaning back (x cross up = the face's normal)
+F_PLATE = Matrix((Vector((1, 0, 0)), _pv, _pn)).transposed().to_4x4()
+F_PLATE.translation = _P0 + _pv * PLATE_ARM
+make("PlateSlot", lambda bm: prism(bm, desk_frame(TOP_MID), rounded_rect(-0.86, SLOT[1] - 0.2, 0.86, SLOT[1] + 0.17, 0.08),
+                                   -0.02, 0.008, "glass_d"), desk_root)
+make("PlateSlotLip", lambda bm: strokes(bm, desk_frame(TOP_MID), [(rounded_rect(-0.9, SLOT[1] - 0.24, 0.9, SLOT[1] + 0.21, 0.1),
+                                                                    True)], 0.05, -0.02, 0.03, "bronze"), desk_root)
+_hinge = Vector((0.0, SLOT[1] + 0.17, H(0.0, SLOT[1] + 0.17) + 0.012))
+shutter = empty("PlateShutter", Matrix.Translation(_hinge), desk_root)
+make("PlateShutterLeaf", lambda bm: prism(bm, desk_frame(TOP_MID), rounded_rect(-0.84, SLOT[1] - 0.19, 0.84, SLOT[1] + 0.16, 0.07),
+                                          0.008, 0.04, "bronze"), shutter)
+plate_pivot = empty("Plate", Matrix.Translation(_P0), desk_root)
+empty("PlateHi", Matrix.Translation(_P0), desk_root)
+empty("PlateLo", Matrix.Translation(_P0 - Vector((0, 0, 2.8))) @ Matrix.Rotation(math.radians(-30), 4, "X"), desk_root)
+_pr = rounded_rect(-PLATE_W / 2, 0.0, PLATE_W / 2, PLATE_H, 0.14)
+make("PlateBody", lambda bm: prism(bm, F_PLATE, _pr, -0.07, 0.05, "ceramic"), plate_pivot)
+make("PlateFrame", lambda bm: strokes(bm, F_PLATE, [(rounded_rect(-PLATE_W / 2 + 0.075, 0.075, PLATE_W / 2 - 0.075,
+                                                                  PLATE_H - 0.075, 0.1), True)], 0.07, 0.03, 0.085, "bronze"),
+     plate_pivot)
+make("PlateFace", lambda bm: prism(bm, F_PLATE, rounded_rect(-PLATE_W / 2 + 0.17, 0.17, PLATE_W / 2 - 0.17, PLATE_H - 0.17, 0.08),
+                                   0.03, 0.06, "glass_d"), plate_pivot)
+_cy = PLATE_H / 2
+_limb = [(0.62 * math.cos(a), _cy - 0.9 + 0.62 * math.sin(a)) for a in [math.radians(55 + 70 * k / 10) for k in range(11)]]
+make("PlateGlow", lambda bm: strokes(bm, F_PLATE, [(_limb, False), ([(0.0, _cy - 0.2), (0.0, _cy + 0.32)], False),
+                                                   ([(-0.17, _cy + 0.14), (0.0, _cy + 0.32), (0.17, _cy + 0.14)], False)],
+                                     0.085, 0.06, 0.1, "bronze_b"), plate_pivot)
+for _sx in (-0.5, 0.5):
+    make("PlateArm%d" % (1 if _sx > 0 else 0), lambda bm, _sx=_sx: rod(bm, _P0 + Vector((_sx, 0, 0)) - _pv * 0.7,
+                                                                        F_PLATE @ Vector((_sx, 0.22, -0.07)), 0.06, 0.05, 10,
+                                                                        "bronze"), plate_pivot)
+make("PlateBar", lambda bm: rod(bm, F_PLATE @ Vector((-0.56, 0.1, -0.08)), F_PLATE @ Vector((0.56, 0.1, -0.08)), 0.055, 0.055, 10,
+                                "bronze"), plate_pivot)
+
+# ---------------------------------------------------------------- the gauges (shield, fuel) over the fold lever
+# The user, 2026-12-23: "Shield health and fuel should have dedicated panels gauges above the hyperjump toggle", then
+# "I think you should only have a shield gauge its just about protecting the cards, if you get hit without shields
+# thats it" (no hull health any more). A low raised instrument panel at the back of the right shelf, leaning back
+# toward the player: two upright glass tubes that fill from below, the shield large and first, fuel smaller beside it,
+# told apart by symbol (the shield's crest), colour and size. The shield's column is GaugeShieldGlow (lit by
+# ConsoleModel, its level a shader cut between TankShieldLo and TankShieldHi), its symbol GaugeShieldSign;
+# GaugeCrackGlow is the crack over its glass, lit only while it is down. Fuel (the user, same day: "The fuel gauge
+# should be a little bubble filled with your spice melange fluid, and you should have to consume spice cards to fill
+# it up") is a bronze claw holding an empty dark socket: the glass bubble and its fluid are drawn in 2D over it
+# (Console's FuelBubble), at the marker Bubble, its radius to BubbleRim. The whole stands on the pivot "Tanks" (scaled up held
+# sideways, like the plate). Static otherwise: baked with the desk.
+TANK_AT = (2.36, 2.02)
+TANK_W, TANK_H = 1.7, 1.14
+_T0 = Vector((TANK_AT[0], TANK_AT[1], H(*TANK_AT)))
+_tn = (Vector((0.0, -6.69, 6.14)) - (_T0 + Vector((0, 0.4, 0.8)))).normalized()
+_tn = Vector((0, _tn.y, _tn.z)).normalized()
+_tv = Vector((0, _tn.z, -_tn.y))
+F_TANK = Matrix((Vector((1, 0, 0)), _tv, _tn)).transposed().to_4x4()
+F_TANK.translation = _T0 + _tv * 0.22
+tanks = empty("Tanks", Matrix.Translation(_T0), desk_root)
+make("TankPlinth", lambda bm: prism(bm, desk_frame(TOP_SIDE), rounded_rect(TANK_AT[0] - 0.9, TANK_AT[1] - 0.2,
+                                                                          TANK_AT[0] + 0.9, TANK_AT[1] + 0.3, 0.12),
+                                    -0.02, 0.1, "ceramic", 0.94), tanks)
+make("TankBody", lambda bm: prism(bm, F_TANK, rounded_rect(-TANK_W / 2, 0.0, TANK_W / 2, TANK_H, 0.13), -0.09, 0.05,
+                                  "ceramic"), tanks)
+make("TankFrame", lambda bm: strokes(bm, F_TANK, [(rounded_rect(-TANK_W / 2 + 0.07, 0.07, TANK_W / 2 - 0.07, TANK_H - 0.07,
+                                                                0.09), True)], 0.06, 0.03, 0.08, "bronze"), tanks)
+make("TankStrut", lambda bm: rod(bm, F_TANK @ Vector((0.0, 0.4, -0.09)), _T0 + Vector((0, 0.3, 0.05)), 0.09, 0.1, 10,
+                                 "bronze"), tanks)
+TANKS_ = {"Shield": (-0.3, 0.25, 0.175)}  # x, tube half width, fluid half width
+BUBBLE = (0.45, 0.68)  # the fuel bubble's middle on the panel
+BUBBLE_R = 0.34
+TUBE_Y0, TUBE_Y1 = 0.36, 1.0
+TANK_SIGNS = {  # (x across, y up), about the sign's middle, half size ~0.1
+    "Shield": [([(-0.09, 0.1), (0.09, 0.1), (0.09, 0.0), (0.0, -0.11), (-0.09, 0.0)], True)],
+}
+_bx, _by = BUBBLE
+make("TankBubbleSocket", lambda bm: prism(bm, F_TANK, [(_bx + BUBBLE_R * 1.02 * math.cos(a), _by + BUBBLE_R * 1.02 * math.sin(a))
+                                                        for a in [2 * math.pi * i / 28 for i in range(28)]], 0.0, 0.035,
+                                          "glass_d"), tanks)
+make("TankBubbleRing", lambda bm: strokes(bm, F_TANK, [([(_bx + BUBBLE_R * 1.08 * math.cos(a), _by + BUBBLE_R * 1.08 * math.sin(a))
+                                                         for a in [2 * math.pi * i / 28 for i in range(28)]], True)],
+                                          0.05, 0.03, 0.09, "bronze"), tanks)
+for _ck, _cang in enumerate((-90, 30, 150)):  # three claws gripping the bubble's rim
+    _ca = math.radians(_cang)
+    _cc = Vector((math.cos(_ca), math.sin(_ca)))
+    _ct = Vector((-_cc.y, _cc.x))
+    make("TankClaw%d" % _ck, lambda bm, c=_cc, t=_ct: prism(bm, F_TANK, [
+        (_bx + c.x * BUBBLE_R * 1.34 + t.x * 0.07, _by + c.y * BUBBLE_R * 1.34 + t.y * 0.07),
+        (_bx + c.x * BUBBLE_R * 0.86, _by + c.y * BUBBLE_R * 0.86),
+        (_bx + c.x * BUBBLE_R * 1.34 - t.x * 0.07, _by + c.y * BUBBLE_R * 1.34 - t.y * 0.07)], 0.03, 0.13, "bronze_b"), tanks)
+empty("Bubble", F_TANK @ Vector((_bx, _by, 0.1)), tanks)
+empty("BubbleRim", F_TANK @ Vector((_bx + BUBBLE_R, _by, 0.1)), tanks)
+make("TankDivider", lambda bm: strokes(bm, F_TANK, [([(0.17, 0.18), (0.17, TANK_H - 0.18)], False)], 0.035, 0.03, 0.07,
+                                       "bronze_b"), tanks)
+for nm, (x, tr, fr) in TANKS_.items():
+    make("Tank%sGlass" % nm, lambda bm, x=x, tr=tr: prism(bm, F_TANK, rounded_rect(x - tr, TUBE_Y0 - 0.05, x + tr,
+                                                                                   TUBE_Y1 + 0.05, tr * 0.9),
+                                                          0.0, 0.06, "glass_d"), tanks)
+    make("Gauge%sGlow" % nm, lambda bm, x=x, fr=fr: prism(bm, F_TANK, rounded_rect(x - fr, TUBE_Y0, x + fr, TUBE_Y1,
+                                                                                   fr * 0.8), 0.04, 0.085, "lamp"), tanks)
+    make("Tank%sRim" % nm, lambda bm, x=x, tr=tr: strokes(bm, F_TANK, [(rounded_rect(x - tr, TUBE_Y0 - 0.05, x + tr,
+                                                                                     TUBE_Y1 + 0.05, tr * 0.9), True)],
+                                                          0.045, 0.04, 0.1, "bronze_b"), tanks)
+    sk = 1.0 if nm == "Shield" else 0.8
+    make("Gauge%sSign" % nm, lambda bm, x=x, nm=nm, sk=sk: strokes(bm, F_TANK, [([(x + u * sk, 0.19 + v * sk) for u, v in pts], c)
+                                                                                for pts, c in TANK_SIGNS[nm]],
+                                                                   0.04, 0.04, 0.085, "bronze_b"), tanks)
+    empty("Tank%sLo" % nm, F_TANK @ Vector((TANKS_[nm][0], TUBE_Y0, 0.08)), tanks)
+    empty("Tank%sHi" % nm, F_TANK @ Vector((TANKS_[nm][0], TUBE_Y1, 0.08)), tanks)
+_sx = TANKS_["Shield"][0]
+make("GaugeCrackGlow", lambda bm: strokes(bm, F_TANK, [([(_sx - 0.2, 0.86), (_sx - 0.05, 0.74), (_sx - 0.09, 0.6),
+                                                        (_sx + 0.06, 0.5), (_sx + 0.02, 0.4)], False),
+                                                       ([(_sx - 0.05, 0.74), (_sx + 0.18, 0.8)], False),
+                                                       ([(_sx - 0.09, 0.6), (_sx - 0.2, 0.52)], False)],
+                                          0.035, 0.09, 0.11, "glass_d"), tanks)
 
 # ---------------------------------------------------------------- the rockers (layer down, layer up)
 
@@ -1015,7 +1150,8 @@ def check(ob):
 
 
 MOVING = ["Stick", "Chart", "View", "ModFire", "ModFold", "ModLaunch"]
-BLANKS = ["BlankFireSocket", "BlankLeverSocket", "BlankKeySocket1"]
+BLANKS = ["BlankFireSocket", "BlankLeverSocket", "BlankKeySocket1", "PlateShutter"]
+PLATES = ["Plate"]  # (baked standing up, alone over the desk: it casts nothing on the desk's own bake)
 
 
 def meshes_under(name):
@@ -1024,8 +1160,10 @@ def meshes_under(name):
 
 parts = [o for n in MOVING for o in meshes_under(n)]
 blanks = [o for n in BLANKS for o in meshes_under(n)]
-static = [o for o in bpy.data.objects if o.type == "MESH" and o not in parts and o not in blanks and o.name != "Screen"]
-every = static + parts + blanks
+plates = [o for n in PLATES for o in meshes_under(n)]
+static = [o for o in bpy.data.objects if o.type == "MESH" and o not in parts and o not in blanks and o not in plates
+          and o.name != "Screen"]
+every = static + parts + blanks + plates
 bad = opened = 0
 for ob in every:
     b_, o_ = check(ob)
@@ -1181,11 +1319,13 @@ if BAKE:
         o.cycles.shadow_terminator_geometry_offset = 0.6
         o.cycles.shadow_terminator_offset = 0.15
     js, jp, jb = joined(static, "BakeStatic"), joined(parts, "BakeParts"), joined(blanks, "BakeBlanks")
+    jl = joined(plates, "BakePlate")
     for o in every:
         o.hide_render = True
-    # the desk with the controls standing on it (their shadows land on it); the controls on the desk; the covers alone
-    for k, (g, shown) in enumerate(((js, (jp,)), (jp, (js,)), (jb, (js,)))):
-        for o in (js, jp, jb):
+    # the desk with the controls standing on it (their shadows land on it); the controls on the desk; the covers alone;
+    # the plate standing up over the desk
+    for k, (g, shown) in enumerate(((js, (jp,)), (jp, (js,)), (jb, (js,)), (jl, (js,)))):
+        for o in (js, jp, jb, jl):
             o.hide_render = not (o is g or o in shown)
         _active(g)
         print("BAKE", g.name, flush=True)
@@ -1195,7 +1335,7 @@ if BAKE:
     img.filepath_raw = ATLAS
     img.file_format = "PNG"
     img.save()
-    for o in (js, jp, jb):
+    for o in (js, jp, jb, jl):
         bpy.data.objects.remove(o, do_unlink=True)
     bpy.data.objects.remove(sun, do_unlink=True)
     for o in every + [screen]:
@@ -1250,10 +1390,14 @@ for o in list(desk_root.children):
 os.makedirs(os.path.dirname(GLB), exist_ok=True)
 os.makedirs(os.path.dirname(BLEND), exist_ok=True)
 bpy.ops.object.select_all(action="DESELECT")
-bpy.ops.export_scene.gltf(filepath=GLB, export_format="GLB", export_materials="EXPORT", export_image_format="NONE",
-                          export_apply=True, export_yup=True, use_selection=False, export_cameras=True,
-                          export_lights=False)
-bpy.ops.wm.save_as_mainfile(filepath=BLEND)
+_plate_hi = plate_pivot.matrix_world.copy()
+plate_pivot.matrix_world = bpy.data.objects["PlateLo"].matrix_world.copy()  # exported folded away
+bpy.context.view_layer.update()
+if not DRY:  # (--dry: pictures only, nothing the game reads is written)
+    bpy.ops.export_scene.gltf(filepath=GLB, export_format="GLB", export_materials="EXPORT", export_image_format="NONE",
+                              export_apply=True, export_yup=True, use_selection=False, export_cameras=True,
+                              export_lights=False)
+    bpy.ops.wm.save_as_mainfile(filepath=BLEND)
 tris = 0
 for o in every + [screen]:
     o.data.calc_loop_triangles()
@@ -1265,6 +1409,10 @@ print("triangles", tris, "objects", len(every) + 1)
 # ---------------------------------------------------------------- pictures: through the game's camera, and round it
 if LOOK:
     os.makedirs(LOOK, exist_ok=True)
+    if "--plate-up" in ARGS:  # (the pictures with the plate standing and the shutter open)
+        plate_pivot.matrix_world = _plate_hi
+        shutter.rotation_euler = (math.radians(-105), 0, 0)
+        bpy.context.view_layer.update()
     look = bpy.data.materials.new("look")
     look.use_nodes = True
     nt = look.node_tree

@@ -131,7 +131,7 @@ func _clip(main) -> void:
 	if case == "arrive":
 		var pl := -1
 		for i in Data.PLANETS.size():
-			if Data.planet_on_layer(i) and Data.PLANETS[i].get("parent", -1) == -1:
+			if Data.PLANETS[i].get("parent", -1) == -1:
 				pl = i
 				break
 		var pc := Data.planet_pos(pl)

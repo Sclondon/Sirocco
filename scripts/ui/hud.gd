@@ -12,6 +12,8 @@ var lever := ControlState.new()
 var fire_btn := ControlState.new()
 ## The flight controls: a 3D cockpit console along the bottom of the screen (scripts/ui/console.gd).
 var console: Console
+## The hand opened in flight by a tap on the towed line (HandView, the trade screen's owner's).
+var hand_view: HandView
 ## Retired with the flat controls (see _build_flat_controls): dock, leave and chart are keys on the console now.
 var dock_btn: Button
 var leave_btn: Button
@@ -25,6 +27,7 @@ var toasts: VBoxContainer
 var port: PortUI
 var popup: PopupUI
 var map: MapUI
+var overlay: FlightOverlay # trade routes and territory in the world while flying (the console's overlay key, O)
 var title: Control
 var best_label: Label
 var dev: DevPanel
@@ -32,6 +35,7 @@ var flash_rect: ColorRect
 var top_bar: PanelContainer
 var viewer: ShipViewer
 var market: MarketPanel
+var rep: ReputationPanel
 var view_btn: Button
 var _taps := 0
 var _tap_time := 0.0
@@ -110,6 +114,10 @@ func setup(m: Main) -> void:
 	add_child(root)
 	_build_flight()
 	_build_top()
+	hand_view = HandView.new()
+	hand_view.name = "HandView"
+	hand_view.main = m
+	add_child(hand_view)
 	port = PortUI.new()
 	port.main = m
 	root.add_child(port)
@@ -119,6 +127,9 @@ func setup(m: Main) -> void:
 	root.add_child(map)
 	map.picked.connect(func(i: int) -> void: main.set_course(i))
 	map.closed.connect(func() -> void: main.close_map())
+	overlay = FlightOverlay.new()
+	overlay.main = m
+	m.add_child.call_deferred(overlay)
 	popup = PopupUI.new()
 	root.add_child(popup)
 	viewer = ShipViewer.new()
@@ -127,6 +138,10 @@ func setup(m: Main) -> void:
 	market = MarketPanel.new()
 	market.main = m
 	root.add_child(market)
+	rep = ReputationPanel.new()
+	rep.main = m
+	rep.show_territory.connect(func(f: int) -> void: map.show_faction(f))
+	root.add_child(rep)
 	_build_title()
 	flash_rect = ColorRect.new()
 	flash_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -174,7 +189,11 @@ func _build_top() -> void:
 	cargo_label = Label.new()
 	row.add_child(cargo_label)
 	row.add_child(_spacer())
-	row.add_child(Icon.make("hull", 40))
+	# no hull any more (the user, 2026-12-23: "I think you should only have a shield gauge its just about protecting the
+	# cards"): the shield is a gauge on the desk (Console); the bar is kept, hidden, for old callers
+	var hull_icon := Icon.make("hull", 40)
+	hull_icon.visible = false
+	row.add_child(hull_icon)
 	hull_bar = ProgressBar.new()
 	hull_bar.show_percentage = false
 	hull_bar.custom_minimum_size = Vector2(40, 26)
@@ -182,6 +201,7 @@ func _build_top() -> void:
 	hull_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hull_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(hull_bar)
+	hull_bar.visible = false
 	# the ship viewer (until the console has a key for it)
 	view_btn = Icon.button("ship", Vector2(96, 92))
 	view_btn.name = "ShipView"
@@ -321,6 +341,8 @@ func _hide_all() -> void:
 		viewer.close()
 	if market and market.visible:
 		market.close()
+	if rep and rep.visible:
+		rep.close()
 	stick.release()
 	fire_btn.release()
 	if console:
@@ -340,6 +362,9 @@ func refresh() -> void:
 
 
 func toast(icon: String, text: String, c: Color = Icon.AMBER) -> void:
+	if overlay != null and is_instance_valid(overlay): # (one queue for every flight note, at most two lines: FlightOverlay)
+		overlay.push_toast(icon, text, c)
+		return
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -387,3 +412,8 @@ func open_viewer() -> void:
 ## Over the star chart too (its key is there): the chart stays as it was under it.
 func open_market(g := -1) -> void:
 	market.open(g, port.skin if port.skin != "" else "desert")
+
+
+## Opens the factions' reputation screen (f a side's page, -1 the race), over the star chart like the market.
+func open_rep(f := -1) -> void:
+	rep.open(f)

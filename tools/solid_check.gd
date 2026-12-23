@@ -34,20 +34,20 @@ func _frames(n: int) -> void:
 		_measure()
 
 
-## What is drawn solid this frame (current layer only), with drawn centres and radii.
+## What is drawn solid this frame, with drawn centres and radii.
 func _collect() -> void:
 	_bodies.clear()
 	for i in main.planets.size():
 		var n: Node3D = main.planets[i]
-		if n.is_visible_in_tree() and Data.planet_on_layer(i):
+		if n.is_visible_in_tree():
 			_bodies.append([n.global_position, Data.planet_radius(i) * float(main.planet_k[i]), "planet " + Data.planet_name(i)])
 	for s in main.stars.size():
 		var n: Node3D = main.stars[s]
-		if n.is_visible_in_tree() and Data.on_layer(s):
+		if n.is_visible_in_tree():
 			_bodies.append([n.global_position, Data.star_radius(s) * float(main.star_k[s]), "sun " + Data.system_name(s)])
 	for o in main.lanes.outposts:
 		var n: Node3D = o["node"]
-		if n.is_visible_in_tree() and int(o["layer"]) == Data.current_layer:
+		if n.is_visible_in_tree():
 			_bodies.append([n.global_position, float(o["rim"]) * n.scale.x, String(o["kind"])])
 	if main.wonders != null:
 		for k in main.wonders.places.size():
@@ -69,7 +69,7 @@ func _test(key: String, p: Vector3, hull: float, what: String, exempt := -1) -> 
 			break
 	if hit == "" and main.gates != null:
 		for i in main.gates.gates.size():
-			if main.gates.on_layer(i) and main.gates._wall_push(i, p, -hull * 0.33) != Vector3.ZERO:
+			if main.gates.here(i) and main.gates._wall_push(i, p, -hull * 0.33) != Vector3.ZERO:
 				hit = "gate wall"
 				break
 	if hit != "":
@@ -191,7 +191,7 @@ func _run() -> void:
 	var most := -1
 	for ri in lanes.routes.size():
 		var r: Dictionary = lanes.routes[ri]
-		if r["kind"] != "lane" or int(r["layer"]) != Data.current_layer:
+		if r["kind"] != "lane":
 			continue
 		var n := 0
 		for g in lanes.groups:
@@ -292,15 +292,12 @@ func _sweep() -> void:
 			var r: Dictionary = lanes.routes[g["route"]]
 			var pts: Array[Vector3] = r["pts"]
 			var ends := [pts[0], pts[pts.size() - 1]]
-			var l := int(g["layer"])
 			for mi in (g["members"] as Array).size():
 				var m: Dictionary = g["members"][mi]
 				var sl: Vector2 = m["slot"]
 				var q: Vector3 = lanes.member_at(g, m, p, f) if lanes.has_method("member_at") else p + side * sl.x - f * sl.y
 				var what := ""
 				for i in Data.PLANETS.size():
-					if Data.system_layer(Data.planet_system(i)) != l:
-						continue
 					var c := Data.planet_pos(i)
 					if c.distance_to(q) < Data.planet_radius(i):
 						if c.distance_to(ends[0]) < 1.0 or c.distance_to(ends[1]) < 1.0:
@@ -309,12 +306,12 @@ func _sweep() -> void:
 						break
 				if what == "":
 					for s in Data.SYSTEMS.size():
-						if Data.system_layer(s) == l and Data.system_pos(s).distance_to(q) < Data.star_radius(s):
+						if Data.system_pos(s).distance_to(q) < Data.star_radius(s):
 							what = "sun " + Data.system_name(s)
 							break
 				if what == "":
 					for o in stations:
-						if int(o["layer"]) == l and (o["pos"] as Vector3).distance_to(q) < float(o["rim"]):
+						if (o["pos"] as Vector3).distance_to(q) < float(o["rim"]):
 							what = String(o["kind"])
 							break
 				var key := "%d.%d" % [gi, mi]

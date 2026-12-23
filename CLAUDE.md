@@ -7,9 +7,19 @@ user's calls: `C:\Users\stewa\.claude\projects\C--Projects-FrontRangeInstituteGa
 First playable: flight, docking, market, shipyard, hulls to buy (the user's fleet models), repair, four encounter kinds, map, end of run, dev panel, bot.
 On the arcade (live build 43ff170), open to everyone since 2026-12-21 (the user's call, site PR #311; no scores, not
 early access, not featured), github.com/Sclondon/Sirocco (branch `master`, Pages
-from master /). Export: `"$G" --headless --path . --export-release "Web" build/index.html`, commit `build/` with the
+from master /). Export: `"$G" --headless --path . --export-release "Web" build/index.html`, **then always
+`node tools/patch_web_gl.js build/index.js`** (without it the page's JS heap grows ~15 MB a minute and phones kill
+the tab: Emscripten's GL id tables all grow with one shared counter; the tool's header has the story, its master copy
+is GameCommon's `web/patch_web_gl.js`; `tools/rc_check/serve.js` refuses an unpatched build), commit `build/` with the
 source, then bump `?v=` on SIROCCO_URL in the site's games.tsx (`arcade-publish` skill). Godot 4.8's export templates
 are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contained mode), not %APPDATA%.
+**.import files** (2026-12-23): every `--import` or editor run rewrites all of them with LF line endings;
+`.gitattributes` keeps them LF so that no longer shows hundreds as changed. A `.import` with a new uid,
+`mipmaps/generate=false`, `compress/mode=0` and no `size_limit` is Godot's default regeneration, not anyone's edit:
+it happens when Godot imports while the file is missing or half-written (a run during a merge or checkout), and
+for textures extracted from a glb (`generator_parameters` md5) when the glb reimports (the cities). Never run Godot
+in a tree mid-merge or mid-checkout; after one, `git diff --ignore-cr-at-eol -- '*.import'` and restore what is only
+regeneration (`git checkout -- <file>`, then `--import`).
 
 ## Whose calls
 - The user's: Trade Winds-style trading between planets you fly up to; encounters like pirates; ships are spaceships,
@@ -40,31 +50,17 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   be accurate"): a row has the real object's `l`, `b`, `ly`, and `system_pos` is `Data.galactic(l, ly x cos b)`, worked
   out once. Never place or nudge one by hand; to change where a system is, give it a different real object (looked
   up, not from memory). Picks, sources and the table: DESIGN.md "The map".
-- **Layers** (the user, 2026-12-21: "lets add layers you can switch between, the current layer being the top",
-  "Obviously other systems and anything can go on the other layers"): `Data.LAYERS` [1, 0, -1], each system's and
-  destination's layer from its real height (`Data.layer_for(b, ly)`: within 1000 ly of the mid-plane is 0).
-  `Data.current_layer` is the one flown; game logic keeps to it (`Data.on_layer(s)`, `planet_on_layer(i)`,
-  `markets_here()`; `system_at`, orbit catching, docking, `_push_out`, the fold's drop-outs, the tow, the bot and the
-  markers already do). The ship stays at y 0; other layers are drawn `Data.layer_y(l, main.layer_f)` above or below
-  (faint points, unnamed). `Main.switch_layer(dir)` / `can_switch_layer` / `switching_layer()`: a swoop with full
-  control; the layer flips halfway. **Decision: a switch is a dive, done by moving the whole world, galaxy included**
-  (the user, 2026-12-22: "when you go between them the layers move instead of you moving down deeper into the
-  galaxy"; the galaxy used to stay put while everything else slid). The ship keeps flying at y 0 (all the game's
-  logic, aiming, traffic, gates, lanes and orbit assume that plane), and everything else moves by the same amount:
-  systems, gates, lanes, outposts, destinations, and since then the galaxy (`galaxy.position.y = -galaxy_depth -
-  layer_f x LAYER_GAP`, then `galaxy.set_top()` for the star shader's top) and the ships, shots and wrecks of the
-  layer being left (`_left_behind`: frozen where they were and receding with their layer, freed at the end; they
-  used to be cleared with a pop halfway). So it cannot be told from the ship moving. Picked over a real ship height
-  because a height would touch every y = 0 assumption at once. The ship noses over by `layer_dive` (0.35 rad at the
-  middle) and the camera tips a third of that. `layer_switch_time` 3 s (was 1.5, dev slider), `Data.LAYER_GAP` 400
-  (was 220). Seen from each layer: on 0 the galaxy's top is 25 under the plane and the bulge rises through the
-  middle as before; on -1 the plane is 375 inside the arms (stars round and above you); on +1 it is 425 above the
-  top (the galaxy far below). The layer above is drawn above you, the one below below. A switch needs open space on
-  both layers (no system's zone, below). Numbers Claude's.
+- **One plane** (the user, 2026-12-23: "I'm not sure layers are adding anything", then "Yes lets remove layers and put
+  everything in"). From 2026-12-21 to 2026-12-23 systems and destinations sat on three layers by their real height,
+  flown one at a time with a dive between them (git tag `layers-v1`: Data.LAYERS, Main.switch_layer, the deep galaxy,
+  cross-layer tubes). Now every system, destination, gate, lane, outpost and ship is on the one plane; there is no
+  layer API left (no `current_layer`, `on_layer`, `layer_y`, `markets_here`: use `Data.markets()`, `Gates.here(i)`).
+  The map is 1.1x larger to fit all 25 systems 1450+ apart (DESIGN.md "One plane"). Systems sit at `galactic(l, ly x
+  cos b)`; the real height is not drawn.
   **One system at a time** (the user, 2026-12-22: "there should only ever be 1 solar system active at 1 time"):
   `Main.active_system` (decided in `_scale_systems` by `system_zone_at`) is the only system drawn as a place (star,
   planets, outposts, satellites, light, maps loaded); every other is its star point and costs no per-planet work.
-  Each system owns a zone (`sys_zone`, `_build_zones`): its share of the gap to each same-layer neighbour, split by
+  Each system owns a zone (`sys_zone`, `_build_zones`): its share of the gap to each neighbour, split by
   their reaches, less `zone_slack` (40), at most `point_far`, so zones never touch and flying between two there is
   a stretch where none is active. Its shrink (`_zone`) is squeezed into the zone, true size past its outer planets
   and a point by the zone's edge. Gate tubes count as their home system's zone (`_by_gate`): coming out of one makes
@@ -74,10 +70,6 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   do too, and the one the ship is in keeps it, else the nearer star. Measured (desktop): a system's maps load in
   30-130 ms when it opens (Sol the most), texture memory peaks at ~125 MB with Sol open. Trade, the chart, the
   scanner, saves and lane traffic read `Data`, not what is drawn, so they work for every system. Numbers Claude's.
-  Gates, lanes, outposts and
-  lane ships each carry a layer (`Gates.on_layer(i)`, a route's, group's or outpost's `"layer"`): only the layer
-  flown is met, flown through, docked at, pushed off or drawn; over a switch the two layers' slide past at
-  `layer_y`, others are hidden.
 - Distant systems are drawn shrunk about their star (the user, 2026-12-20): `Main._scale_systems` moves and scales
   the `planets` nodes, star nodes and light reach each frame. So `planets[i].position` is where a planet is DRAWN;
   game logic (docking, collisions, bot, course, towing) must use `Data.planet_pos(i)`. On-screen marks use the drawn
@@ -98,7 +90,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   (`Galaxy.MW_ARMS`: Scutum-Centaurus and Perseus leaving the ends of a bar 27 degrees off the Sun-centre line,
   Sagittarius-Carina and Norma-Outer between them, pitch 12 degrees, and the Orion Spur through the Sun; rounded from
   Reid et al. 2019) and carried onto the map by **`Data.from_core` / `Data.galactic`, the one real-to-map mapping**
-  (Sagittarius A* at the origin, the Sun at (0, 0, 3200), directions true, distance squeezed by
+  (Sagittarius A* at the origin, the Sun at (0, 0, 3520) since one plane (3200 before), directions true, distance squeezed by
   f(d) = d / 2860 + ln(1 + d / 100) light years; shared with the systems and the destinations, so they land in their
   real arms). The squeeze stretches the Sun's neighbourhood and draws the far side small, so the arms are paths on
   the map and their stars are spread evenly along them as drawn (`arm_fast`): a warm bulge (8k), the bar (6k), arm
@@ -108,7 +100,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   below it, down to `DEPTH_MAX` (2200): arms ~90-470 deep (deeper toward the core), a deep thin field, and 40 nebula clumps of 10 big faint puffs each (220-800 down, never wider than their
   depth). **The bulge rises through the plane** (the user, 2026-12-20: "The galaxy should bulge up into the center
   of the play area past the plane"; since the Milky Way it is at the core, Sagittarius A*, the map's origin; above
-  the plane it keeps `CLEAR_SPOT` (300) clear of the middle layer's system stars; Corith is 587 from the core), and the bulge is a lens `BULGE_UP` (330) above the top at
+  the plane it keeps `CLEAR_SPOT` (300) clear of the system stars; Corith is 587 from the core), and the bulge is a lens `BULGE_UP` (330) above the top at
   the middle, tapering over `BULGE_SPREAD` (650) to the disc, plus 30 big faint warm core puffs. Stars above the top
   skip `squash`. The star shader fades only stars above the top within `near_fade` (30-160) of the camera, so ships,
   labels and planets in the bulge stay clear; the stir's depth factor is capped at 1 above the top. Numbers Claude's.
@@ -117,7 +109,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   MultiMesh of billboard quads with ONE StandardMaterial3D (built-in billboard, keep scale = star size), one baked
   64 px glow (`assets/galaxy/star_glow.png`), colour per instance; plus the baked
   core and bar glow, violet/blue haze along the arms with pink and teal knots and dark dust lanes (`assets/galaxy/haze.png`,
-  1024 px over a square `HAZE_HALF` (5100) each way round `HAZE_MID` (1100 toward the Sun from the core)) drawn at three
+  1024 px over a square `HAZE_HALF` (5610) each way round `HAZE_MID` (1210 toward the Sun from the core); both 1.1x since one plane) drawn at three
   depths (40, 280, 750 under the top, each turned and scaled a little about the core) as a second MultiMesh of flat
   quads: two draw batches in all. Both
   additive, unlit, no depth write, mipmaps on in their .import. Bake: `tools/bake_galaxy.gd` (`-s`, then `--import`);
@@ -131,17 +123,6 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   usual cheap way to draw a star field on phones and WebGL (one draw call, one shader program, colour in data).
   Alternatives: GPU particles (not in Compatibility/WebGL), one picture (what it replaced, flat). Look and numbers
   are Claude's picks, after Spore's galaxy view; no Spore assets.
-- **The galaxy from each layer** (the user, 2026-12-22: "when you go between them the layers move instead of you
-  moving down deeper into the galaxy"). The squashed cloud is only ~240 deep and the lower layer flies 375 under its
-  top, so the haze vanished (one-sided sheets above the camera) and the lower layer was a void. Now: the haze quad
-  carries both windings (seen from below too, same shader and culling); a deep population at true depth
-  (`Galaxy.DEEP_STARS` 16k along and between the arms, 26 glowing clouds, `DEEP_TOP`-`DEEP_BOTTOM` 120-1050 under the
-  top) in a third MultiMesh with its own material of the wake shader (near fade on every star, so nothing blots the
-  lens), and two deep haze sheets (560 and 880 down, wider). `Galaxy.place(layer_f, depth)` (Main calls it each frame
-  of a switch) drops the galaxy `Data.LAYER_GAP` a layer below the middle one but only `UP_GAP` (150) above it, so from
-  the upper layer it is big and close under the ship, and eases the look: deep haze `DEEP_AT_MID` (0.15) and deep
-  stars `DEEP_STARS_AT_MID` (0.35) of full from the middle layer, full on the lower; top haze +`UP_BOOST` (35%) from
-  the upper. Cost: +16k billboards in one draw, two more full-screen additive sheets (five in all). Numbers Claude's.
 - **Decision: destinations between the systems** (the user, 2026-12-21: "add other destinations to the galaxy, such
   as comets, black holes, nebula, plusars, and other astronomical features", made real by the coordinator's brief):
   `scripts/wonders.gd` (`Wonders`, `Main.wonders`), its own list `Wonders.LIST` apart from the systems: Sagittarius
@@ -151,9 +132,8 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   tints the galaxy seen through them, young stars; the Eagle's pillars), the Cat's Eye (a dying star in its shells)
   and Halley's Comet and Hale-Bopp on long ellipses round Sol (Kepler's equation), tails away from the star, longer
   near it. Placed exactly at their real galactic longitude and distance (d x cos b) through `Data.galactic`
-  (`Wonders.layout`; the user: "Their positions should be accurate", so no pushing clear of systems), each on the
-  layer of its real height (`Wonders.layer`, `Data.layer_for`; the Cat's Eye is on the upper layer, comets take
-  their star's); another layer's destination is only a faint point at `Data.layer_y`, not named or ridden. Far off a point, nearer shrunk by the systems' curve,
+  (`Wonders.layout`; the user: "Their positions should be accurate", so no pushing clear of systems), all on the one
+  plane. Far off a point, nearer shrunk by the systems' curve,
   named on look by Markers; destinations only (no trade, no harm). The black hole and the pulsar keep the ship and
   camera outside them and can be orbited: `Wonders.body_pos` / `body_radius` / `body_reach` for Main's bodies
   numbered after the stars. Drawn only with programs already compiled: Fx's flat and billboard additive setups with
@@ -280,7 +260,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   so ship, nose and camera tilt together by only as much as the up turns; the flydown starts exactly where the ship is.
   Why a drift north (Claude's pick): the ship arrives on the plane at the equator, where "down" to the planet is
   sideways, so settling there turned the view a quarter turn; drifting up over the top turns it less. In orbit, the camera sits close to the cruise camera's place with that up
-  (`orbit_cam_back` 16, `orbit_cam_up` 15, `orbit_cam_pitch` 30 degrees, vs cruise 20 / 19 / ~23; landscape 1.3x back,
+  (`orbit_cam_back` 16, `orbit_cam_up` 15, `orbit_cam_pitch` 30 degrees, vs cruise ~17 / ~22 / 33; landscape 1.3x back,
   0.6x up, 10 degrees less), so arriving barely moves the view; the horizon sits about mid-screen. All four (and the
   catch distance and arrival latitude) are on the dev panel.
   **Suns can be orbited too** (the user: "you should be able to orbit suns"): bodies are numbered planets first, then
@@ -465,6 +445,39 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `Main._lagged_forward` eases the heading the camera follows over `cam_lag` (0.3 s, dev slider "camera lag"; the
   position's ease rate is 1.2 / cam_lag, 4 a second as before), frame-rate free; the orbit frame blends the lag
   out, and snaps take the ship's heading at once. Numbers Claude's picks.
+  **Cruise pitch** (the user, 2026-12-23: "The camera needs to be a tad more top down as well"): `Main.cam_pitch`
+  (33 degrees, sideways 10 less; dev slider "camera pitch"; it was ~23.4) is the one number. The camera keeps its
+  distance from the ship (`CAM_DIST` 27.6 / 24.2 sideways, times k) and the ship its place on screen (`cam_below`
+  3 degrees under the view's centre upright, about half way down a phone, so the hand towed behind hangs below it
+  to the console (the coordinator, after the user's "Your hand should be towed in a line behind you"; it was 20.1,
+  ~62% down; dev slider "ship below centre"), `CAM_BELOW_WIDE` 11 sideways), so raising the pitch raises and tilts the camera and only the angle
+  changes; the look point is where the view's centre meets the plane. Gates still lower it (`gates.cam_up`).
+  `tools/cam_shots.gd` (`--pitch=23.4` the old view) takes stills in open space, by a lane, at a planet and folding.
+  **The dash** (the user, 2026-12-23: "Lets add a dash / dodge as well, by swiping"): `scripts/dash.gd` (`Dash`,
+  `Main.dash`; hooks: `dash.step` after `Ship.step` and before `_sweep`, `dash.lean()` rolls the camera, `stop()` in
+  `_clear_space`). A flick on the open view above the console (`SWIPE` 8% of the short side within `SWIPE_TIME` 0.16 s;
+  its own touch tracking in `_input`, never handled, so the stick and taps keep theirs): left/right a dodge with a barrel
+  roll, up ahead, down brakes and slips back; screen directions as seen, diagonals blend. Keys: double tap or Shift
+  with a steering key; a real mouse swipe (emulated mouse ignored). A displacement eased over `TIME` 0.35 s (1.3x for
+  the Barge), ~2.6 widths across (1.8 for big hulls), laid over the ship's own move, so speed and heading are kept;
+  the sweep walks it, so it never enters a solid. `COOLDOWN` 1.5 s a charge, 2 charges for hulls up to size 3; the
+  engines dim while none is left and flash back. Not in orbit, landing, leaving, by a tube, folding or docked; no spice.
+  `dodging` (10-65% of the dash) and `dir` for shots, grabs and the tow (acd1e's). A one-time swipe mark over the ship
+  the first fight (`user://settings.cfg` dash/hinted). Looks: Fx flash and glow on the far side, a fading streak plume.
+  `tools/dash_check.gd` (fake fingers with the stick held, taps, slow drags, stick flicks, charges, keys, folding, a
+  planet edge; `--clip`): fails 0 at 390x844, 360x640, 844x390; a dodge 23.24 across at 15, 30 and 60 fps.
+  Numbers Claude's.
+- **House designs as your hull** (the user, 2026-12-23: "You should also be able ro use your planers ship as an option,
+  ans unlock it if you win with jt"; the rows are afd3's, `"class": "house"`, `"model": "house:<model>"`):
+  `Models.hull_ship(h)` loads the house glb and scales its own children by `Models.hull_fit(h)` (the row's `size` over
+  the model's largest dimension, measured once), so Main's box, muzzles, bay, orbit floor, console clearance, the
+  tow's start, the shield ring and the gates' ghost read it like any hull; `Models.hull_engine(h)` is every caller's
+  engine row for the player's hull (the house's nozzles from `Data.HOUSE_SHIPS`, fitted, in `Models.PLAYER_ENGINE`
+  pale cyan-white). Your ship is never tinted and has no banner light, so a side's patrol (tinted, banner, the side's
+  engines) is told from you at a glance. In play their maps stay at the traffic's 512; in the viewer `Models.full_maps` reads
+  the 1024 colour maps copied to `assets/models/houses/full/` (a39bb's yes, 2026-12-23: ~5.6 MB GPU for the one hull
+  shown, freed with it; ~2.7 MB more download for all 13; colour only, normal and glow maps stay capped). `tools/house_hull_check.gd` (fit, drawn size, nozzles on the stern, stills
+  beside a patrol of the same house and in the viewer; fails 0). Fit, colour and check Claude's.
 - **House ships** (bb634a2): one model per approved v2 house sheet, flown by that house's patrols and escorts; glbs in
   `assets/models/houses/`, the house-to-model table `Data.HOUSE_SHIPS` (others fall back to `NAVY_FALLBACK`), loaded
   by `Models.house_ship(name)`; pipeline settings in `tools/house_ships.py`. All 13 houses have one: the seven v2
@@ -539,7 +552,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `tools/wake_probe.gd` counted hundreds of folded edges in every turn at 60, 30 and 20 fps; now there are 0.
   Columns across each section sit at the shader's lines (`RIBBON_COLS`: edges, crests at 0.74, middle), so fanned
   quads can't kink the crests at their diagonals. It is one indexed ArrayMesh with a single winding, seen from above
-  (the camera always is, and the wake settles on orbit and at a layer switch). `COLOR.r` fades the edge where a side
+  (the camera always is, and the wake settles on orbit). `COLOR.r` fades the edge where a side
   really ends. The foam is the clouds' shared `cloud_detail.png`, read in world place. Cost ~0.5 ms a frame on the
   desktop. `tools/wake_check.gd` takes the phone stills and a clip at ~24 fps with hitches (`--at=x,z` another start,
   e.g. `777,-777` over haze; `--time` frame times cruising against folding; `--twinkle` the stars with the ship still
@@ -563,7 +576,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   laying sections behind it; its strength settles to nothing over `FREE_SETTLE` (3.5 s) on a smoothstep (no step at
   either end), and its point broadens (90 more behind the point by the end), so the crest lowers and widens and the
   shader's swells follow it. Both numbers grow up to 1.5x after a 20 s fold. Folding again starts a new wave; at most
-  two free ones, a third fades the oldest. `calm()` (layer switch, entering an orbit, docking, a new run) no longer
+  two free ones, a third fades the oldest. `calm()` (entering an orbit, docking, a new run) no longer
   cuts: every wave fades over 0.4 s (`gain`). Free waves keep settling where nothing stirs (`Galaxy._process`:
   docked, in orbit, mid-switch) and hold still while the game holds (encounter box, chart). All waves go into the one
   mesh, so the lens stays on until the last has settled. An arriving wave rolls on into the planet ahead and bends it
@@ -589,6 +602,17 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   layers, shown only where a cell spans 7 px or more, so nothing sparkles) and a faint broken lens edge on each crest
   at least 2 px wide (blue inside, warm outside), so the V reads when there is nothing to bend. The galaxy's own bend
   (stirred stars stretched, haze read displaced: `stretch_k`, `haze_bend`) stays.
+  **The small wake** (the user, 2026-12-23: "You should always leave a small wake"): the same ribbon at any speed,
+  from nothing at rest. The strength is speed / 320. At cruise (0.125) it is `SMALL_W` (0.085) of the fold's size (about four ship widths across at the foot of the screen),
+  with `SMALL_AMP` (0.4) of the light (`_small_alpha`). Each section carries its size share and its lens share in
+  UV2 (`_shape`, `_lens_share`), so the fold's wave swells out of it and sinks back into it as one ribbon.
+  **The lens pass runs only for a fold's wave** (`Galaxy.lens_on()`: the ship's own at `LENS_FROM` 0.25 or more, a
+  let-go one from a fold, or a highliner's driven one). The small wake bends nothing. Its dust threads and crest edge
+  are faint: hardly any dust, a faint edge (`SMALL_DUST` -0.7, `SMALL_GLINT` 1, in wake.gdshader), so the towed cards stand alone in it.
+  It swells in hard turns (`TURN_W`) and on a dash (`DASH_W`, read from `main.dash._t`), and stays under `LENS_FROM`.
+  In a cruise turn tighter than its width, only the cut inner side fades, so the outer arm stays.
+  Cost: cruising at 390x844 on the desktop (vsync off) took 9.1-9.6 ms a frame without the lens, against 9.9-11.4 ms
+  with it forced on (what cruising cost before, when the faint ribbon kept the lens on). Numbers Claude's.
   Cost (390x844, first version): desktop GPU +0.1-0.2 ms in the main pass and 0.25-0.38 ms for the slope picture,
   CPU +~0.1 ms; in Chromium (WebGL2, frame rate unlocked, desktop GPU) folding over haze 10.2 ms a frame with the
   lens against 10.9 without (noise), no hitch in the first 20 frames of the first fold; after the smoothing pass
@@ -656,7 +680,6 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
     so the ones dropped are the farthest and shrink into their specks.
   - A lane ship in a system drawn shrunk is drawn in it, its shrink blended in from the edge of the system's reach
     (no jump at the edge).
-  - A layer switch fades the old layer's ships out and the new one's in.
   - A ship ending its route at a planet lands there, and one starting from a planet lifts off (below).
   - A lane ship sized through a gate mouth is drawn on render layer 19 (`PORTAL_ONLY`, left out of Main's camera),
     so only the portal shows it.
@@ -677,7 +700,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   - `tools/entry_shots.gd` takes frames of one landing and one lift-off.
   - Numbers Claude's.
 - **Ships go round solid things** (the user, 2026-12-22: "ships shouldint just fly straight through planets and
-  stations etc"). `scripts/solids.gd` (`Solids`) lists what is solid on a layer as capsules on the plane:
+  stations etc"). `scripts/solids.gd` (`Solids`) lists what is solid as capsules on the plane:
   - planets and moons to their cloud tops;
   - suns at their biggest drawn size (`Main.star_big`);
   - stations and waystations;
@@ -715,14 +738,34 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
 - **Decision: Wheel gates are seamless portals** (the user, 2026-12-21: "The wheel ship needs to be a much longer
   tube", "They should act as shortcuts between systems", "Rather than docking its a tube you fly through", "It needs
   like a portal non euclidean feature"). `scripts/gates.gd` (`Main.gates`): the Wheel's model (`spacing_guild.glb`,
-  71 m) at 7x (bore radius ~24.5: the carriers' widest, 17.5-21, pass with room) as linked pairs placed from `Data` at
-  start: the hubs first (Sol and the galactic core, up to 3 gates each, so the far arms reach home and the middle),
-  then other systems (one gate each), longest cut first; each end just past its furthest planet (allowed up to 50
-  degrees round from the straight line where a neighbour is in the way), the whole tube clear of other systems,
-  gates 700 apart, a pair's tubes 1200+ apart. **A pair joins two ends on the same layer** (Claude's pick: crossing
-  layers would break the pure move below), placed layer by layer: up to 7 pairs on the middle layer (with Sol and the
-  core), up to `layer_pairs` (3) on each other. On the real-places map: middle Lirr-Sol, Core-Nacre, Core-Sable,
-  Verdane-Sol, Ossuren-Rhime; upper Thessa-Fenn, Aurelline-Rusk; lower Ilis-Orrin, Sedge-Tamsin. Both tubes of a pair lie
+  71 m) at 7x (bore radius ~24.5: the carriers' widest, 17.5-21, pass with room) as linked pairs.
+  **Decision: six highliners that move** (the user, 2026-12-23: "There should only ever be 6, and they should move
+  around the map"; schedule rules and numbers Claude's, DESIGN.md "Moving highliners"). Three pairs (gates 2p and 2p+1,
+  `Gates.ships[p]`), each parked `PARK_MIN`-`PARK_MAX` (12-20) days on its own clock, then both ends fly to new places as
+  ships (the user: "Do the highliners teleport? They should actually move around"): `_leave` picks the stop and plans
+  each tube's leg once (`_plan_leg`, `_route_round`: round `Solids.all` and the other tubes, smoothed, eased clear;
+  `_along` and `_on_way` give place and heading by the day); `_pose` sets everything each frame from the day (mouths
+  dark `open`, hull lights `lit`/`chase`, engines `burn`, `look` the way the node faces; `_rig`/`_rig_step` draw lights
+  and engines with Fx setups); the pair opens at `open_at`, when the later is turned in. `here(i)` means at a stop,
+  `moving(i)` on its way (drawn, solid, met, not crossable; `nudge` eases ships aside, lane ships through `push`).
+  `_pick` takes stops whose journey is at most `TRAVEL_SHARE` of their life (`journey_days`) and matches ends the
+  shorter way (`_match`). The fold-away (`_move`, `DRIFT`, `_in_the_way`) is gone. Ends are picked by `_pick` from every system and the core: long unvisited
+  (`visited`), far apart (1800+), hubs (Sol, the core) favoured `HUB_CHANCE`; placed by `_fit` (each end just past its
+  furthest planet, up to 50 degrees round, clear of other systems, of stations and waystations
+  (`_clear_of_outposts`), 700 from every other tube including the way it runs out leaving (`_free_at`), off the lanes
+  if it can). Deterministic from the run's seed (`main.rng`, read once per run) and the day: `hash([seed, p, stop])`.
+  It never leaves with the player engaged (`_engaged`: paid or asked, in or lined up at a tube, the camera behind);
+  it waits instead. Holds while the encounter box or chart is
+  open. API for the chart and others: `here(i)`, `parked(i)`, `days_left(i)`, `stop_of(i)`,
+  `still(i, stop)`, `schedule()` (one row a pair: phase, ends, names, days left, toll, next stop),
+  `NEXT_AHEAD` (3: the chart shows the next stop in a pair's last 3 days). Mouth beacons are children of each tube,
+  so they ride with it. The move through is pure in the plane (`offset(i)`, for the portal camera and ghost too); the far system is
+  drawn through the mouth (`view_system()`). (Cross-layer pairs went with the layers.) Lane traffic no longer runs through tubes, so it
+  does not depend on them. The chart: only tubes that are there, each link drawn to its partner, days left under each, the next stop faint and dashed near the end; the planner (`MapUI.plan`) takes 0-2
+  tubes and skips tubes that will have gone; a planned
+  tube that leaves drops the passage, the keeper says so (`tube_gone`) and the route is replanned
+  (`Main._check_via`). Checks: `tools/highliner_check.gd` (`--log` 150 days, `--wait`, `--replan`, `--cross` a far pair both
+  ways with frames compared across the plane and turning back halfway, `--chart` stills, `--event` leaving and arriving). Both tubes of a pair lie
   along the same line, so going through is a pure move (no turn; the sky matches). A plane halfway down each tube is
   the portal: a second camera in a SubViewport sits at the partner by the same move as the play camera, near distance
   set each frame to just short of the partner's plane (Godot 4 has no oblique near plane; Donitzo's Simple Portal
@@ -741,16 +784,15 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   (`_paid`, forgotten `TOLL_CLEAR` from both tubes); turned away or too poor, the plane is shut (`is_shut`, the
   portal shader's red `shut` field) and the ship glances off (`_refuse`). Shown on the look-at label, the scanner and
   the chart's card; the chart's planner skips what you can't pay and weighs tolls against days and spice
-  (`MapUI.DAY_GOLD`). `tools/toll_check.gd` flies every case; `tools/toll_table.gd` prints tolls against savings.
-  Lane traffic runs through gates (below); 40% of pirate groups lurk by a mouth. Labelled on look with the
+  (`MapUI.DAY_GOLD`). `tools/toll_check.gd` flies every case, on the gate whose way in is clearest (a planet or station on it pushed
+  the ship off the axis: the old flaky fails); `tools/toll_table.gd` prints tolls against savings.
+  40% of pirate groups lurk by a parked mouth. Labelled on look with the
   system it leads to. The Wheel is out of the shipyard (`"retired"` in its `Data.HULLS` row, kept so hull numbers
   keep their places; `Data.for_sale`). Picture check: `tools/gate_shots.gd`. Numbers and places Claude's picks.
 - **Decision: lane traffic, after Freelancer** (the user, 2026-12-21: "There needs to be traffic along trade routes,
   fleets, satellite starion outposts etc like Freelancer"). `scripts/lanes.gd` (`Main.lanes`), all generated from
   `Data` at start: routes (polylines bent round stars) from each capital to its system's other ports, capital to
-  capital to the two nearest systems (the trade lanes), capital out through a gate (linked on from the partner's
-  middle), and a patrol loop round each capital; trade lanes join capitals on the same layer only (51 routes on the middle layer,
-  26 above, 24 below). Groups move along them: lone
+  capital to the two nearest systems (the trade lanes) (no routes through gates since the highliners move), and a patrol loop round each capital; trade lanes join each capital to its two nearest. Groups move along them: lone
   traders, freighter convoys (three `monolith_cruiser` with two house escorts), house patrols of three in formation
   (~96 groups, ~260 ships). Far off (past 1300 from the camera) a group is ONE light; nearer, each ship is a light;
   the 12 nearest within 320 are full models with engine glows from a pool (house colours from DESIGN.md's houses).
@@ -774,6 +816,133 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   burn no spice (no fuel simulation, the coordinator's brief). Cost unchanged (~0.5 ms; one more light colour).
   Why: the usual way to show crowds cheaply (simulate everything as data, draw far things as instanced
   points, full detail only near the camera, pooled). Kinds, counts, speeds and placement are Claude's picks.
+- **Decision: patrols, escorts and stations fly for the four factions** (the user approved four factions as the
+  card suits, 2026-12-23; the coordinator's brief; `Data.FACTIONS`, `Data.system_faction`). `Lanes.fleet_for(s)` is
+  the one rule: a sworn system's warships are its faction's fleet, built from the faction's three houses' own designs
+  (`Data.HOUSE_SHIPS`, hull textures kept) with the design of the house whose system the group is from in the lead,
+  so all twelve house designs fly (patrols lead plus two wings, spice escorts all three, convoy escorts the lead and
+  one other); engines, a banner light over each warship's spine (Fx glow sprite, made once per pooled model) and the
+  far lights and scanner marks (the console screen reads the lead's colour) in the faction's `col`, the cards' `metal`
+  (the user, 2026-12-23: "The blue should be deeper, and the pink more purple, the red more maroon", for everything
+  of the factions). Karst's lights are `Lanes.FLEET_LIGHT` a deep dark red (0.7, 0.06, 0.08), no blue, its engine core
+  the same red brightened (`_take`: lights darker than 0.75 get `c x 1.4`, not a white core, which washed red to pink):
+  its card metal read rose and a crimson (0.86, 0.12, 0.3) hot pink beside the pirates, whose engines moved toward orange for it (`Data.PIRATE_ENGINE` 1.0, 0.26,
+  0.04, was 1.0, 0.16, 0.08). Hulls are multiplied `HULL_TINT` (28%) toward their side's hue (`_tint_hull`: one
+  copy of each design's materials per colour, textures kept, no new texture); banners are `BANNER_K` 0.45 of the
+  widest (was 0.3). The four seats' station palettes (`build_stations.py` PALETTES, `--only palettes` repaints
+  only the PNGs) carry the deep colour on panels, trim and special and the light metal on accents and glow, body
+  kept (sand, or Karst's steel; no orange). Corith flies its
+  own at home in pale silver (`THRONE_COL`). Sol and unclaimed space keep no warships: a patrol from there stands down
+  as a plain trader (its `duty` stays patrol) and convoys hire plain gunships in traders' colours. Capital stations
+  wear their faction's palette (the four seats' own palette files), Corith its own, others neutral (`_palette`).
+  **Read live**: each group keeps its `home` and the side it set out for (`fac`); at each trip's end (`_turnout` ->
+  `_redress`) a group whose home has changed hands takes its new side's ships and colours, only when none of its
+  ships is drawn as a model then, so nothing swaps in view; lights re-slot once (`_reslot`). `Lanes.refresh_factions()`
+  repaints the stations: the territory game calls it when a system changes hands. Checks: `tools/faction_sheet.gd`
+  (one patrol of each side in a row, every group's side, all 13 designs in use, station palettes, a forced re-dress;
+  fails 0), pop_check 0 pops, solid_check 0 entries flying and 1 in the 400 s sweep (was 0-2).
+  **Patrols by your standing** (`run.patrol_mood(f)`, the reputation rules' owner's): "help" and "ignore" fly on
+  (only helping patrols go after pirates near you); "stop" signals from `Lanes.CALL_REACH` (420, a toast), leaves
+  its route and closes in at `PURSUE_SPEED` (62, over cruise: only a fold or fast engines get away) and inspects
+  within `STOP_REACH` (220); outrun past GONE it is a refusal; held 40 s (orbit, a fight) it gives up. At most one
+  inspection every `INSPECT_DAYS` (7) game days, 3 from the side's seat, 2 with contraband aboard (`inspection_gap`;
+  the coordinator: rivals start Cold, so no nagging). "attack" meets you within `ATTACK_REACH` (320). Each group
+  once (`g["stopped"]`), through `Traffic.may_stop()` (free, planet clearance and the pirates' 20 s pause, not the
+  hails' 90 s or aim rule: they come to you). No part spares you yet (there is no smuggler part). `Main.meet_patrol`: an inspection (open the
+  hold: every joker taken, `rep_event(f, "contraband")` if any; refuse: `"refused_inspection"`) or an attack: the
+  group's warships turn into `Pirate` nodes at once (`Lanes.turn_hostile`: same house models, hull tint and engine
+  colour, `PATROL_HP` 45; the group hides, `g["away"]`, until you are GONE + 200 off), fight (`"fight_patrol"`) or
+  fold away. Lines in `EncounterLines` (patrol_*). Check `tools/patrol_check.gd` (fails 0). Rules and numbers
+  Claude's. **Skirmishes** (`scripts/skirmish.gd`, `Lanes.skirmish`; the coordinator's
+  brief on the territory rules): in a contested system (`RunState.contested_by`, within its reach and `AROUND` (1000)
+  past it, `Skirmish.around`) the holder's and the rival's warships fight within sight of the player, one at a time,
+  15 s of flight after arriving and then every 60-120 s. Two or three a side (`Lanes.warship`: designs, tint, engines,
+  45 hp; ordinary `Pirate` nodes, not lane groups), made 800 either side of a meeting point 380 ahead of the player
+  (past GONE, so they fly in from specks), clear of planets by 260 and of suns; their own bolts (70% hit, 9 a hit);
+  sized by FarSize like Traffic's ships. The player may join: Main's aim and bullets include them (`ships()`,
+  `hit()`); at the end each side the player hit loses 1.5 a hit (at most 12) and the other gains 1 (at most 8), one
+  logged line each. The side left flying gets `PUSH` 0.2 in that system's territory push (+0.15 if the player hit
+  the loser); a fight left standing 75 s, or left behind by the player, breaks off with no winner; survivors
+  `Traffic.depart`. Out of sight nothing is fought (the territory tick is the war). Check `tools/skirmish_check.gd`
+  (fails 0; `--clip`): ~1500 frames a fight, static memory +4 MB while one runs (the house models). Numbers and the design mix Claude's picks.
+- **Decision: towed hands are one MultiMesh of camera-facing cards** (the user, relayed 2026-12-23: "The npc traders
+  should be real traders, and should haul their hands behind them", "Your hand should be towed in a line behind
+  you", "The cards following you should beangled slighly left right left etc"). `scripts/card_tow.gd` (`CardTow`,
+  `Lanes.tow`). **The player's hand** (`run.hand`, up to 12) hangs in one line behind the stern, read from the chase
+  camera as a column down the screen from the engines to the console, each nearer card over the lower part of the
+  one before, like a column in solitaire (first card of the hand at the ship). The room is worked out on the screen
+  (the band between the stern and `hud.console.top()`; cards about one size on screen, a touch larger toward you,
+  smaller and tighter for a bigger hand) and carried back into the world as link lengths; the cards hang on those
+  links follow-the-leader, so turns swing the tail out like a train, a dodge whips it, a stop slackens it and a
+  fold pulls it straight. Each card lies turned about the view axis left, right, left (`LAY`, ~9 degrees, plus a
+  small fixed turn by its value) and shifted the same way so its corner peeks out; the turn belongs to the card
+  (`_tilt`), easing to its new side when a card ahead leaves. A thin cable of light runs through all. Faded only at
+  the lens, and while the encounter box or the swap view is open (it showed through their glass). The ship sits
+  higher on screen for it (`Main.cam_below`, the camera's owner's). **Traders** tow their hands the same way, in a
+  line a little below and behind the stern, card height `TRADER_CARD` (0.8) of the ship's length (FarSize sizes it
+  with the model). Convoys and patrols tow nothing. **Loose cards** (`fly`): a trader's sold cards sink into the
+  port's world when it is drawn near you (`sink`); wrecks and thefts use the same. One draw: a QuadMesh MultiMesh
+  with custom data (rank, suit, scene, alpha) and `shaders/tow_card.gdshader` composing the card from the cards
+  atlas, without names or prices. Why: the user's asks; one MultiMesh is the cheap way to draw many cards (one
+  program, one draw); the shader is new because a card is built from several atlas regions per instance. Hooks for
+  others: `card_at(screen_pt)` and `screen_cards` (the tapped hand), `hide_line`, `lit` (the fuel bubble dims all
+  but these), `burn_into` / `card_arrived`, `line_of(key)` (where a line was drawn; Piracy's hits), `attached` and
+  `drift` (ships towing out of the lanes, wrecks' loose cards); the line fades through a landing's roll. Stills
+  `tools/tow_shots.gd` (`--clip`). Look and numbers Claude's.
+- **Lane traders are the run's traders** (afd3's LaneTraders, `run.traders`): the first 48 plain trader groups
+  (`g.lt`, `Lanes._mark_traders`) fly their trader's legs from its data: between ports `at` and `to`, (day - left) /
+  (eta - left) of the way along their own leg (`_leg_route`: the straight way bent round solids like a lane, so
+  they lift off and land like lane ships), hidden while in port; a new leg may hail again. Their hand is the tow's.
+  The node carries `meta("trader", i)` when it hails (`Main.meet_trader`); other trader groups are plain lights that
+  never hail. `Lanes._rt(g)` is a group's route (its leg or its lane): use it, not `routes[g.route]`.
+- **Imperial patrols** (the user, 2026-12-23: "Sol should have its own territory as the emperor"; afd3's Data.EMPEROR):
+  `Lanes.fleet_for` gives Sol and Corith (`Data.imperial_system`) Corith's design in `EMPEROR_ROW.col`; their
+  stations wear Corith's palette (the double wheel waits on the wheel's look). They keep the peace: they go after
+  pirates near you whatever your standing, never a side's warship fighting you (`meta("kill")`), no skirmishes.
+- **Piracy: every ship can be shot, and shields are all a ship has** (the user, relayed 2026-12-23: "You should be
+  able to shoot other ships such as traders, if you kill them you can steal the cards, but shooting the cards
+  destroys them as well (if you get their shields down)", "It should effect reputation (if detected eg in controlled
+  space or seen by nearby ships) and yes pirates and patrols should attack this way was well, but the pirates
+  shouldn't try to destroy your cargo just steal it", then "I think you should only have a shield gauge its just
+  about protecting the cards, if you get hit without shields thats it"). `scripts/piracy.gd` (`Piracy`,
+  `Lanes.piracy`); the rules side (standing, wanted, books, `shield_max`, `downed`) is afd3's RunState.
+  **Your shield** is `run.shield`, the one gauge (no hull). It takes every hit, `SHOT_K` (0.55) of a shot's damage
+  (a day-one band of three pirates takes a Drifter's 50 in 6.8-10.6 s on a still ship, measured), and refills after
+  `RunState.SHIELD_WAIT` at `run.shield_regen()`. Its break (the coordinator: no full-screen wash, it drowned the
+  controls just when the player must act): a short white-blue burst of the shield round the ship, "Shield down", then
+  `GRACE` (1 s) in which nothing hits; red only at the screen's edges, between the top bar and the console's top
+  (`_Eye.edge`, never over the desk or words), pulsing gently and fading as the shield refills, gone when it is full.
+  Down, any hit on the ship or its towed hand is the last: `player_downed(by)` plays the hand leaving first
+  (`DOWN_TIME` 1.2 s, nothing else hits, the ship slows to a stop): card by card from the tail (`CardTow.cut_tail`)
+  each flies to the nearest pirate (by "pirate") or burns; then `Main._wrecked(by)` calls `run.downed` (the pirates'
+  book or the burn, the tow, the run's end if `RunState.END_ON_DOWN`) and the box. Enemy bullets carry `by`
+  ("pirate", "patrol"). **The thieves can be hunted**: the new book is `Piracy.stolen`, the band flying on at
+  `STOLEN_SPEED` (120) a game day toward `lawless_port` (a toast names it; `stolen_at()` where it is now) for
+  `STOLEN_DAYS` (4); come within `STOLEN_MEET` (900) and it is back 400 off, one skilled pirate towing your cards:
+  kill it and they drift free. Past the days it is sold there (`book_close`). **Skilled pirates dodge**
+  (`_dodges`): a share of pirate ships (`SKILL_FROM` 15% on day 0 to `SKILL_TO` 60% by day 150; the stolen band
+  always), when you are lined up within 200, now and then slip `DODGE_WIDE` (22) sideways over `DODGE_TIME` (0.35 s)
+  on a smoothstep like the dash, always after a tell `DODGE_TELL` (0.35 s) before: an orange glow on the side it
+  will go and an engine flare; 3 s before the next. Lane groups ease out of a moving highliner's way (`g.dodge` from
+  `Gates.nudge`, eased back at 15/s, added in `Lanes.member_at`; a190's proposal).
+  For the console's gauge: signals `shield_hit`, `shield_broke`, `shield_full`, `downed`, counters, `recharging()`.
+  **Other ships**: a lane ship is peaceful until hit (aim never picks it). The first hit turns its group (`_engage`):
+  warships into Main's hostile ships (meta "kill", "fac"), traders and freighters into fleeing victims here, each
+  with a shield (a ring where hit, back after `NPC_REST`). Down, a hit on the ship kills it and a hit on a towed card
+  burns that card (`run.traders.burn_card`). Main's hostile ships the same (`strike`: a shield as big as their hull
+  was, then the next hit). A lone trader calls for help `CALL_DELAY` (3 s) after its shield falls (gold rings: the
+  deed is seen) and once drops a card to be let go ("Take it. Let us go."). A killed trader's hand becomes a "wreck"
+  book (`traders.lose`, `run.act(f, "kill", seen, s)`), drawn as glowing loose cards drifting by the wreck
+  (`CardTow.drift`); fly through them to take them (`book_take`, as the hold allows); left `WRECK_LEAVE` behind or
+  after `WRECK_LIFE` (60 s) they go to the nearest port (`book_close`). Pirate bands carry a small hand
+  (`pirate_hand`) towed behind; killed, it drifts; escaped, it is sold at `lawless_port`.
+  **Seen** (`seen_at`): inside a held system (a side's or the Emperor's), another ship drawn within `SEE_REACH`
+  (420), or a trader's call. A seen deed turns that side's patrols within sight on you (`_answer`). An eye over
+  the ship you are lined up on, only while firing there would be seen. Bounty hunters (two, "kill") every
+  `HUNT_GAP` (90 s) of free flight while `run.bounty >= 1`. No pirate bands within 2500 of home in the first 5 days
+  (`Traffic.SAFE_DAYS`, `SAFE_REACH`, the coordinator's call). Touch controls unchanged. Check `tools/piracy_check.gd`
+  (a trader shot down, its plea and call, scooping; the shield, the grace, a band of three to downed; fails 0; `--clip` films the robbery from the first shot to the scoop and being downed).
+  Numbers Claude's.
 - **Spice is fuel** (the user, 2026-12-21; DESIGN.md "Spice is fuel"): `RunState.fuel` / `fuel_max()` / `dry()` /
   `burn()` / `fill(p)` / `fill_cost(p)` / `tow_cost(d)`, `Data.burn`, `Data.SPICE`, `Data.spice_worlds()`,
   `Data.spice_markup(p)`, `Data.system_danger(s)`; Main burns it each flying frame (`_burn_fuel`) and offers the tow
@@ -884,7 +1053,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   models stand lower and the scene's crown (eye, sun, star) stays seen. Each scene keeps its emblem in the top
   third for that reason. Bake: `tools/bake_cards.gd` (needs a window), then `--import`; sheet: `tools/card_sheet.gd`
   (all nine, true phone size, states, metals; `art/cards/card_sheet_v2.png`). Hook-up into the trade screen is
-  the trade screen's owner's (`TradeExchange._build_tile` / `_lit`). Art, scenes and numbers are Claude's picks. **As a playing deck** (the user, 2026-12-23: "the spice should be like, a fave card you know? A 2 is a low value common commodity, higher are rarer like gold or relics", then "The suit should instead be the faction, maybe lets make only 4 factions", the four approved): `deal(suit, rank)`; each rank is a good (`RANK_GOODS`: 2 Water, 3 Salt, 4 Ore, 5 Grain, 6 Glass, 7 Parts, 8 Silk, 9 Medicine, 10 Gold, J Spice, Q Rose, K Azure, A Relics; the joker is Contraband), the suit a house (`GoodsCard.SUITS`: Ossuren, Vael, Karst, Nacre; THE one table of name, frame metal and jewel accent, with the emblems in `bake_cards.gd` `_emblem` by the same index), so a flush is one colour. Rank and emblem sit in the left 30% (what a fanned hand shows). Frames step up: plain 2-9, inner border and beads at 10, courts with a pointed canopy, pillars and a crown over the top edge (J spire, Q crescent, K five points, A halo), the Ace rays and fans. Salt, Grain, Medicine and Gold have scenes and goods v3 models (cells 10-13 of the palette) but no `Data.GOODS` rows yet. Atlas now 1024x1176. Sheet `tools/card_sheet.gd --deck` (`art/cards/deck_sheet_v2.png`). Mapping, looks and numbers Claude's. **Corner niches** (the user, 2026-12-23: "The suit needs to be in the top right and fit the tarot aesthetic", "the card design needs to integrate the number and suit seemlessly not just placed on top"): two tall niches are built into the frame's top corners (`NICHE_L` / `NICHE_R`; the frame's lines are erased inside them, `_erase`, the arch springs from their inner sides, the window's posts stand on their pointed feet, courts' crowns are tied to them by a beaded line). Left: the rank alone, an engraved numeral (Cinzel, OFL, `art/fonts/`, used only by the baker; `numeral_rect`) centred where the right roundel is, over the same pendant as the right. **One emblem per card** (the user, 2026-12-23: "Why do they have the suit twice"): the small bold emblem (`emblem_small_rect`) shows only on a card set `covered` (under another card, its right side hidden), fading in (`covered_k`, 0.18 s) on the left pendant on a bed of the dark card; the trade screen sets it on every card of an overlapped row but the last or raised one. Right: the engraved faction emblem (`emblem_rect`, in colour) in a roundel over a pendant. The scene never shows behind them (the dark card is drawn again over them). **House colours** (the user, 2026-12-23: "The blue should be deeper, and the pink more purple, the red more maroon"): Ossuren old gold, Vael sapphire with silver, Karst maroon on black steel with an ember accent, Nacre amethyst with pearl. Coloured foil with a lit edge: each `SUITS` row has `deep` (the wash over ground and plate, `tint` at its strength, the emblems' bodies) and `metal`, a lighter tone of the same hue for lines, numerals and name; glow only when pending or dragged. Parted by lightness too (metal brightness Ossuren 0.77, Nacre 0.76, Vael 0.48, Karst 0.4); checked in greyscale and simulated deutan/protan (`art/cards/suits_cvd_v2.png`): maroon goes dark olive against the lilac, sapphire stays saturated against pale lilac, and the emblems' shapes carry the rest. Sheet `card_sheet.gd --suits` (`art/cards/suits_sheet_v2.png`). Trade cards show the count in the left niche and the deal's +n in the right. Sheets `card_sheet.gd --tarot`, `--big`, `--flush`.
+  the trade screen's owner's (`TradeExchange._build_tile` / `_lit`). Art, scenes and numbers are Claude's picks. **As a playing deck** (the user, 2026-12-23: "the spice should be like, a fave card you know? A 2 is a low value common commodity, higher are rarer like gold or relics", then "The suit should instead be the faction, maybe lets make only 4 factions", the four approved): `deal(suit, rank)`; each rank is a good (`RANK_GOODS`, the same order as `Cards.RANK_GOOD`: 2 Water, 3 Salt, 4 Grain, 5 Ore, 6 Glass, 7 Silk, 8 Organics, 9 Xenon, 10 Relics, J Spice, Q Rose, K Azure, A Carmine; the joker is Contraband), the suit a house (`GoodsCard.SUITS`: Ossuren, Vael, Karst, Nacre; THE one table of name, frame metal and jewel accent, with the emblems in `bake_cards.gd` `_emblem` by the same index), so a flush is one colour. Rank and emblem sit in the left 30% (what a fanned hand shows). Frames step up: plain 2-9, inner border and beads at 10, courts with a pointed canopy, pillars and a crown over the top edge (J spire, Q crescent, K five points, A halo), the Ace rays and fans. **The final deck** (the user, 2026-12-23, relayed: "The new space should replace relic as a face card", "Replace parts with salt", "Instead of medicine it should be organics, and instead of gold it should be xenon or some other more fun exoctic element"): Relics drops to the 10 (its frame and crown follow the rank), Carmine (Karst's spice) is the Ace, Parts, Medicine and Gold are retired. New scenes (`_organics`: a seed opening into roots and spirals under a ringed moon, cells like a star chart; `_xenon`: an atom as a solar system, discharge between two coils, lilac kept off Azure's teal; `_carmine`: a crowned black sun in a crimson corona over a rising storm of grains) took the atlas slots of Parts, Medicine and Gold (their scene functions stay in the baker, unbaked). New goods v3 models in those goods' palette cells (6, 12, 13): a sealed growth vessel (green liquid, pale pods and tendrils, a glowing polyp), a xenon tube in a dark cradle with copper coils (`vein_mat`: only branching filaments glow), blood-red near-black crystals hovering in an obsidian reliquary under a gold halo (their light baked on the posts, `LIGHTS`). The old parts, medicine and gold glbs and the palette as it was are in `art/goods/retired_deck_v1/` (the old glbs would show wrong colours against the new palette). Scenes, models and colours Claude's. Sheet `card_sheet.gd --final` (`art/cards/deck_final_v1.png`: the thirteen in Nacre, the four spices large in Karst, 10 to Ace in Vael, Carmine and Xenon in every house). Atlas 1024x1176. Sheet `tools/card_sheet.gd --deck` (`art/cards/deck_sheet_v2.png`). Mapping, looks and numbers Claude's. **Corner niches** (the user, 2026-12-23: "The suit needs to be in the top right and fit the tarot aesthetic", "the card design needs to integrate the number and suit seemlessly not just placed on top"): two tall niches are built into the frame's top corners (`NICHE_L` / `NICHE_R`; the frame's lines are erased inside them, `_erase`, the arch springs from their inner sides, the window's posts stand on their pointed feet, courts' crowns are tied to them by a beaded line). Left: the rank alone, an engraved numeral (Cinzel, OFL, `art/fonts/`, used only by the baker; `numeral_rect`) centred where the right roundel is, over the same pendant as the right. **One emblem per card** (the user, 2026-12-23: "Why do they have the suit twice"): the small bold emblem (`emblem_small_rect`) shows only on a card set `covered` (under another card, its right side hidden), fading in (`covered_k`, 0.18 s) on the left pendant on a bed of the dark card; the trade screen sets it on every card of an overlapped row but the last or raised one. Right: the engraved faction emblem (`emblem_rect`, in colour) in a roundel over a pendant. The scene never shows behind them (the dark card is drawn again over them). **House colours** (the user, 2026-12-23: "The blue should be deeper, and the pink more purple, the red more maroon"): Ossuren old gold, Vael sapphire with silver, Karst maroon on black steel with an ember accent, Nacre amethyst with pearl. Coloured foil with a lit edge: each `SUITS` row has `deep` (the wash over ground and plate, `tint` at its strength, the emblems' bodies) and `metal`, a lighter tone of the same hue for lines, numerals and name; glow only when pending or dragged. Parted by lightness too (metal brightness Ossuren 0.77, Nacre 0.76, Vael 0.48, Karst 0.4); checked in greyscale and simulated deutan/protan (`art/cards/suits_cvd_v2.png`): maroon goes dark olive against the lilac, sapphire stays saturated against pale lilac, and the emblems' shapes carry the rest. Sheet `card_sheet.gd --suits` (`art/cards/suits_sheet_v2.png`). Trade cards show the count in the left niche and the deal's +n in the right. Sheets `card_sheet.gd --tarot`, `--big`, `--flush`.
 - UI is built in code in `scripts/ui/`. Use `set_anchors_and_offsets_preset`, not `set_anchors_preset`, on fresh
   controls (the latter keeps their zero size: the port list came out empty).
 - **Decision: the trade screens are a local bazaar with goods holograms** (the user, 2026-12-21: "The trading ui needs
@@ -956,7 +1125,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   doors open (PortUI, 0-0.45, only while the HoldView scene is on); the deal line draws out from the middle with a
   glint on each tip (0.15-0.45); deny and accept lock in at its ends with an overshoot (0.42-0.58); the name fades
   up (0.4-0.6); the cargo cards slide out of the hold into their places (from 0.3, 0.04 apart); the shop's cards rise
-  from the planet 60 ms apart (from 0.45), turning to face with an overshoot, the engraving lit as they come, dust in
+  from the planet 60 ms apart (from 0.45), turning to face with an overshoot, rising face down and turning over (`GoodsCard.flip`, the card back; not on a quick tab return; no hologram while the back shows), the engraving lit as they come, dust in
   the world's colour, the model flickering in (`_holo_k`); the tabs rise last (PortUI, 0.8-1). A tap or drag during
   it ends it at once and counts as the press it is (`_input` calls `finish()` before the GUI picks the control).
   Launch on the trade page plays it backwards over `LEAVE_TIME` (0.6 s) and then undocks; coming back from another
@@ -986,6 +1155,47 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   bronze rail on two arms spanning the hand, a smaller idle engine glow, a slow drift), `tools/build_hold.py`,
   `assets/models/hold/hold.glb`, `art/hold/hold.blend`, `tools/hold_shots.gd`. `PortUI.HOLD_SCENE = false` turns
   it off (the port's owner's switch). v1 (a bay box over a hidden hull) was rejected before it.
+  **Turned over: the planet on top, your hand near you** (the user, 2026-12-23: "The planet being on the bottom for
+  trading seems backwards, when you click land, it should flip upside so the planet and its hand come down from the
+  top, which feels more natural for a card game"; it replaced their "your cargo is on top, and the planets items
+  below"). `TradeExchange.HOLD_TOP` false, `flip()` while upright: top to bottom the planet's cards (from `TOP_SAFE`
+  40 down, taken ones come down toward the line), its name, the deal row, your hand standing in its tray on the lip
+  (`HAND_MAX_FLIP` 0.37 of the room, so six of the planet's cards stay ~100 px wide; its two rows may overlap
+  `ROW_OVERLAP` 7%), the sets and sort keys with your emblem and parts just over the readouts, PortUI's header as the
+  tray's lower rim with no padding of its own (`PortUI._header_under` moves it under the page on that page only), the tabs. Cards
+  going out rise toward the line (set names over them); pulls up sell, down buy; the tray comes up from under the
+  screen in the entrance (`tray_from`), the planet's cards come down out of the planet face down and turn over.
+  Sideways stays hand left, planet right (Claude's pick: top and bottom leaves too little height at 844x390).
+  **The view rolls half round** (`PortView.FLIP`): over the last `ROLL_TIME` (1.4 s) of the landing's drop (it reads
+  Main's `_land`, `_land_dir`, `_land_t`; the landing is this screen's owner's since 2026-12-23), carrying the camera
+  all the way to the docked view, so the planet is overhead before the cards deal and nothing swings after (the
+  coordinator's "Best if the roll itself brings it there"); the tow fades out over the drop (card_tow); finished by
+  the ease in if a tap skipped it, rolled back over the ease out
+  with the lift-off; the pose is solved for the mirrored crest and rolled, so the planet hangs from the top with its
+  lower edge just over the deal row (`split_y` is the row's top); other pages `CREST_FLIP` 0.45. Stars and haze are
+  upside down there. Stills `card_trade_shots.gd --hands=2,7,10 --tables=3,6`. Layout numbers Claude's.
+  **The card trade screen** (2026-12-23; the goods exchange above is retired in
+  `scripts/ui/retired/trade_exchange_goods_v2.gd.txt`): `TradeExchange` deals your hand (`RunState.hand`, 7-12 by
+  hull, `capacity()`) and the planet's table (at most six, rows of three under the line). Held upright the hand is
+  one overlapping row in a tray whose upper rim is PortUI's slim header (`set_rim(rect, row_end)`); the sets and
+  sort keys stand in the rim's band under money, hold and tank, beside your side's emblem (`run.side`) and the
+  fitted parts' roundels (lit while their step adds to the deal). Held sideways the hold is a narrow column: up to
+  four rows, whichever gives the biggest card, keys at the tray's top. A tap or pull moves a card across; cards
+  going out drop under the lip, the sets they make are named under them, and the value builds step by step on the
+  line (each multiplier a chip flying in), the side a sale helps on the map shown as its emblem with a rising
+  chevron (`quote().sway`, no number). Only the top card of an overlap carries its hologram (a card going out
+  whose right neighbour stays in counts as on top). Goods names come from the data (`Cards.name_of`; the
+  holograms from `Cards.good` of each rank, so retired goods never load). **Orders**: `DemandLetter`s by the
+  planet's name open a `DemandCard` (also the chart's): who asks, the set's name ("Pair of Silk"), the set as
+  small goods cards (blank faces with a mark or emblem where any card will do, the ones your hand holds lit in
+  teal), "Any <faction> port" (Corith for the throne), days left, the prize, and a key that sets course to the
+  nearest port that takes it (hidden when docked at one). **Trading in flight** (`SwapView`, `scripts/ui/swap_view.gd`): a lane trader's box (`Main.meet_lane_trader`) offers "Trade cards", which opens over the encounter box's place its cards (what it asks, `LaneTraders.offer`) above, your hand (what it bids, `bid`; none dimmed) below and the deal row between (deny, value, accept); two cards a meeting; accept buys then sells through `player_buy` / `player_sell`, then the trader's line. Held sideways one band: its cards, the deal upright, your hand. The camera keeps the ship above it (`SwapView.top_of` in `_clear_console`). The bot keeps the old choices (`SwapView.ON` false restores them). `tools/swap_check.gd` (fails 0 at 390x844, 360x640, 844x390). **Fines**: by the planet's name a key per fine due (`_refresh_fines`): this port's side's while you are wanted by it (`run.wanted_by[f]` 1+, its table shut to you), and a bounty (`run.bounty` 1+) at any port; a red seal with the side's emblem (a hunter's sight for a bounty) and the sum (`run.fine`), a tap lights it, a second pays (`run.pay_fine`), shaking when short. **Parts page** (`PartsPage`, tab 1): your slots
+  (sell "+n" in green, two taps), then the port's offers (the price from `run.part_price`, red when short; dim with
+  no free slot), or "won't sell you parts" when its faction dislikes you; rows grow to fill the page (128-176) and
+  leave a gap where PortUI's leave key stands (on tabs 1 and 2 at the deny key's place upright, above the tabs
+  sideways). Check: `tools/card_trade_shots.gd` (`--hands=7,12`, `--time`, `--build`, `--touch` a fake-finger
+  run over every control, "TOUCH fails 0" at 390x844, 360x640 and 844x390 on 2026-12-23; frame time with 12 cards
+  sideways mean 7.1 ms, worst 12 ms on the desktop). Layout, words and numbers Claude's.
   **Decision: a port sells one to six kinds** (the user, 2026-12-23: "each planet should only be able to sell 6
   different item types max", then "Some should have less than 6, 6 should just be the max, depends on the
   development and resources of the planet"). `Data.stock(p)` / `Data.sells(p, g)`, from two numbers in each port's
@@ -997,7 +1207,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   shelves; refuelling (`RunState.fill`), traders and wrecks are not bound. A good you sell to a port that doesn't stock
   it joins its shop while pending. The galactic market lists only selling ports when you buy (its galaxy means still
   average every port's price). `tools/stock_table.gd` prints every port's dev, res and goods, how many ports sell each
-  good per layer, the best runs (from the start and overall) and checks (2026-12-23: every plain good on every layer,
+  good, the best runs (from the start and overall) and checks (2026-12-23, before one plane: every plain good on every layer,
   Rose and Azure at 2 ports each on the middle; best run 1.5x the fifth; fails 0). Numbers and rules Claude's; prices
   unchanged (low-development worlds paying more for made goods is not done: it would need the coordinator's yes).
   **Goods v3** (the user, 2026-12-22: "the commodity models need to be better too, we need 3 types of spice from teh 3
@@ -1021,6 +1231,45 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   390x844 (`390x844_shop_end.png` shows Rose and Azure). The hologram shader keeps the models in full colour (the
   user's "the holograms should be full color"; it had tinted them grey-brown toward the skin's gold): nearly solid
   (alpha 0.95), lifted by the key light, a touch more saturated, the skin's glow only a thin rim and a faint sweep.
+  **Decision: the four spices are glass shapes** (the user, 2026-12-23: "The 4 spices models should be marbles filled
+  with cool particles and fluid vfx to represent each", then "I like the marbles, but actually lets have them each but
+  a unique 3d shape"; named after their worlds the same day: J Ochre, Q Amaranth, K Cerule, A Solferine, so "Spice" is
+  the four together). Shapes (the coordinator's proposals): Ochre an hourglass, Amaranth a closed bud of six twisted
+  lobes, Cerule an upright ring whose oval tube turns half round once (edge-on it reads as a twisted bar for a moment
+  as it turns), Solferine an eight-pointed star crystal (two crossed tetrahedra, chamfered edges). Each glb
+  (`assets/models/goods/<good>.glb`, `build_goods.py` MARBLES / SHAPES, 104-1,400 triangles, 0 inside-out) is ONE mesh
+  "Marble" floating free over the market's projector, its material `marble_<good>.tres` set as the glb's external
+  material in its `.import`, so it looks right wherever the glb is loaded. All four share ONE program,
+  `shaders/marble.gdshader` (`kind` 0-3, `centre`, `size` 0.42, four colours): the shape is repeated there as an
+  inside test in its own unit space (change both together), the ray is bent by the mesh's normal and sampled 7 times
+  through the unit ball, inside only (so it leaves and re-enters the ring's hole), one or two reads each of ONE 256 px
+  tiling noise texture `marble_noise.png` (`tools/bake_marble.gd`); grains, lights and embers from hashed cells and
+  points; the glass from the mesh's own normals (facets catch the light), a dark edge, a sky band, two highlights
+  fixed to the view. Ochre: a storm swirling in the upper bulb pouring through the waist onto a heap with amber glints;
+  Amaranth: magenta smoke folding upward with darker petals; Cerule: iridescent liquid (blue, teal, violet) running
+  round the ring with a few broad slow filaments (hair-thin ones glittered at card size) and lights carried round;
+  Solferine: near-black red round a black sun with a burning rim, light bleeding along the points, embers thrown out
+  along them. Every rate is whole cycles an hour and every hashed grid wraps, so the hourly TIME wrap is clean.
+  `still` >= 0 freezes one (the market pictures use 3 s). HoloStage leaves meshes named "Marble..." alone (no
+  scanlines; agreed with its owner); `GoodsCard.model_spot` stands them bigger (`MARBLE_TALL` 0.56, so each scene's
+  sun rises over them). Measured at 390x844 on the desktop, six spice cards against six plain goods: 5.3 against 5.0
+  ms a frame, the models' view 0.39 against 0.34 ms GPU. Sheets: `card_sheet.gd --marbles` (`--clip` with
+  `--fixed-fps 30` films the large row), `--perf [--marbles]`. Retired, kept: the balls (glbs, materials, shader,
+  pictures) in `art/goods/retired_marbles_v1/`; the vessels before them (spice hopper, rose capsule, azure blades,
+  carmine reliquary; builders kept in build_goods.py), their pictures and the palette as it was in
+  `art/goods/retired_spice_v3/`. Looks, colours and numbers Claude's.
+  **The card back and the logo** (the user, 2026-12-23: "I like the symbol of the left one but rhe bg of the middle one"):
+  the mark is Gust (two streams of sand turning round a star, half-turn symmetric), the back Mirage's ground (dunes,
+  wind lines, grains, a dune-barge crossing and its half-turn below) with Gust in the middle and the wind running
+  into and off its arms. `tools/bake_backs.gd` (candidates in `art/cards/backs_v1/`, `CHOSEN` 4) writes
+  `assets/ui/cards/back.png` (216x360, its own picture: the atlas has no free card slot); `GoodsCard.face_down`,
+  `flip(down, secs)` (narrows to an edge, swaps faces there) and `showing_back()` (hide the hologram while true).
+  The logo (`tools/bake_title.gd`): Gust carved in the cards' gold, `assets/ui/title/mark.png`, is the loading
+  picture (on night), the web icon (`assets/ui/icon.png`, on a night tile) and small atop the faction screen. The
+  title (Gust over SIROCCO set in Cinzel 820 and carved; the user: "The new looks good") is baked to `art/title_v2/title.png` and copied to `assets/ui/title/title.png`; v1 (`build_title.py`) is kept as `art/title_v2/retired_v1_title.png`.
+  **The Emperor's emblem** (the user: "Sol should have its own territory as the emperor"; a holder, no cards): a
+  rayed sun crown in white-gold, `tools/bake_throne.gd` -> `assets/ui/cards/throne.png` (`GoodsCard.throne_tex()`,
+  `THRONE_BIG` engraved, `THRONE_SMALL` bold, the sizes of the faction emblems). Looks Claude's.
 - **Modular ships** (the user, 2026-12-22): a separate system in `shipyard/` (part kit, joints, builder scene
   `res://shipyard/builder.tscn`), not wired into the game and kept out of the export (`shipyard/*` in the exclude
   filter). Everything is in DESIGN.md "Shipyard: modular ships". The parts are cut out of five fleet ships, the guns modelled
@@ -1054,100 +1303,209 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   (-1 for a place that is not one, then `course_goal`), `course_via` the gate passages; everything that steers or
   points uses `Main.course_point()` / `has_course()` (fold drive, markers, the console screen), which drops a
   passage once the ship is through. The console is hidden while the chart is open (it reads touches before any
-  button). Routes are straight lines (the fold drops out short of any star in the way). **Layers on the chart**: a
-  stack of three keys (one per `Data.LAYERS`, plates lit for its layer, a dot on the one flown) shows one layer at a
-  time (`MapUI.show_layer`), opening on the layer flown; that layer's systems, destinations, lanes, gates and
-  stations are whole and pickable, other layers' systems faint points with a chevron toward their layer, the
-  backdrop dimmed off the mid-plane. A pick on another layer plans the switch first (`_clear_point`: the first point
-  toward the goal clear of the systems of the layer flown, since `can_switch_layer` wants open space), then only that
-  layer's gates; the switch is drawn as a gold ringed chevron and shown on the card. The player still switches by
-  hand. Claude's picks throughout.
+  button). Routes are straight lines (the fold drops out short of any star in the way). **One plane** (the user, 2026-12-23: "Yes lets remove layers and put everything in"):
+  every system, destination, lane, gate and station on one chart; no layer keys, chevrons or switch steps; `plan(goal)`
+  takes the goal only (0-2 tubes). Claude's picks throughout.
   **Decision: the chart is the real galaxy seen from above** (the user, 2026-12-22: "rather than being a different
   screen, it should just zoom out and look down on the real galaxy"; and "the maps needs to be cleaned up with better
   ui graphics anda legend"). `scripts/ui/map_camera.gd` (`MapCamera`) flies `main.cam` from wherever it is (cruise,
-  orbit, a gate, mid-fold, mid layer change) straight up to look down, north up, in `SWOOP_TIME` (1.2 s; height eased
+  orbit, a gate, mid-fold) straight up to look down, north up, in `SWOOP_TIME` (1.2 s; height eased
   in log space, turned to face down over the first two thirds), and back to the exact pose on close. The one hook in
   Main is the top of `close_map` (`MapUI.swoop_back`, agreed with the planet/map agent). While open the camera's
   height matches the chart's scale (`MapCamera.height_for`), so drag and pinch keep their sums, and every mark is
-  projected through the camera at its layer's height (`_to_screen(p, layer)`, `_project`). The console slides off,
+  projected through the camera (`_to_screen(p)`, `_project`). The console slides off,
   the top readouts and look-at labels hide. The world holds still as before (state S.MAP: no flight, days, traffic
   or pirates), so the ship can't drift. The baked backdrop (`assets/galaxy/map.png`), grid and scanlines are
   retired, kept, not drawn. **Symbols**: one set (`MapUI._icon_on`) for chart, legend and card, each kind its own
   shape (house hexagon with its emblem, gold edge for the throne and Sol; star sparkle; spice flask; world ring;
-  station diamond; gate portal; trade line; route arrow; layer chevron; danger broken ring; ships; other layer; you;
+  station diamond; gate portal; trade line; route arrow; danger broken ring; ships; you;
   black hole; pulsar; nebula; dying star; comet). Fewer marks pulled out: plain stars, sights and gates only from
   `SPAN_SIGHTS` (5200 across) in, comets and traffic from 2600. Names are placed by rank (pick, throne/Sol/core,
   houses, the rest) where they overlap no other name, symbol or button, else left out. Lanes 1.4 px and calm; the
   route is the brightest line. Zoomed into the system you are in, the real sun and planets show inside thin rings;
-  another system's planets are drawn as dots (only the active system exists in 3D). **Legend**: a key under locate
-  (held sideways: under close and the market key) opens a list of only the kinds on the chart now; a row hides or
-  shows its kind (`hidden_kinds`). The market key sits under the layer keys (held sideways: under close). Opens centred between the ship and the core (`_open_view`). `course_to(i)` sets a course the
+  another system's planets are drawn as dots (only the active system exists in 3D). **Keys**: two columns, home, locate and the legend down the left,
+  close, the market and reputation (your side's emblem) down the right. **Legend**: opens a list of only the kinds on
+  the chart now (portrait under its key, sideways beside the left column); a row hides or shows its kind
+  (`hidden_kinds`), a faction's row opens its reputation page. Opens on the war, centred (`_open_view` = `_fit_all(true)`: every held
+  province, Corith, Sol and the core; the farthest unclaimed systems are a pinch out; `SPAN_MAX` 14000 fits all).
+  All twelve faction systems, Corith and Sol are named all the way out; unclaimed systems (the prizes) are a plain dim
+  hexagon with their star as a dot, named from 6500 across in. `course_to(i)` sets a course the
   chart's way for other screens. Measured at 390x844 on the desktop (RTX 4080, vsync off): ~9-10 ms a frame in the
   game view and the same pulled all the way out. Checks: `map_look.gd` / `map_cases.gd` (scratch; taps, layer keys,
   legend, opening in open space, mid-fold, mid layer change, by a gate). Look and numbers Claude's.
+  **Factions on the chart** (the user, 2026-12-23: four factions, "The factions should vye for territory over the map
+  over time as well"): systems wear their holder's card emblem (`GoodsCard.emblem_small_rect`) in its `metal` colour
+  (`GoodsCard.SUITS`, so map and cards change together); symbols at least 22 units across so the emblem reads pulled out, a seat 1.2x its sworn systems; Corith and Sol plain
+  with the gold edge; the rest plain stars. Territory is provinces, as on an old chart
+  (`_build_provinces`): a slightly irregular outline round each held system (fixed waves on its radius), clipped by
+  each neighbour at the weighted bisector so two provinces touch along one frontier; Corith and Sol keep a little
+  ground of their own. Worked out in world units only when a holding or its eased size changes. Each is washed in
+  added light (its `deep` colour lifted a third toward `metal`, brighter at the system) and edged with a fine
+  engraved double line in its `metal`, left out between provinces of one side and dashed round a contested system
+  (`_draw_borders`). While the chart is open and pulled out the galaxy is eased a little down through the world
+  environment's adjustments (saturation 0.85 so the core keeps its warmth, brightness 0.88, contrast 1 so space stays black; `_mute_galaxy`, back
+  on closing). Holdings are read live from
+  `main.run.territory` when the rules give it (system -> {"f", "rival", "gain"}), else the start
+  (`Data.system_faction`); seats, Corith and Sol never change hands (`MapUI._holder`). A contested system's hexagon
+  is split holder / rival with an arrow in the gainer's colour, top left clear of the spice flask, (`_contest_on`). `-- --territory-test` shifts a
+  few systems to see it. Legend rows: the four factions (each opens its reputation page) and Neutral. The place card
+  shows the port's faction and, once visited, its want as symbols (`_want_on`, dim while sated). Your side's best chances, at most `FRONTS` (3; `RunState.best_fronts(n)` if the rules rank
+  them, else `front_open` systems by your pull) get an arrow in your colour pointing in (legend "Front"). The great houses' open orders (`run.demands`, up to
+  three) are small sealed letters in the house's colour (`DemandLetter.draw_letter`) above and left of the seat that
+  asks (Corith for the throne), clear of the flask and the name, glowing while your hand holds the set; a tap opens
+  the `DemandCard`, whose key sets course to the port that takes it nearest the ship (legend "Order").
+  Spice flasks follow `Data.spice_worlds()`. Look Claude's.
+  **The Emperor's ground** (the user, 2026-12-23: "Sol should have its own territory as the emperor"; afd3's
+  `Data.EMPEROR` 4, `EMPEROR_ROW`, `system_holder`): Sol (his seat, drawn as a seat) and Corith are his provinces,
+  never contested (`MapUI._holder` returns 4 for them), in white-gold on near-black (`_faction_col` / `_faction_deep`
+  for 4; lighter than any side in grey), his sun crown (`GoodsCard.throne_tex`, `THRONE_SMALL`) as their emblem; legend
+  row "Emperor" (hides his ground, no page). Curtains, crossing note and horizon tint in flight read the same
+  (`FlightOverlay._metal` / `_deep`). The throne's orders are at Sol (`_seat_system(-1)`, the order card says
+  "Emperor" and "Sol", the letter's seal is his crown). The reputation race has his crown over a dashed line at the
+  top, the goal the four columns climb toward. Look Claude's.
+  **The note row in flight** (`FlightOverlay`: `push_toast`, `push_standing`, `_push`, `_run_notes`): EVERY passing note
+  in flight goes through it (`Hud.toast` forwards there; the reputation panel's standing changes too), at most two
+  lines (the coordinator, after four stood at once in a robbery). The call line on top: warnings (icon "warn":
+  patrol, shield down, hunters, the thieves' port) at once and alone (the note line hides under one), and spoken
+  lines (words of more than 14 letters with a space) for 2.4 s, dropped if not shown within 3 s. The note line: one
+  compact line at a time (scaled down, never wider than the screen), each 2.6 s and a gap; gold or goods of one icon
+  waiting are summed ("+40" and "+25" become "+65"); standing changes are symbols only (`ReputationPanel.make_note`),
+  wait while a fight is on (`_fighting`: you fired on someone, a recent shield hit, the hand leaving, met pirates;
+  over 4 s after) and are joined per side (first step to last; nothing shown if they cancel); RunState's
+  "<Side>: <step>" news words are dropped. A crossing replaces a crossing, news waits and is dropped after 14 s. News is symbols, not sentences: the winner's emblem, an arrow (a
+  shield when a push was thrown back), the system's name, the loser's emblem dimmed. From afd3's `run.war_events`
+  (taken / broke / held / move): taken and broke only when your side wins or loses or within 3000 of the ship, held
+  only when your side holds or attacks, move never; the rest is the chart's. The chart's dashed fronts come from
+  `run.contested_by` (a real campaign), not the first stir of `rival`. Claude's picks.
+  **The stolen hand** (acd1e's `Piracy.stolen`, `stolen_at()`): on the chart (`MapUI._draw_stolen`) a skull on a red disc
+  with three cards fanned behind, a dashed red line to its lawless port, the days left under it; a tap (`_hunt`)
+  sets a free course to it and `FlightOverlay.hunting` keeps the course on the band as it flies (until it is caught
+  or gone or another course is set). In flight a red ring and an edge arrow (markers.gd); the radar mark is the
+  glass's owner's (af50). Check: scratchpad notes_check.gd. Claude's look.
+  **The flight overlay** (the user, 2026-12-23: "There should be a way to toggle on a trade route and territory
+  overlay while you fly around"): `scripts/fx/flight_overlay.gd` (`FlightOverlay`, `Hud.overlay`). The console's
+  View key (under the radar) and O step it: off, trade routes, territory, both; kept in `user://settings.cfg`. The
+  top bar's ship button keeps the viewer. The key's symbol (two crossing routes over a dashed border, lit by mode) is
+  carved in the console model (`ViewGlow` routes, `ViewBorderGlow` border, lit by `Console._overlay_glow`). Flat just under
+  the plane: the lanes (`Lanes.routes` as bent, no patrol loops) as soft lines with dots running along them (one mesh,
+  the texture scrolled), fading out with distance; spice routes orange, gate links violet; your course a gold line to
+  the next point of it. **Territory stands up as curtains of light** (the coordinator, 2026-12-23: lines lying flat read
+  as slivers at the horizon): on the chart's provinces (`MapUI._prov`, so the same places), each province's curtain
+  `INSIDE` (5) within its edge, so two stand back to back on a frontier; the faction's metal, brightest at the foot,
+  gone by 60-120 up (`H_MIN`, `H_MAX`), the top swaying, rays drifting along (a texture made in code, scrolled); left
+  out between one side's provinces, broken and slowly flickering where contested; only within `REACH` (1500) of the
+  ship, your own side's at `OWN_K` (0.35). No hard edges (the coordinator's review): the outline is smoothed and
+  subdivided on a curve (`SUB`), every end fades out along the curtain over `END_FADE` (160), the foot runs down into
+  the haze (`ROOT`) with a glow lying on the plane either side (`SKIRT`), and near the camera panes dissolve by a
+  dithered distance fade (15-230), so flying through is a brief shimmer (brighter for a second on crossing). One
+  indexed ArrayMesh built from packed arrays each frame from the near provinces (~550-900 quads). Inside a
+  side's land the horizon is tinted its colour (one quad under the ship, clear near it). Fades out in orbit,
+  landing, by a tube, docked, on the chart and in encounters. Crossing into a side's ground gives a passing note
+  (emblem and name), overlay on or off (Claude's pick): one at a time, none again for the same frontier within 20 s.
+  Measured (390x844 desktop, two curtains filling the view, a busy machine): frame 11.8-12.7 ms against
+  10.8-11.6 off, GPU 0.4 ms either way, video memory unchanged. The flat lines are in d388a93. Look and numbers Claude's.
+  **The reputation screen** (the user, 2026-12-23: "We need a reputation screen for the factions then probably"):
+  `scripts/ui/reputation_panel.gd` (`ReputationPanel`, `Hud.open_rep(f)`), from the chart's reputation key or a
+  faction's legend row, over the chart (dimmed, the chart faded to 12%). First view: the days left; the race, a
+  column of hexagons per side (one per system held), the sole leader crowned, your side's base gold, emblem, count
+  and a trend caret; then your standing with each side as five moon phases, new moon hostile to full moon sworn,
+  your step ringed in gold. A side's page on its colour: engraved emblem, name (a gold star on yours), its line and
+  trait, "Holds n" and what it started with, the moons large (touch one to see what that step gives), what your step
+  gives and the next would, the last 3 moves, open demands (`RunState.demand_text`, days left, prize), a faint large
+  emblem where the page has room, and a key that frames its territory on the chart (`MapUI.show_faction`). Sideways
+  two columns. Reads `RunState.rep_view(f)` and `run.side` (made-up values without them); takes
+  `run.step_changes` each frame and passes a note (emblem, caret, new moon) through the HUD's toasts. Look and
+  symbols Claude's.
 - **The flight console** (the user, 2026-12-20: "The controls need to be an interactive spaceship controls kinda like
-  the gulp mobile controls"; v2, 2026-12-21: "The control ui needs to look more futuristic and needs a screen so
-  characters can hail you and other info and things can be shown there like a scanner maybe. You should only move
-  when you move your joystick rather than the lever that controls speed, which should instead control the fold jump",
-  and it "needs to be modular for the components you have installed on your ship (or otherwise on the ship's screen
-  HUD)"): a 3D cockpit console along the bottom of the screen, after Gulp's panel (`Gulp/docs/notes/panel-title-ui.md`).
-  Three housings: the helm (left: the stick, which leans; a red hull lamp that flashes under 30% hull; the two layer
-  keys), the centre (the screen, and under it the chart and ship-viewer keys), the rack (right: one socket per module kind). Look v2 (Claude's picks): dark glossy shells,
-  near-black face plates, bevels catching a gunmetal rim, amber strips along the tops and teal along the feet, glowing
-  teal symbols on dark keys, sand inlays on the cheeks. v1 (sand paint and brass) is retired in `art/console/retired_v1/`.
-  **Flight by the stick** (`Main._fly`): thrust = how far it is pushed (past a 0.12 dead zone), turn = its angle from
-  straight up (full at 45 degrees, pulled back comes about); let go and `Ship.coast` (1.4 s from top speed to a stop,
-  any hull) brings it to rest. The swoop out of orbit holds thrust at 0.9 and the exit leaves it at cruise to coast;
-  a running fold holds thrust at 1. `hud.lever` is no longer a control: a held cruise the bot and tools set. Climbing
-  over a planet moved to keys (R/C), since the stick's up now thrusts; on a phone the held height stays (Claude's call).
-  **The fold lever** (rack, its channel, five violet lamps beside it): flip it UP to charge and engage (the user: "The fold jump switch should flip up not down"), bring it back
-  down to drop out, a tap throws it; untouched it follows the drive (it drops back down when the drive drops out on its
-  own); refused, it knocks back (`ConsoleModel.nudge`). **The screen** (`scripts/ui/console_screen.gd`, `ConsoleScreen`,
-  a 512x389 2D SubViewport drawn on the centre's `Screen` quad by the same console shader): scanner (700 m, heading
-  up; blips by kind from `lanes.groups`, `traffic`, `pirates`, `wing.out`; stations, gates, worlds; the course as a rim
-  arrow), the course and days or the world to dock at, hull / fuel / speed bars, and buttons for modules that found no
-  socket. **Hails** (`ConsoleScreen.hail`, `PopupUI.hail`) are kept but unused since the encounter box (above) took
-  over pirates, traders, wrecks and the tow; the end-of-run card stays on `PopupUI`.
-  **Layer keys and pop-ups** (the user, 2026-12-23: "The land button should be context only button that pops up above
-  the radar ... And the leave button should pop up over the joystick", then "the current land and take off buttons
-  change to the layer switching buttons"). Since "The layer switch buttons should go where the map buttons are and the map buttons where the layer switch
-  are" (the user, same day) the two keys over the stick switch layers: left (the model's `Chart`) down, right
-  (`View`) up (`Console.LAYER_KEYS`), and the chart and ship-viewer keys are under the screen (`Dock` left, `Leave`
-  right; `Console.TOOL_KEYS`, Icon `map` and `ship` drawn over them, always lit: `ConsoleModel.ALWAYS`). The new
-  console model (v4) has the same swap built in under its own names, each lit when `Main.can_switch_layer` allows it, dim otherwise.
-  Their symbol is one bold caret up or down, teal or grey (the user: "The layer switch icons should just be simple
-  carots"; the chart's three layer keys keep their plates), drawn in 2D over the key; the model's own arrows are hidden (`ConsoleModel.hide_signs`) and painted over, and
-  the node names stay until the new console model; all four keys' baked
-  symbols are hidden and painted over. The screen's up/down pair is gone. `FlightPops`
-  (`scripts/ui/flight_pops.gd`, a child of Console, drawn in 2D, not part of the model): Land, a teal main-action
-  plate centred just over the screen housing, only while `_can_dock` (in orbit over a port or at a station: two
-  chevrons coming down onto a pad, a stall's awning in the corner), pulses once when it comes up;
-  Leave, a bronze plate over the stick, only while `Main.can_leave`. Each springs in (overshoot) and shrinks out;
-  touches go to them first. `Console.top()` includes them in flight, so the chase camera and the encounter box stay
-  clear. Symbols in `scripts/ui/flight_glyphs.gd` (`FlightGlyphs`): land and leave (two chevrons rising off a world's
-  curve) are the user's picks of three each (2026-12-23: "Just use these 2"; the rest retired in
-  `scripts/ui/retired/flight_glyphs_candidates_v1.gd.txt`); the port's launch key wears leave too (Icon `"leave"`).
-  E or Enter still docks; R past the top still climbs out of orbit. Look and symbols Claude's picks.
+  the gulp mobile controls"; 2026-12-21: "more futuristic", "a screen so characters can hail you", the stick flies and
+  the lever folds, "modular for the components you have installed"). **Since 2026-12-23 it is the approved v4 desk**
+  (the user approved the console, then "Yes lets remove layers and put everything in": no layer keys). One carved
+  ceramic and bronze desk seen from above, built by `tools/build_console_v4.py` (Blender, ~6 min with the Cycles
+  bake; its docstring lists every part) -> `assets/models/console_v4.glb` (its own camera `ConsoleEye`),
+  `assets/console/console_v4_atlas.png` (1024, lossy 0.85, no mipmaps: the desk is drawn at about one texel a pixel
+  and never moves), `art/console/console_v4.blend`. Left the stick (bronze base plate, collar, grip with finger
+  grooves and two thumb buttons) in a shallow dish; middle the round radar glass in a collar whose lamps show the
+  fold's charge (violet), under it the chart key (`Chart`) and overlay key (`View`), always lit; right fire (a red
+  dome with a crosshair following its curve), the fold lever with five violet lamps, and the launch key, only on
+  ships with a bay (`BlankKeySocket1` otherwise).
+  **The glass is the dock key** (the user, 2026-12-23: "Your radar screen should just turn into the dock button on
+  screen"): while you can dock (`Console._can_dock`, stations and planets, orbit included) the scanner closes into
+  the dock symbol in teal over 0.25 s (`ConsoleScreen._draw_dock`, a sweep from the top), with a pulse and the collar
+  catching teal (`Console._draw_collar`). Then the whole glass and collar docks on a tap and sinks a little. It is held
+  `DOCK_HOLD` (0.5 s) past the edge of reach, taps in the first `DOCK_GRACE` (0.2 s) are ignored, a hail on the glass
+  comes first, and the module buttons on it keep theirs.
+  **Leave is a plate of the desk** (the user, same day: "The leave button then instead should pop up above the
+  radar, and not just a disembodied button but like a digetic panel pops up out of rhe controls"): a slot behind the
+  collar with a bronze shutter (`PlateShutter`); the plate (`Plate`: a ceramic body, bronze frame and arms, dark glass
+  face, `PlateGlow` the leave symbol in amber) is exported folded under the desk (`PlateLo`) and stands at `PlateHi`.
+  It is up while `main.can_leave()`. It rises in 0.4 s with an overshoot and its face flickers on, and folds in
+  0.3 s, face off first. Pressed, it gives and the ship leaves. Its touch area is `Console.plate_rect()`, kept
+  `PLATE_GAP` (20 units, ~11 px on a 390 phone) above the glass's. At 390x844 it measures 70x63 px. Sideways it
+  stands 1.4x (60x53 px). It is kept general: another symbol is one more `<X>Glow` under `Plate`.
+  **The gauges** (the user, same day: "Shield health and fuel should have dedicated panels gauges above the hyperjump
+  toggle", then "I think you should only have a shield gauge its just about protecting the cards, if you get hit
+  without shields thats it"): a low ceramic panel (`Tanks`) at the back of the right shelf over the fold lever,
+  leaning toward the player. **The shield** is a large upright glass tube that fills from below, in ice blue with a
+  crest; its level is a cut in the console shader (`fill`, `fill_keep` along `TankShieldLo`-`Hi`).
+  `Console._step_tanks` drives it:
+  - its level eases;
+  - a drop jolts past and flickers;
+  - under 25% it pulses red;
+  - going empty, it flashes a crack of light (`GaugeCrackGlow`), and then the crack and the crest pulse red.
+  **Fuel is a bubble** (the user, same day: "The fuel gauge should be a little bubble filled with your spice
+  melange fluid, and you should have to consume spice cards to fill it up"). The desk has a bronze claw with an empty
+  socket (markers `Bubble`, `BubbleRim`). `FuelBubble` (`scripts/ui/fuel_bubble.gd`, a child of Console) draws the
+  glass and fluid in 2D over it with one quad and `shaders/fuel_bubble.gdshader`, so the desk never redraws for it.
+  - The level is the tank.
+  - The fluid is marbled from `run.fuel_mix` (Ochre, Amaranth, Cerule, Solferine shares) with two reads of the marble
+    noise.
+  - The surface leans and bobs on a spring from turning, a dash and braking, and swirls in a fold.
+  - Under a fifth it gives a red pulse. Empty, it is dry glass with a stain.
+  - It is the refuelling control too. A tap opens the pick: spice cards in the towed line light (`CardTow.lit`), a tap
+    on one burns it (`CardTow.card_at`, `run.burn_card`, `CardTow.burn_into`; on `card_arrived` a flash and its
+    colour washes through), and a tap elsewhere closes the pick. Holding 0.6 s burns the lowest-ranked spice card.
+    With no spice in hand it shakes. Nothing burns from a single tap.
+  Sideways the panel stands 1.35x. Hull and fuel are off the collar.
+  The plate and the gauges stand above the strip. They are drawn by a second small SubViewport (`ConsoleModel._top`,
+  sharing the world, the desk camera's lens shifted up; from the centre seam to the right end, 36% of the strip high,
+  56% sideways), updated only when the desk draws. They are not counted in `top()`. FlightPops
+  (`scripts/ui/flight_pops.gd`) is retired: it is kept, and Console passes false for both.
+  **Code**: `ConsoleModel` (`scripts/ui/console_model.gd`): a SubViewport with its own world through the glb's
+  camera, MSAA off, at most `RENDER_PIXELS` (~800x450) pixels, scaled to the strip. **It draws a frame only when
+  something on it moves or lights** (`show_state` compares what it would show with the last frame and asks for
+  `UPDATE_ONCE`; gauge segments light in quarter steps, so fuel burning doesn't redraw it each frame; `draws` counts).
+  Parts move by their pivots (stick leans, fire and keys sink along their normals, the lever slides `FoldLo` to
+  `FoldHi`); every glowing part (names ending Glow or Sign, the gauge segments) has its own material copy.
+  `point(name)` / `to_strip` project through the camera, so touches match parts exactly. The glass is not drawn in
+  3D: `glass()` gives its triangles as drawn and `Console._draw` lays `ConsoleScreen`'s picture on them in 2D, so the
+  scanner can move every frame without drawing the desk. `Console` (`scripts/ui/console.gd`): the strip is the
+  screen's width at the camera's aspect upright (~24% of a 390x844 phone; the centre shelf tightened 2026-12-23 at the
+  user's "too much dead space below the radar": glass 1.0 m and lower, the chart and overlay keys 0.62 m in one carved
+  frame under it, the shelves' fronts shorter); held sideways 30% of the height on a phone
+  (24% desktop) and **split** (`ConsoleModel.pieces`): the one view cut at the centre shelf's seams, helm to the left
+  corner, rack to the right, the centre in the middle, the view open between (touches there pass through). All of it
+  is one canvas item. Touches: pop-ups first; keys within `R_KEY` (0.45 m); the glass and its collar (`on_glass`,
+  -1..1 across it, a tap on the collar counts at the rim); then left of the centre shelf the stick (home at the stick
+  if within 0.8 m, full at `STICK_FULL` 0.6 m), right of it the lever's band (`R_LEVER` either side of its grip, rest
+  to thrown) and otherwise fire. `point(name)` and `top()` keep working for older scripts ("Dock"/"Leave" are the
+  chart/viewer keys). `ConsoleScreen` (`scripts/ui/console_screen.gd`): the round glass, 512 units drawn at 384 px,
+  amber on near-black: scanner (700 m, heading up; blips, stations, gates with tolls, worlds, course arrow), the world
+  to dock at or course and days over it, a speed arc on the left rim, overflow module buttons round along the bottom,
+  hails (unused since the encounter box) with the caller's round portrait and reply plates. **Memory** (2026-12-23, a
+  3x phone, 1170 px across): render target 800x450 colour + depth 2.75 MB, atlas 4.0 MB, glass 0.56 MB, 7.3 MB in
+  all (the budget is ~8 MB; the old v2 console's MSAA target alone was ~9.4 MB). Check: `tools/console_check.gd`
+  (stills in flight, steering, fold, carrier, hail, orbit; a fake-touch run of every control; DRAWS at rest; MEM;
+  `--clip` frames of steering and folding; `--phone` for the sideways split). Look, layout and numbers Claude's,
+  the console's look the user's approval. **Retired, kept, out of the export** (`exclude_filter`): v2
+  (`assets/models/console.glb`, `console_atlas.png`, `tools/build_console.py`, `console_shots.gd`; v1 in
+  `art/console/retired_v1/`) and v3 (`console_v3.glb`, `console_v3_atlas.png`); v4's look tools
+  (`tools/console_v4_look.gd`, `console_v4_glass.gd`) stay as tools.
   **Modules** (`scripts/ship_modules.gd`, `ShipModules`): `components(run)` is the one list of what is fitted ("fold",
-  "guns", "bay", and "layers" on every ship, which lights the two layer keys; a hull row may say `"fold": false` / `"guns": false`); the ship viewer reads the same list. `LIST` maps
-  component -> control (socket kind, 3D part name in the glb, icon, rank, hold); `fit` fills `SOCKETS` by rank and
-  sends the rest to the screen; `hook(id, can, use, up)` wires a control. Console refits itself whenever the list
-  changes (a hull bought). To add a component: a row (or `register`), a hook, and a part at a socket in
-  `build_console.py` if it should be physical. Model `tools/build_console.py` (Blender, ~2 min with the Cycles
-  bake; housings, modules and blank covers baked as three groups) -> `assets/models/console.glb` (~6,450 triangles,
-  0 inside out), `assets/console/console_atlas.png`, `art/console/console.blend`; `tools/console_shots.gd
-  --kit=basic|carrier [--extra]` takes stills driven by fake touches. Code: `console_model.gd` (`ConsoleModel`, a
-  SubViewport with its own World3D, a far narrow-lens camera, so `to_screen` maps touches to parts by sum),
-  `console.gd` (`Console`: the touches, several fingers at once), `control_state.gd`. Paint: one unshaded shader
-  (`shaders/console.gdshader`), one material per paint name, own copies for lamps, key symbols and the fire cap; the
-  strips glow by the shared paint's `glow`. Numbers in CAPITALS are in both `build_console.py` and `ConsoleModel`:
-  change both. Layout: 720 units across a portrait phone (shrinks if narrower; about 22% of a 390x844 screen); on
-  wide screens sized by height (`Console.unit`: under a quarter on a desktop, about a third on a phone held sideways),
-  and there the centre housing stands beside the rack, not in the middle where it hid the ship. The housings stand
-  `ConsoleModel.LIFT` (0.14 m) off the bottom edge (the first live build was cut off at 1568x778). Decision (Claude's
-  pick, after Gulp's): SubViewport + own world, viewport only the bottom strip; the screen a second small 2D viewport
-  drawn by the same shader (no new program). Look, layout, the stick's mapping, the coast time and the screen's
-  contents are Claude's picks, not yet seen by the user.
+  "guns", "bay"; a hull row may say `"fold": false` / `"guns": false`); the ship viewer reads the same list. `LIST`
+  maps component -> control (socket kind, part name in the glb: `ModFire`, `ModFold`, `ModLaunch`, icon, rank, hold);
+  `fit` fills `SOCKETS` (`FireSocket`, `LeverSocket`, `KeySocket1`, each with a `Blank<socket>` cover) by rank and
+  sends the rest to the glass; `hook(id, can, use, up)` wires a control. To add one: a row, a hook, and a part at a
+  socket in `build_console_v4.py`.
 - **Decision: station, satellites and city miniatures are one-mesh models coloured by a role palette** (the user,
   2026-12-21: "concept art / models for a space station, satellites, and building minituares to put on the planets to
   represent cities"). `tools/build_stations.py` (Blender, ~2 min for all, `--only a,b`, `--look <dir>` renders four
@@ -1194,6 +1552,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   place (`TitleView.style_button`). No saves, sound or settings controls exist, so the title has only play and the
   best score. Measured (`tools/title_shots.gd`, 390x844, same tree): first picture ~2.6 s before and after; texture
   memory +1.6 MB (the art). The old title is kept, unused, as `Hud._build_title_v1`. Framing and look Claude's picks.
+- **Choosing a side** (the user, 2026-12-23, relayed: "I think you should just pick a faction at the beginning"; the screen approved, "best cards yet"): Play opens `scripts/ui/faction_pick.gd` (`FactionPick`, `TitleView.pick`) over the title scene: one large arcana card per faction (`assets/ui/cards/arcana.png`, 576x960, baked by `bake_cards.gd -- --arcana`, then `--import`; loaded as an Image only while the screen is open), the row going round so neither arrow is ever dead, a swipe or the arrows to turn it, the line under the card (`SAY`, its gift) on a soft shade, and the choose key (a tick with the emblem). Turning it moves the title to that side's seat (`TitleView.set_home`, `FactionPick.home_world`) with its house ship drifting by. The choice is kept in `user://side.cfg` (`last_side`). Choosing glides from that view down to the side's home (`RunState.home_port`, where the run starts docked; a tap skips the glide), and the end card's restart (`Main.restart`) comes back to this screen on the side last sworn. Stills `tools/faction_shots.gd`; flow `tools/faction_flow_check.gd` (every side: glide, docked at home, restart; fails 0). Look and words Claude's.
 - **Retired, unused (2026-12-20)**: the flat flight controls. `scripts/ui/touch_controls.gd` (`TouchPad`) and
   `Hud._build_flat_controls` (stick, lever, fire, dock, leave and chart buttons) are kept, not called; FoldDrive
   still builds its flat spiral button, and `Console` hides it each frame (so `fold_drive.gd` needed no edit).

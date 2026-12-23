@@ -9,7 +9,7 @@ extends Control
 ##   set good (or kind), state, metal, price, price_color, count (0 hides), moved (0 hides), then place the model in
 ##   window_rect() (model_spot)
 ## As a playing card (the user, 2026-12-23: "A 2 is a low value common commodity, higher are rarer like gold or
-## relics"): each rank is one good (RANK_GOODS, 2 Water ... A Relics), the suit is the faction it comes from
+## relics"): each rank is one good (RANK_GOODS, 2 Water ... 10 Relics, the spices the courts, A Carmine), the suit is the faction it comes from
 ## (one of four houses, SUITS) and colours the whole card (its metal, small jewels, the emblem under the rank); the frame
 ## grows richer by rank (plain 2-9, more at 10, courts J Q K with a crown over the head, the Ace grandest). `deal()`
 ## sets all of it.
@@ -47,8 +47,10 @@ const EMB_SMALL_AT := Vector2i(500, 644)
 const EMB_SMALL_ON := Rect2(22, 74, 28, 28) # under the rank, hung on the left pendant: only while `covered`
 const EMB_SMALL_BED := Rect2(19, 71, 34, 34) # the dark card drawn again under it (hides the pendant's star there)
 ## Scenes by good name; a good not listed shows the window's plain night.
-const SCENES := ["Water", "Spice", "Ore", "Silk", "Parts", "Glass", "Relics", "Rose", "Azure", "Joker", "Salt",
-		"Grain", "Medicine", "Gold"]
+## (2026-12-23, the final deck: Organics, Xenon and Carmine took the places of the retired Parts, Medicine and Gold;
+## their scenes stay in the baker, not baked.)
+const SCENES := ["Water", "Ochre", "Ore", "Silk", "Organics", "Glass", "Relics", "Amaranth", "Cerule", "Joker", "Salt",
+		"Grain", "Xenon", "Solferine"]
 ## Playing-card suits (2026-12-23: "The suit should instead be the faction, maybe lets make only 4 factions"): four
 ## houses and the joker. THE ONE TABLE to change them: a suit's name, its frame metal and its jewels' accent here,
 ## its emblem in tools/bake_cards.gd `_emblem` (by the same index), then rebake. Emblems from DESIGN.md's houses.
@@ -72,8 +74,10 @@ const SUITS := [
 	{"name": "Joker", "metal": Color(1.0, 0.76, 0.66), "accent": Color(1.0, 0.24, 0.3), "deep": Color(0.4, 0.1, 0.1),
 		"tint": Color(0, 0, 0, 0)}, # contraband
 ]
-const RANK_GOODS := {2: "Water", 3: "Salt", 4: "Ore", 5: "Grain", 6: "Glass", 7: "Parts", 8: "Silk", 9: "Medicine",
-		10: "Gold", 11: "Spice", 12: "Rose", 13: "Azure", 14: "Relics"}
+## The final deck (the user, 2026-12-23: "Replace parts with salt", "Instead of medicine it should be organics, and
+## instead of gold it should be xenon", the new spice Carmine the Ace; the same order as Cards.RANK_GOOD).
+const RANK_GOODS := {2: "Water", 3: "Salt", 4: "Grain", 5: "Ore", 6: "Glass", 7: "Silk", 8: "Organics", 9: "Xenon",
+		10: "Relics", 11: "Ochre", 12: "Amaranth", 13: "Cerule", 14: "Solferine"}
 ## Where things sit, as fractions of the card (agreed with the trade screen)
 const WIN := Rect2(0.08, 0.07, 0.84, 0.63) # the picture window (an arch)
 const PLATE := Rect2(0.09, 0.72, 0.82, 0.14) # the name plate
@@ -136,6 +140,14 @@ var price := 0:
 	set(v):
 		price = v
 		queue_redraw()
+var price_text := "": # drawn in place of the price, without the coin (the swap view's dash for a card it won't bid on)
+	set(v):
+		price_text = v
+		queue_redraw()
+var bare := false: # no name or price (the start screen's dealt fan: the face alone)
+	set(v):
+		bare = v
+		queue_redraw()
 var price_color := Color(1, 0.96, 0.9):
 	set(v):
 		price_color = v
@@ -163,8 +175,66 @@ var title := "": # a name in place of the good's (the joker's "Contraband")
 		title = v
 		queue_redraw()
 
+## Face down: the back (Gust on the dunes, the user's pick 2026-12-23), baked by tools/bake_backs.gd at a card's
+## atlas size. `face_down` shows it at once; `flip(down, secs)` turns the card over about its middle (it narrows to an
+## edge, swaps faces there, widens again) and returns the Tween. `showing_back()` says which face is drawn now, for
+## whoever hides the card's hologram while the back shows.
+const BACK_PATH := "res://assets/ui/cards/back.png"
+var face_down := false:
+	set(v):
+		face_down = v
+		_turn = 1.0 if v else 0.0
+		if _flip_tw:
+			_flip_tw.kill()
+		queue_redraw()
+var _turn := 0.0 # 0 face up .. 1 face down; past 0.5 the back is drawn
+var _flip_tw: Tween
+
 static var _tex: Texture2D
+static var _back: Texture2D
 static var _badge: StyleBoxFlat
+
+
+## The Emperor's emblem (the throne: a fifth holder on the map, no cards): its own small picture, not in the atlas
+## (no room there). Draw `throne_tex()` with THRONE_BIG (engraved, as emblem_rect) or THRONE_SMALL (bold, as
+## emblem_small_rect). White-gold, one colour. Baked by tools/bake_throne.gd.
+const THRONE_PATH := "res://assets/ui/cards/throne.png"
+const THRONE_SIZE := Vector2i(88, 52)
+const THRONE_BIG := Rect2i(0, 0, 52, 52)
+const THRONE_SMALL := Rect2i(56, 0, 32, 32)
+static var _throne: Texture2D
+
+
+static func throne_tex() -> Texture2D:
+	if _throne == null and ResourceLoader.exists(THRONE_PATH):
+		var img: Image = (load(THRONE_PATH) as Image).duplicate()
+		img.generate_mipmaps()
+		_throne = ImageTexture.create_from_image(img)
+	return _throne
+
+
+static func back_tex() -> Texture2D:
+	if _back == null and ResourceLoader.exists(BACK_PATH):
+		var img: Image = (load(BACK_PATH) as Image).duplicate()
+		img.generate_mipmaps()
+		_back = ImageTexture.create_from_image(img)
+	return _back
+
+
+func showing_back() -> bool:
+	return _turn > 0.5
+
+
+func flip(down := not face_down, secs := 0.35) -> Tween:
+	if _flip_tw:
+		_flip_tw.kill()
+	face_down = down # (sets _turn: put it back to where the turn starts from)
+	_turn = 0.0 if down else 1.0
+	_flip_tw = create_tween()
+	_flip_tw.tween_method(func(t: float) -> void:
+		_turn = t
+		queue_redraw(), _turn, 1.0 if down else 0.0, secs).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	return _flip_tw
 
 
 func _init() -> void:
@@ -215,6 +285,11 @@ const MODEL_FOOT := 0.9 # foot, down the window
 const MODEL_TALL := 0.5
 const MODEL_WIDE := 0.8
 const MODEL_MAX := 0.62 # HoloStage size, in window heights, never larger than this
+## The four spices are glass marbles (tools/build_goods.py MARBLES, shaders/marble.gdshader), the picture itself:
+## they stand bigger than the other goods.
+const MARBLES := ["ochre", "amaranth", "cerule", "solferine"]
+const MARBLE_TALL := 0.56 # (0.66 hid the scene's sun behind the ball)
+const MARBLE_MAX := 0.9
 static var _model_box := {}
 
 
@@ -225,8 +300,9 @@ func model_spot(g := -1) -> Array:
 		n = String(Data.GOODS[g].name).to_lower()
 	var b := model_box_named(n)
 	var drawn := 0.85 # HoloStage draws a model `size` x 0.85 world units per unit
-	var s := w.size.y * MODEL_MAX
-	s = minf(s, w.size.y * MODEL_TALL / (drawn * maxf(b.y, 0.1)))
+	var ball := MARBLES.has(n) # a spice in glass: it stands bigger
+	var s := w.size.y * (MARBLE_MAX if ball else MODEL_MAX)
+	s = minf(s, w.size.y * (MARBLE_TALL if ball else MODEL_TALL) / (drawn * maxf(b.y, 0.1)))
 	s = minf(s, w.size.x * MODEL_WIDE / (drawn * maxf(Vector2(b.x, b.z).length(), 0.1)))
 	var foot := w.position.y + w.size.y * MODEL_FOOT
 	return [Vector2(w.get_center().x, foot - s * 0.42), s] # HoloStage stands the foot 0.42 x size under the centre
@@ -285,6 +361,27 @@ static func emblem_small_rect(k: int) -> Rect2i:
 	return Rect2i(EMB_SMALL_AT + Vector2i(k * (EMB_SMALL.x + 4), 0), EMB_SMALL)
 
 
+## The ship parts' engraved symbols (PartPlate), white on clear, 64 texels square, in the atlas's spare corners: five
+## down the right of the first scene row, four beside the small emblems, four right of the lower scene rows (a fifth
+## scene in those rows would need them moved). The four charters share "charter", a scroll under a wax seal whose
+## middle (CHARTER_EMB, a share of the symbol's square) is left clear for the faction's emblem.
+const SYMBOL := Vector2i(64, 64)
+const SYMBOLS := ["feeder", "wheel", "fence", "haggler", "collector", "berths", "broker", "mill", "reliquary", "mirror",
+		"patron", "charter", "empty"]
+const CHARTER_EMB := Rect2(0.33, 0.39, 0.34, 0.34)
+
+
+static func symbol_rect(part: String) -> Rect2i:
+	var i := SYMBOLS.find(part)
+	if i < 0:
+		return Rect2i()
+	if i < 5:
+		return Rect2i(Vector2i(956, 362 + i * 70), SYMBOL)
+	if i < 9:
+		return Rect2i(Vector2i(684 + (i - 5) * 66, 650), SYMBOL)
+	return Rect2i(Vector2i(944, 726 + (i - 9) * 68), SYMBOL)
+
+
 ## An engraved numeral: slot rank - 2 (0 is "2" ... 12 is "A"), 13 the joker's star.
 static func numeral_rect(slot: int) -> Rect2i:
 	return Rect2i(NUM_AT + Vector2i(slot * (NUM.x + 2), 0), NUM)
@@ -312,11 +409,21 @@ func _draw() -> void:
 	var s := size
 	var lit := state == PENDING or state == DRAGGED
 	var dim := Color(0.5, 0.5, 0.55) if state == SHORT else Color.WHITE
+	var m := Transform2D.IDENTITY
 	if state == DRAGGED: # lifted: a little bigger and tilted about its middle
-		draw_set_transform_matrix(Transform2D(deg_to_rad(-4.0), Vector2.ONE * 1.06, 0.0, s * 0.5) * Transform2D(0.0, -s * 0.5))
+		m = Transform2D(deg_to_rad(-4.0), Vector2.ONE * 1.06, 0.0, s * 0.5) * Transform2D(0.0, -s * 0.5)
+	if _turn > 0.0 and _turn < 1.0: # turning over: narrowed about the middle
+		m = m * Transform2D(0.0, Vector2(maxf(absf(cos(_turn * PI)), 0.02), 1.0), 0.0, s * 0.5) * Transform2D(0.0, -s * 0.5)
+	if m != Transform2D.IDENTITY:
+		draw_set_transform_matrix(m)
 	if lit:
 		var g := Color(metal.r, metal.g, metal.b, 0.95 if state == DRAGGED else 0.75)
 		draw_texture_rect_region(tex, Rect2(-s * (GLOW_K - 1.0) * 0.5, s * GLOW_K), GLOW, g)
+	if showing_back():
+		var bt := back_tex()
+		if bt:
+			draw_texture_rect(bt, Rect2(Vector2.ZERO, s), false, dim)
+			return
 	draw_texture_rect_region(tex, Rect2(Vector2.ZERO, s), GROUND, Color.WHITE)
 	if tint.a > 0.0:
 		_wash(s, dim)
@@ -343,7 +450,8 @@ func _draw() -> void:
 		draw_texture_rect_region(tex, Rect2(s * CROWN_ON.position, s * CROWN_ON.size), crown_rect(rank - 11), lc)
 	_jewels(s, dim)
 	_marks(s, lc, dim * (1.25 if lit else 1.0))
-	_text(s, dim)
+	if not bare:
+		_text(s, dim)
 
 
 ## The rank and faction in their niches: engraved numerals in the frame's metal (lit with it), the emblems in colour.
@@ -440,15 +548,16 @@ func _text(s: Vector2, dim: Color) -> void:
 		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -pip * 1.3), c + Vector2(pip, 0), c + Vector2(0, pip * 1.3), c + Vector2(-pip, 0)]), ink)
 	# the price: a coin and the number
 	var pf := maxi(11, roundi(fs * 0.95))
-	var pt := str(price)
+	var pt := str(price) if price_text == "" else price_text
 	var pw := FONT.get_string_size(pt, HORIZONTAL_ALIGNMENT_LEFT, -1, pf).x
-	var r := pf * 0.26
+	var r := pf * 0.26 if price_text == "" else 0.0
 	var py := s.y * (PRICE.position.y + PRICE.size.y * 0.5)
 	var px := (s.x - pw - r * 2.6) * 0.5
 	var coin := Color(1.0, 0.78, 0.35) * dim
 	coin.a = 1.0
-	draw_circle(Vector2(px + r, py), r, coin, true, -1.0, true)
-	draw_circle(Vector2(px + r, py), r * 0.55, Color(0.35, 0.22, 0.08), false, maxf(1.0, r * 0.22), true)
+	if r > 0.0:
+		draw_circle(Vector2(px + r, py), r, coin, true, -1.0, true)
+		draw_circle(Vector2(px + r, py), r * 0.55, Color(0.35, 0.22, 0.08), false, maxf(1.0, r * 0.22), true)
 	var pc := price_color * dim
 	pc.a = 1.0
 	var pb := py + (FONT.get_ascent(pf) - FONT.get_descent(pf)) * 0.5 - pf * 0.06

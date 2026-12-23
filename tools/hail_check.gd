@@ -26,7 +26,6 @@ func _run() -> void:
 		main.undock()
 		for i in 10:
 			await process_frame
-		Data.current_layer = Data.system_layer(Data.planet_system(earth))
 		var ep := Data.planet_pos(earth)
 		var dir := Vector3(0, 0, 1).rotated(Vector3.UP, side * TAU / 3.0 + 0.3)
 		main.ship.position = ep + dir * (Data.planet_radius(earth) + 1400.0)
@@ -59,12 +58,18 @@ func _run() -> void:
 	var near_hails := 0
 	var lanes: Lanes = main.lanes
 	for g in lanes.groups:
-		if g["kind"] != "trader" or int(g["layer"]) != Data.current_layer:
+		if g["kind"] != "trader":
 			continue
 		var p: Vector3 = g["members"][0]["pos"]
 		var clear := true
 		for i in Data.PLANETS.size():
-			if Data.planet_on_layer(i) and p.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + 400.0:
+			if p.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + 400.0:
+				clear = false
+		for gt in main.gates.gates: # (a gate would carry the ship away)
+			if p.distance_to(gt["pos"]) < 600.0:
+				clear = false
+		for o in lanes.outposts:
+			if String(o["kind"]) in ["station", "waystation"] and p.distance_to(o["pos"]) < 300.0:
 				clear = false
 		for gt in main.gates.gates: # (a gate would carry the ship away)
 			if p.distance_to(gt["pos"]) < 600.0:

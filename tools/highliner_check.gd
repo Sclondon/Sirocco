@@ -1,0 +1,530 @@
+extends SceneTree
+## The six moving highliners (scripts/gates.gd): checks with CHECK lines (PASS / FAIL).
+##   --log     150 days of the schedule from a run's start: never more than six, never two tubes within 700, how
+##             often each place is stood at; the same seed twice gives the same stops (deterministic).
+##   --wait    a player sitting in a tube when its day comes: it waits, and leaves once the ship is clear.
+##   --replan  a course planned through a tube that then leaves: Main drops it and plans again.
+##   --cross   a pair flown through both ways: out of the far mouth with the same heading and speed, the far end's
+##             system active, no jump in the ship's place on screen across the plane, and turning back halfway
+##             (charged once). Stills at the mouth and just through (--out=<dir>).
+##   --chart   the chart pulled out with the tubes, and a route through one. --event a tube leaving and arriving.
+## (Layer crossings went with the layers, 2026-12-23: tag layers-v1 has the old cases.)
+## "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tools/highliner_check.gd -- --log --wait --replan --cross --out=<dir>
+
+var out := "user://highliner_check"
+var main
+var fails := 0
+var args: PackedStringArray
+
+
+func _initialize() -> void:
+	args = OS.get_cmdline_user_args()
+	for a in args:
+		if a.begins_with("--out="):
+			out = a.substr(6)
+	DirAccess.make_dir_recursive_absolute(out)
+	_run.call_deferred()
+
+
+func _check(what: String, ok: bool, more := "") -> void:
+	print("CHECK %s %s %s" % ["PASS" if ok else "FAIL", what, more])
+	if not ok:
+		fails += 1
+
+
+func _shot(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("%s/%s.png" % [out, name])
+
+
+func _run() -> void:
+	main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	for i in 5:
+		await process_frame
+	for part in ["--log", "--wait", "--replan", "--cross", "--chart", "--event"]:
+		if not part in args:
+			continue
+		await _fresh() # (each part on a new run: one leaves the ship and the schedule where the next can't use them)
+		match part:
+			"--log": _log()
+			"--wait": await _wait()
+			"--replan": await _replan()
+			"--cross": await _cross()
+			"--chart": await _chart()
+			"--event": await _event()
+	print("HIGHLINERCHECK done, %d failed" % fails)
+	quit()
+
+
+func _fresh() -> void:
+	if main.state == main.S.MAP:
+		main.close_map()
+		for i in 90:
+			await process_frame
+	main.gates.reset()
+	main.start_run()
+	main.undock()
+	main.traffic.enabled = false
+	main.traffic.clear()
+	for i in 3:
+		await process_frame
+
+
+## Runs the schedule alone (no flying) by days: the ship far off so nothing waits for it.
+func _sim(days: float, seed_v: int) -> Array:
+	var g: Gates = main.gates
+	main.ship.position = Vector3(90000, 0, 90000)
+	g._start(seed_v, 1.0)
+	main.run.day = 1.0
+	var stops: Array = []
+	var worst := INF
+	var most := 0
+	var visits := {}
+	open_days = 0.0
+	all_days = 0.0
+	longest = 0.0
+	worst_share = 0.0
+	for p in g.ships.size():
+		for e in [g.ships[p]["a"], g.ships[p]["b"]]:
+			visits[int(e)] = int(visits.get(int(e), 0)) + 1
+	while main.run.day < 1.0 + days:
+		main.run.day += 0.05
+		for k in 3:
+			g._sched_step(2.0)
+			_note(g, stops, visits)
+		for p in g.ships.size():
+			all_days += 0.05
+			if int(g.ships[p]["phase"]) == Gates.P.PARKED:
+				open_days += 0.05
+		var here := 0
+		for i in g.gates.size():
+			if g.here(i):
+				here += 1
+				for j in range(i + 1, g.gates.size()):
+					if g.here(j) and (j >> 1) != (i >> 1):
+						var dd := (g.gates[i]["pos"] as Vector3).distance_to(g.gates[j]["pos"])
+						if dd < 700.0 and dd < worst:
+							print("LOG close day %.1f gates %d %d %.0f phases %d %d" % [main.run.day, i, j, dd, int(g.ships[i >> 1]["phase"]), int(g.ships[j >> 1]["phase"])])
+						worst = minf(worst, dd)
+		most = maxi(most, here)
+	return [stops, worst, most, visits]
+
+
+var open_days := 0.0
+var all_days := 0.0
+var longest := 0.0 # days, leaving to open
+var worst_share := 0.0 # a journey against its stop's life (journey + park)
+
+
+func _note(g: Gates, stops: Array, visits: Dictionary) -> void:
+	for p in g.ships.size():
+		var sh: Dictionary = g.ships[p]
+		if int(sh["phase"]) == Gates.P.LEAVING and not sh.has("_seen_dep"):
+			sh["_seen_dep"] = true
+			var j := float(sh["open_at"]) + Gates.OPEN_DAYS - float(sh["dep"])
+			longest = maxf(longest, j)
+			worst_share = maxf(worst_share, j / (j + float(sh["park"])))
+		elif int(sh["phase"]) != Gates.P.LEAVING:
+			sh.erase("_seen_dep")
+		if int(sh["phase"]) != Gates.P.ARRIVING:
+			continue
+		var key := "%d:%d" % [p, int(sh["n"])]
+		if stops.has(key):
+			continue
+		stops.append(key)
+		stops.append("%s %s-%s" % [key, g._end_name(int(sh["a"])), g._end_name(int(sh["b"]))])
+		for e in [sh["a"], sh["b"]]:
+			visits[int(e)] = int(visits.get(int(e), 0)) + 1
+
+
+func _log() -> void:
+	var t0 := Time.get_ticks_msec()
+	var r: Array = _sim(150.0, 777)
+	var ms := Time.get_ticks_msec() - t0
+	var stops: Array = r[0]
+	var names: Array = []
+	for k in range(1, stops.size(), 2):
+		names.append(stops[k])
+	print("LOG stops: ", names)
+	var vis: Dictionary = r[3]
+	var vl: Array = []
+	for e in vis.keys():
+		vl.append("%s %d" % [main.gates._end_name(int(e)), int(vis[e])])
+	print("LOG visits: ", ", ".join(vl))
+	print("LOG places never visited: ", Data.SYSTEMS.size() + 1 - vis.size(), " of ", Data.SYSTEMS.size() + 1)
+	_check("log: never more than six tubes", int(r[2]) <= 6, "most %d" % int(r[2]))
+	_check("log: no two tubes within 700", float(r[1]) >= 700.0, "closest %.0f" % float(r[1]))
+	_check("log: they move (several stops each)", names.size() >= 12, "%d stops in 150 days" % names.size())
+	print("LOG open %.0f%% of the time, longest journey %.1f days, worst journey share %.0f%%" % [100.0 * open_days / maxf(all_days, 0.001), longest, 100.0 * worst_share])
+	_check("log: journeys at most about a third of a stop", worst_share <= 0.45, "%.0f%%" % (100.0 * worst_share))
+	print("LOG 150 days simulated in %d ms" % ms)
+	var r2: Array = _sim(150.0, 777)
+	_check("log: same seed, same stops", str(r2[0]) == str(r[0]))
+	var r3: Array = _sim(150.0, 778)
+	_check("log: another seed, other stops", str(r3[0]) != str(r[0]))
+	main.gates._start(main.rng.randi(), main.run.day)
+
+
+## A pair whose day has come waits while the ship sits in its tube, and goes once the ship is clear.
+func _wait() -> void:
+	var g: Gates = main.gates
+	var i := -1
+	for k in g.gates.size():
+		if g.here(k) and g.parked(k):
+			i = k
+			break
+	if i < 0:
+		_check("wait: a parked tube", false)
+		return
+	var p := i >> 1
+	main.ship.position = g.gates[i]["pos"]
+	main.ship.speed = 0.0
+	main.hud.lever.set_lever(0.0)
+	g.ships[p]["until"] = main.run.day - 0.1
+	for k in 30:
+		await process_frame
+		main.ship.position = g.gates[i]["pos"] # (held in the bore)
+		main.ship.speed = 0.0
+	_check("wait: does not leave with the ship inside", int(g.ships[p]["phase"]) == Gates.P.PARKED)
+	main.ship.position += Vector3(4000, 0, 4000)
+	for k in 10:
+		await process_frame
+	_check("wait: leaves once the ship is clear", int(g.ships[p]["phase"]) == Gates.P.LEAVING)
+
+
+## A course through a tube that then leaves: dropped and planned again (and the new plan does not use it).
+func _replan() -> void:
+	var g: Gates = main.gates
+	# a goal far across the map, from beside a parked tube's mouth, so the plan takes it
+	var i := -1
+	for k in g.gates.size():
+		if g.here(k) and g.parked(k):
+			i = k
+			break
+	if i < 0:
+		_check("replan: a parked tube", false)
+		return
+	main.run.gold = 5000
+	main.ship.position = g.entry(i, 1.0) - (g.gates[i]["axis"] as Vector3) * 200.0
+	var to := int(g.gates[i]["to"])
+	var target := -1
+	var bd := INF
+	for pl in Data.PLANETS.size():
+		if Data.is_market(pl):
+			var d := Data.planet_pos(pl).distance_to(g.gates[to]["pos"])
+			if d < bd:
+				bd = d
+				target = pl
+	main.hud.map.course_to(target, false)
+	var used := false
+	for v: Dictionary in main.course_via:
+		used = used or (int(v["gate"]) >> 1) == (i >> 1)
+	_check("replan: the plan goes through the tube", used, "via %d" % main.course_via.size())
+	g.ships[i >> 1]["until"] = main.run.day - 0.1
+	main.ship.position += Vector3(6000, 0, 0) # (away, so it can go)
+	for k in 6:
+		await process_frame
+	main.course_point()
+	var still := false
+	for v: Dictionary in main.course_via:
+		still = still or (int(v["gate"]) >> 1) == (i >> 1)
+	_check("replan: dropped once it leaves", not still and main.course == target, "via %d" % main.course_via.size())
+
+
+## Puts pair 0 at ends a and b (set straight, parked).
+func _place(a: int, b: int) -> bool:
+	var g: Gates = main.gates
+	var f := g._fit(a, b, 0, false)
+	if f.is_empty():
+		return false
+	g.ships[0]["next"] = f
+	g.ships[0]["legs"] = []
+	g._arrive(0, main.run.day)
+	g.ships[0]["phase"] = Gates.P.PARKED
+	g.ships[0]["until"] = main.run.day + 50.0
+	for k in 2:
+		g.gates[k]["open"] = 1.0
+		g.gates[k]["lit"] = 0.0
+		g.gates[k]["burn"] = 0.0
+	g._set_node(0)
+	g._set_node(1)
+	return true
+
+
+## Every end, the core first, then the systems furthest out first.
+func _ends() -> Array:
+	var ss: Array = range(Data.SYSTEMS.size())
+	ss.sort_custom(func(x, y): return Data.system_pos(x).length() > Data.system_pos(y).length())
+	return [Gates.CORE] + ss
+
+
+## One pair far apart (the core and the furthest system it fits with), flown both ways, then turned back halfway.
+func _cross() -> void:
+	var g: Gates = main.gates
+	var placed := false
+	for a in _ends():
+		for b in _ends():
+			if a != b and not placed and _place(a, b):
+				placed = true
+				print("PAIR %s - %s" % [g._end_name(a), g._end_name(b)])
+	if not placed:
+		_check("cross: placed", false)
+		return
+	for back in [false, true]:
+		await _through(back, "back" if back else "out")
+	await _turn_back()
+
+
+## Through pair 0 from gate 0 (or back from gate 1) at cruise, watching the ship's place on screen across the plane.
+func _through(back: bool, what: String) -> void:
+	var g: Gates = main.gates
+	var i := 1 if back else 0
+	var j := 1 - i
+	var gi: Dictionary = g.gates[i]
+	var ax: Vector3 = (gi["axis"] as Vector3) * (-1.0 if back else 1.0)
+	main.orbit_planet = -1
+	main.ship.sphere = false
+	main.ship.basis = Basis()
+	main.ship.position = (gi["pos"] as Vector3) - ax * (Gates.HALF + 60.0)
+	main.ship.heading = atan2(-ax.x, -ax.z)
+	main.ship.rotation.y = main.ship.heading
+	main.ship.speed = main.ship.max_speed
+	main.hud.lever.set_lever(1.0)
+	g.cam_shift = Vector3.ZERO
+	g._cam_last = Vector3.INF
+	g._cam_gate = -1
+	g._met_run = main.run # (paid before: passes pay by themselves)
+	g.reset()
+	main.run.gold = 5000
+	main._follow_cam(1.0, true)
+	var jump := 0.0
+	var last := Vector2.INF
+	var crossed := false
+	var speed0: float = main.ship.max_speed
+	var head0: float = main.ship.heading
+	var shot := false
+	var diffs: Array[float] = [] # picture change frame to frame from just before the plane until the camera is across
+	var cross_at := -1
+	var pic: Image = null
+	for k in 900:
+		var was: Vector3 = main.ship.position
+		await process_frame
+		if g._rel(i, was)[0] * (-1.0 if back else 1.0) > -80.0 and shot:
+			main.hud.visible = false # (the 3D picture only: no labels or toasts)
+			await RenderingServer.frame_post_draw
+			var im := root.get_texture().get_image()
+			im.resize(39, 84, Image.INTERPOLATE_BILINEAR)
+			if pic != null:
+				diffs.append(_diff(pic, im))
+			pic = im
+		var sp: Vector2 = main.cam.unproject_position(main.ship.global_position - g.cam_shift) # (where it is seen: through the mouth while the camera is behind)
+		if last != Vector2.INF:
+			if sp.distance_to(last) > 40.0 and "--debug" in args:
+				print("DBG step %.1f at frame %d along %.0f" % [sp.distance_to(last), k, g._rel(i, main.ship.position)[0]])
+			jump = maxf(jump, sp.distance_to(last))
+		last = sp
+		if k % 30 == 0 and "--debug" in args:
+			var rr: Array = g._rel(i, main.ship.position)
+			print("DBG fly %d along %.0f lat %.1f v %.1f shut %s state %d" % [k, rr[0], (rr[1] as Vector3).length(), main.ship.speed, g.is_shut(i), main.state])
+		if not shot and g._rel(i, was)[0] * (-1.0 if back else 1.0) > -100.0 and not crossed:
+			await _shot("cross_%s_in" % what.replace(">", "").replace("-", "m"))
+			shot = true
+		if main.ship.position.distance_to(was) > 600.0:
+			crossed = true
+			cross_at = diffs.size()
+			for q in 150:
+				await process_frame
+				if q < 100:
+					await RenderingServer.frame_post_draw
+					var im := root.get_texture().get_image()
+					im.resize(39, 84, Image.INTERPOLATE_BILINEAR)
+					diffs.append(_diff(pic, im))
+					pic = im
+				if q % 10 == 0 and "--debug" in args:
+					print("DBG q %d shift %s camgate %d step %.1f" % [q, g.cam_shift, g._cam_gate, jump])
+				var sq: Vector2 = main.cam.unproject_position(main.ship.global_position - g.cam_shift)
+				jump = maxf(jump, sq.distance_to(last))
+				last = sq
+			main.hud.visible = true
+			await _shot("cross_%s_out" % what.replace(">", "").replace("-", "m"))
+			break
+	_check("cross %s: through" % what, crossed)
+	if not crossed:
+		return
+	_check("cross %s: same heading" % what, absf(wrapf(main.ship.heading - head0, -PI, PI)) < 0.15)
+	_check("cross %s: same speed" % what, absf(main.ship.speed - speed0) < 2.0, "%.1f" % main.ship.speed)
+	_check("cross %s: ship steady on screen" % what, jump < 25.0, "biggest step %.1f px" % jump)
+	_check("cross %s: camera across" % what, g.cam_shift == Vector3.ZERO)
+	var sorted := diffs.duplicate()
+	sorted.sort()
+	var med: float = sorted[sorted.size() / 2] if not sorted.is_empty() else 0.0
+	var worst := 0.0
+	var at := -1
+	for k in diffs.size():
+		if diffs[k] > worst:
+			worst = diffs[k]
+			at = k - cross_at
+	_check("cross %s: picture steady across the plane" % what, worst < maxf(med * 4.0, 0.03),
+		"biggest change %.3f (frame %d from the crossing), typical %.3f" % [worst, at, med])
+	_check("cross %s: active system is the far end's" % what, int(g.gates[j]["home"]) < 0 or main.active_system == int(g.gates[j]["home"]),
+		"active %d home %d" % [main.active_system, int(g.gates[j]["home"])])
+
+
+## The chart, pulled out: the highliners (days left, the next stop near the end), and a route to a far world that
+## the planner takes through a tube.
+func _chart() -> void:
+	var g: Gates = main.gates
+	main.run.gold = 5000
+	# pair 0 from the home system to the furthest system it fits with
+	var home := Data.planet_system(0)
+	var far_end := -1
+	for b in _ends():
+		if far_end < 0 and b >= 0 and b != home and _place(home, b):
+			far_end = b
+	print("CHART pair 0: %s - %s" % [g._end_name(home), g._end_name(far_end)])
+	g.ships[1]["until"] = main.run.day + 2.0 # (one near its end: its next stop shows)
+	main.open_map()
+	for k in 90:
+		await process_frame
+	var map = main.hud.map
+	map._ease_to(Vector2(main.ship.position.x, main.ship.position.z), map._scale_for(5000.0))
+	for k in 60:
+		await process_frame
+	await _shot("chart")
+	var best := MapUI.capital(far_end) if far_end >= 0 else -1
+	var used := false
+	if best >= 0:
+		var r: Dictionary = map.plan(Data.planet_pos(best))
+		used = not (r["via"] as Array).is_empty()
+	_check("chart: a route to the far end goes through the tube", used)
+	if best >= 0:
+		map._pick(map._sel_planet(best), true)
+	for k in 40:
+		await process_frame
+	await _shot("chart_route")
+	main.close_map()
+	for k in 60:
+		await process_frame
+
+
+## A pair leaving and one tube passing the ship on its way (the ship set 140 off the middle of its way, nose to it),
+## then its arrival: frames (event_pass_NNN.png every third frame with --film) and checks that it really flies (no
+## jump), makes a bow wave (the lens is on), passes the ship without the ship inside its hull or shoved hard, and
+## opens at the new place with its partner.
+func _event() -> void:
+	var g: Gates = main.gates
+	var p := 0
+	g._leave(p, main.run.day)
+	if int(g.ships[p]["phase"]) != Gates.P.LEAVING:
+		_check("event: pair 0 leaves", false)
+		return
+	var leg: Dictionary = g.ships[p]["legs"][0]
+	var w := Gates._on_way(leg, minf(700.0, float(leg["len"]) * 0.5))
+	var dir: Vector3 = (w[1] as Vector3) * float(leg["sgn"])
+	var side := Vector3(-dir.z, 0.0, dir.x)
+	main.orbit_planet = -1
+	main.ship.sphere = false
+	main.ship.basis = Basis()
+	main.ship.position = (w[0] as Vector3) + side * 140.0
+	main.ship.heading = atan2(dir.x, dir.z)
+	main.ship.rotation.y = main.ship.heading
+	main.ship.speed = 0.0
+	main.hud.lever.set_lever(0.0)
+	main._follow_cam(1.0, true)
+	var film := "--film" in args
+	var lens_seen := false
+	var jump := 0.0
+	var shove := 0.0
+	var closest := INF
+	var inside := 0
+	var last: Vector3 = g.gates[0]["pos"]
+	var ship_last: Vector3 = main.ship.position
+	var pad: float = main.ship_beam()
+	for k in 900:
+		await process_frame
+		main.ship.speed = 0.0
+		var gp: Vector3 = g.gates[0]["pos"]
+		jump = maxf(jump, gp.distance_to(last))
+		last = gp
+		shove = maxf(shove, main.ship.position.distance_to(ship_last))
+		ship_last = main.ship.position
+		lens_seen = lens_seen or (main.galaxy._ribbon.visible and main.galaxy.lens_on())
+		var ax: Vector3 = g.gates[0]["axis"]
+		var q := Geometry3D.get_closest_point_to_segment(main.ship.position, gp - ax * Gates.HALF, gp + ax * Gates.HALF)
+		var gap := q.distance_to(main.ship.position) - Gates.OUTER - pad
+		closest = minf(closest, gap)
+		if gap < -1.0:
+			inside += 1
+		if "--debug" in args and k % 30 == 0:
+			print("EV %d day %.2f phase %d tube %s ship %s gap %.0f open %.2f burn %.2f" % [k, main.run.day, int(g.ships[p]["phase"]), gp, main.ship.position, gap, float(g.gates[0].get("open", 1)), float(g.gates[0].get("burn", 0))])
+		if film and k % 3 == 0:
+			await _shot("event_pass_%03d" % (k / 3))
+		if k > 200 and gap > 600.0 and int(g.ships[p]["phase"]) == Gates.P.AWAY:
+			break
+	print("EVENT largest step %.1f, ship moved at most %.2f a frame, closest gap %.0f" % [jump, shove, closest])
+	_check("event: it flies (no jumps)", jump < Gates.SPEED / Main.DAY_SECONDS / 30.0 * 2.5, "%.1f a frame" % jump)
+	_check("event: a bow wave as it goes", lens_seen)
+	_check("event: the ship never inside its hull", inside == 0, "%d frames" % inside)
+	_check("event: the ship eased, not shoved", shove < 4.0, "%.2f a frame" % shove)
+	# its arrival: on to just before it opens, then watched opening
+	var sh: Dictionary = g.ships[p]
+	var to_a: Vector3 = sh["next"]["pa"]
+	var to_b: Vector3 = sh["next"]["pb"]
+	main.ship.position = Vector3(90000, 0, 90000)
+	main.run.day = float(sh["open_at"]) - 0.2
+	for k in 400:
+		await process_frame
+		if int(sh["phase"]) == Gates.P.PARKED:
+			break
+	var at_new: bool = (g.gates[0]["pos"] as Vector3).distance_to(to_a) < 1.0 and (g.gates[1]["pos"] as Vector3).distance_to(to_b) < 1.0
+	_check("event: parked again at the new places, both ends", int(sh["phase"]) == Gates.P.PARKED and at_new)
+	_check("event: open", float(g.gates[0].get("open", 0.0)) > 0.99 and float(g.gates[1].get("open", 0.0)) > 0.99)
+
+
+## Mean colour change between two small pictures (0..1).
+func _diff(a: Image, b: Image) -> float:
+	var sum := 0.0
+	for y in a.get_height():
+		for x in a.get_width():
+			var c := a.get_pixel(x, y) - b.get_pixel(x, y)
+			sum += absf(c.r) + absf(c.g) + absf(c.b)
+	return sum / (3.0 * a.get_width() * a.get_height())
+
+
+## In through gate 0, then turned round inside the far tube and back through: charged once.
+func _turn_back() -> void:
+	var g: Gates = main.gates
+	g.reset()
+	g._met_run = null
+	g._granted = 0
+	main.run.gold = 5000
+	var gi: Dictionary = g.gates[0]
+	var ax: Vector3 = gi["axis"]
+	main.ship.position = (gi["pos"] as Vector3) - ax * 60.0
+	main.ship.heading = atan2(-ax.x, -ax.z)
+	main.ship.rotation.y = main.ship.heading
+	main.ship.speed = main.ship.max_speed
+	g.cam_shift = Vector3.ZERO
+	g._cam_last = Vector3.INF
+	main._follow_cam(1.0, true)
+	var through := false
+	for k in 300:
+		var was: Vector3 = main.ship.position
+		await process_frame
+		if main.ship.position.distance_to(was) > 600.0:
+			through = true
+			break
+	var gold_after: int = main.run.gold
+	# about: straight back toward the plane
+	main.ship.heading = atan2(ax.x, ax.z)
+	main.ship.rotation.y = main.ship.heading
+	var back := false
+	for k in 400:
+		var was: Vector3 = main.ship.position
+		await process_frame
+		if main.ship.position.distance_to(was) > 600.0:
+			back = true
+			break
+	_check("turn back: through and back", through and back)
+	_check("turn back: charged once", main.run.gold == gold_after and gold_after == 5000 - g.toll(0), "gold %d" % main.run.gold)

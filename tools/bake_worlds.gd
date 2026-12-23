@@ -59,7 +59,7 @@ func _initialize() -> void:
 			H = W / 2
 			var img := _bake_one(look)
 			img.convert(Image.FORMAT_RGB8)
-			img.save_png(outdir.path_join("%s%s.png" % [nm.to_lower(), suffix]))
+			img.save_png(outdir.path_join("%s%s.png" % [D.planet_key(i), suffix]))
 			print("wrote %s at %d" % [nm, W])
 		quit()
 		return
@@ -72,7 +72,7 @@ func _initialize() -> void:
 		var look: Dictionary = D.PLANETS[i]["look"]
 		if not look.has("gen") or (not only.is_empty() and not only.has(nm)):
 			continue
-		var key := nm.to_lower()
+		var key := D.planet_key(i) # the map's file name (renamed worlds keep their old one)
 		var src := "res://assets/planets/%s_surface.png" % key
 		if FileAccess.file_exists(src) and not FileAccess.file_exists(ret + "/%s_surface.png" % key):
 			DirAccess.copy_absolute(ProjectSettings.globalize_path(src), ret + "/%s_surface.png" % key)
@@ -1024,6 +1024,27 @@ func _desert(look: Dictionary, g: Dictionary) -> Image:
 		rax = Vector3(cos(la) * sin(lo), sin(la), cos(la) * cos(lo))
 		rmid = rax.cross(Vector3.UP).normalized()
 	var terr := float(g.get("terraces", 0.0))
+	# glass and embers (Solferine, 2026-12-23): "glass" sharpens the crests into a pale gleam over near-black troughs;
+	# "veins" draws thin broken curling fissures glowing ember red (their share goes in the liquid channel, so a look
+	# with "liquid": "lava" lights them on the night side too) and "specks" a few hot pinpoints
+	var glass := float(g.get("glass", 0.0))
+	var gleam := _c(g.get("gleam", Color(1.0, 0.45, 0.45)))
+	var veins := float(g.get("veins", 0.0))
+	var vein_w := float(g.get("vein_w", 0.035))
+	var hot := _c(g.get("hot", Color(1.0, 0.12, 0.06)))
+	var pale := _c(g.get("pale", Color(1.0, 0.65, 0.35)))
+	var nvein := _noise(sd + 70, float(g.get("vein_f", 2.2)), 4)
+	var nvwarp := _noise(sd + 71, 1.4, 3)
+	var nbreak := _noise(sd + 72, 5.0, 3)
+	var nspeck := FastNoiseLite.new()
+	nspeck.seed = sd + 73
+	nspeck.noise_type = FastNoiseLite.TYPE_CELLULAR
+	nspeck.frequency = float(g.get("speck_f", 40.0))
+	nspeck.fractal_type = FastNoiseLite.FRACTAL_NONE
+	nspeck.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
+	var nspeck_on: FastNoiseLite = nspeck.duplicate() # the same cells read as one value each: only a few get a speck
+	nspeck_on.cellular_return_type = FastNoiseLite.RETURN_CELL_VALUE
+	var specks := float(g.get("specks", 0.0))
 	for y in H:
 		for x in W:
 			var j := y * W + x
@@ -1112,8 +1133,28 @@ func _desert(look: Dictionary, g: Dictionary) -> Image:
 				var hue := 0.5 + 0.5 * sin(ph * 0.5 + nd.get_noise_3dv(pw) * 4.0)
 				var tint := Color(0.2, 0.95, 0.9).lerp(Color(0.72, 0.4, 1.0), hue)
 				col = col.lerp(col * tint * 1.6, irid * erg * (0.25 + 0.35 * dune))
+			var ember := 0.0
+			if glass > 0.0:
+				# smooth dark glass: troughs pulled toward black, a thin bright sheen on each crest's lit side
+				col = col.lerp(col * 0.55, glass * dark * 0.8)
+				col = col.lerp(gleam, glass * pow(crest, 9.0) * lit * strength * 0.55)
+			if veins > 0.0:
+				# fissures: where a curled, warped field crosses zero, thin and broken, more in the low dark ground
+				var vq := _warp(_warp(p, nvwarp, 0.5), nwind, 0.3)
+				var f := absf(nvein.get_noise_3dv(vq))
+				var line := smoothstep(vein_w, vein_w * 0.25, f)
+				var keep := smoothstep(-0.15, 0.25, nbreak.get_noise_3dv(vq * 1.3))
+				var low := 0.55 + 0.45 * (1.0 - massif)
+				ember = clampf(line * keep * low * veins, 0.0, 1.0)
+				var core := smoothstep(vein_w * 0.45, 0.0, f) * keep
+				col = col.lerp(hot.lerp(pale, core * 0.5), ember)
+			if specks > 0.0:
+				var sp := smoothstep(0.014, 0.004, nspeck.get_noise_3dv(p)) * (1.0 if nspeck_on.get_noise_3dv(p) > 0.993 else 0.0) * smoothstep(1.35, 1.0, absf(lat))
+				sp *= specks
+				col = col.lerp(pale, sp)
+				ember = maxf(ember, sp)
 			cols[j] = col
-			liq[j] = 0.0
+			liq[j] = ember
 	return _pack(cols, liq)
 
 

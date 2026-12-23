@@ -478,7 +478,7 @@ func _work_out_days() -> void:
 	var per_day := maxf(main.run.max_speed(), 1.0) * Main.DAY_SECONDS
 	for p in Data.markets():
 		if map != null:
-			var r: Dictionary = map.plan(Data.planet_pos(p), Data.system_layer(Data.planet_system(p)))
+			var r: Dictionary = map.plan(Data.planet_pos(p))
 			_days[p] = int(r["days"])
 		else:
 			_days[p] = ceili(main.ship.position.distance_to(Data.planet_pos(p)) / per_day)

@@ -1,0 +1,3 @@
+# Godot writes .import files with LF line endings on every import; checked out as CRLF (core.autocrlf) every one of
+# them then showed as changed after any --import or editor run. Kept LF here so they stay clean.
+*.import text eol=lf

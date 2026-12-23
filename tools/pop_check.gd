@@ -200,7 +200,7 @@ func _run() -> void:
 	var most := -1
 	for ri in lanes.routes.size():
 		var r: Dictionary = lanes.routes[ri]
-		if r["kind"] != "lane" or int(r["layer"]) != Data.current_layer:
+		if r["kind"] != "lane":
 			continue
 		var n := 0
 		for g in lanes.groups:
@@ -270,7 +270,7 @@ func _sheet(r: Dictionary) -> void:
 	var best := INF
 	for gg in lanes.groups:
 		var rr: Dictionary = lanes.routes[gg["route"]]
-		if rr["kind"] != "lane" or gg["kind"] != "convoy" or gg["chase"] != null or int(gg["layer"]) != Data.current_layer:
+		if rr["kind"] != "lane" or gg["kind"] != "convoy" or gg["chase"] != null:
 			continue
 		var mid := absf(float(gg["d"]) / float(rr["len"]) - 0.35) # (early on its lane, so it has the lane ahead of it)
 		if float(rr["len"]) > 2500.0 and mid < best:

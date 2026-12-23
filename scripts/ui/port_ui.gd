@@ -36,8 +36,13 @@ var _gold: Label
 var _hold: HoldBar
 var _hold_l: Label
 var _fuel: ProgressBar
+var bubble: SpiceBubble # the tank, a bubble of spice fluid (a spice card dropped on it fills it: TradeExchange)
 var _fuel_l: Label
 var _fill: Button
+var _burn: Button # burn a spice card for fuel (the trade page)
+var _leave_b: Button # leaving from the upgrades and ships pages, where the trade page's deny/leave key stands
+var _header_set := Vector2.INF # where the entrance last put the header (it slides down with the cargo tray)
+var _header_home := Vector2.ZERO
 var _fill_l: Label
 var _readouts: Array[Control] = [] # the header's money, hold and tank rows: HoldView reads them out on the trade page
 var _holdv: HoldView # your ship over the port, its hold open with the cargo cards in it (the trade page, held upright)
@@ -66,6 +71,7 @@ var _buy_b: Button
 var _sell_l: Label
 var _buy_l: Label
 var _yard: ScrollContainer
+var _parts: PartsPage # the upgrades tab: ship parts (the card game's; the ship viewer opens from its ship key)
 var _ups: Dictionary = {}
 var _repair: Dictionary = {}
 var _ships: VBoxContainer
@@ -124,6 +130,12 @@ func _ready() -> void:
 		_count = [a, b, 0.0]) # (the money counts from before to after; while a deal is pending it shows what you have now)
 	_pages.add_child(_exchange)
 	_build_yard()
+	_parts = PartsPage.new()
+	_parts.name = "Parts"
+	_parts.port = self
+	_parts.visible = false
+	_parts.changed.connect(refresh)
+	_pages.add_child(_parts)
 	_build_ships()
 	_build_dock()
 	_side = VBoxContainer.new()
@@ -173,6 +185,7 @@ func _build_header() -> void:
 	# money, hold and day on one row (the trade page hides the name row: the name stands on the planet's crest there,
 	# TradeExchange; the cards get the height). While goods are pending the money and the hold show what they will be.
 	var r2 := HBoxContainer.new()
+	_r2 = r2
 	r2.add_theme_constant_override("separation", 8)
 	col.add_child(r2)
 	_coin = Icon.make("coin", 44)
@@ -195,12 +208,21 @@ func _build_header() -> void:
 	r2.add_child(_day)
 	# the tank (spice is fuel): its level and one tap to fill it, hold spice first, then bought here
 	var r3 := HBoxContainer.new()
+	_r3 = r3
 	r3.add_theme_constant_override("separation", 8)
 	col.add_child(r3)
 	r3.alignment = BoxContainer.ALIGNMENT_END
 	var fuel_icon := Icon.make("fuel", 44)
 	r3.add_child(fuel_icon)
 	_readouts.append(fuel_icon)
+	# the tank as a bubble of spice fluid (the user, 2026-12-23: "The fuel gauge should be a little bubble filled with
+	# your spice melange fluid"); the old icon and bar are kept, hidden
+	fuel_icon.visible = false
+	bubble = SpiceBubble.new()
+	bubble.name = "SpiceBubble"
+	bubble.custom_minimum_size = Vector2(64, 64)
+	bubble.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r3.add_child(bubble)
 	_fuel = ProgressBar.new()
 	_fuel.show_percentage = false
 	_fuel.custom_minimum_size = Vector2(120, 34)
@@ -230,6 +252,18 @@ func _build_header() -> void:
 		main.run.fill(planet)
 		refresh())
 	r3.add_child(_fill)
+	# burning a spice card (J, Q, K) for fuel, on purpose only (TradeExchange.burn_mode: pick a card, confirm); a tap
+	# on the tank's bar does the same
+	_burn = Icon.button("fire", Vector2(96, 96))
+	_burn.name = "Burn"
+	_burn.theme_type_variation = "RoundButton"
+	_burn.visible = false
+	_burn.pressed.connect(func() -> void: _exchange.burn_mode(true))
+	r3.add_child(_burn)
+	r3.move_child(_burn, r3.get_children().find(_fill))
+	_fuel.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and (e as InputEventMouseButton).pressed and tab == 0 and _exchange.can_burn():
+			_exchange.burn_mode(true))
 
 
 func _build_tabs() -> void:
@@ -249,13 +283,28 @@ func _build_tabs() -> void:
 	_launch = Icon.button("leave", Vector2(150, 100)) # (the flight's leave symbol, so leaving always looks the same)
 	_launch.name = "Launch"
 	_launch.theme_type_variation = "BuyButton"
-	_launch.pressed.connect(func() -> void:
-		if tab == 0 and _exchange.is_visible_in_tree():
-			if not _exchange.entering() or _exchange.phase(0.0, 1.0) >= 1.0:
-				_exchange.leave(func() -> void: main.undock()) # (the entrance played backwards, then up and away)
-		else:
-			main.undock())
+	_launch.pressed.connect(launch)
+	_launch.visible = false
 	_tabs.add_child(_launch)
+	# no launch key in the row (the user, 2026-12-23: "remove the bottom right leave button, thats what the x and check
+	# are for"): the trade page's deny key leaves when nothing is in the deal; on the other pages _leave_b stands in
+	# the same place. (_launch is kept, hidden, for tools that press it.)
+	_leave_b = Icon.button("leave", Vector2(96, 96))
+	_leave_b.name = "Leave"
+	_leave_b.theme_type_variation = "RoundButton"
+	_leave_b.visible = false
+	_leave_b.top_level = true
+	_leave_b.pressed.connect(launch)
+	add_child.call_deferred(_leave_b)
+
+
+## Leaves the planet: on the trade page the entrance plays backwards first.
+func launch() -> void:
+	if tab == 0 and _exchange.is_visible_in_tree():
+		if not _exchange.entering() or _exchange.phase(0.0, 1.0) >= 1.0:
+			_exchange.leave(func() -> void: main.undock()) # (the entrance played backwards, then up and away)
+	else:
+		main.undock()
 
 
 func _build_market() -> void:
@@ -607,6 +656,7 @@ func _arrange(wide: bool, force := false) -> void:
 func _process(delta: float) -> void:
 	_step_holdv()
 	_step_entrance(delta)
+	_step_tray()
 	if not visible:
 		return
 	if _market.visible:
@@ -640,7 +690,7 @@ func open(p: int) -> void:
 		set_skin(s)
 	_hulls.clear()
 	for h in Data.HULLS.size():
-		if Data.for_sale(h) or h == main.run.kind:
+		if Data.for_sale_at(h, p) or h == main.run.kind: # (house ships only at their own system's ports)
 			_hulls.append(h)
 	_page = maxi(0, _hulls.find(main.run.kind))
 	_shown_hull = -1
@@ -674,12 +724,6 @@ func set_skin(s: String) -> void:
 
 func show_tab(t: int) -> void:
 	_stop_hold()
-	if t == 1 and main != null and main.hud != null and main.hud.viewer != null:
-		# the shipyard is the ship viewer now (it sells each component's next level); the list page is retired
-		for i in _tab_buttons.size():
-			_tab_buttons[i].set_pressed_no_signal(i == tab)
-		main.hud.open_viewer()
-		return
 	if t == 0 and tab != 0 and visible:
 		_exchange.enter(TradeExchange.ENTER_TAB) # (a short version coming back from another tab)
 	tab = t
@@ -688,7 +732,8 @@ func show_tab(t: int) -> void:
 	_market.visible = false # (retired: the exchange below)
 	_dock.visible = false
 	_exchange.visible = t == 0
-	_yard.visible = t == 1
+	_yard.visible = false # (retired: the parts page; component levels are in the ship viewer, from its ship key)
+	_parts.visible = t == 1
 	_ships.visible = t == 2
 	if t == 0:
 		_pick(clampi(picked, 0, Data.GOODS.size() - 1))
@@ -709,7 +754,8 @@ func refresh() -> void:
 	if tab == 0:
 		_exchange.refresh()
 	elif tab == 1:
-		_refresh_yard(run, pal)
+		_parts.band = _exchange.leave_key_rect()
+		_parts.refresh()
 	else:
 		_refresh_ships(run, pal)
 
@@ -727,21 +773,18 @@ func _refresh_header() -> void:
 	var cargo: Array = run.cargo
 	var gold_ok := true
 	var space_ok := true
-	if tab == 0 and _exchange != null and _exchange.pending.any(func(n: int) -> bool: return n != 0):
-		# what the money and the hold will be if the deal is accepted; the short one in red
-		var q := _exchange.quote()
-		if _holdv == null or not _holdv.visible:
-			gold = run.gold # (the deal line shows the change; the money counts to the new sum after accept)
-		else:
-			gold = q["gold"]
-		gold_ok = q["gold_ok"]
-		space_ok = q["space_ok"]
-		cargo = []
-		for g in run.cargo.size():
-			cargo.append(maxi(0, run.cargo[g] + _exchange.pending[g]))
+	var q := _exchange.deal_quote() if tab == 0 and _exchange != null else {}
+	if not q.is_empty():
+		# the hold as it will be if the deal is accepted; money or hold in red when short (the money itself shows what
+		# you have: the deal line shows the change, and the money counts to the new sum after accept)
+		gold_ok = String(q.why) != "gold"
+		space_ok = String(q.why) != "space"
+		cargo = _exchange.cargo_after()
 	var used := 0
 	for n in cargo:
 		used += int(n)
+	if not q.is_empty():
+		used = run.capacity() - int(q.space)
 	_gold.text = str(gold)
 	_gold.modulate = pal["text"] if gold_ok else pal["dear"]
 	_coin.modulate = Color.WHITE if gold_ok else pal["dear"]
@@ -753,14 +796,17 @@ func _refresh_header() -> void:
 	_fuel.value = run.fuel
 	_fuel.modulate = Data.good_color(Data.SPICE).lightened(0.2) if run.fuel > run.fuel_max() * 0.25 else Color(1, 0.45, 0.4)
 	_fuel_l.text = "%d/%d" % [floori(run.fuel + 0.001), int(run.fuel_max())]
+	_fuel.visible = false
+	bubble.level = run.fuel / maxf(1.0, run.fuel_max())
+	bubble.low = run.fuel <= run.fuel_max() * 0.25
 	if _holdv != null and _holdv.visible and _count.is_empty():
 		var now := 0
 		for n in run.cargo:
 			now += int(n)
 		_holdv.set_readouts(run.gold, gold, gold_ok, now, used, run.capacity(), run.fuel, run.fuel_max())
-	_fill.visible = run.fuel_gap() > 0.01
-	_fill_l.text = str(run.fill_cost(planet))
-	_fill.disabled = not run.can_fill(planet)
+	_fill.visible = false # (the tank fills only from spice cards: the user, "you should have to consume spice cards to
+	# fill it up"; on the trade page a spice card dropped on the tank's bubble, TradeExchange)
+	_burn.visible = false
 
 
 ## The ship-and-hold scene (HoldView, the hold agent's) over the header and the cargo half: on the trade page,
@@ -836,6 +882,100 @@ func _step_entrance(delta: float) -> void:
 			_refresh_header()
 
 
+## The cargo tray (TradeExchange._Tray) takes the header as its upper rim on the trade page held upright: the header's
+## own frame hides, the tray is drawn round it, and in the entrance it slides down with the tray. On the other pages
+## the leave key stands where the trade page's deny/leave key is.
+var _header_dy := 0.0
+var _r2: HBoxContainer # money, hold and day
+var _r3: HBoxContainer # the tank
+var _slim := false
+
+
+## On the trade page the header is the tray's rim: one slim line (money, hold count, day, tank), no hold bar (the
+## lamps on the tray's lip count the places), so the cards get the height. Elsewhere the two rows as before.
+func _set_slim(on: bool) -> void:
+	if on == _slim or _r2 == null:
+		return
+	_slim = on
+	var from := _r3 if on else _r2
+	var to := _r2 if on else _r3
+	var moving: Array = []
+	for c in from.get_children():
+		if not on and c.get_index() < _r2.get_children().find(_day) + 1:
+			continue
+		moving.append(c)
+	for c: Node in moving:
+		from.remove_child(c)
+		to.add_child(c)
+	_r3.visible = not on
+	_hold.visible = not on
+	_fuel.custom_minimum_size.x = 70.0 if on else 120.0
+	_fill.custom_minimum_size.x = 150.0 if on else 190.0
+
+
+func _step_tray() -> void:
+	var on := visible and tab == 0 and not landscape and planet >= 0 and _exchange.is_visible_in_tree() \
+			and not Skins.use_v1 and (_holdv == null or not _holdv.visible)
+	if _header.position != _header_set:
+		_header_home = _header.position # (laid out afresh by its box)
+		_header_dy = 0.0
+	_set_slim(on)
+	_header_under(on and _exchange.flip())
+	# under the hand its frame is the tray's: no padding of its own (the planet's cards get the height)
+	if on and _exchange.flip():
+		if not _header.has_theme_stylebox_override("panel"):
+			var sb := StyleBoxEmpty.new()
+			sb.content_margin_left = 20.0
+			sb.content_margin_right = 20.0
+			sb.content_margin_top = 2.0
+			sb.content_margin_bottom = 10.0
+			_header.add_theme_stylebox_override("panel", sb)
+	elif _header.has_theme_stylebox_override("panel"):
+		_header.remove_theme_stylebox_override("panel")
+	if on:
+		var k := _exchange.tray_k()
+		_header_dy = (1.0 - k) * _exchange.tray_from()
+		_header.self_modulate.a = 0.0
+		_header.modulate.a = minf(1.0, k * 2.0)
+		var r := _header.get_global_rect()
+		var lift := (_header.position.y - _header_home.y) * _body.scale.y
+		r.position.y -= lift
+		_exchange.set_rim(r, (_r2.get_global_rect().position.y if _exchange.flip() else _r2.get_global_rect().end.y) - lift)
+	else:
+		_header_dy = 0.0
+		_header.self_modulate.a = 1.0
+		_header.modulate.a = 1.0
+		_exchange.set_rim(Rect2())
+	_header.position = _header_home + Vector2(0, _header_dy)
+	_header_set = _header.position
+	if _leave_b != null:
+		var show := visible and tab != 0 and planet >= 0 and main != null and main.state == Main.S.PORT
+		_leave_b.visible = show
+		if show:
+			var r := _exchange.leave_key_rect()
+			if landscape: # (sideways the deny key stands mid-screen, over the ship's view: here above the tabs instead)
+				var tr := _tabs.get_global_rect()
+				var sz := Vector2(96, 96) * _body.scale
+				r = Rect2(Vector2(tr.position.x, tr.position.y - sz.y - 12.0 * _body.scale.y), sz)
+			elif r.size.x < 8.0:
+				r = Rect2(Vector2(20, _tabs.get_global_rect().position.y - 120.0), Vector2(96, 96) * _body.scale)
+			_leave_b.position = r.position
+			_leave_b.size = r.size
+
+
+## With the planet on top (TradeExchange.flip) the header is the tray's lower rim: just over the tabs, under the page.
+func _header_under(on: bool) -> void:
+	if landscape or _header.get_parent() != _box:
+		return
+	var at := _pages.get_index() + (1 if on else -1)
+	if on and _dock.get_parent() == _box:
+		at = maxi(at, _dock.get_index())
+	if (_header.get_index() > _pages.get_index()) == on:
+		return
+	_box.move_child(_header, clampi(at if on else _pages.get_index(), 0, _box.get_child_count() - 1))
+	_header_set = Vector2(-1e9, -1e9) # (its home is read afresh)
+
+
 static func _canvas_rect(c: Control) -> Rect2:
 	var t := c.get_global_transform_with_canvas()
 	return Rect2(t * Vector2.ZERO, t.basis_xform(c.size))
@@ -904,8 +1044,8 @@ func _refresh_yard(run: RunState, pal: Dictionary) -> void:
 		if cost >= 0:
 			(b.get_meta("label") as Label).text = str(cost)
 			b.disabled = run.gold < cost
-	var rc := run.repair_cost()
-	(_repair["panel"] as Control).visible = rc > 0
+	var rc := 0 # (no hull, no repair: the shield is all)
+	(_repair["panel"] as Control).visible = false
 	var bar: ProgressBar = _repair["bar"]
 	bar.max_value = run.max_hull()
 	bar.value = run.hull
@@ -920,8 +1060,8 @@ func _stat(k: String) -> Array:
 	match k:
 		"hold":
 			return [run.capacity(), run.capacity() + 15]
-		"hull":
-			return [int(run.max_hull()), int(run.max_hull()) + 40]
+		"shield":
+			return [int(run.shield_max()), int(run.shield_max() + RunState.SHIELD_STEP)]
 		"engine":
 			return [int(run.max_speed()), int(run.max_speed()) + 9]
 		"guns":
@@ -948,7 +1088,7 @@ func _refresh_ships(run: RunState, pal: Dictionary) -> void:
 	var mine := run.kind
 	var rows := [
 		[Data.hull_stat(h, "hold") + 15 * int(lv["hold"]), Data.hull_stat(mine, "hold") + 15 * int(lv["hold"]), 150.0],
-		[Data.hull_stat(h, "hull") + 40 * int(lv["hull"]), Data.hull_stat(mine, "hull") + 40 * int(lv["hull"]), 360.0],
+		[Data.hull_stat(h, "hull") * RunState.SHIELD_PER_HULL + RunState.SHIELD_STEP * int(lv.get("shield", 0)), Data.hull_stat(mine, "hull") * RunState.SHIELD_PER_HULL + RunState.SHIELD_STEP * int(lv.get("shield", 0)), 360.0 * RunState.SHIELD_PER_HULL], # (the shield: no hull any more)
 		[Data.hull_stat(h, "speed") + 9 * int(lv["engine"]), Data.hull_stat(mine, "speed") + 9 * int(lv["engine"]), 94.0],
 		[Data.hull_stat(h, "guns") + 6 * int(lv["guns"]), Data.hull_stat(mine, "guns") + 6 * int(lv["guns"]), 42.0],
 	]
