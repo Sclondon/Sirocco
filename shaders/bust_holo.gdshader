@@ -50,6 +50,12 @@ void fragment() {
 	float fres = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 3.0);
 	vec3 hi = mix(col.rgb, vec3(1.0), 0.6);
 	vec3 c = col.rgb * v * lit * 1.45 + hi * fres * 0.9 + hi * glow * 1.8;
+	// glass (vertex colour blue 0 against red: Vael's helms): thin and see-through, so the face inside shows; bright
+	// only toward its rim and in its highlights, a faint dither between
+	float glass = use_tex ? 0.0 : clamp((COLOR.r - COLOR.b) * 20.0, 0.0, 1.0);  // (grey parts, black ones too: R = B, never glass)
+	float spec = pow(clamp(dot(n, normalize(key + VIEW)), 0.0, 1.0), 48.0);
+	float pane = clamp(0.06 + fres * 2.2 + spec * 2.5, 0.0, 1.0);
+	c = mix(c, hi * (0.35 + fres * 1.4 + spec * 2.2), glass);
 	float flick = 1.0 - 0.1 * step(0.92, hash(floor(TIME * 12.0)));
 	float scan = 0.82 + 0.18 * sin(FRAGCOORD.y * 1.9 - TIME * 10.0);
 	float sweep = smoothstep(0.035, 0.0, abs(fract(lpos.y / top * 0.8 - TIME * 0.32) - 0.5));
@@ -64,7 +70,7 @@ void fragment() {
 	ALBEDO = c;
 	ivec2 q = ivec2(FRAGCOORD.xy) % 4;
 	float th = (BAYER[q.y * 4 + q.x] + 0.5) / 16.0;
-	if (foot * shown < th) {
+	if (foot * shown * mix(1.0, pane, glass) < th) {
 		discard;
 	}
 }
