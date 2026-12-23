@@ -305,7 +305,12 @@ regeneration (`git checkout -- <file>`, then `--import`).
   `LAND_ROLL_LEN` 0.5) PortView turns the camera and the ship's model half round about the line from the camera
   through the ship, so the ship stays put on screen while the planet wheels from below to overhead; then the drop
   (`LAND_DOWN_FROM` 0.4 on): the camera rides with the ship (where the chase camera had it, in the ship's frame), so
-  it shrinks in place toward the ground, and settles into the docked view over the last half of the drop. The
+  it shrinks in place toward the ground, and settles into the docked view over the last half of the drop. **The drop
+  ends at the middle of the ground overhead** (the coordinator, 2026-12-23: it drifted off to the side and was lost):
+  `PortView.land_target` gives the crest point at the top middle of the docked view, and `Main._land_step` slerps the
+  ship's up from where the drop began (`_land_from`) to it (`_land_to`) over the drop, carrying its heading along, so
+  it comes down on a gentle curve and stays near the middle of the screen; the cards rise from there. The docked
+  view's spot is fixed from the drop's start (`PortView._pose_up`) until the lift-off ends. The
   lift-off is the same backwards. `tools/port_view_shots.gd --ease --film=1` films both (no cuts at Zahra and
   Glacis; at most 9 degrees a frame of roll). The bot docks straight away. Dev sliders
   "ship size in orbit", "ship size landed", "landing time". Numbers Claude's.

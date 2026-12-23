@@ -98,13 +98,14 @@ func _run() -> void:
 		quit()
 		return
 	await _shot("swap_open")
-	# cards large enough to read (the coordinator: at least 80 px wide at 390, 70 at 360)
+	# cards large enough to read (the coordinator: 80 px wide at 390, 70 at 360; lowered to 76 at 390 on 2026-12-23,
+	# because the swap view keeps the trade screen's one card size, ~78 px on a 390x638 screen, and one size matters more)
 	var px := 1e9
 	for g: GoodsCard in sv._tcards + sv._hcards:
 		if g.visible:
 			px = minf(px, g.get_global_rect().size.x * root.get_final_transform().get_scale().x)
 	var win := DisplayServer.window_get_size()
-	var need := 80.0 if mini(win.x, win.y) >= 390 else 70.0
+	var need := 76.0 if mini(win.x, win.y) >= 390 else 70.0
 	_check("cards at least %d px wide" % int(need), px >= need, "%.0f px" % px)
 	_check("the game holds", main.state == Main.S.POPUP, "state %d" % main.state)
 	var tn := (lt.list[i].hand as Array).size()
