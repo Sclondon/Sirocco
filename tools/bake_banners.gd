@@ -110,7 +110,8 @@ func _bake(name: String, cloth: Color, metal: Color, kind: int) -> void:
 					c = metal.darkened(0.3)
 			elif kind == 6:
 				# a gold-edged plate the card hangs on
-				var pr := Rect2(W * 0.5 - em_r * 1.05, EMB_Y - em_r * 1.45, em_r * 2.1, em_r * 2.9)
+				# (PortBanner's card is 0.66 x 1.1 of the width; the plate shows a margin round it)
+				var pr := Rect2(W * 0.5 - W * 0.37, EMB_Y - W * 0.6, W * 0.74, W * 1.2)
 				if pr.grow(3.0).has_point(Vector2(fx, fy)) and not pr.has_point(Vector2(fx, fy)):
 					c = metal.darkened(0.15)
 				elif pr.has_point(Vector2(fx, fy)):

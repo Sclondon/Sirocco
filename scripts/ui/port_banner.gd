@@ -6,8 +6,8 @@ extends Control
 ## tassel at the bottom of this control's rect; the control's width is the cloth's. `side` 0 is what the port wants
 ## (dark cloth, a small card on it and the pay under it), 1 who holds the planet (their cloth and emblem).
 ## Drawn as one bent mesh of the baked cloth (tools/bake_banners.gd, assets/ui/banners/): vertical folds shaded in
-## the vertex colours, a slow sway from the top and a stronger swing while it unrolls. No shader, no touches of its
-## own (mouse_filter IGNORE: the screen's owner handles a tap). Only the pictures in use are loaded (shared by name).
+## the vertex colours, a slow sway from the top and a stronger swing while it unrolls. No shader. The want banner
+## takes a tap over its rect (`tapped`); the faction banner none. Only the pictures in use are loaded (shared by name).
 
 const TEX_W := 160 # the baked cloth, texels (shared with the baker)
 const TEX_H := 1120
@@ -17,6 +17,8 @@ const TEX_EMB := 770 # the emblem's (or the want card's) middle
 const COLS := 8
 const ROWS := 28
 const FOLDS := 2.5 # folds across the width
+const SWAY_ROOM := 0.08 # of the rect's width each side: the cloth is that much narrower, and sways only that far,
+		# so it never leaves its rect (the cards beside it are never covered, even as it swings in)
 const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
 
 var side := 1
@@ -34,9 +36,12 @@ var _lit_k := 0.0
 static var _cache := {} # picture name -> ImageTexture (only what is in use stays referenced)
 
 
+signal tapped ## the want banner was tapped (side 0 only; the faction banner takes no touches)
+
+
 func _init(s := 1) -> void:
 	side = s
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_STOP if s == 0 else Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_t = 1.7 if s == 0 else 0.0 # (the two never sway in step)
 	if side == 0:
@@ -48,6 +53,13 @@ func _process(delta: float) -> void:
 	_swing = move_toward(_swing, 0.0, delta * 0.35)
 	_lit_k = move_toward(_lit_k, 1.0 if lit and not sated else 0.0, delta * 3.0)
 	queue_redraw()
+
+
+func _gui_input(e: InputEvent) -> void:
+	# touches only: the project makes touches from the mouse (and mice from touches), so this fires once a tap
+	if side == 0 and e is InputEventScreenTouch and not e.pressed:
+		tapped.emit()
+		accept_event()
 
 
 ## What the port wants: a Cards.want dictionary ({} for nothing), sated (paid lately: dim, days until it wants
@@ -102,13 +114,17 @@ func _sway(y: float, len: float) -> float:
 	var a := 0.012 * sin(_t * 1.1) + 0.007 * sin(_t * 0.63 + 1.3) # radians, slow
 	a += _swing * 0.09 * sin(_t * 3.4)
 	var lag := 0.6 * _swing * sin(_t * 3.4 - 1.2) + 0.25 * sin(_t * 0.9 + 0.4) * 0.02
-	return a * y + lag * u * u * size.x * 0.15
+	var d := a * y + lag * u * u * size.x * 0.15
+	# kept inside the rect (the cloth is SWAY_ROOM narrower each side), eased toward the limit, never cut
+	var room := size.x * SWAY_ROOM
+	return d / sqrt(1.0 + d * d / (room * room))
 
 
 func _draw() -> void:
 	if _tex == null:
 		return
-	var w := size.x
+	draw_set_transform(Vector2(size.x * SWAY_ROOM, 0.0))
+	var w := size.x * (1.0 - SWAY_ROOM * 2.0)
 	var s := w / TEX_W # units a texel
 	var full := TEX_H * s
 	var len := _length()
@@ -147,78 +163,152 @@ func _draw() -> void:
 			var b := a + COLS + 1
 			idx.append_array([a, a + 1, b + 1, a, b + 1, b])
 	if _lit_k > 0.0:
-		_glow(foot, full, w)
+		_glow(pts, foot - full + TEX_SIDE * s, w)
 	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, pts, cols, uvs, PackedInt32Array(),
 		PackedFloat32Array(), _tex.get_rid())
 	if side == 0:
 		_want_card(foot, full, len, dim)
 
 
-## A soft gold light round the cloth while the hand can earn what it wants.
-func _glow(foot: float, full: float, w: float) -> void:
-	var a := 0.22 * _lit_k * (0.75 + 0.25 * sin(_t * 3.0))
-	for k in 4:
-		var g := 3.0 + k * 3.0
-		draw_rect(Rect2(-g, foot - full * 0.45 - g, w + g * 2.0, full * 0.45 + g * 2.0 - 20.0), Color(1.0, 0.8, 0.4, a / (k + 1.5)), false, 3.0)
+## A gold light running down both edges of the cloth (following its sway) while the hand can earn what it wants,
+## strongest low down by the card, fading out where the foot's ogee begins (side_y).
+func _glow(pts: PackedVector2Array, side_y: float, w: float) -> void:
+	var a := _lit_k * (0.75 + 0.25 * sin(_t * 4.0))
+	var g := w * 0.26
+	var gp := PackedVector2Array()
+	var gc := PackedColorArray()
+	var y_top := pts[0].y
+	for r in ROWS + 1:
+		var y := pts[r * (COLS + 1)].y
+		var f := clampf((y - y_top) / maxf(side_y - y_top, 1.0), 0.0, 1.0)
+		var k := a * smoothstep(0.1, 0.7, f) * (1.0 - smoothstep(0.97, 1.03, f))
+		for e in 2:
+			var p := pts[r * (COLS + 1) + (0 if e == 0 else COLS)]
+			var out := -1.0 if e == 0 else 1.0
+			gp.append(p + Vector2(out * g, 0)) # outer, clear
+			gp.append(p + Vector2(-out * 2.0, 0)) # on the edge, lit
+			gc.append(Color(1.0, 0.75, 0.3, 0.0))
+			gc.append(Color(1.0, 0.82, 0.4, k))
+	var idx := PackedInt32Array()
+	for r in ROWS:
+		for e in 2:
+			var a0 := r * 4 + e * 2
+			var b0 := a0 + 4
+			idx.append_array([a0, a0 + 1, b0 + 1, a0, b0 + 1, b0])
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, gp, gc)
 
 
-## The want: a small dark card on the plate (a rank with its good's scene, a faction's emblem, a run, a pair, a spice),
-## the pay under it, or the days until it wants again.
+## The want: a card of the deck in neutral gold on the plate (any house counts), the pay under it, or the days until
+## it wants again. A rank: that card, its good's scene, a large numeral on the plate. A faction: a card with its
+## emblem large. Runs: three small cards stepping up. Pairs: two alike. Spices: a court card, its crown, a spice's glow.
 func _want_card(foot: float, full: float, len: float, dim: float) -> void:
-	var s := size.x / TEX_W
-	var cy := foot - full + TEX_EMB * s
-	var depth := cy - minf(foot - full, size.y - len)
-	var c := Vector2(size.x * 0.5 + _sway(depth, foot - minf(foot - full, size.y - len)), cy)
-	var ch := TEX_W * 0.36 * 2.5 * s
-	var cw := ch * 0.6
-	var r := Rect2(c - Vector2(cw, ch) * 0.5 - Vector2(0, ch * 0.08), Vector2(cw, ch))
-	var gold := Color(1.0, 0.82, 0.48)
-	if sated:
-		gold = Color(0.6, 0.56, 0.5)
-	var tex := GoodsCard.atlas()
-	if want.is_empty():
+	if want.is_empty() or GoodsCard.atlas() == null:
 		return
-	if _lit_k > 0.0:
-		for k in 3:
-			draw_rect(r.grow(2.0 + k * 2.5), Color(1.0, 0.85, 0.45, 0.28 * _lit_k / (k + 1)), false, 2.5)
-	draw_rect(r, Color(0.03, 0.03, 0.06, 0.95 * dim + 0.05), true)
-	draw_rect(r.grow(-1.5), gold * Color(1, 1, 1, 0.9), false, 1.6)
-	var inner := r.grow(-4.0)
-	var tint := Color(1, 1, 1, 0.5) if sated else Color.WHITE
-	var fs := int(ch * 0.3)
+	var cw := size.x * (1.0 - SWAY_ROOM * 2.0) # the cloth's width (drawn shifted by SWAY_ROOM)
+	var s := cw / TEX_W
+	var cy := foot - full + TEX_EMB * s
+	var y0 := minf(foot - full, size.y - len)
+	var c := Vector2(cw * 0.5 + _sway(cy - y0, foot - y0), cy)
+	var cs := Vector2(0.66, 1.1) * TEX_W * s
+	var r := Rect2(c - cs * 0.5, cs)
+	var pulse := 0.5 + 0.5 * sin(_t * 4.0)
+	var gold := Color(1.0, 0.8, 0.5).lerp(Color(1.0, 0.9, 0.55), _lit_k * pulse)
+	var m := Color(1, 1, 1) # the card's light: greyed when sated
+	if sated:
+		gold = Color(0.55, 0.52, 0.48)
+		m = Color(0.42, 0.42, 0.45)
+	if _lit_k > 0.0: # lit: the deck's own glow round the card, pulsing
+		var gk := GoodsCard.GLOW_K * 1.12
+		var gr := Rect2(r.get_center() - r.size * gk * 0.5, r.size * gk)
+		draw_texture_rect_region(GoodsCard.atlas(), gr, GoodsCard.GLOW, Color(1.0, 0.82, 0.4, _lit_k * (0.75 + 0.25 * pulse)))
+		draw_texture_rect_region(GoodsCard.atlas(), gr.grow(r.size.x * 0.12), GoodsCard.GLOW, Color(1.0, 0.7, 0.3, _lit_k * 0.8))
+		draw_texture_rect_region(GoodsCard.atlas(), gr.grow(r.size.x * 0.3), GoodsCard.GLOW, Color(1.0, 0.65, 0.25, _lit_k * 0.5 * pulse))
+	var lc := gold * m * (1.0 + 0.15 * _lit_k)
+	lc.a = 1.0
+	if _lit_k > 0.0: # lit: the card stands a little forward
+		var g := 1.0 + 0.07 * _lit_k
+		r = Rect2(r.get_center() - r.size * g * 0.5, r.size * g)
 	match String(want.get("kind", "")):
 		"rank":
 			var rank := int(want.get("rank", 0))
-			var gname := String(GoodsCard.RANK_GOODS.get(rank, ""))
-			var slot := GoodsCard.SCENES.find(gname)
-			if tex != null and slot >= 0:
-				var sr := GoodsCard.scene_rect(slot)
-				var sh := inner.size.x * sr.size.y / sr.size.x
-				draw_texture_rect_region(tex, Rect2(inner.position + Vector2(0, inner.size.y - sh), Vector2(inner.size.x, sh)), sr, tint * Color(1, 1, 1, 0.85))
-			var t: String = Cards.RANKS[rank - 2] if rank >= 2 else ""
-			draw_string(FONT, inner.position + Vector2(1, fs * 0.92), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, gold)
+			_card(r, rank, String(GoodsCard.RANK_GOODS.get(rank, "")), -1, lc, m, true)
 		"suit":
-			if tex != null:
-				var e := inner.size.x * 0.95
-				draw_texture_rect_region(tex, Rect2(inner.get_center() - Vector2(e, e) * 0.5, Vector2(e, e)), GoodsCard.emblem_rect(int(want.suit)), tint)
+			_card(r, 0, "", int(want.get("suit", 0)), lc, m, false)
 		"runs":
-			for k in 3:
-				var bh := inner.size.y * (0.3 + 0.18 * k)
-				draw_rect(Rect2(inner.position + Vector2(inner.size.x * (0.08 + k * 0.31), inner.size.y * 0.85 - bh), Vector2(inner.size.x * 0.22, bh)), gold)
+			var ms := r.size * 0.62
+			for j in 3: # stepping up to the right; the lower cards in front, so each corner shows
+				var k := 2 - j
+				var at := r.position + Vector2(r.size.x * 0.19 * k, r.size.y * 0.19 * (2 - k))
+				_card(Rect2(at, ms), 5 + k, "", -1, lc, m, true, true)
 		"sets":
+			var ms := r.size * 0.74
 			for k in 2:
-				var o := Vector2(-inner.size.x * 0.14 + k * inner.size.x * 0.28, -inner.size.y * 0.06 + k * inner.size.y * 0.12)
-				var rr := Rect2(inner.get_center() + o - Vector2(inner.size.x * 0.28, inner.size.y * 0.3), Vector2(inner.size.x * 0.56, inner.size.y * 0.6))
-				draw_rect(rr, Color(0.03, 0.03, 0.07), true)
-				draw_rect(rr, gold, false, 1.4)
+				var at := r.position + Vector2(r.size.x * 0.26 * k, r.size.y * 0.26 * k)
+				_card(Rect2(at, ms), 7, "", -1, lc, m, true, true)
 		"faces":
-			if tex != null:
-				var e := Vector2(inner.size.x, inner.size.x * 56.0 / 80.0)
-				draw_texture_rect_region(tex, Rect2(inner.get_center() - e * 0.5, e), GoodsCard.crown_rect(2), gold)
+			# the spice's glow behind the window, then a court card with its crown and the first spice's scene
+			var w := Rect2(r.position + r.size * GoodsCard.WIN.position, r.size * GoodsCard.WIN.size)
+			_card(r, 12, String(GoodsCard.RANK_GOODS[11]), -1, lc, m, false)
+			var gl := Color(1.0, 0.55, 0.15, (0.35 + 0.2 * sin(_t * 2.2)) * (0.4 if sated else 1.0))
+			for k in 3:
+				draw_texture_rect_region(GoodsCard.atlas(), w.grow(-w.size.x * (0.05 + 0.12 * k)), GoodsCard.GLOW, gl)
 	# under the card: the pay, or the days until it wants again
 	var t2 := ("x%s" % (str(int(mult)) if is_equal_approx(mult, roundf(mult)) else "%.1f" % mult)) if not sated else "%dd" % days
-	var fs2 := int(size.x * 0.3)
+	var fs2 := int(size.x * 0.42)
 	var tw := FONT.get_string_size(t2, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2).x
-	var at := Vector2(c.x - tw * 0.5, r.end.y + fs2 * 1.0)
-	draw_string(FONT, at + Vector2(1.5, 1.5), t2, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, Color(0, 0, 0, 0.6))
-	draw_string(FONT, at, t2, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, gold)
+	var at2 := Vector2(c.x - tw * 0.5, r.end.y + fs2 * 0.92)
+	if _lit_k > 0.0: # lit: the pay glows too
+		draw_string_outline(FONT, at2, t2, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, maxi(8, fs2 / 3), Color(1.0, 0.7, 0.25, 0.35 * _lit_k))
+	draw_string_outline(FONT, at2, t2, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, maxi(3, fs2 / 7), Color(0.02, 0.015, 0.03, 0.9))
+	draw_string(FONT, at2, t2, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, gold)
+
+
+## One card of the deck in rect r, drawn from the cards atlas like GoodsCard: the dark ground, the good's scene in the
+## window, the niches, the frame in gold (lc), a crown on courts, the numeral in the left niche (and large on the plate
+## if `big`), the house's emblem in the window for a faction want (emblem >= 0). `mini`: a small card in a group (its
+## numeral large in the middle, no scene).
+func _card(r: Rect2, rank: int, scene: String, emblem: int, lc: Color, m: Color, big: bool, mini := false) -> void:
+	var tex := GoodsCard.atlas()
+	var k := r.size / Vector2(GoodsCard.CARD)
+	var ground := Color(1.0, 0.96, 0.9) * m
+	ground.a = 1.0
+	draw_texture_rect_region(tex, r, GoodsCard.GROUND, ground)
+	var win := Rect2(r.position + r.size * GoodsCard.WIN.position, r.size * GoodsCard.WIN.size)
+	var slot := GoodsCard.SCENES.find(scene)
+	if slot >= 0:
+		var sc := Color.WHITE.lerp(Color(1.0, 0.8, 0.5), 0.35) * m * 1.15
+		sc.a = 1.0
+		draw_texture_rect_region(tex, win, GoodsCard.scene_rect(slot), sc)
+		for n: Rect2 in [GoodsCard.NICHE_L, GoodsCard.NICHE_R]:
+			draw_texture_rect_region(tex, Rect2(r.position + n.position * k, n.size * k), Rect2(Vector2(GoodsCard.GROUND.position) + n.position, n.size), ground)
+	var frame := GoodsCard.LINES
+	if rank == 14:
+		frame = GoodsCard.FRAME_ACE
+	elif rank >= 11:
+		frame = GoodsCard.FRAME_COURT
+	elif rank == 10 or emblem >= 0:
+		frame = GoodsCard.FRAME_TEN
+	draw_texture_rect_region(tex, r, frame, lc)
+	if rank >= 11:
+		var cr := GoodsCard.CROWN_ON
+		draw_texture_rect_region(tex, Rect2(r.position + r.size * cr.position, r.size * cr.size), GoodsCard.crown_rect(rank - 11), lc)
+	if emblem >= 0: # the house large in the window, in its colours
+		var e := win.size.x * 1.02
+		var em := Color.WHITE * m
+		em.a = 1.0
+		draw_texture_rect_region(tex, Rect2(win.get_center() - Vector2(e, e) * 0.5 + Vector2(0, win.size.y * 0.06), Vector2(e, e)), GoodsCard.emblem_rect(emblem), em)
+	if rank >= 2 and rank <= 14:
+		var nr := GoodsCard.numeral_rect(rank - 2)
+		if mini: # a small card in a group: the numeral large in its top left corner (what the group leaves in view)
+			var e := r.size.x * 0.42
+			var bed := Rect2(r.position + r.size.x * Vector2(0.04, 0.04), Vector2(e, e) * 1.08)
+			var gk := Vector2(GoodsCard.CARD) / r.size
+			draw_texture_rect_region(tex, bed, Rect2(Vector2(GoodsCard.GROUND.position) + (bed.position - r.position) * gk, bed.size * gk), ground)
+			draw_texture_rect_region(tex, Rect2(bed.position + Vector2(e, e) * 0.04, Vector2(e, e)), nr, lc)
+			return
+		var on := GoodsCard.NUM_ON
+		draw_texture_rect_region(tex, Rect2(r.position + on.position * k, on.size * k), nr, lc)
+		if big: # large on the plate below the window
+			var e := r.size.y * 0.27
+			var py := r.position.y + r.size.y * 0.845
+			draw_texture_rect_region(tex, Rect2(Vector2(r.get_center().x - e * 0.5, py - e * 0.5), Vector2(e, e)), nr, lc)

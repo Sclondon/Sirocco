@@ -24,8 +24,56 @@ func _initialize() -> void:
 			state = a.substr(8)
 		elif a == "--unroll":
 			film = true
+		elif a == "--sheet":
+			state = "sheet"
 	DirAccess.make_dir_recursive_absolute(out)
-	_run()
+	if state == "sheet":
+		_sheet()
+	else:
+		_run()
+
+
+## --sheet: the five kinds of want (a rank, a faction, runs, pairs, spices) side by side at their true width in play
+## (sheet_true.png), the same enlarged 2.4x (sheet_big_a/b.png), and a rank normal, lit and sated (sheet_states.png).
+func _sheet() -> void:
+	var scr: Vector2 = root.get_visible_rect().size
+	var bg := ColorRect.new()
+	bg.color = Color(0.09, 0.08, 0.1)
+	bg.size = scr
+	root.add_child(bg)
+	var wants := [{"kind": "rank", "rank": 10}, {"kind": "suit", "suit": 3}, {"kind": "runs"}, {"kind": "sets"},
+			{"kind": "faces"}]
+	var bw := 140.0
+	var made: Array[PortBanner] = []
+	for i in 5:
+		var b := PortBanner.new(0)
+		b.position = Vector2(12.0 + i * (bw + 14.0), 0)
+		b.size = Vector2(bw, scr.y * 0.6)
+		b.set_want(wants[i])
+		bg.add_child(b)
+		made.append(b)
+	await _frames(40)
+	await _shot("sheet_true")
+	for half in 2:
+		for i in 5:
+			var b := made[i]
+			var j := i - half * 3
+			b.visible = j >= 0 and j < 3 and (half == 0 or i >= 3)
+			b.scale = Vector2.ONE * 2.4
+			b.position = Vector2(10.0 + j * (bw * 2.4 + 12.0), -scr.y * 0.6 * 2.4 + scr.y - 10.0)
+		await _frames(4)
+		await _shot("sheet_big_%s" % ["a", "b"][half])
+	for i in 5:
+		var b := made[i]
+		b.scale = Vector2.ONE * 1.6
+		b.visible = i < 3
+		b.position = Vector2(14.0 + i * (bw * 1.6 + 20.0), -scr.y * 0.6 * 1.6 + scr.y - 10.0)
+		if i < 3:
+			b.set_want({"kind": "rank", "rank": 10}, i == 2, 6, i == 1)
+	await _frames(60)
+	await _shot("sheet_states")
+	print("DONE")
+	quit()
 
 
 func _frames(n: int) -> void:
