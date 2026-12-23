@@ -23,6 +23,8 @@ var _burst := 0.0
 var _full := 0.0
 var _was := 1.0
 var _rising := 0.0
+## Tools: show this share instead of the run's shield (-1: the run's).
+var force := -1.0
 
 
 func _init() -> void:
@@ -58,6 +60,8 @@ func step(delta: float, c: Vector2, ux: Vector2, uy: Vector2, e0: Vector2, e1: V
 	position = box.position
 	size = box.size
 	# the level and its events
+	if force >= 0.0:
+		want = force
 	if want < _level - 0.01:
 		_hit = 1.0
 		_ghost = maxf(_ghost, _level)

@@ -100,7 +100,7 @@ func _run() -> void:
 	var run: RunState = main.run
 	for lv in [[1.0, "full"], [0.5, "half"], [0.07, "low"]]:
 		run.fuel = run.fuel_max() * float(lv[0])
-		run.shield = run.shield_max() * float(lv[0])
+		c.band.force = float(lv[0])
 		await _frames(240)
 		await _shot(lv[1])
 		await _band_shot(lv[1])
@@ -108,7 +108,11 @@ func _run() -> void:
 		var wsz := DisplayServer.window_get_size()
 		wl.save_png("%s/%dx%d_whole_%s.png" % [out, wsz.x, wsz.y, lv[1]])
 		print("BUBBLE %s level %.3f" % [lv[1], c.bubble._level])
-	run.shield = run.shield_max()
+	for bl: float in [0.75, 0.5, 0.25]:
+		c.band.force = bl
+		await _frames(150)
+		await _band_shot("%d" % int(bl * 100))
+	c.band.force = -1.0
 	await _ledger_shot("live")
 	c.ledger.force = ["123456", "12/12"]
 	await _frames(40)

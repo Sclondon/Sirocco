@@ -1673,11 +1673,16 @@ regeneration (`git checkout -- <file>`, then `--import`).
     shader (same uniforms) later. `tools/bubble_shots.gd` (full, half, low, a turn, the ledger).
   **The coin behind the money** (the user, 2026-12-23: "The money logo needs to be bigger on the screen and spinning,
   its okay if its 'behind' the text"): `Ledger._Coin` draws one of 32 pre-rendered frames of the coin model turning
-  (`assets/ui/coin/coin_spin.png`, 768x384, 96 px frames, ~1.6 MB GPU with mipmaps; `tools/bake_coin_spin.gd`, needs
-  a window, then `--import`; rerun when the coin changes), a turn in 4.5 s, its own canvas item redrawn ~7 times a
-  second; money in spins it faster and brighter, money out one quick turn back. Dimmed into the glass; the figures get
-  a thin dark edge. Claude's pick over a live 3D view (another viewport pass every frame). `bubble_shots.gd` takes
-  the coin face on, half and edge on behind 405 and 123456 (`--coin-clip`: 5 s of frames).
+  (`assets/ui/coin/coin_spin.png`, 1024x512, 128 px frames, ~2.7 MB GPU with mipmaps; `tools/bake_coin_spin.gd`, needs
+  a window, then `--import`; rerun when the coin changes; lit by a bright warm sky and a ring of six lights so it is
+  gold at every angle with a glint sweeping over), a turn in 4.5 s, its own canvas item redrawn ~7 times a second;
+  money in spins it faster and brighter, money out one quick turn back. Upper left, two thirds of the glass high,
+  behind the money. The cards line (the user: "The cargo icon should be the back of the card i guess and it should be
+  staggered slightly down and to the right of the money label") is a small tilted card back (`GoodsCard.back_tex`)
+  and the count, lower and further right (`INDENT`). Figures cream (`FIGURES`) with a thin dark edge, brightest of
+  all. Claude's pick over a live 3D view (another viewport pass every frame). `bubble_shots.gd` takes the coin face
+  on, half and edge on behind 405 and 123456 (`--coin-clip`: 5 s of frames) and the band at 75, 50 and 25
+  (`ShieldBand.force`).
   - The surface leans and bobs on a spring from turning, a dash and braking, a small random rumble while moving
     (the user: "The fluid should jostle as you fly about"), and swirls in a fold.
   - Under a fifth it gives a red pulse. Empty, it is dry glass with a stain.

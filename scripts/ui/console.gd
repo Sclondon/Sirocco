@@ -603,17 +603,15 @@ func _draw() -> void:
 	for top: Array in model.top_pieces(): # (the plate and the gauges standing above the strip: their own little picture)
 		var tr: Rect2 = top[2]
 		draw_texture_rect_region(top[0], Rect2(tr.position + s.position, tr.size), top[1])
-	var mount := model.plate_mount() # (held sideways: a short bronze arm from the radar's piece to the plate's stem)
+	var mount := model.plate_mount() # (held sideways: a short bronze arm from the radar's piece to the plate's stems)
 	if not mount.is_empty() and _plate_t > 0.0:
 		var foot: Vector2 = (mount[0] as Vector2) + s.position
-		var x1: float = float(mount[1]) + s.position.x + 3.0
-		var th := float(mount[2]) * 0.1
-		var up := 1.0 - pow(1.0 - clampf(_plate_t * 3.0, 0.0, 1.0), 2.0)
-		var y := foot.y - th * 0.5
-		draw_rect(Rect2(foot.x - th, y - th * 1.6 * up, th * 2.0, th * 1.6 * up + th), BRONZE.darkened(0.25))
-		draw_rect(Rect2(foot.x - th, y, x1 - foot.x + th, th), BRONZE)
-		draw_rect(Rect2(foot.x - th, y, x1 - foot.x + th, 1.2), BRONZE.lightened(0.35))
-		draw_rect(Rect2(foot.x - th, y + th - 1.2, x1 - foot.x + th, 1.2), BRONZE.darkened(0.45))
+		var x1: float = float(mount[1]) + s.position.x + 2.0
+		var th := float(mount[2]) * 0.13
+		var y := foot.y - th * 1.1
+		_bronze_bar(Rect2(foot.x - th * 1.2, y, x1 - foot.x + th * 1.2, th))
+		_bronze_bar(Rect2(foot.x - th * 1.5, y - th * 0.35, th * 1.1, th * 1.7)) # the collar round the stems
+		_bronze_bar(Rect2(x1 - th * 0.5, y - th * 0.45, th * 0.6, th * 1.9)) # the flange on the radar's piece
 	for so: Array in solos:
 		if so[2]:
 			draw_texture_rect(so[0], Rect2((so[1] as Rect2).position + s.position, (so[1] as Rect2).size), false)
@@ -643,6 +641,8 @@ func _draw() -> void:
 # glass_radius() are the glass as drawn on the screen (canvas units).
 const PROJ_FLICK := 0.1
 const BRONZE := Color(0.62, 0.45, 0.24)
+const BRONZE_HI := Color(0.93, 0.76, 0.48)
+const BRONZE_LO := Color(0.2, 0.13, 0.07)
 var _proj := 0.0
 var _proj_col := Color(0.5, 0.8, 1.0)
 var _proj_off := 0.0 # 0 the picture shown .. 1 gone
@@ -727,3 +727,15 @@ func _overlay_glow() -> Dictionary:
 	var off := ConsoleModel.KEY_GLOW * 0.55
 	return {"ViewGlow": OVERLAY_ON if (m == FlightOverlay.ROUTES or m == FlightOverlay.BOTH) else off,
 		"ViewBorderGlow": OVERLAY_ON if (m == FlightOverlay.TERRITORY or m == FlightOverlay.BOTH) else off}
+
+
+# A bronze rod seen from the side, lit from above like the desk's: a highlight along its top, dark beneath.
+func _bronze_bar(r: Rect2) -> void:
+	var ys := [0.0, 0.22, 0.5, 0.85, 1.0]
+	var cs := [BRONZE.darkened(0.1), BRONZE_HI, BRONZE, BRONZE.darkened(0.45), BRONZE_LO]
+	for i in 4:
+		var y0: float = r.position.y + r.size.y * float(ys[i])
+		var y1: float = r.position.y + r.size.y * float(ys[i + 1])
+		draw_polygon(PackedVector2Array([Vector2(r.position.x, y0), Vector2(r.end.x, y0), Vector2(r.end.x, y1),
+			Vector2(r.position.x, y1)]), PackedColorArray([cs[i], cs[i], cs[i + 1], cs[i + 1]]))
+	draw_rect(r, Color(BRONZE_LO, 0.7), false, 1.0)

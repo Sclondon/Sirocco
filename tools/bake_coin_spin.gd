@@ -10,7 +10,7 @@ extends SceneTree
 const OUT := "res://assets/ui/coin/coin_spin.png"
 const FRAMES := 32
 const COLS := 8
-const SIZE := 96
+const SIZE := 128
 
 
 func _initialize() -> void:
@@ -32,14 +32,19 @@ func _run() -> void:
 	# a warm sky to reflect (the background stays clear): gold needs something bright to mirror, or its face goes brown
 	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(1.0, 0.92, 0.78)
-	sm.sky_horizon_color = Color(0.85, 0.7, 0.5)
-	sm.ground_bottom_color = Color(0.25, 0.18, 0.12)
-	sm.ground_horizon_color = Color(0.6, 0.45, 0.3)
+	# bright everywhere a face can turn to (so it is gold at every angle), the key light's sun disc in it the glint
+	# that sweeps over the face as it turns
+	sm.sky_top_color = Color(1.0, 0.93, 0.8)
+	sm.sky_horizon_color = Color(1.0, 0.84, 0.58)
+	sm.ground_bottom_color = Color(0.55, 0.4, 0.24)
+	sm.ground_horizon_color = Color(0.9, 0.7, 0.45)
+	sm.energy_multiplier = 1.5
+	sm.sun_angle_max = 25.0
+	sm.sun_curve = 0.08
 	sky.sky_material = sm
 	env.environment.sky = sky
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.environment.ambient_light_energy = 0.5
+	env.environment.ambient_light_energy = 0.8
 	env.environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	vp.add_child(env)
 	var cam := Camera3D.new()
@@ -49,14 +54,24 @@ func _run() -> void:
 	vp.add_child(cam)
 	cam.current = true
 	var key := DirectionalLight3D.new()
-	key.light_energy = 2.2
-	key.look_at_from_position(Vector3(-0.6, 0.8, 3.0), Vector3.ZERO)
+	key.light_energy = 2.6
+	key.look_at_from_position(Vector3(-0.5, 0.6, 3.0), Vector3.ZERO)
 	vp.add_child(key)
 	var fill := DirectionalLight3D.new()
 	fill.light_energy = 0.7
 	fill.light_color = Color(1.0, 0.9, 0.75)
 	fill.look_at_from_position(Vector3(0.9, -0.3, 2.0), Vector3.ZERO)
 	vp.add_child(fill)
+	# a ring of lights round the coin's turn: a face turned by an angle mirrors a light at twice that angle, so every
+	# frame of the turn has one in its highlight (gold at every angle, the glint sweeping over as it turns)
+	for k in 6:
+		var yaw := deg_to_rad(-150.0 + 60.0 * k)
+		var l := DirectionalLight3D.new()
+		l.light_energy = 1.3
+		l.light_color = Color(1.0, 0.92, 0.78)
+		l.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+		l.look_at_from_position(Vector3(sin(yaw) * 3.0, 0.5 + 0.3 * (k % 2), cos(yaw) * 3.0), Vector3.ZERO)
+		vp.add_child(l)
 	var pivot := Node3D.new()
 	vp.add_child(pivot)
 	var coin: Node3D = (load("res://assets/models/coin/coin.glb") as PackedScene).instantiate()

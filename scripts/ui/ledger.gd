@@ -14,7 +14,10 @@ extends Control
 ## (assets/ui/coin/coin_spin.png, tools/bake_coin_spin.gd), one drawn at a time by its own small CanvasItem (_Coin,
 ## behind this one), redrawn only when the frame changes (~7 a second), dimmed into the glass; the figures over it are
 ## brighter with a thin dark edge. Money in: it spins faster and brightens for a moment; money out: one quick turn the
-## other way. The money line has no small icon any more; the cards line keeps its crate.
+## other way. The money line has no small icon; the coin sits upper left, about two thirds of the glass high.
+## The cards line (the user, 2026-12-23: "The cargo icon should be the back of the card i guess and it should be
+## staggered slightly down and to the right of the money label") is a small upright card back (GoodsCard.back_tex),
+## tilted a little, then the count, the whole line further right (INDENT) and lower than the money.
 
 const INK := ConsoleScreen.INK
 const WARN := Color(1.0, 0.3, 0.22)
@@ -24,7 +27,14 @@ const EXACT := 99999
 const SHRINK := 0.72
 ## Of the glass's height: the digits' height, and where each line's foot sits.
 const CAP := 0.2
-const FOOT := [0.4, 0.78]
+const FOOT := [0.42, 0.82]
+## Of the glass's height: where each line's figures start, from the glass's left edge (the cards line further right
+## for the stagger; its card before the figures).
+const INDENT := [0.2, 0.27]
+## The card back: its height over the digits' height, its width over its height, its tilt (radians).
+const CARD_H := 1.35
+const CARD_W := 0.62
+const CARD_TILT := 0.12
 ## Of the digits' height: the margin round them, the gap between symbol and number. DIGIT: the font size over the
 ## height of its figures (Rajdhani Bold).
 const MARGIN := 0.45
@@ -35,10 +45,13 @@ const COIN_TEX := preload("res://assets/ui/coin/coin_spin.png")
 const COIN_FRAMES := 32
 const COIN_COLS := 8
 const COIN_TURN := 4.5 # s a turn at rest
-## Of the glass's height: the coin's radius; its middle this far in from the glass's left edge (of its radius).
+## Of the glass's height: the coin's radius, and its middle from the glass's top-left corner (upper left, behind the
+## money figures, partly behind the card). Dimmed only as much as reading the figures over it needs.
 const COIN_R := 0.33
-const COIN_IN := 1.05
-const COIN_DIM := Color(0.62, 0.52, 0.4, 0.8)
+const COIN_AT := Vector2(0.4, 0.38)
+const COIN_DIM := Color(0.68, 0.58, 0.46, 0.8)
+## The figures: brighter than the coin under them (the radar's amber lifted toward cream).
+const FIGURES := Color(1.0, 0.88, 0.66)
 
 var console: Console
 var _font: Font = preload("res://assets/fonts/Rajdhani-Bold.ttf")
@@ -55,6 +68,7 @@ var force: Array = []
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	for l in LINES:
 		var i := Icon.make(String(l[0]), 8.0, INK)
 		add_child(i)
@@ -62,6 +76,7 @@ func _init() -> void:
 		_text.append("")
 		_flash.append(0.0)
 	_icons[0].visible = false
+	_icons[1].visible = false
 	_coin = _Coin.new()
 	_coin.show_behind_parent = true
 	add_child(_coin)
@@ -105,7 +120,6 @@ func step(delta: float, quad: PackedVector2Array, run: RunState) -> void:
 		_gold = run.gold
 	if full != _full:
 		_full = full
-		_icons[1].set_kind("crate", WARN if full else INK)
 		dirty = true
 	if dirty:
 		queue_redraw()
@@ -134,6 +148,22 @@ func _x0() -> float:
 	return maxf(_quad[0].x, _quad[3].x) + _h() * CAP * MARGIN
 
 
+func _left() -> float:
+	return maxf(_quad[0].x, _quad[3].x)
+
+
+func _top() -> float:
+	return (_quad[0].y + _quad[1].y) * 0.5
+
+
+# Where line k's figures start.
+func _tx(k: int) -> float:
+	var x := _left() + _h() * float(INDENT[k])
+	if k == 1:
+		x += _h() * CAP * (CARD_H * CARD_W + GAP * 0.7)
+	return x
+
+
 func _foot(k: int) -> float:
 	return (_quad[0].y + _quad[1].y) * 0.5 + _h() * float(FOOT[k])
 
@@ -141,7 +171,7 @@ func _foot(k: int) -> float:
 func _lay() -> void:
 	var c := _h() * CAP
 	var r := _h() * COIN_R
-	_coin.position = Vector2(maxf(_quad[0].x, _quad[3].x) + r * COIN_IN - r, _foot(0) - c * 0.5 - r)
+	_coin.position = Vector2(_left(), _top()) + COIN_AT * _h() - Vector2(r, r)
 	_coin.size = Vector2(r, r) * 2.0
 	_coin.queue_redraw()
 	for k in _icons.size():
@@ -164,7 +194,7 @@ func _fit(t: String, room: float, sz: int) -> String:
 
 func _room(k: int) -> float:
 	var c := _h() * CAP
-	return _right(_foot(k) - c) - c * MARGIN - (_x0() + c * ICON + c * GAP)
+	return _right(_foot(k) - c) - c * MARGIN - _tx(k)
 
 
 # The digits' size: CAP of the glass, a little less (down to SHRINK) if a line that must be exact (money to EXACT,
@@ -199,17 +229,27 @@ func _draw() -> void:
 		return
 	var c := _h() * CAP
 	var sz := _size()
-	var x := _x0() + c * ICON + c * GAP
+	# the card back before the cards line, tilted, a dark edge round it; red-tinted when the hold is full
+	var back := GoodsCard.back_tex()
+	if back != null:
+		var ch := c * CARD_H
+		var cw := ch * CARD_W
+		var mid := Vector2(_tx(1) - c * GAP * 0.7 - cw * 0.5, _foot(1) - c * 0.5)
+		draw_set_transform(mid, CARD_TILT, Vector2.ONE)
+		var r := Rect2(-cw * 0.5, -ch * 0.5, cw, ch)
+		draw_rect(r.grow(maxf(1.0, c * 0.06)), Color(0.05, 0.03, 0.02, 0.85))
+		draw_texture_rect(back, r, false, Color(1.0, 0.55, 0.5) if _full else Color.WHITE)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	for k in LINES.size():
+		var x := _tx(k)
 		if _text[k] == "":
 			continue
 		var t := shown(k)
-		var col := WARN if (k == 1 and _full) else INK
+		var col := WARN if (k == 1 and _full) else FIGURES
 		var f := _flash[k] / FLASH
 		col = col.lerp(Color(1.0, 0.97, 0.88), f * 0.8)
 		var at := Vector2(x, _foot(k))
-		if k == 0:
-			draw_string_outline(_font, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, maxi(2, sz / 7), Color(0.05, 0.03, 0.02, 0.85))
+		draw_string_outline(_font, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, maxi(2, sz / 7), Color(0.05, 0.03, 0.02, 0.85))
 		draw_string_outline(_font, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, maxi(2, sz / 8), Color(col, 0.16 + 0.25 * f))
 		draw_string(_font, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, col)
 
