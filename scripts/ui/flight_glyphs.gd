@@ -15,18 +15,41 @@ static var _o := Vector2.ZERO
 static var _s := 1.0
 
 
-static func draw(ci: CanvasItem, kind: String, r: Rect2, c: Color) -> void:
+## Moving (the user, 2026-12-23: the land and leave icons animated): t 0..1 through one loop (`loop`), -1 still.
+## Land: the chevrons come down one after the other onto the pad, brightening, and it flashes as the near one lands;
+## leave: they rise off the curve and fade. Then a rest with the symbol as it stands still, never dark.
+static func draw(ci: CanvasItem, kind: String, r: Rect2, c: Color, t := -1.0) -> void:
 	if not _begin(ci, r):
 		return
+	var a := [Vector2(0, 1), Vector2(0, 1)] # each chevron's (shift down, brightness), far then near
+	var flash := 0.0
+	if t >= 0.0:
+		for k in 2: # (the leading chevron first: the near one landing, the far one leaving)
+			var t0 := 0.0 if (k == 1) == (kind == LAND) else 0.14
+			var u := clampf((t - t0) / 0.5, 0.0, 1.0)
+			var e := u * u * (3.0 - 2.0 * u)
+			if kind == LAND: # (comes down brightening; at the rest's end fades to where the next loop starts)
+				a[k] = Vector2(-0.15 * (1.0 - e), lerpf(0.35, 1.0, smoothstep(0.0, 0.5, u)) * (1.0 - 0.65 * smoothstep(0.82, 1.0, t)))
+			elif u < 1.0: # (rises fading)
+				a[k] = Vector2(-0.15 * e, lerpf(1.0, 0.3, smoothstep(0.3, 1.0, u)))
+			else: # (back in place, brightening for the rest)
+				a[k] = Vector2(0.0, lerpf(0.3, 1.0, smoothstep(0.0, 0.2, t - t0 - 0.5)))
+		if kind == LAND:
+			flash = maxf(0.0, 1.0 - absf(t - 0.52) / 0.12)
 	match kind:
 		LAND:
-			_pad(c)
-			_chev(0.5, 0.44, 0.22, 0.13, true, c)
-			_chev(0.5, 0.22, 0.22, 0.13, true, Color(c, 0.55))
+			_pad(Color(c.lerp(Color.WHITE, 0.5 * flash), c.a))
+			_chev(0.5, 0.44 + a[1].x, 0.22, 0.13, true, Color(c, c.a * a[1].y))
+			_chev(0.5, 0.22 + a[0].x, 0.22, 0.13, true, Color(c, c.a * 0.55 * a[0].y))
 		LEAVE:
 			_curve(c)
-			_chev(0.5, 0.42, 0.24, 0.14, false, c)
-			_chev(0.5, 0.22, 0.24, 0.14, false, Color(c, 0.55))
+			_chev(0.5, 0.42 + a[1].x, 0.24, 0.14, false, Color(c, c.a * a[1].y))
+			_chev(0.5, 0.22 + a[0].x, 0.24, 0.14, false, Color(c, c.a * 0.55 * a[0].y))
+
+
+## Where a loop of `period` seconds is, `since` seconds after the symbol first showed (so it starts from the top).
+static func loop(since: float, period := 1.4) -> float:
+	return fposmod(since, period) / period
 
 
 # ---------------------------------------------------------------- pieces (0..1 in the square, y down)

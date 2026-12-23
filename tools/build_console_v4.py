@@ -671,17 +671,31 @@ COLLAR = [(0, -1.6), (1.62 * _k, -1.6), (1.5 * _k, -0.9), (1.38 * _k, -0.42), (1
 make("RadarHill", lambda bm: revolve(bm, COLLAR, 48, F_GLASS, "ceramic"), desk_root)
 make("RadarBezel", lambda bm: ring_sweep(bm, F_GLASS, blob(0, 0, R, R, 2.0, 48),
                                          [(-0.04, -0.065), (-0.04, -0.01), (0.0, 0.045), (0.07, 0.03), (0.09, -0.065)], "bronze"), desk_root)
-# the glass: a disc facing along the axis, its own 0..1 UV
+# the glass: a shallow dome facing along the axis (the user, 2026-12-23: "The radar screen needs to be slightly
+# bubbled"), its own 0..1 UV pulled toward the rim as a lens would (DOME_K: the middle drawn 1 / (1 - DOME_K) larger),
+# so the picture swells gently in the middle; ConsoleScreen.dome() maps touches the same way.
+DOME_H = 0.09
+DOME_K = 0.12
+_dome_rings = 8
 bm = bmesh.new()
-mid = bm.verts.new(F_GLASS @ Vector((0, 0, -0.055)))
-ring = [bm.verts.new(F_GLASS @ Vector((R * math.cos(t), R * math.sin(t), -0.055)))
-        for t in [2 * math.pi * i / 48 for i in range(48)]]
 uvl = bm.loops.layers.uv.new("UVMap")
+def _dome_v(r, t):
+    return bm.verts.new(F_GLASS @ Vector((r * math.cos(t), r * math.sin(t), -0.055 + DOME_H * (1 - (r / R) ** 2))))
+def _dome_uv(co):
+    q = F_GLASS.inverted() @ co
+    rr = math.hypot(q.x, q.y) / R
+    k = (1 - DOME_K * (1 - rr * rr))
+    return (q.x * k / (2 * R) + 0.5, q.y * k / (2 * R) + 0.5)
+mid = _dome_v(0.0, 0.0)
+rings = [[_dome_v(R * j / _dome_rings, 2 * math.pi * i / 48) for i in range(48)] for j in range(1, _dome_rings + 1)]
 for i in range(48):
-    f = bm.faces.new((mid, ring[i], ring[(i + 1) % 48]))
+    bm.faces.new((mid, rings[0][i], rings[0][(i + 1) % 48]))
+    for j in range(1, _dome_rings):
+        bm.faces.new((rings[j - 1][i], rings[j][i], rings[j][(i + 1) % 48], rings[j - 1][(i + 1) % 48]))
+bmesh.ops.triangulate(bm, faces=bm.faces[:])
+for f in bm.faces:
     for lo in f.loops:
-        q = F_GLASS.inverted() @ lo.vert.co
-        lo[uvl].uv = (q.x / (2 * R) + 0.5, q.y / (2 * R) + 0.5)
+        lo[uvl].uv = _dome_uv(lo.vert.co)
 bm.normal_update()
 bm.faces.ensure_lookup_table()
 if (F_GLASS.to_3x3() @ Vector((0, 0, 1))).dot(bm.faces[0].normal) < 0:

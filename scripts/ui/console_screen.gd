@@ -23,6 +23,16 @@ extends SubViewport
 ## Amber on near-black, after the approved console's glass. Look and layout Claude's picks; words kept to names and
 ## numbers.
 
+## The glass is a shallow dome (the user, 2026-12-23: "The radar screen needs to be slightly bubbled"): the model's
+## Screen mesh bulges and its UVs pull toward the rim as a lens would (the builder's DOME_K), so the picture swells
+## gently in the middle; `dome` maps a place on the flat glass (-1..1) to the picture the same way, for touches.
+const DOME_K := 0.12
+
+
+static func dome(g: Vector2) -> Vector2:
+	return g * (1.0 - DOME_K * (1.0 - g.length_squared()))
+
+
 ## The picture's units (the glass's circle is SIZE across); drawn at RES pixels (a 3x phone shows the glass ~370 px
 ## across, so RES is enough, at 0.6 MB).
 const SIZE := Vector2i(512, 512)
@@ -67,6 +77,8 @@ var _built := ""
 ## the seconds into its one pulse (-1 none).
 var dock_k := 0.0
 var dock_pulse := -1.0
+var dock_press := 0.0 # (Console's, 0..1 just pressed: the land symbol runs quicker and brighter)
+var _land_t := 0.0 # (seconds since the land symbol showed: its loop starts from the top)
 var page := RADAR
 ## Set by Console each frame: a fight is on (the radar shows, taps don't turn the page).
 var fight := false
@@ -196,6 +208,7 @@ func shown_page() -> int:
 
 func step(delta: float) -> void:
 	_swap = maxf(0.0, _swap - delta)
+	_land_t = _land_t + delta * (1.0 + 1.2 * minf(1.0, dock_press * 3.0)) if dock_k > 0.0 else 0.0
 	for k in _pressed.keys():
 		_pressed[k] = maxf(0.0, _pressed[k] - delta * 3.0)
 	var key := "%s|%d|%s" % [hailing, _mods.size(), str(_mods.map(func(r: Dictionary) -> String: return r["id"]))]
@@ -461,7 +474,8 @@ func _draw_dock() -> void:
 		var p := dock_pulse / 1.2
 		face.draw_arc(c, r * (1.0 + 0.3 * p), 0.0, TAU, 64, Color(STATION, 0.6 * (1.0 - p)), 8.0 * (1.0 - p) + 1.0, true)
 	var s := r * 1.35 * (0.55 + 0.45 * e)
-	FlightGlyphs.draw(face, FlightGlyphs.LAND, Rect2(c - Vector2(s, s) * 0.5, Vector2(s, s)), Color(STATION, e))
+	FlightGlyphs.draw(face, FlightGlyphs.LAND, Rect2(c - Vector2(s, s) * 0.5, Vector2(s, s)),
+		Color(STATION.lerp(Color.WHITE, 0.35 * minf(1.0, dock_press * 3.0)), e), FlightGlyphs.loop(_land_t, 1.4))
 
 
 func _scanner(c: Vector2, rad: float) -> void:
@@ -639,11 +653,20 @@ func _draw_hail() -> void:
 			_text(Vector2(r.position.x + 62, r.position.y + 56), t, 40, Color.WHITE if on else Color(1, 1, 1, 0.4), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 64)
 
 
-# Faint scanlines and a sheen across the glass, and its dark rim.
+# Faint scanlines, the dome's light (a soft highlight up and left, a thin bright crescent along that edge) and its
+# shading (darker toward the rim, as a curved glass is).
 func _glass() -> void:
 	var y := 0.0
 	while y < SIZE.y:
 		face.draw_line(Vector2(0, y), Vector2(SIZE.x, y), Color(0, 0, 0, 0.16), 1.5)
 		y += 5.0
-	face.draw_colored_polygon(PackedVector2Array([Vector2(60, 90), Vector2(250, 12), Vector2(330, 20), Vector2(70, 200)]), Color(1, 0.95, 0.85, 0.05))
-	face.draw_arc(Vector2(256, 256), 250.0, 0.0, TAU, 96, Color(0, 0, 0, 0.55), 12.0, true)
+	var c := Vector2(256, 256)
+	for k in 6: # darker toward the rim
+		face.draw_arc(c, 250.0 - k * 9.0, 0.0, TAU, 96, Color(0, 0, 0, 0.12 + 0.05 * (5 - k)), 10.0, true)
+	for k in 5: # the highlight: soft, stacked
+		var r := 70.0 - k * 12.0
+		face.draw_set_transform(c + Vector2(-92, -110), -0.6, Vector2(1.0, 0.55))
+		face.draw_circle(Vector2.ZERO, r, Color(1, 0.96, 0.88, 0.025 + 0.012 * k))
+	face.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	face.draw_arc(c, 232.0, PI * 1.08, PI * 1.42, 32, Color(1, 0.95, 0.85, 0.16), 5.0, true)
+	face.draw_arc(c, 250.0, 0.0, TAU, 96, Color(0, 0, 0, 0.55), 12.0, true)

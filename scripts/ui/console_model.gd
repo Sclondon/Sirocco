@@ -389,22 +389,23 @@ func _plate_tf(pos: float, pressed: float) -> Transform3D:
 
 ## The plate: pos 0 folded .. 1 standing (a little past while it overshoots), the shutter 0 shut .. 1 open, its face
 ## 0 dark .. 1 lit, pressed 0..1. Draws a frame only when it changed.
-func show_plate(pos: float, shutter: float, face: float, pressed: float) -> void:
+func show_plate(pos: float, shutter: float, face: float, pressed: float, near := 1.0, far := 1.0) -> void:
 	if _plate == null:
 		return
 	var t := _plate_tf(pos, pressed)
 	var sh := _shutter_rest * Transform3D(Basis(Vector3.RIGHT, SHUTTER_OPEN * shutter), Vector3.ZERO)
 	var was_up := _plate_pos > 0.0
-	if t.is_equal_approx(_plate.transform) and sh.is_equal_approx(_shutter.transform) and _last.get("plate_face", -1.0) == snappedf(face, 0.01):
+	var lit := Vector3(snappedf(face, 0.01), snappedf(near, 0.01), snappedf(far, 0.01))
+	if t.is_equal_approx(_plate.transform) and sh.is_equal_approx(_shutter.transform) and _last.get("plate_face", Vector3.ZERO) == lit:
 		return
 	_plate.transform = t
 	_shutter.transform = sh
 	_plate_pos = pos
-	_last["plate_face"] = snappedf(face, 0.01)
+	_last["plate_face"] = lit
 	for m: ShaderMaterial in _glows.get("PlateGlow", []):
-		m.set_shader_parameter(&"glow", PLATE_LIT * face)
+		m.set_shader_parameter(&"glow", PLATE_LIT * face * near)
 	for m: ShaderMaterial in _glows.get("PlateDimGlow", []): # (the far chevron, as FlightGlyphs.LEAVE draws it)
-		m.set_shader_parameter(&"glow", PLATE_LIT * face * 0.55)
+		m.set_shader_parameter(&"glow", PLATE_LIT * face * 0.55 * far)
 	if (pos > 0.0) != was_up:
 		_lay_top()
 	_dirty = true

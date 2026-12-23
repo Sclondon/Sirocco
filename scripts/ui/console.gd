@@ -66,6 +66,7 @@ const PLATE_DOWN := 0.3
 const PLATE_GAP := 20.0 # canvas units (~11 px on a 390 phone) round the plate's touch area that the glass doesn't take
 var plate_on := false
 var _plate_t := 0.0
+var _leave_t := 0.0
 var _plate_full := 0.0
 var _plate_press := 0.0
 var _laid := ""
@@ -301,7 +302,18 @@ func _step_plate(delta: float, flying: bool) -> void:
 	var face := 0.0
 	if plate_on and _plate_t > 0.75: # (its face flickers on as it settles)
 		face = 1.0 if _plate_full > 0.18 else (1.0 if fmod(Time.get_ticks_msec() * 0.001, 0.09) < 0.05 else 0.25)
-	model.show_plate(pos, clampf(_plate_t * 3.0, 0.0, 1.0), face, _plate_press)
+	# the leave symbol moving (FlightGlyphs.draw's leave, on the plate's two glows: the near chevron and curve lift,
+	# then the far one, then a rest), quicker when pressed; stepped at 15 a second, as each step draws the desk again
+	var near := 1.0
+	var far := 1.0
+	if face >= 1.0:
+		_leave_t += get_process_delta_time() * (1.0 + 1.2 * minf(1.0, _plate_press * 3.0))
+		var t := snappedf(FlightGlyphs.loop(_leave_t, 1.5), 0.05)
+		near = 0.55 + 0.6 * maxf(0.0, 1.0 - absf(t - 0.2) / 0.22)
+		far = 1.0 + 0.8 * maxf(0.0, 1.0 - absf(t - 0.38) / 0.22)
+	else:
+		_leave_t = 0.0
+	model.show_plate(pos, clampf(_plate_t * 3.0, 0.0, 1.0), face, _plate_press, near, far)
 	if _plate_t > 0.0 or t0 > 0.0:
 		queue_redraw()
 
@@ -429,6 +441,7 @@ func _step_dock(delta: float, flying: bool) -> void:
 	_dock_press = move_toward(_dock_press, 0.0, delta * 5.0)
 	screen.dock_k = _dock_k
 	screen.dock_pulse = _dock_pulse
+	screen.dock_press = _dock_press
 	if _dock_k > 0.0 or k0 > 0.0 or p0 > 0.0:
 		queue_redraw()
 
@@ -539,7 +552,7 @@ func _touch(index: int, at: Vector2, px: float) -> bool:
 			return true # (the glass is a projector's lens just now: a press does nothing)
 		if on_plate(at, PLATE_GAP):
 			return true # (the gap between the plate and the glass: neither)
-		g = g.limit_length(1.0)
+		g = ConsoleScreen.dome(g.limit_length(1.0)) # (the glass is a shallow dome: its picture swells in the middle)
 		var on_screen := (g * 0.5 + Vector2(0.5, 0.5)) * Vector2(ConsoleScreen.SIZE)
 		if dock_on and _dock_k > 0.5 and not screen.hailing and not screen.on_module(on_screen):
 			if _dock_since >= DOCK_GRACE and _can_dock(): # (a tap meant for the radar as it turned docks nothing)
