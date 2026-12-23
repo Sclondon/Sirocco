@@ -486,8 +486,11 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   8 Silk, 9 Medicine, 10 Gold, J Spice, Q Rose, K Azure, A Relics; the joker is contraband. Salt, Grain, Medicine and
   Gold are new `Data.GOODS` rows (9-12). The goods' bases climb about 1.3x a rank (Water 24 to Relics 560); a card
   is a lot of `Cards.LOT` (2.5) crates at the port's price, so a Drifter's 8 cards carry what its 20 crates did.
-  Fuel keeps its old price (`RunState.FUEL_BASE` 140 a tank unit, scaled by the spice price's lean), though a Spice
-  card is now dearer.
+  A card feels a port's cheap or dear lean only to the power `RunState.LEAN_POW` (0.5: cheap 0.74, dear 1.32), so a
+  plain cheap-to-dear haul is about 1.8x and sets are the big money. Each card bought or sold moves its good's price
+  there by `CARD_STEP` (6%). Fuel is cheaper than the goods market had it: `RunState.FUEL_BASE` 60 a tank unit (was
+  140, priced for 20-crate holds), 29 to 166 gold by the spice price's lean; a hop inside a system ~0.5 units, a jump
+  between systems ~2.2. The run starts with 800 gold (was 600).
 - **Suit is the faction** whose worlds made the crate (`Data.FACTIONS`, the coordinator's four, approved): Ossuren
   (with Rusk, Solenne), Vael (Rhime, Lirr), Karst (Sable, Astrel), Nacre (Verdane, Aurelline). The other eight houses
   are no longer factions; their systems, planets and ship designs stay, flying in their faction's fleet. Corith, Sol
@@ -495,12 +498,12 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   are matched; faction ports deal mostly their own suit (`OWN_SUIT` 1 against `OTHER_SUIT` 0.12), so flushes are
   built in one faction's space. Ports per suit (layer +1 / 0 / -1): Ossuren 2/4/0, Vael 0/5/0, Karst 0/6/0, Nacre
   2/2/0, nobody 10/8/12 (`tools/card_suits.gd`). The lower layer has no faction seat: its tables are all mixed suits.
-- **Sets** (`Cards.meld`, `KINDS`) multiply the cards' summed sale there: pair 1.3, two pair 1.5, three 1.8, run of
-  3 1.5, of 4 2.0, of 5 2.8 (one suit x1.3, so a straight flush 3.6), flush of 4 1.7, of 5 2.2, full house 2.6, four
-  of a kind 3.2. Selling a hand groups it the best way (`Cards.partition`: exact up to 10 cards, a greedy pass above).
-  Four Waters at base: 768 gold against 300 to buy them.
+- **Sets** (`Cards.meld`, `KINDS`) multiply the cards' summed sale there: pair 1.6, two pair 2.0, three 2.4, run of
+  3 2.0, of 4 2.8, of 5 3.8 (one suit x1.3, so a straight flush 4.9), flush of 4 2.4, of 5 3.2, full house 3.4, four
+  of a kind 4.2. Selling a hand groups it the best way (`Cards.partition`: exact up to 8 cards, a greedy pass above).
+  Four Waters at base: 1,008 gold against 252 to buy them.
 - **Wants**: each port wants one thing (`Cards.want`): another faction's suit, one commodity, runs, sets or the
-  spices; a set that answers it pays x1.5 once, then the port is sated for 3 days (`RunState.sated_until`).
+  spices; a set that answers it pays x2 once, then the port is sated for 3 days (`RunState.sated_until`).
 - **Tables**: a port lays out 3 + dev + res cards (3-9) from its back room every 3 days, never three of a kind
   (pairs only when it can't fill otherwise); sold cards go to its back room; back-room cards drift between ports.
   A card can't be sold back where it was bought until that port has restocked. The pool is 2.2x the cards on show,
@@ -509,11 +512,19 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   player's choice (`RunState.burn_card`), never done by itself.
 - **The hold** is counted in cards (`RunState.HOLD_CARDS`: Drifter 8, Veil 8, Lancer 10, Mantle 12, Regent 14, Barge
   18), +1 a hold upgrade.
-- **Bots** (`tools/card_sim.gd`, 6 runs of 150 days each, flying by distance with spice and no gates): the hauler ends
-  around 2,500-3,100 net worth (start ~1,700 with the tank), the set builders 1,500-2,100, random 0; the best runs
-  reach 4,600-7,700. Fuel between systems (~350 gold a tank unit far from spice) eats most of a thin hand, so the
-  numbers are low; to tune in milestone 2. A whole table bought and sold together next door pays at most 5.5x
-  (cheap-to-dear lean x3.2 and sets), a trade route, not a loop: selling back where you bought is blocked.
+- **Hull prices** (raised for the card economy): Mantle 4,000 (was 2,500), Lancer 6,000 (3,500), Barge 20,000
+  (6,000), Veil 18,000 (9,000), Regent 32,000 (13,000).
+- **Bots** (`tools/card_sim.gd`, 10 runs of 150 days, flying by distance with spice, no gates or pirates; net worth
+  starts ~1,380 with the tank). The "captain" is the sensible player the numbers are tuned for (remembers tables, buys
+  toward sets, weighs wants, sale, table and spice per day of the trip). Median / best net worth at day 5, 10, 20, 40,
+  80, 150: 1,377/1,392, 1,566/2,126, 2,519/7,096, 3,736/6,307, 18,124/55,629, 74,173/107,200; first upgrade day 11,
+  Mantle day 38 (earliest 19), Barge day 82 (earliest 57, 9 of 10 runs). The hauler (singles, buys what sells for more
+  nearby): 1,384, 1,505, 1,783, 1,856, 2,301, 2,491 (a Mantle in 1 run of 10). The clumsy bot: 1,266, 1,246, 1,129,
+  1,070, 457, 0: it limps, broke only late. At landing the captain sees a three, run or flush mark 69% of the time,
+  any mark 85%. Wanted full houses, pairs and two pairs earn the most. A whole table bought and sold at the best port
+  nearby: median 3.6x, tenth best 5x, best 6.8x (Shroud to Corvel, with sets and a want); selling back where you
+  bought is blocked, so it is a route, not a loop. The targets are the coordinator's (2x by day 20, Mantle day 35-45,
+  Barge day 80-100).
 
 ### Houses (the user's ask; names, traits and looks Claude's picks)
 The user (2026-12-21): "We should make up some of the great houses and have concept art so they can have unique

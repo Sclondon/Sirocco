@@ -4,8 +4,9 @@ extends RefCounted
 ## good (each card's price is its good's price scaled by the card's worth) and its table of cards.
 
 const DAYS := 150
-const START_GOLD := 600
+const START_GOLD := 800
 const STEP := 1.025 # each card bought raises its good's price there by this much; each sold lowers it
+const CARD_STEP := 1.06 # a card is a lot of crates, so each one bought or sold moves its good's price there this much
 const MOOD_STEP := 0.035 # a good's galaxy-wide drift: up to this share a day ...
 const MOOD_PULL := 0.03 # ... pulled back toward 1 by this share a day (so it wanders, typically 8% off and at times 20%, over weeks)
 # cards (Claude's picks, tuned with tools/card_sim.gd)
@@ -17,8 +18,10 @@ const OWN_SUIT := 1.0 # where a card is dealt: ports of its own suit (its factio
 const OTHER_SUIT := 0.12 # ... and now and then another's
 const NOBODY_SUIT := 0.3 # ... and at nobody's ports (throne, Sol, unclaimed) any suit alike: the places to match pairs
 const HOLD_STEP := 1 # cards per hold upgrade
-const FUEL_BASE := 140.0 # a tank unit at the common spice's base price (the old Spice base, kept when the card ladder made a
-# Spice card dearer, so flying costs what it did)
+const FUEL_BASE := 60.0 # a tank unit at the common spice's base price (was 140, priced for 20-crate holds; cut for
+# hands of cards so a small early hand still pays its trip)
+const LEAN_POW := 0.5 # cards feel a port's cheap or dear lean to this power (cheap 0.55 -> 0.74, dear 1.75 -> 1.32), so the
+# best neighbour route is about 3x with sets, not 5.5x
 ## The hold in cards per hull (the coordinator's "about 8 for the Drifter up to 16 to 20 for the Barge").
 const HOLD_CARDS := {"Drifter": 8, "Mantle": 12, "Lancer": 10, "Barge": 18, "Wheel": 20, "Veil": 8, "Regent": 14}
 
@@ -136,7 +139,8 @@ func card_sell(p: int, c: int) -> int:
 	if Cards.is_joker(c):
 		return 0
 	var g := Cards.good(c)
-	return maxi(1, roundi(price(p, g) * Cards.LOT))
+	var b := float(Data.good_base(g))
+	return maxi(1, roundi(b * pow(float(price(p, g)) / b, LEAN_POW) * Cards.LOT))
 
 
 ## What card c costs off port p's table.
@@ -224,7 +228,7 @@ func approve(p: int, take: Array, give: Array) -> bool:
 	for i: int in gs:
 		var c := hand[i]
 		if not Cards.is_joker(c):
-			factors[p][Cards.good(c)] = float(factors[p][Cards.good(c)]) / STEP
+			factors[p][Cards.good(c)] = float(factors[p][Cards.good(c)]) / CARD_STEP
 		stocks[p].append(c)
 		hand.remove_at(i)
 		hand_from.remove_at(i)
@@ -238,7 +242,7 @@ func approve(p: int, take: Array, give: Array) -> bool:
 		hand.append(c)
 		hand_from.append([p, day, pr])
 		if not Cards.is_joker(c):
-			factors[p][Cards.good(c)] = float(factors[p][Cards.good(c)]) * STEP
+			factors[p][Cards.good(c)] = float(factors[p][Cards.good(c)]) * CARD_STEP
 	_sync()
 	return true
 

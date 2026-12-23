@@ -28,25 +28,25 @@ const COPIES := [6, 6, 6, 6, 5, 5, 5, 4, 4, 4, 3, 2, 2]
 ## Set kinds: multiplier, and the want tag they answer.
 const KINDS := {
 	"single": [1.0, ""],
-	"pair": [1.3, "sets"],
-	"two_pair": [1.5, "sets"],
-	"three": [1.8, "sets"],
-	"run3": [1.5, "runs"],
-	"run4": [2.0, "runs"],
-	"flush4": [1.7, "flush"],
-	"full_house": [2.6, "sets"],
-	"four": [3.2, "sets"],
-	"run5": [2.8, "runs"],
-	"flush5": [2.2, "flush"],
+	"pair": [1.6, "sets"],
+	"two_pair": [2.0, "sets"],
+	"three": [2.4, "sets"],
+	"run3": [2.0, "runs"],
+	"run4": [2.8, "runs"],
+	"flush4": [2.4, "flush"],
+	"full_house": [3.4, "sets"],
+	"four": [4.2, "sets"],
+	"run5": [3.8, "runs"],
+	"flush5": [3.2, "flush"],
 }
 const SUITED_K := 1.3 # a run all of one suit (a run of five in one suit is a straight flush: 3.6)
 const KIND_NAME := {"single": "Single", "pair": "Pair", "two_pair": "Two pair", "three": "Three of a kind",
 	"run3": "Run of 3", "run4": "Run of 4", "run5": "Run of 5", "flush4": "Flush", "flush5": "Flush of 5",
 	"full_house": "Full house", "four": "Four of a kind"}
-const WANT_K := 1.5 # a port's want: x this, once, then it is sated for SATED_DAYS
+const WANT_K := 2.0 # a port's want: x this, once, then it is sated for SATED_DAYS
 const SATED_DAYS := 3.0
 const FACE_RANK := 11 # "faces": every card J or higher
-const EXACT_UP_TO := 10 # more cards than this are grouped by a quicker search (greedy over likely sets)
+const EXACT_UP_TO := 8 # more cards than this are grouped by a quicker search (greedy over likely sets)
 
 
 static func suit(c: int) -> int:
