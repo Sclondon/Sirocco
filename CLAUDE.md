@@ -173,8 +173,18 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `shaders/planet.gdshader` (map colour; live only: the cloud layer's shadow, glint on liquid,
   lava glow, haze toward the lit limb), `shaders/atmosphere.gdshader` (a shell 5-12% bigger, `cull_front` ON
   PURPOSE: brightness from how close the view ray passes the centre, brighter toward the sun; airless planets have
-  none) and `shaders/star.gdshader` (plasma map read three ways, drifting and bent, limb dimming, `hot`/`cool`/`flow`
-  from `Data.SYSTEMS`). Corona and wide glow are billboard quads with the StandardMaterial the far points use; Main
+  none) and `shaders/star.gdshader` (limb dimming, `hot`/`cool`/`flow` from `Data.SYSTEMS`). **Star surfaces move** (the
+  user, 2026-12-22: "stars surface texture needs to be animated"; before, the whole map slid sideways at ~1 turn in
+  3-10 min, so it read as a still picture): `plasma.png` carries a swirling flow field in B / A (the curl of a slow
+  noise, so nothing piles up; A kept 0.1-1, imported lossless) and the shader carries cells, spots and filaments along
+  it in two phases cross-faded (the usual flow-map method), each patch starting its cycle at its own time (by the
+  big flows and the cells) so the fades never line up into a pulse; no jump offset, so a fade only blurs by part of
+  a cell. Flow held still near the poles, where the map squeezes. Bright filaments are a contour of the big flows,
+  faded out where thinner than a pixel. Up close (a map texel bigger than a pixel, or riding) the 256 px tiling
+  `granules.png` (soft Worley blobs, baked by `bake_planets.gd --only=stars`) fades in, read three ways on the
+  sphere (no pole pinch) and bent by the churn; riding adds contrast. Every time rate is a whole number of cycles an
+  hour, so Godot's hourly TIME rollover lands on the same frame. 6 texture reads a pixel, +~0.1 MB GPU memory.
+  Numbers (cycle 9 s, `churn`, displacement) Claude's. Corona and wide glow are billboard quads with the StandardMaterial the far points use; Main
   fades the wide glow out within 4-9 star radii of the camera (it washed a phone view warm). Why: one program per
   kind (planet, air, star) instead of one per planet, so the browser compiles three; colour in data and maps.
   Alternatives: a shader per planet or noise maths per pixel live (more programs, slower on phones), Blender models

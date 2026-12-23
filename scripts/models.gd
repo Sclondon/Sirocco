@@ -260,6 +260,7 @@ static func star(s: int) -> Node3D:
 	var m := ShaderMaterial.new()
 	m.shader = STAR_SHADER
 	m.set_shader_parameter("plasma", load("res://assets/stars/plasma.png"))
+	m.set_shader_parameter("granules", load("res://assets/stars/granules.png"))
 	m.set_shader_parameter("hot", d["hot"])
 	m.set_shader_parameter("cool", d["cool"])
 	m.set_shader_parameter("flow", float(d["flow"]))
@@ -290,6 +291,7 @@ static func star(s: int) -> Node3D:
 		var pm := ShaderMaterial.new()
 		pm.shader = STAR_SHADER
 		pm.set_shader_parameter("plasma", load("res://assets/stars/plasma.png"))
+		pm.set_shader_parameter("granules", load("res://assets/stars/granules.png"))
 		pm.set_shader_parameter("hot", pr["hot"])
 		pm.set_shader_parameter("cool", pr["cool"])
 		pm.set_shader_parameter("flow", float(d["flow"]) * 1.3)

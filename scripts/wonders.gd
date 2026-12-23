@@ -182,6 +182,7 @@ func _dark(root: Node3D, r: float) -> MeshInstance3D:
 	var m := ShaderMaterial.new()
 	m.shader = Models.STAR_SHADER
 	m.set_shader_parameter("plasma", load("res://assets/stars/plasma.png"))
+	m.set_shader_parameter("granules", load("res://assets/stars/granules.png"))
 	m.set_shader_parameter("bright", 0.0)
 	var mi := MeshInstance3D.new()
 	mi.mesh = _sphere(r)
@@ -196,6 +197,7 @@ func _hot_star(root: Node3D, r: float, hot: Color, cool: Color) -> MeshInstance3
 	var m := ShaderMaterial.new()
 	m.shader = Models.STAR_SHADER
 	m.set_shader_parameter("plasma", load("res://assets/stars/plasma.png"))
+	m.set_shader_parameter("granules", load("res://assets/stars/granules.png"))
 	m.set_shader_parameter("hot", hot)
 	m.set_shader_parameter("cool", cool)
 	m.set_shader_parameter("flow", 3.0)

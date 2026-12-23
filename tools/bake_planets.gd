@@ -4,7 +4,9 @@ extends SceneTree
 ##   assets/planets/<name>_clouds.png   1024x512 equirectangular cloud density (the shader cuts it by the cover)
 ##   assets/planets/cloud_detail.png    256 px tiling wisps, shared: frays the cloud edges up close
 ##   (--only=clouds bakes just the cloud maps and the detail; --only=storm the storm)
-##   assets/stars/plasma.png            512x256 equirectangular, shared by every star: R small cells, G big flows
+##   assets/stars/plasma.png            512x256 equirectangular, shared by every star: R small cells, G big flows,
+##                                      B / A the flow the surface churns along (east / north, a curl: no sinks)
+##   assets/stars/granules.png          256 px tiling granules (bright cells, dark lanes), seen up close on a star
 ##   assets/stars/corona.png            256 px glow with faint streamers, shared, tinted per star
 ## Each planet's look is its "look" in Data.PLANETS. Everything is sampled from 3D noise on the sphere, so the
 ## maps have no seam and no pinched poles. Seeded: the same every bake.
@@ -37,6 +39,7 @@ func _initialize() -> void:
 			print("baked %s in %d ms" % [nm, Time.get_ticks_msec() - t])
 	if only.is_empty() or only.has("stars"):
 		_plasma()
+		_granules()
 		_corona()
 	if only.has("clouds"):
 		for i in D.PLANETS.size():
@@ -317,7 +320,9 @@ func _clouds(nm: String, sd: int, gas: bool, cw: int) -> void:
 	img.save_png("res://assets/planets/%s_clouds.png" % nm.to_lower())
 
 
-## The stars' shared surface: R granules (bright cells, dark lanes), G big slow flows and spots.
+## The stars' shared surface: R granules (bright cells, dark lanes), G big slow flows and spots, B / A the flow the
+## star shader moves them along: the curl of a slow noise (east, north), so it swirls and never piles up or thins.
+## A is kept 0.1..1 (never clear, so no import step drops the colour under it).
 func _plasma() -> void:
 	var cell := FastNoiseLite.new()
 	cell.seed = 5
@@ -326,6 +331,12 @@ func _plasma() -> void:
 	cell.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
 	cell.fractal_type = FastNoiseLite.FRACTAL_NONE
 	var big := _noise(6, 2.2, 4)
+	var psi := _noise(7, 1.3, 2)
+	var fe := PackedFloat32Array()
+	var fn := PackedFloat32Array()
+	fe.resize(CW * CH)
+	fn.resize(CW * CH)
+	var fmax := 0.0
 	var rs := PackedFloat32Array()
 	var gs := PackedFloat32Array()
 	rs.resize(CW * CH)
@@ -340,20 +351,77 @@ func _plasma() -> void:
 			var g := big.get_noise_3dv(p)
 			var r := -cell.get_noise_3dv(p + Vector3(g, -g, g) * 0.08)
 			rs[y * CW + x] = r
+			# the flow: v = up x grad(psi) on the sphere, east and north parts
+			var lon := (x + 0.5) / CW * TAU
+			var lat := PI * 0.5 - (y + 0.5) / CH * PI
+			var east := Vector3(cos(lon), 0.0, -sin(lon))
+			var north := Vector3(-sin(lat) * sin(lon), cos(lat), -sin(lat) * cos(lon))
+			var e := 0.01
+			var de := (psi.get_noise_3dv(p + east * e) - psi.get_noise_3dv(p - east * e)) / (2.0 * e)
+			var dn := (psi.get_noise_3dv(p + north * e) - psi.get_noise_3dv(p - north * e)) / (2.0 * e)
+			fe[y * CW + x] = -dn
+			fn[y * CW + x] = de
+			fmax = maxf(fmax, maxf(absf(dn), absf(de)))
 			gs[y * CW + x] = g
 			rmin = minf(rmin, r)
 			rmax = maxf(rmax, r)
 			gmin = minf(gmin, g)
 			gmax = maxf(gmax, g)
 	var bytes := PackedByteArray()
-	bytes.resize(CW * CH * 3)
+	bytes.resize(CW * CH * 4)
+	fmax *= 0.7 # a few strongest spots clip, the rest use the range
 	for j in CW * CH:
 		var r := (rs[j] - rmin) / (rmax - rmin)
-		bytes[j * 3] = int(clampf(pow(r, 1.4), 0.0, 1.0) * 255.0)
-		bytes[j * 3 + 1] = int((gs[j] - gmin) / (gmax - gmin) * 255.0)
-		bytes[j * 3 + 2] = 0
-	Image.create_from_data(CW, CH, false, Image.FORMAT_RGB8, bytes).save_png("res://assets/stars/plasma.png")
+		bytes[j * 4] = int(clampf(pow(r, 1.4), 0.0, 1.0) * 255.0)
+		bytes[j * 4 + 1] = int((gs[j] - gmin) / (gmax - gmin) * 255.0)
+		bytes[j * 4 + 2] = int(clampf(0.5 + 0.5 * fe[j] / fmax, 0.0, 1.0) * 255.0)
+		bytes[j * 4 + 3] = int(clampf(0.55 + 0.45 * fn[j] / fmax, 0.1, 1.0) * 255.0)
+	Image.create_from_data(CW, CH, false, Image.FORMAT_RGBA8, bytes).save_png("res://assets/stars/plasma.png")
 	print("baked plasma")
+
+
+## Fine granules for the stars, tiling: Worley cells on a wrapped 12 x 12 grid, soft bright middles, faint lanes,
+## each cell its own brightness. Read three ways on the sphere up close.
+func _granules() -> void:
+	var n := 256
+	var g := 12
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12
+	var pts: Array[Vector2] = []
+	var lit := PackedFloat32Array()
+	for k in g * g:
+		pts.append(Vector2(rng.randf(), rng.randf()))
+		lit.append(rng.randf_range(0.6, 1.0))
+	var bytes := PackedByteArray()
+	bytes.resize(n * n)
+	for y in n:
+		for x in n:
+			var q := Vector2(x + 0.5, y + 0.5) / n * g
+			var cx := int(q.x)
+			var cy := int(q.y)
+			var f1 := 9.0
+			var f2 := 9.0
+			var best := 0
+			for oy in range(-1, 2):
+				for ox in range(-1, 2):
+					var ix := posmod(cx + ox, g)
+					var iy := posmod(cy + oy, g)
+					var c := Vector2(cx + ox, cy + oy) + pts[iy * g + ix]
+					var d := q.distance_to(c)
+					if d < f1:
+						f2 = f1
+						f1 = d
+						best = iy * g + ix
+					elif d < f2:
+						f2 = d
+			# soft round blobs, a bright middle fading out, and only a faint lane between: a hard net read as
+			# crazy paving (and honeycomb, which the user dislikes)
+			var blob := 1.0 - smoothstep(0.0, 0.8, f1)
+			var lane := smoothstep(0.0, 0.3, f2 - f1)
+			var v := (0.25 + 0.75 * blob) * lerpf(1.0, lane, 0.35) * lit[best]
+			bytes[y * n + x] = int(clampf(v, 0.0, 1.0) * 255.0)
+	Image.create_from_data(n, n, false, Image.FORMAT_L8, bytes).save_png("res://assets/stars/granules.png")
+	print("baked granules")
 
 
 ## Small tiling wisps shared by every cloud layer: the shader reads them many times over the sphere to fray the
