@@ -940,6 +940,29 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   drag, full hold) plus a fake-touch run (buy, sell, mixed, drag back, the amount keys, deny and accept, a drag ending
   on launch, the shelves, a full hold, scroll, short of money, split vs whole, each spice grade). The amount control,
   rules and look are Claude's picks.
+  **The entrance** (the coordinator's brief, 2026-12-23, after the user's "when you land we need to have the shop ui
+  animate in slickly with effects"): `TradeExchange.enter()` plays when the port opens on the trade page, over
+  `ENTER_TIME` (1.2 s, the one number for its speed: every beat is a share of it). Beats: the ship glides in and its
+  doors open (PortUI, 0-0.45, only while the HoldView scene is on); the deal line draws out from the middle with a
+  glint on each tip (0.15-0.45); deny and accept lock in at its ends with an overshoot (0.42-0.58); the name fades
+  up (0.4-0.6); the cargo cards slide out of the hold into their places (from 0.3, 0.04 apart); the shop's cards rise
+  from the planet 60 ms apart (from 0.45), turning to face with an overshoot, the engraving lit as they come, dust in
+  the world's colour, the model flickering in (`_holo_k`); the tabs rise last (PortUI, 0.8-1). A tap or drag during
+  it ends it at once and counts as the press it is (`_input` calls `finish()` before the GUI picks the control).
+  Launch on the trade page plays it backwards over `LEAVE_TIME` (0.6 s) and then undocks; coming back from another
+  tab plays it in `ENTER_TAB` (0.25 s). The deal's payoff (`approve`): each traded card flies over the line
+  (`CROSS_TIME` 0.45 s, a copy carrying its model; the card it lands on waits faded), sparks where it crosses, and
+  the value on the line counts to nothing; with the HoldView scene on, the money on its strip counts from before to
+  after (`paid`). Only movement, scale, fade and the baked glow sprite (`assets/fx/glow.png`, added, on one
+  `_Fx` Control): no shader, no full-screen effect, no layout work (cards move from their `home`, set by `_lay`).
+  `cue(what)` marks each beat for sound (doors, line, lock, name, card, berth, tabs, leave, cross, land).
+  `tools/entrance_shots.gd`: stills frozen part way (default), `--time` (worst frame through entrance, deal, tab and
+  leave at 60, 30 and uncapped: 2026-12-23 at 390x844 on the desktop, 60 fps one 34 ms frame at the start, else
+  17 ms; 30 fps at most 35.5 ms; uncapped at most 7.5 ms entrance, 8.3 deal, 13.3 leave with the lift-off), `--clip`
+  (frames of a landing, a deal and leaving; run with `--fixed-fps 30`). Beats and numbers Claude's.
+  **Waiting: the ship-and-hold scene** (`HoldView`, the hold agent's) is hooked up behind `PortUI.HOLD_SCENE`
+  (false) while its new version is agreed: on, the header's frame and readout rows hide, the header keeps
+  `HOLD_STRIP` for its strip, and the cargo cards stand in its `card_rect()` (`TradeExchange.set_bay`).
   **Decision: a port sells one to six kinds** (the user, 2026-12-23: "each planet should only be able to sell 6
   different item types max", then "Some should have less than 6, 6 should just be the max, depends on the
   development and resources of the planet"). `Data.stock(p)` / `Data.sells(p, g)`, from two numbers in each port's
