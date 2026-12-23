@@ -873,11 +873,21 @@ func _start_land(i: int, dir: int) -> void:
 	ship.add_child(_land_fx)
 	if float(look.get("clouds", 0.0)) > 0.0 and not giant:
 		var cc: Color = look.get("cloud_col", Color(0.95, 0.95, 1.0))
-		for w in 2:
-			var wisp := Fx.sprite("glow", cc * 0.55, 1.0)
+		for w in 3:
+			# torn streaks of the clouds' own wisp picture (the shared cloud_detail.png), soft and see-through
+			var wisp := Fx.sprite("glow", cc * 0.4, 1.0)
+			var wm := (wisp.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
+			# the soft glow keeps the edges soft; the wisp picture multiplied in (the material's detail layer) tears it
+			wm.detail_enabled = true
+			wm.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+			wm.detail_albedo = load("res://assets/planets/cloud_detail.png")
+			wm.detail_mask = load("res://assets/planets/cloud_detail.png")
+			wisp.material_override = wm
 			wisp.visible = false
 			cam.add_child(wisp)
 			_land_wisps.append(wisp)
+	if hud != null and hud.markers != null:
+		hud.markers.visible = false # (no place labels over the ground while landing or lifting off)
 	_land_spot = Fx.sprite("glow", Color(1.0, 0.8, 0.5) * 2.5 if dir > 0 else Color(1.0, 0.95, 0.85) * 4.0, 1.0)
 	_land_spot.visible = false
 	ship.get_parent().add_child(_land_spot)
@@ -912,24 +922,31 @@ func _land_step(delta: float) -> void:
 			_land_fx.scale = Vector3.ONE * maxf(size * pow(sin(PI * e), 2.0) * _land_fade, 0.001) # brightest in the cloud layer, mid-fall
 		else:
 			_land_fx.scale = Vector3.ONE * maxf(size * 4.0 * smoothstep(0.7, 1.0, e) * (1.0 - smoothstep(0.97, 1.0, e) * 0.5), 0.001)
-	# wisps of cloud across the lens as the camera sinks through the cloud layer (rising past it, falling; sinking
-	# past it on the way up)
+	# streaks of cloud rushing past the lens while the ship is in the cloud layer: up the view falling, down it
+	# climbing, stretched along the way of travel
+	var alt := lerpf(_hold, 0.25, e)
+	var band := clampf((r * Models.CLOUD_HIGH * 1.5 - alt) / maxf(r * Models.CLOUD_HIGH * 1.5 - r * Models.CLOUD_LOW * 0.4, 0.01), 0.0, 1.0)
 	for w in _land_wisps.size():
 		var wisp := _land_wisps[w]
-		var u := clampf((e - 0.35 - 0.12 * w) / 0.3, 0.0, 1.0)
+		var u := clampf(band * 1.6 - 0.3 * w, 0.0, 1.0)
 		wisp.visible = u > 0.0 and u < 1.0
 		if wisp.visible:
 			var a := sin(PI * u)
-			wisp.position = Vector3((0.9 if w == 0 else -0.7) + 0.3 * u, lerpf(-2.6, 2.6, u) * float(_land_dir), -2.2)
-			wisp.scale = Vector3.ONE * (4.5 + 1.5 * w) * a
+			wisp.position = Vector3([0.8, -0.9, 0.1][w], lerpf(-3.4, 3.4, u) * float(_land_dir), -2.4)
+			wisp.scale = Vector3(2.2 + 0.6 * w, 7.0 + 2.0 * w, 1.0) * a
 	# the landing spot's light: a point of steady size on screen, the ship settling onto it; on the way up it is
 	# the engines' bright point leaving the surface, then it fades as the ship grows back into view
 	if _land_spot != null:
 		var cd := cam.global_position.distance_to(ship.position)
 		var lit := smoothstep(0.55, 0.95, e) if _land_dir > 0 else smoothstep(0.3, 0.9, e)
 		_land_spot.visible = lit > 0.01
-		_land_spot.position = c + up * (r + (0.3 if _land_dir > 0 else lerpf(_hold, 0.25, e))) if not giant else ship.position
-		_land_spot.scale = Vector3.ONE * maxf(cd * lit * (0.16 if _land_dir < 0 else 0.1), 0.001)
+		if _land_dir > 0:
+			_land_spot.position = c + up * (r + 0.3) if not giant else ship.position
+		else:
+			# the engines' glow under and behind the ship (its keel and stern as drawn), not round it
+			var hh := _half * ship_draw_k
+			_land_spot.position = ship.position - up * hh.y * 0.8 - ship.forward() * hh.z * 0.9
+		_land_spot.scale = Vector3.ONE * maxf(cd * lit * (0.07 if _land_dir < 0 else 0.1), 0.001)
 	if _land_trail != null:
 		# a streak up from the ship, longest and brightest through the air mid-fall; on the way up, a short glow under it
 		var heat := pow(sin(PI * e), 1.5) * _land_fade
@@ -937,7 +954,10 @@ func _land_step(delta: float) -> void:
 		_land_trail.look_at(ship.position - up, up.cross(Vector3.RIGHT) if absf(up.dot(Vector3.RIGHT)) < 0.9 else up.cross(Vector3.FORWARD))
 		if _land_dir < 0:
 			_land_trail.look_at(ship.position + up, up.cross(Vector3.RIGHT) if absf(up.dot(Vector3.RIGHT)) < 0.9 else up.cross(Vector3.FORWARD))
-		_land_trail.scale = Vector3(size * 0.5, size * 0.5, maxf(size * 2.5 * heat, 0.001))
+		# (never as long as the way to the camera: a falling ship's trail points up at it, and reaching it, the
+		# plume's plane split the view down the middle)
+		var reach := cam.global_position.distance_to(ship.position) * 0.35
+		_land_trail.scale = Vector3(size * 0.5, size * 0.5, maxf(minf(size * 2.5, reach) * heat, 0.001))
 		_land_trail.visible = heat > 0.02
 	if _land_t < 1.0:
 		return
@@ -952,6 +972,8 @@ func _land_step(delta: float) -> void:
 	if _land_trail != null:
 		_land_trail.queue_free()
 		_land_trail = null
+	if hud != null and hud.markers != null:
+		hud.markers.visible = true
 	for wisp in _land_wisps:
 		wisp.queue_free()
 	_land_wisps.clear()
