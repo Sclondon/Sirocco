@@ -419,6 +419,7 @@ func _build_shop() -> void:
 	_flank_l.add_child(_want)
 	_place_l = _label(54, HORIZONTAL_ALIGNMENT_CENTER)
 	_place_l.name = "Place"
+	Fonts.use_display(_place_l, 54)
 	_place_l.add_theme_constant_override("outline_size", 14)
 	_place_l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
 	_place_l.add_theme_constant_override("shadow_outline_size", 22)
@@ -503,6 +504,7 @@ func _build_strip() -> void:
 			_mid.add_child(_pay_icon)
 			_pay_l = _label(78)
 			_pay_l.name = "Value"
+			Fonts.use_display(_pay_l, 78)
 			_pay_l.add_theme_constant_override("outline_size", 14)
 			_pay_l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 			_mid.add_child(_pay_l)
@@ -602,6 +604,7 @@ func _sets_row(name_: String, ranks: Array, one_suit: bool, mult: String) -> HBo
 		faces.custom_minimum_size = Vector2(150, 50)
 		row.add_child(_ign(faces))
 	var l := _label(32)
+	Fonts.use_display(l, 32)
 	l.text = name_
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(l)
@@ -2849,7 +2852,7 @@ class _Glows extends Control:
 ## something in your hand.
 class _Marks extends Control:
 	var ex: TradeExchange
-	const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
+	var FONT: Font = Fonts.text()
 
 	func _draw() -> void:
 		if ex == null or ex.port == null:
@@ -2908,15 +2911,16 @@ class _Marks extends Control:
 		for r in shown:
 			u = u.merge(r)
 		var text := "Bought here"
-		var fs := 34
-		var sz := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-		var at := Vector2(u.get_center().x - sz.x * 0.5, u.position.y - FONT.get_descent(fs) - 8.0)
+		var fs := Fonts.dsize(34)
+		var df := Fonts.display()
+		var sz := df.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+		var at := Vector2(u.get_center().x - sz.x * 0.5, u.position.y - df.get_descent(fs) - 8.0)
 		var x0 := (inv * Vector2.ZERO).x
 		var x1 := (inv * Vector2(get_viewport_rect().size.x, 0.0)).x
 		at.x = clampf(at.x, x0 + 8.0, maxf(x0 + 8.0, x1 - sz.x - 8.0))
 		var a := minf(1.0, lit * 3.0)
-		draw_string_outline(FONT, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.8 * a))
-		draw_string(FONT, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.45, 0.38, a))
+		draw_string_outline(df, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.8 * a))
+		draw_string(df, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.45, 0.38, a))
 
 	## The sets being sold, by name and multiplier: upright on the deal line under the value ("Run of 4 x2.8 + Pair
 	## x1.6"; the coordinator: over the planet's cards the holograms hid them); sideways, where the line is a narrow
@@ -2933,8 +2937,9 @@ class _Marks extends Control:
 		if parts.is_empty():
 			return
 		var outline := Color(0, 0, 0, 0.8)
+		var df := Fonts.display() # (set names; their multipliers' figures fall back to the text face)
 		if ex.stacked and not ex.desk_on: # (with the desk: over each set, as sideways: the crest is under the value)
-			var fs := 32
+			var fs := Fonts.dsize(32)
 			var sep := "  +  "
 			var widths: Array = []
 			var total := 0.0
@@ -2944,25 +2949,25 @@ class _Marks extends Control:
 				widths.clear()
 				total = 0.0
 				for p: Array in parts:
-					var wpx := FONT.get_string_size(String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+					var wpx := df.get_string_size(String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 					widths.append(wpx)
 					total += wpx
-				total += FONT.get_string_size(sep, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * (parts.size() - 1)
+				total += df.get_string_size(sep, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * (parts.size() - 1)
 				if total <= x1 - x0 - 16.0 or fs <= 24:
 					break
 				fs -= 2
 			var vr := ex._mid.get_global_rect()
 			var at := Vector2(inv * Vector2(vr.get_center().x, 0)).x - total * 0.5
 			at = clampf(at, x0 + 8.0, maxf(x0 + 8.0, x1 - total - 8.0))
-			var y := (inv * Vector2(0, vr.end.y)).y + FONT.get_ascent(fs) - 4.0
+			var y := (inv * Vector2(0, vr.end.y)).y + df.get_ascent(fs) - 4.0
 			for k in parts.size():
 				var p: Array = parts[k]
 				if k > 0:
-					draw_string_outline(FONT, Vector2(at, y), sep, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, outline)
-					draw_string(FONT, Vector2(at, y), sep, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.9, 0.7, 0.8))
-					at += FONT.get_string_size(sep, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-				draw_string_outline(FONT, Vector2(at, y), String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, outline)
-				draw_string(FONT, Vector2(at, y), String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, p[1])
+					draw_string_outline(df, Vector2(at, y), sep, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, outline)
+					draw_string(df, Vector2(at, y), sep, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.9, 0.7, 0.8))
+					at += df.get_string_size(sep, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+				draw_string_outline(df, Vector2(at, y), String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, outline)
+				draw_string(df, Vector2(at, y), String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, p[1])
 				at += float(widths[k])
 			return
 		for p: Array in parts: # sideways: a plate over each set
@@ -2980,12 +2985,12 @@ class _Marks extends Control:
 				head = minf(head, r.position.y)
 			if lo == INF:
 				continue
-			var fs := 28
-			var sz := FONT.get_string_size(String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+			var fs := Fonts.dsize(28)
+			var sz := df.get_string_size(String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 			var plate := Rect2(Vector2((lo + hi) * 0.5 - sz.x * 0.5 - 10.0, head - sz.y * 0.5 - 4.0), Vector2(sz.x + 20.0, sz.y + 4.0))
 			draw_rect(plate, Color(0.03, 0.025, 0.03, 0.85))
 			draw_rect(plate, Color(p[1], 0.7), false, 2.0)
-			draw_string(FONT, Vector2(plate.position.x + 10.0, plate.position.y + 2.0 + FONT.get_ascent(fs)), String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, p[1])
+			draw_string(df, Vector2(plate.position.x + 10.0, plate.position.y + 2.0 + df.get_ascent(fs)), String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, p[1])
 
 	func _dashed(r: Rect2, c: Color, lw: float) -> void:
 		var pts := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position]
@@ -3024,7 +3029,7 @@ class _FineKey extends Button:
 	var short := false
 	var armed := false
 	var _shake := 0.0
-	const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
+	var FONT: Font = Fonts.text()
 
 	func shake() -> void:
 		_shake = 0.35
@@ -3091,7 +3096,7 @@ class _WantMark extends Control:
 	var days := 0 # (sated) days until it wants again
 	var mult := 2.0
 	var lit := false # cards in your hand would earn it: it glows with them
-	const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
+	var FONT: Font = Fonts.text()
 
 	func _draw() -> void:
 		var s := size
@@ -3196,7 +3201,7 @@ class _SetsMark extends Control:
 class _MiniHand extends Control:
 	var ranks: Array = []
 	var one_suit := false
-	const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
+	var FONT: Font = Fonts.text()
 
 	func _draw() -> void:
 		var n := ranks.size()
