@@ -187,6 +187,24 @@ static var _back: Texture2D
 static var _badge: StyleBoxFlat
 
 
+## The Emperor's emblem (the throne: a fifth holder on the map, no cards): its own small picture, not in the atlas
+## (no room there). Draw `throne_tex()` with THRONE_BIG (engraved, as emblem_rect) or THRONE_SMALL (bold, as
+## emblem_small_rect). White-gold, one colour. Baked by tools/bake_throne.gd.
+const THRONE_PATH := "res://assets/ui/cards/throne.png"
+const THRONE_SIZE := Vector2i(88, 52)
+const THRONE_BIG := Rect2i(0, 0, 52, 52)
+const THRONE_SMALL := Rect2i(56, 0, 32, 32)
+static var _throne: Texture2D
+
+
+static func throne_tex() -> Texture2D:
+	if _throne == null and ResourceLoader.exists(THRONE_PATH):
+		var img: Image = (load(THRONE_PATH) as Image).duplicate()
+		img.generate_mipmaps()
+		_throne = ImageTexture.create_from_image(img)
+	return _throne
+
+
 static func back_tex() -> Texture2D:
 	if _back == null and ResourceLoader.exists(BACK_PATH):
 		var img: Image = (load(BACK_PATH) as Image).duplicate()
