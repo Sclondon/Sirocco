@@ -263,7 +263,11 @@ func _draw() -> void:
 			draw_texture_rect_region(tex, Rect2(r.position - r.size * (GoodsCard.GLOW_K - 1.0) * 0.5, Vector2(r.size.x, r.size.y * SHOW) * GoodsCard.GLOW_K),
 				Rect2(GoodsCard.GLOW.position, Vector2(GoodsCard.GLOW.size) * Vector2(1.0, SHOW)), Color(metal, 0.7))
 		draw_texture_rect_region(tex, cut, Rect2(Vector2(GoodsCard.GROUND.position), cut.size * src_k), Color(1, 1, 1, a))
-		draw_texture_rect_region(tex, cut, Rect2(Vector2(GoodsCard.LINES.position), cut.size * src_k), Color(metal, a))
+		if face >= 0: # a house card: its ground in the house's colour, the frame in the deck's gold (as GoodsCard)
+			var tc: Color = GoodsCard.SUITS[face].tint
+			draw_rect(cut.grow(-r.size.x * 0.03), Color(tc.r, tc.g, tc.b, minf(tc.a * 1.4, 0.45) * a), true)
+		var fc := GoodsCard.AGED_GOLD if face >= 0 else metal
+		draw_texture_rect_region(tex, cut, Rect2(Vector2(GoodsCard.LINES.position), cut.size * src_k), Color(fc, a))
 		var mid := r.position + Vector2(r.size.x * 0.5, r.size.y * 0.4)
 		if face >= 0:
 			var e := r.size.x * 0.62

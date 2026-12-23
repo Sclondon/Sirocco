@@ -2,7 +2,7 @@ extends SceneTree
 ## The trade screen's two cloth banners (PortBanner): docks at a port (--at=<planet>, default the first Nacre-held
 ## port), hangs the want banner left and the holder's right of the planet's cards (placed here, as the screen's owner
 ## will), and takes one still. --want=<rank> shows that rank as the want; --state=lit|sated; --unroll films the
-## entrance (frames <out>/unroll_###.png every 2nd frame at --fixed-fps 30).
+## entrance (frames <out>/unroll_###.png every 2nd frame at --fixed-fps 30); --hand7 a hand of seven mixed cards.
 ## "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x638 -s res://tools/banner_shots.gd -- --out=<dir> [--want=10]
 
 var out := "user://banner_shots"
@@ -94,8 +94,7 @@ func _run() -> void:
 	main.traffic.enabled = false
 	await _frames(20)
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--look="): # GoodsCard.look, with a hand of seven mixed cards (card colour variants)
-			GoodsCard.look = int(a.substr(7))
+		if a == "--hand7": # a hand of seven mixed cards
 			main.run.hand.clear()
 			main.run.hand_from.clear()
 			for sr in [[1, 2], [2, 5], [0, 7], [3, 9], [1, 10], [2, 12], [0, 14]]:

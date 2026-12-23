@@ -222,7 +222,7 @@ class Ghost extends Control:
 			line.a = minf(1.0, line.a * 1.3)
 		_dashed(edge, line, maxf(2.0, s.x * 0.018))
 		var ranks: Array = sh.ranks
-		var lc := metal * 1.1
+		var lc := (metal * 1.1) if suit_k < 0 else GoodsCard.IVORY # (house cards' numerals are ivory)
 		lc.a = a
 		var y := GoodsCard.NUM_ON.position.y * k.y
 		var nw := GoodsCard.NUM_ON.size * k

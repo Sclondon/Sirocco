@@ -3281,12 +3281,12 @@ class _MiniHand extends Control:
 		for k in n:
 			var r := int(ranks[k])
 			var suit_: int = 1 if one_suit else [0, 2, 1, 3, 0][k % 5]
-			var metal: Color = GoodsCard.SUITS[suit_].metal
+			var deep: Color = GoodsCard.SUITS[suit_].deep # (as the cards: the house's ground, gold edge, ivory rank)
 			var rr := Rect2(Vector2(k * step, (size.y - h) * 0.5), Vector2(w, h))
-			draw_rect(rr, Color(0.03, 0.035, 0.08), true)
-			draw_rect(rr, metal, false, 1.5)
+			draw_rect(rr, Color(0.03, 0.035, 0.08).lerp(deep, 0.55), true)
+			draw_rect(rr, GoodsCard.AGED_GOLD, false, 1.5)
 			var fs := int(h * 0.5)
-			draw_string(FONT, rr.position + Vector2(w * 0.12, fs * 0.95), Cards.RANKS[r - 2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, metal.lightened(0.3))
+			draw_string(FONT, rr.position + Vector2(w * 0.12, fs * 0.95), Cards.RANKS[r - 2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, GoodsCard.IVORY)
 
 
 ## Sparks and glints: the glow sprite (assets/fx/glow.png), added, moved and faded on the CPU.
