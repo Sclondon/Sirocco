@@ -60,7 +60,10 @@ func _ready() -> void:
 	layer.add_child(_mark)
 	_plea = _Plea.new()
 	_plea.fight = self
-	layer.add_child(_plea)
+	var over := CanvasLayer.new() # (over the HUD's world labels: the user, "It can just cover the planets names")
+	over.layer = 2
+	add_child(over)
+	over.add_child(_plea)
 
 
 ## Every ship you may fight: Main's hostile ships (not those leaving), your victims and a skirmish's warships.

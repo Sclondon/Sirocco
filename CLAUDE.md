@@ -1173,11 +1173,13 @@ regeneration (`git checkout -- <file>`, then `--import`).
   free ships steer round it (appended to `Solids.near`).
   **Traps** (`TRAP_SHARE` 0.25, none near home before `Traffic.SAFE_DAYS`): a band of two (three after day 40) lies
   dark beyond the wreck as seen from where you came; taking the card or coming within `SPRING` (140) lights them and
-  they attack at once, no hail and no box (a box never opens in a fight; an ambush doesn't talk). Tells, always true:
-  one break with thin smoke in an even beat and a short trail, small sparks in a 1.5 s beat, no fire glow worth the
-  name, no embers, windows, arcs, flashes or debris, a clean hull (dimmed grey, no scorch), a faint red glint at
-  each pirate's stern. The prize is rolled twice, the better kept. Card odds `RANK_W` (low common, spices ~13%, the
-  Ace ~0.6%). Cost: two wrecks near, ~+0.7-1.5 ms a frame at 390x844 on the desktop. Signals for sound: `spark`,
+  they attack at once, no hail and no box (a box never opens in a fight; an ambush doesn't talk). A trap burns as
+  well at first glance, and from afar it is the same smudge and blinks (the coordinator, 2026-12-23: a player who
+  looks two or three seconds can tell, one who rushes can't). Tells, always true, close up: one column of smoke, as
+  big and bright as a real one's but too even, puffing exactly every `WreckFx.TRAP_PUFF` (0.3 s) with every puff
+  alike; spark showers exactly every `TRAP_SPARKS` (1.5 s, the crackle's beat); no embers, windows, arcs, flashes
+  or debris; a whole, clean hull (dimmed grey, no scorch); a faint red glint at each pirate's stern. The prize is rolled twice, the better kept. Card odds `RANK_W` (low common, spices ~13%, the
+  Ace ~0.6%). Cost: two wrecks near, ~+0.3-2 ms a frame at 390x844 on the desktop (measured with other runs loading the machine). Signals for sound: `spark`,
   `flash`, `taken`, `sprung`. `tools/derelict_shots.gd` (stills near, middling, far, a trap beside a real one;
   `--clip=take|trap`; `--time`). Look, rules and numbers Claude's.
 - **Spice is fuel** (the user, 2026-12-21; DESIGN.md "Spice is fuel"): `RunState.fuel` / `fuel_max()` / `dry()` /

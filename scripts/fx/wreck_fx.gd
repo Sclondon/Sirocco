@@ -10,8 +10,9 @@ extends Node3D
 ##     Now and then a crackling arc between torn plates (Fx plume, the streak texture), a small flash inside.
 ##   - The hull: glowing torn edges (embers pulsing on the hull), a few windows flickering, cables and plates adrift.
 ##   - Far off: a thin smudge of smoke (a few big faint puffs, kept a few pixels across) with blinks of orange.
-##   - A trap's (`trap`): one break, thin smoke in an even beat, a short trail; sparks small and regular; no embers,
-##     windows, arcs or flashes: clean and whole. Always so; a real wreck never looks like that.
+##   - A trap's (`trap`) burns as well at first glance, and the same from afar; only a closer look betrays it: one
+##     column of smoke puffing in an exact beat (TRAP_PUFF), all puffs alike; spark showers exactly every TRAP_SPARKS;
+##     no embers, windows, arcs, flashes or debris: the hull whole and clean under it. A real wreck never does that.
 ## Everything near is worked out only while `near` (Derelicts: within FX_NEAR); far off only the smudge.
 ## Numbers Claude's picks.
 
@@ -19,6 +20,8 @@ signal spark(at: Vector3)
 signal flash(at: Vector3)
 
 const SMOKE_MAX := 300
+const TRAP_PUFF := 0.3 # a trap's one column puffs exactly this often (s); its sparks every TRAP_SPARKS
+const TRAP_SPARKS := 1.5
 const SPARK_MAX := 140
 const SMOKE_COL := Color(1.0, 0.62, 0.3) # by the fire
 const SMOKE_MID := Color(0.62, 0.55, 0.5) # lit grey-brown
@@ -72,7 +75,7 @@ func setup(pv: Node3D, box: AABB, k: float, is_trap: bool, rng: RandomNumberGene
 	_smoke = _multi(SMOKE_MAX, "neb_puff", -9)
 	_sparks = _multi(SPARK_MAX, "glow", -8)
 	for j in breaks.size():
-		var f := Fx.sprite("glow", Color(1.0, 0.5, 0.2) * (0.5 if trap else 1.1), size * (0.12 if trap else 0.2))
+		var f := Fx.sprite("glow", Color(1.0, 0.5, 0.2) * 1.1, size * 0.2)
 		pivot.add_child(f)
 		f.position = breaks[j]
 		_fires.append(f)
@@ -102,7 +105,7 @@ func setup(pv: Node3D, box: AABB, k: float, is_trap: bool, rng: RandomNumberGene
 			_windows.append({"mi": mi, "t": r.randf_range(0.1, 2.0), "on": r.randf() < 0.6})
 	# far off: a smudge of smoke and a blink
 	for j in 3:
-		var mi := Fx.sprite("neb_puff", SMOKE_MID * (0.25 if trap else 0.55), 1.0)
+		var mi := Fx.sprite("neb_puff", SMOKE_MID * 0.55, 1.0)
 		mi.visible = false
 		add_child(mi)
 		_smudge.append({"mi": mi, "off": trail * (j * 0.7 + 0.3), "s": 1.0 + j * 0.45})
@@ -159,16 +162,16 @@ func _emit_smoke(delta: float, mk: float) -> void:
 		_emit[j] = float(_emit[j]) - delta
 		if float(_emit[j]) > 0.0 or _sp.size() >= SMOKE_MAX:
 			continue
-		_emit[j] = 0.7 if trap else r.randf_range(0.06, 0.16) * (1.0 + j * 0.5)
+		_emit[j] = float(_emit[j]) + TRAP_PUFF if trap else r.randf_range(0.06, 0.16) * (1.0 + j * 0.5)
 		var out := _out_at(j)
-		var spd := 3.0 if trap else r.randf_range(9.0, 14.0)
-		var v := (out * (0.4 if trap else 0.9) + trail * 1.2).normalized() * spd \
-			+ Vector3(r.randf_range(-1, 1), r.randf_range(-1, 1), r.randf_range(-1, 1)) * (0.2 if trap else 3.0)
-		var s0 := size * (0.06 if trap else r.randf_range(0.08, 0.13))
+		var spd := 11.0 if trap else r.randf_range(9.0, 14.0)
+		var v := (out * 0.9 + trail * 1.2).normalized() * spd \
+			+ Vector3(r.randf_range(-1, 1), r.randf_range(-1, 1), r.randf_range(-1, 1)) * (0.15 if trap else 3.0)
+		var s0 := size * (0.1 if trap else r.randf_range(0.08, 0.13))
 		_sp.append({"p": _break_at(j) + out * size * 0.02, "v": v * mk, "t": 0.0,
-			"life": 3.0 if trap else r.randf_range(12.0, 16.0), "s0": s0 * mk,
-			"s1": (size * 0.2 if trap else size * r.randf_range(0.7, 1.1)) * mk,
-			"a": 0.45 if trap else r.randf_range(0.6, 0.8), "rot": r.randf_range(-0.3, 0.3)})
+			"life": 11.0 if trap else r.randf_range(12.0, 16.0), "s0": s0 * mk,
+			"s1": (size * 0.75 if trap else size * r.randf_range(0.7, 1.1)) * mk,
+			"a": 0.7 if trap else r.randf_range(0.6, 0.8), "rot": r.randf_range(-0.3, 0.3)})
 
 
 func _step_smoke(delta: float, mk: float) -> void:
@@ -195,19 +198,19 @@ func _step_smoke(delta: float, mk: float) -> void:
 func _emit_sparks(delta: float, mk: float) -> void:
 	_shower_t -= delta
 	if _shower_t <= 0.0:
-		_shower_t = 1.5 if trap else r.randf_range(0.7, 1.9)
+		_shower_t += TRAP_SPARKS if trap else r.randf_range(0.7, 1.9) - _shower_t # (a trap's: an exact beat)
 		var j := r.randi() % breaks.size()
 		var at := _break_at(j)
 		var out := _out_at(j)
-		var n := 5 if trap else r.randi_range(14, 24)
+		var n := 16 if trap else r.randi_range(14, 24)
 		for q in n:
 			if _sk.size() >= SPARK_MAX:
 				break
 			var dir := (out + Vector3(r.randf_range(-1, 1), r.randf_range(-1, 1), r.randf_range(-1, 1)) * 0.7).normalized()
-			_sk.append({"p": at, "v": dir * (r.randf_range(6.0, 10.0) if trap else r.randf_range(14.0, 32.0)) * mk,
-				"t": 0.0, "life": r.randf_range(0.5, 0.8) if trap else r.randf_range(0.7, 1.5)})
+			_sk.append({"p": at, "v": dir * r.randf_range(14.0, 32.0) * mk,
+				"t": 0.0, "life": r.randf_range(0.7, 1.5)})
 		_flick.position = breaks[j]
-		_flick_k = 0.6 if trap else 1.0
+		_flick_k = 1.0
 		spark.emit(global_transform * at)
 	if trap:
 		return
@@ -275,7 +278,7 @@ func _step_sparks(delta: float) -> void:
 func _hull(delta: float) -> void:
 	for f: MeshInstance3D in _fires:
 		var fk := 0.75 + 0.25 * sin(_t * 13.0 + f.position.x) * sin(_t * 7.3)
-		(f.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.5, 0.2) * (0.5 if trap else 1.2) * fk
+		(f.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.5, 0.2) * 1.2 * fk
 	for e in _embers:
 		var mi: MeshInstance3D = e.mi
 		var k := 0.55 + 0.45 * sin(_t * float(e.w) + float(e.ph))
@@ -302,7 +305,7 @@ func _far(d: float, cam: Vector3) -> void:
 	_blink.visible = show
 	if show:
 		var b := 0.5
-		if not trap and fmod(_t * 0.9 + float(get_instance_id() % 7), 2.3) < 0.18:
+		if fmod(_t * 0.9 + float(get_instance_id() % 7), 2.3) < 0.18: # (a trap blinks as a real one does: only near does it show)
 			b = 2.2
 		(_blink.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.55, 0.2) * b * lk
 		_blink.scale = Vector3.ONE * px * 1.6

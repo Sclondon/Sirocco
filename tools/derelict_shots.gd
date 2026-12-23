@@ -131,12 +131,19 @@ func _run() -> void:
 	await _frames(3)
 	print("DER trap built")
 	var mid: Vector3 = (a.pos + b.pos) * 0.5
-	_look(main, mid, 270.0, dir)
+	# far first, then nearer: the nearest stays outside SPRING (the trap 157 m off), so the band stays dark
+	_look(main, mid, 640.0, dir)
 	await _frames(150)
+	await _shot("pair_far_real_left_trap_right")
+	_look(main, mid, 270.0, dir)
+	await _frames(60)
 	await _shot("pair_mid_real_left_trap_right")
-	_look(main, mid, 170.0, dir)
-	await _frames(90)
+	_look(main, mid, 200.0, dir)
+	await _frames(45)
 	await _shot("pair_close_real_left_trap_right")
+	_look(main, mid, 150.0, dir)
+	await _frames(45)
+	await _shot("pair_near_real_left_trap_right")
 	# a full hold at the card
 	_clear(w)
 	quit()
