@@ -799,18 +799,22 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   the retired skin pictures are no longer loaded. `Skins.theme(skin)` builds every variation from it (Button,
   BuyButton = main, SellButton, Tab, Bay, BayPanel, SlotLit, Inset, RoundButton, Seal, PanelContainer, ProgressBar,
   HSeparator), so every panel on a Skins theme moved at once. **The local look stays** (the user's "reflect the local
-  to some degree"): a skin is now only `tint` (the ceramic's colour), `metal` (a shift on the bronze pieces: buttons,
-  tabs, slots, wells), `back` (the backdrop's light) and `glow` (the accent) in `Skins.PAL`: desert warm sand, bronze
-  and amber; glass cool pale ceramic, gunmetal-blue metal and silver-blue; iron grey ceramic, steel and hazard
-  orange. Every glass area keeps 12-16 units clear inside (the content margins in `Kit.PIECES`). Also on the kit:
+  to some degree"; the coordinator: tell the kind of world at a glance): each skin has its own repaint of the
+  same pieces, `kit_<skin>.png` and `back_<skin>.png` (`Kit.SKINS`, `Kit.atlas(skin)`, `Kit.box(..., skin)`), made by
+  the baker's `_variant`: every pixel's brightness through the skin's ramp (`LOOKS`: glass, metal, ceramic), the amber
+  lines turned to its edge colour, teal and the bar fill kept, shapes unchanged. Desert (the plain `kit.png`) warm
+  sand, bronze and amber; glass icy blue-white with an ice-blue line and a deep blue backdrop; iron cold steel with
+  hazard orange. `Skins.PAL` keeps `tint` / `metal` (now white: the colour is baked), `back` (the backdrop's light)
+  and `glow` (the holograms' accent). A skin's atlas loads when first shown, ~3.5 MB of GPU memory each. Every glass area keeps 12-16 units clear inside (the content margins in `Kit.PIECES`). Also on the kit:
   the market panel (frame in the skin's ceramic, the graph in a well), the chart's keys (amber symbols), card (set
   course the main teal action) and legend (a well), the title's play disc (`round_main` scaled whole), the end
   card (restart the main action), the ship viewer, and the top bar's keys and hull bar (`Skins.theme("desert")` on
   it, an amber line under the strip). Each keeps its old look for `--ui-v1`. `tools/panel_shots.gd` takes stills of
   every panel (old with `--ui-v1`). **Not applied, waiting on the user**: the flight console's materials moved toward
   the kit (bronze shells and trim, amber foot strips, teal only on usable keys; tints and glows only, no geometry):
-  `tools/console_kit_look.gd` makes the still, now beside proposed. Known, not from the kit: the galactic market
-  overflows the screen held sideways (it did before too). Amber on dark for text; teal (`buy_text`, the main-action glass, the seal) only for the chosen or
+  `tools/console_kit_look.gd` makes the still, now beside proposed. The galactic market held sideways runs in two
+  columns (`MarketPanel._layout`: keys and the graph left, the overview or port list right); its graph gives up
+  height on short portrait screens. Amber on dark for text; teal (`buy_text`, the main-action glass, the seal) only for the chosen or
   confirming thing. The wood, glass and iron pictures and `tools/bake_ui.gd` are retired (`Skins.theme_v1`, not
   called; the port's valance is hidden). `-- --ui-v1` on any run builds the old theme, for before-and-after
   pictures. `tools/kit_sheet.gd` draws every piece stretched (`--skin=`). The trade screen: hold and shop are
