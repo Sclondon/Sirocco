@@ -46,6 +46,7 @@ func step(delta: float, target: Vector3, target_vel: Vector3) -> bool:
 		want = target + target_vel * clampf(dist / 110.0, 0.0, 1.5) - position
 		if dist > gap * 5.0:
 			_side = -_side if randf() < 0.002 else _side
+	want = Solids.steer(position, want, speed, 10.0) # (round planets, suns, stations, gates in the way)
 	var want_h := atan2(-want.x, -want.z)
 	var diff := wrapf(want_h - heading, -PI, PI)
 	heading += clampf(diff, -2.0 * delta, 2.0 * delta)
@@ -84,7 +85,7 @@ static func separate(list: Array, min_gap: float) -> void:
 
 ## Goes about its business: turns gently toward a point and cruises at frac of top speed. Never fires.
 func cruise(delta: float, to_point: Vector3, frac: float) -> void:
-	var want := to_point - position
+	var want := Solids.steer(position, to_point - position, speed, 10.0) # (round anything solid in the way)
 	var diff := wrapf(atan2(-want.x, -want.z) - heading, -PI, PI)
 	heading += clampf(diff, -1.2 * delta, 1.2 * delta)
 	_move(delta, diff, max_speed * frac, 20.0)

@@ -21,9 +21,19 @@ extends Node3D
 
 const MAX_NEAR := 16 # at most this many full models (the nearest; FarSize says how big each is drawn)
 const CAP_EASE := 60.0 # past the cap's cut a model shrinks out over this many metres, its speck standing in
-const DOCK_EASE := 30.0 # a ship going into its route's end planet shrinks to nothing over this, to the drawn surface
+const ENTRY_RUN := 160.0 # a ship ending at a planet starts down this far out from its surface (true metres)
+const ENTRY_LAT := 1.0 # going down it curves this far (radians) up over the face the chase camera sees from above
+const ENTRY_LAND := 0.8 # share of the way from the run's top to the planet's centre where it is on the ground
 const PORTAL_ONLY := 1 << 18 # render layer 19: seen by the gate portal's camera only (Main's camera leaves it out)
 const SPLIT := 1300.0 # beyond this from the camera a group is drawn as one light (a convoy as one bigger one)
+# going round what is solid (the user, 2026-12-22: "ships shouldint just fly straight through planets and stations etc"):
+# routes are bent once round planets, moons, suns, stations and gates (Solids.all_on), the bends rounded, and groups
+# keep to the right of their way so the two directions pass; overtakers swing out (all Claude's picks)
+const LANE_PAD := 70.0 # a route keeps this clear of anything solid: a convoy's half width, the side it keeps to, room
+const KEEP_RIGHT := 30.0 # groups fly this far to the right of their route
+const PASS_WIDE := 50.0 # an overtaking group swings out this much further
+const FILLET := 320.0 # bends are rounded to about this radius (less where the room is short)
+const MOUTH_RUN := 70.0 # a bend before a gate mouth ends this far outside it, so ships enter the tube along its axis
 const TRADER_COL := Color(1.0, 0.75, 0.35)
 const FREIGHT_COL := Color(1.0, 0.9, 0.72)
 const SPICE_COL := Color(1.0, 0.5, 0.18) # spice freighters' engines (and a spice convoy's one far light)
@@ -93,6 +103,7 @@ func build() -> void:
 	_build_routes()
 	_build_groups()
 	_build_outposts()
+	_bend_routes()
 	_place_members()
 	_slot_lights()
 	if main.cam != null:
@@ -407,6 +418,7 @@ func step(delta: float) -> void:
 			g["d"] = fposmod(float(g["d"]), float(r["len"]))
 		elif float(g["d"]) > float(r["len"]) or float(g["d"]) < 0.0:
 			_turnout(g)
+	_overtake(delta)
 	_place_members()
 
 
@@ -465,11 +477,238 @@ func _place_members() -> void:
 		g["near"] = p.distance_to(cam_p) < SPLIT # (far off a group is one light: its ships aren't placed)
 		if not g["near"] and g["chase"] == null:
 			continue
-		var side := Vector3(-f.z, 0.0, f.x)
 		for m in g["members"]:
-			var sl: Vector2 = m["slot"]
-			m["pos"] = p + side * sl.x - f * sl.y
+			m["pos"] = member_at(g, m, p, f)
 			m["fwd"] = f
+
+
+## Where member m of group g flies, the group at p heading f: its formation slot, to the right of the route by
+## KEEP_RIGHT (plus PASS_WIDE while overtaking), and squeezed onto the axis going into a gate's tube.
+func member_at(g: Dictionary, m: Dictionary, p: Vector3, f: Vector3) -> Vector3:
+	var side := Vector3(-f.z, 0.0, f.x)
+	var sl: Vector2 = m["slot"]
+	var sq := 1.0
+	if g["free"] == Vector3.INF:
+		var r: Dictionary = routes[g["route"]]
+		if r["kind"] == "gate": # (its end is the gate's middle)
+			sq = smoothstep(Gates.HALF + 30.0, Gates.HALF + 260.0, float(r["len"]) - float(g["d"]))
+	var right := (float(g.get("kr", KEEP_RIGHT)) + float(g.get("pass", 0.0))) * sq
+	return p + side * (sl.x * lerpf(0.15, 1.0, sq) + right) - f * sl.y
+
+
+## Overtaking, near the player only: a group closing on a slower one ahead on its way swings out, and back after.
+func _overtake(delta: float) -> void:
+	for g in groups:
+		g["kr"] = move_toward(float(g.get("kr", KEEP_RIGHT)), KEEP_RIGHT if g["free"] == Vector3.INF else 0.0, 15.0 * delta) # (off its route it flies on its own line)
+		if not g["near"] or g["free"] != Vector3.INF:
+			if g.has("pass"):
+				g["pass"] = 0.0
+			continue
+		var want := 0.0
+		for o in groups:
+			if o == g or not o["near"] or o["free"] != Vector3.INF or o["route"] != g["route"] or float(o["dir"]) != float(g["dir"]):
+				continue
+			var ahead := (float(o["d"]) - float(g["d"])) * float(g["dir"])
+			if ahead > -70.0 and ahead < 160.0 and float(g["speed"]) > float(o["speed"]):
+				want = PASS_WIDE
+				break
+		g["pass"] = move_toward(float(g.get("pass", 0.0)), want, 14.0 * delta)
+
+
+## Bends every route round what is solid on its layer (not round the planets it starts or ends at, nor the gate it
+## runs into), then rounds the bends. Run once, after the outposts are placed. Groups keep their route and place.
+func _bend_routes() -> void:
+	var t0 := Time.get_ticks_usec()
+	var by_layer := {}
+	var left := 0
+	for r in routes:
+		var l := int(r["layer"])
+		if not by_layer.has(l):
+			by_layer[l] = Solids.all_on(main, l)
+		var pts: Array[Vector3] = r["pts"]
+		var a := pts[0]
+		var b := pts[pts.size() - 1]
+		var keep: Array = []
+		for s in by_layer[l]:
+			var ca := Solids.on_seg(s[0], s[1], a)
+			var cb := Solids.on_seg(s[0], s[1], b)
+			if (int(s[3]) >= 0 or int(s[3]) == -2) and (ca.distance_to(a) < 1.0 or cb.distance_to(b) < 1.0):
+				continue # (its own end: a planet it docks at, a gate it runs into)
+			var rr: float = float(s[2]) + LANE_PAD
+			if not r["loop"]:
+				rr = minf(rr, minf(ca.distance_to(a), cb.distance_to(b)) * 0.9) # (an end inside it: only to just inside that end)
+			# only what comes near this route at all
+			var close := false
+			for k in pts.size() - 1:
+				if (_seg_seg(pts[k], pts[k + 1], s[0], s[1])[3] as float) < rr + 400.0:
+					close = true
+					break
+			if close:
+				keep.append([s[0], s[1], rr])
+		if keep.is_empty():
+			continue
+		var np := _bend(pts, keep, r["loop"])
+		np = _round(np, keep, r["kind"] == "gate")
+		var cum := PackedFloat32Array([0.0])
+		for k in range(1, np.size()):
+			cum.append(cum[k - 1] + np[k - 1].distance_to(np[k]))
+		var old_len := float(r["len"])
+		r["pts"] = np
+		r["cum"] = cum
+		r["len"] = cum[cum.size() - 1]
+		for g in groups: # (same share of the way along)
+			if routes[g["route"]] == r:
+				g["d"] = float(g["d"]) / maxf(old_len, 0.001) * float(r["len"])
+		if not _clear_poly(np, keep):
+			left += 1
+	print_verbose("Lanes: routes bent round solids in %d ms, %d still touching" % [(Time.get_ticks_usec() - t0) / 1000, left])
+
+
+## pts bent out round each keep-out [a, b, r] its segments cut (between their ends): a bend point beside it, on
+## the side the way already passes, further out or round the other side if that is not clear.
+func _bend(pts_in: Array[Vector3], keep: Array, loop := false) -> Array[Vector3]:
+	var pts: Array[Vector3] = pts_in.duplicate()
+	# a corner inside a keep-out is moved out to its edge first (a loop's first and last, one place, together)
+	for k in pts.size():
+		if not loop and (k == 0 or k == pts.size() - 1):
+			continue
+		for s in keep:
+			var c := Solids.on_seg(s[0], s[1], pts[k])
+			var dl := pts[k].distance_to(c)
+			if dl < float(s[2]):
+				pts[k] = c + (pts[k] - c) / maxf(dl, 0.001) * float(s[2]) * 1.1
+	if loop:
+		pts[pts.size() - 1] = pts[0]
+	for pass_n in 3:
+		var k := 0
+		while k < pts.size() - 1:
+			if pts.size() > 60:
+				return pts
+			var bent := false
+			for s in keep:
+				var cl := _seg_seg(pts[k], pts[k + 1], s[0], s[1])
+				var t: float = cl[2]
+				if t <= 0.01 or t >= 0.99 or float(cl[3]) >= float(s[2]):
+					continue
+				var out: Vector3 = (cl[0] as Vector3) - (cl[1] as Vector3)
+				if out.length() < 1.0:
+					var ab := pts[k + 1] - pts[k]
+					out = Vector3(-ab.z, 0.0, ab.x)
+				var bend := _clear_pt(cl[1], out.normalized(), float(s[2]), keep)
+				if bend == Vector3.INF:
+					continue
+				pts.insert(k + 1, bend)
+				bent = true
+				break
+			if not bent:
+				k += 1
+	return pts
+
+
+func _clear_pt(c: Vector3, out: Vector3, r: float, keep: Array) -> Vector3:
+	for dir in [out, -out]:
+		for m in [1.3, 1.7, 2.3]:
+			var p: Vector3 = c + dir * r * m
+			var ok := true
+			for s in keep:
+				if Solids.on_seg(s[0], s[1], p).distance_to(p) < float(s[2]) * 1.05:
+					ok = false
+					break
+			if ok:
+				return p
+	return Vector3.INF
+
+
+## Each bend rounded: a curve from FILLET x tan(half the turn) before the corner to as far after it (less where
+## the segments are short), tightened until it keeps clear. into_gate: the last bend (at the mouth) ends MOUTH_RUN
+## after it, so the way into the tube is along its axis.
+func _round(pts: Array[Vector3], keep: Array, into_gate: bool) -> Array[Vector3]:
+	if pts.size() < 3:
+		return pts
+	var out: Array[Vector3] = [pts[0]]
+	for k in range(1, pts.size() - 1):
+		var a := pts[k - 1]
+		var b := pts[k]
+		var c := pts[k + 1]
+		var lu := a.distance_to(b)
+		var lv := b.distance_to(c)
+		if lu < 1.0 or lv < 1.0:
+			out.append(b)
+			continue
+		var u := (b - a) / lu
+		var v := (c - b) / lv
+		var turn := u.angle_to(v)
+		if turn < 0.03:
+			out.append(b)
+			continue
+		var td := FILLET * tan(minf(turn, 2.6) * 0.5)
+		var t_in := minf(td, lu * 0.45)
+		var t_out := minf(td, lv * 0.45)
+		if into_gate and k == pts.size() - 2:
+			t_out = minf(t_out, MOUTH_RUN)
+		var n := ceili(turn / 0.1) + 1
+		var curve: Array[Vector3] = []
+		for tries in 4:
+			curve.clear()
+			var p1 := b - u * t_in
+			var p2 := b + v * t_out
+			for j in n + 1:
+				var s := float(j) / float(n)
+				curve.append(p1.lerp(b, s).lerp(b.lerp(p2, s), s))
+			if _clear_poly(curve, keep):
+				break
+			t_in *= 0.5
+			t_out *= 0.5
+		out.append_array(curve)
+	out.append(pts[pts.size() - 1])
+	return out
+
+
+func _clear_poly(pts: Array[Vector3], keep: Array) -> bool:
+	for k in range(1, pts.size() - 1):
+		for s in keep:
+			if Solids.on_seg(s[0], s[1], pts[k]).distance_to(pts[k]) < float(s[2]) * 0.98:
+				return false
+	for k in pts.size() - 1:
+		for s in keep:
+			var cl := _seg_seg(pts[k], pts[k + 1], s[0], s[1])
+			if float(cl[2]) > 0.01 and float(cl[2]) < 0.99 and float(cl[3]) < float(s[2]) * 0.98:
+				return false
+	return true
+
+
+## Nearest points of segments p0-p1 and q0-q1: [on p, on q, how far along p (0..1), the distance] (Ericson).
+func _seg_seg(p0: Vector3, p1: Vector3, q0: Vector3, q1: Vector3) -> Array:
+	var d1 := p1 - p0
+	var d2 := q1 - q0
+	var r := p0 - q0
+	var a := d1.dot(d1)
+	var e := d2.dot(d2)
+	var f := d2.dot(r)
+	var s := 0.0
+	var t := 0.0
+	if a < 0.0001 and e < 0.0001:
+		return [p0, q0, 0.0, p0.distance_to(q0)]
+	if a < 0.0001:
+		t = clampf(f / e, 0.0, 1.0)
+	else:
+		var c := d1.dot(r)
+		if e < 0.0001:
+			s = clampf(-c / a, 0.0, 1.0)
+		else:
+			var bb := d1.dot(d2)
+			var den := a * e - bb * bb
+			s = clampf((bb * f - c * e) / den, 0.0, 1.0) if den > 0.0001 else 0.0
+			t = (bb * s + f) / e
+			if t < 0.0:
+				t = 0.0
+				s = clampf(-c / a, 0.0, 1.0)
+			elif t > 1.0:
+				t = 1.0
+				s = clampf((bb - c) / a, 0.0, 1.0)
+	var cp := p0 + d1 * s
+	var cq := q0 + d2 * t
+	return [cp, cq, s, cp.distance_to(cq)]
 
 
 # ---------------------------------------------------------------- patrols and pirates
@@ -565,7 +804,8 @@ func _step_free(g: Dictionary, delta: float) -> void:
 	var to := goal - p
 	to.y = 0.0
 	if to.length() > 1.0:
-		var f: Vector3 = (g.get("free_dir", to.normalized()) as Vector3).slerp(to.normalized(), minf(1.0, delta * 2.0)).normalized()
+		var want := Solids.steer(p, to.normalized(), 58.0, 55.0) # (round anything solid in the way)
+		var f: Vector3 = (g.get("free_dir", to.normalized()) as Vector3).slerp(want, minf(1.0, delta * 2.0)).normalized()
 		g["free_dir"] = f
 		g["free"] = p + f * minf(58.0 * delta, to.length())
 
@@ -575,6 +815,7 @@ func _step_free(g: Dictionary, delta: float) -> void:
 func _process(delta: float) -> void:
 	if main == null or main.cam == null or routes.is_empty():
 		return
+	Solids.update(main) # (what free ships steer round, near the player)
 	if main.state != Main.S.FLY and main.state != Main.S.PORT:
 		step(delta) # the title and menus: keep it moving (Main._fly steps it in flight)
 	_patrols(delta)
@@ -600,11 +841,10 @@ func _process(delta: float) -> void:
 			continue
 		var live := main.state == Main.S.FLY and float(g["lf"]) > 0.0
 		for m in g["members"]:
-			var dp := _drawn_at(g, m["pos"])
-			m["dp"] = dp
+			_entry(g, m) # (its drawn place, landing or lifting off at a planet)
+			var dp: Vector3 = m["dp"]
 			var d := main.gates.seen(me, dp) if main.gates != null else me.distance_to(dp)
 			m["d"] = d
-			m["dock"] = _dock_k(g, m["pos"])
 			if live and d < pick and float(m["dock"]) > 0.0:
 				near.append([d, m, g])
 	near.sort_custom(func(x, y): return x[0] < y[0])
@@ -642,7 +882,11 @@ func _process(delta: float) -> void:
 		var n: Node3D = m["node"]
 		n.position = m["dp"]
 		var f: Vector3 = m["fwd"]
-		n.rotation.y = atan2(-f.x, -f.z)
+		if m["efwd"] != null: # (landing or lifting off: along its curve)
+			n.quaternion = Quaternion(Basis.looking_at(m["efwd"], Vector3.UP))
+		else:
+			n.rotation = Vector3(0.0, atan2(-f.x, -f.z), 0.0)
+		_heat(n, float(m["heat"]))
 		var s := FarSize.model_k(float(e[0])) * float(m["cap"]) * float(g["lf"]) * float(g["ke"]) * float(m["dock"])
 		n.scale = Vector3.ONE * maxf(s, 0.001)
 		# sized by the distance through a live gate mouth when that is shorter: then it is drawn for the portal's view
@@ -656,6 +900,24 @@ func _process(delta: float) -> void:
 	_draw_lights(cam_p, me)
 	_draw_outposts(delta)
 
+
+
+## The heat streak of a ship going down through a planet's cloud layer: a glow round it and a plume trailing up
+## behind it (Fx's sprite and plume, no new shader), made once per pooled model and hidden when cold.
+func _heat(n: Node3D, heat: float) -> void:
+	var h: Node3D = n.get_node_or_null("Heat")
+	if h == null:
+		if heat <= 0.01:
+			return
+		h = Node3D.new()
+		h.name = "Heat"
+		h.add_child(Fx.sprite("glow", Color(1.0, 0.55, 0.2) * 2.2, 1.0))
+		h.add_child(Fx.plume("comet_tail", Color(1.0, 0.5, 0.2) * 1.8, 1.0, 1.0))
+		n.add_child(h)
+	h.visible = heat > 0.01
+	if h.visible:
+		(h.get_child(0) as Node3D).scale = Vector3.ONE * 14.0 * heat
+		(h.get_child(1) as Node3D).scale = Vector3(5.0 * heat, 5.0 * heat, 45.0 * heat) # (along +Z: behind the nose)
 
 ## Puts a model on the portal camera's layer only (thru), or back on the ordinary one; only when it changes.
 func _portal_only(n: Node3D, thru: bool) -> void:
@@ -693,28 +955,62 @@ func _drawn_at(g: Dictionary, p: Vector3) -> Vector3:
 	return dp
 
 
-## A ship at a route's end planet goes into it: drawn shrinking to nothing as it reaches the planet's drawn surface
-## (and growing out of it setting off), 1 elsewhere. Only the two ends of its route are checked.
-func _dock_k(g: Dictionary, p: Vector3) -> float:
+
+## A ship at its route's end planet lands, and one setting out from it lifts off (the user, 2026-12-22: "a leaving
+## the planet animation where the ships grow from tiny size, and a atmostphere entry one where they get small and
+## land"): within ENTRY_RUN of the surface it is drawn curving down over the planet's face (up to ENTRY_LAT toward
+## the pole that faces the camera) to the ground as drawn, sized by FlightScale from open space through orbit to the
+## surface, and gone there; with air, a short heat streak as it passes the cloud layer going down. Leaving is the
+## same curve backwards, growing from a speck. Sets m's "dp" (drawn place), "dock" (size share), "efwd" (the way the
+## curve goes, or null) and "heat". Only near groups' ships are worked out (Lanes._process), so the rest cost nothing.
+func _entry(g: Dictionary, m: Dictionary) -> void:
+	var p: Vector3 = m["pos"]
+	m["dp"] = _drawn_at(g, p)
+	m["dock"] = 1.0
+	m["efwd"] = null
+	m["heat"] = 0.0
 	var r: Dictionary = routes[g["route"]]
 	if g["free"] != Vector3.INF or r["loop"]:
-		return 1.0
+		return
 	if not r.has("ends"):
 		var pts: Array[Vector3] = r["pts"]
 		r["ends"] = [_planet_at(pts[0]), _planet_at(pts[pts.size() - 1])]
-	var k := 1.0
 	for i: int in r["ends"]:
-		if i < 0:
+		if i < 0 or Data.planet_pos(i).distance_to(p) >= Data.planet_radius(i) + ENTRY_RUN:
 			continue
-		var c := Data.planet_pos(i)
-		var dd := p.distance_to(c)
-		if dd > Data.planet_radius(i) + DOCK_EASE * 2.0:
-			continue
-		# in the planet's drawn size: true place to its centre over drawn radius (both shrink with the system alike)
-		var rd := Data.planet_radius(i) * main.planet_k[i] / maxf(float(g["ke"]), 0.001)
-		k = minf(k, smoothstep(rd, rd + DOCK_EASE, dd))
-	return k
+		var f: Vector3 = m.get("fwd", Vector3.FORWARD)
+		var at := _entry_at(g, i, p)
+		var ahead := _entry_at(g, i, p + f * 2.0)
+		m["dp"] = at[0]
+		var e: float = at[1]
+		var way: Vector3 = (ahead[0] as Vector3) - (at[0] as Vector3)
+		if way.length() > 0.0001:
+			m["efwd"] = way.normalized()
+		m["dock"] = FlightScale.k(2.0 - 2.0 * e) * (1.0 - smoothstep(0.9, 1.0, e)) if e < 1.0 else 0.0
+		var going_in := f.dot(Data.planet_pos(i) - p) > 0.0
+		var air := float((Data.PLANETS[i]["look"] as Dictionary).get("atmo_k", 0.0)) > 0.0
+		if going_in and air:
+			m["heat"] = sin(PI * clampf((e - 0.45) / 0.4, 0.0, 1.0)) # (through the cloud layer)
+		return
 
+
+## Where a ship of group g at true place p near planet i (one end of its route) is drawn on its way down, and how
+## far down it is (0 at the top of the run, 1 on the ground): about the planet as drawn (both its shrinks), so the
+## run starts where the ordinary place is and ends on the drawn surface, never inside it.
+func _entry_at(g: Dictionary, i: int, p: Vector3) -> Array:
+	var c := Data.planet_pos(i)
+	var off := p - c
+	off.y = 0.0
+	var q := off.length()
+	var big := Data.planet_radius(i)
+	var span := big + ENTRY_RUN
+	var t := clampf((1.0 - q / span) / ENTRY_LAND, 0.0, 1.0)
+	var e := t * t * (3.0 - 2.0 * t)
+	var pc: Vector3 = main.planets[i].position if i < main.planets.size() else _drawn_at(g, c)
+	var dirh := off / q if q > 0.001 else Vector3.RIGHT
+	var rho := lerpf(span * float(g["ke"]), big * float(main.planet_k[i]) * 1.005, e)
+	var lat := ENTRY_LAT * e
+	return [pc + (dirh * cos(lat) + Vector3.UP * sin(lat)) * rho, t]
 
 ## The planet whose centre is at p (a route's end), or -1.
 func _planet_at(p: Vector3) -> int:

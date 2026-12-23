@@ -561,7 +561,13 @@ func _step_going(delta: float) -> void:
 			_going.remove_at(i)
 			continue
 		if o.has("vel"):
-			n.position += (o["vel"] as Vector3) * delta
+			var v: Vector3 = o["vel"]
+			var sp := v.length()
+			v = v.slerp(Solids.steer(n.position, v, sp, 10.0) * sp, minf(1.0, delta * 1.5)) # (round anything in the way)
+			o["vel"] = v
+			n.position += v * delta
+			if v.length() > 0.1:
+				n.rotation.y = atan2(-v.x, -v.z)
 			n.position.y = Data.layer_y(int(o["layer"]), main.layer_f)
 			if _dist(from, n.position) > FarSize.GONE + 20.0 or absf(float(o["layer"]) - main.layer_f) >= 1.0:
 				n.queue_free()

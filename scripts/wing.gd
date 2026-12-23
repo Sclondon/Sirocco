@@ -267,6 +267,10 @@ func _steer(f: Dictionary, want: Vector3, delta: float) -> void:
 	var spd := v.length()
 	var dir := v / spd if spd > 0.1 else main.ship.forward()
 	var wl := want.length()
+	if wl > 0.1 and not main.ship.sphere: # round anything solid in the way (over a planet, _keep_off_body)
+		var flat := Solids.steer((f["node"] as Node3D).position, want, spd, 6.0)
+		want = Vector3(flat.x * wl, want.y, flat.z * wl)
+		wl = want.length()
 	if wl > 0.1:
 		var wd := want / wl
 		var ang := dir.angle_to(wd)

@@ -634,12 +634,57 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   - A lane ship in a system drawn shrunk is drawn in it, its shrink blended in from the edge of the system's reach
     (no jump at the edge).
   - A layer switch fades the old layer's ships out and the new one's in.
-  - A ship going into its route's end planet shrinks to nothing at the planet's drawn surface (`_dock_k`).
+  - A ship ending its route at a planet lands there, and one starting from a planet lifts off (below).
   - A lane ship sized through a gate mouth is drawn on render layer 19 (`PORTAL_ONLY`, left out of Main's camera),
     so only the portal shows it.
   Patrol and escort fights happen only within GONE (their flashes are seen). Measured by `tools/pop_check.gd` (lane
   at cruise with fighters out, a fold, a fight, pirates paid off, a fold with fighters out, a wreck): 0 ships going
   between nothing and more than 3 px in a frame. Numbers Claude's.
+- **Other ships land and lift off** (the user, 2026-12-22: "a leaving the planet animation where the ships grow from
+  tiny size, and a atmostphere entry one where they get small and land"). This replaced shrinking away in empty
+  space beside the planet. It covers lane ships whose route ends or starts at a planet (`Lanes._entry`, `_entry_at`).
+  - Within `ENTRY_RUN` (160) of the surface the ship is drawn curving down over the planet's face, up to `ENTRY_LAT`
+    (1 rad) toward the pole the chase camera sees, onto the drawn surface (both shrinks). It is never inside the
+    planet.
+  - It is sized by `FlightScale.k` from open space (2) through orbit (1) to the ground (0), then gone.
+  - Going down through a world with air, it has a short heat streak at the cloud layer: Fx's glow sprite and
+    `comet_tail` plume on the model, made once per pooled model, no new shader.
+  - Lifting off is the same curve backwards, growing from a speck.
+  - Only near groups' ships are worked out, so the rest cost nothing. Specks follow the same curve.
+  - `tools/entry_shots.gd` takes frames of one landing and one lift-off.
+  - Numbers Claude's.
+- **Ships go round solid things** (the user, 2026-12-22: "ships shouldint just fly straight through planets and
+  stations etc"). `scripts/solids.gd` (`Solids`) lists what is solid on a layer as capsules on the plane:
+  - planets and moons to their cloud tops;
+  - suns at their biggest drawn size (`Main.star_big`);
+  - stations and waystations;
+  - the gates' tubes;
+  - the black hole and the pulsar;
+  - satellites, when they are near the plane.
+  Sizes are read when the list is built, never copied.
+  - **Lane routes are bent once** (`Lanes._bend_routes`, after the outposts, ~90 ms at start on the desktop). Every
+    route keeps `LANE_PAD` (70) off everything except the planets it starts or ends at and the gate it runs into.
+    Corners inside a keep-out are moved out, segments that cut one get a bend point beside it, and every bend is
+    rounded to about `FILLET` (320 m), tighter where room is short. The bend before a gate mouth ends `MOUTH_RUN`
+    (70) outside it, so ships enter the tube along its axis.
+  - Groups fly `KEEP_RIGHT` (30) to the right of their route, so the two directions pass. A faster group closing
+    on a slower one swings out `PASS_WIDE` (50) to overtake (`_overtake`, near groups only). Formations narrow onto
+    the axis going into a gate.
+  - **Free ships steer ahead** (`Solids.steer`, after Reynolds' obstacle avoidance): each aims past the edge of the
+    nearest thing in its way a few seconds ahead, harder the nearer it is, and its own turn rate smooths the turn.
+    This covers pirates (`Pirate.step` and `cruise`), fighters (`Wing._steer`), patrols off chasing
+    (`Lanes._step_free`) and ships leaving a fight (`Traffic._step_going`).
+  - `Main._push_out` stays as the hard floor. The player already slid along planets, suns and stations through it,
+    unchanged.
+  - Cost: `Solids.near` holds only what is within 1800 of the player. It is rebuilt every 20 frames; satellites
+    are updated every frame.
+  - `tools/solid_check.gd` counts every time a drawn ship goes inside something drawn solid (busy lanes at cruise
+    and fold, a capital with patrols, a pirate chase round a planet, the player at a planet, a sun and a station
+    at cruise and fold), plus a sweep of every lane group over 400 s.
+    - Before: 307 sweep entries and 2 flying.
+    - After: 0-2 sweep entries and 0 flying.
+    - One Aurelline patrol loop has no room between a moon and the keep-outs.
+  - Numbers Claude's.
 - **Decision: Wheel gates are seamless portals** (the user, 2026-12-21: "The wheel ship needs to be a much longer
   tube", "They should act as shortcuts between systems", "Rather than docking its a tube you fly through", "It needs
   like a portal non euclidean feature"). `scripts/gates.gd` (`Main.gates`): the Wheel's model (`spacing_guild.glb`,

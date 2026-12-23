@@ -73,8 +73,10 @@ func _measure() -> void:
 			var key: String = m["_key"]
 			var sz := buf[j * 12]
 			var p := Vector3(buf[j * 12 + 3], buf[j * 12 + 7], buf[j * 12 + 11])
+			var gg: Dictionary = list[j][0]
+			var info := " %s on %s %.0f/%.0f near %s dock %.2f" % [gg["kind"], lanes.routes[gg["route"]]["kind"], gg["d"], lanes.routes[gg["route"]]["len"], gg["near"], float(m.get("dock", 1.0))]
 			if sz > 0.0:
-				_put(cur, key, p, sz * 0.3, "lane speck" + (" far-lead r%.2f" % lanes._reach if not list[j][0]["near"] else " r%.2f" % lanes._reach))
+				_put(cur, key, p, sz * 0.3, "lane speck" + info + (" far-lead r%.2f" % lanes._reach if not list[j][0]["near"] else " r%.2f" % lanes._reach))
 			var n: Node3D = m["node"]
 			if n != null and n.visible and bool(n.get_meta("thru", false)):
 				cur[key] = [-1.0, "lane model through a gate", n.global_position] # (drawn for the portal's view only)
@@ -82,7 +84,7 @@ func _measure() -> void:
 				_put(cur, key, n.global_position, 4.0 * n.scale.x, "lane model")
 			if not cur.has(key):
 				var at: Vector3 = m.get("dp", m["pos"])
-				_put(cur, key, at, 0.0, "lane none")
+				_put(cur, key, at, 0.0, "lane none" + info)
 	var ships: Array = []
 	for g in main.traffic.groups:
 		ships.append_array(g["ships"])
