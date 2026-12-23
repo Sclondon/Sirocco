@@ -56,6 +56,8 @@ const HOUSE_GLOW := {
 	"Lirr": Color(0.8, 0.95, 1.0), "Nacre": Color(1.0, 0.6, 0.7), "Astrel": Color(0.4, 0.4, 1.0),
 	"Corith": Color(1.0, 0.88, 0.55),
 }
+const THRONE := "Corith" # the one house outside the four factions that keeps warships, at home only
+const THRONE_COL := Color(0.85, 0.9, 1.0) # its fleet's light: pale silver, apart from the four sides' colours
 
 # outposts shrink with the ship's distance like planets do, only harder (the user, 2026-12-22: "the space stations
 # should not be big from far away"): true size within outpost_near of the rim, outpost_min beyond outpost_far, the
@@ -95,6 +97,7 @@ var _reach := 1.0 # how far specks show, times FarSize's (longer at fold speed)
 var _cut := 0.0 # the cap's cut, eased
 var _fire_t := 0.0
 var _frame := 0
+var _reslot := false # a group re-dressed: its ships' lights move to their new colours' buffers
 
 
 
@@ -366,44 +369,119 @@ func _spice_convoys() -> void:
 			groups[groups.size() - 1]["dir"] = -1.0 if o[1] else 1.0
 
 
-func _house_col(s: int) -> Color:
-	return HOUSE_GLOW.get(Data.system_name(s), Color(0.8, 0.85, 1.0))
+## Who keeps warships for system s (the four factions, the user, 2026-12-23; Data.FACTIONS): [colour, designs with
+## the lead first, faction], or [] where nobody does (Sol and unclaimed space: plain traders and pirates there).
+## A faction's fleet flies its three houses' own ship designs, the lead the design of the house whose system it is
+## from, so all twelve stay in use; engines, banner lights and scanner marks in the faction's colour. Corith (the
+## throne) flies its own at home. Read live (Data.system_faction): a system that changes hands sends out its new
+## side's ships from their next trip (_redress), and ships already flying finish theirs in the old colours.
+func fleet_for(s: int) -> Array:
+	var f := Data.system_faction(s) if s >= 0 else -1
+	if f >= 0:
+		var fr: Dictionary = Data.FACTIONS[f]
+		var lead := Data.system_name(s)
+		var designs: Array = [Data.navy_model(lead)]
+		for n in fr["systems"]:
+			if String(n) != lead:
+				designs.append(Data.navy_model(String(n)))
+		return [fr["col"] as Color, designs, f]
+	if s >= 0 and Data.system_name(s) == THRONE:
+		return [THRONE_COL, [Data.navy_model(THRONE)], -1]
+	return []
 
 
-func _add_group(kind: String, ri: int, d: float, house_sys := -1) -> void:
-	var r: Dictionary = routes[ri]
-	var house := _house_col(r["sys"] if house_sys < 0 else house_sys)
-	var navy := Data.navy_model(Data.system_name(r["sys"] if house_sys < 0 else house_sys)) # the house's own ship, else the gunship
+## Warship i of a fleet (fleet_for): its design and colour; with no fleet, a hired gunship in a trader's colours.
+func _warship(fleet: Array, i: int, slot: Vector2) -> Dictionary:
+	if fleet.is_empty():
+		return {"model": NAVY_MODEL, "col": TRADER_COL, "slot": slot}
+	var designs: Array = fleet[1]
+	return {"model": designs[i % designs.size()], "col": fleet[0], "slot": slot, "banner": true}
+
+
+## A group's ships for its kind and its home system's fleet: [kind, members, speed]. A patrol from where nobody keeps
+## warships stands down as a lone trader (its "duty" stays patrol, so it is a patrol again if a faction takes its home).
+func _crew(duty: String, home: int, salt: int) -> Array:
+	var fleet := fleet_for(home)
+	var kind := duty
 	var members: Array = []
 	var speed := 34.0
+	if duty == "patrol" and fleet.is_empty():
+		kind = "trader"
 	match kind:
 		"trader":
-			members.append({"model": Data.TRADER_MODELS[rng.randi_range(0, Data.TRADER_MODELS.size() - 1)],
-				"col": TRADER_COL, "slot": Vector2.ZERO})
+			members.append({"model": Data.TRADER_MODELS[salt % Data.TRADER_MODELS.size()], "col": TRADER_COL, "slot": Vector2.ZERO})
 		"convoy":
 			speed = 26.0
 			for j in 3:
 				members.append({"model": FREIGHT_MODEL, "col": FREIGHT_COL, "slot": Vector2(0.0, j * 34.0)})
-			members.append({"model": navy, "col": house, "slot": Vector2(-22.0, 10.0)})
-			members.append({"model": navy, "col": house, "slot": Vector2(22.0, 58.0)})
+			members.append(_warship(fleet, 0, Vector2(-22.0, 10.0)))
+			members.append(_warship(fleet, 1 + salt % 2, Vector2(22.0, 58.0)))
 		"spice":
 			speed = 24.0
 			for j in 2:
 				members.append({"model": FREIGHT_MODEL, "col": SPICE_COL, "slot": Vector2(0.0, j * 34.0)})
-			members.append({"model": navy, "col": house, "slot": Vector2(0.0, -26.0)})
-			members.append({"model": navy, "col": house, "slot": Vector2(-22.0, 20.0)})
-			members.append({"model": navy, "col": house, "slot": Vector2(22.0, 46.0)})
+			members.append(_warship(fleet, 0, Vector2(0.0, -26.0)))
+			members.append(_warship(fleet, 1, Vector2(-22.0, 20.0)))
+			members.append(_warship(fleet, 2, Vector2(22.0, 46.0)))
 		"patrol":
 			speed = 42.0
-			members.append({"model": navy, "col": house, "slot": Vector2.ZERO})
-			members.append({"model": navy, "col": house, "slot": Vector2(-16.0, 14.0)})
-			members.append({"model": navy, "col": house, "slot": Vector2(16.0, 14.0)})
+			members.append(_warship(fleet, 0, Vector2.ZERO))
+			members.append(_warship(fleet, 1, Vector2(-16.0, 14.0)))
+			members.append(_warship(fleet, 2, Vector2(16.0, 14.0)))
 	for m in members:
 		m["node"] = null
 		m["pos"] = Vector3.ZERO
-	groups.append({"kind": kind, "route": ri, "d": d, "dir": 1.0 if rng.randf() < 0.5 else -1.0, "speed": speed,
-		"members": members, "hailed": false, "chase": null, "free": Vector3.INF, "p": Vector3.ZERO, "near": false,
+	return [kind, members, speed]
+
+
+func _add_group(kind: String, ri: int, d: float, house_sys := -1) -> void:
+	var r: Dictionary = routes[ri]
+	var home: int = r["sys"] if house_sys < 0 else house_sys
+	var salt := rng.randi_range(0, 1 << 20)
+	var c := _crew(kind, home, salt)
+	groups.append({"kind": c[0], "duty": kind, "home": home, "salt": salt, "fac": Data.system_faction(home) if home >= 0 else -1,
+		"route": ri, "d": d, "dir": 1.0 if rng.randf() < 0.5 else -1.0, "speed": c[2],
+		"members": c[1], "hailed": false, "chase": null, "free": Vector3.INF, "p": Vector3.ZERO, "near": false,
 		"had": false, "layer": int(r["layer"])})
+
+
+## Between trips: a group whose home has changed hands since it set out takes its new side's ships and colours (none
+## of its ships drawn as a model just then, so nothing swaps in view; else at its next trip's end).
+func _redress(g: Dictionary) -> void:
+	var home: int = g.get("home", -1)
+	var f := Data.system_faction(home) if home >= 0 else -1
+	if f == int(g.get("fac", -1)) or g["had"] or g["chase"] != null:
+		return
+	for m in g["members"]:
+		if m["node"] != null:
+			return
+	var c := _crew(String(g["duty"]), home, int(g["salt"]))
+	g["kind"] = c[0]
+	g["members"] = c[1]
+	g["speed"] = c[2]
+	g["fac"] = f
+	_reslot = true
+
+
+## Stations take their system's side's palette again, and groups re-dress at their next trip's end: call when a
+## system changes hands (the territory game, afd3's).
+func refresh_factions() -> void:
+	for o in outposts:
+		if String(OUTPOST_MODEL.get(String(o["kind"]), "")) != "station" or int(o.get("market", -1)) < 0:
+			continue
+		var mats := _palette(int(o["sys"]))
+		for c in (o["node"] as Node3D).find_children("*", "MeshInstance3D", true, false):
+			var mi := c as MeshInstance3D
+			mi.material_override = _house_mat(mats, mi.mesh.surface_get_material(0), "station")
+
+
+## The station palette a system's outposts wear: its faction's (the four houses' own palettes), else its own house's
+## (Corith), else neutral.
+func _palette(s: int) -> String:
+	var f := Data.system_faction(s) if s >= 0 else -1
+	if f >= 0:
+		return String(Data.FACTIONS[f]["name"]).to_lower()
+	return Data.system_name(s).to_lower() if s >= 0 else "neutral"
 
 
 ## Called by Main._fly (and on the title, so the sky is busy there too).
@@ -424,6 +502,7 @@ func step(delta: float) -> void:
 
 ## At the end of a route: on through a gate, or onto another route from that place (or back the way it came).
 func _turnout(g: Dictionary) -> void:
+	_redress(g)
 	var r: Dictionary = routes[g["route"]]
 	var at_end := float(g["d"]) >= float(r["len"])
 	if at_end and int(r["link_end"]) >= 0:
@@ -816,6 +895,9 @@ func _process(delta: float) -> void:
 	if main == null or main.cam == null or routes.is_empty():
 		return
 	Solids.update(main) # (what free ships steer round, near the player)
+	if _reslot:
+		_reslot = false
+		_slot_lights()
 	if main.state != Main.S.FLY and main.state != Main.S.PORT:
 		step(delta) # the title and menus: keep it moving (Main._fly steps it in flight)
 	_patrols(delta)
@@ -1067,6 +1149,8 @@ func _bucket(c: Color) -> Dictionary:
 ## written in place and each buffer handed over once. Far off a group is one light (its first ship's slot, bigger;
 ## the others drawn at size 0); a ship drawn as a full model has no light.
 func _slot_lights() -> void:
+	for b in _buckets.values():
+		(b["list"] as Array).clear()
 	for gi in groups.size():
 		var g: Dictionary = groups[gi]
 		g["i"] = gi
@@ -1148,6 +1232,12 @@ func _take(model: String, c: Color) -> Node3D:
 	t.get_child(0).add_child(tg)
 	tg.setup(e)
 	tg.power = 0.8
+	if model.begins_with("house:"): # a warship flies its side's light over its spine (the hull keeps its own texture)
+		var box := Main._model_box(t)
+		var bl := Fx.sprite("glow", c * 1.5, maxf(maxf(box.size.x, box.size.z) * 0.3, 2.0))
+		bl.name = "Banner"
+		bl.position = Vector3(box.get_center().x, box.end.y + 0.4, box.get_center().z)
+		t.add_child(bl)
 	t.set_meta("pool", key)
 	add_child(t)
 	return t
@@ -1235,7 +1325,7 @@ func _build_outposts() -> void:
 		var out := cp - c
 		out = out.normalized() if out.length() > 1.0 else Vector3.RIGHT
 		# the capital's station, off its far side from the star: dock there for the capital's market
-		var house := Data.system_name(s).to_lower()
+		var house := _palette(s) # (its side's palette: the faction's, Corith's own, else neutral)
 		_add_outpost("station", cp + out.rotated(Vector3.UP, 0.5) * (Data.planet_radius(cap) + 230.0 + STATION_R), cap, house, Data.system_layer(s)) # (outside the patrol loop)
 		outposts[-1]["sys"] = s # (it may sit past the system's reach: it is still that system's, drawn and opened with it)
 		# satellites circling its planets (not moons): four round the capital, three round other ports, one elsewhere;

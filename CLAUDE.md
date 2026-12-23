@@ -764,6 +764,27 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   burn no spice (no fuel simulation, the coordinator's brief). Cost unchanged (~0.5 ms; one more light colour).
   Why: the usual way to show crowds cheaply (simulate everything as data, draw far things as instanced
   points, full detail only near the camera, pooled). Kinds, counts, speeds and placement are Claude's picks.
+- **Decision: patrols, escorts and stations fly for the four factions** (the user approved four factions as the
+  card suits, 2026-12-23; the coordinator's brief; `Data.FACTIONS`, `Data.system_faction`). `Lanes.fleet_for(s)` is
+  the one rule: a sworn system's warships are its faction's fleet, built from the faction's three houses' own designs
+  (`Data.HOUSE_SHIPS`, hull textures kept) with the design of the house whose system the group is from in the lead,
+  so all twelve house designs fly (patrols lead plus two wings, spice escorts all three, convoy escorts the lead and
+  one other); engines, a banner light over each warship's spine (Fx glow sprite, made once per pooled model) and the
+  far lights and scanner marks (the console screen reads the lead's colour) in the faction's `col`. Corith flies its
+  own at home in pale silver (`THRONE_COL`). Sol and unclaimed space keep no warships: a patrol from there stands down
+  as a plain trader (its `duty` stays patrol) and convoys hire plain gunships in traders' colours. Capital stations
+  wear their faction's palette (the four seats' own palette files), Corith its own, others neutral (`_palette`).
+  **Read live**: each group keeps its `home` and the side it set out for (`fac`); at each trip's end (`_turnout` ->
+  `_redress`) a group whose home has changed hands takes its new side's ships and colours, only when none of its
+  ships is drawn as a model then, so nothing swaps in view; lights re-slot once (`_reslot`). `Lanes.refresh_factions()`
+  repaints the stations: the territory game calls it when a system changes hands. Checks: `tools/faction_sheet.gd`
+  (one patrol of each side in a row, every group's side, all 13 designs in use, station palettes, a forced re-dress;
+  fails 0), pop_check 0 pops, solid_check 0 entries flying and 1 in the 400 s sweep (was 0-2). **Skirmishes, not built**
+  (waiting on the territory rules): patrols already chase and shoot pirates within reach of the player
+  (`_patrols`, `_shoot`, `_step_free`); patrol against patrol needs a hostility rule (which sides are at war, from
+  the territory game), a target that is a group rather than a `Pirate` node (hit points per member, and losses
+  that remove a member and re-slot its light), and where it happens (only within `FarSize.GONE` of the player, as
+  now, with off-screen fights settled by a sum). Numbers and the design mix Claude's picks.
 - **Spice is fuel** (the user, 2026-12-21; DESIGN.md "Spice is fuel"): `RunState.fuel` / `fuel_max()` / `dry()` /
   `burn()` / `fill(p)` / `fill_cost(p)` / `tow_cost(d)`, `Data.burn`, `Data.SPICE`, `Data.spice_worlds()`,
   `Data.spice_markup(p)`, `Data.system_danger(s)`; Main burns it each flying frame (`_burn_fuel`) and offers the tow
