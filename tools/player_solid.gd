@@ -14,6 +14,13 @@ func _initialize() -> void:
 	_run()
 
 
+## A box met on the way (a house's offer, an envoy, a hail, a patrol) answered as a player would, by its last
+## choice: closed without an answer it held the game (POPUP) or came straight back, and the cases after it stood still.
+func _answer() -> void:
+	if main.talk != null and main.talk.is_open():
+		main.talk.choose(99, true)
+
+
 func _place(pos: Vector3, f: Vector3) -> void:
 	main.orbit_planet = -1
 	main.ship.sphere = false
@@ -21,8 +28,8 @@ func _place(pos: Vector3, f: Vector3) -> void:
 	main._leaving = -1 # (an orbit that caught it last case: its leave and swoop held the ship still for the rest)
 	main._just_left = -1
 	main._orbit_t = 0.0
-	if main.talk != null and main.talk.is_open(): # (a box an arrival opened, e.g. a house's offer: it held the game)
-		main.talk._close()
+	_answer()
+	main.fold.stop() # (a fold engaged after a climb out would carry on into this case)
 	main.ship.basis = Basis()
 	main.ship.position = pos
 	main.ship.heading = atan2(-f.x, -f.z)
@@ -73,6 +80,7 @@ func _try(name: String, kind: String, idx: int, aim: Vector3, from: float, fold:
 	var dropped := false
 	var was: Vector3 = main.ship.position
 	for f in 1500:
+		_answer()
 		await process_frame
 		if main.ship.sphere:
 			caught = true
