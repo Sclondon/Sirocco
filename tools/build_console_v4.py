@@ -84,20 +84,22 @@ RADAR_TILT = 32.0     # degrees the glass leans back from facing the camera squa
 # The rack (the user, 2026-12-23, drawing on the desk: "The panel needs to surround the fire button not just have it
 # hanging over the edge, and the elements above it need some buffer space between each other and the panel edges"):
 # the fire button in a tongue of the desk that comes forward round it (RACK_PLAN), ~0.2 m of flat ceramic and the
-# bevel round its ring on every side; above it, left to right, the lever's channel, its lamps beside it (~0.13) and
-# the launch socket, ~0.15-0.2 m apart and from the edges and the fire's ring, the channel ending ~0.14 m short of
-# the gauges' plinth (the thrown lever ~0.2 short of it). The lever stands at the inner side because its tall grip
-# must stay clear of the screen's edge, which the flat socket can go near; the launch socket and the lever's channel
-# side by side don't fit the piece any other way. The lever's travel is 1.18 m (1.4 before) to make that room.
-# As the camera sees it, the thrown lever's grip stands in front of the gauge panel's lower half (it did before too,
-# at the panel's right end): a tall lever just in front of the panel always does.
+# bevel round its ring on every side; above it, left to right, the launch socket, the five lamps and the fold lever's
+# channel at the outer side (the user, 2026-12-23: "Lever should go on the outside"), ~0.14 m apart and from the
+# piece's inner edge, the lamps 0.1 from the channel they belong to, the channel ~0.2 short of the gauges' plinth.
+# The lever is short (STEM_H) with a narrow T (GRIP_HALF) so that, this near the screen's edge, its grip stays on
+# screen at rest (its outer knob ~0.025 of the frame's width in from the edge, the nearest it comes) and, thrown,
+# stands below the shield and fuel gauges' glass; the travel starts a little back (LEVER_LO) for the same reason.
 FIRE = (2.45, -0.95)  # large and alone at the front
 FIRE_R = 0.5         # the fire button's radius
-LEVER_X = 2.08       # at the inner side
-LEVER_LO = 0.2
+LEVER_X = 3.36       # at the outer side
+LEVER_LO = 0.3
 LEVER_HI = 1.38
-LAMP_X = 2.54  # the lamps on the lever's outer side
-LAUNCH = (3.25, 0.8)
+LAMP_X = 2.95  # the lamps on the lever's inner side
+LAUNCH = (2.28, 0.8)
+SLOT_HALF = 0.1   # the lever's channel, half its width
+STEM_H = 0.55     # the lever's stem, carriage to grip
+GRIP_HALF = 0.12  # half the T-grip's bar (its knobs reach ~0.1 past)
 KEY = 0.62
 BOWL = 0.64
 
@@ -623,7 +625,7 @@ CUTS = [(STICK[0], bowl_cut),
         (CHART[0], well(F_CHART, KEYLOOP, 0.14)), (VIEW[0], well(F_VIEW, KEYLOOP, 0.14)),
         (LAUNCH[0], well(F_LAUNCH, KEYLOOP, 0.14)),
         (FIRE[0], well(F_FIRE, blob(0, 0, FIRE_R + 0.03, FIRE_R + 0.03, 2.0, 40), 0.25)),
-        (LEVER_X, well(F_LEVER, blob(0, 0, 0.13, LLEN / 2 + 0.18, 6.0, 28), 0.5))]
+        (LEVER_X, well(F_LEVER, blob(0, 0, SLOT_HALF, LLEN / 2 + 0.18, 6.0, 28), 0.5))]
 CUTS += [(LAMP_X, well(frame(LAMP_X, y), blob(0, 0, 0.1, 0.1, 2.0, 14), 0.05)) for y in lamp_ys]
 CUTS += [(LAMP_X, lambda bm: prism(bm, frame(LAMP_X, (lamp_ys[0] + lamp_ys[-1]) / 2),
                                    blob(0, 0, 0.03, (lamp_ys[-1] - lamp_ys[0]) / 2, 6.0, 12), -0.03, 1.5, "ceramic_d"))]
@@ -1030,8 +1032,9 @@ blank = empty("BlankFireSocket", F_FIRE, desk_root)
 b = make("BlankFireCap", lambda bm: prism(bm, F_FIRE, blob(0, 0, FIRE_R, FIRE_R, 2.0, 32), -0.2, 0.06, "ceramic", 0.9), blank)
 bevel(b, 0.04, 1)
 blank = empty("BlankLeverSocket", F_LEVER, desk_root)
-b = make("BlankLeverSlab", lambda bm: prism(bm, F_LEVER, blob(-(LEVER_X - LAMP_X) / 2, 0, 0.27 + (abs(LEVER_X - LAMP_X) - 0.38) / 2,
-                                                                       LLEN / 2 + 0.22, 5.0, 24),
+# (over the lamps' wells and the channel, 0.08 past each)
+_bl0, _bl1 = min(LAMP_X - 0.18, LEVER_X - SLOT_HALF - 0.08) - LEVER_X, max(LAMP_X + 0.18, LEVER_X + SLOT_HALF + 0.08) - LEVER_X
+b = make("BlankLeverSlab", lambda bm: prism(bm, F_LEVER, blob((_bl0 + _bl1) / 2, 0, (_bl1 - _bl0) / 2, LLEN / 2 + 0.22, 5.0, 24),
                                             -0.1, 0.05, "ceramic", 0.95), blank)
 bevel(b, 0.03, 1)
 blank = empty("BlankKeySocket1", F_LAUNCH, desk_root)
@@ -1095,7 +1098,7 @@ make("FireCross", on_dome, fire)
 
 # the fold drive: a lever in a deep channel, five lamps in a groove beside it
 mod = empty("ModFold", F_LEVER, desk_root)
-lip("FoldLip", F_LEVER, blob(0, 0, 0.13, LLEN / 2 + 0.18, 6.0, 32), mod, 0.1, 0.07, "bronze")
+lip("FoldLip", F_LEVER, blob(0, 0, SLOT_HALF, LLEN / 2 + 0.18, 6.0, 32), mod, 0.08, 0.07, "bronze")
 F_LO = frame(LEVER_X, LEVER_LO, 0.0, _n)
 F_HI = frame(LEVER_X, LEVER_HI, 0.0, _n)
 empty("FoldLo", Matrix.Translation(_a), mod)
@@ -1107,16 +1110,18 @@ for k, y in enumerate(lamp_ys):
                                                                     (0, 0.07)], 14, Fl, "lamp"), lp)
 F_LV = Matrix.Translation(_a) @ F_LEVER.to_3x3().to_4x4()
 lever = empty("FoldLever", F_LV, mod)
-c = make("FoldCarriage", lambda bm: prism(bm, F_LV, blob(0, 0, 0.11, 0.2, 4.0, 16), -0.3, 0.08, "bronze"), lever)
-STEM_TOP = F_LV @ Vector((0, -0.1, 1.3))
-make("FoldStem", lambda bm: rod(bm, F_LV @ Vector((0, 0, 0.0)), STEM_TOP, 0.095, 0.075, 12, "bronze"), lever)
-make("FoldCollar", lambda bm: rod(bm, F_LV @ Vector((0, 0, 0.05)), F_LV @ Vector((0, -0.01, 0.22)), 0.13, 0.11, 12,
+c = make("FoldCarriage", lambda bm: prism(bm, F_LV, blob(0, 0, SLOT_HALF - 0.02, 0.18, 4.0, 16), -0.3, 0.08, "bronze"),
+         lever)
+STEM_TOP = F_LV @ Vector((0, -0.06, STEM_H))
+make("FoldStem", lambda bm: rod(bm, F_LV @ Vector((0, 0, 0.0)), STEM_TOP, 0.07, 0.06, 12, "bronze"), lever)
+make("FoldCollar", lambda bm: rod(bm, F_LV @ Vector((0, 0, 0.05)), F_LV @ Vector((0, -0.005, 0.16)), 0.095, 0.08, 12,
                                   "bronze_b"), lever)
-make("FoldGrip", lambda bm: rod(bm, STEM_TOP + Vector((-0.28, 0, 0)), STEM_TOP + Vector((0.28, 0, 0)), 0.12, 0.12, 14,
-                                "bronze"), lever)
+make("FoldGrip", lambda bm: rod(bm, STEM_TOP + Vector((-GRIP_HALF, 0, 0)), STEM_TOP + Vector((GRIP_HALF, 0, 0)), 0.1, 0.1,
+                                14, "bronze"), lever)
 for s in (-1, 1):
-    make("FoldKnob%d" % (s + 1), lambda bm, s=s: revolve(bm, [(0, 0), (0.14, 0.0), (0.15, 0.06), (0.11, 0.11), (0, 0.12)], 14,
-                                                         aim(STEM_TOP + Vector((s * 0.26, 0, 0)), (s, 0, 0)), "bronze"), lever)
+    make("FoldKnob%d" % (s + 1), lambda bm, s=s: revolve(bm, [(0, 0), (0.12, 0.0), (0.13, 0.05), (0.095, 0.095), (0, 0.1)],
+                                                         14, aim(STEM_TOP + Vector((s * (GRIP_HALF - 0.02), 0, 0)), (s, 0, 0)),
+                                                         "bronze"), lever)
 
 # the fighter bay: the launch key
 mod = empty("ModLaunch", F_LAUNCH, desk_root)

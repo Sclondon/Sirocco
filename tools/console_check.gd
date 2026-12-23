@@ -243,9 +243,14 @@ func _run() -> void:
 		main.refit_ship()
 		await _frames(30)
 		_check("launch fitted", c.fitted("launch"))
-		await _tap(6, c.point("Launch"))
+		# (the key itself must take the tap: its press lights, and fire is not held)
+		_touch(6, c.point("Launch"), true)
+		await _frames(2)
+		var took: bool = c._press["Launch"] > 0.5 and not c.fire.held
+		_touch(6, c.point("Launch"), false)
 		await _frames(30)
-		_check("launch key", main.wing.out.size() > 0 or not c._can_launch(), "out %d" % main.wing.out.size())
+		_check("launch key", took and (main.wing.out.size() > 0 or not c._can_launch()),
+			"pressed %s usable %s out %d" % [took, c._can_launch(), main.wing.out.size()])
 		await _shot("carrier")
 	# a hail on the glass
 	c.screen.hail("trader", Color(1.0, 0.75, 0.35), [["coin", "120"], ["fuel", "4"]],
