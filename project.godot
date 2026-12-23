@@ -18,6 +18,10 @@ boot_splash/fullsize=false
 boot_splash/image="res://assets/ui/title/mark.png"
 config/icon="res://assets/ui/icon.png"
 
+[autoload]
+
+Voices="*res://scripts/voice.gd"
+
 [display]
 
 window/size/viewport_width=720

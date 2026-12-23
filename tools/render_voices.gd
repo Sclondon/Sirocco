@@ -32,15 +32,15 @@ const TIMBRE := {
 		"len": [0.09, 0.13], "breath": 0.18, "chorus": [0, 0], "ring": [0, 0], "band": [240, 3300],
 		"syl": ["ga", "ro", "bah", "du", "kra", "hoh", "ruh"]},
 	# anyone else: plain, middling
-	"trader": {"f0": 165.0, "fall": 0.12, "vib": [0.015, 6.0], "jit": 0.01, "fry": 0.0, "tilt": 0.8, "fk": 1.0,
+	"trader": {"f0": 162.0, "fall": 0.12, "vib": [0.015, 6.0], "jit": 0.01, "fry": 0.0, "tilt": 0.8, "fk": 1.0,
 		"len": [0.075, 0.1], "breath": 0.05, "chorus": [0, 0], "ring": [0, 0], "band": [300, 3400],
 		"syl": ["ma", "pe", "do", "li", "ba", "nu", "te"]},
 	# Ossuren, the road's kin: warm, slow, deep and round, a gentle sway
-	"Ossuren": {"f0": 118.0, "fall": 0.08, "vib": [0.03, 4.5], "jit": 0.015, "fry": 0.1, "tilt": 0.9, "fk": 0.92,
+	"Ossuren": {"f0": 108.0, "fall": 0.08, "vib": [0.03, 4.5], "jit": 0.015, "fry": 0.1, "tilt": 0.9, "fk": 0.92,
 		"len": [0.11, 0.15], "breath": 0.06, "chorus": [0, 0], "ring": [0, 0], "band": [220, 3200],
 		"syl": ["mo", "ho", "bu", "lo", "wa", "nuh", "do"]},
 	# Vael, still water: calm, breathy, soft onsets, a smooth glide down
-	"Vael": {"f0": 196.0, "fall": 0.1, "vib": [0.012, 5.0], "jit": 0.0, "fry": 0.0, "tilt": 1.05, "fk": 1.06,
+	"Vael": {"f0": 210.0, "fall": 0.1, "vib": [0.012, 5.0], "jit": 0.0, "fry": 0.0, "tilt": 1.05, "fk": 1.06,
 		"len": [0.09, 0.12], "breath": 0.3, "chorus": [0, 0], "ring": [0, 0], "band": [320, 3600],
 		"syl": ["hae", "lu", "shi", "vo", "le", "mi", "hu"]},
 	# Karst, the foundry: clipped, flat and hard-edged, a metal buzz
@@ -52,12 +52,12 @@ const TIMBRE := {
 		"len": [0.08, 0.11], "breath": 0.08, "chorus": [0, 0], "ring": [0, 0], "band": [320, 3800],
 		"syl": ["la", "mi", "ne", "lu", "shae", "ri", "mo"]},
 	# the highliners' keeper: two voices a fifth apart, a slow wobble, a faint ring: not quite a person
-	"keeper": {"f0": 140.0, "fall": 0.04, "vib": [0.06, 2.2], "jit": 0.0, "fry": 0.0, "tilt": 1.0, "fk": 1.18,
+	"keeper": {"f0": 148.0, "fall": 0.04, "vib": [0.06, 2.2], "jit": 0.0, "fry": 0.0, "tilt": 1.0, "fk": 1.18,
 		"len": [0.1, 0.14], "breath": 0.04, "chorus": [1.498, 0.5], "ring": [37.0, 0.35], "band": [260, 3400],
 		"syl": ["vo", "ui", "nu", "ae", "lo", "mu", "ie"]},
 	# the Throne's officer: clipped, formal, a falling cadence, crisp consonants
-	"Corith": {"f0": 138.0, "fall": 0.2, "vib": [0.0, 0.0], "jit": 0.005, "fry": 0.0, "tilt": 0.75, "fk": 0.98,
-		"len": [0.065, 0.085], "breath": 0.03, "chorus": [0, 0], "ring": [0, 0], "band": [330, 3500],
+	"Corith": {"f0": 182.0, "fall": 0.3, "vib": [0.0, 0.0], "jit": 0.005, "fry": 0.0, "tilt": 0.75, "fk": 0.98,
+		"len": [0.055, 0.072], "breath": 0.03, "chorus": [0, 0], "ring": [0, 0], "band": [330, 3500],
 		"syl": ["pre", "dis", "ta", "kor", "ve", "tum", "so"]},
 }
 
