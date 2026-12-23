@@ -863,7 +863,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
 - **Decision: goods cards are space tarot cards** (the user, 2026-12-22: "The item cards need to look more like
   space tarot cards"; approved 2026-12-23: "The cards looks great", so the style is locked: change it only on their
   word). `scripts/ui/goods_card.gd` (`GoodsCard`, a Control, 3:5) draws a card from ONE baked atlas,
-  `assets/ui/cards/cards.png` (1024x816, imported as an Image, mipmapped in code; ~4.5 MB GPU): the dark card, an
+  `assets/ui/cards/cards.png` (1024x1176, imported as an Image, mipmapped in code; ~4.5 MB GPU): the dark card, an
   engraved frame in white tinted by the world's metal (`metal`: gold desert, pale blue glass, steel iron), its
   blurred glow when lit, and one engraved scene per good in the arch window (sun and rising grains by spice grade,
   moon over waves, copper sun and veined mountain, threads to a star, cogs in an orbit, a prism's rays, the eye over
@@ -874,7 +874,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   models stand lower and the scene's crown (eye, sun, star) stays seen. Each scene keeps its emblem in the top
   third for that reason. Bake: `tools/bake_cards.gd` (needs a window), then `--import`; sheet: `tools/card_sheet.gd`
   (all nine, true phone size, states, metals; `art/cards/card_sheet_v2.png`). Hook-up into the trade screen is
-  the trade screen's owner's (`TradeExchange._build_tile` / `_lit`). Art, scenes and numbers are Claude's picks.
+  the trade screen's owner's (`TradeExchange._build_tile` / `_lit`). Art, scenes and numbers are Claude's picks. **As a playing deck** (the user, 2026-12-23: "the spice should be like, a fave card you know? A 2 is a low value common commodity, higher are rarer like gold or relics", then "The suit should instead be the faction, maybe lets make only 4 factions", the four approved): `deal(suit, rank)`; each rank is a good (`RANK_GOODS`: 2 Water, 3 Salt, 4 Ore, 5 Grain, 6 Glass, 7 Parts, 8 Silk, 9 Medicine, 10 Gold, J Spice, Q Rose, K Azure, A Relics; the joker is Contraband), the suit a house (`GoodsCard.SUITS`: Ossuren, Vael, Karst, Nacre; THE one table of name, frame metal and jewel accent, with the emblems in `bake_cards.gd` `_emblem` by the same index), so a flush is one colour. Rank and emblem sit in the left 30% (what a fanned hand shows). Frames step up: plain 2-9, inner border and beads at 10, courts with a pointed canopy, pillars and a crown over the top edge (J spire, Q crescent, K five points, A halo), the Ace rays and fans. Salt, Grain, Medicine and Gold have scenes and goods v3 models (cells 10-13 of the palette) but no `Data.GOODS` rows yet. Atlas now 1024x1176. Sheet `tools/card_sheet.gd --deck` (`art/cards/deck_sheet_v2.png`). Mapping, looks and numbers Claude's.
 - UI is built in code in `scripts/ui/`. Use `set_anchors_and_offsets_preset`, not `set_anchors_preset`, on fresh
   controls (the latter keeps their zero size: the port list came out empty).
 - **Decision: the trade screens are a local bazaar with goods holograms** (the user, 2026-12-21: "The trading ui needs

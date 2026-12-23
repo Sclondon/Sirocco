@@ -7,7 +7,6 @@ extends SceneTree
 
 const S := 2.0 # drawn at 2x, filtered down
 const OUT := "res://assets/ui/cards/cards.png"
-const ATLAS := Vector2i(1024, 816)
 const E := Color(1.0, 0.94, 0.8) # engraving, in the scenes (the frame's lines are pure white)
 const W := Color(1, 1, 1)
 const ORANGE := Color(0.98, 0.52, 0.14)
@@ -40,27 +39,38 @@ func _initialize() -> void:
 
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://assets/ui/cards"))
-	var atlas := Image.create(ATLAS.x, ATLAS.y, false, Image.FORMAT_RGBA8)
+	var atlas := Image.create(GoodsCard.ATLAS.x, GoodsCard.ATLAS.y, false, Image.FORMAT_RGBA8)
 	atlas.fill(Color(0, 0, 0, 0))
 	var c := GoodsCard.CARD
-	var lines: Image = await _render(c.x, c.y, _lines)
-	_whiten(lines)
-	atlas.blit_rect(lines, Rect2i(Vector2i.ZERO, c), GoodsCard.LINES.position)
+	var lines: Image
+	# the frames by rank: plain (2-9), the ten's, the courts', the Ace's
+	for f in [[0, GoodsCard.LINES], [1, GoodsCard.FRAME_TEN], [2, GoodsCard.FRAME_COURT], [3, GoodsCard.FRAME_ACE]]:
+		var im: Image = await _render(c.x, c.y, _frame.bind(f[0]))
+		_whiten(im)
+		atlas.blit_rect(im, Rect2i(Vector2i.ZERO, c), (f[1] as Rect2i).position)
+		if f[0] == 0:
+			lines = im
 	var ground: Image = await _render(c.x, c.y, _ground)
 	atlas.blit_rect(ground, Rect2i(Vector2i.ZERO, c), GoodsCard.GROUND.position)
 	var glow := _glow(lines)
 	atlas.blit_rect(glow, Rect2i(Vector2i.ZERO, GoodsCard.GLOW.size), GoodsCard.GLOW.position)
-	for slot in GoodsCard.SLOTS:
-		var sc: Image = await _render(GoodsCard.SCENE.x, GoodsCard.SCENE.y, _scene.bind(slot))
+	for slot in GoodsCard.SCENES.size():
+		var sc: Image = await _render(GoodsCard.SCENE.x, GoodsCard.SCENE.y, _scene.bind(String(GoodsCard.SCENES[slot])))
 		_bolden(sc)
 		_arch_mask(sc)
 		var r := GoodsCard.scene_rect(slot)
 		atlas.blit_rect(sc, Rect2i(Vector2i.ZERO, r.size), r.position)
-		print("SCENE ", slot)
+		print("SCENE ", GoodsCard.SCENES[slot])
 	for k in GoodsCard.SUIT_COUNT:
 		var em: Image = await _render(GoodsCard.EMBLEM_SIZE, GoodsCard.EMBLEM_SIZE, _emblem.bind(k))
 		var r := GoodsCard.emblem_rect(k)
 		atlas.blit_rect(em, Rect2i(Vector2i.ZERO, r.size), r.position)
+	for k in 4:
+		var cr: Image = await _render(GoodsCard.CROWN.x, GoodsCard.CROWN.y, _crown.bind(k))
+		_bolden(cr)
+		_whiten(cr)
+		var r := GoodsCard.crown_rect(k)
+		atlas.blit_rect(cr, Rect2i(Vector2i.ZERO, r.size), r.position)
 	atlas.save_png(OUT)
 	print("CARDS done ", OUT)
 	quit()
@@ -212,10 +222,80 @@ func _star8(p: Painter, c: Vector2, r: float, col: Color) -> void:
 
 # ---------------------------------------------------------------- the frame
 
-func _lines(p: Painter) -> void:
+## The frame by rank: 0 plain (2-9), 1 the ten's, 2 the courts' (J Q K: their crown is drawn over the head, so no
+## eye and a wider gap), 3 the Ace's.
+func _frame(p: Painter, level: int) -> void:
+	_lines(p, level >= 2)
 	var c := Vector2(GoodsCard.CARD)
 	var mid := c.x * 0.5
-	var gap := 14.0 # the head mark sits in a gap in the top borders
+	var w := _win()
+	if level >= 1:
+		# a second fine border inside the first, beaded down the sides
+		var inner := PackedVector2Array([Vector2(16, 16), Vector2(c.x - 16, 16), Vector2(c.x - 16, c.y - 16),
+				Vector2(16, c.y - 16), Vector2(16, 16)])
+		_open_top(p, inner, mid, 30.0 if level >= 2 else 18.0, 1.0)
+		for sx in [16.0, c.x - 16.0]:
+			var y := 60.0
+			while y < c.y - 30.0:
+				if y < 250.0 or y > 300.0: # (clear of the plate's ends)
+					p.draw_circle(Vector2(sx, y), 1.6, W, true, -1.0, true)
+				y += 14.0
+		# stars at the plate's ends
+		var pc := Vector2(GoodsCard.CARD) * (GoodsCard.PLATE.position + GoodsCard.PLATE.size * Vector2(0, 0.5))
+		_star4(p, Vector2(pc.x - 4.0, pc.y - 15.0), 4.0, W)
+		_star4(p, Vector2(c.x - pc.x + 4.0, pc.y - 15.0), 4.0, W)
+	if level >= 2:
+		# a pointed canopy over the arch (the crown stands on its point), and pillars down the window's sides
+		var r := w.size.x * 0.5
+		var cc := Vector2(mid, w.position.y + r)
+		for k in 2:
+			var grow := 7.0 + k * 4.0
+			var pts := PackedVector2Array()
+			for i in 17: # left half: an arc from the side up to the point
+				var a := PI + (PI * 0.5) * i / 16.0
+				var q := cc + Vector2(cos(a), sin(a)) * (r + grow)
+				q.x += (mid - q.x) * 0.18 * float(i) / 16.0 # pulled toward the middle: a pointed (ogee) top
+				q.y -= 10.0 * pow(float(i) / 16.0, 3.0)
+				pts.append(q)
+			var right := PackedVector2Array()
+			for i in range(pts.size() - 1, -1, -1):
+				right.append(Vector2(2.0 * mid - pts[i].x, pts[i].y))
+			pts.append_array(right)
+			p.draw_polyline(pts, W, 1.6 if k == 0 else 1.0, true)
+		for sx in [-1.0, 1.0]:
+			var x: float = mid + sx * (r + 9.0)
+			p.draw_line(Vector2(x, cc.y), Vector2(x, w.end.y), W, 1.4, true)
+			p.draw_line(Vector2(x + sx * 4.0, cc.y + 6.0), Vector2(x + sx * 4.0, w.end.y), W, 1.0, true)
+			_diamond(p, Vector2(x + sx * 2.0, cc.y - 3.0), 3.5, W) # capitals
+			_diamond(p, Vector2(x + sx * 2.0, w.end.y + 3.0), 3.0, W)
+	if level >= 3:
+		# the Ace: rays round the arch, a heavier outer border, fans in the corners
+		var r := w.size.x * 0.5
+		var cc := Vector2(mid, w.position.y + r)
+		for i in 23:
+			var a := PI + PI * (i + 0.5) / 23.0
+			var long := 8.0 if i % 2 == 0 else 5.0
+			p.draw_line(cc + Vector2(cos(a), sin(a)) * (r + 15.0), cc + Vector2(cos(a), sin(a)) * (r + 15.0 + long), W, 1.2, true)
+		var outer := _round_rect(Rect2(2, 2, c.x - 4, c.y - 4), 10.0)
+		outer.append(outer[0])
+		_open_top(p, outer, mid, 34.0, 1.6)
+		for k in 4:
+			var cx := 11.0 if k % 3 == 0 else c.x - 11.0
+			var cy := 11.0 if k < 2 else c.y - 11.0
+			var sx := 1.0 if cx < mid else -1.0
+			var sy := 1.0 if cy < c.y * 0.5 else -1.0
+			for j in 5:
+				var a := atan2(sy, sx) + (j - 2) * 0.28
+				p.draw_line(Vector2(cx, cy) + Vector2(cos(a), sin(a)) * 8.0, Vector2(cx, cy) + Vector2(cos(a), sin(a)) * 22.0, W, 1.0, true)
+		# a band of small stars under the plate
+		for i in 7:
+			_star4(p, Vector2(mid + (i - 3) * 22.0, c.y - 22.0), 2.6 if i % 2 else 3.6, W)
+
+
+func _lines(p: Painter, court := false) -> void:
+	var c := Vector2(GoodsCard.CARD)
+	var mid := c.x * 0.5
+	var gap := 34.0 if court else 14.0 # the head mark (or the courts' crown) sits in a gap in the top borders
 	# outer border, heavy, rounded; inner border fine
 	var outer := _round_rect(Rect2(4, 4, c.x - 8, c.y - 8), 9.0)
 	var o2 := PackedVector2Array()
@@ -242,18 +322,19 @@ func _lines(p: Painter) -> void:
 		_diamond(p, corner, 5.0, W)
 		p.draw_circle(corner + Vector2(sx * 19.0, 0), 1.4, W, true, -1.0, true)
 		p.draw_circle(corner + Vector2(0, sy * 19.0), 1.4, W, true, -1.0, true)
-	# the head mark: an eye in a ring, set into the gap in the borders
+	# the head mark: an eye in a ring, set into the gap in the borders (the courts wear a crown there instead)
 	var hc := Vector2(mid, 8.5)
-	p.draw_arc(hc, 7.5, 0, TAU, 32, W, 1.6, true)
-	var eye := PackedVector2Array()
-	for i in 13:
-		var t := float(i) / 12.0
-		eye.append(Vector2(hc.x - 5.5 + 11.0 * t, hc.y - sin(t * PI) * 3.0))
-	for i in 13:
-		var t := 1.0 - float(i) / 12.0
-		eye.append(Vector2(hc.x - 5.5 + 11.0 * t, hc.y + sin(t * PI) * 3.0))
-	p.draw_polyline(eye, W, 1.2, true)
-	p.draw_circle(hc, 1.7, W, true, -1.0, true)
+	if not court:
+		p.draw_arc(hc, 7.5, 0, TAU, 32, W, 1.6, true)
+		var eye := PackedVector2Array()
+		for i in 13:
+			var t := float(i) / 12.0
+			eye.append(Vector2(hc.x - 5.5 + 11.0 * t, hc.y - sin(t * PI) * 3.0))
+		for i in 13:
+			var t := 1.0 - float(i) / 12.0
+			eye.append(Vector2(hc.x - 5.5 + 11.0 * t, hc.y + sin(t * PI) * 3.0))
+		p.draw_polyline(eye, W, 1.2, true)
+		p.draw_circle(hc, 1.7, W, true, -1.0, true)
 	# the window: an arch, a heavy line and a fine one outside it, a keystone lozenge
 	var w := _win()
 	var arch := _arch_points(w.position.x, w.position.y, w.size.x, w.size.y)
@@ -325,18 +406,22 @@ func _ground(p: Painter) -> void:
 
 # ---------------------------------------------------------------- the scenes (184 x 228, the arch's crown is y 0-92)
 
-func _scene(p: Painter, slot: int) -> void:
-	match slot:
-		0: _water(p)
-		1: _spice(p, 1)
-		2: _ore(p)
-		3: _silk(p)
-		4: _parts(p)
-		5: _glass(p)
-		6: _relics(p)
-		7: _spice(p, 2)
-		8: _spice(p, 3)
-		GoodsCard.JOKER: _joker(p)
+func _scene(p: Painter, name: String) -> void:
+	match name:
+		"Water": _water(p)
+		"Spice": _spice(p, 1)
+		"Ore": _ore(p)
+		"Silk": _silk(p)
+		"Parts": _parts(p)
+		"Glass": _glass(p)
+		"Relics": _relics(p)
+		"Rose": _spice(p, 2)
+		"Azure": _spice(p, 3)
+		"Joker": _joker(p)
+		"Salt": _salt(p)
+		"Grain": _grain_field(p)
+		"Medicine": _medicine(p)
+		"Gold": _gold(p)
 		_: _crate(p)
 
 
@@ -663,56 +748,317 @@ func _joker(p: Painter) -> void:
 			_star4(p, q, r2.randf_range(3.0, 5.5), CRIMSON)
 
 
-## A suit's emblem (48 x 48, in colour; drawn under the rank): Spice a sun, Elements a drop, Crafts a cog, Relics an
-## eye, the joker a mask.
+# ---------------------------------------------------------------- the four goods added for the deck (2026-12-23)
+const SALT := Color(1.0, 0.86, 0.88)
+const WHEAT := Color(1.0, 0.84, 0.4)
+const LEAF := Color(0.5, 0.88, 0.38)
+const TONIC := Color(0.35, 1.0, 0.72)
+const GOLDEN := Color(1.0, 0.8, 0.3)
+
+
+## Salt: a cut crystal cube over a salt pan of cracked cells, small cubes about it.
+func _salt(p: Painter) -> void:
+	_sky_stars(p, 10)
+	_cube(p, Vector2(92, 46), 24.0, true)
+	for i in 8:
+		var a := TAU * i / 8.0 + 0.2
+		var c := Vector2(92, 46)
+		p.draw_line(c + Vector2(cos(a), sin(a)) * 36.0, c + Vector2(cos(a), sin(a)) * (46.0 if i % 2 == 0 else 41.0), E, 1.6, true)
+	_cube(p, Vector2(26, 132), 9.0, false)
+	_cube(p, Vector2(160, 120), 11.0, false)
+	_cube(p, Vector2(150, 150), 6.0, false)
+	# the pan: rows of cracked cells, smaller toward the horizon
+	p.draw_line(Vector2(0, 166), Vector2(184, 166), E, 1.6, true)
+	var ys := [166.0, 176.0, 190.0, 208.0, 230.0]
+	for j in ys.size() - 1:
+		var y0: float = ys[j]
+		var y1: float = ys[j + 1]
+		var n := 6 + (ys.size() - j) * 2
+		var pts := PackedVector2Array()
+		for i in n + 1:
+			var x := -8.0 + 200.0 * i / n
+			pts.append(Vector2(x, y1 - (3.0 if i % 2 == 0 else 0.0)))
+			if i < n:
+				p.draw_line(Vector2(x + (100.0 / n) * (1 if j % 2 == 0 else -1) * 0.5, y0), Vector2(x, y1 - 3.0 if i % 2 == 0 else y1), SALT if j % 2 else E, 1.4, true)
+		p.draw_polyline(pts, E if j % 2 == 0 else SALT, 1.6, true)
+
+
+func _cube(p: Painter, c: Vector2, s: float, big: bool) -> void:
+	var top := PackedVector2Array([c + Vector2(0, -s), c + Vector2(s * 0.87, -s * 0.5), c, c + Vector2(-s * 0.87, -s * 0.5)])
+	var left := PackedVector2Array([c + Vector2(-s * 0.87, -s * 0.5), c, c + Vector2(0, s), c + Vector2(-s * 0.87, s * 0.5)])
+	var right := PackedVector2Array([c, c + Vector2(s * 0.87, -s * 0.5), c + Vector2(s * 0.87, s * 0.5), c + Vector2(0, s)])
+	p.draw_colored_polygon(top, SALT)
+	p.draw_colored_polygon(left, SALT * Color(0.8, 0.72, 0.76))
+	p.draw_colored_polygon(right, SALT * Color(0.55, 0.48, 0.55))
+	for f in [top, left, right]:
+		var q: PackedVector2Array = f.duplicate()
+		q.append(f[0])
+		p.draw_polyline(q, E, 2.2 if big else 1.4, true)
+	if big:
+		_star4(p, c + Vector2(-s * 0.3, -s * 0.55), 4.0, Color(1, 1, 1))
+
+
+## Grain: three ears fanned before a ring of the sun, furrows running to the horizon, stalks at the sides.
+func _grain_field(p: Painter) -> void:
+	_sky_stars(p, 8)
+	var c := Vector2(92, 48)
+	p.draw_arc(c, 30.0, 0, TAU, 48, WHEAT, 2.0, true)
+	for i in 16:
+		var a := TAU * i / 16.0
+		p.draw_line(c + Vector2(cos(a), sin(a)) * 34.0, c + Vector2(cos(a), sin(a)) * (42.0 if i % 2 == 0 else 38.0), E, 1.4, true)
+	for k in [-1, 0, 1]:
+		_ear(p, Vector2(92, 84), -PI * 0.5 + k * 0.5, 52.0 if k == 0 else 44.0, true)
+	# furrows to a point on the horizon
+	var vp := Vector2(92, 150)
+	p.draw_line(Vector2(0, 158), Vector2(184, 158), E, 1.6, true)
+	for i in 11:
+		var x := -60.0 + 304.0 * i / 10.0
+		var from := vp.lerp(Vector2(x, 228), 0.08)
+		p.draw_line(from, Vector2(x, 228), LEAF if i % 2 else E, 1.5, true)
+	# stalks at the sides
+	for sx in [16.0, 30.0, 154.0, 168.0]:
+		_ear(p, Vector2(sx, 228), -PI * 0.5 + (0.08 if sx > 92.0 else -0.08), 90.0, false)
+
+
+func _ear(p: Painter, foot: Vector2, a: float, length: float, big: bool) -> void:
+	var d := Vector2(cos(a), sin(a))
+	var n := Vector2(-d.y, d.x)
+	var tip := foot + d * length
+	p.draw_line(foot, tip, LEAF if not big else E, 1.8 if big else 1.4, true)
+	var k0 := 0.45 if big else 0.72
+	var kernels := 6 if big else 4
+	for i in kernels:
+		var t := k0 + (1.0 - k0) * (i + 0.5) / kernels
+		var q := foot + d * length * t
+		for sd in [-1.0, 1.0]:
+			var kc: Vector2 = q + n * sd * (3.2 if big else 2.2) - d * 1.5
+			var pts := PackedVector2Array()
+			for j in 12:
+				var b := TAU * j / 12.0
+				pts.append(kc + d * cos(b) * (4.0 if big else 2.8) + n * sin(b) * (2.2 if big else 1.5))
+			p.draw_colored_polygon(pts, WHEAT)
+	p.draw_line(tip, tip + d * (8.0 if big else 5.0), WHEAT, 1.2, true)
+
+
+## Medicine: a round flask of glowing tonic between two laurel branches, drops falling at the sides.
+func _medicine(p: Painter) -> void:
+	_sky_stars(p, 10)
+	var bc := Vector2(92, 58)
+	var r := 18.0
+	# the tonic: the flask's lower part, glowing
+	var liquid := PackedVector2Array()
+	for i in 25:
+		var a := -0.25 + (PI + 0.5) * i / 24.0
+		liquid.append(bc + Vector2(cos(a), sin(a)) * r)
+	p.draw_colored_polygon(liquid, TONIC)
+	p.draw_line(liquid[0], liquid[liquid.size() - 1], Color(0.8, 1.0, 0.9), 1.6, true)
+	# the flask: body, neck, lip
+	var body := PackedVector2Array()
+	for i in 41:
+		var a := -PI * 0.5 + 0.38 + (TAU - 0.76) * i / 40.0
+		body.append(bc + Vector2(cos(a), sin(a)) * r)
+	p.draw_polyline(body, E, 2.4, true)
+	var nl := bc + Vector2(cos(-PI * 0.5 - 0.38), sin(-PI * 0.5 - 0.38)) * r
+	var nr := bc + Vector2(cos(-PI * 0.5 + 0.38), sin(-PI * 0.5 + 0.38)) * r
+	p.draw_line(nl, Vector2(nl.x, 20), E, 2.4, true)
+	p.draw_line(nr, Vector2(nr.x, 20), E, 2.4, true)
+	p.draw_line(Vector2(nl.x - 3, 20), Vector2(nr.x + 3, 20), E, 2.6, true)
+	for i in 3: # bubbles
+		p.draw_circle(bc + Vector2(-6 + i * 6, 6 - i * 3), 1.6 + i * 0.4, Color(0.85, 1.0, 0.95), true, -1.0, true)
+	# laurel either side
+	for sx in [-1.0, 1.0]:
+		var pts := PackedVector2Array()
+		for i in 13:
+			var t := float(i) / 12.0
+			pts.append(bc + Vector2(sx * (30.0 + sin(t * PI) * 6.0), 30.0 - t * 58.0))
+		p.draw_polyline(pts, E, 1.6, true)
+		for i in range(1, 12, 2):
+			var q: Vector2 = pts[i]
+			var d: Vector2 = (pts[i + 1] - pts[i - 1]).normalized()
+			for side in [-1.0, 1.0]:
+				var lc: Vector2 = q + Vector2(-d.y, d.x) * side * 5.0 + d * 2.0
+				var leaf := PackedVector2Array()
+				for j in 12:
+					var b := TAU * j / 12.0
+					leaf.append(lc + d * cos(b) * 5.0 + Vector2(-d.y, d.x) * sin(b) * 2.2)
+				p.draw_colored_polygon(leaf, LEAF)
+	# drops falling at the sides
+	var r2 := RandomNumberGenerator.new()
+	r2.seed = 77
+	for i in 8:
+		var q := Vector2(r2.randf_range(10, 174), r2.randf_range(110, 200))
+		if absf(q.x - 92.0) < 46.0:
+			continue
+		var drop := PackedVector2Array([q + Vector2(0, -6)])
+		for j in 9:
+			var b := -0.3 + (PI + 0.6) * j / 8.0
+			drop.append(q + Vector2(cos(b), sin(b)) * 3.2)
+		p.draw_colored_polygon(drop, TONIC)
+	p.draw_line(Vector2(0, 214), Vector2(184, 214), E, 2.0, true)
+	p.draw_line(Vector2(14, 222), Vector2(170, 222), E, 1.4, true)
+
+
+## Gold: the grandest of the plain ranks: a great sun with long rays in a dotted ring, fluted pillars either side, bars
+## stacked at the foot.
+func _gold(p: Painter) -> void:
+	_sky_stars(p, 12)
+	var c := Vector2(92, 52)
+	for i in 28:
+		var a := TAU * i / 28.0
+		var long := 44.0 if i % 2 == 0 else 31.0
+		p.draw_line(c + Vector2(cos(a), sin(a)) * 21.0, c + Vector2(cos(a), sin(a)) * long, GOLDEN if i % 2 == 0 else E, 2.0 if i % 2 == 0 else 1.4, true)
+	p.draw_circle(c, 17.0, GOLDEN, true, -1.0, true)
+	p.draw_circle(c, 17.0, E, false, 2.2, true)
+	p.draw_circle(c, 11.0, Color(1.0, 0.92, 0.6), false, 1.6, true)
+	_star8(p, c, 8.0, Color(1.0, 0.97, 0.85))
+	for i in 36:
+		var a := TAU * i / 36.0
+		p.draw_circle(c + Vector2(cos(a), sin(a)) * 50.0, 1.3, E, true, -1.0, true)
+	# pillars
+	for x in [20.0, 164.0]:
+		p.draw_line(Vector2(x - 8, 104), Vector2(x + 8, 104), E, 2.2, true)
+		p.draw_line(Vector2(x - 10, 99), Vector2(x + 10, 99), GOLDEN, 2.0, true)
+		for f in 3:
+			p.draw_line(Vector2(x - 5 + f * 5, 106), Vector2(x - 5 + f * 5, 210), E if f != 1 else GOLDEN, 1.4, true)
+		p.draw_line(Vector2(x - 10, 212), Vector2(x + 10, 212), E, 2.2, true)
+	# bars stacked at the foot
+	for row in 2:
+		var n := 4 - row
+		for i in n:
+			var x := 92.0 + (i - (n - 1) * 0.5) * 34.0
+			var y := 216.0 - row * 13.0
+			var bar := PackedVector2Array([Vector2(x - 15, y), Vector2(x + 15, y), Vector2(x + 11, y - 11), Vector2(x - 11, y - 11), Vector2(x - 15, y)])
+			p.draw_colored_polygon(bar, GOLDEN * Color(0.75, 0.6, 0.35))
+			p.draw_polyline(bar, GOLDEN, 1.6, true)
+
+
+## A suit's emblem (64 x 64, in colour, bold: told apart by shape and colour at phone size), by GoodsCard.SUITS
+## index (the four houses, after DESIGN.md's emblems): Ossuren a rib arch over a star, Vael a drop in a ring, Karst an
+## anvil, Nacre a spiral shell; the joker a mask. Change a suit here and in GoodsCard.SUITS together.
 func _emblem(p: Painter, k: int) -> void:
-	var c := Vector2(24, 24)
+	var c := Vector2(32, 32)
 	var ink := E
+	var dark := Color(0.02, 0.025, 0.06)
+	var acc: Color = GoodsCard.SUITS[k].accent
 	match k:
-		GoodsCard.SUIT_SPICE:
-			for i in 12:
-				var a := TAU * i / 12.0
-				p.draw_line(c + Vector2(cos(a), sin(a)) * 11.0, c + Vector2(cos(a), sin(a)) * (21.0 if i % 2 == 0 else 16.0), ORANGE if i % 2 == 0 else ink, 2.6, true)
-			p.draw_circle(c, 9.0, ORANGE, true, -1.0, true)
-			p.draw_circle(c, 9.0, ink, false, 2.0, true)
-		GoodsCard.SUIT_ELEMENTS:
-			# a drop: a point at the top, the round of a circle below
-			var outline := PackedVector2Array([Vector2(24, 3)])
+		0: # Ossuren: bone ribs arched over a gold star
+			var bone := Color(0.93, 0.86, 0.7)
+			var ac := Vector2(32, 50)
+			for r in [28.0, 19.0]:
+				p.draw_arc(ac, r, PI, TAU, 28, ink, 6.0, true)
+				p.draw_arc(ac, r, PI, TAU, 28, bone, 3.6, true)
+			p.draw_line(Vector2(2, 51), Vector2(62, 51), ink, 4.4, true)
+			p.draw_line(Vector2(3, 51), Vector2(61, 51), bone, 2.2, true)
+			_star4(p, Vector2(32, 40), 14.0, ink)
+			_star4(p, Vector2(32, 40), 11.0, acc)
+		1: # Vael: a teal drop inside a silver ring
+			var silver := Color(0.85, 0.95, 0.96)
+			p.draw_arc(c, 27.0, 0, TAU, 48, ink, 7.0, true)
+			p.draw_arc(c, 27.0, 0, TAU, 48, silver, 4.4, true)
+			var drop := PackedVector2Array([Vector2(32, 10)])
 			for i in 25:
-				var a := -PI * 0.2 + (PI * 1.4) * i / 24.0
-				outline.append(Vector2(24, 29) + Vector2(cos(a), sin(a)) * 12.0)
-			outline.append(Vector2(24, 3))
-			p.draw_colored_polygon(outline, Color(0.3, 0.62, 1.0))
-			p.draw_polyline(outline, ink, 2.2, true)
-			p.draw_arc(Vector2(24, 29), 6.5, PI * 0.15, PI * 0.85, 10, Color(0.75, 0.92, 1.0), 2.0, true)
-		GoodsCard.SUIT_CRAFTS:
-			_cog(p, c, 20.0, 15.0, 9, ink, 2.4)
-			p.draw_circle(c, 8.0, Color(0.55, 0.9, 0.62), true, -1.0, true)
-			p.draw_circle(c, 3.0, Color(0.02, 0.03, 0.06), true, -1.0, true)
-		GoodsCard.SUIT_RELICS:
-			var eye := PackedVector2Array()
-			for i in 25:
-				var t := float(i) / 24.0
-				eye.append(Vector2(3.0 + 42.0 * t, 24.0 - sin(t * PI) * 13.0))
-			for i in 25:
-				var t := 1.0 - float(i) / 24.0
-				eye.append(Vector2(3.0 + 42.0 * t, 24.0 + sin(t * PI) * 13.0))
-			p.draw_colored_polygon(eye, Color(0.02, 0.025, 0.06))
-			p.draw_polyline(eye, ink, 2.4, true)
-			p.draw_circle(c, 8.0, Color(0.98, 0.82, 0.35), true, -1.0, true)
-			p.draw_circle(c, 3.4, Color(0.02, 0.025, 0.06), true, -1.0, true)
+				var a := -PI * 0.18 + (PI * 1.36) * i / 24.0
+				drop.append(Vector2(32, 37) + Vector2(cos(a), sin(a)) * 12.0)
+			drop.append(Vector2(32, 10))
+			p.draw_colored_polygon(drop, acc)
+			p.draw_polyline(drop, ink, 2.4, true)
+			p.draw_arc(Vector2(32, 37), 6.5, PI * 0.15, PI * 0.85, 10, Color(0.8, 1.0, 0.96), 2.0, true)
+		2: # Karst: a square black-steel anvil, its face hot orange
+			var steel := Color(0.3, 0.32, 0.36)
+			var anvil := PackedVector2Array([Vector2(4, 16), Vector2(58, 16), Vector2(58, 27), Vector2(44, 29),
+					Vector2(42, 40), Vector2(52, 48), Vector2(52, 56), Vector2(12, 56), Vector2(12, 48), Vector2(22, 40),
+					Vector2(20, 29), Vector2(12, 27), Vector2(4, 16)])
+			p.draw_colored_polygon(anvil, steel)
+			p.draw_polyline(anvil, ink, 2.6, true)
+			p.draw_colored_polygon(PackedVector2Array([Vector2(7, 18), Vector2(56, 18), Vector2(56, 23), Vector2(9, 23)]), acc)
+			for i in 4: # hazard stripes on the foot
+				var x := 16.0 + i * 9.0
+				p.draw_line(Vector2(x, 54), Vector2(x + 6, 49), acc, 2.4, true)
+		3: # Nacre: a spiral shell in pearl, the spiral in coral, chambers in sea green
+			var pearl := Color(1.0, 0.92, 0.9)
+			var sea := Color(0.3, 0.8, 0.62)
+			var sc := Vector2(34, 33)
+			var spiral := PackedVector2Array()
+			var outer := PackedVector2Array([sc])
+			var n := 90
+			for i in n + 1:
+				var th := 3.4 * PI * i / n
+				var r := 2.2 * exp(0.235 * th)
+				var q := sc + Vector2(cos(th + 2.2), sin(th + 2.2)) * r
+				spiral.append(q)
+				if th >= 1.4 * PI:
+					outer.append(q)
+			p.draw_colored_polygon(outer, pearl)
+			for i in range(30, n, 6): # chamber walls between the turns
+				var th := 3.4 * PI * i / n
+				var r := 2.2 * exp(0.235 * th)
+				var d := Vector2(cos(th + 2.2), sin(th + 2.2))
+				p.draw_line(sc + d * r * 0.25, sc + d * r * 0.98, sea, 1.6, true)
+			p.draw_polyline(spiral, acc, 3.4, true)
+			outer.append(sc)
+			p.draw_polyline(outer, ink, 2.2, true)
 		GoodsCard.SUIT_JOKER:
 			for sx in [-1.0, 1.0]:
-				var e := c + Vector2(sx * 10.0, 0)
+				var e := c + Vector2(sx * 13.5, 0)
 				var lens := PackedVector2Array()
 				for i in 21:
 					var a := TAU * i / 20.0
-					lens.append(e + Vector2(cos(a) * 11.0, sin(a) * 8.0))
+					lens.append(e + Vector2(cos(a) * 14.5, sin(a) * 10.5))
 				p.draw_colored_polygon(lens, CRIMSON)
-				p.draw_polyline(lens, ink, 2.0, true)
-				p.draw_circle(e, 3.2, Color(0.02, 0.02, 0.05), true, -1.0, true)
-			p.draw_line(Vector2(1, 20), Vector2(4, 22), ink, 2.0, true)
-			p.draw_line(Vector2(47, 20), Vector2(44, 22), ink, 2.0, true)
+				p.draw_polyline(lens, ink, 2.6, true)
+				p.draw_circle(e, 4.2, dark, true, -1.0, true)
+
+
+## A court's head piece (80 x 56, white: tinted with the frame), standing on the canopy's point and rising past the
+## card's top: J a lancet spire, Q crescent horns, K a crown of five starred points, A a radiant halo.
+func _crown(p: Painter, k: int) -> void:
+	var mid := 40.0
+	var by := 36.0 # the band
+	p.draw_line(Vector2(14, by), Vector2(66, by), W, 2.4, true)
+	p.draw_line(Vector2(18, by + 5), Vector2(62, by + 5), W, 1.4, true)
+	match k:
+		0: # J: a lancet spire, side prongs
+			var sp := PackedVector2Array([Vector2(30, by), Vector2(31, 18), Vector2(mid, 3), Vector2(49, 18), Vector2(50, by)])
+			p.draw_polyline(sp, W, 2.4, true)
+			p.draw_polyline(PackedVector2Array([Vector2(34, by), Vector2(35, 20), Vector2(mid, 10), Vector2(45, 20), Vector2(46, by)]), W, 1.2, true)
+			_diamond(p, Vector2(mid, 24), 4.0, W)
+			for sx in [-1.0, 1.0]:
+				p.draw_polyline(PackedVector2Array([Vector2(mid + sx * 14, by), Vector2(mid + sx * 20, 24), Vector2(mid + sx * 19, 16)]), W, 2.0, true)
+				p.draw_circle(Vector2(mid + sx * 19, 14.5), 2.0, W, true, -1.0, true)
+		1: # Q: crescent horns cradling an orb
+			for sx in [-1.0, 1.0]:
+				var pts := PackedVector2Array()
+				for i in 13:
+					var t := float(i) / 12.0
+					pts.append(Vector2(mid + sx * (6.0 + 22.0 * sin(t * PI * 0.55)), by - t * 30.0 + pow(t, 3.0) * 6.0))
+				p.draw_polyline(pts, W, 3.0, true)
+				_star4(p, pts[pts.size() - 1] + Vector2(-sx * 1.5, -3.0), 4.0, W)
+			p.draw_circle(Vector2(mid, 22), 7.0, W, false, 2.2, true)
+			p.draw_circle(Vector2(mid, 22), 2.6, W, true, -1.0, true)
+		2: # K: five points, stars on them
+			var tops := [Vector2(16, 18), Vector2(28, 10), Vector2(mid, 2), Vector2(52, 10), Vector2(64, 18)]
+			var pts := PackedVector2Array([Vector2(14, by)])
+			for i in tops.size():
+				pts.append(tops[i] + Vector2(0, 6))
+				if i < tops.size() - 1:
+					pts.append(Vector2((tops[i].x + tops[i + 1].x) * 0.5, by - 12.0))
+			pts.append(Vector2(66, by))
+			p.draw_polyline(pts, W, 2.4, true)
+			for i in tops.size():
+				if i % 2 == 0:
+					_star4(p, tops[i], 5.0 if i == 2 else 3.6, W)
+				else:
+					p.draw_circle(tops[i] + Vector2(0, 2), 2.4, W, true, -1.0, true)
+			for i in 4:
+				_diamond(p, Vector2(22 + i * 12.0, by - 5.0), 2.4, W)
+		3: # A: a halo of rays and an eight-pointed star
+			var hc := Vector2(mid, by - 4.0)
+			for i in 15:
+				var a := PI + PI * (i + 0.5) / 15.0
+				var long := 30.0 if i % 2 == 0 else 22.0
+				p.draw_line(hc + Vector2(cos(a), sin(a)) * 13.0, hc + Vector2(cos(a), sin(a)) * long, W, 1.8 if i % 2 == 0 else 1.2, true)
+			p.draw_arc(hc, 16.0, PI, TAU, 24, W, 1.4, true)
+			_star8(p, hc + Vector2(0, -4), 10.0, W)
 
 
 func _crate(p: Painter) -> void:

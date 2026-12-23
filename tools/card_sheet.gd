@@ -54,45 +54,54 @@ func _build() -> void:
 	stage.position = Vector2.ZERO
 	stage.size = Vector2(root.size)
 	for c: GoodsCard in cards:
-		names.append(Data.GOODS[c.good].name if c.good >= 0 else "crate")
+		names.append(c.model_name())
 	stage.set_goods(names, Color(1.0, 0.75, 0.4))
 	for i in cards.size():
 		var c: GoodsCard = cards[i]
-		var spot := c.model_spot(c.good)
+		if c.has_meta("covered"): # under the next card of a hand: no model
+			stage.place(i, Vector2.ZERO, 0.0)
+			continue
+		var spot := c.model_spot()
 		stage.place(i, c.position + spot[0], spot[1])
 
 
-## --deck: playing cards, one of each good across the suits, then a joker; large and at true phone size.
+## --deck: a full suit in order large and at true phone size, the Water of each house and the joker, and a hand of
+## eight fanned so only each card's left edge shows (at phone size and large).
 func _deck(layer: CanvasLayer, cards: Array) -> void:
-	# [suit, rank, good]
-	var deck := [[GoodsCard.SUIT_SPICE, 2, 1], [GoodsCard.SUIT_SPICE, 10, 7], [GoodsCard.SUIT_SPICE, 12, 8],
-			[GoodsCard.SUIT_ELEMENTS, 3, 0], [GoodsCard.SUIT_ELEMENTS, 8, 2], [GoodsCard.SUIT_ELEMENTS, 13, 5],
-			[GoodsCard.SUIT_CRAFTS, 5, 3], [GoodsCard.SUIT_CRAFTS, 11, 4], [GoodsCard.SUIT_RELICS, 14, 6],
-			[GoodsCard.SUIT_JOKER, 0, -1]]
-	for row in 2:
-		var sz := Vector2(160, 267) if row == 0 else SMALL
-		for i in deck.size():
-			var d: Array = deck[i]
-			var at := Vector2(20 + i * 176, 20) if row == 0 else Vector2(20 + i * 124, 330)
-			var c := _card(layer, maxi(d[2], 0), at, sz)
-			c.good = d[2]
-			c.count = 0
-			c.suit = d[0]
-			c.rank = d[1]
-			if d[0] == GoodsCard.SUIT_JOKER:
-				c.title = "Contraband"
-				c.price = 300
+	var big := Vector2(130, 217)
+	for i in 13:
+		cards.append(_dealt(layer, GoodsCard.SUIT_A, i + 2, Vector2(20 + i * 136, 28), big))
+	for i in 13:
+		cards.append(_dealt(layer, GoodsCard.SUIT_A, i + 2, Vector2(20 + i * 112, 272), SMALL))
+	for s in 4:
+		cards.append(_dealt(layer, s, 2, Vector2(20 + s * 136, 478), big))
+	cards.append(_dealt(layer, GoodsCard.SUIT_JOKER, 0, Vector2(20 + 4 * 136, 478), big))
+	var hand := [[1, 2], [2, 5], [0, 7], [3, 9], [1, 10], [2, 11], [3, 12], [0, 14]]
+	for size_k in 2:
+		var sz := SMALL if size_k == 0 else big
+		var step := sz.x * 0.3
+		var at := Vector2(740, 478) if size_k == 0 else Vector2(1020, 478)
+		for i in hand.size():
+			var c := _dealt(layer, hand[i][0], hand[i][1], at + Vector2(i * step, 0), sz)
+			if i < hand.size() - 1:
+				c.set_meta("covered", true)
 			cards.append(c)
-	# states on one card
-	var x := 20.0
-	for st in [GoodsCard.NORMAL, GoodsCard.PENDING, GoodsCard.DRAGGED, GoodsCard.SHORT]:
-		var c := _card(layer, 7, Vector2(x, 540), SMALL)
-		c.suit = GoodsCard.SUIT_SPICE
-		c.rank = 9
-		c.state = st
-		c.moved = 1 if st == GoodsCard.PENDING else 0
-		cards.append(c)
-		x += 124
+
+
+func _dealt(layer: CanvasLayer, s: int, r: int, at: Vector2, sz: Vector2) -> GoodsCard:
+	var c := GoodsCard.new()
+	layer.add_child(c)
+	c.position = at
+	c.size = sz
+	c.deal(s, r)
+	var g := -1
+	for k in Data.GOODS.size():
+		if Data.GOODS[k].name == c.kind:
+			g = k
+	# (the four new goods have no Data row yet: sheet prices only)
+	var extra := {"Salt": 18, "Grain": 36, "Medicine": 120, "Gold": 190}
+	c.price = int(Data.GOODS[g].base) if g >= 0 else int(extra.get(c.kind, 300))
+	return c
 
 
 func _goods(layer: CanvasLayer, cards: Array) -> void:
