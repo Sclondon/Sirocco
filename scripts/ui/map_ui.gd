@@ -833,7 +833,7 @@ func _pick(s: Dictionary, _user: bool) -> void:
 
 ## Port p's faction now: whoever holds its system (live, _holder).
 func _port_faction(p: int) -> int:
-	return _fac(Data.planet_system(p)) if p >= 0 else -1
+	return _fac(Data.planet_system(p)) if p >= 0 and Data.planet_system(p) >= 0 else -1 # (a waystation is nobody's)
 
 
 ## Port p's want as symbols (Cards.want: one faction's cards, a pair of one commodity, a run, matching sets, the spices),
@@ -1844,10 +1844,23 @@ func _draw_chart(ci: float, marks: Array) -> void:
 			continue
 		_present["station"] = true
 		_icon_on(self, "station", p, (10.0 if kind == "station" else 7.0) * _k, Color(0.4, 1.0, 0.9, ci))
-		if kind == "station":
-			var mk := int(o["market"])
-			_hits.append([p, 26.0 * _k, {"kind": "station", "i": mk, "pos": o["pos"], "name": Data.planet_name(mk) if mk >= 0 else "",
-				"col": Color(0.4, 1.0, 0.9), "planet": -1, "goal": o["pos"]}])
+		# a station is a port of its own (afd3's station ports): tapped, its name and the course key, as for a planet
+		var sp := _station_port(o)
+		if sp >= 0:
+			_hits.append([p, 26.0 * _k, {"kind": "station", "i": sp, "pos": o["pos"], "name": Data.planet_name(sp),
+				"col": Color(0.4, 1.0, 0.9), "planet": sp, "goal": Data.planet_pos(sp)}])
+			if main.course == sp:
+				_c_arc(self, p, 16.0 * _k, 0.0, TAU, 32, Color(GOLD, ci), 2.5 * _k, true)
+
+
+## The station port id of a Lanes.outposts entry (its "port", else the station Data places there), -1 if none.
+func _station_port(o: Dictionary) -> int:
+	if o.has("port"):
+		return int(o["port"])
+	for p in Data.stations():
+		if (Data.station(p)["pos"] as Vector3).distance_to(o["pos"]) < 50.0:
+			return p
+	return -1
 
 
 ## Your route: the brightest line on the chart. Folding legs solid (violet edge), the cruise tail dashed, gate

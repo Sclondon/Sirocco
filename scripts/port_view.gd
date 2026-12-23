@@ -77,6 +77,8 @@ func _main() -> Main:
 
 func _process(delta: float) -> void:
 	var m := _main()
+	if m != null and m.station_dock != null and m.station_dock.active():
+		return # (docking at a station and its docked view are StationDock's: it writes the camera)
 	if m == null or m.cam == null or Skins.use_v1: # (the old opaque port keeps the old dock view)
 		return
 	var gliding: bool = m.title_view != null and float(m.title_view.get("_glide")) >= 0.0

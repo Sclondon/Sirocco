@@ -187,6 +187,7 @@ var traffic: Traffic # pirates, traders and wrecks out in the world (scripts/tra
 var wonders: Wonders # black hole, pulsar, nebulae, comets between the systems (scripts/wonders.gd)
 var gates: Gates # the Wheel gates, portals between far systems (scripts/gates.gd)
 var lanes: Lanes # trade routes, convoys, patrols, stations and satellites (scripts/lanes.gd)
+var station_dock: StationDock # docking at a wheel station and the docked view (scripts/station_dock.gd), made on first use
 
 
 func _ready() -> void:
@@ -890,6 +891,18 @@ func _dock(i: int, pass_day: bool) -> void:
 
 func dock_near() -> void:
 	if state == S.FLY and near_planet >= 0 and _land < 0:
+		if station_dock != null and station_dock.active():
+			return
+		if Data.is_station(near_planet) and not bot:
+			# a station: fly in to its docking head (StationDock), never the planet's drop
+			var so := StationDock.outpost_for(self, near_planet)
+			if not so.is_empty():
+				if station_dock == null:
+					station_dock = StationDock.new()
+					station_dock.main = self
+					add_child(station_dock)
+				station_dock.begin(so, near_planet)
+				return
 		# over the planet (not a station's market): the drop to the city plays first, then the port opens
 		if not bot and land_time > 0.0 and ship.sphere and _ride == near_planet and orbit_planet == near_planet and orbit_ease() >= 1.0:
 			_start_land(near_planet, 1)
@@ -1041,6 +1054,14 @@ func skip_land() -> void:
 
 func undock() -> void:
 	if state != S.PORT:
+		return
+	if station_dock != null and station_dock.docked():
+		# out of a station's bay backwards, then flight along its axis (StationDock)
+		state = S.FLY
+		near_planet = -1
+		_landed = false
+		station_dock.leave()
+		hud.show_flight()
 		return
 	state = S.FLY
 	near_planet = -1
@@ -1529,6 +1550,9 @@ func _input(event: InputEvent) -> void:
 	if _land >= 0 and ((event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed) \
 			or (event is InputEventKey and event.pressed and not event.echo)):
 		skip_land()
+	if station_dock != null and station_dock.phase in [StationDock.IN, StationDock.OUT] and ((event is InputEventScreenTouch and event.pressed) \
+			or (event is InputEventMouseButton and event.pressed)):
+		station_dock.skip() # (a tap skips the slide into or out of a station's bay)
 
 
 func _unhandled_input(event: InputEvent) -> void:
