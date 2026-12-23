@@ -14,7 +14,7 @@ const ARCANA_PATH := "res://assets/ui/cards/arcana.png"
 const CARD := Vector2i(288, 480) # one arcana, texels; the picture is two across, two down
 const SIDE_CFG := "user://side.cfg" # last run's side
 ## What each side is good at, in a line (afd3's draft traits, 2026-12-23; the rules are RunState's).
-const SAY := ["Cards carried far sell for more", "Fuel costs a quarter less", "Cheaper parts, a tougher hull",
+const SAY := ["Cards carried far sell for more", "Fuel costs 15% less", "Cheaper ships and parts, a tougher hull",
 	"Planets' wants pay far more"]
 const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
 const SETTLE := 9.0 # how fast the row eases onto a card (per second)
@@ -239,6 +239,9 @@ func _draw() -> void:
 	var fs := int(46 * s)
 	var line := String(SAY[f])
 	var w := FONT.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	if w > size.x - 80.0 * s: # a long line steps down to fit inside its shade
+		fs = int(fs * (size.x - 80.0 * s) / w)
+		w = FONT.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var y := box.end.y + 62.0 * s
 	var col: Color = GoodsCard.SUITS[f].metal.lerp(Color.WHITE, 0.7)
 	col.a = clampf(1.0 - absf(_off(f)) * 3.0, 0.0, 1.0)
