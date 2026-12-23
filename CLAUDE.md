@@ -676,6 +676,8 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   390x844 (`390x844_shop_end.png` shows Rose and Azure). The hologram shader keeps the models in full colour (the
   user's "the holograms should be full color"; it had tinted them grey-brown toward the skin's gold): nearly solid
   (alpha 0.95), lifted by the key light, a touch more saturated, the skin's glow only a thin rim and a faint sweep.
+  After rebuilding a good, rerun `tools/bake_goods_icons.gd` (in a window, not headless; then `--import`): it bakes
+  the market panel's key pictures `assets/ui/goods/<good>.png` from these glbs.
 - **Modular ships** (the user, 2026-12-22): a separate system in `shipyard/` (part kit, joints, builder scene
   `res://shipyard/builder.tscn`), not wired into the game and kept out of the export (`shipyard/*` in the exclude
   filter). Everything is in DESIGN.md "Shipyard: modular ships". Rebuild the parts with

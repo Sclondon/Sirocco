@@ -1,0 +1,146 @@
+class_name EncounterLines
+## Every word the encounter box says (the user, 2026-12-22: "the encounters shouldnt just have a check or x button, we
+## should have a character text box say something, or the game narrator describes the event and your options").
+## One table: LINES[kind][voice] is a list of variants, picked at random so repeats differ. Voices: "pirate", each
+## house by its system's name (traders of that house), "trader" (Sol, the core, anyone else) and "narrator" (nobody
+## there). A missing voice falls back to "trader". Placeholders: {demand} {good} {q} {total} {port} {days} {got}.
+## Choice labels and their reasons are in CHOICES and REASONS. Tone: plain, dry, a bit strange; at most three short
+## sentences a box. Words and names are Claude's.
+
+const LINES := {
+	# ---- pirates meet you (Main.meet_pirates)
+	"pirate_meet": {"pirate": [
+		"Cut your engines. {demand} and you go on your way. We don't need the hull.",
+		"You're heavy and slow. {demand} in coin, and nobody has to aim.",
+		"Nice carrier. Shame to open it. {demand}.",
+		"We've sat out here for days. Pay {demand} and make it worth it.",
+		"Lane tax. {demand}. Don't ask who set it.",
+	]},
+	"pirate_paid": {"pirate": ["Pleasure. Fly straight.", "Counted. Go.", "See? Nobody got hurt.", "Come back richer."]},
+	"pirate_fight": {"pirate": ["Your choice.", "Guns out, then.", "Shame about the paint.", "Wrong answer."]},
+	"pirate_fold": {"pirate": ["Hey, wait—", "Coward's drive. Fine.", "We'll be here."]},
+
+	# ---- a trader buys what you carry (Main.meet_trader)
+	"trader_buys": {
+		"trader": ["I'll take your {good}. {total} for all {q}.", "Buying {good}. {total} for the {q} you've got."],
+		"Vael": ["Your {good} sits well in our tanks. {total} for all {q}. We don't haggle; it clouds the water.",
+			"We will take the {q} {good} off you for {total}. Patience is cheaper than ports."],
+		"Ossuren": ["Kin need {good}. {q} of yours for {total}, and a song about you on the road.",
+			"We carry everything twice. {total} for your {q} {good}."],
+		"Aurelline": ["Darling, that {good} is wasted on a hauler. {total} for the lot.",
+			"{total} for your {q} {good}. Don't count it in front of me, it's vulgar."],
+		"Karst": ["{q} {good}. {total}. Yes or no.", "Quota's short. Your {good} closes it. {total}."],
+		"Verdane": ["We could grow something with your {good}. {total} for all {q}.", "The vaults are hungry. {q} {good} for {total}?"],
+		"Sable": ["We'll take the {good}. {total}. Don't mention us.", "{q} {good}. {total}. This channel closes afterwards."],
+		"Rhime": ["Cold out here. {good} helps. {total} for {q}.", "{total} for your {q} {good}. Talk fast, the hull's icing."],
+		"Solenne": ["The light wants your {good}. {total} for all {q}.", "{q} {good} for {total}. Bless your engines."],
+		"Rusk": ["{q} {good}? {total}, no questions. We used to be you. Sort of.", "I'll give {total} for the {good}. Honest money. Mostly."],
+		"Lirr": ["Your {good}: {q} units, {total}. Exact.", "{total} for {q} {good}. We measured twice."],
+		"Nacre": ["That {good} is still alive, a little. {total} for {q}.", "We'll grow something from your {good}. {total}."],
+		"Astrel": ["By our charts you carry {q} {good}. {total}.", "{total} for your {good}. We timed the offer to the second."],
+		"Corith": ["The Throne requires {good}. {total} for {q}. This is a courtesy.", "{q} {good} for {total}. You may thank the line."],
+	},
+	# ---- a trader sells a good cheap
+	"trader_sells": {
+		"trader": ["{q} {good}, cheap. {total}.", "Got too much {good}. {q} for {total}."],
+		"Vael": ["{q} {good}, still sealed. {total}. Clean, as everything is.", "Spare {good}, {q} of them. {total}, and the water stays calm between us."],
+		"Ossuren": ["Found {q} {good} in a wreck past the dunes. {total}. The dead don't mind.", "{q} {good}, a little sandy. {total}."],
+		"Aurelline": ["A surplus of {good}, {q} crates. {total}, which is practically charity.", "{q} {good}, gilt seals and all. {total}."],
+		"Karst": ["Overrun at the foundry. {q} {good}, {total}.", "{q} {good}. {total}. Loading takes ninety seconds."],
+		"Verdane": ["Too much {good} this season. {q} for {total}. Take it before it sprouts.", "{q} {good}, packed in moss. {total}."],
+		"Sable": ["{q} {good}. {total}. No manifest.", "You need {good}. We have {q}. {total}."],
+		"Rhime": ["{q} {good}, frozen solid. {total}. Thaws in a week.", "Spare {good}. {q} for {total}. We're digging back down."],
+		"Solenne": ["{q} {good}, sun-dried. {total}. It glows a little; that's normal.", "{total} for {q} {good}. Radiance is dear, but not this."],
+		"Rusk": ["{q} {good}, fell off something. {total}.", "{total} for {q} {good}. Legal now. Got a stamp and everything."],
+		"Lirr": ["{q} {good}, graded and cut. {total}.", "{q} {good} at {total}. The price is precise. Please don't round it."],
+		"Nacre": ["{q} {good}, freshly grown. {total}. Don't open the lids.", "We grew too much {good}. {q} for {total}."],
+		"Astrel": ["{q} {good}, catalogued. {total}.", "Spare {good}, {q} units. {total}. The stars say it's fair. Roughly."],
+		"Corith": ["Imperial surplus. {q} {good}, {total}.", "{q} {good} at {total}, by leave of the Throne."],
+	},
+	"trader_deal": {
+		"trader": ["Good trade.", "Pleasure."],
+		"Vael": ["Done. Go quietly."], "Ossuren": ["The road remembers."], "Aurelline": ["Lovely. Mind the gold leaf."],
+		"Karst": ["Logged."], "Verdane": ["Plant it somewhere, if you can."], "Sable": ["We were never here."],
+		"Rhime": ["Keep warm."], "Solenne": ["Shine on."], "Rusk": ["Pleasure doing legal business."], "Lirr": ["Correct."],
+		"Nacre": ["Feed it if it asks."], "Astrel": ["Logged, ship time."], "Corith": ["Order is served."],
+	},
+	"trader_no": {
+		"trader": ["Fair enough.", "Another time."],
+		"Vael": ["As you like. The tide comes back."], "Ossuren": ["Then the road is long. Go well."],
+		"Aurelline": ["Pity. You'd have looked rich."], "Karst": ["Logged."], "Verdane": ["It keeps. So do we."],
+		"Sable": ["Forget this frequency."], "Rhime": ["Suit yourself. We'll hold."], "Solenne": ["The sun rises anyway."],
+		"Rusk": ["Your loss, friend."], "Lirr": ["Noted. To the third decimal."], "Nacre": ["It will be fine without you."],
+		"Astrel": ["We'll note the time you said no."], "Corith": ["This will be remembered. Probably not."],
+	},
+
+	# ---- nobody there: the narrator
+	"wreck": {"narrator": [
+		"A hull turns slowly, lights out. Its hold is open to space.",
+		"A drifting pod, scorched on one side, sealed on the other.",
+		"A weak signal leads to a dead ship. The signal stops when you arrive.",
+		"Half a freighter. The other half is nowhere you can see.",
+	]},
+	"wreck_take": {"narrator": ["You pull what's left aboard: {got}.", "Its hold gives up {got}.", "Under the frost: {got}."]},
+	"wreck_leave": {"narrator": ["You leave it turning.", "Some things are better left where they are.", "It drifts on behind you."]},
+	"dry": {"narrator": [
+		"The spice tank is empty. The engines cough and go quiet.",
+		"Dry. Reserve thrust only, and there isn't much of it.",
+	]},
+	"tow_yes": {"narrator": ["A tug answers. {days} days later you are at {port}.", "Towed in to {port}, slowly. {days} days."]},
+	"tow_no": {"narrator": ["You crawl on, on reserve thrust.", "Slow, but moving."]},
+	"wrecked": {"narrator": [
+		"The hull gives. Everything in the hold spills out into the dark.",
+		"Alarms, then nothing. The cargo is gone.",
+	]},
+	"wrecked_ok": {"narrator": ["A salvage tug finds you. {days} days later, {port}. The hull holds, just.",
+		"Towed to {port} after {days} days. What's left of the ship holds."]},
+}
+
+## Who is talking: a name per voice (one picked at random).
+const NAMES := {
+	"pirate": ["Vesk", "Old Marro", "Teeth", "Annick", "Dray", "Holloway"],
+	"trader": ["Pell", "Ostrander", "Ima Kade", "Brannoch", "Sefa"],
+	"Vael": ["Ione", "Merrow"], "Ossuren": ["Hadda", "Kith"], "Aurelline": ["Lady Cressa", "Danto"],
+	"Karst": ["Foreman Ruhl", "K-11"], "Verdane": ["Moss", "Elder Tamsk"], "Sable": ["No name given", "The voice"],
+	"Rhime": ["Drillmaster Oke", "Siv"], "Solenne": ["Sister Aure", "Halo"], "Rusk": ["Bo", "Rattle"],
+	"Lirr": ["Facet", "Cutter Vey"], "Nacre": ["Shell", "Doctor Ume"], "Astrel": ["Navigator Ossa", "Orrin"],
+	"Corith": ["Herald of the Throne", "Prefect Calde"],
+}
+
+## The choices' words, written as what you do.
+const CHOICES := {
+	"pay": "Pay {demand}", "fight": "Fight", "fold": "Fold away",
+	"sell": "Sell {q} {good}", "keep": "Keep it", "buy": "Buy {q} {good}", "no": "No thanks",
+	"board": "Board the wreck", "leave": "Leave it",
+	"tow": "Tow to {port}", "crawl": "Crawl on", "go_on": "Go on",
+}
+## Why a choice can't be taken (shown beside it, dimmed).
+const REASONS := {
+	"gold": "Not enough gold", "hold": "Hold full", "no_fold": "No fold drive", "dry": "Tank empty",
+}
+
+
+## One of kind's lines in voice v (else the traders' or the only voice there is), filled from vars.
+static func line(kind: String, v: String, rng: RandomNumberGenerator, vars := {}) -> String:
+	var table: Dictionary = LINES.get(kind, {})
+	var list: Array = table.get(v, table.get("trader", []))
+	if list.is_empty() and table.size() > 0:
+		list = table.values()[0]
+	if list.is_empty():
+		return ""
+	return fill(String(list[rng.randi_range(0, list.size() - 1)]), vars)
+
+
+static func name_for(v: String, rng: RandomNumberGenerator) -> String:
+	var list: Array = NAMES.get(v, NAMES["trader"])
+	return String(list[rng.randi_range(0, list.size() - 1)])
+
+
+static func choice(key: String, vars := {}) -> String:
+	return fill(String(CHOICES.get(key, key)), vars)
+
+
+static func fill(s: String, vars: Dictionary) -> String:
+	for k in vars:
+		s = s.replace("{%s}" % k, str(vars[k]))
+	return s
