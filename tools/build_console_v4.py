@@ -674,13 +674,14 @@ make("RadarBezel", lambda bm: ring_sweep(bm, F_GLASS, blob(0, 0, R, R, 2.0, 48),
 # the glass: a shallow dome facing along the axis (the user, 2026-12-23: "The radar screen needs to be slightly
 # bubbled"), its own 0..1 UV pulled toward the rim as a lens would (DOME_K: the middle drawn 1 / (1 - DOME_K) larger),
 # so the picture swells gently in the middle; ConsoleScreen.dome() maps touches the same way.
-DOME_H = 0.09
-DOME_K = 0.12
+DOME_H = 0.22  # (its crown stands proud of the bezel lip)
+DOME_K = 0.2
+DOME_FOOT = -0.055
 _dome_rings = 8
 bm = bmesh.new()
 uvl = bm.loops.layers.uv.new("UVMap")
 def _dome_v(r, t):
-    return bm.verts.new(F_GLASS @ Vector((r * math.cos(t), r * math.sin(t), -0.055 + DOME_H * (1 - (r / R) ** 2))))
+    return bm.verts.new(F_GLASS @ Vector((r * math.cos(t), r * math.sin(t), DOME_FOOT + DOME_H * (1 - (r / R) ** 2))))
 def _dome_uv(co):
     q = F_GLASS.inverted() @ co
     rr = math.hypot(q.x, q.y) / R
@@ -871,7 +872,7 @@ make("ViewBorderGlow", lambda bm: strokes(bm, F_VIEW, [([(-0.19 * _kk, -0.13 * _
 # curve and the near chevron, PlateDimGlow the far one at 0.55). The plate is built standing up (PlateHi) and exported
 # folded away under the desk (PlateLo); ConsoleModel moves "Plate" between the two.
 # General: another symbol on the same plate later is one more <X>Glow under "Plate".
-SLOT = (-1.98, 1.72)  # (0.08 right of where it was, for the ledger's room, 2026-12-23)
+SLOT = (-2.01, 1.72)  # (0.08 right of where it was, for the ledger's room, 2026-12-23)
 SLOT_W = 0.3           # the slot's half width
 PLATE_ARM = 0.36       # along the plate's up from the slot to its foot
 PLATE_R = 0.62         # the round plate's radius (its middle PLATE_H / 2 up the plate)

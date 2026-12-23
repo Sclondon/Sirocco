@@ -26,7 +26,7 @@ extends SubViewport
 ## The glass is a shallow dome (the user, 2026-12-23: "The radar screen needs to be slightly bubbled"): the model's
 ## Screen mesh bulges and its UVs pull toward the rim as a lens would (the builder's DOME_K), so the picture swells
 ## gently in the middle; `dome` maps a place on the flat glass (-1..1) to the picture the same way, for touches.
-const DOME_K := 0.12
+const DOME_K := 0.2
 
 
 static func dome(g: Vector2) -> Vector2:
@@ -661,12 +661,20 @@ func _glass() -> void:
 		face.draw_line(Vector2(0, y), Vector2(SIZE.x, y), Color(0, 0, 0, 0.16), 1.5)
 		y += 5.0
 	var c := Vector2(256, 256)
-	for k in 6: # darker toward the rim
-		face.draw_arc(c, 250.0 - k * 9.0, 0.0, TAU, 96, Color(0, 0, 0, 0.12 + 0.05 * (5 - k)), 10.0, true)
-	for k in 5: # the highlight: soft, stacked
-		var r := 70.0 - k * 12.0
-		face.draw_set_transform(c + Vector2(-92, -110), -0.6, Vector2(1.0, 0.55))
-		face.draw_circle(Vector2.ZERO, r, Color(1, 0.96, 0.88, 0.025 + 0.012 * k))
+	for k in 8: # darker toward the rim, as the glass curves away
+		face.draw_arc(c, 250.0 - k * 8.0, 0.0, TAU, 96, Color(0, 0, 0, 0.08 + 0.045 * (7 - k)), 9.0, true)
+	# the curved highlight along the upper left: a band following the rim, brightest in its middle, fading at its ends
+	for k in 7:
+		var w := 1.0 - absf(k - 3.0) / 3.5
+		var a0 := PI * (1.02 + 0.025 * absf(k - 3.0))
+		var a1 := PI * (1.48 - 0.025 * absf(k - 3.0))
+		face.draw_arc(c, 214.0 - k * 6.0, a0, a1, 40, Color(1, 0.97, 0.9, 0.05 + 0.09 * w), 7.0, true)
+	face.draw_arc(c, 226.0, PI * 1.1, PI * 1.4, 32, Color(1, 0.98, 0.92, 0.32), 4.0, true)
+	for k in 4: # a soft glow inside the band
+		face.draw_set_transform(c + Vector2(-100, -112), -0.75, Vector2(1.0, 0.42))
+		face.draw_circle(Vector2.ZERO, 82.0 - k * 16.0, Color(1, 0.96, 0.88, 0.03 + 0.012 * k))
 	face.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	face.draw_arc(c, 232.0, PI * 1.08, PI * 1.42, 32, Color(1, 0.95, 0.85, 0.16), 5.0, true)
+	# a soft reflection low on the right
+	for k in 4:
+		face.draw_arc(c, 218.0 - k * 7.0, PI * 0.12, PI * 0.36, 32, Color(0.85, 0.92, 1.0, 0.035 + 0.02 * (3 - absf(k - 1.5))), 7.0, true)
 	face.draw_arc(c, 250.0, 0.0, TAU, 96, Color(0, 0, 0, 0.55), 12.0, true)
