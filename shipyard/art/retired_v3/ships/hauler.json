@@ -1,0 +1,33 @@
+{
+ "name": "hauler",
+ "parts": [
+  {
+   "id": 0,
+   "part": "imp_body",
+   "parent": -1,
+   "socket": "",
+   "twin": -1
+  },
+  {
+   "id": 1,
+   "part": "imp_nose",
+   "parent": 0,
+   "socket": "sock_cockpit_M_0",
+   "twin": -1
+  },
+  {
+   "id": 2,
+   "part": "dune_body",
+   "parent": 0,
+   "socket": "sock_body_M_0",
+   "twin": -1
+  },
+  {
+   "id": 3,
+   "part": "twin_engine",
+   "parent": 2,
+   "socket": "sock_engine_M_0",
+   "twin": -1
+  }
+ ]
+}

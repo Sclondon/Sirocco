@@ -224,6 +224,6 @@ func _run() -> void:
 				await _frames(3)
 				_check("grey tap", plan.nodes.size() == n2, "parts %d -> %d tapping a grey socket" % [n2, plan.nodes.size()])
 		b._select("")
-	print("INFO no room: %s" % ("; ".join(tested) if greys > 0 else "no grey sockets on the examples (the cut kit has only nose, tail and engine joints)"))
+	print("INFO no room: %s" % ("; ".join(tested) if greys > 0 else "no grey sockets on the examples"))
 	print("TOUCH DONE fails %d" % fails)
 	quit(1 if fails else 0)

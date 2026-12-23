@@ -17,16 +17,37 @@
   },
   {
    "id": 2,
-   "part": "dune_body",
+   "part": "imp_body",
    "parent": 0,
    "socket": "sock_body_M_0",
    "twin": -1
   },
   {
    "id": 3,
-   "part": "twin_engine",
+   "part": "imp_engine",
    "parent": 2,
    "socket": "sock_engine_M_0",
+   "twin": -1
+  },
+  {
+   "id": 4,
+   "part": "hark_pod",
+   "parent": 2,
+   "socket": "sock_side_M_0_R",
+   "twin": 5
+  },
+  {
+   "id": 5,
+   "part": "hark_pod",
+   "parent": 2,
+   "socket": "sock_side_M_0_L",
+   "twin": 4
+  },
+  {
+   "id": 6,
+   "part": "gun_turret",
+   "parent": 0,
+   "socket": "sock_top_S_0",
    "twin": -1
   }
  ]

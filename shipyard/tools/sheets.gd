@@ -59,11 +59,13 @@ func _run() -> void:
 	shots.clear()
 	for p in Parts.ORDER:
 		_show_part(p)
-		for v in [[0.0, 180.0], [0.0, 90.0], [0.0, 0.0], [-89.0, 0.0], [89.0, 0.0]]:
+		for v in SIDES:
 			shots.append(await _shot(v[0], v[1], 0.5))
-	_save_grid(shots, 5, out_dir + "/parts_sides.png")
+	_save_grid(shots, 6, out_dir + "/parts_sides.png")
 	# the example ships
 	shots.clear()
+	var sides := []
+	var joints := []
 	var d := DirAccess.open("res://shipyard/ships/")
 	var files := Array(d.get_files())
 	files.sort()
@@ -76,8 +78,34 @@ func _run() -> void:
 		_show_plan(plan)
 		for v in [[-22.0, -145.0], [0.0, 90.0], [-35.0, 30.0]]:
 			shots.append(await _shot(v[0], v[1], 1.0, true))
+		for v in SIDES:
+			sides.append(await _shot(v[0], v[1], 1.0))
+		# close-ups at every joint: from above on one side, from below on the other
+		for id in plan.nodes:
+			var n: Dictionary = plan.nodes[id]
+			if n["parent"] < 0:
+				continue
+			var at: Vector3 = (n["xf"] * Parts.info(n["part"])["plug"]["xf"]).origin
+			for v in [[-30.0, 60.0], [30.0, -120.0]]:
+				joints.append(await _shot_at(at, 10.0, v[0], v[1]))
 	_save_grid(shots, 3, out_dir + "/ships_sheet.png")
+	_save_grid(sides, 6, out_dir + "/ships_sides.png")
+	_save_grid(joints, 6, out_dir + "/joints.png")
 	quit()
+
+
+## Behind, in front, right, left, above, below (the nose is -z).
+const SIDES := [[0.0, 0.0], [0.0, 180.0], [0.0, 90.0], [0.0, -90.0], [-89.0, 0.0], [89.0, 0.0]]
+
+
+func _shot_at(at: Vector3, dist: float, pitch: float, yaw: float) -> Image:
+	var b := Basis.from_euler(Vector3(deg_to_rad(pitch), deg_to_rad(yaw), 0))
+	cam.position = at + b * Vector3(0, 0, dist)
+	cam.look_at(at, Vector3.UP)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	return root.get_texture().get_image()
 
 
 func _clear() -> void:

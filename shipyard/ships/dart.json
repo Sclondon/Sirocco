@@ -1,0 +1,47 @@
+{
+ "name": "dart",
+ "parts": [
+  {
+   "id": 0,
+   "part": "dune_body",
+   "parent": -1,
+   "socket": "",
+   "twin": -1
+  },
+  {
+   "id": 1,
+   "part": "twin_nose",
+   "parent": 0,
+   "socket": "sock_cockpit_M_0",
+   "twin": -1
+  },
+  {
+   "id": 2,
+   "part": "dune_engine",
+   "parent": 0,
+   "socket": "sock_engine_M_0",
+   "twin": -1
+  },
+  {
+   "id": 3,
+   "part": "wing_delta",
+   "parent": 0,
+   "socket": "sock_side_M_0_R",
+   "twin": 4
+  },
+  {
+   "id": 4,
+   "part": "wing_delta",
+   "parent": 0,
+   "socket": "sock_side_M_0_L",
+   "twin": 3
+  },
+  {
+   "id": 5,
+   "part": "gun_missiles",
+   "parent": 0,
+   "socket": "sock_top_S_0",
+   "twin": -1
+  }
+ ]
+}

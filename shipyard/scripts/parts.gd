@@ -14,7 +14,8 @@ const KINDS := ["body", "engine", "weapon", "cockpit", "wing", "utility"]
 ## thrust over mass (Ship.speed()). Numbers are Claude's picks, sized so a ship of 6-10 parts lands in the
 ## fleet's range (hold 20-90, tank 10-24, hull 100-200, speed 30-58, guns 8-18).
 const PARTS := {
-	# cut from the Drifter (dune_ship), the Lancer (twin_hull_gunship) and the Regent (imperial)
+	# cut from the Drifter (dune_ship), the Lancer (twin_hull_gunship), the Regent (imperial) and the pirates' ship
+	# (harkonnen); wings from the Mantle (flying_wing_dropship), pods from the pirates' ship; guns modelled
 	"dune_nose": {"kind": "cockpit", "mass": 6.0, "hull": 25, "guns": 4},
 	"twin_nose": {"kind": "cockpit", "mass": 8.0, "hull": 30, "guns": 10},
 	"imp_nose": {"kind": "cockpit", "mass": 9.0, "hull": 40, "guns": 6},
@@ -27,9 +28,21 @@ const PARTS := {
 		"glow": {"style": "pulse", "col": Color(0.85, 0.3, 1.0), "core": Color(1.0, 0.85, 1.0), "size": 0.24, "len": 3.3}},
 	"imp_engine": {"kind": "engine", "mass": 12.0, "thrust": 60.0, "burn": 1.6,
 		"glow": {"style": "jet", "col": Color(1.0, 0.85, 0.5), "core": Color(1.0, 1.0, 0.92), "size": 0.24, "len": 3.3}},
+	"hark_nose": {"kind": "cockpit", "mass": 8.0, "hull": 35, "guns": 6},
+	"hark_body": {"kind": "body", "mass": 48.0, "hold": 40, "tank": 14, "hull": 120, "guns": 6},
+	"hark_engine": {"kind": "engine", "mass": 12.0, "thrust": 58.0, "burn": 1.5,
+		"glow": {"style": "jet", "col": Color(1.0, 0.16, 0.08), "core": Color(1.0, 0.7, 0.5), "size": 0.36, "len": 3.6}},
+	# side parts (plug side_M, on the bodies' flanks; the builder puts them on in mirrored pairs)
+	"wing_delta": {"kind": "wing", "mass": 7.0, "hull": 18, "tank": 3},
+	"hark_pod": {"kind": "utility", "mass": 10.0, "hold": 12, "hull": 22},
+	# guns (plug top_S, sunk into the bodies' backs)
+	"gun_cannon": {"kind": "weapon", "mass": 3.0, "guns": 7},
+	"gun_turret": {"kind": "weapon", "mass": 3.0, "guns": 5},
+	"gun_missiles": {"kind": "weapon", "mass": 4.0, "guns": 9},
 }
-const ORDER := ["dune_body", "twin_body", "imp_body", "dune_nose", "twin_nose", "imp_nose", "dune_engine",
-	"twin_engine", "imp_engine"]
+const ORDER := ["dune_body", "twin_body", "imp_body", "hark_body", "dune_nose", "twin_nose", "imp_nose", "hark_nose",
+	"dune_engine", "twin_engine", "imp_engine", "hark_engine", "wing_delta", "hark_pod", "gun_cannon", "gun_turret",
+	"gun_missiles"]
 
 static var _cache := {}
 static var _mat: StandardMaterial3D = null

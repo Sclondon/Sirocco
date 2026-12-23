@@ -3,23 +3,51 @@
  "parts": [
   {
    "id": 0,
-   "part": "dune_body",
+   "part": "hark_body",
    "parent": -1,
    "socket": "",
    "twin": -1
   },
   {
    "id": 1,
-   "part": "twin_nose",
+   "part": "hark_nose",
    "parent": 0,
    "socket": "sock_cockpit_M_0",
    "twin": -1
   },
   {
    "id": 2,
-   "part": "imp_engine",
+   "part": "hark_engine",
    "parent": 0,
    "socket": "sock_engine_M_0",
+   "twin": -1
+  },
+  {
+   "id": 3,
+   "part": "hark_pod",
+   "parent": 0,
+   "socket": "sock_side_M_0_R",
+   "twin": 4
+  },
+  {
+   "id": 4,
+   "part": "hark_pod",
+   "parent": 0,
+   "socket": "sock_side_M_0_L",
+   "twin": 3
+  },
+  {
+   "id": 5,
+   "part": "gun_cannon",
+   "parent": 0,
+   "socket": "sock_top_S_0",
+   "twin": -1
+  },
+  {
+   "id": 6,
+   "part": "gun_turret",
+   "parent": 0,
+   "socket": "sock_top_S_1",
    "twin": -1
   }
  ]

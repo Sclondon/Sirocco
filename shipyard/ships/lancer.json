@@ -21,6 +21,13 @@
    "parent": 0,
    "socket": "sock_engine_M_0",
    "twin": -1
+  },
+  {
+   "id": 3,
+   "part": "gun_cannon",
+   "parent": 0,
+   "socket": "sock_top_S_0",
+   "twin": -1
   }
  ]
 }

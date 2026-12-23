@@ -3,7 +3,7 @@
  "parts": [
   {
    "id": 0,
-   "part": "twin_body",
+   "part": "dune_body",
    "parent": -1,
    "socket": "",
    "twin": -1
@@ -20,6 +20,13 @@
    "part": "dune_engine",
    "parent": 0,
    "socket": "sock_engine_M_0",
+   "twin": -1
+  },
+  {
+   "id": 3,
+   "part": "gun_turret",
+   "parent": 0,
+   "socket": "sock_top_S_0",
    "twin": -1
   }
  ]

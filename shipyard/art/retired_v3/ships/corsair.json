@@ -1,0 +1,26 @@
+{
+ "name": "corsair",
+ "parts": [
+  {
+   "id": 0,
+   "part": "dune_body",
+   "parent": -1,
+   "socket": "",
+   "twin": -1
+  },
+  {
+   "id": 1,
+   "part": "twin_nose",
+   "parent": 0,
+   "socket": "sock_cockpit_M_0",
+   "twin": -1
+  },
+  {
+   "id": 2,
+   "part": "imp_engine",
+   "parent": 0,
+   "socket": "sock_engine_M_0",
+   "twin": -1
+  }
+ ]
+}
