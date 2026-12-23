@@ -205,6 +205,7 @@ func _process(delta: float) -> void:
 		and not (main.gates != null and main.gates.near_tube(main.ship.position))
 	_vis = move_toward(_vis, 1.0 if flying else 0.0, delta * 2.5)
 	_flash = move_toward(_flash, 0.0, delta / 1.2)
+	_run_notes(delta)
 	var map: MapUI = main.hud.map if main.hud != null else null
 	# the provinces: kept current while the chart is closed (it steps them itself while open)
 	_check -= delta
@@ -216,6 +217,7 @@ func _process(delta: float) -> void:
 		if absf(map._shape_sig - _sig) > 0.0005:
 			_lay_walls(map)
 		_note_crossing(map)
+		_take_war()
 	# routes
 	var r_on := shows_routes() and _vis > 0.0 and main.lanes != null
 	if r_on and _routes.mesh == null:
@@ -478,9 +480,9 @@ func _draw_course(on: bool) -> void:
 	im.surface_end()
 
 
-## Which side's ground the ship is in (a province's outline, as drawn); on crossing into a side's ground, a passing
-## note with its emblem and name, the shimmer on the curtains, and the horizon's tint turns. One note at a time (a
-## new one replaces the last); the same frontier (either way) gives none again within NOTE_AGAIN seconds.
+## Which side's ground the ship is in (a province's outline, as drawn); on crossing into a side's ground, the
+## shimmer on the curtains, the horizon's tint turns, and a passing note (its emblem and name) in the note row. The
+## same frontier (either way) gives no note again within NOTE_AGAIN seconds.
 func _note_crossing(map: MapUI) -> void:
 	if main.state != Main.S.FLY:
 		return
@@ -503,38 +505,185 @@ func _note_crossing(map: MapUI) -> void:
 		return
 	var from := _last_f
 	_last_f = f
-	if first or from == f or main.hud == null or main.hud.toasts == null:
+	if first or from == f:
 		return
 	_flash = 1.0
 	var key := "%d|%d" % [mini(from, f), maxi(from, f)]
-	var now := Time.get_ticks_msec() / 1000.0
+	var now := _now()
 	if _noted.has(key) and now - float(_noted[key]) < NOTE_AGAIN:
 		return
 	_noted[key] = now
+	_push({"kind": "cross", "f": f})
+
+
+# ---------------------------------------------------------------- the note row
+# One place for passing notes in flight (in the HUD's toast column): crossing into a side's ground and the war's
+# news, ONE at a time, a compact line of symbols never wider than the screen, each shown NOTE_SHOW s, faded, then a
+# NOTE_GAP before the next. A new crossing replaces a crossing on show or waiting; news waits its turn and is
+# dropped when older than NEWS_STALE. The war's news comes as events (`run.war_events`, afd3's): only what matters
+# here (a system taken or broken away where your side wins or loses, or near you; a failed attack only when it is
+# your side's or against your side); the rest is the chart's. Claude's picks.
+const NOTE_SHOW := 2.6
+const NOTE_FADE := 0.5
+const NOTE_GAP := 0.6
+const NEWS_STALE := 14.0
+const NEWS_NEAR := 3000.0 # news of a system within this of the ship is shown whoever's it is
+const NOTE_H := 72.0
+
+var _queue: Array = [] # waiting notes: {kind, f / s, to, from, t}
+var _note_t := 0.0 # time left of the note on show (its fade the last NOTE_FADE), then the gap below 0
+
+
+func _now() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
+func _push(item: Dictionary) -> void:
+	item["t"] = _now()
+	if String(item["kind"]) == "cross":
+		_queue = _queue.filter(func(q: Dictionary) -> bool: return String(q["kind"]) != "cross")
+		if is_instance_valid(_note) and String(_note.get_meta("kind", "")) == "cross":
+			_note.queue_free() # (the later crossing replaces the earlier at once)
+			_note = null
+			_note_t = 0.0
+		_queue.push_front(item)
+	else:
+		_queue.append(item)
+
+
+## The war's events since last time, kept if they matter to the player.
+func _take_war() -> void:
+	var ev = main.run.get("war_events")
+	if not (ev is Array) or (ev as Array).is_empty():
+		return
+	var side := int(main.run.side)
+	for e: Dictionary in ev:
+		var kind := String(e.get("kind", ""))
+		var s := int(e.get("s", -1))
+		var to := int(e.get("to", -1))
+		var from := int(e.get("from", -1))
+		if s < 0:
+			continue
+		var mine := to == side or from == side
+		var near := Data.system_pos(s).distance_to(main.ship.position) < NEWS_NEAR
+		if (kind == "taken" or kind == "broke") and (mine or near):
+			_push({"kind": kind, "s": s, "to": to, "from": from})
+		elif kind == "held" and mine:
+			_push({"kind": kind, "s": s, "to": to, "from": from})
+	(ev as Array).clear()
+
+
+func _run_notes(delta: float) -> void:
+	if main.hud == null or main.hud.toasts == null:
+		return
 	if is_instance_valid(_note):
-		_note.queue_free()
+		_note_t -= delta
+		_note.modulate.a = clampf(_note_t / NOTE_FADE, 0.0, 1.0)
+		if _note_t <= 0.0:
+			_note.queue_free()
+			_note = null
+			_note_t = -NOTE_GAP
+		return
+	if _note_t < 0.0:
+		_note_t += delta
+		return
+	var now := _now()
+	while not _queue.is_empty():
+		var q: Dictionary = _queue.pop_front()
+		if now - float(q["t"]) > (4.0 if String(q["kind"]) == "cross" else NEWS_STALE):
+			continue
+		_show(q)
+		return
+
+
+## A note as parts laid out in a row: an emblem (holder, alpha), a mark (arrow, shield) or a name.
+func _show(q: Dictionary) -> void:
+	var parts: Array = []
+	match String(q["kind"]):
+		"cross":
+			var f := int(q["f"])
+			parts = [["emblem", f, 1.0], ["text", _holder_name(f), _metal(f)]]
+		"taken": # the winner, an arrow, the system, the loser dimmed
+			parts = [["emblem", int(q["to"]), 1.0], ["arrow", _metal(int(q["to"]))], ["text", Data.system_name(int(q["s"])), Color(0.95, 0.9, 0.8)]]
+			if int(q["from"]) >= 0:
+				parts.append(["emblem", int(q["from"]), 0.35])
+		"broke": # the loser dimmed, an arrow, the system (now nobody's)
+			parts = [["emblem", int(q["from"]), 0.35], ["arrow", Color(0.85, 0.82, 0.75)], ["text", Data.system_name(int(q["s"])), Color(0.85, 0.82, 0.75)]]
+		"held": # the holder, a shield, the system, the attacker dimmed
+			parts = [["emblem", int(q["to"]), 1.0], ["shield", _metal(int(q["to"]))], ["text", Data.system_name(int(q["s"])), Color(0.95, 0.9, 0.8)]]
+			if int(q["from"]) >= 0:
+				parts.append(["emblem", int(q["from"]), 0.35])
 	var note := Control.new()
-	_note = note
-	note.custom_minimum_size = Vector2(320, 72)
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var nm := "Emperor" if f == Data.EMPEROR else String(GoodsCard.SUITS[f]["name"])
-	note.draw.connect(func() -> void:
-		var font := Skins.font()
-		var tw := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
-		var x0 := (note.size.x - (64.0 + 14.0 + tw)) * 0.5
-		var cy := note.size.y * 0.5
-		note.draw_rect(Rect2(x0 - 14.0, 4.0, 64.0 + 14.0 + tw + 28.0, note.size.y - 8.0), Color(_deep(f), 0.7))
-		var tex := GoodsCard.throne_tex() if f == Data.EMPEROR else GoodsCard.atlas()
-		var src := Rect2(GoodsCard.THRONE_SMALL) if f == Data.EMPEROR else Rect2(GoodsCard.emblem_small_rect(f))
-		if tex != null:
-			note.draw_texture_rect_region(tex, Rect2(Vector2(x0, cy - 30.0), Vector2(60, 60)), src)
-		note.draw_string_outline(font, Vector2(x0 + 78.0, cy + 14.0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, 6, Color(0, 0, 0, 0.8))
-		note.draw_string(font, Vector2(x0 + 78.0, cy + 14.0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, _metal(f)))
+	note.set_meta("kind", String(q["kind"]))
+	var font := Skins.font()
+	var fs := 40
+	var emb := 56.0
+	var gap := 12.0
+	var w := 28.0
+	for p: Array in parts:
+		w += (emb if p[0] == "emblem" else (34.0 if p[0] != "text" else font.get_string_size(String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)) + gap
+	var room := main.hud.toasts.get_viewport_rect().size.x / maxf(main.hud.toasts.get_global_transform().get_scale().x, 0.01) - 24.0
+	var k := minf(1.0, room / w) # (never wider than the screen: the whole row scales down)
+	note.custom_minimum_size = Vector2(minf(w, room), NOTE_H * k)
+	var rf := f_deep_for(parts)
+	note.draw.connect(_draw_note.bind(note, parts, w, k, rf))
 	main.hud.toasts.add_child(note)
-	var tw := note.create_tween()
-	tw.tween_interval(2.4)
-	tw.tween_property(note, "modulate:a", 0.0, 0.6)
-	tw.tween_callback(note.queue_free)
+	_note = note
+	_note_t = NOTE_SHOW + NOTE_FADE
+
+
+func _draw_note(note: Control, parts: Array, w: float, k: float, rf: Color) -> void:
+		var font := Skins.font()
+		var fs := 40
+		var emb := 56.0
+		var gap := 12.0
+		var x := (note.size.x - w * k) * 0.5
+		var cy := note.size.y * 0.5
+		note.draw_rect(Rect2(x, 4.0 * k, w * k, note.size.y - 8.0 * k), Color(rf, 0.72))
+		x += 14.0 * k
+		for p: Array in parts:
+			match String(p[0]):
+				"emblem":
+					var f := int(p[1])
+					if f >= 0:
+						var tex := GoodsCard.throne_tex() if f == Data.EMPEROR else GoodsCard.atlas()
+						var src := Rect2(GoodsCard.THRONE_SMALL) if f == Data.EMPEROR else Rect2(GoodsCard.emblem_small_rect(f))
+						if tex != null:
+							note.draw_texture_rect_region(tex, Rect2(Vector2(x, cy - emb * k * 0.5), Vector2(emb, emb) * k), src, Color(1, 1, 1, float(p[2])))
+					x += (emb + gap) * k
+				"arrow":
+					var c: Color = p[1]
+					var a := Vector2(x + 4.0 * k, cy)
+					var b := Vector2(x + 30.0 * k, cy)
+					note.draw_line(a, b - Vector2(6.0 * k, 0), c, 4.0 * k, true)
+					note.draw_colored_polygon(PackedVector2Array([b, b + Vector2(-11, -8) * k, b + Vector2(-11, 8) * k]), c)
+					x += (34.0 + gap) * k
+				"shield":
+					var c: Color = p[1]
+					var o := Vector2(x + 17.0 * k, cy)
+					var sh := PackedVector2Array([o + Vector2(-12, -14) * k, o + Vector2(12, -14) * k, o + Vector2(12, 0) * k,
+						o + Vector2(0, 15) * k, o + Vector2(-12, 0) * k])
+					note.draw_colored_polygon(sh, Color(c, 0.85))
+					x += (34.0 + gap) * k
+				"text":
+					var t := String(p[1])
+					var at := Vector2(x, cy + fs * k * 0.36)
+					note.draw_string_outline(font, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs * k), int(6 * k), Color(0, 0, 0, 0.8))
+					note.draw_string(font, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs * k), p[2])
+					x += (font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs * k)).x + gap * k)
+
+
+## The note's backing: the deep colour of its first holder (neutral dark if none).
+static func f_deep_for(parts: Array) -> Color:
+	for p: Array in parts:
+		if p[0] == "emblem" and int(p[1]) >= 0:
+			return _deep(int(p[1]))
+	return Color(0.1, 0.09, 0.08)
+
+
+static func _holder_name(f: int) -> String:
+	return "Emperor" if f == Data.EMPEROR else String(GoodsCard.SUITS[f]["name"])
 
 
 ## A holder's light colour and its deep one: the four sides' card colours, the Emperor's white-gold on near-black.

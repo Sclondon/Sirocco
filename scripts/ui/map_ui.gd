@@ -1088,7 +1088,10 @@ func _holder(s: int) -> Dictionary:
 	if main != null and main.run != null and "territory" in main.run:
 		live = main.run.get("territory")
 	if live is Dictionary and (live as Dictionary).has(s):
-		return live[s]
+		var h: Dictionary = (live[s] as Dictionary).duplicate()
+		if main.run.has_method("contested_by"): # (only a real front shows: a campaign past its first push, afd3's)
+			h["rival"] = main.run.contested_by(s)
+		return h
 	if territory_test:
 		var t := _test_shift()
 		if t.has(s):

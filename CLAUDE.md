@@ -1273,6 +1273,13 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   (`FlightOverlay._metal` / `_deep`). The throne's orders are at Sol (`_seat_system(-1)`, the order card says
   "Emperor" and "Sol", the letter's seal is his crown). The reputation race has his crown over a dashed line at the
   top, the goal the four columns climb toward. Look Claude's.
+  **The note row in flight** (`FlightOverlay._push` / `_run_notes`): crossing notes and the war's news share one place,
+  one compact line at a time (scaled down, never wider than the screen), each 2.6 s and a gap; a crossing replaces a
+  crossing, news waits and is dropped after 14 s. News is symbols, not sentences: the winner's emblem, an arrow (a
+  shield when a push was thrown back), the system's name, the loser's emblem dimmed. From afd3's `run.war_events`
+  (taken / broke / held / move): taken and broke only when your side wins or loses or within 3000 of the ship, held
+  only when your side holds or attacks, move never; the rest is the chart's. The chart's dashed fronts come from
+  `run.contested_by` (a real campaign), not the first stir of `rival`. Claude's picks.
   **The flight overlay** (the user, 2026-12-23: "There should be a way to toggle on a trade route and territory
   overlay while you fly around"): `scripts/fx/flight_overlay.gd` (`FlightOverlay`, `Hud.overlay`). The console's
   View key (under the radar) and O step it: off, trade routes, territory, both; kept in `user://settings.cfg`. The
