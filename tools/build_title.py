@@ -19,11 +19,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_PNG = os.path.join(ROOT, "assets", "ui", "title", "title.png")
 
 T = 2.4  # stroke
-GAP = 1.9  # between letters
+GAP = 3.2  # between letters (wide spaced)
+THIN = 0.3  # grid units taken off every edge: strokes 2.4 drawn, 1.8 shown
 PX = 23.0  # pixels per grid unit (about 1650 px across: sharp at 0.9 of a big phone's width, ~3 MB of video memory)
 MARGIN = 2.2  # units round the word (room for the halo)
-BEVEL = 0.55 * T  # the chamfer's width: over half the stroke, so the faces meet in a ridge
-SLIT = (2.95, 3.2)  # a hair cut across every letter at this height (grid units), or None
+BEVEL = 0.5 * (T - 2 * 0.3)  # the chamfer's width: over half the stroke, so the faces meet in a ridge
+SLIT = None  # (lo, hi) grid units: a hair cut across every letter (it made the I read as "!" once thinned)
 
 GLYPHS = {
     "S": (8.5, [[(0, 0), (6.3, 0), (8.5, 2.2), (8.5, 4.2), (6.5, 6.2), (T, 6.2), (T, 7.6), (8.5, 7.6), (8.5, 10),
@@ -151,38 +152,37 @@ def main() -> None:
         r0 = int((10 + MARGIN - SLIT[1]) * PX)
         r1 = int((10 + MARGIN - SLIT[0]) * PX)
         cov[r0:r1] = 0.0
+    # thinner strokes: pull every edge in by THIN (a distance from the drawn outline, so corners keep their cut)
+    thin = THIN * PX
     bev = BEVEL * PX
-    d = distance(cov, int(bev) + 1)
-    # height: the chamfer rises to a ridge; pitted grain and chips on top
-    grain = noise(h, w, 3.0, 3)
-    pits = noise(h, w, 7.0, 4)
-    hgt = np.minimum(d, bev) * 0.9 + (grain - 0.5) * 1.6 + np.maximum(0.0, 0.3 - pits) * -14.0
+    d0 = distance(cov, int(thin + bev) + 2)
+    cov = np.clip(d0 - thin + 0.5, 0, 1)
+    d = np.maximum(d0 - thin, 0)
+    # height: two smooth chamfers meeting in a ridge down each stroke (a V-cut), no grain
+    hgt = np.minimum(d, bev)
+    hgt = blur(hgt, 1)  # (a hair soft, so the ridge is one clean line)
     gy, gx = np.gradient(hgt)
-    n = np.dstack([-gx, gy, np.ones_like(hgt)])  # (rows go down, so y flips)
+    n = np.dstack([-gx, gy, np.full_like(hgt, 0.9)])  # (rows go down, so y flips)
     n /= np.linalg.norm(n, axis=2, keepdims=True)
     lk = LIGHT / np.linalg.norm(LIGHT)
     lf = FILL / np.linalg.norm(FILL)
     key = np.clip(n @ lk, 0, 1)
     fil = np.clip(n @ lf, 0, 1)
-    # stone colour: big weathering blotches, strata bands, a darker foot where sand has worn it
-    blot = noise(h, w, 90.0, 5)
+    # smooth stone: pale warm at the top, a touch deeper at the foot, the faintest large-scale tone
     ys = np.arange(h)[:, None] / PX
-    xs = np.arange(w)[None, :] / PX
-    strata = 0.5 + 0.5 * np.sin(ys * 3.1 + 1.4 * (noise(h, w, 60.0, 3) - 0.5) * 6.0 + xs * 0.05)
-    t = np.clip(blot * 1.3 - 0.15 + strata * 0.18, 0, 1)
+    t = np.clip(0.75 - (ys - MARGIN) / 10.0 * 0.35 + (noise(h, w, 160.0, 2) - 0.5) * 0.12, 0, 1)
     base = STONE_DARK[None, None, :] * (1 - t[..., None]) + STONE_LIGHT[None, None, :] * t[..., None]
-    foot = np.clip((ys - (MARGIN + 6.5)) / 3.5, 0, 1)  # lower letters darker, as if sanded
-    base *= (1 - 0.35 * foot)[..., None]
-    crevice = np.clip(1 - np.maximum(0.0, 0.3 - pits) * 5, 0.5, 1)  # pits hold shadow
-    shade = 0.16 + 1.05 * key[..., None] * np.array([1.0, 0.9, 0.75]) + 0.28 * fil[..., None] * np.array([0.5, 0.62, 1.0])
-    rgb = base * shade * crevice[..., None]
-    # the ridge catches a thin bright line, the very edge a dark one
-    ridge = np.clip(1 - np.abs(d - bev) / 2.0, 0, 1) * (d >= bev - 2) * key
-    rgb += ridge[..., None] * np.array([0.35, 0.28, 0.18]) * 0.6
-    edge = np.clip(d / 2.5, 0, 1)
-    rgb *= (0.45 + 0.55 * edge)[..., None]
+    shade = 0.12 + 1.0 * key[..., None] * np.array([1.0, 0.9, 0.76]) + 0.3 * fil[..., None] * np.array([0.5, 0.62, 1.0])
+    rgb = base * shade
+    # crisp light where a facet turns to the sun: a sharp sheen on the lit chamfers and a bright line on the ridge
+    sheen = key ** 10
+    rgb += sheen[..., None] * np.array([1.0, 0.85, 0.6]) * 0.45
+    ridge = np.clip(1 - np.abs(d - bev) / 1.3, 0, 1) * (d >= bev - 1.5) * np.clip(key * 1.6, 0, 1)
+    rgb += ridge[..., None] * np.array([1.0, 0.88, 0.66]) * 0.5
+    edge = np.clip(d / 1.6, 0, 1)
+    rgb *= (0.55 + 0.45 * edge)[..., None]
     a = cov
-    sh = blur(np.roll(np.roll(a, 8, axis=0), 5, axis=1), 16) * 0.8
+    sh = blur(np.roll(np.roll(a, 6, axis=0), 4, axis=1), 12) * 0.75
     out_a = a + sh * (1 - a)
     rgb = rgb * (a / np.maximum(out_a, 1e-4))[..., None]
     os.makedirs(os.path.dirname(OUT_PNG), exist_ok=True)

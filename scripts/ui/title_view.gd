@@ -10,15 +10,21 @@ const TITLE_ART := preload("res://assets/ui/title/title.png") # tools/build_titl
 const GLIDE_TIME := 1.8 # s, title view to the dock view
 const PORT_FADE := 0.35 # s, the port fading in at the glide's end
 
-## The camera looks down on the ship from above the plane with the screen's up pointing away from the planet, so
-## the world lies across the lower view, its limb under the ship, and its star (on the plane, square to that) lights
-## it from one side just off the edge: half the globe lit, the terminator running up the screen.
-var cam_dist := 3.0 # camera from the look point, in planet radii (far, with a long lens: the ship small, the world huge)
-var cam_tilt := 34.0 # degrees from straight down, leaning out past the ship
-var look_in := 0.38 # the look point: this far in from the ship toward the planet, in planet radii
-var look_in_wide := 0.05 # the same on a wide screen: the ship sits lower, clear of the title
-var cam_side := 32.0 # degrees round toward the night side: the terminator curves and the lit world is a broad crescent
-var cam_fov := 25.0 # degrees across a portrait screen (high on a wide one)
+## The view: low over the home world's day side near its terminator, looking across it toward the galaxy's core,
+## so the planet is a broad gentle curve across the lower view, the galaxy's band lies along the sky behind the ship,
+## and the star, low and off one side, rakes the ground. The planet can't be drawn bigger (its size is game logic), so
+## the ship is drawn small on the title instead (ship_k) and grows back to true size on the glide into play.
+var spot_lean := 12.0 # degrees the spot leans from the planet's top toward its star: the sun this high over its ground
+var ship_alt := 5.0 # the ship over the ground, m
+var ship_k := 0.1 # the ship's drawn size on the title (1 = as in play)
+var ship_yaw := 32.0 # degrees the ship's nose is turned off the view, so its side and engines show
+var cam_back := 18.0 # the camera behind the ship, m
+var cam_up := 0.0 # and above it, m (level: the galaxy band, just under level far off, lies behind the ship)
+var look_drop := 2.0 # degrees the camera looks below level (more puts the horizon higher)
+var look_drop_wide := 6.0 # the same on a wide screen (its view is shallower)
+var cam_level := 0.0 # how far the camera rolls from the spot's up toward the galaxy's: the band lies less steeply
+var cam_fov := 42.0 # degrees across a portrait screen (high on a wide one: cam_fov_wide)
+var cam_fov_wide := 50.0
 var title_night := 0.25 # the home world's dark side on the title, times its own (ground night_fill, clouds night): a hard terminator
 var drift := 1.0 # the slow camera drift's size
 var sun_energy := 1.4 # a title-only light along the star's rays (the omni light alone left the day side dim), faded out on the glide
@@ -31,14 +37,13 @@ var _best_row: HBoxContainer
 var _t := 0.0
 var _glide := -1.0 # >= 0 while gliding into play
 var _from: Transform3D
-var _from_look: Vector3
 var _to: Transform3D
-var _to_look: Vector3
 var _sun: DirectionalLight3D
 
 
 func setup(m: Main) -> void:
 	main = m
+	process_priority = 100 # (after Lanes: see _process)
 	main.set("title_view", self) # (Main's hook: it calls step() on the title and while docked)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -107,7 +112,7 @@ func _layout() -> void:
 	var b := 176.0 * s
 	_play.custom_minimum_size = Vector2(b, b)
 	_play.size = Vector2(b, b)
-	_play.position = Vector2((vp.x - b) * 0.5, vp.y * (0.76 if portrait else 0.7) - b * 0.5)
+	_play.position = Vector2((vp.x - b) * 0.5, vp.y * (0.76 if portrait else 0.8) - b * 0.5)
 	_best_row.size = Vector2(vp.x, 48 * s)
 	_best_row.position = Vector2(0, _play.position.y + b + 18 * s)
 	_best_row.scale = Vector2.ONE * maxf(s, 0.75)
@@ -122,38 +127,62 @@ func _start_place() -> Array:
 	return [c + out * (Data.planet_radius(0) + 30.0), out, -home.normalized()]
 
 
-## Shows the ship at the start place and the camera on it.
+## Shows the ship over the title spot and the camera on it.
 func open() -> void:
 	if main == null:
 		return
 	_glide = -1.0
 	var sp := _start_place()
-	main.ship.position = sp[0]
 	main.ship.heading = atan2(-sp[1].x, -sp[1].z)
-	main.ship.rotation = Vector3(0, main.ship.heading, 0)
 	main.ship.speed = 0.0
 	main.ship.show()
 	step(0.0)
 
 
-## The title camera at time t: (camera transform, look point).
-func _title_cam(t: float) -> Array:
-	var sp := _start_place()
-	var p: Vector3 = sp[0]
-	var out: Vector3 = sp[1]
-	var to_star: Vector3 = sp[2]
+## The title's ship and camera at time t: [ship transform (scaled by ship_k), camera transform].
+func _title_pose(t: float) -> Array:
+	var c := Data.planet_pos(0)
 	var r := Data.planet_radius(0)
-	# a very slow drift: the lean, a turn about the look point and the distance each wander a little
-	var tilt := deg_to_rad(cam_tilt + sin(t * 0.031 + 1.3) * 4.0 * drift)
-	var turn := sin(t * 0.045) * 0.09 * drift
-	var dist := r * cam_dist * (1.0 + sin(t * 0.06) * 0.04 * drift)
-	var look := p - out * r * (look_in if size.y > size.x else look_in_wide)
-	var o := out.rotated(Vector3.UP, turn)
-	var v := (Vector3.UP * cos(tilt) + o * sin(tilt)).rotated(o, -deg_to_rad(cam_side) * signf(o.cross(Vector3.UP).dot(to_star)))
-	var pos := look + v * dist
-	var tr := Transform3D(Basis.IDENTITY, pos).looking_at(look, o)
-	tr.basis = tr.basis.rotated(tr.basis.z.normalized(), sin(t * 0.04 + 0.6) * 0.03 * drift).orthonormalized()
-	return [tr, look]
+	var to_star: Vector3 = _start_place()[2]
+	var u := (Vector3.UP * cos(deg_to_rad(spot_lean)) + to_star * sin(deg_to_rad(spot_lean))).normalized()
+	var core := Vector3(-c.x, 0.0, -c.z).normalized() # (Sagittarius A* is the map's origin)
+	var v := (core - u * core.dot(u)).normalized()
+	# a very slow drift: the view turns a little about the ship and the camera eases in and out
+	v = v.rotated(u, sin(t * 0.045) * 0.06 * drift)
+	var p := c + u * (r + ship_alt + sin(t * 0.7) * 0.08)
+	var f := v.rotated(u, deg_to_rad(ship_yaw + sin(t * 0.21) * 2.0))
+	var sb := Basis.looking_at(f, u).rotated(f, sin(t * 0.37) * 0.04).scaled(Vector3.ONE * ship_k)
+	var back := cam_back * (1.0 + sin(t * 0.06) * 0.05 * drift)
+	var cp := p - v * back + u * cam_up
+	var side := v.cross(u).normalized()
+	var look := cp + v.rotated(side, -deg_to_rad((look_drop if size.y > size.x else look_drop_wide) + sin(t * 0.031 + 1.3) * 0.8 * drift))
+	var cb := Basis.looking_at(look - cp, u.slerp(Vector3.UP, cam_level))
+	return [Transform3D(sb, p), Transform3D(cb, cp)]
+
+
+## The home world's satellites are left out of the title (one kept drifting through the frame beside the small
+## ship). Lanes shows them again each frame it finds them hidden, so this runs after it (process_priority) and
+## stops when the title closes.
+func _process(_delta: float) -> void:
+	if main == null or main.lanes == null or not (main.state == Main.S.TITLE or _glide >= 0.0):
+		return
+	var c := Data.planet_pos(0)
+	for o in main.lanes.outposts:
+		var n: Node3D = o.get("node")
+		if n != null and String(o.get("kind", "")) not in ["station", "waystation"] and (o["pos"] as Vector3).distance_to(c) < 400.0:
+			n.visible = false
+
+
+## A point between a and b about the home world's centre (so a path between two places over it never cuts it).
+func _round(a: Vector3, b: Vector3, e: float) -> Vector3:
+	var c := Data.planet_pos(0)
+	var da := a - c
+	var db := b - c
+	var axis := da.cross(db)
+	if axis.length() < 1e-4:
+		return a.lerp(b, e)
+	return c + da.normalized().rotated(axis.normalized(), da.normalized().angle_to(db.normalized()) * e) \
+			* lerpf(da.length(), db.length(), e)
 
 
 func step(delta: float) -> void:
@@ -161,18 +190,18 @@ func step(delta: float) -> void:
 		return
 	_t += delta
 	if main.state == Main.S.TITLE:
-		var sp := _start_place()
-		# the ship idles: a slow bob and roll
-		main.ship.position = sp[0] + Vector3.UP * sin(_t * 0.7) * 0.35
-		main.ship.rotation = Vector3(sin(_t * 0.5) * 0.015, main.ship.heading, sin(_t * 0.37) * 0.03)
-		var tc := _title_cam(_t)
-		main.cam.global_transform = tc[0]
-		main.cam.fov = cam_fov
-		main.cam.keep_aspect = Camera3D.KEEP_WIDTH if size.y > size.x else Camera3D.KEEP_HEIGHT
+		var pose := _title_pose(_t)
+		main.ship.transform = pose[0]
+		if main.ship.glow:
+			main.ship.glow.power = 0.55
+		main.cam.global_transform = pose[1]
+		var portrait := size.y > size.x
+		main.cam.fov = cam_fov if portrait else cam_fov_wide
+		main.cam.keep_aspect = Camera3D.KEEP_WIDTH if portrait else Camera3D.KEEP_HEIGHT
 		_set_night(title_night)
 		_sun.visible = true
 		_sun.light_energy = sun_energy
-		_sun.global_basis = Basis.looking_at(-(sp[2] as Vector3), Vector3.UP)
+		_sun.global_basis = Basis.looking_at(-(_start_place()[2] as Vector3), Vector3.UP)
 		return
 	if _glide < 0.0:
 		if _sun.visible: # (left the title some other way, e.g. the bot: put the home world back as it was)
@@ -182,18 +211,12 @@ func step(delta: float) -> void:
 	_glide += delta
 	var u := clampf(_glide / GLIDE_TIME, 0.0, 1.0)
 	var e := u * u * u * (u * (u * 6.0 - 15.0) + 10.0) # (smootherstep: starts and ends at rest)
-	var p := main.ship.position
-	var a := _from.origin - p
-	var b := _to.origin - p
-	var axis := a.cross(b)
-	var off: Vector3
-	if axis.length() < 1e-3:
-		off = a.lerp(b, e)
-	else:
-		var ang := a.normalized().angle_to(b.normalized())
-		off = a.normalized().rotated(axis.normalized(), ang * e) * lerpf(a.length(), b.length(), e)
-	main.cam.global_position = p + off
-	main.cam.fov = lerpf(cam_fov, _to_fov, e)
+	# the ship flies from the title spot to the start place, growing to its true size; the camera comes round with it
+	var sq := _ship_from.basis.get_rotation_quaternion().slerp(_ship_to.basis.get_rotation_quaternion(), e)
+	var k := lerpf(ship_k, 1.0, e)
+	main.ship.transform = Transform3D(Basis(sq).scaled(Vector3.ONE * k), _round(_ship_from.origin, _ship_to.origin, e))
+	main.cam.global_position = main._keep_out(_round(_from.origin, _to.origin, e), 2.0)
+	main.cam.fov = lerpf(_from_fov, _to_fov, e)
 	var qa := _from.basis.get_rotation_quaternion()
 	var qb := _to.basis.get_rotation_quaternion()
 	main.cam.global_basis = Basis(qa.slerp(qb, e))
@@ -203,6 +226,7 @@ func step(delta: float) -> void:
 	var port := main.hud.port
 	if _glide >= GLIDE_TIME:
 		main.cam.global_transform = _to
+		main.ship.transform = _ship_to
 		port.visible = true
 		port.modulate.a = clampf((_glide - GLIDE_TIME) / PORT_FADE, 0.0, 1.0)
 		if port.modulate.a >= 1.0:
@@ -212,6 +236,9 @@ func step(delta: float) -> void:
 
 
 var _to_fov := 62.0
+var _from_fov := 42.0
+var _ship_from: Transform3D
+var _ship_to: Transform3D
 var _night0 := {} # each of the home world's materials: [its night uniform, its own value]
 
 
@@ -237,14 +264,16 @@ func _set_night(k: float) -> void:
 
 func _on_play() -> void:
 	_from = main.cam.global_transform
-	_from_look = _title_cam(_t)[1]
+	_from_fov = main.cam.fov
+	_ship_from = main.ship.transform
 	main.start_run() # docks at the start place and puts the camera on its dock view
 	if main.state != Main.S.PORT:
 		return
 	_to = main.cam.global_transform
 	_to_fov = main.cam.fov
-	_to_look = _to.origin - _to.basis.z * (_to.origin - main.ship.position).length()
+	_ship_to = main.ship.transform
 	main.cam.global_transform = _from
+	main.ship.transform = _ship_from
 	main.hud.port.visible = false
 	main.hud.port.modulate.a = 0.0
 	_glide = 0.0

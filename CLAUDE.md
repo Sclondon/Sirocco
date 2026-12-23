@@ -892,14 +892,16 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   as `--only station_v1`) is retired in `art/stations/retired_v1/`. Shape and numbers are Claude's picks.
 - **The title screen is a live scene** (the user, 2026-12-22: "the title screen needs to look better"):
   `scripts/ui/title_view.gd` (`TitleView`, it is `Hud.title`; Main calls its `step()` on the title and while docked,
-  `main.title_view`). The ship waits where the run starts (beside Zahra, as `start_run` docks it) and the camera
-  looks down on it from far off with a long lens (25 degrees), screen up pointing away from the planet, so the world
-  lies across the lower view with its star off one side; a title-only `DirectionalLight3D` along the star's rays and
-  the home world's night side (ground `night_fill`, clouds `night`) at a quarter make a hard terminator; a slow
-  drift. Play calls `start_run()`, then glides the camera from the title view to the dock view it set (1.8 s,
-  smootherstep, the light and night eased back) and fades the port in: no cut. Lettering: `tools/build_title.py`
-  (Blender's Python only, nothing rendered) bakes `assets/ui/title/title.png` from glyph outlines in the script
-  (chisel-cut sandstone; the name is a placeholder: give another word or draw letters there). Buttons styled in one
+  `main.title_view`). The camera sits low over Zahra's day side near its terminator, level with the ship, looking
+  across it toward the galaxy's core: the planet a broad gentle curve across the lower view, the galaxy's band behind
+  the ship, the star low off one side. The planet's size is game logic, so the ship is drawn small instead (`ship_k`
+  0.1, turned so its side and engines show) and grows back on the glide. A title-only `DirectionalLight3D` along the
+  star's rays and the home world's night side (ground `night_fill`, clouds `night`) at a quarter; Zahra's satellites
+  are hidden on the title (`_process` after Lanes); a slow drift. Play calls `start_run()`, then flies ship and camera
+  round the planet from the title pose to the start's dock pose (1.8 s, smootherstep, the light and night eased
+  back) and fades the port in: no cut. Lettering: `tools/build_title.py` (Blender's Python only, nothing rendered)
+  bakes `assets/ui/title/title.png` from glyph outlines in the script (smooth chisel-cut faces meeting in a lit
+  ridge, thinned and wide spaced; the name is a placeholder: give another word or draw letters there). Buttons styled in one
   place (`TitleView.style_button`). No saves, sound or settings controls exist, so the title has only play and the
   best score. Measured (`tools/title_shots.gd`, 390x844, same tree): first picture ~2.6 s before and after; texture
   memory +1.6 MB (the art). The old title is kept, unused, as `Hud._build_title_v1`. Framing and look Claude's picks.
