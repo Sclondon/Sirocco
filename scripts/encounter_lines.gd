@@ -127,6 +127,21 @@ const LINES := {
 		"Astrel": ["{q} {good}, catalogued. {total}.", "Spare {good}, {q} units. {total}. The stars say it's fair. Roughly."],
 		"Corith": ["Imperial surplus. {q} {good}, {total}.", "{q} {good} at {total}, by leave of the Throne."],
 	},
+	# ---- the same two when the good is Labor (crews and contracts for hire, not crates; `line` picks these by {good})
+	"trader_buys_labor": {
+		"trader": ["I need hands. {total} for your {q} contracts.", "{q} crews on your books. {total} for the lot."],
+		"Vael": ["Our pumps want tending. {total} for the {q} contracts you hold.", "{q} crews, signed over quietly. {total}."],
+		"Ossuren": ["Kin are short of hands on the road. {total} for your {q} contracts.", "We'll take your {q} crews. {total}. They ride with us."],
+		"Karst": ["{q} contracts. {total}. The pits start at dawn.", "Quota's short of hands. {total} for {q}."],
+		"Nacre": ["Our gardens need careful hands. {total} for {q} contracts.", "{q} crews, darling. {total}. They'll be fed."],
+	},
+	"trader_sells_labor": {
+		"trader": ["{q} contracts, signed. {total}.", "Crews for hire, {q} of them. {total}."],
+		"Vael": ["{q} contracts, sealed and witnessed. {total}.", "Spare crews, {q}. {total}. They keep their word."],
+		"Ossuren": ["{q} crews off a finished dig. {total}.", "{q} contracts, hands that know the road. {total}."],
+		"Karst": ["{q} contracts from the foundry rolls. {total}.", "{q} crews. {total}. Shifts start when they land."],
+		"Nacre": ["{q} contracts, freshly signed. {total}.", "Spare hands, {q} crews. {total}."],
+	},
 	# ---- a lane trader shows its real hand (Main.meet_lane_trader); {want} what it is collecting
 	"lane_offer": {
 		"trader": ["This is what I carry. I'm after {want}.", "Have a look. Anything with {want}, I pay well.",
@@ -217,6 +232,8 @@ const REASONS := {
 
 ## One of kind's lines in voice v (else the traders' or the only voice there is), filled from vars.
 static func line(kind: String, v: String, rng: RandomNumberGenerator, vars := {}) -> String:
+	if String(vars.get("good", "")) == "Labor" and LINES.has(kind + "_labor"):
+		kind += "_labor"
 	var table: Dictionary = LINES.get(kind, {})
 	var list: Array = table.get(v, table.get("trader", []))
 	if list.is_empty() and table.size() > 0:

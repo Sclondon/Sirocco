@@ -42,7 +42,7 @@ PALETTE = os.path.join(OUT, "goods_palette.png")
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 LOOK = ARGS[ARGS.index("--look") + 1] if "--look" in ARGS else None
 ORDER = ["water", "ochre", "amaranth", "cerule", "ore", "silk", "organics", "glass", "relics", "crate",
-         "salt", "grain", "xenon", "solferine"]  # (the deck, 2026-12-23: organics, xenon and carmine took the cells of the
+         "salt", "grain", "xenon", "solferine", "labor"]  # (the deck, 2026-12-23: organics, xenon and carmine took the cells of the
 # retired parts, medicine and gold, kept with the palette as it was in art/goods/retired_deck_v1/; their builders stay below)
 ONLY = ARGS[ARGS.index("--only") + 1].split(",") if "--only" in ARGS else ORDER
 SAMPLES = int(ARGS[ARGS.index("--samples") + 1]) if "--samples" in ARGS else 96
@@ -872,6 +872,8 @@ def deck_mats():
     MATS["xe_end"] = node_mat("xe_end", (0.75, 0.6, 1.0), emit=(0.7, 0.5, 1.0), emit_k=6.0)
     MATS["copper"] = node_mat("copper", (0.8, 0.42, 0.24), metal=1.0, rough=0.3, noise_k=0.08, noise_scale=40)
     MATS["carmine"] = node_mat("carmine", (0.09, 0.0, 0.01), rough=0.05, coat=1.0, emit=(0.6, 0.0, 0.04), emit_k=0.7)
+    MATS["rock_d"] = node_mat("rock_d", (0.075, 0.068, 0.064), rough=0.85, noise_k=0.2, noise_scale=14)
+    MATS["shade"] = node_mat("shade", (0.012, 0.012, 0.014), rough=0.95)  # Labor's worker: a silhouette
     MATS["carmine_core"] = node_mat("carmine_core", (0.9, 0.1, 0.12), emit=(1.0, 0.08, 0.1), emit_k=9.0)
 
 
@@ -993,6 +995,89 @@ def carmine():
                 phase=0.3)
     revolve(bm, [(0, 0.44, "carmine_core"), (0.012, 0.47, "carmine_core"), (0, 0.5, "carmine_core")], 6)
     return bm
+
+
+def _ball(bm, c, r, key, seg=10, sx=1.0, sy=1.0, sz=1.0):
+    """A small sphere (scaled per axis) for joints, head and hands."""
+    prof = [(r * math.sin(math.pi * i / 6), -r * math.cos(math.pi * i / 6), key) for i in range(7)]
+    prof[0] = (0, -r, key)
+    prof[-1] = (0, r, key)
+    return revolve(bm, prof, seg, Matrix.Translation(c) @ Matrix.Diagonal((sx, sy, sz, 1.0)), phase=0.31)  # (off the rods' rings)
+
+
+def labor():
+    """Labor (2026-12-23, the user: "something called 'labor' and the model should be the silhouette of someone mining"):
+    a worker mid-swing at a rock face, the pick drawn back over the head, wide heavy stance, leaning in; one dark solid
+    shape (no face, no detail), so the hologram's rim light outlines it. The rock face stands at the worker's front
+    (+X), a vein of light in it where the pick bites and a few glowing chips in the air. On a low rubble plinth."""
+    bm = new_bm()
+    S = "shade"
+    # the plinth: a low slab of dark rubble
+    box(bm, (0.02, 0, 0.025), (0.82, 0.42, 0.05), "obsidian", taper=0.96)
+    rnd = random.Random(7)
+    for k in range(9):
+        x, y = rnd.uniform(-0.36, 0.2), rnd.uniform(-0.17, 0.17)
+        s = rnd.uniform(0.025, 0.05)
+        box(bm, (0, 0, 0), (s, s * 0.9, s * 0.7), "rock_d", Matrix.Translation((x, y, 0.05 + s * 0.35)) @ Matrix.Rotation(rnd.uniform(0, 3), 4, "Z"),
+            taper=0.7)
+    # the rock face: a jagged tall block at the front, leaning back a little
+    rock = Matrix.Translation((0.36, 0, 0)) @ Matrix.Rotation(-0.08, 4, "Y")
+    box(bm, (0.0, 0.0, 0.43), (0.14, 0.4, 0.86), "rock_d", rock, taper=0.75)
+    for (x, y, z, w, d, h, a) in ((-0.03, -0.12, 0.62, 0.12, 0.16, 0.3, 0.3), (0.02, 0.13, 0.3, 0.13, 0.18, 0.38, -0.4),
+                                  (-0.02, 0.05, 0.86, 0.1, 0.2, 0.16, 0.7), (-0.05, -0.1, 0.16, 0.12, 0.2, 0.26, 0.1)):
+        box(bm, (0, 0, 0), (w, d, h), "rock_d", rock @ Matrix.Translation((x, y, z)) @ Matrix.Rotation(a * 0.3, 4, "X"), taper=0.7)
+    # the vein of light down the face where the pick bites
+    vein = [(-0.075, 0.03, 0.72), (-0.08, -0.02, 0.58), (-0.08, 0.04, 0.47), (-0.085, -0.03, 0.36), (-0.08, 0.02, 0.24)]
+    _curve_rod(bm, [tuple(rock @ Vector(p)) for p in vein], 0.012, 0.006, "glow_a", 5)
+    # chips flying back from the strike
+    for (x, y, z, s) in ((0.24, -0.04, 0.5, 0.018), (0.2, 0.05, 0.56, 0.014), (0.17, -0.07, 0.45, 0.012),
+                         (0.22, 0.08, 0.42, 0.01), (0.14, 0.0, 0.6, 0.01)):
+        box(bm, (0, 0, 0), (s, s, s), "glow_a", Matrix.Translation((x, y, z)) @ Matrix.Rotation(x * 40, 4, "Z") @ Matrix.Rotation(z * 30, 4, "X"))
+    # the worker, facing +X: a wide stance, back leg long, front knee bent, the trunk leaning into the swing
+    W = 0.055  # half the hips' width
+    hip = Vector((-0.07, 0.0, 0.4))
+    for sy, foot, knee in ((1, (-0.27, 0.0, 0.06), (-0.18, 0.0, 0.22)), (-1, (0.1, 0.0, 0.06), (0.06, 0.0, 0.24))):
+        f = Vector(foot) + Vector((0, sy * 0.06, 0))
+        kn = Vector(knee) + Vector((0, sy * 0.06, 0))
+        h = hip + Vector((0, sy * W, 0))
+        rod(bm, h, kn, 0.064, 0.05, 10, S)
+        rod(bm, kn, f, 0.05, 0.036, 10, S)
+        _ball(bm, kn, 0.05, S)
+        box(bm, (f.x + 0.035, f.y, 0.075), (0.14, 0.075, 0.06), S, taper=0.85)  # the boot, toe forward
+    # pelvis to chest: a heavy trunk leaning forward
+    neck = Vector((0.03, 0.0, 0.65))
+    revolve(bm, [(0, -0.04, S), (0.085, -0.03, S), (0.09, 0.05, S), (0.1, 0.14, S), (0.115, 0.21, S), (0.075, 0.27, S),
+                 (0, 0.28, S)], 14, aim(hip, neck - hip) @ Matrix.Diagonal((1.0, 1.45, 1.0, 1.0)))
+    _ball(bm, neck + Vector((0.0, 0, 0.065)), 0.06, S, sx=0.95, sz=1.1)  # the head, bowed a little toward the work
+    # arms raised, both hands on the haft over and behind the head
+    grip = Vector((-0.08, 0.0, 0.92))
+    for sy in (1, -1):
+        sh = neck + Vector((-0.01, sy * 0.13, -0.04))
+        el = Vector((0.02, sy * 0.13, 0.8))
+        _ball(bm, sh, 0.058, S)
+        rod(bm, sh, el, 0.05, 0.04, 10, S)
+        _ball(bm, el, 0.04, S)
+        rod(bm, el, grip + Vector((0, sy * 0.025, 0)), 0.04, 0.032, 10, S)
+    _ball(bm, grip + Vector((0, 0, 0)), 0.035, S, sy=1.6)
+    # the pick: the haft from the grip back and down, the curved head crosswise at its end
+    end = Vector((-0.44, 0.0, 0.72))
+    rod(bm, grip + (grip - end).normalized() * 0.03, end, 0.02, 0.022, 8, S)
+    d = (end - grip).normalized()
+    n = Vector((d.z, 0, -d.x))  # square to the haft, in the swing's plane (points up and toward the back)
+    pts = []  # one bar tip to tip, thick at the haft, curving back at both points
+    for i in range(11):
+        t = i / 5 - 1
+        ln = 0.2 if t > 0 else 0.17
+        pts.append((end + n * (ln * t) + d * (-0.05 * t * t), 0.03 - 0.024 * abs(t)))
+    for i in range(10):
+        p0, p1 = Vector(pts[i][0]), Vector(pts[i + 1][0])  # (each turned its own way, so no two rings share a point)
+        L = (p1 - p0).length
+        revolve(bm, [(0, 0, S), (pts[i][1], 0, S), (pts[i + 1][1], L, S), (0, L, S)], 6, aim(p0, p1 - p0), phase=0.37 * i)
+    return bm
+
+
+LIGHTS["labor"] = [((0.27, 0.0, 0.5), (1.0, 0.6, 0.2), 1.5, 0.04)]
+GOODS["labor"] = labor
 
 
 LIGHTS["carmine"] = [((0.0, 0.0, 0.47), (1.0, 0.06, 0.08), 3.0, 0.03), ((0.0, 0.0, 0.3), (1.0, 0.06, 0.08), 1.2, 0.03),
@@ -1196,6 +1281,11 @@ def check(ob):
         pieces += 1
         if any(not e.is_manifold for g in isl for e in g.edges):
             opened += 1
+            if "--open" in ARGS:
+                c = sum((v.co for g in isl for v in g.verts), Vector()) / sum(len(g.verts) for g in isl)
+                print("OPEN at %.2f %.2f %.2f faces %d" % (c.x, c.y, c.z, len(isl)))
+                for e in {e for g in isl for e in g.edges if not e.is_manifold}:
+                    print("  edge", tuple(round(x, 3) for x in e.verts[0].co), tuple(round(x, 3) for x in e.verts[1].co), len(e.link_faces))
             continue
         if signed_volume(isl) < 0:
             bad += 1
