@@ -57,6 +57,8 @@ var _days_l: Label
 var _fuel_l: Label
 var _toll_box: HBoxContainer # the highliners' tolls on the route (the user, 2026-12-22: "The high liners should charge a toll to pass through")
 var _toll_l: Label
+var _last_box: HBoxContainer # a distress signal's days left
+var _last_l: Label
 var _warn: Icon
 var _fold_i: Icon
 var _go: Button
@@ -100,7 +102,14 @@ const LEGEND := [["you", "You"], ["route", "Route"], ["f0", "Ossuren"], ["f1", "
 	["star", "Unclaimed"], ["front", "Front"], ["order", "Order"], ["spice", "Spice"],
 	["world", "World"], ["station", "Station"], ["gate", "Gate"], ["lane", "Trade"],
 	["danger", "Danger"], ["ships", "Ships"], ["black_hole", "Black hole"],
-	["pulsar", "Pulsar"], ["nebula", "Nebula"], ["dying_star", "Dying star"], ["comet", "Comet"]]
+	["pulsar", "Pulsar"], ["nebula", "Nebula"], ["dying_star", "Dying star"], ["comet", "Comet"],
+	["distress", "Distress signal"]]
+
+## A distress signal (a derelict, or a pirates' trap: never told apart): a red-orange beacon with rings spreading
+## out slowly, faded as its days run out. One look for the chart, its card, the legend, the flight marks and the
+## radar (`draw_beacon`).
+const DISTRESS := Color(1.0, 0.42, 0.14)
+const BEACON_PERIOD := 2.4 # seconds for a ring to spread out
 
 
 func _ready() -> void:
@@ -244,6 +253,8 @@ func _build_legend() -> void:
 					c = Color(0.5, 1.0, 0.8)
 				"comet":
 					c = Color(0.8, 0.95, 1.0)
+				"distress":
+					c = DISTRESS
 			_icon_on(ic, kind, ic.size * 0.5, 17.0, c, {"faction": int(kind.substr(1))} if kind.begins_with("f") else {}))
 		b.add_child(ic)
 		var l := Label.new()
@@ -325,6 +336,21 @@ func _build_card() -> void:
 	_toll_l.add_theme_font_size_override("font_size", 44)
 	_toll_box.add_child(_toll_l)
 	r1.add_child(_toll_box)
+	# a distress signal's days left: a fading beacon and the days
+	_last_box = HBoxContainer.new()
+	_last_box.add_theme_constant_override("separation", 6)
+	var lb := Control.new()
+	lb.custom_minimum_size = Vector2(44, 52)
+	lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lb.draw.connect(func() -> void:
+		draw_beacon(lb, lb.size * 0.5, 20.0, 0.3, 0.6))
+	_last_box.add_child(lb)
+	_last_l = Label.new()
+	_last_l.add_theme_font_size_override("font_size", 44)
+	_last_l.add_theme_color_override("font_color", DISTRESS.lightened(0.25))
+	_last_box.add_child(_last_l)
+	_last_box.hide()
+	r1.add_child(_last_box)
 	var r2 := HBoxContainer.new()
 	r2.add_theme_constant_override("separation", 10)
 	col.add_child(r2)
@@ -658,6 +684,7 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	_legend_step()
+	_distress_step()
 	if _easing:
 		var k := 1.0 - exp(-delta * 7.0)
 		# ease the scale in log space and keep the centre moving with it
@@ -798,6 +825,9 @@ func _pick(s: Dictionary, _user: bool) -> void:
 	_toll_l.modulate = Color(1.0, 0.45, 0.4) if broke else Color.WHITE
 	_warn.visible = short or broke
 	_fold_i.visible = bool(route["folds"])
+	_last_box.visible = String(s["kind"]) == "distress"
+	if _last_box.visible:
+		_last_l.text = "%dd" % ceili(float(s.get("left", 0.0)))
 	var same := _is_course(s)
 	_go_icon.set_kind("check" if same else "course", BG)
 	_go.disabled = same
@@ -1024,6 +1054,67 @@ func _sel_system(s: int) -> Dictionary:
 func _sel_planet(i: int) -> Dictionary:
 	return {"kind": "planet", "i": i, "pos": Data.planet_pos(i), "name": Data.planet_name(i), "col": Data.planet_color(i),
 		"planet": i, "goal": Data.planet_pos(i)}
+
+
+## A picked distress signal keeps its days left; once it has gone silent the pick and its card go.
+func _distress_step() -> void:
+	if sel.is_empty() or String(sel["kind"]) != "distress":
+		return
+	for d: Dictionary in distress(main):
+		if int(d["id"]) == int(sel["i"]):
+			var s := _sel_distress(d)
+			sel["left"] = s["left"]
+			sel["life_k"] = s["life_k"]
+			_last_l.text = "%dd" % ceili(float(s["left"]))
+			return
+	clear_pick()
+
+
+## A distress signal as a pick: a stop in open space (planet -1, the planner goes to its point like any other).
+func _sel_distress(d: Dictionary) -> Dictionary:
+	var life := maxf(float(d.get("life", 1.0)), 0.01)
+	var left := maxf(float(d.get("left", 0.0)), 0.0)
+	return {"kind": "distress", "i": int(d["id"]), "pos": d["pos"], "name": "Distress signal", "col": DISTRESS,
+		"planet": -1, "goal": d["pos"], "left": left, "life_k": clampf(left / life, 0.0, 1.0)}
+
+
+## The distress signals the player has heard (acd1e's Derelicts, `main.lanes.piracy.wrecks.signals()`: {id, pos,
+## left, life} each; never whether it is a trap). Empty while that part is missing.
+static func distress(m: Node) -> Array:
+	if m == null or m.get("lanes") == null:
+		return []
+	var pir = m.lanes.get("piracy")
+	if pir == null:
+		return []
+	var w = pir.get("wrecks")
+	if w == null or not is_instance_valid(w) or not w.has_method("signals"):
+		return []
+	return w.signals()
+
+
+## The signal the course leads to (a point course on its place), else {}.
+static func distress_course(m: Node) -> Dictionary:
+	if m == null or int(m.course) >= 0 or m.course_goal == Vector3.INF:
+		return {}
+	for d: Dictionary in distress(m):
+		if (d["pos"] as Vector3).distance_to(m.course_goal) < 1.0:
+			return d
+	return {}
+
+
+## The beacon: a dark plate, a red-orange core with a hot centre and two rings spreading out from it in a slow
+## pulse; `life_k` (days left over its full days) fades it, never under a third so a dying one still reads.
+static func draw_beacon(ci: CanvasItem, at: Vector2, r: float, life_k := 1.0, t := -1.0) -> void:
+	if t < 0.0:
+		t = Time.get_ticks_msec() * 0.001
+	var a := lerpf(0.45, 1.0, clampf(life_k, 0.0, 1.0))
+	var w := maxf(1.5, r * 0.15)
+	for k in 2:
+		var f := fposmod(t / BEACON_PERIOD + k * 0.5, 1.0)
+		ci.draw_arc(at, r * lerpf(0.6, 1.45, f), 0.0, TAU, 28, Color(DISTRESS, a * (1.0 - f)), w, true)
+	ci.draw_circle(at, r * 0.58, Color(0.0, 0.03, 0.045, 0.85 * a), true, -1.0, true)
+	ci.draw_circle(at, r * 0.45, Color(DISTRESS, a), true, -1.0, true)
+	ci.draw_circle(at, r * 0.2, Color(1.0, 0.9, 0.7, a), true, -1.0, true)
 
 
 # ---------------------------------------------------------------- drawing
@@ -1445,6 +1536,8 @@ func _kind_of(s: Dictionary) -> String:
 			return "station"
 		"wonder":
 			return String(Wonders.LIST[int(s["i"])]["kind"])
+		"distress":
+			return "distress"
 	return "star"
 
 
@@ -1510,6 +1603,14 @@ func _marks(ci: float, span: float) -> Array:
 				"col": main.wonders.color(k), "planet": -1, "goal": main.wonders.pos(k)}
 			out.append({"p": p, "kind": kind, "r": 12.0 * _k, "rank": 1 if core else (4 if kind == "comet" else 3),
 				"col": main.wonders.color(k), "sel": s, "label": s["name"], "label_at": 9000.0 if core else 3600.0})
+	if _shown("distress"):
+		for d: Dictionary in distress(main):
+			var p := _to_screen(d["pos"])
+			if not _on_screen(p, 60.0 * _k):
+				continue
+			_present["distress"] = true
+			var s := _sel_distress(d)
+			out.append({"p": p, "kind": "distress", "r": 16.0 * _k, "rank": 3, "col": DISTRESS, "sel": s, "life_k": s["life_k"]})
 	if not sel.is_empty():
 		for m: Dictionary in out:
 			if m.has("sel") and _picked(m["sel"]):
@@ -1946,6 +2047,13 @@ func _icon_on(ci: CanvasItem, kind: String, at: Vector2, r: float, c: Color, m :
 			_c_arc(ci, at, r, 0.0, TAU, 32, Color(c, 0.9), w * 0.8, true)
 			_c_arc(ci, at, r * 0.62, 0.0, TAU, 24, Color(c, 0.9), w * 0.8, true)
 			_c_circle(ci, at, r * 0.2, Color.WHITE, true, -1.0, true)
+		"distress":
+			if ci == self and _batching:
+				_flush() # (drawn straight on, after what was batched)
+			var lk := float(m.get("life_k", 1.0))
+			if m.has("sel"):
+				lk = float(m["sel"].get("life_k", lk))
+			draw_beacon(ci, at, r, lk, _t)
 		"comet":
 			var away := Vector2(1, 1).normalized()
 			if m.has("sel"):
