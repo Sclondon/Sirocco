@@ -38,13 +38,14 @@ const NICHE_L := Rect2(11, 11, 50, 110)
 const NICHE_R := Rect2(155, 11, 50, 110)
 const NUM := Vector2i(48, 48) # engraved numerals 2-10 J Q K A and the joker's star (NUM_AT, slot = rank - 2; 13 joker)
 const NUM_AT := Vector2i(216, 592)
-const NUM_ON := Rect2(14, 15, 44, 44) # where the numeral sits on the card
+const NUM_ON := Rect2(12, 22, 48, 48) # where the numeral sits: centred where the right niche's roundel is, so the pair balances
 const EMB := Vector2i(52, 52) # the engraved faction emblems, in colour (EMB_AT, by SUITS index)
 const EMB_AT := Vector2i(216, 644)
 const EMB_ON := Rect2(160, 26, 40, 40) # in the right niche's roundel
 const EMB_SMALL := Vector2i(32, 32) # bold small emblems, in colour, for 12-20 px (under the rank; the chart)
 const EMB_SMALL_AT := Vector2i(500, 644)
-const EMB_SMALL_ON := Rect2(22, 74, 28, 28) # under the rank
+const EMB_SMALL_ON := Rect2(22, 74, 28, 28) # under the rank, hung on the left pendant: only while `covered`
+const EMB_SMALL_BED := Rect2(19, 71, 34, 34) # the dark card drawn again under it (hides the pendant's star there)
 ## Scenes by good name; a good not listed shows the window's plain night.
 const SCENES := ["Water", "Spice", "Ore", "Silk", "Parts", "Glass", "Relics", "Rose", "Azure", "Joker", "Salt",
 		"Grain", "Medicine", "Gold"]
@@ -53,14 +54,23 @@ const SCENES := ["Water", "Spice", "Ore", "Silk", "Parts", "Glass", "Relics", "R
 ## its emblem in tools/bake_cards.gd `_emblem` (by the same index), then rebake. Emblems from DESIGN.md's houses.
 enum { SUIT_A, SUIT_B, SUIT_C, SUIT_D, SUIT_JOKER }
 const SUIT_COUNT := 5
-## metal: the frame, crown and name; accent: the jewels; tint: a faint wash over the dark ground and a stronger one in
-## the name plate (alpha = how strong), so a flush reads as one colour at a glance in a fanned hand.
+## Coloured foil with a lit edge (the user, 2026-12-23: "The blue should be deeper, and the pink more purple, the red
+## more maroon"): deep: the house's own deep colour (the ground and plate wash, the emblems' bodies); metal: a lighter
+## tone of the same hue for the thin lines, numerals and name, so they read on the near-black card; accent: the
+## jewels and the emblems' second metal; tint: deep at the wash's strength (alpha). Parted by lightness as well as
+## hue (metal brightness: Ossuren 0.77, Nacre 0.76, Vael 0.48, Karst 0.4; Ossuren and Nacre part by hue, gold against lilac, in every view), so maroon and purple, and blue and
+## purple, stay apart in greyscale and red-green; the emblems' shapes carry the rest.
 const SUITS := [
-	{"name": "Ossuren", "metal": Color(1.0, 0.8, 0.3), "accent": Color(1.0, 0.86, 0.35), "tint": Color(1.0, 0.72, 0.15, 0.13)}, # warm gold: a rib arch over a star
-	{"name": "Vael", "metal": Color(0.1, 0.84, 0.95), "accent": Color(0.55, 1.0, 0.95), "tint": Color(0.05, 0.85, 0.85, 0.15)}, # clear teal: a drop in a ring
-	{"name": "Karst", "metal": Color(1.0, 0.36, 0.06), "accent": Color(1.0, 0.3, 0.05), "tint": Color(0.0, 0.0, 0.0, 0.3)}, # hot orange on black steel: an anvil
-	{"name": "Nacre", "metal": Color(1.0, 0.64, 0.78), "accent": Color(0.25, 1.0, 0.6), "tint": Color(1.0, 0.35, 0.55, 0.14)}, # coral pink, sea-green jewels: a shell
-	{"name": "Joker", "metal": Color(1.0, 0.76, 0.66), "accent": Color(1.0, 0.24, 0.3), "tint": Color(0, 0, 0, 0)}, # contraband
+	{"name": "Ossuren", "metal": Color(0.95, 0.75, 0.36), "accent": Color(1.0, 0.84, 0.42), "deep": Color(0.62, 0.43, 0.1),
+		"tint": Color(0.62, 0.43, 0.1, 0.16)}, # old gold: a rib arch over a star
+	{"name": "Vael", "metal": Color(0.32, 0.48, 0.98), "accent": Color(0.84, 0.88, 0.96), "deep": Color(0.06, 0.15, 0.6),
+		"tint": Color(0.06, 0.15, 0.6, 0.3)}, # sapphire, silver jewels: a drop in a ring
+	{"name": "Karst", "metal": Color(0.78, 0.3, 0.33), "accent": Color(1.0, 0.46, 0.16), "deep": Color(0.36, 0.03, 0.07),
+		"tint": Color(0.36, 0.03, 0.07, 0.36), "steel": true}, # maroon on black steel, an ember of orange: an anvil
+	{"name": "Nacre", "metal": Color(0.88, 0.7, 1.0), "accent": Color(1.0, 0.95, 0.9), "deep": Color(0.34, 0.1, 0.55),
+		"tint": Color(0.34, 0.1, 0.55, 0.3)}, # amethyst, pearl jewels: a shell
+	{"name": "Joker", "metal": Color(1.0, 0.76, 0.66), "accent": Color(1.0, 0.24, 0.3), "deep": Color(0.4, 0.1, 0.1),
+		"tint": Color(0, 0, 0, 0)}, # contraband
 ]
 const RANK_GOODS := {2: "Water", 3: "Salt", 4: "Ore", 5: "Grain", 6: "Glass", 7: "Parts", 8: "Silk", 9: "Medicine",
 		10: "Gold", 11: "Spice", 12: "Rose", 13: "Azure", 14: "Relics"}
@@ -98,6 +108,30 @@ var tint := Color(0, 0, 0, 0): # the suit's wash over the ground and plate (none
 	set(v):
 		tint = v
 		queue_redraw()
+var steel := false: # a steel name plate under the wash (Karst)
+	set(v):
+		steel = v
+		queue_redraw()
+## Under another card in an overlapped row (its right side hidden, so the top-right emblem with it): the small emblem
+## fades in under the rank, so a fanned hand still shows every card's house and no card ever shows it twice
+## (the user, 2026-12-23: "Why do they have the suit twice"). Set it on every card but the last or raised one.
+var covered := false:
+	set(v):
+		if v == covered:
+			return
+		covered = v
+		if _fade:
+			_fade.kill()
+		if is_inside_tree():
+			_fade = create_tween()
+			_fade.tween_property(self, "covered_k", 1.0 if v else 0.0, 0.18)
+		else:
+			covered_k = 1.0 if v else 0.0
+var covered_k := 0.0: # the small emblem's fade, 0..1
+	set(v):
+		covered_k = v
+		queue_redraw()
+var _fade: Tween
 var price := 0:
 	set(v):
 		price = v
@@ -149,6 +183,7 @@ func deal(s: int, r: int) -> void:
 		metal = SUITS[s].metal
 		accent = SUITS[s].accent
 		tint = SUITS[s].tint
+		steel = SUITS[s].get("steel", false)
 
 
 ## The good's name as shown and as its model and scene are found by.
@@ -321,7 +356,14 @@ func _marks(s: Vector2, lc: Color, ec: Color) -> void:
 	elif rank >= 2 and rank <= 14:
 		draw_texture_rect_region(tex, Rect2(NUM_ON.position * k, NUM_ON.size * k), numeral_rect(rank - 2), lc)
 	if suit >= 0 and suit < SUIT_COUNT:
-		draw_texture_rect_region(tex, Rect2(EMB_SMALL_ON.position * k, EMB_SMALL_ON.size * k), emblem_small_rect(suit), ec)
+		if covered_k > 0.0: # under another card: the house under the rank, on a bed of the dark card
+			var bed := Rect2(EMB_SMALL_BED.position * k, EMB_SMALL_BED.size * k)
+			draw_texture_rect_region(tex, bed, Rect2(Vector2(GROUND.position) + EMB_SMALL_BED.position, EMB_SMALL_BED.size), Color(1, 1, 1, covered_k))
+			if tint.a > 0.0:
+				draw_rect(bed, Color(tint.r, tint.g, tint.b, tint.a * covered_k))
+			var sc := ec
+			sc.a = covered_k
+			draw_texture_rect_region(tex, Rect2(EMB_SMALL_ON.position * k, EMB_SMALL_ON.size * k), emblem_small_rect(suit), sc)
 		draw_texture_rect_region(tex, Rect2(EMB_ON.position * k, EMB_ON.size * k), emblem_rect(suit), ec)
 
 
@@ -347,8 +389,8 @@ func _wash(s: Vector2, dim: Color) -> void:
 			Vector2(p.position.x + n, p.end.y)])
 	for i in plate.size():
 		plate[i] *= k
-	var pc := (metal if tint.a < 0.25 else Color(0.35, 0.36, 0.4)) * dim # (Karst: a steel plate under the orange)
-	pc.a = 0.2
+	var pc := (Color(0.35, 0.36, 0.4) if steel else Color(tint.r, tint.g, tint.b)) * dim # the house's deep colour (Karst: steel)
+	pc.a = 0.25 if steel else 0.5
 	draw_colored_polygon(plate, pc)
 
 

@@ -50,6 +50,8 @@ func _build() -> void:
 	elif "--big" in OS.get_cmdline_user_args():
 		for i in 3:
 			cards.append(_dealt(layer, [2, 1, 0][i], [7, 13, 14][i], Vector2(40 + i * 420, 70), Vector2(380, 633)))
+	elif "--suits" in OS.get_cmdline_user_args():
+		_suits(layer, cards)
 	elif "--flush" in OS.get_cmdline_user_args():
 		_flush(layer, cards)
 	elif "--deck" in OS.get_cmdline_user_args():
@@ -92,7 +94,30 @@ func _deck(layer: CanvasLayer, cards: Array) -> void:
 			var c := _dealt(layer, hand[i][0], hand[i][1], at + Vector2(i * step, 0), sz)
 			if i < hand.size() - 1:
 				c.set_meta("covered", true)
+				c.covered = true
 			cards.append(c)
+
+
+## --suits: the house colours: Karst 7, Vael King, Ossuren Ace large, a Queen of each house, the mixed hand of eight
+## and a five-card flush of each house (fanned at phone size, covered cards showing their small emblem), and one card
+## of each house whole at phone size, low over the planet.
+func _suits(layer: CanvasLayer, cards: Array) -> void:
+	var big := Vector2(228, 380)
+	for i in 3:
+		cards.append(_dealt(layer, [2, 1, 0][i], [7, 13, 14][i], Vector2(20 + i * 244, 20), big))
+	for s in 4:
+		cards.append(_dealt(layer, s, 12, Vector2(770 + s * 160, 20), Vector2(150, 250)))
+	var step := SMALL.x * 0.3
+	_fan(layer, cards, [[1, 2], [2, 5], [0, 7], [3, 9], [1, 10], [2, 11], [3, 12], [0, 14]], Vector2(1420, 290), step)
+	for s in 4:
+		var five := []
+		for r in [3, 6, 8, 12, 14]:
+			five.append([s, r])
+		_fan(layer, cards, five, Vector2(20 + s * 250, 430), step)
+	for s in 4:
+		cards.append(_dealt(layer, s, 9, Vector2(20 + s * 116, 700), SMALL))
+	for s in 4:
+		cards.append(_dealt(layer, s, 11, Vector2(520 + s * 116, 700), SMALL))
 
 
 ## --flush: telling the houses apart at true phone size: a mixed hand of eight fanned (only each card's left 30%
@@ -128,6 +153,7 @@ func _fan(layer: CanvasLayer, cards: Array, hand: Array, at: Vector2, step: floa
 		var c := _dealt(layer, hand[i][0], hand[i][1], at + Vector2(i * step, 0), SMALL)
 		if i < hand.size() - 1:
 			c.set_meta("covered", true)
+			c.covered = true
 		cards.append(c)
 
 
