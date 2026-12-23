@@ -17,6 +17,13 @@ extends Node
 ## crest to the screen's sides (the user's drawing: crest at ~57%, ~72% at the edges, on a portrait phone), and the
 ## tilt so the crest falls on the line. So every planet size, gas giants and moons come out alike.
 ## Cheap: nothing is drawn that flight doesn't draw; no traffic runs while docked (Main skips it). Numbers Claude's.
+##
+## **Upside down** (the user, 2026-12-23: "when you click land, it should flip upside so the planet and its hand come
+## down from the top, which feels more natural for a card game"): the view is rolled half round about its own axis, so
+## the planet hangs from the top, its lower edge bulging down to just over the deal row (TradeExchange.split_y). The
+## roll plays with the landing's drop (ROLL_TIME, the last of it, eased), the ease in finishes it if a tap skipped the
+## drop, and the lift-off rolls it back over the ease out. The pose is solved unrolled for the mirrored crest and
+## rolled after; blends are done unrolled and rolled by the eased angle, so nothing turns the long way.
 
 const EASE_IN := 1.6 # s
 const EASE_OUT := 1.2 # s
@@ -25,6 +32,9 @@ const EDGE_DROP := 0.15 # how much lower the horizon is at the screen's sides th
 const EDGE_DROP_WIDE := 0.2 # held sideways (the sides are further out)
 const SUN_NEAR := 35.0 # degrees: the camera's spot is moved round to within this of the sun-facing point (a lit view)
 const BELOW_LINE := 0.006 # the crest just under the line (share of height), so the shop's goods stand on the planet
+const FLIP := true # the planet hangs from the top (TradeExchange.HOLD_TOP false); false: the old view, planet below
+const ROLL_TIME := 1.4 # s: the half roll, over the end of the landing's drop
+const CREST_FLIP := 0.45 # rolled, on other pages: the planet's lower edge at this share from the top
 
 var port: PortUI
 var _in := -1.0 # seconds since the docked view started, -1 when not docked
@@ -37,6 +47,8 @@ var _i := -1
 var _hid_ship := false # the docked ship is hidden while the view is up (it stood in front of the panels)
 var _key := Vector4.ZERO # the last solve's inputs and answer (it only changes with the screen or the line)
 var _ab := Vector2.ZERO
+var _roll := 0.0 # the roll on the camera now (0 .. PI)
+var _roll_from := 0.0 # the roll when the docked view started (a skipped landing's part roll)
 
 
 func _init() -> void:
@@ -74,13 +86,15 @@ func _process(delta: float) -> void:
 		if _in < 0.0 or _i != m.docked_at:
 			_in = 0.0
 			_i = m.docked_at
-			_from = m.cam.global_transform
+			_roll_from = _roll
+			_from = _rolled(m.cam.global_transform, -_roll) # (unrolled; the roll is eased on its own)
 		_in += delta
 		_t += delta
 		_out = -1.0
 		var want := pose(m, _i)
 		var e := _smoother(_in / EASE_IN)
-		_last = _blend(m, _from, want, e) if e < 1.0 else want
+		_roll = lerpf(_roll_from, PI, e) if FLIP else 0.0
+		_last = _rolled(_blend(m, _from, want, e) if e < 1.0 else want, _roll)
 		m.cam.global_transform = _last
 		if e > 0.5:
 			_clear_sky(m)
@@ -96,17 +110,43 @@ func _process(delta: float) -> void:
 	if _in >= 0.0:
 		_in = -1.0
 		_out = 0.0 if m.state == Main.S.FLY else -1.0 # (into the chart or the end card: theirs to place)
+		if _out < 0.0:
+			_roll = 0.0
 	if _out < 0.0:
+		_land_roll(m)
 		return
 	if m.state != Main.S.FLY:
 		_out = -1.0
+		_roll = 0.0
 		return
 	_out += delta
 	var e := _smoother(_out / EASE_OUT)
 	if e >= 1.0:
 		_out = -1.0
+		_roll = 0.0
 		return
-	m.cam.global_transform = _blend(m, _last, m.cam.global_transform, e)
+	var from_roll := PI if FLIP else 0.0
+	_roll = from_roll * (1.0 - e)
+	m.cam.global_transform = _rolled(_blend(m, _rolled(_last, -from_roll), m.cam.global_transform, e), _roll)
+
+
+## The landing's drop rolls the view half round over its last ROLL_TIME (Main's _land, _land_dir, _land_t, read only).
+func _land_roll(m: Main) -> void:
+	if not FLIP or m._land < 0 or m._land_dir <= 0 or m.bot:
+		_roll = 0.0
+		return
+	var left: float = (1.0 - m._land_t) * m.land_time # seconds of the drop to go
+	var u := clampf(1.0 - left / ROLL_TIME, 0.0, 1.0)
+	_roll = PI * _smoother(u)
+	if _roll > 0.0:
+		m.cam.global_transform = _rolled(m.cam.global_transform, _roll)
+
+
+## A camera turned by a about its own view axis.
+static func _rolled(t: Transform3D, a: float) -> Transform3D:
+	if absf(a) < 1e-6:
+		return t
+	return Transform3D(t.basis * Basis(Vector3.BACK, a), t.origin)
 
 
 ## Keeps the docked world's satellites and stations out of the view behind the page (one drifted through the cargo
@@ -177,8 +217,10 @@ func pose(m: Main, i: int) -> Transform3D:
 		line = port._exchange.split_y()
 	if line > 0.0:
 		_crest = clampf(line / maxf(vp.y, 1.0) + BELOW_LINE, 0.3, 0.8)
+		if FLIP: # (rolled after: solved for the mirrored place, the lower edge just over the line)
+			_crest = clampf(1.0 - (line / maxf(vp.y, 1.0) - BELOW_LINE), 0.2, 0.8)
 	elif not (port != null and port.visible and port.tab == 0):
-		_crest = CREST # (other pages: the drawing's place; the market keeps its line's)
+		_crest = 1.0 - CREST_FLIP if FLIP else CREST # (other pages: the drawing's place; the market keeps its line's)
 	var drop := EDGE_DROP if portrait else EDGE_DROP_WIDE
 	var tf := tan(deg_to_rad(m.cam.fov) * 0.5)
 	var th := tf if m.cam.keep_aspect == Camera3D.KEEP_WIDTH else tf * vp.x / maxf(vp.y, 1.0)

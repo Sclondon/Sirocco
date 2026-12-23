@@ -1084,6 +1084,21 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   bronze rail on two arms spanning the hand, a smaller idle engine glow, a slow drift), `tools/build_hold.py`,
   `assets/models/hold/hold.glb`, `art/hold/hold.blend`, `tools/hold_shots.gd`. `PortUI.HOLD_SCENE = false` turns
   it off (the port's owner's switch). v1 (a bay box over a hidden hull) was rejected before it.
+  **Turned over: the planet on top, your hand near you** (the user, 2026-12-23: "The planet being on the bottom for
+  trading seems backwards, when you click land, it should flip upside so the planet and its hand come down from the
+  top, which feels more natural for a card game"; it replaced their "your cargo is on top, and the planets items
+  below"). `TradeExchange.HOLD_TOP` false, `flip()` while upright: top to bottom the planet's cards (from `TOP_SAFE`
+  40 down, taken ones come down toward the line), its name, the deal row, your hand standing in its tray on the lip
+  (`HAND_MAX_FLIP` 0.46 of the room), the sets and sort keys with your emblem and parts just over the readouts, PortUI's
+  header as the tray's lower rim (`PortUI._header_under` moves it under the page on that page only), the tabs. Cards
+  going out rise toward the line (set names over them); pulls up sell, down buy; the tray comes up from under the
+  screen in the entrance (`tray_from`), the planet's cards come down out of the planet face down and turn over.
+  Sideways stays hand left, planet right (Claude's pick: top and bottom leaves too little height at 844x390).
+  **The view rolls half round** (`PortView.FLIP`): over the last `ROLL_TIME` (1.4 s) of the landing's drop (it reads
+  Main's `_land`, `_land_dir`, `_land_t`), finished by the ease in if a tap skipped it, rolled back over the ease out
+  with the lift-off; the pose is solved for the mirrored crest and rolled, so the planet hangs from the top with its
+  lower edge just over the deal row (`split_y` is the row's top); other pages `CREST_FLIP` 0.45. Stars and haze are
+  upside down there. Stills `card_trade_shots.gd --hands=2,7,10 --tables=3,6`. Layout numbers Claude's.
   **The card trade screen** (2026-12-23; the goods exchange above is retired in
   `scripts/ui/retired/trade_exchange_goods_v2.gd.txt`): `TradeExchange` deals your hand (`RunState.hand`, 7-12 by
   hull, `capacity()`) and the planet's table (at most six, rows of three under the line). Held upright the hand is

@@ -39,7 +39,12 @@ signal paid(before: int, after: int) # a deal went through: the money before and
 signal cue(what: String)
 signal part_lit(id: String) # a fitted part's step dropped into the deal's value (PortUI lights its plate on the rim)
 
-const HOLD_TOP := true # the hand above the planet's cards (the user's call)
+## The planet over the table, your hand near you (the user, 2026-12-23: "The planet being on the bottom for trading
+## seems backwards, when you click land, it should flip upside so the planet and its hand come down from the top, which
+## feels more natural for a card game"; it replaced "your cargo is on top, and the planets items below"). Held upright:
+## the planet's cards, its name, the deal row, your hand in its tray, PortUI's header as the tray's lower rim, the tabs.
+## Sideways the hand stays left. true puts the hand back on top.
+const HOLD_TOP := false
 const DRAG_START := 16.0 # UI units before a press becomes a pull
 const CARD_W := 0.6 # cards are 3:5
 const CARD_H_MAX := 360.0
@@ -53,6 +58,9 @@ const LIP_KEY := 96.0 # the sort and sets keys at the lip's ends
 const LIP_H := 30.0 # the tray's front lip
 const TRAY_PAD := 26.0 # the tray's sides (clear of the frame's posts)
 const HAND_MAX := 0.4 # the tray never takes more than this share of the page's free height (the planet's cards keep the rest)
+const HAND_MAX_FLIP := 0.46 # (planet on top: the hand near the thumbs, larger)
+const BOT_BAND := LIP_KEY + 10.0 # (planet on top) the sets and sort keys' band under the lip, over the rim
+const TOP_SAFE := 40.0 # (planet on top) clear over the planet's cards: a phone's status bar or notch
 const HAND_STEP := 0.36 # the tray is sized so a full hold's cards stand this share of a card apart
 const GAP := 10.0
 const STRIP_H := 112.0
@@ -95,6 +103,8 @@ var _scrolling := false
 var _scroll_from := 0.0
 var _overlap := false # the hand's cards overlap (only the last shows its model)
 var _feet := 0.0 # the hand's cards' feet (hold units): the lip stands here
+var _tray_y := 0.0 # the tray's home top (hold units; the entrance moves it from there)
+var _tray_at := -1e9
 var _row_end := -1.0 # (set_rim) the foot of the rim's readouts, canvas y; < 0: none
 var _keys_mid := 0.0 # (hold units) the middle of the sets and sort keys' line, when _keys_up (in the rim or at the tray's top)
 var _keys_up := false
@@ -530,8 +540,20 @@ func _share() -> void:
 	var inner := size.x - TRAY_PAD * 2.0
 	var cw := minf(CARD_H_MAX * CARD_W, inner / (1.0 + (maxi(places, 1) - 1) * HAND_STEP))
 	var need := minf(_top_band + cw / CARD_W * (1.0 + DROP) + LABEL_H, room * HAND_MAX)
+	if flip():
+		need = minf(BOT_BAND + LIP_H * 0.6 + cw / CARD_W * (1.0 + DROP) + LABEL_H, room * HAND_MAX_FLIP)
 	_hold.size_flags_stretch_ratio = need
 	_shop.size_flags_stretch_ratio = room - need
+
+
+## Held upright with the planet on top (HOLD_TOP false): the hand at the foot, its cards going out rising to the line.
+func flip() -> bool:
+	return stacked and not HOLD_TOP
+
+
+## The hand comes first (top, or left held sideways).
+func _hand_first() -> bool:
+	return HOLD_TOP or not stacked
 
 
 func _place_parts() -> void:
@@ -539,9 +561,9 @@ func _place_parts() -> void:
 		if c.get_parent() != null:
 			c.get_parent().remove_child(c)
 	_split.vertical = stacked
-	_split.add_child(_hold if HOLD_TOP else _shop)
+	_split.add_child(_hold if _hand_first() else _shop)
 	_split.add_child(_strip)
-	_split.add_child(_shop if HOLD_TOP else _hold)
+	_split.add_child(_shop if _hand_first() else _hold)
 	_strip_row.vertical = not stacked
 	_strip_row.custom_minimum_size = Vector2(0, STRIP_H) if stacked else Vector2(STRIP_W, 0)
 	_strip.alignment = BoxContainer.ALIGNMENT_BEGIN if stacked else BoxContainer.ALIGNMENT_CENTER
@@ -565,7 +587,7 @@ func _lay_hand() -> void:
 	var n := _order.size()
 	# the sets and sort keys in the rim's band under its readouts (the coordinator: "the band under money, hold and
 	# fuel is empty"), the cards just under them; held sideways at the tray's top; else under the lip's ends
-	var in_rim := _rim.has_area() and _row_end > 0.0
+	var in_rim := _rim.has_area() and _row_end > 0.0 and not flip()
 	var keys_top := not stacked and not in_rim
 	var key_y := 0.0
 	_top_band = KEY_BAND
@@ -575,9 +597,17 @@ func _lay_hand() -> void:
 	elif keys_top:
 		key_y = TRAY_PAD * 0.5
 		_top_band = key_y + LIP_KEY + KEY_BAND
-	_keys_up = in_rim or keys_top
+	if flip(): # the keys' band at the foot, down into the rim's empty top, just over its readouts
+		key_y = h - BOT_BAND + 4.0
+		if _rim.has_area() and _row_end > 0.0: # (set_rim's row_end is the readouts' top here)
+			var rt := (_hold.get_global_transform_with_canvas().affine_inverse() * Vector2(0, _row_end)).y
+			key_y = minf(rt - LIP_KEY - 2.0, h - LIP_KEY * 0.5)
+		_top_band = LABEL_H
+	_keys_up = in_rim or keys_top or flip()
 	_keys_mid = key_y + LIP_KEY * 0.5
 	var room := h - LABEL_H - _top_band
+	if flip():
+		room = key_y - 6.0 - LIP_H * 0.6 - LABEL_H
 	var rows := 1
 	var fit := _row_fit(n, minf(room / (1.0 + DROP), CARD_H_MAX), inner)
 	if not stacked:
@@ -597,6 +627,9 @@ func _lay_hand() -> void:
 	var pitch := ch * (1.0 + DROP) # (a row and the gap its cards going out drop into)
 	var y_top := _top_band + room - rows * pitch # (anchored to the foot, the lip just under the last row)
 	_feet = y_top + (rows - 1) * pitch + ch
+	if flip():
+		_feet = key_y - 6.0 - LIP_H * 0.6
+		y_top = _feet - ch
 	var shown := _joins_shown()
 	for k in _hcards.size():
 		var t := _hcards[k]
@@ -609,7 +642,14 @@ func _lay_hand() -> void:
 		var cnt := mini(per, n - row * per)
 		var x0 := TRAY_PAD + (inner - (cw + (cnt - 1) * step)) * 0.5
 		var y := y_top + row * pitch
-		if give.has(i):
+		if flip(): # (all toward the line: going out highest)
+			if give.has(i):
+				y -= DROP * ch
+			elif raised.has(i):
+				y -= RAISE * ch * 0.5
+			elif shown.has(i):
+				y -= RAISE * ch * 0.25
+		elif give.has(i):
 			y += DROP * ch
 		elif raised.has(i):
 			y -= RAISE * ch
@@ -632,13 +672,18 @@ func _lay_hand() -> void:
 		if not t.has_meta("placed"):
 			t.position = t.get_meta("home")
 			t.set_meta("placed", true)
-	_tray.position = Vector2.ZERO
+	_tray_y = 0.0
 	_tray.size = Vector2(w, _feet + LIP_H * 0.6)
+	if flip(): # from over the cards' heads down to the rim's foot (Tray.fit reaches it)
+		_tray_y = y_top - 18.0
+		_tray.size = Vector2(w, h - _tray_y)
+	_tray.position = Vector2(0, _tray_y + (_tray.position.y - _tray_at if _tray_at > -1e8 else 0.0))
+	_tray_at = _tray_y
 	_tray.fit()
 	_tray.queue_redraw()
 	_lip.position = Vector2(0, _feet - LIP_H * 0.4)
 	_lip.size = Vector2(w, LIP_H)
-	var ky := key_y if in_rim or keys_top else _feet + LIP_H * 0.45 # (in the rim's band or the tray's top, else under the lip)
+	var ky := key_y if in_rim or keys_top or flip() else _feet + LIP_H * 0.45 # (in the rim's band or the tray's top, else under the lip)
 	_sets_b.position = Vector2(TRAY_PAD * 0.5, ky)
 	_sort_b.position = Vector2(w - TRAY_PAD * 0.5 - LIP_KEY, ky)
 	_burn_panel.reset_size()
@@ -667,7 +712,8 @@ func _lay_table() -> void:
 	var n := _table_sig.size()
 	var per := mini(maxi(n, 1), 3) # (rows of three: a planet lays out at most six, the user's rule)
 	var rows := maxi(1, ceili(float(n) / per))
-	var ch := minf((h - GAP * (rows - 1)) / (rows + TAKE), CARD_H_MAX)
+	var top := TOP_SAFE if flip() else 0.0
+	var ch := minf((h - top - GAP * (rows - 1)) / (rows + TAKE), CARD_H_MAX)
 	var cw := ch * CARD_W
 	if per * cw + (per - 1) * GAP > w:
 		cw = (w - (per - 1) * GAP) / per
@@ -682,6 +728,8 @@ func _lay_table() -> void:
 		var in_row := mini(per, n - r * per)
 		var x0 := (w - (in_row * (cw + GAP) - GAP)) * 0.5
 		var y := TAKE * ch + r * (ch + GAP) - (TAKE * ch if take.has(i) else 0.0)
+		if flip(): # (hanging from the planet: taken ones come down toward the line)
+			y = top + r * (ch + GAP) + (TAKE * ch if take.has(i) else 0.0)
 		t.size = Vector2(cw, ch)
 		t.pivot_offset = t.size * 0.5
 		t.set_meta("home", Vector2(x0 + (i % per) * (cw + GAP), y))
@@ -698,6 +746,8 @@ func _lay_table() -> void:
 func split_y() -> float:
 	if not is_visible_in_tree() or not stacked:
 		return -1.0
+	if flip():
+		return _strip.get_global_rect().position.y # (the planet's lower edge just over the deal row)
 	return _strip.get_global_rect().end.y
 
 
@@ -713,9 +763,14 @@ func set_rim(r: Rect2, row_end := -1.0) -> void:
 	_lay_hand()
 
 
-## How far down the tray has come in the entrance (0 above the screen, 1 in place), for PortUI's header.
+## How far the tray has come in the entrance (0 off the screen, 1 in place), for PortUI's header.
 func tray_k() -> float:
 	return _out(phase(0.0, 0.28))
+
+
+## Where the tray starts in the entrance, UI units off its place: up from under the screen with the planet on top.
+func tray_from() -> float:
+	return 900.0 if flip() else -900.0
 
 
 ## The deny/leave key's place on screen (canvas), so PortUI can stand its leave key there on the other pages.
@@ -1462,7 +1517,7 @@ func _release(at: Vector2) -> void:
 				burn_mode(false)
 			return
 		var ch := _hand_ch
-		var toward := d.y + (d.x if not stacked else 0.0)
+		var toward := (-d.y if flip() else d.y) + (d.x if not stacked else 0.0)
 		if not pulled:
 			if give.has(i):
 				undeal(i)
@@ -1484,7 +1539,7 @@ func _release(at: Vector2) -> void:
 		if k >= _table_sig.size():
 			return
 		var ch := _table_ch
-		var toward := -d.y - (d.x if not stacked else 0.0)
+		var toward := (d.y if flip() else -d.y) - (d.x if not stacked else 0.0)
 		if not pulled:
 			toggle_take(k)
 		elif take.has(k):
@@ -1512,8 +1567,8 @@ func _end_finger() -> void:
 func _past_line(at: Vector2, from_hand: bool) -> bool:
 	var r := _strip.get_global_rect()
 	if stacked:
-		return at.y > r.get_center().y if from_hand == HOLD_TOP else at.y < r.get_center().y
-	return at.x > r.get_center().x if from_hand == HOLD_TOP else at.x < r.get_center().x
+		return at.y > r.get_center().y if from_hand == _hand_first() else at.y < r.get_center().y
+	return at.x > r.get_center().x if from_hand == _hand_first() else at.x < r.get_center().x
 
 
 func _ui_px() -> float:
@@ -1760,8 +1815,9 @@ func _anim() -> void:
 		dust = (look.get("dot", look.get("chart", dust)) as Color).lerp(Color.WHITE, 0.3)
 	# the tray first, down from the top (PortUI moves its header, the rim, by the same tray_k)
 	var tk := tray_k()
-	var drop := -(1.0 - tk) * 900.0 # (PortUI drops its header, the rim, by the same)
-	_tray.position.y = drop
+	var drop := tray_from() * (1.0 - tk) # (PortUI moves its header, the rim, by the same)
+	_tray.position.y = _tray_y + drop
+	_tray_at = _tray_y
 	_lip.position.y = _feet - LIP_H * 0.4 + drop
 	_tray.modulate.a = minf(1.0, tk * 2.0)
 	_lip.modulate.a = _tray.modulate.a
@@ -1809,7 +1865,7 @@ func _anim() -> void:
 						c.face_down = false
 				continue
 			if side == 1:
-				c.position = home + Vector2(0, (1.0 - _out(e)) * RISE)
+				c.position = home + Vector2(0, (1.0 - _out(e)) * (-RISE if flip() else RISE)) # (out of the planet)
 				c.scale = Vector2(1.0, 0.85 + 0.15 * _back(e))
 				if c.face_down and e > 0.3 and _u_rate > 0.0 and not c.has_meta("turned"):
 					c.set_meta("turned", true)
@@ -1967,6 +2023,17 @@ class _Tray extends Control:
 			_frame.add_theme_stylebox_override("panel", Kit.box("frame", Color.WHITE, false, skin))
 			_well.add_theme_stylebox_override("panel", Kit.box("inset", Color.WHITE, false, skin))
 		var inv := get_global_transform().affine_inverse()
+		if ex.flip(): # the rim (the header) under the cards: the frame from over their heads to the rim's foot
+			inv = (ex._hold.get_global_transform() * Transform2D(0.0, Vector2(0, ex._tray_y))).affine_inverse() # (at home)
+			var foot := ((inv * ex._rim.end).y + 6.0) if ex._rim.has_area() else size.y
+			_frame.position = Vector2.ZERO
+			_frame.size = Vector2(size.x, foot) / K
+			var rim_top := ((inv * ex._rim.position).y - 4.0) if ex._rim.has_area() else foot - 10.0
+			var wr := Rect2(TRAY_PAD * 0.5, 10.0, size.x - TRAY_PAD, rim_top - 10.0)
+			_well.visible = wr.size.y > 20.0
+			_well.position = wr.position
+			_well.size = wr.size / K
+			return
 		var top := 0.0
 		if ex._rim.has_area():
 			top = (inv * ex._rim.position).y - 6.0
@@ -1988,7 +2055,7 @@ class _Tray extends Control:
 			var parts: Array = run.parts
 			var now := Time.get_ticks_msec()
 			var on_line := ex._keys_up
-			var y := ex._keys_mid if on_line else _well.position.y + 2.0
+			var y := (ex._keys_mid - ex._tray_y if on_line else _well.position.y + 2.0)
 			var x0 := size.x - TRAY_PAD * 0.5 - LIP_KEY - 40.0 if on_line else size.x - 52.0
 			for k in parts.size():
 				var id := String(parts[k])
@@ -2009,7 +2076,8 @@ class _Tray extends Control:
 		var c := TEAL
 		c.a = 0.55 + 0.25 * sin(Time.get_ticks_msec() / 120.0)
 		var w := Rect2(_well.position, _well.size * K)
-		draw_texture_rect(_tex, Rect2(w.position + Vector2(0, w.size.y - 30.0), Vector2(w.size.x, 50.0)), false, c)
+		var gy := w.position.y - 20.0 if ex.flip() else w.position.y + w.size.y - 30.0 # (the edge toward the line)
+		draw_texture_rect(_tex, Rect2(Vector2(w.position.x, gy), Vector2(w.size.x, 50.0)), false, c)
 
 
 ## The tray's front lip over the cards' feet: a bronze bar (the kit's button bronze at half weight) with a lamp per place
@@ -2113,6 +2181,7 @@ class _Marks extends Control:
 				var lo := INF
 				var hi := -INF
 				var foot := -INF
+				var head := INF
 				for i: int in m.cards:
 					var k := ex._order.find(i)
 					if k < 0:
@@ -2121,12 +2190,15 @@ class _Marks extends Control:
 					lo = minf(lo, r.position.x)
 					hi = maxf(hi, r.end.x)
 					foot = maxf(foot, r.end.y)
+					head = minf(head, r.position.y)
 				if lo == INF:
 					continue
 				var name_ := String(Cards.KIND_NAME.get(m.kind, m.kind))
 				var fs := 32
 				var w := FONT.get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 				var at := Vector2((lo + hi) * 0.5 - w * 0.5, foot + FONT.get_ascent(fs) + 2.0)
+				if ex.flip(): # (over them: under them is the rest of the hand)
+					at.y = head - FONT.get_descent(fs) - 4.0
 				var col: Color = WANT_GOLD if bool(m.wanted) else TEAL
 				draw_string_outline(FONT, at, name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.75))
 				draw_string(FONT, at, name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
@@ -2139,6 +2211,8 @@ class _Marks extends Control:
 				continue
 			var r := _rect(t, inv)
 			var c := r.position + Vector2(r.size.x * 0.5, -r.size.x * 0.05)
+			if ex.flip(): # (at its foot, toward your hand)
+				c.y = r.end.y + r.size.x * 0.05
 			var s := r.size.x * 0.06 * (1.0 if ex._touch_hint != i else 1.4)
 			var col := TEAL
 			col.a = pulse

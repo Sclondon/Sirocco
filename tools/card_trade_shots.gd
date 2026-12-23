@@ -7,6 +7,7 @@ extends SceneTree
 
 var out := "user://card_trade_shots"
 var hands := [8]
+var tables := [-1] # --tables=3,6: the planet's table cut or filled to these sizes for the hand stills
 var build := false
 var timing := false
 var touch := false
@@ -20,6 +21,8 @@ func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			out = a.substr(6)
+		elif a.begins_with("--tables="):
+			tables = Array(a.substr(9).split(",")).map(func(s: String) -> int: return int(s))
 		elif a.begins_with("--hands="):
 			hands = Array(a.substr(8).split(",")).map(func(s: String) -> int: return int(s))
 		elif a == "--build":
@@ -286,13 +289,21 @@ func _run() -> void:
 		print("DONE")
 		quit()
 		return
+	var full: Array = (main.run.tables[port.planet] as Array).duplicate()
 	for n in hands:
-		_set_hand(n)
-		ex.enter(TradeExchange.ENTER_TIME)
-		await _wait(TradeExchange.ENTER_TIME + 0.4)
-		ex.finish()
-		await _frames(4)
-		await _shot("%s_hand%02d" % [tag, n])
+		for tn: int in tables:
+			if tn > 0:
+				var tb: Array = []
+				for k in tn:
+					tb.append(full[k % full.size()] if not full.is_empty() else Cards.make(k % 4, 2 + k))
+				main.run.tables[port.planet] = tb
+			_set_hand(n)
+			ex.enter(TradeExchange.ENTER_TIME)
+			await _wait(TradeExchange.ENTER_TIME + 0.4)
+			ex.finish()
+			await _frames(4)
+			await _shot("%s_hand%02d%s" % [tag, n, "" if tn < 0 else "_t%d" % tn])
+	main.run.tables[port.planet] = full
 	# a set lit up: the two sevens (and the 4-5-6 run) going out, one card raised
 	_set_hand(hands[0] if hands[0] >= 8 else 8)
 	await _frames(3)

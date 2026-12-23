@@ -909,15 +909,16 @@ func _step_tray() -> void:
 		_header_home = _header.position # (laid out afresh by its box)
 		_header_dy = 0.0
 	_set_slim(on)
+	_header_under(on and _exchange.flip())
 	if on:
 		var k := _exchange.tray_k()
-		_header_dy = -(1.0 - k) * 900.0
+		_header_dy = (1.0 - k) * _exchange.tray_from()
 		_header.self_modulate.a = 0.0
 		_header.modulate.a = minf(1.0, k * 2.0)
 		var r := _header.get_global_rect()
 		var lift := (_header.position.y - _header_home.y) * _body.scale.y
 		r.position.y -= lift
-		_exchange.set_rim(r, _r2.get_global_rect().end.y - lift)
+		_exchange.set_rim(r, (_r2.get_global_rect().position.y if _exchange.flip() else _r2.get_global_rect().end.y) - lift)
 	else:
 		_header_dy = 0.0
 		_header.self_modulate.a = 1.0
@@ -938,6 +939,19 @@ func _step_tray() -> void:
 				r = Rect2(Vector2(20, _tabs.get_global_rect().position.y - 120.0), Vector2(96, 96) * _body.scale)
 			_leave_b.position = r.position
 			_leave_b.size = r.size
+
+
+## With the planet on top (TradeExchange.flip) the header is the tray's lower rim: just over the tabs, under the page.
+func _header_under(on: bool) -> void:
+	if landscape or _header.get_parent() != _box:
+		return
+	var at := _pages.get_index() + (1 if on else -1)
+	if on and _dock.get_parent() == _box:
+		at = maxi(at, _dock.get_index())
+	if (_header.get_index() > _pages.get_index()) == on:
+		return
+	_box.move_child(_header, clampi(at if on else _pages.get_index(), 0, _box.get_child_count() - 1))
+	_header_set = Vector2(-1e9, -1e9) # (its home is read afresh)
 
 
 static func _canvas_rect(c: Control) -> Rect2:
