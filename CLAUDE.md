@@ -811,6 +811,21 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   the loser); a fight left standing 75 s, or left behind by the player, breaks off with no winner; survivors
   `Traffic.depart`. Out of sight nothing is fought (the territory tick is the war). Check `tools/skirmish_check.gd`
   (fails 0; `--clip`): ~1500 frames a fight, static memory +4 MB while one runs (the house models). Numbers and the design mix Claude's picks.
+- **Decision: towed hands are one MultiMesh of camera-facing cards** (the user, relayed 2026-12-23: "The npc traders
+  should be real traders, and should haul their hands behind them", "You should haul your hand behind you as well").
+  `scripts/card_tow.gd` (`CardTow`, `Lanes.tow`): every lane trader drawn as a model tows its hand (`g.hand` once
+  the traders' data feeds it, else a made-up hand seeded by the group) in a line behind its stern on a thin cable,
+  card height `TRADER_CARD` (0.55) of its length, follow-the-leader so it trails through turns, sized with the
+  model (FarSize). The player tows `run.hand` (up to 12) in a shallow V below and to the sides, in trade-screen
+  order, alternate cards per side (`_slots`: each card eased to its place in the ship's frame, farther ones
+  lagging, so the V swings through turns); it stretches with speed, gathers while folding, fades near the camera
+  and over the console, and is only drawn in flight, the chart and encounters (not the title or faction screen).
+  Convoys and patrols tow nothing. One draw: a QuadMesh MultiMesh with custom data (rank, suit, scene, alpha) and
+  `shaders/tow_card.gdshader`, which composes the card from the cards atlas (`GoodsCard.atlas()`) as the trade
+  screen's cards look, without names or prices; the joker is dimmer except in your own tow. Why: the user's ask;
+  a card per instance in one MultiMesh is the cheap way to draw many (one program, one draw); the shader is new
+  because a card is built from several atlas regions per instance. Stills `tools/tow_shots.gd` (`--clip`). Not yet:
+  ports (drop off, rise), scattering, buying or selling into the tow. Look and numbers Claude's.
 - **Spice is fuel** (the user, 2026-12-21; DESIGN.md "Spice is fuel"): `RunState.fuel` / `fuel_max()` / `dry()` /
   `burn()` / `fill(p)` / `fill_cost(p)` / `tow_cost(d)`, `Data.burn`, `Data.SPICE`, `Data.spice_worlds()`,
   `Data.spice_markup(p)`, `Data.system_danger(s)`; Main burns it each flying frame (`_burn_fuel`) and offers the tow

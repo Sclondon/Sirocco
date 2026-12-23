@@ -85,6 +85,7 @@ const CALL_GIVE_UP := 40.0
 const ATTACK_REACH := 320.0
 var _inspected := -1000.0 # the day of the last inspection call
 var skirmish: Skirmish # holder against rival in a contested system, near the player (scripts/skirmish.gd)
+var tow: CardTow # the hands hauled behind traders and the player (scripts/card_tow.gd)
 const PATROL_HP := 45.0 # a warship turned on you (a pirate has 30)
 const BANNER_K := 0.45 # a banner light's size against the warship's widest (was 0.3; "half as big again")
 
@@ -136,6 +137,11 @@ func build() -> void:
 	skirmish = Skirmish.new()
 	skirmish.main = main
 	add_child(skirmish)
+	tow = CardTow.new()
+	tow.lanes = self
+	tow.main = main
+	add_child(tow)
+	tow.setup()
 	_build_routes()
 	_build_groups()
 	_build_outposts()
