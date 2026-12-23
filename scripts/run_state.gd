@@ -30,6 +30,8 @@ static var HOLD_CARDS := {"Drifter": 7, "Veil": 7, "Lancer": 8, "Mantle": 8, "Re
 const HOLD_LEVELS := 1 # hold upgrades on offer (each +HOLD_STEP)
 const HAND_MAX := 12 # never more cards than this, upgrades, parts and traits included
 const SPICE_HOME_K := 6.0 # a spice world deals face cards of its holder's suit this much more often
+const SPICE_OTHER_K := 0.3 # the other three spices at a spice world
+const SPICE_ELSE_K := 0.4 # a spice anywhere but a spice world
 static var days_total := DAYS # the run's length (a var so tools can try 110)
 
 var gold := START_GOLD
@@ -165,6 +167,19 @@ func card_sell(p: int, c: int) -> int:
 	return maxi(1, roundi(b * pow(float(price(p, g)) / b, LEAN_POW) * Cards.LOT))
 
 
+
+## What hand card i fetches at port p before sets: card_sell, and for Ossuren (its "haul" trait) more the farther it
+## was carried from where it was bought: +HAUL_PER per 1,000 between the two systems, up to HAUL_MAX.
+func sell_value(p: int, i: int) -> int:
+	return roundi(card_sell(p, hand[i]) * haul_k(p, i))
+
+
+func haul_k(p: int, i: int) -> float:
+	if trait_of(side) != "haul" or i < 0 or i >= hand_from.size() or int(hand_from[i][0]) < 0:
+		return 1.0
+	var d := Data.planet_pos(p).distance_to(Data.planet_pos(int(hand_from[i][0])))
+	return 1.0 + minf(HAUL_MAX, HAUL_PER * d / 1000.0)
+
 ## What card c costs off port p's table.
 func card_price(p: int, c: int) -> int:
 	return maxi(1, roundi(card_sell(p, c) * BUY_K * (Cards.HAGGLE_K if parts.has("haggler") else 1.0) * rep_price(p)))
@@ -208,7 +223,7 @@ func quote(p: int, take: Array, give: Array) -> Dictionary:
 	var why := ""
 	for i in give:
 		cs.append(hand[i])
-		vals.append(card_sell(p, hand[i]))
+		vals.append(sell_value(p, i))
 		if not can_sell_here(p, i):
 			why = "here"
 	var part := Cards.partition(cs, vals, want_now(p), mods())
@@ -282,7 +297,7 @@ func approve(p: int, take: Array, give: Array) -> bool:
 	return true
 
 
-## Burns a spice card (J, Q, K) from the hand into the tank, only when the player chooses (the user's "Spice should
+## Burns a spice card (J, Q, K, A) from the hand into the tank, only when the player chooses (the user's "Spice should
 ## work as gas for ships"; never by itself). Returns the tank units added (0: not a spice card, or the tank is full).
 func burn_card(i: int) -> float:
 	if i < 0 or i >= hand.size():
@@ -375,8 +390,6 @@ func mods() -> Dictionary:
 					charters.append(int(id.substr(8)))
 	if not charters.is_empty():
 		m.charters = charters
-	if trait_of(side) == "haul":
-		m.haul = HAUL_K
 	if trait_of(side) == "patron" and not m.has("patron"):
 		m.patron = NACRE_WANT_K
 	return m
@@ -605,7 +618,7 @@ const TERR_CONTEST := 0.35 # past this gain a system is contested (deals the riv
 const NEUTRAL_SHARE := 0.33 # free systems never fall below this share of the contested ones
 const LEAD_MAX := 9 # no faction holds more than this many systems (seats counted)
 const PUSH_EASE := 0.96 # pushed influence fades by this a day
-static var INF_K := 0.05 # push per unit of a set's strength (its multiplier over a single)
+static var INF_K := 0.09 # push per unit of a set's strength (its multiplier over a single)
 const INF_SIDE := 1.5 # your own side's sets count this much more
 const INF_CONTESTED := 2.0 # ... and a contested system's this much
 const INF_ORDER := 0.3 # push for the poster round a met order's port
@@ -751,6 +764,12 @@ func _change(s: int, to: int) -> void:
 		if to >= 0:
 			rep_event(to, 8.0, "Helped take %s" % n)
 	_player_push.erase(s)
+	for p in Data.markets(): # a spice world's spice cards take its new holder's suit
+		if Data.planet_system(p) == s and Data.PLANETS[p].get("spice", false) and to >= 0:
+			for l: Array in [stocks[p], tables[p]]:
+				for j in l.size():
+					if not Cards.is_joker(int(l[j])) and Data.is_spice(Cards.good(int(l[j]))):
+						l[j] = Cards.make(to, Cards.rank(int(l[j])))
 
 
 ## Is system s contested (its rival far on), and by whom (-1 none)? Contested ports deal the rival's suit too.
@@ -855,12 +874,14 @@ func _order_met(p: int, f: int) -> void:
 # worse alone), less for a turncoat the later they switched.
 const HOMES := ["Zahra", "Nefta", "Siwa", "Corvel"] # each faction's start: a port of its seat
 const TRAITS := ["haul", "fuel", "build", "patron"] # Ossuren, Vael, Karst, Nacre
-static var OSSUREN_TRAIT := "haul" # "haul" (singles and pairs pay more) or "berth" (+1 card of hold): tools try both
-const HAUL_K := 1.15
+static var OSSUREN_TRAIT := "haul" # "haul" (cards carried far pay more) or "berth" (+1 card of hold): tools try both
+const VAEL_FUEL_K := 0.85 # Vael: fuel costs 15% less
+const HAUL_PER := 0.08 # Ossuren: a card sells for 8% more per 1,000 carried from where it was bought
+const HAUL_MAX := 0.4 # up to +40% (5,000 or more)
 const NACRE_WANT_K := 2.5
 const BUILD_PART_K := 0.8
 static var ALONE_WIN := [0.25, 0.25, 0.25, 0.25] # each side's throne share with no player (tools/territory_sim.gd)
-static var FAC_K := [0.68, 1.06, 0.8, 1.46] # each faction's pull, evened so each takes the throne about as often alone (tools/territory_sim.gd --tune)
+static var FAC_K := [0.71, 1.08, 0.8, 1.42] # each faction's pull, evened so each takes the throne about as often alone (tools/territory_sim.gd --tune)
 var side := 0
 var past_sides: Array = [] # [faction, day left]
 var switch_day := -1.0
@@ -876,15 +897,15 @@ static func trait_of(f: int) -> String:
 static func trait_text(f: int) -> String:
 	match trait_of(f):
 		"haul":
-			return "Singles and pairs x%.2f" % HAUL_K
+			return "Cards carried far sell for more (+%d%% per 1,000 flown, up to +%d%%)" % [roundi(HAUL_PER * 100.0), roundi(HAUL_MAX * 100.0)]
 		"berth":
 			return "+1 card of hold"
 		"fuel":
-			return "Fuel -25%"
+			return "Fuel costs %d%% less" % roundi((1.0 - VAEL_FUEL_K) * 100.0)
 		"build":
-			return "Parts -20%, hull +20%"
+			return "Ships and parts 20% cheaper, hull 20% tougher"
 		"patron":
-			return "Wants x%.1f" % NACRE_WANT_K
+			return "Planets' wants pay x%.1f" % NACRE_WANT_K
 	return ""
 
 
@@ -1097,6 +1118,7 @@ func rep_view(f: int) -> Dictionary:
 # never the same faction twice running, BRIBE_GAP days apart. Rules the coordinator's, approved; numbers Claude's.
 const BRIBES := 2
 const BRIBE_GAP := 12.0
+const BRIBE_SPREAD := 45.0 # the n-th envoy (from 0) comes no sooner than day 20 + 45 n, so one can come late
 const ALONG_RISK := 0.4 # chance your side finds out you played along
 var bribes_made := 0
 var bribes_refused := 0
@@ -1116,7 +1138,7 @@ func bribe_offer() -> Dictionary:
 	if not offer.is_empty():
 		return offer
 	var cap := BRIBES + (1 if bribes_refused >= BRIBES else 0)
-	if bribes_made >= cap or day < 20.0 or day > days_total - 15 or day - _last_bribe < BRIBE_GAP:
+	if bribes_made >= cap or day < 20.0 or day > days_total - 15 or day - _last_bribe < BRIBE_GAP or day < 20.0 + BRIBE_SPREAD * bribes_made:
 		return {}
 	var st := standing()
 	var low := 0
@@ -1253,6 +1275,9 @@ func _along_done() -> void:
 # away), and a cheap card to fill. Buy the match there, and the pair sells at the next port: the first set sale
 # within the first few minutes.
 
+const START_RANK := 7 # the first hand's match when the near port deals in nothing to fit
+const START_VALUE := 200.0 # what the match sells for at home, near enough, on every side (with a margin first)
+
 func _start_hand(home: int) -> void:
 	var near := -1
 	for p in Data.markets():
@@ -1267,17 +1292,16 @@ func _start_hand(home: int) -> void:
 	# the match: a good the near port deals in, worth a pair, dearer at home than there
 	var best := -1
 	var best_v := -1.0
-	for g in Data.stock(near):
-		var r := Cards.rank_of_good(g)
-		if r < 4 or r > 10:
-			continue
+	for r in range(4, 11): # (any of 4-10: the match is laid on its table whatever the port stocks)
 		var c := Cards.make(0, r)
-		var v := float(card_sell(home, c)) / maxf(1.0, card_price(near, c)) + rng.randf() * 0.1
+		# (closest to START_RANK first, so the four sides' first sets are worth about the same; then the better margin)
+		var k := float(card_sell(home, c)) / maxf(1.0, card_price(near, c))
+		var v := -absf(log(maxf(1.0, card_sell(home, c)) / START_VALUE)) * 3.0 + (10.0 if k >= 1.0 else 0.0) + 0.1 * k + rng.randf() * 0.01 # (a margin first)
 		if v > best_v:
 			best_v = v
 			best = r
-	if best < 0:
-		return
+	if best < 0: # (the near port deals in none of 4-10: its table still gets the match)
+		best = START_RANK
 	var s := maxi(Cards.suit_of_port(home), 0)
 	var s2 := maxi(Cards.suit_of_port(near), 0)
 	if s2 == s:
@@ -1330,7 +1354,10 @@ func _deal() -> void:
 			var c := Cards.make(s, r)
 			var n := maxi(1, roundi(int(Cards.COPIES[r - 2]) * k))
 			for j in n:
-				stocks[_home_for(c, ports)].append(c)
+				var at := _home_for(c, ports)
+				if Data.is_spice(Cards.good(c)) and Data.PLANETS[at].get("spice", false) and Data.spice_source(Cards.good(c)) != at and rng.randf() > SPICE_OTHER_K:
+					continue # (a spice world's other spices only now and then: the rest are not in this run's deck)
+				stocks[at].append(c)
 	for p in ports:
 		table_day[p] = -float(p % RESTOCK_DAYS) # staggered, so ports don't all restock on one day
 		_lay(p)
@@ -1351,8 +1378,11 @@ func _home_for(c: int, ports: Array) -> int:
 		if Data.sells(p, g):
 			var s := Cards.suit_of_port(p)
 			x = NOBODY_SUIT if s < 0 else (OWN_SUIT if s == Cards.suit(c) else OTHER_SUIT)
-			if Data.is_spice(g) and Data.PLANETS[p].get("spice", false) and s == Cards.suit(c):
-				x *= SPICE_HOME_K # spice worlds are where its faces of their holder's suit come from
+			if Data.is_spice(g) and Data.PLANETS[p].get("spice", false):
+				# a spice world: only its holder's suit; its own spice most, the other three now and then
+				x = 0.0 if s != Cards.suit(c) else x * (SPICE_HOME_K if Data.spice_source(g) == p else SPICE_OTHER_K)
+			elif Data.is_spice(g):
+				x *= SPICE_ELSE_K # elsewhere spices turn up rarely
 			if contested_by(Data.planet_system(p)) == Cards.suit(c):
 				x = maxf(x, OWN_SUIT * 0.6) # contested: the rival's suit comes in too
 		w.append(x)
@@ -1536,7 +1566,7 @@ func upgrade(k: String) -> bool:
 ## What changing to hull h costs: its price less the trade-in of the hull you fly now.
 func hull_cost(h: int) -> int:
 	var back := roundi(Data.hull_stat(kind, "price") * Data.TRADE_IN)
-	return maxi(0, Data.hull_stat(h, "price") - back)
+	return maxi(0, roundi(Data.hull_stat(h, "price") * (BUILD_PART_K if trait_of(side) == "build" else 1.0)) - back) # (Karst: ships as cheap as parts)
 
 
 func can_change_hull(h: int) -> bool:
@@ -1596,7 +1626,7 @@ func fuel_grade(_p: int) -> int:
 
 ## Gold for one tank unit at port p.
 func fuel_unit(p: int) -> int:
-	return maxi(1, roundi(price(p, Data.SPICE) * FUEL_BASE / Data.good_base(Data.SPICE) * (0.75 if trait_of(side) == "fuel" else 1.0)))
+	return maxi(1, roundi(price(p, Data.SPICE) * FUEL_BASE / Data.good_base(Data.SPICE) * (VAEL_FUEL_K if trait_of(side) == "fuel" else 1.0)))
 
 
 ## What filling the tank at port p would cost.

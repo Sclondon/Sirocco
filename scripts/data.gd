@@ -4,7 +4,7 @@ extends RefCounted
 
 const GOODS := [ # goods: 0 water, 1 spice, 2 ore, 3 silk, 4 parts (retired), 5 glass, 6 relics, 7 rose, 8 azure, 9 salt, 10 grain, 11 medicine, 12 gold, 13 carmine (1, 7, 8, 13 the spices)
 	{"name": "Water", "base": 24, "color": Color(0.45, 0.75, 0.95)},
-	{"name": "Spice", "base": 250, "color": Color(0.95, 0.5, 0.12), "fuel": 1.0, "grade": 1, "from": "Ochre"},
+	{"name": "Ochre", "base": 250, "color": Color(0.95, 0.5, 0.12), "fuel": 1.0, "grade": 1, "from": "Ochre"},
 	{"name": "Ore", "base": 46, "color": Color(0.62, 0.56, 0.5)},
 	{"name": "Silk", "base": 115, "color": Color(0.88, 0.42, 0.72)},
 	{"name": "Parts", "base": 88, "color": Color(0.5, 0.78, 0.55), "retired": true, "instead": 11}, # retired (the user, 2026-12-23: "Replace parts with salt"): no card; its places go to Organics
@@ -12,8 +12,8 @@ const GOODS := [ # goods: 0 water, 1 spice, 2 ore, 3 silk, 4 parts (retired), 5 
 	{"name": "Relics", "base": 225, "color": Color(0.98, 0.85, 0.3)},
 	# the finer spices (the user, 2026-12-22: "we need 3 types of spice from teh 3 spice planets as well, of different
 	# grades"): one grade per spice world, after the common Spice above (see SPICES below)
-	{"name": "Rose", "base": 330, "color": Color(0.92, 0.3, 0.72), "fuel": 1.6, "grade": 2, "from": "Ember"},
-	{"name": "Azure", "base": 430, "color": Color(0.35, 0.7, 1.0), "fuel": 2.5, "grade": 3, "from": "Cerule"},
+	{"name": "Amaranth", "base": 330, "color": Color(0.92, 0.3, 0.72), "fuel": 1.6, "grade": 2, "from": "Amaranth"},
+	{"name": "Cerule", "base": 430, "color": Color(0.35, 0.7, 1.0), "fuel": 2.5, "grade": 3, "from": "Cerule"},
 	# four more commodities for the card ranks (the coordinator's ladder for the user's "A 2 is a low value common
 	# commodity, higher are rarer", 2026-12-23): Salt, Grain, Organics (was Medicine), Xenon (was Gold) (Cards.RANK_GOOD)
 	{"name": "Salt", "base": 31, "color": Color(0.92, 0.9, 0.84)},
@@ -21,8 +21,8 @@ const GOODS := [ # goods: 0 water, 1 spice, 2 ore, 3 silk, 4 parts (retired), 5 
 	{"name": "Organics", "base": 150, "color": Color(0.55, 0.9, 0.6)},
 	{"name": "Xenon", "base": 195, "color": Color(1.0, 0.78, 0.25)},
 	# the fourth spice (the user, 2026-12-23: "There should be 4 spice producing planets one for each faction at the start",
-	# "The new space should replace relic as a face card"): Karst's, from Carmine, the Ace; placeholder name
-	{"name": "Carmine", "base": 560, "color": Color(0.72, 0.08, 0.16), "fuel": 3.5, "grade": 4, "from": "Carmine"},
+	# "The new space should replace relic as a face card"): Karst's, from Solferine, the Ace (named after its world, the user, 2026-12-23: "Amaranth and Solferine")
+	{"name": "Solferine", "base": 560, "color": Color(0.72, 0.08, 0.16), "fuel": 3.5, "grade": 4, "from": "Solferine"},
 ]
 
 # The map: twelve great houses, the imperial world and our own Solar System (the user, 2026-12-21: "Lets have 12
@@ -220,7 +220,7 @@ const PLANETS := [
 			"caps": 0.0, "craters": 0,
 			"clouds": 0.2, "cloud_col": Color(0.3, 0.24, 0.22), "storms": [[10.0, 60.0, 33.0], [-24.0, 220.0, 27.0]],
 			"atmo": Color(1.0, 0.3, 0.12), "atmo_k": 0.9, "atmo_thick": 0.08}},
-	# 7-8 Aurelline (NGC 2298): relics, and Ember, a spice world (its row is under Solenne's)
+	# 7-8 Aurelline (NGC 2298): relics, and Amaranth (was Ember), a spice world (its row is under Solenne's)
 	{"name": "Hadra", "dev": 2, "res": 1, "system": 3, "angle": 150.0, "orbit": 340.0, "radius": 50.0, "cheap": [6], "dear": [4, 3],
 		"look": {"gen": {"type": "desert", "plates": 14, "cont": 0.5, "mountains": 0.3, "hills": 0.2, "relief": 0.1, "crags": 0.04, "erg": -0.6, "massif_at": 0.88, "pans": 0.45, "reg": 0.3, "tone": 0.5, "tone_k": 0.1, "crescents": 0.0, "rock": Color(0.3, 0.25, 0.2), "salt": Color(1, 0.98, 0.94)},
 			"kind": "salt", "seed": 83, "dot": Color(0.95, 0.92, 0.84),
@@ -246,7 +246,7 @@ const PLANETS := [
 			"caps": 0.08, "craters": 0,
 			"clouds": 0.42, "cloud_col": Color(0.98, 0.96, 0.98), "storms": [[30.0, 80.0, 30.0], [-24.0, 250.0, 26.0]],
 			"atmo": Color(0.6, 0.85, 0.9), "atmo_k": 1.0, "atmo_thick": 0.09}},
-	{"name": "Brisk", "system": 4, "angle": 210.0, "orbit": 420.0, "radius": 40.0, "market": false, "cheap": [], "dear": [],
+	{"name": "Brisk", "dev": 1, "res": 2, "system": 4, "angle": 210.0, "orbit": 420.0, "radius": 40.0, "cheap": [2, 9], "dear": [10, 3], # (a port since 2026-12-23, so Nacre's seat has a neighbour like the other three)
 		"look": {"gen": {"type": "real", "src": "mercury_grey.png", "flip": "hv", "shift": 0.37, "contrast": 1.1, "trim": [0.04, 0.08],
 				"tint": [Color(0.3, 0.28, 0.27), Color(0.5, 0.48, 0.46), Color(0.68, 0.66, 0.63), Color(0.86, 0.85, 0.83)]},
 			"kind": "rock", "seed": 107, "dot": Color(0.6, 0.6, 0.66),
@@ -404,7 +404,7 @@ const PLANETS := [
 			"caps": 0.0, "craters": 0,
 			"clouds": 0.15, "cloud_col": Color(1.0, 1.0, 1.0), "storms": [],
 			"atmo": Color(1.0, 0.85, 0.5), "atmo_k": 0.7, "atmo_thick": 0.07}},
-	{"name": "Ember", "dev": 2, "res": 3, "system": 3, "angle": 230.0, "orbit": 600.0, "radius": 52.0, "spice": true, "cheap": [7], "dear": [2, 0],
+	{"name": "Amaranth", "map": "ember", "dev": 2, "res": 3, "system": 3, "angle": 230.0, "orbit": 600.0, "radius": 52.0, "spice": true, "cheap": [7], "dear": [2, 0],
 		"look": {"gen": {"type": "desert", "plates": 15, "cont": 0.5, "mountains": 0.4, "hills": 0.25, "relief": 0.1, "crags": 0.04, "erg": 0.0, "massif_at": 0.72, "canyon_at": 0.9, "draa_n": 16, "bend": 0.16, "dune_k": 0.35, "slip_k": 0.25, "reg": 0.42, "tone": 0.6, "tone_k": 0.22, "crescents": 0.0, "rock": Color(0.26, 0.04, 0.16), "salt": Color(1, 0.82, 0.92), "pans": 0.06},
 			"kind": "desert", "seed": 227, "dot": Color(1.0, 0.3, 0.75), "dunes": 1.0,
 			"land": [Color(0.36, 0.04, 0.24), Color(0.7, 0.1, 0.46), Color(0.94, 0.3, 0.68), Color(1.0, 0.62, 0.86)],
@@ -412,7 +412,7 @@ const PLANETS := [
 			"sea": 0.0, "caps": 0.0, "craters": 0,
 			"clouds": 0.16, "cloud_col": Color(1.0, 0.72, 0.9), "storms": [[-12.0, 140.0, 28.0]],
 			"atmo": Color(1.0, 0.4, 0.8), "atmo_k": 0.85, "atmo_thick": 0.07}},
-	# 30-31 Sable (G031.24-00.11): relics and ore, and Carmine, a spice world (the last row) (pirate country: "danger")
+	# 30-31 Sable (G031.24-00.11): relics and ore, and Solferine (was Carmine), a spice world (the last row) (pirate country: "danger")
 	{"name": "Shroud", "dev": 3, "res": 2, "system": 12, "angle": 150.0, "orbit": 440.0, "radius": 60.0, "capital": true, "cheap": [6, 2], "dear": [0, 4],
 		"look": {"gen": {"type": "terra", "plates": 14, "cont": 0.55, "mountains": 0.45, "hills": 0.25, "continents": 0.4, "wet": 0.1, "belts": 0.25, "warm": 0.15, "relief": 0.08, "crags": 0.04, "fine": 0.02, "veg": Color(0.32, 0.24, 0.44), "sand": Color(0.6, 0.55, 0.7), "rock": Color(0.2, 0.16, 0.26), "shelf": Color(0.35, 0.4, 0.62)},
 			"kind": "rock", "seed": 229, "dot": Color(0.6, 0.45, 0.85),
@@ -423,7 +423,7 @@ const PLANETS := [
 			"atmo": Color(0.7, 0.5, 1.0), "atmo_k": 0.9, "atmo_thick": 0.08}},
 	# a spice world (was Scald, a lava world with no port, until 2026-12-21): blue sand that shifts hue across its dunes.
 	# At Lirr (Vael) since one spice world per faction (the user, 2026-12-23: "There should be 4 spice producing planets
-	# one for each faction at the start"); it was at Sable, where Carmine (last row) now stands
+	# one for each faction at the start"); it was at Sable, where Solferine (last row) now stands
 	{"name": "Cerule", "dev": 2, "res": 3, "system": 9, "angle": 320.0, "orbit": 560.0, "radius": 56.0, "spice": true, "cheap": [8], "dear": [0, 5],
 		"look": {"gen": {"type": "desert", "plates": 11, "cont": 0.45, "mountains": 0.3, "hills": 0.2, "relief": 0.08, "crags": 0.03, "erg": 0.25, "massif_at": 0.86, "draa_n": 30, "bend": 0.07, "dune_k": 0.4, "slip_k": 0.3, "reg": 0.45, "tone": 0.6, "tone_k": 0.25, "crescents": 0.0, "star_f": 16.0, "rock": Color(0.04, 0.08, 0.26), "salt": Color(0.85, 0.95, 1)},
 			"kind": "desert", "seed": 233, "dot": Color(0.3, 0.6, 1.0), "dunes": 1.0, "iridescent": 1.0,
@@ -712,10 +712,10 @@ const PLANETS := [
 			"caps": 0.0, "craters": 8,
 			"clouds": 0.3, "cloud_col": Color(0.95, 0.98, 1.0), "storms": [],
 			"atmo": Color(0.6, 0.8, 1), "atmo_k": 0.8, "atmo_thick": 0.07}},
-	# Carmine (placeholder name), Karst's spice world at Sable, in Cerule's old place (the user, 2026-12-23: "There should be
+	# Solferine (named 2026-12-23; its maps keep the file name carmine), Karst's spice world at Sable, in Cerule's old place (the user, 2026-12-23: "There should be
 	# 4 spice producing planets one for each faction at the start"): a crimson, near-black glassy desert. Its maps are a
 	# recoloured stand-in of Cerule's until they are baked from this look. Last in the table so no planet changes index.
-	{"name": "Carmine", "dev": 2, "res": 3, "system": 12, "angle": 320.0, "orbit": 540.0, "radius": 54.0, "spice": true, "cheap": [8], "dear": [0, 5],
+	{"name": "Solferine", "map": "carmine", "dev": 2, "res": 3, "system": 12, "angle": 320.0, "orbit": 540.0, "radius": 54.0, "spice": true, "cheap": [8], "dear": [0, 5],
 		"look": {"gen": {"type": "desert", "plates": 11, "cont": 0.45, "mountains": 0.3, "hills": 0.2, "relief": 0.08, "crags": 0.03, "erg": 0.25, "massif_at": 0.86, "draa_n": 30, "bend": 0.07, "dune_k": 0.4, "slip_k": 0.3, "reg": 0.45},
 			"kind": "desert", "seed": 541, "dot": Color(0.85, 0.12, 0.2), "dunes": 1.0, "iridescent": 1.0,
 			"land": [Color(0.05, 0.01, 0.02), Color(0.22, 0.03, 0.06), Color(0.55, 0.06, 0.12), Color(0.9, 0.3, 0.32)],
@@ -758,13 +758,13 @@ const HULLS := [
 	{"name": "Drifter", "model": "dune_ship", "size": 6.0, "hold": 20, "tank": 10, "hull": 100, "speed": 40, "guns": 10, "price": 0,
 		"engine": {"style": "flare", "col": Color(1.0, 0.55, 0.16), "core": Color(1.0, 0.9, 0.6), "size": 0.28, "len": 3.2,
 			"nozzles": [Vector3(-0.77, 0.3, 2.8), Vector3(0.77, 0.3, 2.8), Vector3(-0.77, -0.33, 2.8), Vector3(0.77, -0.33, 2.8)]}},
-	{"name": "Mantle", "model": "flying_wing_dropship", "size": 7.0, "bay": 3, "hold": 40, "tank": 16, "hull": 120, "speed": 38, "guns": 10, "price": 5500,
+	{"name": "Mantle", "model": "flying_wing_dropship", "size": 7.0, "bay": 3, "hold": 40, "tank": 16, "hull": 120, "speed": 38, "guns": 10, "price": 4800,
 		"engine": {"style": "jet", "col": Color(0.2, 1.0, 0.6), "core": Color(0.85, 1.0, 0.9), "size": 0.32, "len": 4.5,
 			"nozzles": [Vector3(-0.96, 0.08, 2.4), Vector3(0.96, 0.08, 2.4)]}},
 	{"name": "Lancer", "model": "twin_hull_gunship", "size": 7.0, "hold": 26, "tank": 12, "hull": 160, "speed": 44, "guns": 18, "price": 4500,
 		"engine": {"style": "pulse", "col": Color(0.85, 0.3, 1.0), "core": Color(1.0, 0.85, 1.0), "size": 0.3, "len": 4.2,
 			"nozzles": [Vector3(-1.05, 0.38, 3.35), Vector3(1.05, 0.38, 3.35), Vector3(-1.05, -0.43, 3.35), Vector3(1.05, -0.43, 3.35)]}},
-	{"name": "Barge", "model": "monolith_cruiser", "size": 14.0, "bay": 6, "hold": 75, "tank": 24, "hull": 200, "speed": 30, "guns": 8, "price": 16000,
+	{"name": "Barge", "model": "monolith_cruiser", "size": 14.0, "bay": 6, "hold": 75, "tank": 24, "hull": 200, "speed": 30, "guns": 8, "price": 13000,
 		# it flies standing (fin up, 14 m tall, 5.1 m long): the three big nozzles down the rear face's lower half
 		"engine": {"style": "flare", "col": Color(1.0, 0.36, 0.08), "core": Color(1.0, 0.8, 0.45), "size": 0.5, "len": 6.5,
 			"nozzles": [Vector3(0.0, -1.0, 2.6), Vector3(0.0, -2.5, 2.6), Vector3(0.0, -4.2, 2.6)]}},
@@ -1168,6 +1168,7 @@ static func _build_stock() -> void:
 				ok = p == home or seat.get(s, -1) == p
 			else:
 				ok = p == home or (home >= 0 and planet_system(home) == s and is_capital(p))
+			ok = ok or bool(row.get("spice", false)) # a spice world deals all four (its own most: RunState._home_for)
 			if ok and not g in out and not g in dear:
 				out.append(g)
 		for pair in [[RAW, port_res(p)], [MADE, port_dev(p)]]:
@@ -1222,6 +1223,12 @@ static func planet_radius(i: int) -> float:
 
 static func planet_name(i: int) -> String:
 	return String(PLANETS[i]["name"])
+
+
+## The file key of planet i's baked maps (assets/planets/<key>_surface.png): its row's "map", else its name in lower case
+## (Amaranth and Solferine were renamed 2026-12-23 and keep their maps' old names).
+static func planet_key(i: int) -> String:
+	return String(PLANETS[i].get("map", String(PLANETS[i]["name"]).to_lower()))
 
 
 static func planet_look(i: int) -> Dictionary:

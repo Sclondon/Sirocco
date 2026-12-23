@@ -157,7 +157,7 @@ func _play(st: String, seed_: int, sets: Dictionary, ev: Dictionary, sd := 0) ->
 		var g0 := run.gold
 		var of := run.bribe_offer()
 		if not of.is_empty():
-			var take := bribe == "always" or (bribe == "late" and run.day > RunState.days_total * 0.7 and run.throne() == int(of.faction))
+			var take := bribe == "always" or (bribe == "late" and run.day > RunState.days_total * 0.7) # (only weaker sides bribe, so a late switch is to a side behind)
 			if take:
 				run.take_bribe()
 				ev["switched"] = int(ev.get("switched", 0)) + 1

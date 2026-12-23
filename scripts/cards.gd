@@ -8,7 +8,7 @@ extends RefCounted
 ## number is here (Claude's picks, tuned with tools/card_sim.gd).
 ##
 ## The RANK is the commodity, common to rare (RANK_GOOD: 2 Water ... 10 Relics, the four spices the face cards,
-## Carmine the Ace). The SUIT is the faction whose worlds made the crate (the user, 2026-12-23: "The suit should instead be the
+## Solferine the Ace). The SUIT is the faction whose worlds made the crate (the user, 2026-12-23: "The suit should instead be the
 ## faction, maybe lets make only 4 factions"; Data.FACTIONS, suit_of_port). So a flush is cargo from one faction's space,
 ## pairs and up the same good from several factions (unclaimed ports trade in all four), runs climb from common to
 ## rare. A card id is suit x 13 + (rank - 2); JOKER (52) is contraband. The galaxy holds several copies of each
@@ -18,16 +18,16 @@ const JOKER := 52
 const SUITS := ["Ossuren", "Vael", "Karst", "Nacre"] # Data.FACTIONS order; names follow that table
 const RANKS := ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"]
 ## The good each rank is (Data.GOODS index), 2 to A.
-## The user, 2026-12-23: "The new space should replace relic as a face card" (the fourth spice, Carmine, from Karst's
+## The user, 2026-12-23: "The new space should replace relic as a face card" (the fourth spice, Solferine, from Karst's
 ## spice world, takes the Ace; Relics drop to 10) and "Replace parts with salt" (Parts the good retired, unused).
-## 2 Water, 3 Salt, 4 Grain, 5 Ore, 6 Glass, 7 Silk, 8 Organics, 9 Xenon, 10 Relics, J Spice, Q Rose, K Azure, A Carmine
+## 2 Water, 3 Salt, 4 Grain, 5 Ore, 6 Glass, 7 Silk, 8 Organics, 9 Xenon, 10 Relics, J Ochre, Q Amaranth, K Cerule, A Solferine (each named for its world)
 ## ("Instead of medicine it should be organics, and instead of gold it should be xenon", the user, same day).
 const RANK_GOOD := [0, 9, 10, 2, 5, 3, 11, 12, 6, 1, 7, 8, 13]
 ## A card is a lot of its good: worth this many of its crates at the market price (Data.GOODS "base", set steep by
 ## rank: Water in the tens, Relics in the hundreds). Suits are equal.
 const LOT := 2.5 # so a Drifter's 8 cards carry about what its 20 crates did
 ## Copies of each rank per suit, 2 to A, before RunState scales the pool to the ports' tables: rarer up the ranks.
-const COPIES := [6, 6, 6, 6, 5, 5, 5, 4, 4, 3, 3, 2, 1] # the Ace (Carmine) the rarest
+const COPIES := [6, 6, 6, 6, 5, 5, 5, 4, 4, 3, 3, 2, 1] # the Ace (Solferine) the rarest
 
 ## Set kinds: multiplier, and the want tag they answer.
 # (raised about 15% on 2026-12-23 when tables were capped at 6 cards: fewer cards on a table make fewer sets)
@@ -44,7 +44,7 @@ const KINDS := {
 	"four": [4.8, "sets"],
 	"run5": [4.3, "runs"],
 	"flush5": [3.7, "flush"],
-	"court": [6.0, "faces"], # Spice, Rose, Azure and Carmine together (the coordinator's idea: a grand hand)
+	"court": [6.0, "faces"], # Ochre, Amaranth, Cerule and Solferine together (the coordinator's idea: a grand hand)
 }
 const SUITED_K := 1.3 # a run all of one suit (a run of five in one suit is a straight flush: 3.6)
 const KIND_NAME := {"single": "Single", "pair": "Pair", "two_pair": "Two pair", "three": "Three of a kind",

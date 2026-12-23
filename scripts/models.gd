@@ -108,7 +108,7 @@ static func fighter(kind: String = "interceptor") -> Node3D:
 static func planet(i: int) -> Node3D:
 	var look := Data.planet_look(i)
 	var radius := Data.planet_radius(i)
-	var key := Data.planet_name(i).to_lower()
+	var key := Data.planet_key(i)
 	var sun := Data.system_pos(Data.planet_system(i))
 	var sun_col: Color = Data.SYSTEMS[Data.planet_system(i)]["col"]
 	var root := Node3D.new()
