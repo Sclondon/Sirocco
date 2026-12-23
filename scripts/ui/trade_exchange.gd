@@ -163,6 +163,8 @@ var _finger := Vector2.ZERO
 var _pulling := false
 var _group: Array[int] = []
 var _touch_hint := -1
+var _here_at := -100000 # (msec) when a card bought at this port was dealt or the seal tried with one: they light and say why
+const HERE_SHOW := 1800 # how long the reason stays (msec)
 var _burning := false
 var _burn_pick := -1
 
@@ -442,6 +444,9 @@ func _build_strip() -> void:
 	c.add_child(_ok_icon)
 	_ok_b.add_child(_ign(c))
 	_ok_b.pressed.connect(approve)
+	_ok_b.gui_input.connect(func(e: InputEvent) -> void:
+		if _ok_b.disabled and e is InputEventMouseButton and e.pressed and String(_q.get("why", "")) == "here":
+			_here_at = Time.get_ticks_msec())
 	_strip_row.add_child(_ok_b)
 
 
@@ -898,6 +903,8 @@ func clear() -> void:
 
 func deal_cards(idx: Array) -> void:
 	for i: int in idx:
+		if port != null and port.planet >= 0 and not _run().can_sell_here(port.planet, i):
+			_here_at = Time.get_ticks_msec()
 		if not give.has(i):
 			give.append(i)
 		raised.erase(i)
@@ -2253,6 +2260,7 @@ class _Marks extends Control:
 				var col: Color = WANT_GOLD if bool(m.wanted) else TEAL
 				draw_string_outline(FONT, at, name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.75))
 				draw_string(FONT, at, name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+		_draw_here(inv)
 		var pulse := 0.65 + 0.35 * sin(Time.get_ticks_msec() / 400.0)
 		for i in ex._table_sig.size():
 			if i >= ex._tcards.size():
@@ -2270,6 +2278,54 @@ class _Marks extends Control:
 			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s * 1.6), c + Vector2(s * 0.4, -s * 0.4), c + Vector2(s * 1.6, 0),
 				c + Vector2(s * 0.4, s * 0.4), c + Vector2(0, s * 1.6), c + Vector2(-s * 0.4, s * 0.4), c + Vector2(-s * 1.6, 0),
 				c + Vector2(-s * 0.4, -s * 0.4)]), col)
+
+	## Cards bought at this port (RunState.can_sell_here): a small lock under the rank, always; just after one is
+	## dealt (or the seal tried with one) the locks swell and glow red and "Bought here" stands over them.
+	func _draw_here(inv: Transform2D) -> void:
+		var run := ex._run()
+		var p: int = ex.port.planet
+		var age := Time.get_ticks_msec() - ex._here_at
+		var lit := clampf(1.0 - float(age) / float(TradeExchange.HERE_SHOW), 0.0, 1.0)
+		var shown: Array[Rect2] = []
+		for k in ex._hcards.size():
+			var t := ex._hcards[k]
+			var i := ex._order[k] if k < ex._order.size() else -1
+			if i < 0 or i >= run.hand.size() or not t.visible or t.modulate.a < 0.3 or run.can_sell_here(p, i):
+				continue
+			var r := _rect(t, inv)
+			var w := r.size.x * (0.13 + 0.05 * lit)
+			var c := r.position + Vector2(r.size.x * 0.165, r.size.y * 0.43)
+			var col := Color(1.0, 0.8, 0.5).lerp(Color(1.0, 0.3, 0.25), lit)
+			_lock(c, w, col, lit)
+			if ex.give.has(i):
+				shown.append(r)
+		if lit <= 0.0 or shown.is_empty():
+			return
+		var u := shown[0]
+		for r in shown:
+			u = u.merge(r)
+		var text := "Bought here"
+		var fs := 34
+		var sz := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+		var at := Vector2(u.get_center().x - sz.x * 0.5, u.position.y - FONT.get_descent(fs) - 8.0)
+		var x0 := (inv * Vector2.ZERO).x
+		var x1 := (inv * Vector2(get_viewport_rect().size.x, 0.0)).x
+		at.x = clampf(at.x, x0 + 8.0, maxf(x0 + 8.0, x1 - sz.x - 8.0))
+		var a := minf(1.0, lit * 3.0)
+		draw_string_outline(FONT, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.8 * a))
+		draw_string(FONT, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.45, 0.38, a))
+
+	func _lock(c: Vector2, w: float, col: Color, lit: float) -> void:
+		if lit > 0.0:
+			var g := Color(1.0, 0.3, 0.2, 0.35 * lit)
+			draw_circle(c, w * 0.95, g)
+		draw_circle(c, w * 0.62, Color(0, 0, 0, 0.6))
+		var bw := w * 0.62
+		var bh := w * 0.46
+		var body := Rect2(c + Vector2(-bw * 0.5, -bh * 0.15), Vector2(bw, bh))
+		draw_arc(c + Vector2(0, -bh * 0.15), bw * 0.3, PI, TAU, 12, col, maxf(2.0, w * 0.09), true)
+		draw_rect(body, col)
+		draw_circle(body.get_center(), bw * 0.09, Color(0, 0, 0, 0.8))
 
 	func _rect(t: Control, inv: Transform2D) -> Rect2:
 		var g := t.get_global_transform()

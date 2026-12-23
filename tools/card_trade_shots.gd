@@ -121,6 +121,32 @@ func _touch_run() -> void:
 	_check("sets key opens the sets", ex._sets_panel.visible, "" if ex._sets_panel.visible else await _under(_mid(ex._sets_b)))
 	ex.show_sets(false)
 	await _frames(4)
+	# a card bought at this port: marked in the hand, and dealing it lights it and says why; the seal stays shut
+	var hk := ex._order.size() - 1
+	var hi := ex._order[hk]
+	run.hand_from[hi] = [port.planet, run.day, 0]
+	ex.refresh()
+	await _frames(4)
+	_check("bought-here card can't be sold", not run.can_sell_here(port.planet, hi))
+	ex._here_at = -100000
+	var hc := _mid(ex._hcards[hk])
+	var line2 := ex._clear_b.get_global_rect().get_center()
+	await _pull(hc, Vector2(hc.x, line2.y + 120.0) if ex.stacked else Vector2(line2.x + 120.0, hc.y))
+	await _wait(0.3)
+	var lit := Time.get_ticks_msec() - ex._here_at < TradeExchange.HERE_SHOW
+	_check("dealing a bought-here card lights the reason", ex.give.has(hi) and lit, "give %s" % str(ex.give))
+	_check("the seal is shut for it", ex._ok_b.disabled and String(ex._q.get("why", "")) == "here", str(ex._q.get("why", "")))
+	await _shot("%dx%d_bought_here" % [DisplayServer.window_get_size().x, DisplayServer.window_get_size().y])
+	ex._here_at = -100000
+	await _tap(_mid(ex._ok_b))
+	await _frames(3)
+	_check("tapping the shut seal shows the reason again", Time.get_ticks_msec() - ex._here_at < TradeExchange.HERE_SHOW and ex.give.has(hi))
+	await _wait(TradeExchange.KEY_LOCK + 0.1)
+	await _tap(_mid(ex._clear_b))
+	await _frames(4)
+	run.hand_from[hi] = [-1, -10.0, 0]
+	ex.refresh()
+	await _frames(2)
 	# a spice card pulled onto the tank's bubble dissolves into it (the bubble swells while it is held)
 	run.fuel = run.fuel_max() * 0.3
 	port.refresh()
