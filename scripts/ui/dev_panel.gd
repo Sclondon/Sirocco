@@ -114,6 +114,9 @@ func _ready() -> void:
 	_slider("camera pitch", 0.0, 89.0, 33.0,
 		"How far the cruise chase camera looks down, in degrees (on a wide screen 10 less). The camera keeps its distance from the ship and the ship keeps its place on screen; only the angle changes.\n0 to 15: low behind the ship, the horizon across the middle, the galaxy seen edge on. 23: the old view. 33 (default): a tad more from above, the horizon about a quarter down the screen. 60 and up: nearly overhead, a map-like view, the horizon gone. Near a highliner's mouth the camera still drops to pass through the tube.",
 		func() -> float: return main.cam_pitch, func(v: float) -> void: main.cam_pitch = clampf(v, 0.0, 89.0))
+	_slider("ship below centre", -20.0, 45.0, 3.0,
+		"How far below the middle of the screen the cruise camera draws your ship, in degrees, upright (sideways it stays 11). The camera keeps its distance and pitch; it swings round the ship.\n0: the ship dead centre. 3 (default): about half way down a phone, room under it for the towed hand. 20: about 62% down, the old view. Higher: the ship low, near the console (which still pushes it up clear).",
+		func() -> float: return main.cam_below, func(v: float) -> void: main.cam_below = v)
 	_slider("camera lag", 0.0, 2.0, 0.3,
 		"How far the chase camera trails the ship's turns and speed changes, in seconds: about how long it takes to catch two thirds of the way up.\n0: locked to the ship, it never swings in the frame. 0.3 (default): a turn shows the ship swinging round, then the camera settles behind it. 1 and up: loose and floaty, the ship slides well off centre. Over a planet the orbit camera keeps up tightly whatever this says. Type a bigger number to go past 2.",
 		func() -> float: return main.cam_lag, func(v: float) -> void: main.cam_lag = maxf(v, 0.0))

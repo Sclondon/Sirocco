@@ -30,14 +30,15 @@ func _frames(n: int) -> void:
 func _shot(name: String) -> void:
 	await RenderingServer.frame_post_draw
 	var s := DisplayServer.window_get_size()
+	var vh := root.get_visible_rect().size.y
 	root.get_texture().get_image().save_png("%s/%dx%d_%s%s.png" % [out, s.x, s.y, name, ("_" + tag) if tag != "" else ""])
 	# the horizon (where the plane far ahead meets the sky) and the ship's lowest point, as shares of the height
 	var cam := main.cam
 	var far := main.ship.position + main.ship.forward() * 20000.0
-	var hz := cam.unproject_position(far).y / float(s.y) if not cam.is_position_behind(far) else -1.0
-	var top := main.hud.console.top() / maxf(main.hud.console.size.y, 1.0) if main.hud.console.is_visible_in_tree() else 1.0
+	var hz := cam.unproject_position(far).y / vh if not cam.is_position_behind(far) else -1.0
+	var top := main.hud.console.top() / vh if main.hud.console.is_visible_in_tree() else 1.0
 	print("SHOT %s horizon %.2f  ship at %.2f  console top %.2f" % [name, hz,
-		cam.unproject_position(main.ship.position).y / float(s.y), top])
+		cam.unproject_position(main.ship.position).y / vh, top])
 
 
 func _place(p: Vector3, f: Vector3, speed := 0.6) -> void:

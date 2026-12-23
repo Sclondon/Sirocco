@@ -7,7 +7,10 @@ user's calls: `C:\Users\stewa\.claude\projects\C--Projects-FrontRangeInstituteGa
 First playable: flight, docking, market, shipyard, hulls to buy (the user's fleet models), repair, four encounter kinds, map, end of run, dev panel, bot.
 On the arcade (live build 43ff170), open to everyone since 2026-12-21 (the user's call, site PR #311; no scores, not
 early access, not featured), github.com/Sclondon/Sirocco (branch `master`, Pages
-from master /). Export: `"$G" --headless --path . --export-release "Web" build/index.html`, commit `build/` with the
+from master /). Export: `"$G" --headless --path . --export-release "Web" build/index.html`, **then always
+`node tools/patch_web_gl.js build/index.js`** (without it the page's JS heap grows ~15 MB a minute and phones kill
+the tab: Emscripten's GL id tables all grow with one shared counter; the tool's header has the story, its master copy
+is GameCommon's `web/patch_web_gl.js`; `tools/rc_check/serve.js` refuses an unpatched build), commit `build/` with the
 source, then bump `?v=` on SIROCCO_URL in the site's games.tsx (`arcade-publish` skill). Godot 4.8's export templates
 are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contained mode), not %APPDATA%.
 
@@ -437,10 +440,26 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   out, and snaps take the ship's heading at once. Numbers Claude's picks.
   **Cruise pitch** (the user, 2026-12-23: "The camera needs to be a tad more top down as well"): `Main.cam_pitch`
   (33 degrees, sideways 10 less; dev slider "camera pitch"; it was ~23.4) is the one number. The camera keeps its
-  distance from the ship (`CAM_DIST` 27.6 / 24.2 sideways, times k) and the ship its place on screen (`CAM_BELOW`
-  20.1 / 11 degrees under the view's centre), so raising the pitch raises and tilts the camera and only the angle
+  distance from the ship (`CAM_DIST` 27.6 / 24.2 sideways, times k) and the ship its place on screen (`cam_below`
+  3 degrees under the view's centre upright, about half way down a phone, so the hand towed behind hangs below it
+  to the console (the coordinator, after the user's "Your hand should be towed in a line behind you"; it was 20.1,
+  ~62% down; dev slider "ship below centre"), `CAM_BELOW_WIDE` 11 sideways), so raising the pitch raises and tilts the camera and only the angle
   changes; the look point is where the view's centre meets the plane. Gates still lower it (`gates.cam_up`).
   `tools/cam_shots.gd` (`--pitch=23.4` the old view) takes stills in open space, by a lane, at a planet and folding.
+  **The dash** (the user, 2026-12-23: "Lets add a dash / dodge as well, by swiping"): `scripts/dash.gd` (`Dash`,
+  `Main.dash`; hooks: `dash.step` after `Ship.step` and before `_sweep`, `dash.lean()` rolls the camera, `stop()` in
+  `_clear_space`). A flick on the open view above the console (`SWIPE` 8% of the short side within `SWIPE_TIME` 0.16 s;
+  its own touch tracking in `_input`, never handled, so the stick and taps keep theirs): left/right a dodge with a barrel
+  roll, up ahead, down brakes and slips back; screen directions as seen, diagonals blend. Keys: double tap or Shift
+  with a steering key; a real mouse swipe (emulated mouse ignored). A displacement eased over `TIME` 0.35 s (1.3x for
+  the Barge), ~2.6 widths across (1.8 for big hulls), laid over the ship's own move, so speed and heading are kept;
+  the sweep walks it, so it never enters a solid. `COOLDOWN` 1.5 s a charge, 2 charges for hulls up to size 3; the
+  engines dim while none is left and flash back. Not in orbit, landing, leaving, by a tube, folding or docked; no spice.
+  `dodging` (10-65% of the dash) and `dir` for shots, grabs and the tow (acd1e's). A one-time swipe mark over the ship
+  the first fight (`user://settings.cfg` dash/hinted). Looks: Fx flash and glow on the far side, a fading streak plume.
+  `tools/dash_check.gd` (fake fingers with the stick held, taps, slow drags, stick flicks, charges, keys, folding, a
+  planet edge; `--clip`): fails 0 at 390x844, 360x640, 844x390; a dodge 23.24 across at 15, 30 and 60 fps.
+  Numbers Claude's.
 - **House ships** (bb634a2): one model per approved v2 house sheet, flown by that house's patrols and escorts; glbs in
   `assets/models/houses/`, the house-to-model table `Data.HOUSE_SHIPS` (others fall back to `NAVY_FALLBACK`), loaded
   by `Models.house_ship(name)`; pipeline settings in `tools/house_ships.py`. All 13 houses have one: the seven v2

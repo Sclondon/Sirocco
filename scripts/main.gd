@@ -164,13 +164,18 @@ var cam_lag := 0.3
 # into orbit turns the view less.
 var cam_pitch := 33.0
 const CAM_DIST := [27.59, 24.17] # (portrait, sideways) the camera's distance from the ship, times the hull factor
-const CAM_BELOW := [20.1, 11.0] # degrees the ship is drawn below the view's centre (as before the change)
+# Degrees the ship is drawn below the view's centre, upright. 20.1 put it ~62% down a phone; 3 puts it about half way
+# down, so the hand towed in a line behind it hangs below it down to the console (the coordinator, 2026-12-23, after
+# the user's "Your hand should be towed in a line behind you"). Sideways it stays CAM_BELOW_WIDE.
+var cam_below := 3.0
+const CAM_BELOW_WIDE := 11.0
 var _cam_f := Vector3.ZERO # the heading the camera follows: the ship's, eased by cam_lag
 var _title_angle := 0.0
 var _bot_wait := 0.0
 var _ship_kind := 0
 var traders: Array[Node3D] = [] # passing trader ships (looks only; the deal is the card)
 var fold: FoldDrive # the long-distance drive and its wake (scripts/fold_drive.gd)
+var dash: Dash # the swipe dash / dodge (scripts/dash.gd)
 var traffic: Traffic # pirates, traders and wrecks out in the world (scripts/traffic.gd)
 var wonders: Wonders # black hole, pulsar, nebulae, comets between the systems (scripts/wonders.gd)
 var gates: Gates # the Wheel gates, portals between far systems (scripts/gates.gd)
@@ -191,6 +196,9 @@ func _ready() -> void:
 	fold = FoldDrive.new()
 	fold.main = self
 	add_child(fold)
+	dash = Dash.new()
+	dash.main = self
+	add_child(dash)
 	traffic = Traffic.new()
 	traffic.main = self
 	add_child(traffic)
@@ -1375,6 +1383,8 @@ func end_run() -> void:
 func _clear_space() -> void:
 	if fold != null:
 		fold.stop()
+	if dash != null:
+		dash.stop()
 	if wing != null:
 		wing.stow()
 	if traffic != null:
@@ -1496,6 +1506,7 @@ func _fly(delta: float) -> void:
 	var was := ship.position
 	fold.step(delta)
 	ship.step(delta)
+	dash.step(delta) # (a dash is laid over the ship's own move, then walked by the sweep like any move)
 	_sweep(was)
 	_burn_fuel(delta)
 	if gates != null:
@@ -1542,7 +1553,7 @@ func _follow_cam(delta: float, snap: bool) -> void:
 	var k := pow(ship_size(), 0.75) * 0.88
 	var pitch := deg_to_rad(clampf(cam_pitch if portrait else cam_pitch - 10.0, 2.0, 85.0))
 	var dist: float = CAM_DIST[0 if portrait else 1] * k
-	var down := minf(pitch + deg_to_rad(CAM_BELOW[0 if portrait else 1]), deg_to_rad(89.0))
+	var down := minf(pitch + deg_to_rad(cam_below if portrait else CAM_BELOW_WIDE), deg_to_rad(89.0))
 	var back := dist * cos(down)
 	var up := gates.cam_up(dist * sin(down), ship.position) # low enough to pass through a gate
 	var ahead := dist * sin(down) / tan(pitch) - back # (the look point: the view's centre ray meets the plane there)
@@ -1588,6 +1599,8 @@ func _follow_cam(delta: float, snap: bool) -> void:
 	if absf(to.dot(cu)) < 0.999:
 		cam.look_at(look, cu)
 	_clear_console()
+	if dash != null and not snap:
+		cam.rotate_object_local(Vector3.BACK, dash.lean())
 
 
 ## The heading the chase camera follows: the ship's, eased over cam_lag (frame-rate free), so a turn shows the ship

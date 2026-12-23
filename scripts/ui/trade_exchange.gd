@@ -1191,7 +1191,7 @@ func refresh() -> void:
 		var t := _hcards[k]
 		var c: int = run.hand[i]
 		_face(t, c)
-		t.price = run.card_sell(p, c)
+		t.price = run.sell_value(p, i) # (with Ossuren's hauling bonus)
 		var paid_: int = int((run.hand_from[i] as Array)[2]) if i < run.hand_from.size() else 0
 		t.price_color = Color(1, 0.96, 0.9) if paid_ <= 0 else (pal["cheap"] if t.price > paid_ else (pal["dear"] if t.price < paid_ else Color(1, 0.96, 0.9)))
 		if _burning:
