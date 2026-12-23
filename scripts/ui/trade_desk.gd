@@ -1,0 +1,494 @@
+class_name TradeDesk
+extends Control
+## The trade screen's lower part as one physical desk in the flight console's family (the user, 2026-12-23: "The trade
+## panel should be in the 3d model style of the controls. The buttons on the bottom should be rounded like so, the
+## trade button being in the center", then "The 3d spice gauge should go here"). The model is
+## tools/build_trade_desk.py's (assets/models/trade_desk.glb, its baked atlas, and trade_desk.json: outlines and places
+## in metres, X across and up from the screen's foot; 7.2 m is the canvas's width), drawn by the console's one unshaded
+## shader through orthographic cameras in a few little views that share one world and are redrawn only on a change:
+## - "foot": the desk under the lip (the three keys' housings, the money and hold glasses, the globe's collar);
+## - the spice globe: FuelBubble's quad (the flight desk's), over the collar, its liquid's range fitted to the part that
+##   shows over the trade key (GLOBE_EMPTY);
+## - "front": the trade key, its trim and the globe's claws, over the globe;
+## - "tray": the lip with its card lamps, and the tray behind the hand (felt bed, posts, the arched rim);
+## - the round keys, each in its own small view: the deal row's leave and accept, the lip's sets and sort.
+## Upright they stack as modelled across the canvas (`lay_portrait`); held sideways the page puts the tray and the foot
+## where it wants them (`lay_wide`), the tray stretched to its height.
+## Symbols (teal, inlaid), the money and the hold are drawn in 2D over the keys and glasses.
+## The page's owner lays the rest out: the hand's feet on `lip_y()`, the deal keys' centres to `place`, and asks
+## `key_at(point)` which key a touch is on (`press(key)` sinks it). Nothing here takes touches.
+
+const MODEL := "res://assets/models/trade_desk.glb"
+const ATLAS := "res://assets/console/trade_desk_atlas.png"
+const LAYOUT := "res://assets/models/trade_desk.json"
+const CONSOLE_SHADER := "res://shaders/console.gdshader"
+const SHINE := {"ceramic": 0.15, "bronze": 0.6, "glass": 0.8, "felt": 0.0}
+const FRONT := ["KeyTrade", "TradeTrim", "Claws"]
+const ROUND := {"KeyLeave": 3, "KeyAccept": 4, "KeySets": 5, "KeySort": 6} # own views (render layers)
+const PAGE_KEYS := ["KeyTrade", "KeyYard", "KeyShips"] # by PortUI's tab number
+const SYMBOLS := {"KeyYard": "wrench", "KeyTrade": "market", "KeyShips": "ship", "KeyLeave": "leave", "KeyAccept": "check"}
+const SYMBOL_K := {"KeyTrade": 0.84, "KeyYard": 0.66, "KeyShips": 0.66, "KeyLeave": 0.4, "KeyAccept": 0.48} # m across
+const TEAL := Color(0.45, 0.97, 0.87)
+const LAMP_ON := Color(1.0, 0.62, 0.25)
+const LAMP_FREE := Color(0.12, 0.28, 0.25)
+const KEY_LIT := Color(0.03, 0.1, 0.085)
+const SINK := 0.06 # m a pressed key goes down
+const SPLIT := 2.02 # m: the foot's view ends here, the tray's begins (just under the lip)
+const GLOBE_EMPTY := 0.55 # the share of the ball the liquid fills with the tank empty: its surface just over the key
+## A world's look on the ceramic (Skins: desert, glass, iron), as a tint
+const TINTS := {"desert": Color(1, 1, 1), "glass": Color(0.86, 0.93, 1.06), "iron": Color(0.74, 0.76, 0.8)}
+
+var main: Main
+var layout: Dictionary
+var bubble: FuelBubble
+var page := 0
+
+var _world: World3D
+var _model: Node3D
+var _views := {} # name -> [SubViewport, Camera3D, TextureRect]
+var _xf := {} # "foot" / "tray" -> [world Rect2 (m), canvas Rect2]
+var _extra := 0.0 # m the tray's arch is raised over the model's (its bed and posts stretched to it)
+var _wide := false
+var _wide_rects := [Rect2(), Rect2()]
+var _round_at := {} # round key -> its centre (canvas; INF hidden)
+var _round_u := {} # round key -> canvas units a metre
+var _mats := {} # mesh name -> [ShaderMaterial] (own ones for keys and lamps)
+var _parts := {} # mesh name -> MeshInstance3D
+var _home := {} # mesh name -> its rest position
+var _pressed := ""
+var _icons := {} # key -> Icon
+var _glow: Control # the lit page key's soft glow under its symbol
+var _labels := {} # glass name -> [Label, Icon]
+var _money := -1
+var _hold := Vector2i(-1, -1)
+
+
+func _init() -> void:
+	name = "TradeDesk"
+	mouse_filter = MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	layout = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT))
+	_world = World3D.new()
+	_model = (load(MODEL) as PackedScene).instantiate()
+	_paint()
+	_view("tray", 1)
+	(_views["tray"][0] as SubViewport).add_child(_model)
+	_view("foot", 1)
+	bubble = FuelBubble.new()
+	add_child(bubble)
+	_view("front", 2)
+	for k in ROUND:
+		_view(k, ROUND[k])
+		_round_at[k] = Vector2.INF if k in ["KeyLeave", "KeyAccept"] else Vector2.ZERO
+		_round_u[k] = 100.0
+	for mi: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		var nm := String(mi.name)
+		_parts[nm] = mi
+		_home[nm] = mi.position
+		var layer := 1
+		if nm in FRONT:
+			layer = 2
+		for k in ROUND:
+			if nm == k or nm == k + "Ring":
+				layer = ROUND[k]
+		mi.layers = 1 << (layer - 1)
+	_glow = _Glow.new()
+	_glow.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_glow)
+	for k in SYMBOLS:
+		var ic := Icon.make(SYMBOLS[k], 54.0, TEAL)
+		ic.mouse_filter = MOUSE_FILTER_IGNORE
+		add_child(ic)
+		_icons[k] = ic
+	for g in layout["glass"]:
+		var l := Label.new()
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.add_theme_color_override("font_color", Icon.AMBER)
+		l.mouse_filter = MOUSE_FILTER_IGNORE
+		add_child(l)
+		var ic := Icon.make("coin" if g == "GlassMoney" else "crate", 34.0, Icon.AMBER)
+		ic.mouse_filter = MOUSE_FILTER_IGNORE
+		add_child(ic)
+		_labels[g] = [l, ic]
+
+
+func _view(nm: String, layer: int) -> void:
+	var vp := SubViewport.new()
+	vp.world_3d = _world
+	vp.transparent_bg = true
+	vp.msaa_3d = Viewport.MSAA_4X
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.keep_aspect = Camera3D.KEEP_HEIGHT
+	cam.cull_mask = 1 << (layer - 1)
+	cam.near = 1.0
+	cam.far = 40.0
+	cam.current = true
+	vp.add_child(cam)
+	if nm == "tray":
+		var env := WorldEnvironment.new()
+		env.environment = Environment.new()
+		env.environment.background_mode = Environment.BG_CLEAR_COLOR
+		vp.add_child(env)
+	add_child(vp)
+	var tr := TextureRect.new()
+	tr.texture = vp.get_texture()
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(tr)
+	_views[nm] = [vp, cam, tr]
+
+
+func _paint() -> void:
+	var shader: Shader = load(CONSOLE_SHADER)
+	var atlas: Texture2D = load(ATLAS)
+	var shared := {}
+	for mesh: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		var nm := String(mesh.name)
+		var own := nm.begins_with("Key") or nm.begins_with("Lamp")
+		var list: Array = []
+		for s in mesh.mesh.get_surface_count():
+			var named := mesh.mesh.surface_get_material(s).resource_name
+			var m: ShaderMaterial = shared.get(named)
+			if m == null or own:
+				m = ShaderMaterial.new()
+				m.shader = shader
+				m.set_shader_parameter(&"atlas", atlas)
+				m.set_shader_parameter(&"shine", SHINE.get(named, 0.3))
+				m.set_shader_parameter(&"fill", 1e4) # (the console's gauge cut is in model space: here the model is the screen)
+				m.set_shader_parameter(&"fill_keep", 1e4)
+				m.set_meta("kind", named)
+				if not own:
+					shared[named] = m
+			mesh.set_surface_override_material(s, m)
+			list.append(m)
+		_mats[nm] = list
+
+
+## The world's look (Skins: "desert", "glass", "iron") as a tint on the ceramic and felt (the bronze a little).
+func set_skin(skin: String) -> void:
+	var c: Color = TINTS.get(skin, TINTS["desert"])
+	for nm in _mats:
+		for m: ShaderMaterial in _mats[nm]:
+			var kind := String(m.get_meta("kind", ""))
+			m.set_shader_parameter(&"tint", c if kind in ["ceramic", "felt"] else c.lerp(Color.WHITE, 0.6))
+	_redraw()
+
+
+## Upright: the desk across the canvas from its foot, the tray's arch raised `extra` canvas units over the model's.
+func lay_portrait(extra := 0.0) -> void:
+	_wide = false
+	_extra = maxf(0.0, extra) / _portrait_u()
+	_relay()
+
+
+## Held sideways: the tray (lip, bed, posts, arch) fills tray_rect across, stretched to its height; the foot (keys,
+## globe, glasses) fills foot_rect across, standing on its foot. Canvas units.
+func lay_wide(tray_rect: Rect2, foot_rect: Rect2) -> void:
+	_wide = true
+	_wide_rects = [tray_rect, foot_rect]
+	var u := tray_rect.size.x / _width()
+	_extra = maxf(0.0, tray_rect.size.y / u - (_top0() - SPLIT))
+	_relay()
+
+
+## Where the hand's feet stand (canvas units): the lip's top.
+func lip_y() -> float:
+	return to_canvas(Vector2(1.0, float(layout["lip"][1]))).y
+
+
+## The arch's underside at canvas x (canvas units).
+func arch_y(x: float) -> float:
+	var t: Array = _xf.get("tray", [])
+	if t.is_empty():
+		return 0.0
+	var a: Array = layout["arch"]
+	var w := _width()
+	var mx := (x - (t[1] as Rect2).position.x) / ((t[1] as Rect2).size.x / w)
+	var dx := (mx - w * 0.5) / (w * 0.5)
+	var v := float(a[0]) + (float(a[1]) - float(a[0])) * pow(maxf(0.0, cos(dx * PI * 0.5)), 0.7) + _extra
+	return to_canvas(Vector2(mx, v)).y
+
+
+## The deal row's two keys' centres (canvas units; INF hides one) and their size (canvas units a metre; 0: as the foot).
+func place(leave_c: Vector2, accept_c: Vector2, u := 0.0) -> void:
+	_round_at["KeyLeave"] = leave_c
+	_round_at["KeyAccept"] = accept_c
+	_round_u["KeyLeave"] = u
+	_round_u["KeyAccept"] = u
+	_relay()
+
+
+## Lights the open page's key (PortUI's tab number: 0 trade, 1 shipyard, 2 ships).
+func set_page(i: int) -> void:
+	page = i
+	_light_keys()
+
+
+## Sinks key k ("" lets it back up).
+func press(k: String) -> void:
+	if k == _pressed:
+		return
+	if _pressed != "" and _parts.has(_pressed):
+		(_parts[_pressed] as Node3D).position = _home[_pressed]
+	_pressed = k
+	if k != "" and _parts.has(k):
+		(_parts[k] as Node3D).position = _home[k] + Vector3(0, 0, -SINK)
+	_place_marks()
+	_redraw()
+
+
+func set_money(n: int) -> void:
+	if n != _money:
+		_money = n
+		(_labels["GlassMoney"][0] as Label).text = str(n)
+
+
+## The hold's count on its glass, and the lip's lamps: one a card (amber), dim for the room left, dark past it.
+func set_hold(n: int, cap: int) -> void:
+	var h := Vector2i(n, cap)
+	if h == _hold:
+		return
+	_hold = h
+	(_labels["GlassHold"][0] as Label).text = "%d/%d" % [n, cap]
+	var lamps: Array = layout["lamps"]
+	for i in lamps.size():
+		var c := Color.BLACK
+		if i < n:
+			c = LAMP_ON
+		elif i < cap:
+			c = LAMP_FREE
+		for m: ShaderMaterial in _mats.get("Lamp%02d" % i, []):
+			m.set_shader_parameter(&"glow", Vector3(c.r, c.g, c.b))
+	_redraw()
+
+
+## Which key a canvas point is on ("" none): KeyYard, KeyTrade, KeyShips, KeySets, KeySort, KeyLeave, KeyAccept.
+func key_at(p: Vector2) -> String:
+	for k in ROUND:
+		var c: Vector2 = _round_at[k]
+		if c != Vector2.INF and p.distance_to(c) <= maxf(float(layout["round"][k][2]) * _key_u(k) + 8.0, 48.0):
+			return k
+	for k in layout["keys"]:
+		if Geometry2D.is_point_in_polygon(p, outline(k)):
+			return k
+	return ""
+
+
+## A key's outline in canvas units.
+func outline(k: String) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for q: Array in layout["keys"][k]:
+		out.append(to_canvas(Vector2(q[0], q[1])))
+	return out
+
+
+## A model point (m: X across, up from the foot) in canvas units, through the view that draws it.
+func to_canvas(m: Vector2) -> Vector2:
+	var t: Array = _xf.get("tray" if m.y >= SPLIT else "foot", [])
+	if t.is_empty():
+		return Vector2.ZERO
+	var wr: Rect2 = t[0]
+	var cr: Rect2 = t[1]
+	return cr.position + Vector2((m.x - wr.position.x) * cr.size.x / wr.size.x, (wr.end.y - m.y) * cr.size.y / wr.size.y)
+
+
+## Canvas units a metre in the foot's view.
+func foot_u() -> float:
+	var t: Array = _xf.get("foot", [])
+	return (t[1] as Rect2).size.x / (t[0] as Rect2).size.x if not t.is_empty() else _portrait_u()
+
+
+## Where a key's symbol sits (canvas units).
+func symbol_at(k: String) -> Vector2:
+	if _round_at.has(k):
+		return _round_at[k]
+	if k == "KeyTrade":
+		return to_canvas(Vector2(float(layout["dome"][0]), 0.5))
+	var o := outline(k)
+	var lo := Vector2(INF, INF)
+	var hi := -lo
+	for q in o:
+		lo = lo.min(q)
+		hi = hi.max(q)
+	return Vector2((lo.x + hi.x) * 0.5 + (-0.14 if k == "KeyYard" else 0.14) * foot_u(), lerpf(lo.y, hi.y, 0.58))
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED:
+		_relay()
+
+
+func _width() -> float:
+	return float(layout["width"])
+
+
+func _top0() -> float:
+	return float(layout["arch"][1]) + float(layout["rim"]) + 0.12
+
+
+func _portrait_u() -> float:
+	return size.x / _width() if size.x > 0.0 else 100.0
+
+
+func _key_u(k: String) -> float:
+	var u: float = _round_u.get(k, 0.0)
+	if u > 0.0:
+		return u
+	if k in ["KeySets", "KeySort"]:
+		var t: Array = _xf.get("tray", [])
+		if not t.is_empty():
+			return (t[1] as Rect2).size.x / (t[0] as Rect2).size.x
+	return foot_u()
+
+
+func _ppu() -> float:
+	return maxf(get_viewport().get_final_transform().get_scale().x, 0.01) if is_inside_tree() else 1.0
+
+
+## Lays the views out over the canvas and sizes them in pixels.
+func _relay() -> void:
+	if layout.is_empty() or size.y <= 0.0:
+		return
+	var w := _width()
+	var top := _top0() + _extra
+	var foot_w := Rect2(0.0, -0.06, w, SPLIT + 0.06)
+	var tray_w := Rect2(0.0, SPLIT, w, top - SPLIT)
+	if _wide:
+		var tr: Rect2 = _wide_rects[0]
+		var fr: Rect2 = _wide_rects[1]
+		var fu := fr.size.x / w
+		_xf["foot"] = [foot_w, Rect2(fr.position.x, fr.end.y - foot_w.size.y * fu, fr.size.x, foot_w.size.y * fu)]
+		_xf["tray"] = [tray_w, Rect2(tr.position.x, tr.end.y - tray_w.size.y * tr.size.x / w, tr.size.x, tray_w.size.y * tr.size.x / w)]
+	else:
+		var u := _portrait_u()
+		_xf["foot"] = [foot_w, Rect2(0.0, size.y - SPLIT * u, size.x, foot_w.size.y * u)]
+		_xf["tray"] = [tray_w, Rect2(0.0, size.y - top * u, size.x, tray_w.size.y * u)]
+	_stretch_tray()
+	_set_view("tray", tray_w, _xf["tray"][1])
+	_set_view("foot", foot_w, _xf["foot"][1])
+	var g: Array = layout["globe"]
+	var d: Array = layout["dome"]
+	var front_w := Rect2(float(d[0]) - float(d[2]) - 0.3, -0.06, (float(d[2]) + 0.3) * 2.0, float(g[1]) + float(g[2]) + 0.25)
+	var a := to_canvas(Vector2(front_w.position.x, front_w.end.y))
+	var b := to_canvas(Vector2(front_w.end.x, front_w.position.y))
+	_set_view("front", front_w, Rect2(a, b - a))
+	for k in ROUND:
+		var r: Array = layout["round"][k]
+		if k in ["KeySets", "KeySort"]:
+			_round_at[k] = to_canvas(Vector2(r[0], r[1]))
+		var on: bool = _round_at[k] != Vector2.INF
+		(_views[k][2] as TextureRect).visible = on
+		if on:
+			var half := float(r[2]) + 0.14
+			var cs := Vector2(half, half) * 2.0 * _key_u(k)
+			_set_view(k, Rect2(float(r[0]) - half, float(r[1]) - half, half * 2.0, half * 2.0), Rect2(_round_at[k] - cs * 0.5, cs))
+	bubble.centre = to_canvas(Vector2(g[0], g[1]))
+	bubble.radius = float(g[2]) * foot_u()
+	bubble.position = bubble.centre - Vector2(bubble.radius, bubble.radius)
+	bubble.size = Vector2(bubble.radius, bubble.radius) * 2.0
+	_place_marks()
+	_light_keys()
+
+
+## One view: the world rect wr (m) drawn into the canvas rect cr.
+func _set_view(nm: String, wr: Rect2, cr: Rect2) -> void:
+	var v: Array = _views[nm]
+	var vp: SubViewport = v[0]
+	var cam: Camera3D = v[1]
+	var tr: TextureRect = v[2]
+	tr.position = cr.position
+	tr.size = cr.size
+	var px := Vector2i(maxi(4, roundi(cr.size.x * _ppu())), maxi(4, roundi(cr.size.y * _ppu())))
+	if vp.size != px:
+		vp.size = px
+	# (a canvas rect of another shape than the world's stretches it: only the tray's, along its height, by _extra)
+	cam.size = wr.size.y
+	cam.position = Vector3(wr.get_center().x, wr.get_center().y, 20.0)
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func _stretch_tray() -> void:
+	var lip := float(layout["lip"][1])
+	var side := float(layout["arch"][0])
+	var k := (side + _extra - lip) / maxf(side - lip, 0.01)
+	for nm in ["Bed", "Posts"]:
+		if _parts.has(nm):
+			var n: Node3D = _parts[nm]
+			n.scale = Vector3(1, k, 1)
+			n.position = Vector3(_home[nm].x, lip - lip * k, _home[nm].z)
+	if _parts.has("Rim"):
+		(_parts["Rim"] as Node3D).position = _home["Rim"] + Vector3(0, _extra, 0)
+
+
+func _place_marks() -> void:
+	for k in _icons:
+		var ic: Icon = _icons[k]
+		var on: bool = not _round_at.has(k) or _round_at[k] != Vector2.INF
+		ic.visible = on
+		if not on:
+			continue
+		var s := float(SYMBOL_K[k]) * _key_u(k)
+		var at := symbol_at(k) + (Vector2(0, SINK * _key_u(k) * 0.5) if _pressed == k else Vector2.ZERO)
+		ic.custom_minimum_size = Vector2.ZERO
+		ic.size = Vector2(s, s)
+		ic.position = at - Vector2(s, s) * 0.5
+	for g in _labels:
+		var r: Array = layout["glass"][g]
+		var a := to_canvas(Vector2(r[0], r[3]))
+		var b := to_canvas(Vector2(r[2], r[1]))
+		var rect := Rect2(a, b - a).grow(-0.06 * foot_u())
+		var ic: Icon = _labels[g][1]
+		var s := rect.size.y * 0.8
+		ic.custom_minimum_size = Vector2.ZERO
+		ic.size = Vector2(s, s)
+		ic.position = Vector2(rect.position.x + 0.08 * foot_u(), rect.get_center().y - s * 0.5)
+		var l: Label = _labels[g][0]
+		l.add_theme_font_size_override("font_size", maxi(8, roundi(0.34 * foot_u())))
+		l.position = Vector2(ic.position.x + s, rect.position.y - 0.04 * foot_u())
+		l.size = Vector2(rect.end.x - ic.position.x - s, rect.size.y + 0.08 * foot_u())
+
+
+func _light_keys() -> void:
+	var lit: String = PAGE_KEYS[clampi(page, 0, 2)]
+	for k in PAGE_KEYS:
+		var c := KEY_LIT if k == lit else Color.BLACK
+		for m: ShaderMaterial in _mats.get(k, []):
+			m.set_shader_parameter(&"glow", Vector3(c.r, c.g, c.b))
+		if _icons.has(k):
+			_icons[k].modulate = Color(1, 1, 1, 1.0 if k == lit else 0.55)
+	if _icons.has(lit):
+		var ic: Icon = _icons[lit]
+		var s := ic.size.x * 1.5
+		_glow.position = ic.position + ic.size * 0.5 - Vector2(s, s) * 0.5
+		_glow.size = Vector2(s, s)
+	_redraw()
+
+
+func _redraw() -> void:
+	for nm in _views:
+		(_views[nm][0] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func _process(delta: float) -> void:
+	if main == null or bubble == null or _xf.is_empty():
+		return
+	var g: Array = layout["globe"]
+	bubble.step(delta, to_canvas(Vector2(g[0], g[1])), float(g[2]) * foot_u(), main)
+	# the liquid's range fitted to what shows over the trade key: empty a thin layer at its top, full the whole ball
+	bubble.mat.set_shader_parameter(&"level", GLOBE_EMPTY + (1.0 - GLOBE_EMPTY) * bubble._level if bubble._level > 0.003 else 0.0)
+	if main.run != null:
+		set_money(main.run.gold)
+		set_hold(main.run.hand.size(), main.run.capacity())
+
+
+## A soft teal glow under the lit key's inlay.
+class _Glow:
+	extends Control
+
+	func _draw() -> void:
+		var c := size * 0.5
+		for i in 6:
+			draw_circle(c, size.x * 0.5 * (1.0 - i * 0.14), Color(0.45, 0.97, 0.87, 0.035))
