@@ -788,15 +788,18 @@ def detail_map(res=512):
     """8 m of plating, tiling: courses of plates of uneven widths, dark grime soaked into the seams, tone per plate,
     streaks running down, mottle and grain."""
     yy, xx = np.mgrid[0:res, 0:res].astype(np.float32) / res  # 0..1 = 8 m
-    rows = 5
-    course = np.floor(yy * rows)
-    # plates per course: uneven widths, shifted per course
+    # (the coordinator, 2026-12-23: a grid of near-square tiles read as brick up close; larger, more uneven plates)
+    # three courses of uneven height, each cut into three plates of very uneven width
+    hts = np.array([0.42, 0.24, 0.34])
+    tops = np.concatenate([[0], np.cumsum(hts)])
+    course = np.clip(np.searchsorted(tops, yy, side="right") - 1, 0, 2).astype(np.float32)
+    rows = 3
     cut = np.zeros_like(xx)
     pid = np.zeros_like(xx)
     edge = np.ones_like(xx)
     for r in range(rows):
-        rng = np.random.RandomState(31 + r)
-        w = rng.uniform(0.6, 1.6, 4)
+        rng = np.random.RandomState(47 + r)
+        w = rng.uniform(0.35, 2.4, 3)
         e = np.concatenate([[0], np.cumsum(w) / w.sum()]) + rng.rand()
         m = course == r
         x = xx[m]
@@ -806,13 +809,16 @@ def detail_map(res=512):
             for sh in (-1, 0, 1):
                 d = np.abs(x - (ek % 1.0 + sh))
                 best = np.minimum(best, d)
-        for k in range(4):
+        for k in range(3):
             lo, hi = e[k] % 1.0, e[k + 1] % 1.0
             inside = ((x >= lo) & (x < hi)) if lo < hi else ((x >= lo) | (x < hi))
             idx[inside] = k + r * 7
         edge[m] = best * 8.0
         pid[m] = idx
-    fv = np.abs(yy * rows - np.round(yy * rows)) / rows * 8.0
+    tk = tops[course.astype(int)]
+    bk = tops[course.astype(int) + 1]
+    fv = np.minimum(yy - tk, bk - yy) * 8.0
+    rel = (yy - tk) / (bk - tk)
     dist = np.minimum(edge, fv)                      # metres to the nearest seam
     seam = np.clip(1.0 - dist / 0.035, 0, 1)
     grime = np.clip(1.0 - dist / 0.35, 0, 1) ** 2   # soaked in near the seams
@@ -820,7 +826,7 @@ def detail_map(res=512):
     tone = tone - np.floor(tone)
     streak = pnoise(xx * 30, yy * 2.5, 30, 1.0) * 0.6 + pnoise(xx * 80, yy * 5, 80, 2.0) * 0.4
     streak = np.clip((streak - 0.45) * 2.2, 0, 1)
-    below = np.clip(1.0 - (yy * rows - course), 0, 1) ** 3  # grime gathers under each course's top seam
+    below = np.clip(1.0 - rel, 0, 1) ** 3  # grime gathers under each course's top seam
     mott = pnoise(xx * 6, yy * 6, 6, 3.0) * 0.6 + pnoise(xx * 18, yy * 18, 18, 4.0) * 0.4
     grain = pnoise(xx * 128, yy * 128, 128, 5.0)
     d = 0.8 + 0.2 * tone

@@ -832,9 +832,9 @@ regeneration (`git checkout -- <file>`, then `--import`).
   shoot them down (in your fight their shots are yours); pirate bands now sit in ambush 170-260 off a lane's edge.
   Outposts: a station by each capital (dock there for the capital's market: `dock_market` stands in as
   `near_planet`), a waystation mid-lane, relays, beacons and survey probes round each system, blinking beacons by
-  gate mouths. Models (`Lanes.OUTPOST_MODEL`): capital stations and waystations `station.glb` (sized by `STATION_R`, above),
-  relays, beacons and survey probes from `assets/models/satellites/`; stations wear their system's house palette
-  (waystations, Sol and the core neutral), ONE material per house and model file (`_house_mat`, keyed `house|file`). Stations sit
+  gate mouths. Models (`Lanes.OUTPOST_MODEL`): capital stations and waystations are the wheel stations (StationWheel,
+  below; rims `Lanes.station_rim`), relays, beacons and survey probes from `assets/models/satellites/` (one material per
+  model file, `_house_mat`, keyed `house|file`). Stations sit
   outside the patrol loop (planet radius + 230 + rim) and waystations beside their lane; `Lanes.push` (from
   `Main._push_out`) keeps ships outside a station's rim on the plane, and docking reaches 70 past it. Cost measured (`tools/lanes_shots.gd`):
   ~0.5 ms CPU a frame on the desktop (so ~2-2.5 ms on a phone), the lights one draw per colour, the 12 models ~12
@@ -927,7 +927,7 @@ regeneration (`git checkout -- <file>`, then `--import`).
   never hail. `Lanes._rt(g)` is a group's route (its leg or its lane): use it, not `routes[g.route]`.
 - **Imperial patrols** (the user, 2026-12-23: "Sol should have its own territory as the emperor"; afd3's Data.EMPEROR):
   `Lanes.fleet_for` gives Sol and Corith (`Data.imperial_system`) Corith's design in `EMPEROR_ROW.col`; their
-  stations wear Corith's palette (the double wheel waits on the wheel's look). They keep the peace: they go after
+  stations are double wheels in Corith's dress. They keep the peace: they go after
   pirates near you whatever your standing, never a side's warship fighting you (`meta("kill")`), no skirmishes.
 - **Piracy: every ship can be shot, and shields are all a ship has** (the user, relayed 2026-12-23: "You should be
   able to shoot other ships such as traders, if you kill them you can steal the cards, but shooting the cards
@@ -1571,6 +1571,27 @@ regeneration (`git checkout -- <file>`, then `--import`).
   variant (StandardMaterial with a detail layer). Picture checks: `tools/look_station.py` (Blender, six sides and a
   close view), `tools/station_shots.gd` (in game, three houses). v1 (`station()` in build_stations.py, now built only
   as `--only station_v1`) is retired in `art/stations/retired_v1/`. Shape and numbers are Claude's picks.
+  v2 is retired too (2026-12-23): `station.glb`, its material, detail and neutral maps are in `art/stations/retired_v2/`.
+- **Decision: the wheel stations** (the user, 2026-12-23: "we need something that the players will instantly recognize
+  as the station even when moving territory", then "Statuons good, but single and double wheel"). One family:
+  a thick ring round a spindle, three spokes, the docking bay in the spindle's front with the holder's emblem lit over
+  it. `tools/build_station_wheel.py` (Blender, ~1 min; its header has the parts) -> `assets/models/stations/wheel/`:
+  shared parts, one dress per side (ossuren, vael, karst, nacre, corith, neutral: whole ring segments, the head and a
+  crown, about a third of the look), 64 px palettes per side (the body itself shifts per side: Ossuren pale bone and
+  sand, Vael blue-grey steel, Nacre violet-grey, neutral dark brown; the deep colour on about a third), and one
+  512 px tiling plating map (`wheel_detail.png`, three courses of large uneven plates; a grid of near-square tiles read
+  as brick). `scripts/station_wheel.gd` (`StationWheel.make(kind, side)`, `dress(side)` plays lights out, the new
+  dress, lights on; `spin(delta)` turns the rings) builds one. Emblems: the cards' bold small faction emblems, the
+  throne for Corith, none for neutral, on a dark disc ringed with the side's light (three quads per station).
+  **In play** (`Lanes._outpost_model`, `_add_outpost`): the double for the four seats, Corith and Sol
+  (`Lanes._great_station`), the single elsewhere, waystations a smaller single (`WAY_K` 0.75). Rims
+  (`Lanes.station_rim`): single 15, double 20, waystation 11.25. Docking (`dock_market`), the push, Solids and the
+  gates' clearance all read each outpost's `rim`. A capital's bay faces in toward its star (where ships come from).
+  `refresh_factions` re-dresses live. Main's `sys_outer` and `_by_gate` still add `STATION_R` + 120 / + 300, which
+  covers the double's extra 5. Checks: `tools/station_check.gd` (each dress's kind and side, docking 60 past the rim
+  in and 90 out, the push, stills far, middle and at docking; `--change` frames a change of hands, with
+  `--fixed-fps 30`): fails 0 (2026-12-23). solid_check 0 entries flying, 1 in the 400 s sweep (as before).
+  Shapes, colours and numbers Claude's.
 - **The title screen is a live scene** (the user, 2026-12-22: "the title screen needs to look better"):
   `scripts/ui/title_view.gd` (`TitleView`, it is `Hud.title`; Main calls its `step()` on the title and while docked,
   `main.title_view`). The camera sits 24 m over Zahra (14 on a wide screen) just on the day side of its terminator,
