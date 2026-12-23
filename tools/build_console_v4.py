@@ -888,11 +888,34 @@ def dome_h(r):
     return DOME[-1][1]
 
 
+def cross_centre():
+    """Where on the dome the crosshair's centre must sit to look centred from the seat: the camera's ray through the
+    middle of the dome's body (half its height over the base) meets the dome there. The apex looks high and toward
+    the desk's end, so the centre moves toward the viewer and the middle."""
+    inv = F_FIRE.inverted()
+    eye = inv @ (Vector(CAM_AT) + cam_dir * CAM_DIST)
+    p = Vector((0.0, 0.0, 0.11))
+    lo, hi = 0.0, 1.0
+    for _ in range(40):
+        t = (lo + hi) / 2
+        q = p + (eye - p) * t
+        if q.z < dome_h(math.hypot(q.x, q.y)):
+            lo = t
+        else:
+            hi = t
+    q = p + (eye - p) * lo
+    return q.x, q.y
+
+
+CX, CY = cross_centre()
+print("FIRE CROSS centre offset %.3f %.3f (dome radius %.3f)" % (CX, CY, FR))
+
+
 def on_dome(bm):
-    # every stroke cut into short pieces, each sitting on the dome where it lies
-    lines = [([(0.17 * math.cos(t), 0.17 * math.sin(t)) for t in [2 * math.pi * i / 32 for i in range(33)]], False)]
+    # every stroke cut into short pieces, each sitting on the dome where it lies, round the centre seen from the seat
+    lines = [([(CX + 0.17 * math.cos(t), CY + 0.17 * math.sin(t)) for t in [2 * math.pi * i / 32 for i in range(33)]], False)]
     for dx, dy in ((0, 1), (0, -1), (1, 0), (-1, 0)):
-        lines.append(([(dx * (0.07 + 0.03 * i), dy * (0.07 + 0.03 * i)) for i in range(9)], False))
+        lines.append(([(CX + dx * (0.07 + 0.03 * i), CY + dy * (0.07 + 0.03 * i)) for i in range(9)], False))
     for pts, _ in lines:
         for p0, p1 in zip(pts, pts[1:]):
             r = math.hypot((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2)
