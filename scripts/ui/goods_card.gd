@@ -599,7 +599,7 @@ func _jewels(s: Vector2, dim: Color) -> void:
 
 func _text(s: Vector2, dim: Color) -> void:
 	var row: Dictionary = Data.GOODS[good] if kind == "" and good >= 0 and good < Data.GOODS.size() else {}
-	var fs := maxi(12, roundi(s.y * 0.1)) # (the display face at the old size: taller caps, the fit below keeps it on the plate)
+	var fs := maxi(12, roundi(s.y * 0.1 * Fonts.step())) # (the display face a step over the old size: the fit below keeps it on the plate)
 	var nf := Fonts.display() # (the name in the display face; price and counts in the text face)
 	var name := title if title != "" else good_name()
 	# the spice grade as small lozenges after the name (not on playing cards: the rank says it)

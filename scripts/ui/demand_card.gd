@@ -282,13 +282,15 @@ func _draw() -> void:
 	# where: the asker's emblem and which ports take it
 	var wy := _go.position.y + 62.0
 	var where := "Any %s port" % who if f >= 0 else String(Data.EMPEROR_ROW.seat)
-	var ww := Fonts.display().get_string_size(where, HORIZONTAL_ALIGNMENT_LEFT, -1, Fonts.dsize(40)).x
+	var wfs := Fonts.dsize(40) # (smaller till it fits: a long house name)
+	while wfs > 26 and Fonts.display().get_string_size(where, HORIZONTAL_ALIGNMENT_LEFT, -1, wfs).x > W - 260.0:
+		wfs -= 2
 	var x := o.x + 44.0
 	if f >= 0 and GoodsCard.atlas() != null:
 		draw_texture_rect_region(GoodsCard.atlas(), Rect2(Vector2(x, wy - 34), Vector2(40, 40)), GoodsCard.emblem_small_rect(f))
 	else:
 		DemandLetter.draw_letter(self, Vector2(x + 20, wy - 14), 18, f)
-	draw_string(Fonts.display(), Vector2(x + 48, wy), where, HORIZONTAL_ALIGNMENT_LEFT, W - 260.0, Fonts.dsize(40), cols[1].lerp(Color.WHITE, 0.25))
+	draw_string(Fonts.display(), Vector2(x + 48, wy), where, HORIZONTAL_ALIGNMENT_LEFT, W - 260.0, wfs, cols[1].lerp(Color.WHITE, 0.25))
 	# when: days left; the prize
 	var left := maxi(0, ceili(float(d.by) - run.day)) if run != null else 0
 	draw_string(FONT, o + Vector2(88, H - 58), "%d days left" % left if left != 1 else "1 day left",

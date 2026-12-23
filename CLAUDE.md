@@ -1338,6 +1338,10 @@ regeneration (`git checkout -- <file>`, then `--import`).
   `OFL-SiroccoDisplay.txt`), with 0-9 and `. , : % + /` and the times sign unmapped: a number in display text
   falls back whole to Rajdhani (the display face's fallback), never half and half. Guild Roman's and Audiowide's figures
   are lining and stay (`GuildRoman-Bold.otf` 43 KB, ours; `Audiowide-Regular.ttf` 70 KB, `OFL-Audiowide.txt`).
+  Metamorphous is thin beside Rajdhani Bold and was lost on bright grounds at phone size (the coordinator, same day),
+  so `Fonts.WEIGHT` emboldens it (a FontVariation, `variation_embolden` 0.6) and `Fonts.STEP` sets its sizes one
+  step (8%) larger, through `dsize` and the card names. Claude's pick after thin, 0.6 and 1.0 side by side at 390x638:
+  1.0 fills the letters' holes. `-- --display-weight=<w> --display-step=<k>` try others for one run.
   Made by `tools/font_strip_figures.js` (opentype.js; glyphs kept, only the character map and names changed). Roles and sizes Claude's.
 - **Decision: the trade screens are a local bazaar with goods holograms** (the user, 2026-12-21: "The trading ui needs
   a lot of work", "you cant scroll the ships menu", picked a bazaar look that "needs to reflect the local to some

@@ -20,6 +20,11 @@ const FACE := "metamorphous" # the coordinator's pick (and Claude's) until the u
 const TEXT_PATH := "res://assets/fonts/Rajdhani-Bold.ttf"
 ## Display faces draw bigger or smaller than Rajdhani at one size: callers that share a size with TEXT may scale by this.
 const SCALE := {"metamorphous": 0.86, "guild_roman": 0.96, "audiowide": 0.92, "rajdhani": 1.0} # (cap heights over Rajdhani's)
+## Weight added to the display face (FontVariation.variation_embolden) and one size step up for names and options
+## (the coordinator, 2026-12-23: Metamorphous is thin beside Rajdhani Bold and lost against bright grounds on a phone).
+## `-- --display-weight=<w> --display-step=<k>` override them for a run (pictures).
+const WEIGHT := {"metamorphous": 0.6, "guild_roman": 0.0, "audiowide": 0.0, "rajdhani": 0.0}
+const STEP := {"metamorphous": 1.08, "guild_roman": 1.0, "audiowide": 1.0, "rajdhani": 1.0}
 
 static var _display: Font
 static var _text: Font
@@ -46,15 +51,35 @@ static func display() -> Font:
 		var f: Font = load(FACES[face()])
 		if f != text():
 			f.fallbacks = [text()] # (figures and anything else the face lacks)
+		var w := _arg("--display-weight=", float(WEIGHT.get(face(), 0.0)))
+		if w != 0.0:
+			var v := FontVariation.new()
+			v.base_font = f
+			v.variation_embolden = w
+			v.fallbacks = [text()]
+			f = v
 		_display = f
 	return _display
+
+
+## The size step for names and options (1 = none).
+static func step() -> float:
+	return _arg("--display-step=", float(STEP.get(face(), 1.0)))
+
+
+static func _arg(key: String, def: float) -> float:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with(key):
+			return float(a.substr(key.length()))
+	return def
 
 
 ## A size for DISPLAY that matches the cap height TEXT has at `size` (sizes are tuned for Rajdhani across the game).
 ## Small sizes are not taken down (at most to SMALL): they are already near the least that reads on a phone.
 const SMALL := 34 # UI units, ~18 px on a 390-wide phone
 static func dsize(size: int) -> int:
-	return maxi(mini(size, SMALL), roundi(size * float(SCALE.get(face(), 1.0))))
+	var k := step()
+	return maxi(mini(roundi(size * k), SMALL), roundi(size * float(SCALE.get(face(), 1.0)) * k))
 
 
 ## Puts a Label, Button or other Control in the display face at a size matched to `size` in the text face.
