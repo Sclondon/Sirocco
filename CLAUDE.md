@@ -1098,12 +1098,15 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   legend, opening in open space, mid-fold, mid layer change, by a gate). Look and numbers Claude's.
   **Factions on the chart** (the user, 2026-12-23: four factions, "The factions should vye for territory over the map
   over time as well"): systems wear their holder's card emblem (`GoodsCard.emblem_small_rect`) in its `metal` colour
-  (`GoodsCard.SUITS`, so map and cards change together); a seat is 1.18x its sworn systems; Corith and Sol plain
+  (`GoodsCard.SUITS`, so map and cards change together); symbols at least 22 units across so the emblem reads pulled out, a seat 1.2x its sworn systems; Corith and Sol plain
   with the gold edge; the rest plain stars. Territory: a soft added wash of each held system's colour (`deep` lifted
-  a third toward `metal`) under every mark, eased as holdings change. Holdings are read live from
+  a third toward `metal`) under every mark, eased as holdings change, inside a fine engraved double border in the faction's `metal` (one
+  outline round each side's merged circles, dashed round a contested system: `_draw_borders`). While the chart is
+  open and pulled out the galaxy's own colour is eased down through the world environment's adjustments (saturation
+  0.3, brightness 0.55, contrast 0.8; `_mute_galaxy`, back on closing), so the factions are the colour on the map. Holdings are read live from
   `main.run.territory` when the rules give it (system -> {"f", "rival", "gain"}), else the start
   (`Data.system_faction`); seats, Corith and Sol never change hands (`MapUI._holder`). A contested system's hexagon
-  is split holder / rival with a small arrow in the gainer's colour (`_contest_on`). `-- --territory-test` shifts a
+  is split holder / rival with an arrow in the gainer's colour, top left clear of the spice flask, (`_contest_on`). `-- --territory-test` shifts a
   few systems to see it. Legend rows: the four factions and Neutral (hiding one hides its wash). The place card
   shows the port's faction and, once visited, its want as symbols (`_want_on`, dim while sated). Look Claude's.
 - **The flight console** (the user, 2026-12-20: "The controls need to be an interactive spaceship controls kinda like

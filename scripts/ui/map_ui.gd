@@ -119,6 +119,9 @@ func _ready() -> void:
 	_terr_layer.material = add
 	_terr_layer.draw.connect(func() -> void: _draw_territory(_terr_layer))
 	add_child(_terr_layer)
+	visibility_changed.connect(func() -> void:
+		if not visible and main != null:
+			_mute_galaxy(0.0))
 	theme = _theme
 	_body = Control.new()
 	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -532,9 +535,11 @@ func _swoop(delta: float) -> void:
 	var side := size.x if cam.keep_aspect == Camera3D.KEEP_WIDTH else size.y
 	_plane_y = lerpf(_plane_y, Data.layer_y(_layer, main.layer_f), 1.0 - exp(-delta * 6.0))
 	if _mcam.step(delta, Vector3(_vc.x, _plane_y, _vc.y), MapCamera.height_for(side / _vs)):
+		_mute_galaxy(0.0)
 		main.close_map() # landed back on the ship
 		return
 	var e := _mcam.ease_t()
+	_mute_galaxy(e * (1.0 - _close_in()))
 	# the marks come in over the last part of the move up, and go over the first part of the move down
 	modulate.a = clampf((e - 0.55) / 0.4, 0.0, 1.0)
 	var con: Console = main.hud.console
@@ -1192,19 +1197,89 @@ func _draw_territory(ci: CanvasItem) -> void:
 		if f >= 0 and not _shown("f%d" % f):
 			continue
 		var c := _to_screen(Data.system_pos(s))
-		var r := maxf(Data.system_reach(s) * 2.2 * _vs, 60.0 * _k) * (0.6 + 0.4 * maxf(kk, rk))
+		var r := _terr_r(s, maxf(kk, rk))
 		if not _on_screen(c, r):
 			continue
 		var rect := Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0)
-		var a := 0.7
+		var a := 0.5
 		if kk > 0.01:
 			ci.draw_texture_rect(tex, rect, false, Color(e["col"], a * kk * (1.0 - rk)))
 		if rk > 0.01:
 			ci.draw_texture_rect(tex, rect, false, Color(e["rc"], a * rk))
 
 
+## A territory's glow radius on screen (its border is drawn at BORDER of it).
+func _terr_r(s: int, k: float) -> float:
+	return maxf(Data.system_reach(s) * 2.2 * _vs, 60.0 * _k) * (0.6 + 0.4 * k)
+
+
+const BORDER := 0.72
+
+
+## Each side's border, a fine engraved double line in its metal round its territories, as on an old chart: one
+## outline round the union of a side's circles (the arcs inside a same-side neighbour are left out, so they merge),
+## dashed round a contested system. Under names, routes and marks.
+func _draw_borders() -> void:
+	var circ: Array = []
+	for s in Data.SYSTEMS.size():
+		var e: Dictionary = _terr.get(s, {})
+		if e.is_empty() or _sys_layer(s) != _layer or float(e["k"]) < 0.05:
+			continue
+		var h := _holder(s)
+		var f := int(h["f"])
+		if f < 0 or not _shown("f%d" % f):
+			continue
+		var kk := float(e["k"])
+		circ.append({"c": _to_screen(Data.system_pos(s)), "r": _terr_r(s, kk) * BORDER, "f": f, "a": kk,
+			"dash": int(h["rival"]) >= 0})
+	var n := 96
+	for i in circ.size():
+		var ci: Dictionary = circ[i]
+		var c: Vector2 = ci["c"]
+		if not _on_screen(c, ci["r"]):
+			continue
+		var col: Color = _faction_col(int(ci["f"]))
+		for ring in 2: # the line, and a fainter one just inside it (the engraving)
+			var rr: float = ci["r"] - ring * 3.0 * _k
+			var run := PackedVector2Array()
+			for j in n + 1:
+				var p := c + Vector2.from_angle(TAU * j / n) * rr
+				var inside := false
+				for k in circ.size():
+					if k != i and circ[k]["f"] == ci["f"] and p.distance_to(circ[k]["c"]) < float(circ[k]["r"]) - ring * 3.0 * _k:
+						inside = true
+						break
+				var gap: bool = bool(ci["dash"]) and (j / 3) % 2 == 1
+				if inside or gap or j == n:
+					if not (inside or gap):
+						run.append(p)
+					if run.size() > 1:
+						draw_polyline(run, Color(col, (0.75 if ring == 0 else 0.3) * float(ci["a"])), (1.6 if ring == 0 else 1.0) * _k, true)
+					run = PackedVector2Array()
+					if not (inside or gap) and j < n:
+						run.append(p)
+				else:
+					run.append(p)
+
+
+## With the chart open and pulled out, the galaxy's own colour eases down (less saturated, darker, the core far less
+## white) so the factions' colours are the colour on the map; back on closing. Through the world's environment
+## adjustments, no shader change.
+func _mute_galaxy(m: float) -> void:
+	var env: Environment = main.get_viewport().world_3d.environment if main.get_viewport().world_3d != null else null
+	if env == null:
+		var we := main.find_child("WorldEnvironment", true, false)
+		env = (we as WorldEnvironment).environment if we != null else null
+	if env == null:
+		return
+	env.adjustment_enabled = m > 0.001
+	env.adjustment_saturation = lerpf(1.0, 0.3, m)
+	env.adjustment_brightness = lerpf(1.0, 0.55, m)
+	env.adjustment_contrast = lerpf(1.0, 0.8, m)
+
+
 ## A contested system's hexagon: split down the middle, holder left, rival right, each half faintly filled, and a
-## small arrow in the colour of whoever is gaining, bigger the faster.
+## arrow in the colour of whoever is gaining, bigger the faster.
 func _contest_on(ci: CanvasItem, at: Vector2, r: float, w: float, hold: Dictionary) -> void:
 	var f := int(hold.get("f", -1))
 	var rv := int(hold.get("rival", -1))
@@ -1215,12 +1290,12 @@ func _contest_on(ci: CanvasItem, at: Vector2, r: float, w: float, hold: Dictiona
 	var right := PackedVector2Array([h[4], h[5], h[0], h[1]])
 	ci.draw_colored_polygon(left, Color(hc, 0.25))
 	ci.draw_colored_polygon(right, Color(rc, 0.25))
-	ci.draw_polyline(left, hc, w, true)
-	ci.draw_polyline(right, rc, w, true)
+	ci.draw_polyline(left, hc, w * 1.6, true)
+	ci.draw_polyline(right, rc, w * 1.6, true)
 	var g := float(hold.get("gain", 0.0))
 	var gc := rc if g > 0.0 else hc
-	var s := r * (0.28 + 0.2 * absf(g))
-	var tip := at + Vector2(r * 1.05, -r * 1.0)
+	var s := r * (0.42 + 0.25 * absf(g))
+	var tip := at + Vector2(-r * 1.15, -r * 1.05) # (top left: the spice flask sits top right)
 	ci.draw_colored_polygon(PackedVector2Array([tip + Vector2(0, -s), tip + Vector2(s * 0.85, s * 0.6),
 		tip + Vector2(-s * 0.85, s * 0.6)]), Color(gc, 0.6 + 0.4 * absf(g)))
 
@@ -1264,6 +1339,7 @@ func _draw() -> void:
 			_blocked.append(_local_rect(c).grow(6.0 * _k))
 	for b in _layer_keys:
 		_blocked.append(_local_rect(b).grow(6.0 * _k))
+	_draw_borders()
 	_draw_lanes(ci, span)
 	_draw_gates(span)
 	_draw_danger()
@@ -1336,8 +1412,10 @@ func _marks(ci: float, span: float) -> Array:
 		var rank := 1 if throne else (2 if house else 3)
 		var far := kind == "star" and span > SPAN_SIGHTS
 		var r := (lerpf(11.0, 17.0, clampf((7000.0 - span) / 4000.0, 0.0, 1.0)) + (2.0 if throne else 0.0)) * _k
+		if kind.begins_with("f"):
+			r = maxf(r, 22.0 * _k) # (the emblem reads pulled all the way out)
 		if _is_seat(s):
-			r *= 1.18
+			r *= 1.2
 		if far:
 			r = 4.0 * _k
 		var has_spice := false
