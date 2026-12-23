@@ -56,7 +56,8 @@ func setup(m: Main) -> void:
 	_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_art)
-	_play = Icon.button("play", Vector2(176, 176), Color(1.0, 0.86, 0.62))
+	_play = Icon.button("play", Vector2(176, 176), Color(1.0, 0.86, 0.62) if Skins.use_v1 else Skins.pal("desert")["buy_text"])
+	_play.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS # (the panel kit's art is 2x, mipmapped)
 	_play.name = "Play"
 	style_button(_play)
 	_play.pressed.connect(_on_play)
@@ -81,9 +82,20 @@ func setup(m: Main) -> void:
 	_layout()
 
 
-## The look of the title's buttons, in one place (the panel look is not settled): a dark glass disc with a thin
-## warm ring.
+## The look of the title's buttons, in one place: the panel kit's round button in teal glass (play is the main
+## action). The dark disc with a warm ring it replaced is kept for --ui-v1.
 static func style_button(b: Button) -> void:
+	if not Skins.use_v1:
+		# scaled whole, not nine-sliced, so it stays a circle at any size
+		var disc := func(tint: Color) -> StyleBoxTexture:
+			var sb := Kit.box("round_main", tint)
+			sb.set_texture_margin_all(0)
+			return sb
+		b.add_theme_stylebox_override("normal", disc.call(Color.WHITE))
+		b.add_theme_stylebox_override("hover", disc.call(Color(1.12, 1.12, 1.12)))
+		b.add_theme_stylebox_override("pressed", disc.call(Color(0.75, 0.8, 0.8)))
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		return
 	var n := StyleBoxFlat.new()
 	n.bg_color = Color(0.06, 0.04, 0.05, 0.45)
 	n.border_color = Color(1.0, 0.82, 0.55, 0.75)
