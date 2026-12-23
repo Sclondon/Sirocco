@@ -100,7 +100,10 @@ func _draw() -> void:
 	elif main.course >= 0:
 		var k := main.planet_scale(main.course)
 		_mark(cam, main.planets[main.course].position + Vector3(0, Data.planet_radius(main.course) * k * 1.1, 0), Color(1.0, 0.85, 0.45), 9.0, true)
+	var tgt = main.lanes.piracy.fight.target if main.lanes != null and main.lanes.piracy != null and main.lanes.piracy.fight != null else null
 	for p in main.pirates:
+		if p == tgt:
+			continue # (Fight draws the target's own mark: ring, shield arc, edge arrow)
 		_mark(cam, p.position, Color(1.0, 0.3, 0.2), 18.0, false)
 	for d in main.derelicts:
 		_mark(cam, d.position, Color(0.4, 0.8, 1.0), 18.0, true)
