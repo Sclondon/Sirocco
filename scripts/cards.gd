@@ -33,6 +33,7 @@ const KINDS := {
 	"three": [2.4, "sets"],
 	"run3": [2.0, "runs"],
 	"run4": [2.8, "runs"],
+	"flush3": [1.8, "flush"], # only with the Collector part
 	"flush4": [2.4, "flush"],
 	"full_house": [3.4, "sets"],
 	"four": [4.2, "sets"],
@@ -41,12 +42,46 @@ const KINDS := {
 }
 const SUITED_K := 1.3 # a run all of one suit (a run of five in one suit is a straight flush: 3.6)
 const KIND_NAME := {"single": "Single", "pair": "Pair", "two_pair": "Two pair", "three": "Three of a kind",
-	"run3": "Run of 3", "run4": "Run of 4", "run5": "Run of 5", "flush4": "Flush", "flush5": "Flush of 5",
+	"run3": "Run of 3", "run4": "Run of 4", "run5": "Run of 5", "flush3": "Flush of 3", "flush4": "Flush", "flush5": "Flush of 5",
 	"full_house": "Full house", "four": "Four of a kind"}
 const WANT_K := 2.0 # a port's want: x this, once, then it is sated for SATED_DAYS
 const SATED_DAYS := 3.0
 const FACE_RANK := 11 # "faces": every card J or higher
 const EXACT_UP_TO := 8 # more cards than this are grouped by a quicker search (greedy over likely sets)
+
+## Ship parts (milestone 2; the coordinator's brief: parts and multipliers, the weak ones brought up, something for
+## rich players to spend on). Bought at ports (RunState.offers), fitted in the hull's part slots
+## (RunState.PART_SLOTS), sold back for half. "say" is the line the game shows; "tier" sets where it is offered (1
+## anywhere with a market, 2 at developed ports, 3 at the most developed); a charter only in its faction's space.
+## Effects: Cards.meld reads them from RunState.mods(), plus RunState.card_price (haggler) and burn_card (feeder).
+## Names, effects and prices Claude's picks, tuned with tools/card_sim.gd.
+const PARTS := {
+	"feeder": {"name": "Spice Feeder", "say": "Spice cards burn for half again as much fuel", "price": 1200, "tier": 1},
+	"wheel": {"name": "Ace Wheel", "say": "Relics also count as 1 in runs", "price": 1500, "tier": 1},
+	"fence": {"name": "Fence", "say": "Single cards x1.25", "price": 4000, "tier": 2},
+	"haggler": {"name": "Haggler", "say": "Cards cost 15% less", "price": 3000, "tier": 1},
+	"collector": {"name": "Collector", "say": "Flushes from 3 cards", "price": 4000, "tier": 2},
+	"charter_0": {"name": "Ossuren Charter", "say": "Ossuren sets and singles x1.3", "price": 4500, "tier": 2, "faction": 0},
+	"charter_1": {"name": "Vael Charter", "say": "Vael sets and singles x1.3", "price": 4500, "tier": 2, "faction": 1},
+	"charter_2": {"name": "Karst Charter", "say": "Karst sets and singles x1.3", "price": 4500, "tier": 2, "faction": 2},
+	"charter_3": {"name": "Nacre Charter", "say": "Nacre sets and singles x1.3", "price": 4500, "tier": 2, "faction": 3},
+	"berths": {"name": "Open Berths", "say": "+0.1 on every set for each empty berth", "price": 8000, "tier": 2},
+	"broker": {"name": "Broker", "say": "+0.5 on every set", "price": 9000, "tier": 2},
+	"mill": {"name": "Spice Mill", "say": "Sets of spices x1.5", "price": 12000, "tier": 3},
+	"reliquary": {"name": "Reliquary", "say": "+0.5 on a set for each Relic in it", "price": 14000, "tier": 3},
+	"mirror": {"name": "Twin Mirror", "say": "Pairs pay as three of a kind", "price": 18000, "tier": 3},
+	"patron": {"name": "Patron's Ear", "say": "Wants pay x3", "price": 25000, "tier": 3},
+}
+const FENCE_K := 1.25
+const BROKER_ADD := 0.5
+const BERTH_ADD := 0.1
+const HAGGLE_K := 0.85
+const FEEDER_K := 1.5
+const PATRON_K := 3.0
+
+
+static func part_name(id: String) -> String:
+	return String(PARTS[id]["name"]) if PARTS.has(id) else id
 
 
 static func suit(c: int) -> int:
@@ -141,7 +176,7 @@ static func want_text(w: Dictionary) -> String:
 ## vals: each card's sale value here (same order); want_: the port's want, or {} when it is sated.
 ## steps: [label, op, amount] in order, for the deal line's count-up: "=" the set's own multiplier, "+" adds, "x"
 ## multiplies. A joker counts as the mean of the others.
-static func meld(cs: Array, vals: Array, want_: Dictionary) -> Dictionary:
+static func meld(cs: Array, vals: Array, want_: Dictionary, mods := {}) -> Dictionary:
 	var n := cs.size()
 	if n == 0 or n > 5:
 		return {}
@@ -164,6 +199,7 @@ static func meld(cs: Array, vals: Array, want_: Dictionary) -> Dictionary:
 		one_suit = one_suit and suit(c) == suit(nat[0])
 		faces = faces and rank(c) >= FACE_RANK and rank(c) <= 13
 		counts[rank(c)] = int(counts.get(rank(c), 0)) + 1
+	var relics := int(counts.get(14, 0))
 	var cands: Array = []
 	if n == 1:
 		cands.append("single")
@@ -178,9 +214,10 @@ static func meld(cs: Array, vals: Array, want_: Dictionary) -> Dictionary:
 	if n >= 3 and counts.size() == nat.size():
 		var rs: Array = counts.keys()
 		rs.sort()
-		if int(rs[-1]) - int(rs[0]) <= n - 1:
+		var low_ace := mods.has("wheel") and counts.has(14)
+		if int(rs[-1]) - int(rs[0]) <= n - 1 or (low_ace and int(rs[-2] if rs.size() > 1 else 1) - 1 <= n - 1):
 			cands.append("run%d" % n)
-	if n >= 4 and one_suit:
+	if (n >= 4 or (n == 3 and mods.has("collector"))) and one_suit:
 		cands.append("flush%d" % n)
 	var best := {}
 	for kind in cands:
@@ -189,8 +226,30 @@ static func meld(cs: Array, vals: Array, want_: Dictionary) -> Dictionary:
 		var label_ := String(KIND_NAME[kind])
 		if String(kind).begins_with("run") and one_suit:
 			m *= SUITED_K
-			label_ = "Straight flush" if n == 5 else "%s, one world" % label_
+			label_ = "Straight flush" if n == 5 else "%s, one house" % label_
 		var steps: Array = [[label_, "=", m]]
+		if kind == "single" and mods.has("fence"):
+			steps.append([part_name("fence"), "x", float(mods.fence)])
+			m *= float(mods.fence)
+		if kind == "pair" and mods.has("mirror"):
+			steps.append([part_name("mirror"), "=", KINDS.three[0]])
+			m = KINDS.three[0]
+		if kind != "single":
+			if mods.has("broker"):
+				steps.append([part_name("broker"), "+", float(mods.broker)])
+				m += float(mods.broker)
+			if mods.has("berths") and float(mods.berths) > 0.0:
+				steps.append([part_name("berths"), "+", float(mods.berths)])
+				m += float(mods.berths)
+			if mods.has("reliquary") and relics > 0:
+				steps.append([part_name("reliquary"), "+", 0.5 * relics])
+				m += 0.5 * relics
+			if mods.has("mill") and faces:
+				steps.append([part_name("mill"), "x", 1.5])
+				m *= 1.5
+		if one_suit and (mods.get("charters", []) as Array).has(suit(nat[0])):
+			steps.append([part_name("charter_%d" % suit(nat[0])), "x", 1.3])
+			m *= 1.3
 		var wanted := false
 		if n >= 2:
 			match String(want_.get("kind", "")):
@@ -203,8 +262,9 @@ static func meld(cs: Array, vals: Array, want_: Dictionary) -> Dictionary:
 				"faces":
 					wanted = faces
 		if wanted:
-			steps.append(["Wanted here", "x", WANT_K])
-			m *= WANT_K
+			var wk := float(mods.get("patron", WANT_K))
+			steps.append(["Wanted here", "x", wk])
+			m *= wk
 		var g := roundi(base * m)
 		if best.is_empty() or g > int(best.gold):
 			best = {"kind": kind, "base": base, "mult": m, "gold": g, "wanted": wanted, "steps": steps}
@@ -213,13 +273,13 @@ static func meld(cs: Array, vals: Array, want_: Dictionary) -> Dictionary:
 
 ## The best way to sell these cards at once: {gold, melds: [{cards (indices into cs), kind, base, mult, gold,
 ## wanted, steps}]}, every card in exactly one (a joker left alone sells for nothing and is in none).
-static func partition(cs: Array, vals: Array, want_: Dictionary) -> Dictionary:
+static func partition(cs: Array, vals: Array, want_: Dictionary, mods := {}) -> Dictionary:
 	if cs.size() <= EXACT_UP_TO:
-		return _exact(cs, vals, want_)
-	return _greedy(cs, vals, want_)
+		return _exact(cs, vals, want_, mods)
+	return _greedy(cs, vals, want_, mods)
 
 
-static func _exact(cs: Array, vals: Array, want_: Dictionary) -> Dictionary:
+static func _exact(cs: Array, vals: Array, want_: Dictionary, mods: Dictionary) -> Dictionary:
 	var n := cs.size()
 	if n == 0:
 		return {"gold": 0, "melds": []}
@@ -239,7 +299,7 @@ static func _exact(cs: Array, vals: Array, want_: Dictionary) -> Dictionary:
 			if m & (1 << k):
 				sub.append(cs[k])
 				sv.append(vals[k])
-		var r := meld(sub, sv, want_)
+		var r := meld(sub, sv, want_, mods)
 		if not r.is_empty():
 			mel[m] = r
 	var keys: Array = mel.keys()
@@ -279,7 +339,7 @@ static func _exact(cs: Array, vals: Array, want_: Dictionary) -> Dictionary:
 ## Many cards (a big hold sold at once): take the best likely set, again and again, then the rest one by one.
 ## Likely sets: same-rank groups (and two pairs / full houses of the two best), runs (one card a rank, one suit or
 ## any), and each suit's best four and five. Not always the very best grouping, but close and fast.
-static func _greedy(cs: Array, vals: Array, want_: Dictionary) -> Dictionary:
+static func _greedy(cs: Array, vals: Array, want_: Dictionary, mods: Dictionary) -> Dictionary:
 	var left: Array = range(cs.size())
 	var out: Array = []
 	var total := 0
@@ -294,7 +354,7 @@ static func _greedy(cs: Array, vals: Array, want_: Dictionary) -> Dictionary:
 				sub.append(cs[k])
 				sv.append(vals[k])
 				single += float(vals[k])
-			var r := meld(sub, sv, want_)
+			var r := meld(sub, sv, want_, mods)
 			if r.is_empty():
 				continue
 			var gain := float(r.gold) - single
@@ -310,7 +370,7 @@ static func _greedy(cs: Array, vals: Array, want_: Dictionary) -> Dictionary:
 			left.erase(k)
 	for k in left:
 		if not is_joker(cs[k]):
-			var r := meld([cs[k]], [vals[k]], want_)
+			var r := meld([cs[k]], [vals[k]], want_, mods)
 			r.cards = [k]
 			out.append(r)
 			total += int(r.gold)

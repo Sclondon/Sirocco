@@ -738,6 +738,8 @@ func start_run() -> void:
 	ship.position = Data.planet_pos(0) + Vector3(-home.z, 0.0, home.x).normalized() * 100.0
 	hud.lever.set_lever(0.0) # (no held cruise: the ship moves while the stick is pushed)
 	_dock(0, false)
+	if run.first_port >= 0: # the first hand's match waits there (RunState._start_hand): its course is set, the chart shows it
+		set_route(run.first_port, Vector3.INF, [] as Array[Dictionary], false)
 
 
 ## Puts the model of the run's hull on the ship (after a start or buying a hull at the shipyard).

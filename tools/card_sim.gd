@@ -83,7 +83,7 @@ func _pump() -> void:
 
 func _style(st: String) -> void:
 	var by := {}
-	var ev := {"upgrade": [], "Mantle": [], "Barge": []}
+	var ev := {"upgrade": [], "Mantle": [], "Barge": [], "parts": []}
 	var sets := {}
 	for i in runs:
 		var r := _play(st, 1000 + i, sets, ev)
@@ -98,11 +98,15 @@ func _style(st: String) -> void:
 		s += "  %d: %d / %d" % [d, a[a.size() / 2], a[-1]]
 	print(s)
 	var e := "  first"
-	for k in ev:
+	for k in ["upgrade", "Mantle", "Barge"]:
 		var a: Array = ev[k]
 		a.sort()
 		e += "  %s: %d of %d runs%s" % [k, a.size(), runs, (", median day %d, earliest %d" % [a[a.size() / 2], a[0]]) if not a.is_empty() else ""]
 	print(e)
+	var pc := {}
+	for id in ev.parts:
+		pc[id] = int(pc.get(id, 0)) + 1
+	print("  parts bought (%d in %d runs): %s" % [ev.parts.size(), runs, pc])
 	var ks: Array = sets.keys()
 	ks.sort_custom(func(a, b) -> bool: return int(sets[a][1]) > int(sets[b][1]))
 	var t := "  sold (count, gold):"
@@ -117,6 +121,8 @@ func _play(st: String, seed_: int, sets: Dictionary, ev: Dictionary) -> Dictiona
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_
 	var seen := {} # port -> the cards on its table when last there
+	if run.first_port >= 0: # (the game points the player there at the start)
+		seen[run.first_port] = run.table(run.first_port).duplicate()
 	var p := Data.markets()[0]
 	for q in Data.markets():
 		if Data.planet_name(q) == "Zahra":
@@ -131,7 +137,7 @@ func _play(st: String, seed_: int, sets: Dictionary, ev: Dictionary) -> Dictiona
 			sets["~landings"] = [int(sets.get("~landings", [0, 0])[0]) + 1, int(sets.get("~landings", [0, 0])[1]) + (1 if run.hints(p).any(func(h: String) -> bool: return h != "" and h != "pair") else 0)]
 			sets["~any_mark"] = [int(sets.get("~any_mark", [0, 0])[0]) + 1, int(sets.get("~any_mark", [0, 0])[1]) + (1 if run.hints(p).any(func(h: String) -> bool: return h != "") else 0)]
 		_sell(st, run, p, sets, rng)
-		_spend(run, p, ev, got)
+		_spend(st, run, p, ev, got)
 		_buy(st, run, p, rng)
 		seen[p] = run.table(p).duplicate()
 		var q := _next(st, run, p, seen, rng)
@@ -194,7 +200,11 @@ func _sell(st: String, run: RunState, p: int, sets: Dictionary, rng: RandomNumbe
 				give.append(i)
 	else:
 		var q := run.quote(p, [], can)
+		if int(q.prize) > 0:
+			give = can.duplicate()
 		for m: Dictionary in q.melds:
+			if int(q.prize) > 0:
+				break
 			var paid := 0
 			var near := 0
 			for i in m.cards:
@@ -216,8 +226,13 @@ func _sell(st: String, run: RunState, p: int, sets: Dictionary, rng: RandomNumbe
 	var q2 := run.quote(p, [], give)
 	if not q2.ok:
 		return
+	if int(q2.prize) > 0:
+		sets["~demand"] = [int(sets.get("~demand", [0, 0])[0]) + 1, int(sets.get("~demand", [0, 0])[1]) + int(q2.prize)]
 	for m: Dictionary in q2.melds:
 		var k := String(m.kind) + ("*" if m.wanted else "")
+		if String(m.kind) != "single" and not run.has_meta("first_set"):
+			run.set_meta("first_set", run.day)
+			sets["~first_set_day"] = [int(sets.get("~first_set_day", [0, 0])[0]) + 1, int(sets.get("~first_set_day", [0, 0])[1]) + int(run.day)]
 		if not sets.has(k):
 			sets[k] = [0, 0]
 		sets[k][0] += 1
@@ -261,7 +276,7 @@ func _buy(st: String, run: RunState, p: int, rng: RandomNumberGenerator) -> void
 
 # ---------------------------------------------------------------- spending
 
-func _spend(run: RunState, p: int, ev: Dictionary, got: Dictionary) -> void:
+func _spend(st: String, run: RunState, p: int, ev: Dictionary, got: Dictionary) -> void:
 	run.fill(p)
 	run.repair()
 	var keep := 700
@@ -272,6 +287,24 @@ func _spend(run: RunState, p: int, ev: Dictionary, got: Dictionary) -> void:
 				h = k
 		if h >= 0 and run.hull_capacity(h) > run.capacity() and run.gold - run.hull_cost(h) > keep and run.change_hull(h):
 			_event(ev, got, n, run.day)
+	if st == "captain":
+		var pick := ""
+		if run.parts.size() >= run.part_slots(): # full: swap the cheapest fitted part for a dearer one on offer
+			var low := ""
+			for id in run.parts:
+				if low == "" or int(Cards.PARTS[id].price) < int(Cards.PARTS[low].price):
+					low = id
+			for id in run.offers(p):
+				var pr := int(Cards.PARTS[id].price)
+				if not run.parts.has(id) and pr > int(Cards.PARTS[low].price) * 2 and run.gold - pr > 1500 + pr * 0.3:
+					run.sell_part(low)
+					break
+		for id in run.offers(p):
+			var pr := int(Cards.PARTS[id].price)
+			if run.can_buy_part(p, id) and run.gold - pr > 1500 + pr * 0.3 and (pick == "" or pr > int(Cards.PARTS[pick].price)):
+				pick = id
+		if pick != "" and run.buy_part(p, pick):
+			ev["parts"].append(pick)
 	var c := run.upgrade_cost("hold")
 	if c > 0 and run.gold - c > keep + 300 and run.upgrade("hold"):
 		_event(ev, got, "upgrade", run.day)
@@ -304,7 +337,10 @@ func _next(st: String, run: RunState, p: int, seen: Dictionary, rng: RandomNumbe
 		var vals: Array = []
 		for c in run.hand:
 			vals.append(run.card_sell(q, c))
-		var sale := float(Cards.partition(run.hand, vals, run.want_now(q) if st == "captain" else {}).gold)
+		var sale := float(Cards.partition(run.hand, vals, {}).gold)
+		if st == "captain":
+			var qq := run.quote(q, [], range(run.hand.size()))
+			sale = float(qq.sale) + float(qq.prize)
 		var v := sale - paid
 		if st == "captain":
 			var tab := 0.0

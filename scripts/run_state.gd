@@ -4,7 +4,7 @@ extends RefCounted
 ## good (each card's price is its good's price scaled by the card's worth) and its table of cards.
 
 const DAYS := 150
-const START_GOLD := 800
+const START_GOLD := 650
 const STEP := 1.025 # each card bought raises its good's price there by this much; each sold lowers it
 const CARD_STEP := 1.06 # a card is a lot of crates, so each one bought or sold moves its good's price there this much
 const MOOD_STEP := 0.035 # a good's galaxy-wide drift: up to this share a day ...
@@ -46,6 +46,11 @@ var stocks: Array = [] # per planet: card ids in the back room
 var table_day: Array[float] = []
 var sated_until: Array[float] = [] # per planet: its want pays again from this day
 var wing := 0 # fighters aboard or out (not lost); a lost one is replaced at a port (restock)
+var parts: Array[String] = [] # fitted ship parts (Cards.PARTS ids), at most part_slots()
+var demands: Array = [] # open great-house demands: {faction (-1 the throne), port, need, by, prize}
+var met: Array = [] # demands met: {faction, day, prize}
+var _next_demand := 3.0
+var first_port := -1 # where the first hand's match waits (_start_hand); the game sets the first course there
 var rng := RandomNumberGenerator.new()
 var _whole := 1
 
@@ -77,6 +82,7 @@ func _init(seed_ := 0) -> void:
 	for k in MarketHistory.PAST:
 		_tick_markets()
 	_deal()
+	_start_hand(0)
 
 
 func capacity() -> int:
@@ -145,7 +151,7 @@ func card_sell(p: int, c: int) -> int:
 
 ## What card c costs off port p's table.
 func card_price(p: int, c: int) -> int:
-	return maxi(1, roundi(card_sell(p, c) * BUY_K))
+	return maxi(1, roundi(card_sell(p, c) * BUY_K * (Cards.HAGGLE_K if parts.has("haggler") else 1.0)))
 
 
 ## The cards laid out at port p now.
@@ -189,7 +195,7 @@ func quote(p: int, take: Array, give: Array) -> Dictionary:
 		vals.append(card_sell(p, hand[i]))
 		if not can_sell_here(p, i):
 			why = "here"
-	var part := Cards.partition(cs, vals, want_now(p))
+	var part := Cards.partition(cs, vals, want_now(p), mods())
 	var wanted := false
 	for m: Dictionary in part.melds:
 		var idx: Array = []
@@ -201,7 +207,9 @@ func quote(p: int, take: Array, give: Array) -> Dictionary:
 	for i in take:
 		cost += card_price(p, tables[p][i])
 	var sale := int(part.gold)
-	var gold_after := gold + sale - cost
+	var dem := _demand_met(p, part.melds)
+	var prize := int(demands[dem].prize) if dem >= 0 else 0
+	var gold_after := gold + sale + prize - cost
 	var space_after := space() + give.size() - take.size()
 	if why == "":
 		if take.is_empty() and give.is_empty():
@@ -210,7 +218,8 @@ func quote(p: int, take: Array, give: Array) -> Dictionary:
 			why = "space"
 		elif gold_after < 0:
 			why = "gold"
-	return {"net": sale - cost, "sale": sale, "cost": cost, "melds": part.melds, "wanted": wanted,
+	return {"net": sale + prize - cost, "sale": sale, "cost": cost, "melds": part.melds, "wanted": wanted,
+		"demand": dem, "prize": prize,
 		"gold": gold_after, "space": space_after, "ok": why == "", "why": why}
 
 
@@ -222,6 +231,11 @@ func approve(p: int, take: Array, give: Array) -> bool:
 	gold = int(q.gold)
 	if q.wanted:
 		sated_until[p] = day + Cards.SATED_DAYS
+	if int(q.demand) >= 0:
+		var d: Dictionary = demands[int(q.demand)]
+		met.append({"faction": d.faction, "day": day, "prize": d.prize})
+		demands.remove_at(int(q.demand))
+		_next_demand = minf(_next_demand, day + DEMAND_GAP_MET)
 	var gs := give.duplicate()
 	gs.sort()
 	gs.reverse()
@@ -252,7 +266,7 @@ func approve(p: int, take: Array, give: Array) -> bool:
 func burn_card(i: int) -> float:
 	if i < 0 or i >= hand.size():
 		return 0.0
-	var f := Cards.fuel_of(hand[i])
+	var f := Cards.fuel_of(hand[i]) * (Cards.FEEDER_K if parts.has("feeder") else 1.0)
 	if f <= 0.0 or fuel_gap() < 0.01:
 		return 0.0
 	var add := minf(f, fuel_gap())
@@ -261,6 +275,243 @@ func burn_card(i: int) -> float:
 	hand_from.remove_at(i)
 	_sync()
 	return add
+
+
+# ---------------------------------------------------------------- ship parts (Cards.PARTS)
+
+## Part slots by hull (Claude's picks).
+const PART_SLOTS := {"Drifter": 2, "Veil": 3, "Lancer": 3, "Mantle": 3, "Barge": 4, "Wheel": 4, "Regent": 5}
+const OFFER_DAYS := 12 # a port's parts on offer change this often
+const PART_BACK := 0.5 # a part sells back for this share of its price
+
+
+func part_slots() -> int:
+	return int(PART_SLOTS.get(String(Data.HULLS[kind]["name"]), 2))
+
+
+## The parts port p offers now: as many as its development (0-3), from the tiers it reaches (tier <= dev, at least
+## 1), charters only in their faction's space, changing every OFFER_DAYS. The same for a seed, port and period.
+func offers(p: int) -> Array[String]:
+	var out: Array[String] = []
+	var dev := Data.port_dev(p)
+	if dev <= 0:
+		return out
+	var pool: Array[String] = []
+	for id: String in Cards.PARTS:
+		var row: Dictionary = Cards.PARTS[id]
+		if int(row.tier) > maxi(dev, 1):
+			continue
+		if row.has("faction") and Data.planet_faction(p) != int(row.faction):
+			continue
+		pool.append(id)
+	var r := RandomNumberGenerator.new()
+	r.seed = hash([rng.seed, p, int(day) / OFFER_DAYS])
+	for k in mini(dev, pool.size()):
+		out.append(pool.pop_at(r.randi() % pool.size()))
+	return out
+
+
+func can_buy_part(p: int, id: String) -> bool:
+	return offers(p).has(id) and not parts.has(id) and parts.size() < part_slots() and gold >= int(Cards.PARTS[id].price)
+
+
+func buy_part(p: int, id: String) -> bool:
+	if not can_buy_part(p, id):
+		return false
+	gold -= int(Cards.PARTS[id].price)
+	parts.append(id)
+	return true
+
+
+## Sells a fitted part back (any port) for PART_BACK of its price. Returns the gold.
+func sell_part(id: String) -> int:
+	if not parts.has(id):
+		return 0
+	parts.erase(id)
+	var back := roundi(int(Cards.PARTS[id].price) * PART_BACK)
+	gold += back
+	return back
+
+
+## The fitted parts as Cards.meld reads them.
+func mods() -> Dictionary:
+	var m := {}
+	var charters: Array = []
+	for id in parts:
+		match id:
+			"fence":
+				m.fence = Cards.FENCE_K
+			"broker":
+				m.broker = Cards.BROKER_ADD
+			"berths":
+				m.berths = Cards.BERTH_ADD * space()
+			"patron":
+				m.patron = Cards.PATRON_K
+			"wheel", "collector", "mirror", "mill", "reliquary":
+				m[id] = true
+			_:
+				if id.begins_with("charter_"):
+					charters.append(int(id.substr(8)))
+	if not charters.is_empty():
+		m.charters = charters
+	return m
+
+
+# ---------------------------------------------------------------- great-house demands
+# The four factions and the throne post demands (the prototype's NEEDS, made likelier to be met: plainer needs and a
+# long time to meet them): a set of a kind sold at the poster's seat before a day, for a prize that grows with the day,
+# so rich players have something to aim at. At most DEMANDS_OPEN at once. Numbers Claude's.
+const DEMANDS_OPEN := 2
+const DEMAND_DAYS := 25 # time to meet one
+const DEMAND_GAP := 9.0 # days between new demands
+const DEMAND_GAP_MET := 4.0 # a new one this soon after one is met
+const NEEDS := {
+	"three": {"say": "Three of a kind", "prize": 1500},
+	"pair_of": {"say": "A pair or more of %s", "prize": 1200},
+	"run": {"say": "A run of 4", "prize": 2500},
+	"flush": {"say": "A flush of %s cards", "prize": 3000},
+	"spices": {"say": "A set of spices", "prize": 3500},
+	"full_house": {"say": "A full house", "prize": 4000},
+}
+
+
+## Where faction f (-1 the throne) takes its demands: its seat's best-developed port.
+static func seat_port(f: int) -> int:
+	var name_ := "Corith" if f < 0 else String(Data.FACTIONS[f]["name"])
+	var best := -1
+	for p in Data.markets():
+		if Data.system_name(Data.planet_system(p)) == name_ and (best < 0 or Data.port_dev(p) > Data.port_dev(best)):
+			best = p
+	return best
+
+
+## What demand d asks, in words ("Karst: A flush of Karst cards").
+static func demand_text(d: Dictionary) -> String:
+	var row: Dictionary = NEEDS[d.need]
+	var s := String(row.say)
+	if d.need == "pair_of":
+		s = s % Cards.name_of(Cards.make(0, int(d.rank)))
+	elif d.need == "flush":
+		s = s % Cards.SUITS[int(d.faction)]
+	return s
+
+
+func _tick_demands() -> void:
+	for i in range(demands.size() - 1, -1, -1):
+		if day > float(demands[i].by):
+			demands.remove_at(i)
+	if demands.size() >= DEMANDS_OPEN or day < _next_demand:
+		return
+	_next_demand = day + DEMAND_GAP
+	var who: Array = [-1, 0, 1, 2, 3]
+	for d in demands:
+		who.erase(int(d.faction))
+	var f: int = who[rng.randi() % who.size()]
+	var port := seat_port(f)
+	if port < 0:
+		return
+	var needs: Array = NEEDS.keys()
+	if f < 0:
+		needs.erase("flush") # the throne has no suit
+	var need: String = needs[rng.randi() % needs.size()]
+	var d := {"faction": f, "port": port, "need": need, "by": day + DEMAND_DAYS, "rank": 0}
+	if need == "pair_of":
+		d.rank = rng.randi_range(4, 12)
+	d.prize = roundi(int(NEEDS[need].prize) * (1.0 + day / 40.0) / 50.0) * 50
+	demands.append(d)
+
+
+## The open demand at port p that one of these melds meets (index into demands), or -1. The best prize first.
+func _demand_met(p: int, melds: Array) -> int:
+	var best := -1
+	for i in demands.size():
+		var d: Dictionary = demands[i]
+		if int(d.port) != p or day > float(d.by):
+			continue
+		for m: Dictionary in melds:
+			var cs: Array = []
+			for k in m.cards:
+				cs.append(hand[k])
+			if _meets(d, String(m.kind), cs) and (best < 0 or int(d.prize) > int(demands[best].prize)):
+				best = i
+	return best
+
+
+static func _meets(d: Dictionary, kind: String, cs: Array) -> bool:
+	match String(d.need):
+		"three":
+			return kind in ["three", "four", "full_house"]
+		"pair_of":
+			var n := 0
+			for c in cs:
+				n += 1 if Cards.rank(c) == int(d.rank) else 0
+			return kind != "single" and n >= 2
+		"run":
+			return kind in ["run4", "run5"]
+		"flush":
+			if not kind.begins_with("flush"):
+				return false
+			for c in cs:
+				if not Cards.is_joker(c) and Cards.suit(c) != int(d.faction):
+					return false
+			return true
+		"spices":
+			if kind == "single":
+				return false
+			for c in cs:
+				if not Cards.is_joker(c) and (Cards.rank(c) < 11 or Cards.rank(c) > 13):
+					return false
+			return true
+		"full_house":
+			return kind == "full_house"
+	return false
+
+
+# ---------------------------------------------------------------- the first hand
+# The coordinator's brief: the first landing decides whether a new player understands the game, so the run starts
+# with a gentle hand: one card whose match lies on the table of the nearest port in the home system (a day or two
+# away), and a cheap card to fill. Buy the match there, and the pair sells at the next port: the first set sale
+# within the first few minutes.
+
+func _start_hand(home: int) -> void:
+	var near := -1
+	for p in Data.markets():
+		if p == home or Data.planet_system(p) != Data.planet_system(home):
+			continue
+		if near < 0 or Data.planet_pos(p).distance_to(Data.planet_pos(home)) < Data.planet_pos(near).distance_to(Data.planet_pos(home)):
+			near = p
+	if near < 0:
+		return
+	# the match: a good the near port deals in, worth a pair, dearer at home than there
+	var best := -1
+	var best_v := -1.0
+	for g in Data.stock(near):
+		var r := Cards.rank_of_good(g)
+		if r < 4 or r > 10:
+			continue
+		var c := Cards.make(0, r)
+		var v := float(card_sell(home, c)) / maxf(1.0, card_price(near, c)) + rng.randf() * 0.1
+		if v > best_v:
+			best_v = v
+			best = r
+	if best < 0:
+		return
+	var s := maxi(Cards.suit_of_port(home), 0)
+	var s2 := maxi(Cards.suit_of_port(near), 0)
+	if s2 == s:
+		s2 = (s + 1) % Cards.SUITS.size()
+	hand.append(Cards.make(s, best))
+	hand_from.append([-1, day, 0])
+	hand.append(Cards.make(s2, 2)) # a Water to fill
+	hand_from.append([-1, day, 0])
+	var t: Array = tables[near]
+	var mate := Cards.make(s2, best)
+	if t.size() >= table_size(near):
+		stocks[near].append(t.pop_back())
+	t.append(mate)
+	table_day[near] = day # (so it waits for the player)
+	first_port = near
+	_sync()
 
 
 ## Hand indices of the cards that can be burnt for fuel.
@@ -630,6 +881,7 @@ func advance(days: float) -> void:
 		_whole += 1
 		_tick_markets()
 		_restock()
+		_tick_demands()
 
 
 func _tick_markets() -> void:

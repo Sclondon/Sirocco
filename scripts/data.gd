@@ -738,13 +738,13 @@ const HULLS := [
 	{"name": "Drifter", "model": "dune_ship", "size": 6.0, "hold": 20, "tank": 10, "hull": 100, "speed": 40, "guns": 10, "price": 0,
 		"engine": {"style": "flare", "col": Color(1.0, 0.55, 0.16), "core": Color(1.0, 0.9, 0.6), "size": 0.28, "len": 3.2,
 			"nozzles": [Vector3(-0.77, 0.3, 2.8), Vector3(0.77, 0.3, 2.8), Vector3(-0.77, -0.33, 2.8), Vector3(0.77, -0.33, 2.8)]}},
-	{"name": "Mantle", "model": "flying_wing_dropship", "size": 7.0, "bay": 3, "hold": 40, "tank": 16, "hull": 120, "speed": 38, "guns": 10, "price": 4000,
+	{"name": "Mantle", "model": "flying_wing_dropship", "size": 7.0, "bay": 3, "hold": 40, "tank": 16, "hull": 120, "speed": 38, "guns": 10, "price": 9000,
 		"engine": {"style": "jet", "col": Color(0.2, 1.0, 0.6), "core": Color(0.85, 1.0, 0.9), "size": 0.32, "len": 4.5,
 			"nozzles": [Vector3(-0.96, 0.08, 2.4), Vector3(0.96, 0.08, 2.4)]}},
-	{"name": "Lancer", "model": "twin_hull_gunship", "size": 7.0, "hold": 26, "tank": 12, "hull": 160, "speed": 44, "guns": 18, "price": 6000,
+	{"name": "Lancer", "model": "twin_hull_gunship", "size": 7.0, "hold": 26, "tank": 12, "hull": 160, "speed": 44, "guns": 18, "price": 7500,
 		"engine": {"style": "pulse", "col": Color(0.85, 0.3, 1.0), "core": Color(1.0, 0.85, 1.0), "size": 0.3, "len": 4.2,
 			"nozzles": [Vector3(-1.05, 0.38, 3.35), Vector3(1.05, 0.38, 3.35), Vector3(-1.05, -0.43, 3.35), Vector3(1.05, -0.43, 3.35)]}},
-	{"name": "Barge", "model": "monolith_cruiser", "size": 14.0, "bay": 6, "hold": 75, "tank": 24, "hull": 200, "speed": 30, "guns": 8, "price": 20000,
+	{"name": "Barge", "model": "monolith_cruiser", "size": 14.0, "bay": 6, "hold": 75, "tank": 24, "hull": 200, "speed": 30, "guns": 8, "price": 30000,
 		# it flies standing (fin up, 14 m tall, 5.1 m long): the three big nozzles down the rear face's lower half
 		"engine": {"style": "flare", "col": Color(1.0, 0.36, 0.08), "core": Color(1.0, 0.8, 0.45), "size": 0.5, "len": 6.5,
 			"nozzles": [Vector3(0.0, -1.0, 2.6), Vector3(0.0, -2.5, 2.6), Vector3(0.0, -4.2, 2.6)]}},
@@ -753,10 +753,10 @@ const HULLS := [
 	{"name": "Wheel", "retired": true, "model": "spacing_guild", "size": 13.0, "hold": 90, "tank": 24, "hull": 150, "speed": 32, "guns": 10, "price": 8500,
 		"engine": {"style": "ring", "col": Color(0.6, 0.45, 1.0), "core": Color(0.92, 0.88, 1.0), "size": 0.45, "len": 7.0,
 			"ring": 4.8, "nozzles": [Vector3(0.0, 0.0, 35.0)]}},
-	{"name": "Veil", "model": "bene_gesserit", "size": 6.5, "hold": 22, "tank": 10, "hull": 180, "speed": 58, "guns": 14, "price": 18000,
+	{"name": "Veil", "model": "bene_gesserit", "size": 6.5, "hold": 22, "tank": 10, "hull": 180, "speed": 58, "guns": 14, "price": 20000,
 		"engine": {"style": "jet", "col": Color(0.3, 0.55, 1.0), "core": Color(0.9, 0.95, 1.0), "size": 0.2, "len": 6.0,
 			"nozzles": [Vector3(0.0, -0.1, 3.15)]}},
-	{"name": "Regent", "model": "imperial", "size": 9.0, "bay": 4, "hold": 55, "tank": 18, "hull": 200, "speed": 50, "guns": 16, "price": 32000,
+	{"name": "Regent", "model": "imperial", "size": 9.0, "bay": 4, "hold": 55, "tank": 18, "hull": 200, "speed": 50, "guns": 16, "price": 40000,
 		"engine": {"style": "jet", "col": Color(1.0, 0.85, 0.5), "core": Color(1.0, 1.0, 0.92), "size": 0.34, "len": 5.0,
 			"nozzles": [Vector3(-0.92, 0.46, 4.4), Vector3(0.92, 0.46, 4.4), Vector3(-0.92, -0.92, 4.4), Vector3(0.92, -0.92, 4.4)]}},
 ]
@@ -981,15 +981,17 @@ static func planet_system(i: int) -> int:
 # other houses' systems keep their names, planets and ships, which now fly in their faction's fleet. Corith (the
 # throne), Sol and the unclaimed systems belong to nobody. A card's suit is the faction whose worlds made it (Cards).
 # The four, their members and colours are the coordinator's proposal, put to the user 2026-12-23: change them here.
+# Colours follow the cards (GoodsCard.SUITS, the user: "The blue should be deeper, and the pink more purple, the red more
+# maroon"): "col" is the card's metal (lines, text, glows on dark), "dark" its deep body colour (big areas).
 const FACTIONS := [
 	{"name": "Ossuren", "systems": ["Ossuren", "Rusk", "Solenne"], "look": "bone and sand",
-		"col": Color(0.95, 0.76, 0.38), "dark": Color(0.42, 0.3, 0.14)},
+		"col": Color(0.95, 0.75, 0.36), "dark": Color(0.62, 0.43, 0.10)},
 	{"name": "Vael", "systems": ["Vael", "Rhime", "Lirr"], "look": "water and ice",
-		"col": Color(0.45, 0.9, 0.88), "dark": Color(0.12, 0.3, 0.4)},
+		"col": Color(0.32, 0.48, 0.98), "dark": Color(0.06, 0.15, 0.60)},
 	{"name": "Karst", "systems": ["Karst", "Sable", "Astrel"], "look": "iron and fire",
-		"col": Color(1.0, 0.45, 0.18), "dark": Color(0.25, 0.26, 0.3)},
+		"col": Color(0.78, 0.30, 0.33), "dark": Color(0.36, 0.03, 0.07)},
 	{"name": "Nacre", "systems": ["Nacre", "Verdane", "Aurelline"], "look": "life and grown things",
-		"col": Color(1.0, 0.55, 0.55), "dark": Color(0.16, 0.38, 0.22)},
+		"col": Color(0.88, 0.70, 1.0), "dark": Color(0.34, 0.10, 0.55)},
 ]
 
 

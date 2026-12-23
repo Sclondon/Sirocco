@@ -525,6 +525,33 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   nearby: median 3.6x, tenth best 5x, best 6.8x (Shroud to Corvel, with sets and a want); selling back where you
   bought is blocked, so it is a route, not a loop. The targets are the coordinator's (2x by day 20, Mantle day 35-45,
   Barge day 80-100).
+- **Milestone 2** (the coordinator's brief, 2026-12-23: a gentle first trip, then parts and the great houses' demands
+  as late-game sinks; all names, effects and numbers Claude's picks, tuned with `tools/card_sim.gd`):
+  - **The first hand** (`RunState._start_hand`): two cards, one whose match lies on the table of the nearest market
+    in the home system (Zahra's: Ennedi), held there until you arrive, and a Water to fill. The game sets the first
+    course to that port (`RunState.first_port`, `Main.start_run`). Buy the match, sell the pair at the next port.
+    Bots' first set sale: captain day 7 (28 s), hauler day 11.
+  - **Parts** (`Cards.PARTS`, `RunState.parts`, `offers`, `buy_part`, `sell_part`, `mods`): fitted in part slots by
+    hull (`RunState.PART_SLOTS`: Drifter 2, Veil 3, Lancer 3, Mantle 3, Barge 4, Regent 5), bought at ports (as many
+    on offer as the port's development, changing every 12 days; tier 1 anywhere, 2 at developed ports, 3 at the most
+    developed; charters only in their faction's space), sold back for half. As they read in the game:
+    Spice Feeder 1,200 "Spice cards burn for half again as much fuel"; Ace Wheel 1,500 "Relics also count as 1 in
+    runs"; Haggler 3,000 "Cards cost 15% less"; Fence 4,000 "Single cards x1.25"; Collector 4,000 "Flushes from 3
+    cards" (Flush of 3, x1.8); Ossuren / Vael / Karst / Nacre Charter 4,500 "<house> sets and singles x1.3"; Open
+    Berths 8,000 "+0.1 on every set for each empty berth"; Broker 9,000 "+0.5 on every set"; Spice Mill 12,000
+    "Sets of spices x1.5"; Reliquary 14,000 "+0.5 on a set for each Relic in it"; Twin Mirror 18,000 "Pairs pay as
+    three of a kind"; Patron's Ear 25,000 "Wants pay x3". Each shows as a step in the sale's sum.
+  - **Great-house demands** (`RunState.demands`, `NEEDS`, `_tick_demands`, `demand_text`, `seat_port`): the four
+    factions and the throne post up to 2 at once, one every 9 days (4 after one is met), each open 25 days: three of a
+    kind, a pair or more of a named good, a run of 4, a flush of the faction's suit, a set of spices or a full house,
+    sold at the poster's seat. Prize 1,200-4,000 by need, grown by 1 + day/40 (so x4.75 at day 150). `quote` adds the
+    prize to the deal (`demand`, `prize`); `met` keeps the record.
+  - **Hull prices** now Mantle 9,000, Lancer 7,500, Barge 30,000, Veil 20,000, Regent 40,000; start gold 650 (was 800).
+  - **Bots after milestone 2** (12 runs; the captain buys parts and swaps a cheap one for one at least twice its
+    price, and chases demands): captain median / best at day 5, 10, 20, 40, 80, 150: 1,388/1,464, 2,127/2,192,
+    3,417/3,928, 7,269/19,792, 22,462/28,478, 32,644/102,822; Mantle day 41 (earliest 23), Barge day 92 (11 of 12).
+    It bought 89 parts in 12 runs, every kind but two charters. Hauler 1,498, 1,606, 1,883, 1,732, 2,629, 2,694;
+    clumsy goes broke by day 150. Net worth does not count parts, so the late curve flattening is the sink working.
 
 ### Houses (the user's ask; names, traits and looks Claude's picks)
 The user (2026-12-21): "We should make up some of the great houses and have concept art so they can have unique
