@@ -32,6 +32,19 @@ const CROWN := Vector2i(80, 56) # the head pieces of J, Q, K, A, over the card's
 const CROWN_AT := [Vector2i(864, 184), Vector2i(944, 184), Vector2i(864, 244), Vector2i(944, 244)]
 const CROWN_ON := Rect2(0.29, -0.07, 0.42, 0.177) # where a crown sits on the card (it rises past the top edge)
 const SCENE := Vector2i(184, 228) # one good's scene, stretched over the window
+## The two niches built into the frame's top corners (card texels): left holds the rank over a small emblem, right the
+## faction's emblem in a roundel. The frame's lines run into them; the scene never shows behind them.
+const NICHE_L := Rect2(11, 11, 50, 110)
+const NICHE_R := Rect2(155, 11, 50, 110)
+const NUM := Vector2i(48, 48) # engraved numerals 2-10 J Q K A and the joker's star (NUM_AT, slot = rank - 2; 13 joker)
+const NUM_AT := Vector2i(216, 592)
+const NUM_ON := Rect2(14, 15, 44, 44) # where the numeral sits on the card
+const EMB := Vector2i(52, 52) # the engraved faction emblems, in colour (EMB_AT, by SUITS index)
+const EMB_AT := Vector2i(216, 644)
+const EMB_ON := Rect2(160, 26, 40, 40) # in the right niche's roundel
+const EMB_SMALL := Vector2i(32, 32) # bold small emblems, in colour, for 12-20 px (under the rank; the chart)
+const EMB_SMALL_AT := Vector2i(500, 644)
+const EMB_SMALL_ON := Rect2(22, 74, 28, 28) # under the rank
 ## Scenes by good name; a good not listed shows the window's plain night.
 const SCENES := ["Water", "Spice", "Ore", "Silk", "Parts", "Glass", "Relics", "Rose", "Azure", "Joker", "Salt",
 		"Grain", "Medicine", "Gold"]
@@ -40,25 +53,21 @@ const SCENES := ["Water", "Spice", "Ore", "Silk", "Parts", "Glass", "Relics", "R
 ## its emblem in tools/bake_cards.gd `_emblem` (by the same index), then rebake. Emblems from DESIGN.md's houses.
 enum { SUIT_A, SUIT_B, SUIT_C, SUIT_D, SUIT_JOKER }
 const SUIT_COUNT := 5
+## metal: the frame, crown and name; accent: the jewels; tint: a faint wash over the dark ground and a stronger one in
+## the name plate (alpha = how strong), so a flush reads as one colour at a glance in a fanned hand.
 const SUITS := [
-	{"name": "Ossuren", "metal": Color(1.0, 0.86, 0.6), "accent": Color(1.0, 0.72, 0.25)}, # warm bone and gold: a rib arch over a star
-	{"name": "Vael", "metal": Color(0.78, 0.95, 0.95), "accent": Color(0.2, 0.9, 0.82)}, # sea teal and silver: a drop in a ring
-	{"name": "Karst", "metal": Color(0.7, 0.72, 0.76), "accent": Color(1.0, 0.45, 0.12)}, # black steel, hazard orange: an anvil
-	{"name": "Nacre", "metal": Color(1.0, 0.9, 0.92), "accent": Color(1.0, 0.5, 0.45)}, # mother-of-pearl, coral, sea green: a shell
-	{"name": "Joker", "metal": Color(1.0, 0.76, 0.66), "accent": Color(1.0, 0.24, 0.3)}, # contraband
+	{"name": "Ossuren", "metal": Color(1.0, 0.8, 0.3), "accent": Color(1.0, 0.86, 0.35), "tint": Color(1.0, 0.72, 0.15, 0.13)}, # warm gold: a rib arch over a star
+	{"name": "Vael", "metal": Color(0.1, 0.84, 0.95), "accent": Color(0.55, 1.0, 0.95), "tint": Color(0.05, 0.85, 0.85, 0.15)}, # clear teal: a drop in a ring
+	{"name": "Karst", "metal": Color(1.0, 0.36, 0.06), "accent": Color(1.0, 0.3, 0.05), "tint": Color(0.0, 0.0, 0.0, 0.3)}, # hot orange on black steel: an anvil
+	{"name": "Nacre", "metal": Color(1.0, 0.64, 0.78), "accent": Color(0.25, 1.0, 0.6), "tint": Color(1.0, 0.35, 0.55, 0.14)}, # coral pink, sea-green jewels: a shell
+	{"name": "Joker", "metal": Color(1.0, 0.76, 0.66), "accent": Color(1.0, 0.24, 0.3), "tint": Color(0, 0, 0, 0)}, # contraband
 ]
-const EMBLEM_SIZE := 64
-const EMBLEM_AT := Vector2i(952, 360) # a column, one every 68 texels down
-const RANKS := ["", "", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"] # by rank 2-14
 const RANK_GOODS := {2: "Water", 3: "Salt", 4: "Ore", 5: "Grain", 6: "Glass", 7: "Parts", 8: "Silk", 9: "Medicine",
 		10: "Gold", 11: "Spice", 12: "Rose", 13: "Azure", 14: "Relics"}
-const RANK_AT := Rect2(0.025, 0.015, 0.25, 0.3) # top left (inside the left 30%: what shows in a fanned hand)
 ## Where things sit, as fractions of the card (agreed with the trade screen)
 const WIN := Rect2(0.08, 0.07, 0.84, 0.63) # the picture window (an arch)
 const PLATE := Rect2(0.09, 0.72, 0.82, 0.14) # the name plate
 const PRICE := Rect2(0.0, 0.86, 1.0, 0.11)
-const COUNT := Rect2(0.04, 0.02, 0.26, 0.10) # top left: how many you hold
-const MOVED := Rect2(0.70, 0.02, 0.26, 0.10) # top right: how many are in the deal
 const GOLD := Color(1.0, 0.8, 0.5) # the desert's metal; glass worlds Color(0.8, 0.9, 1.0), iron Color(0.78, 0.8, 0.84)
 const TEAL := Color(0.45, 0.97, 0.87)
 ## The frame's jewels (card texels): the four corner lozenges, the keystone, the plate's ends; lit in the suit's accent
@@ -84,6 +93,10 @@ var metal := GOLD:
 var accent := Color(0, 0, 0, 0): # the jewels' colour (none while clear)
 	set(v):
 		accent = v
+		queue_redraw()
+var tint := Color(0, 0, 0, 0): # the suit's wash over the ground and plate (none while clear)
+	set(v):
+		tint = v
 		queue_redraw()
 var price := 0:
 	set(v):
@@ -135,6 +148,7 @@ func deal(s: int, r: int) -> void:
 	if s >= 0 and s < SUIT_COUNT:
 		metal = SUITS[s].metal
 		accent = SUITS[s].accent
+		tint = SUITS[s].tint
 
 
 ## The good's name as shown and as its model and scene are found by.
@@ -226,8 +240,19 @@ static func scene_rect(slot: int) -> Rect2i:
 	return Rect2i((k % 5) * SCENE.x, 720 + (k / 5) * SCENE.y, SCENE.x, SCENE.y)
 
 
+## A faction's engraved emblem (in colour; 0-3 the SUITS, 4 the joker).
 static func emblem_rect(k: int) -> Rect2i:
-	return Rect2i(EMBLEM_AT + Vector2i(0, k * (EMBLEM_SIZE + 4)), Vector2i(EMBLEM_SIZE, EMBLEM_SIZE))
+	return Rect2i(EMB_AT + Vector2i(k * (EMB.x + 4), 0), EMB)
+
+
+## The bold small version of the same, made to read at 12-20 px.
+static func emblem_small_rect(k: int) -> Rect2i:
+	return Rect2i(EMB_SMALL_AT + Vector2i(k * (EMB_SMALL.x + 4), 0), EMB_SMALL)
+
+
+## An engraved numeral: slot rank - 2 (0 is "2" ... 12 is "A"), 13 the joker's star.
+static func numeral_rect(slot: int) -> Rect2i:
+	return Rect2i(NUM_AT + Vector2i(slot * (NUM.x + 2), 0), NUM)
 
 
 static func crown_rect(k: int) -> Rect2i:
@@ -258,20 +283,73 @@ func _draw() -> void:
 		var g := Color(metal.r, metal.g, metal.b, 0.95 if state == DRAGGED else 0.75)
 		draw_texture_rect_region(tex, Rect2(-s * (GLOW_K - 1.0) * 0.5, s * GLOW_K), GLOW, g)
 	draw_texture_rect_region(tex, Rect2(Vector2.ZERO, s), GROUND, Color.WHITE)
-	var sc := Color.WHITE.lerp(metal, 0.45) * dim
+	if tint.a > 0.0:
+		_wash(s, dim)
+	var sc := Color.WHITE.lerp(metal, 0.45 if suit < 0 else 0.2) * dim
 	if lit:
 		sc = sc * 1.2
 	sc.a = 1.0
 	var slot := SCENES.find(good_name())
 	if slot >= 0:
 		draw_texture_rect_region(tex, window_rect(), scene_rect(slot), sc)
+		# the niches are solid: the dark card again over the scene there (and the suit's wash)
+		var k := s / Vector2(CARD)
+		for n: Rect2 in [NICHE_L, NICHE_R]:
+			var at := Rect2(n.position * k, n.size * k)
+			draw_texture_rect_region(tex, at, Rect2(Vector2(GROUND.position) + n.position, n.size), Color.WHITE)
+			if tint.a > 0.0:
+				var wc := Color(tint.r, tint.g, tint.b, tint.a) * dim
+				wc.a = tint.a
+				draw_rect(at, wc)
 	var lc := metal * dim * (1.45 if lit else 1.0)
 	lc.a = 1.0
 	draw_texture_rect_region(tex, Rect2(Vector2.ZERO, s), frame_rect(), lc)
 	if rank >= 11:
 		draw_texture_rect_region(tex, Rect2(s * CROWN_ON.position, s * CROWN_ON.size), crown_rect(rank - 11), lc)
 	_jewels(s, dim)
+	_marks(s, lc, dim * (1.25 if lit else 1.0))
 	_text(s, dim)
+
+
+## The rank and faction in their niches: engraved numerals in the frame's metal (lit with it), the emblems in colour.
+func _marks(s: Vector2, lc: Color, ec: Color) -> void:
+	var k := s / Vector2(CARD)
+	var tex := atlas()
+	ec.a = 1.0
+	if suit == SUIT_JOKER:
+		draw_texture_rect_region(tex, Rect2(NUM_ON.position * k, NUM_ON.size * k), numeral_rect(13), lc)
+	elif rank >= 2 and rank <= 14:
+		draw_texture_rect_region(tex, Rect2(NUM_ON.position * k, NUM_ON.size * k), numeral_rect(rank - 2), lc)
+	if suit >= 0 and suit < SUIT_COUNT:
+		draw_texture_rect_region(tex, Rect2(EMB_SMALL_ON.position * k, EMB_SMALL_ON.size * k), emblem_small_rect(suit), ec)
+		draw_texture_rect_region(tex, Rect2(EMB_ON.position * k, EMB_ON.size * k), emblem_rect(suit), ec)
+
+
+## The suit's wash: faint over the whole dark ground (inside its rounded edge), stronger in the name plate.
+func _wash(s: Vector2, dim: Color) -> void:
+	var k := s / Vector2(CARD)
+	var col := Color(tint.r, tint.g, tint.b) * dim
+	col.a = tint.a
+	var body := PackedVector2Array()
+	var r := Rect2(Vector2(5, 5), Vector2(CARD) - Vector2(10, 10))
+	var rad := 9.0
+	var cs := [Vector2(r.end.x - rad, r.position.y + rad), Vector2(r.end.x - rad, r.end.y - rad),
+			Vector2(r.position.x + rad, r.end.y - rad), Vector2(r.position.x + rad, r.position.y + rad)]
+	for c in 4:
+		for i in 7:
+			var a := -PI * 0.5 + PI * 0.5 * c + PI * 0.5 * i / 6.0
+			body.append((cs[c] + Vector2(cos(a), sin(a)) * rad) * k)
+	draw_colored_polygon(body, col)
+	var p := Rect2(Vector2(CARD) * PLATE.position, Vector2(CARD) * PLATE.size).grow(-2.0)
+	var n := p.size.y * 0.5
+	var plate := PackedVector2Array([Vector2(p.position.x, p.get_center().y), Vector2(p.position.x + n, p.position.y),
+			Vector2(p.end.x - n, p.position.y), Vector2(p.end.x, p.get_center().y), Vector2(p.end.x - n, p.end.y),
+			Vector2(p.position.x + n, p.end.y)])
+	for i in plate.size():
+		plate[i] *= k
+	var pc := (metal if tint.a < 0.25 else Color(0.35, 0.36, 0.4)) * dim # (Karst: a steel plate under the orange)
+	pc.a = 0.2
+	draw_colored_polygon(plate, pc)
 
 
 ## Small lozenges of the suit's colour on the frame's corners, keystone and plate ends (and the crown's heart).
@@ -334,37 +412,23 @@ func _text(s: Vector2, dim: Color) -> void:
 	var pb := py + (FONT.get_ascent(pf) - FONT.get_descent(pf)) * 0.5 - pf * 0.06
 	draw_string_outline(FONT, Vector2(px + r * 2.6, pb), pt, HORIZONTAL_ALIGNMENT_LEFT, -1, pf, maxi(2, pf / 8), shade)
 	draw_string(FONT, Vector2(px + r * 2.6, pb), pt, HORIZONTAL_ALIGNMENT_LEFT, -1, pf, pc)
-	if rank > 0 or suit == SUIT_JOKER:
-		_rank(s, ink, shade, dim)
-	elif count > 0:
-		_badge_at(Rect2(s * COUNT.position, s * COUNT.size), str(count), ink, fs)
+	# not a playing card: how many you hold in the left niche, the deal's +n/-n in the right one
+	var k := s / Vector2(CARD)
+	if rank == 0 and suit != SUIT_JOKER and count > 0:
+		_niche_text(Rect2(NUM_ON.position * k, NUM_ON.size * k), str(count), ink, shade)
 	if moved != 0:
-		_badge_at(Rect2(s * MOVED.position, s * MOVED.size), ("+%d" if moved > 0 else "%d") % moved, TEAL, fs)
+		_niche_text(Rect2(EMB_ON.position * k, EMB_ON.size * k), ("+%d" if moved > 0 else "%d") % moved, TEAL, shade)
 
 
-## The rank top left, as on a playing card, its suit's emblem under it, on a soft dark pool so both read over the
-## frame's corner work; all inside the left 30% of the card, the strip a fanned hand shows. A joker has no rank: its
-## emblem alone.
-func _rank(s: Vector2, ink: Color, shade: Color, dim: Color) -> void:
-	var r := Rect2(s * RANK_AT.position, Vector2(s.x * RANK_AT.size.x, s.y * RANK_AT.size.y))
-	var cx := r.get_center().x
-	var pool := Color(0.01, 0.012, 0.03, 0.8)
-	draw_circle(Vector2(cx, r.position.y + r.size.y * 0.45), r.size.x * 0.66, Color(pool, 0.35), true, -1.0, true)
-	draw_circle(Vector2(cx, r.position.y + r.size.y * 0.45), r.size.x * 0.52, Color(pool, 0.55), true, -1.0, true)
-	var t: String = RANKS[rank] if rank >= 2 and rank < RANKS.size() else ""
-	var fs := maxi(12, roundi(s.y * (0.165 if t.length() < 2 else 0.135)))
-	var base := r.position.y + FONT.get_ascent(fs) * 0.9
-	if t != "":
-		var w := FONT.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var rc := ink.lerp(Color(1, 1, 1), 0.3)
-		draw_string_outline(FONT, Vector2(cx - w * 0.5, base), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(2, fs / 6), shade)
-		draw_string(FONT, Vector2(cx - w * 0.5, base), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, rc)
-	if suit >= 0 and suit < SUIT_COUNT:
-		var e := s.y * 0.15
-		var top := base + fs * 0.1 if t != "" else r.position.y + r.size.y * 0.2
-		var col := Color.WHITE * dim
-		col.a = 1.0
-		draw_texture_rect_region(atlas(), Rect2(cx - e * 0.5, top, e, e), emblem_rect(suit), col)
+func _niche_text(r: Rect2, t: String, col: Color, shade: Color) -> void:
+	var f := maxi(10, roundi(r.size.y * 0.62))
+	var w := FONT.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, f).x
+	while f > 9 and w > r.size.x * 1.05:
+		f -= 1
+		w = FONT.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, f).x
+	var b := r.get_center().y + (FONT.get_ascent(f) - FONT.get_descent(f)) * 0.5 - f * 0.06
+	draw_string_outline(FONT, Vector2(r.get_center().x - w * 0.5, b), t, HORIZONTAL_ALIGNMENT_LEFT, -1, f, maxi(2, f / 8), shade)
+	draw_string(FONT, Vector2(r.get_center().x - w * 0.5, b), t, HORIZONTAL_ALIGNMENT_LEFT, -1, f, col)
 
 
 func _badge_at(r: Rect2, t: String, col: Color, fs: int) -> void:

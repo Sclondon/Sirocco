@@ -45,7 +45,14 @@ func _build() -> void:
 	root.add_child(layer)
 	var cards: Array = []
 	var names: Array = []
-	if "--deck" in OS.get_cmdline_user_args():
+	if "--tarot" in OS.get_cmdline_user_args():
+		_tarot(layer, cards)
+	elif "--big" in OS.get_cmdline_user_args():
+		for i in 3:
+			cards.append(_dealt(layer, [2, 1, 0][i], [7, 13, 14][i], Vector2(40 + i * 420, 70), Vector2(380, 633)))
+	elif "--flush" in OS.get_cmdline_user_args():
+		_flush(layer, cards)
+	elif "--deck" in OS.get_cmdline_user_args():
 		_deck(layer, cards)
 	else:
 		_goods(layer, cards)
@@ -86,6 +93,42 @@ func _deck(layer: CanvasLayer, cards: Array) -> void:
 			if i < hand.size() - 1:
 				c.set_meta("covered", true)
 			cards.append(c)
+
+
+## --flush: telling the houses apart at true phone size: a mixed hand of eight fanned (only each card's left 30%
+## showing), then a five-card flush of each house fanned the same way, and one card of each whole.
+func _flush(layer: CanvasLayer, cards: Array) -> void:
+	var step := SMALL.x * 0.3
+	var hand := [[1, 2], [2, 5], [0, 7], [3, 9], [1, 10], [2, 11], [3, 12], [0, 14]]
+	_fan(layer, cards, hand, Vector2(20, 24), step)
+	for s in 4:
+		var five := []
+		for r in [3, 6, 8, 12, 14]:
+			five.append([s, r])
+		_fan(layer, cards, five, Vector2(20 + (s % 2) * 300, 230 + (s / 2) * 200), step)
+	for s in 4:
+		cards.append(_dealt(layer, s, 9, Vector2(640 + s * 116, 230), SMALL))
+
+
+## --tarot: the thirteen of one house at phone size, one card of each house and the joker larger, a mixed hand of
+## eight fanned and a flush fanned (phone size).
+func _tarot(layer: CanvasLayer, cards: Array) -> void:
+	for i in 13:
+		cards.append(_dealt(layer, GoodsCard.SUIT_A, i + 2, Vector2(20 + i * 112, 20), SMALL))
+	var mid := Vector2(150, 250)
+	for s in 5:
+		cards.append(_dealt(layer, s, 0 if s == GoodsCard.SUIT_JOKER else 12, Vector2(20 + s * 166, 220), mid))
+	var step := SMALL.x * 0.3
+	_fan(layer, cards, [[1, 2], [2, 5], [0, 7], [3, 9], [1, 10], [2, 11], [3, 12], [0, 14]], Vector2(880, 220), step)
+	_fan(layer, cards, [[3, 4], [3, 8], [3, 10], [3, 13], [3, 14]], Vector2(880, 420), step)
+
+
+func _fan(layer: CanvasLayer, cards: Array, hand: Array, at: Vector2, step: float) -> void:
+	for i in hand.size():
+		var c := _dealt(layer, hand[i][0], hand[i][1], at + Vector2(i * step, 0), SMALL)
+		if i < hand.size() - 1:
+			c.set_meta("covered", true)
+		cards.append(c)
 
 
 func _dealt(layer: CanvasLayer, s: int, r: int, at: Vector2, sz: Vector2) -> GoodsCard:

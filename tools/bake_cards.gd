@@ -16,6 +16,7 @@ const AZ := [Color(0.3, 0.62, 1.0), Color(0.3, 0.95, 0.9), Color(0.68, 0.45, 1.0
 var vp: SubViewport
 var painter: Painter
 var rng := RandomNumberGenerator.new()
+var cinzel: FontVariation
 
 
 class Painter extends Node2D:
@@ -46,6 +47,11 @@ func _run() -> void:
 	# the frames by rank: plain (2-9), the ten's, the courts', the Ace's
 	for f in [[0, GoodsCard.LINES], [1, GoodsCard.FRAME_TEN], [2, GoodsCard.FRAME_COURT], [3, GoodsCard.FRAME_ACE]]:
 		var im: Image = await _render(c.x, c.y, _frame.bind(f[0]))
+		# the niches are part of the architecture: the frame's lines stop at their outlines, then the niches go in
+		for n: Rect2 in [GoodsCard.NICHE_L, GoodsCard.NICHE_R]:
+			_erase(im, _niche_points(n, 2.0))
+		var ni: Image = await _render(c.x, c.y, _niches.bind(f[0]))
+		im.blend_rect(ni, Rect2i(Vector2i.ZERO, c), Vector2i.ZERO)
 		_whiten(im)
 		atlas.blit_rect(im, Rect2i(Vector2i.ZERO, c), (f[1] as Rect2i).position)
 		if f[0] == 0:
@@ -61,10 +67,25 @@ func _run() -> void:
 		var r := GoodsCard.scene_rect(slot)
 		atlas.blit_rect(sc, Rect2i(Vector2i.ZERO, r.size), r.position)
 		print("SCENE ", GoodsCard.SCENES[slot])
+	# the faction emblems: engraved for the right niche, bold small ones under the rank (and for the chart)
 	for k in GoodsCard.SUIT_COUNT:
-		var em: Image = await _render(GoodsCard.EMBLEM_SIZE, GoodsCard.EMBLEM_SIZE, _emblem.bind(k))
+		var em: Image = await _render(GoodsCard.EMB.x, GoodsCard.EMB.y, _seal.bind(k))
+		_bolden(em)
 		var r := GoodsCard.emblem_rect(k)
 		atlas.blit_rect(em, Rect2i(Vector2i.ZERO, r.size), r.position)
+		var sm: Image = await _render(GoodsCard.EMB_SMALL.x, GoodsCard.EMB_SMALL.y, _emblem_small.bind(k))
+		var rs := GoodsCard.emblem_small_rect(k)
+		atlas.blit_rect(sm, Rect2i(Vector2i.ZERO, rs.size), rs.position)
+	# the numerals, engraved (Cinzel, OFL, in art/fonts: used only here)
+	cinzel = FontVariation.new()
+	var ff := FontFile.new()
+	ff.load_dynamic_font(ProjectSettings.globalize_path("res://art/fonts/Cinzel.ttf"))
+	cinzel.base_font = ff
+	cinzel.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 800}
+	for slot in 14:
+		var nm: Image = await _render(GoodsCard.NUM.x, GoodsCard.NUM.y, _numeral.bind(slot))
+		var r := GoodsCard.numeral_rect(slot)
+		atlas.blit_rect(nm, Rect2i(Vector2i.ZERO, r.size), r.position)
 	for k in 4:
 		var cr: Image = await _render(GoodsCard.CROWN.x, GoodsCard.CROWN.y, _crown.bind(k))
 		_bolden(cr)
@@ -379,6 +400,208 @@ func _open_top(p: Painter, pts: PackedVector2Array, mid: float, gap: float, widt
 		run.append(a)
 	run.append(pts[pts.size() - 1])
 	p.draw_polyline(run, W, width, true)
+
+
+# ---------------------------------------------------------------- the corner niches (2026-12-23)
+# The user: "The suit needs to be in the top right and fit the tarot aesthetic", "the card design needs to integrate
+# the number and suit seemlessly not just placed on top". Two tall niches stand in the top corners, sharing the inner
+# border as their top and outer side; the arch springs from their inner sides and the window's posts stand on their
+# pointed feet. Left: the rank over a small emblem (so an overlapped hand still shows both); right: the faction's
+# emblem in a roundel over a pendant. Lines that would cross them stop at their outlines (`_erase`).
+
+## A niche's outline: its top and sides, then a pointed foot.
+func _niche_points(n: Rect2, grow := 0.0) -> PackedVector2Array:
+	var r := n.grow(grow)
+	var cx := r.get_center().x
+	return PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), Vector2(r.end.x, r.end.y - 9.0),
+			Vector2(cx, r.end.y + 2.0 + grow * 0.5), Vector2(r.position.x, r.end.y - 9.0), r.position])
+
+
+## Clears every texel inside the shape (so the frame's lines stop at a niche).
+func _erase(img: Image, shape: PackedVector2Array) -> void:
+	var box := Rect2(shape[0], Vector2.ZERO)
+	for q in shape:
+		box = box.expand(q)
+	for y in range(maxi(0, int(box.position.y)), mini(img.get_height(), int(box.end.y) + 1)):
+		for x in range(maxi(0, int(box.position.x)), mini(img.get_width(), int(box.end.x) + 1)):
+			if Geometry2D.is_point_in_polygon(Vector2(x + 0.5, y + 0.5), shape):
+				img.set_pixel(x, y, Color(0, 0, 0, 0))
+
+
+func _niches(p: Painter, level: int) -> void:
+	for n: Rect2 in [GoodsCard.NICHE_L, GoodsCard.NICHE_R]:
+		var left := n.position.x < 100.0
+		var cx := n.get_center().x
+		p.draw_polyline(_niche_points(n), W, 2.6, true)
+		p.draw_polyline(_niche_points(n.grow(-3.6)), W, 1.0, true)
+		if level >= 1: # the ten and up: beads inside the fine line
+			for i in 6:
+				var y := n.position.y + 10.0 + i * 15.0
+				p.draw_circle(Vector2(n.position.x + 6.0, y), 0.9, W, true, -1.0, true)
+				p.draw_circle(Vector2(n.end.x - 6.0, y), 0.9, W, true, -1.0, true)
+		# the foot: a lozenge hanging from the point, where the window's post stands
+		_diamond(p, Vector2(cx, n.end.y + 7.0), 3.2, W)
+		# the outer corner: the border's lozenge on it
+		_diamond(p, Vector2(n.position.x if left else n.end.x, n.position.y), 5.0, W)
+		if left:
+			# under the numeral: a fine rule with a lozenge, then the small emblem's place
+			var y := GoodsCard.NUM_ON.end.y + 6.0
+			p.draw_line(Vector2(n.position.x + 7.0, y), Vector2(cx - 5.0, y), W, 1.0, true)
+			p.draw_line(Vector2(cx + 5.0, y), Vector2(n.end.x - 7.0, y), W, 1.0, true)
+			_diamond(p, Vector2(cx, y), 2.6, W)
+		else:
+			# the roundel: a heavy ring, a ring of dots outside it, a pendant below
+			var rc := GoodsCard.EMB_ON.get_center()
+			var rr := GoodsCard.EMB_ON.size.x * 0.5 + 0.5
+			p.draw_arc(rc, rr, 0, TAU, 48, W, 1.8, true)
+			p.draw_arc(rc, rr - 2.6, 0, TAU, 48, W, 0.8, true)
+			var y0 := rc.y + rr + 3.0
+			p.draw_line(Vector2(cx, y0), Vector2(cx, n.end.y - 14.0), W, 1.2, true)
+			_star4(p, Vector2(cx, y0 + 12.0), 5.0, W)
+			p.draw_circle(Vector2(cx, n.end.y - 18.0), 1.6, W, true, -1.0, true)
+	# the courts' and Ace's head pieces stand between the niches: a fine line from each niche's top corner to the crown
+	if level >= 2:
+		var c := Vector2(GoodsCard.CARD)
+		for sx in [-1.0, 1.0]:
+			var nx: float = GoodsCard.NICHE_L.end.x if sx < 0 else GoodsCard.NICHE_R.position.x
+			var a := Vector2(nx, 17.0)
+			var b := Vector2(c.x * 0.5 + sx * 30.0, 17.0)
+			p.draw_line(a, b, W, 1.0, true)
+			for i in 3:
+				p.draw_circle(a.lerp(b, (i + 1) / 4.0), 1.1, W, true, -1.0, true)
+
+
+## A numeral, engraved: a flared roman face (Cinzel), solid, with a fine outline standing off it. Slot 13: the joker's
+## star.
+func _numeral(p: Painter, slot: int) -> void:
+	var box := Vector2(GoodsCard.NUM)
+	if slot == 13:
+		_star8(p, box * 0.5, 19.0, W)
+		p.draw_arc(box * 0.5, 9.0, 0, TAU, 32, Color(0, 0, 0, 1), 1.4, true)
+		p.draw_circle(box * 0.5, 3.0, Color(0, 0, 0, 1), true, -1.0, true)
+		return
+	var t: String = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"][slot]
+	var fs := 52
+	var w := cinzel.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var asc := cinzel.get_ascent(fs)
+	var cap := fs * 0.7 # Cinzel's capitals and figures
+	var sx := minf(1.0, (box.x - 6.0) / w)
+	var at := Vector2((box.x - w * sx) * 0.5, (box.y + cap) * 0.5 + {"Q": -3.0, "J": -6.0}.get(t, 0.0))
+	p.draw_set_transform(at, 0.0, Vector2(sx, 1.0))
+	p.draw_string_outline(cinzel, Vector2.ZERO, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, W)
+	p.draw_string_outline(cinzel, Vector2.ZERO, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0, 0, 0, 1))
+	p.draw_string(cinzel, Vector2.ZERO, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, W)
+	p.draw_set_transform(Vector2.ZERO)
+	var _unused := asc
+
+
+func _emblem_small(p: Painter, k: int) -> void:
+	p.draw_set_transform(Vector2.ZERO, 0.0, Vector2(0.5, 0.5))
+	_emblem(p, k)
+	p.draw_set_transform(Vector2.ZERO)
+
+
+## A faction's emblem engraved for the roundel (52 x 52, in colour: the faction's metal, one touch of its accent):
+## Ossuren a rib arch cradling a rayed star, Vael a drop holding a crescent in a ring of moon phases, Karst an anvil
+## under a radiant forge sun, Nacre a spiral shell unfolding among dots like a star chart, the joker a mask.
+func _seal(p: Painter, k: int) -> void:
+	var m: Color = GoodsCard.SUITS[k].metal.lightened(0.15)
+	var a: Color = GoodsCard.SUITS[k].accent
+	var dark := Color(0.02, 0.025, 0.05, 1.0)
+	var c := Vector2(26, 26)
+	match k:
+		0: # Ossuren
+			var ac := Vector2(26, 36)
+			for r in [23.0, 16.5]:
+				p.draw_arc(ac, r, PI, TAU, 32, m, 2.6, true)
+				p.draw_arc(ac, r - 3.0, PI + 0.12, TAU - 0.12, 32, m, 1.0, true)
+				p.draw_circle(ac + Vector2(-r + 1.5, 0), 1.6, m, true, -1.0, true)
+				p.draw_circle(ac + Vector2(r - 1.5, 0), 1.6, m, true, -1.0, true)
+			p.draw_line(Vector2(2, 37), Vector2(50, 37), m, 2.0, true)
+			p.draw_line(Vector2(8, 41), Vector2(44, 41), m, 1.0, true)
+			for i in 9:
+				var t := PI + PI * (i + 0.5) / 9.0
+				p.draw_line(ac + Vector2(cos(t), sin(t)) * 7.0, ac + Vector2(cos(t), sin(t)) * 10.5, m, 1.0, true)
+			_star8(p, ac + Vector2(0, -2), 6.5, a)
+			for q in [Vector2(10, 46), Vector2(26, 47), Vector2(42, 46)]:
+				p.draw_circle(q, 1.1, m, true, -1.0, true)
+		1: # Vael
+			for i in 8:
+				var t := -PI * 0.5 + TAU * i / 8.0
+				var q := c + Vector2(cos(t), sin(t)) * 21.0
+				p.draw_circle(q, 3.4, m, true, -1.0, true)
+				var ph := float(i) / 8.0 # a phase: the dark disc slides across
+				if i != 0:
+					p.draw_circle(q + Vector2((ph - 0.5) * 2.0 * 6.0 * (1.0 if i < 4 else 1.0), 0), 3.0, dark, true, -1.0, true)
+			p.draw_arc(c, 15.5, 0, TAU, 40, m, 1.0, true)
+			var drop := PackedVector2Array([Vector2(26, 11)])
+			for i in 21:
+				var t := -PI * 0.2 + (PI * 1.4) * i / 20.0
+				drop.append(Vector2(26, 31) + Vector2(cos(t), sin(t)) * 9.0)
+			drop.append(Vector2(26, 11))
+			p.draw_polyline(drop, m, 2.6, true)
+			# a crescent inside it
+			p.draw_circle(Vector2(26, 30), 5.0, a, true, -1.0, true)
+			p.draw_circle(Vector2(28.5, 28.5), 4.2, dark, true, -1.0, true)
+		2: # Karst
+			var sc := Vector2(26, 22)
+			for i in 11:
+				var t := PI + PI * (i + 0.5) / 11.0
+				p.draw_line(sc + Vector2(cos(t), sin(t)) * 9.5, sc + Vector2(cos(t), sin(t)) * (19.0 if i % 2 == 0 else 15.0), m, 1.4 if i % 2 == 0 else 1.0, true)
+			p.draw_arc(sc, 7.0, PI, TAU, 20, m, 1.4, true)
+			var sun := PackedVector2Array([sc + Vector2(-5.5, 0)])
+			for i in 13:
+				var t := PI + PI * i / 12.0
+				sun.append(sc + Vector2(cos(t), sin(t)) * 5.5)
+			p.draw_colored_polygon(sun, a)
+			var anvil := PackedVector2Array([Vector2(5, 25), Vector2(47, 25), Vector2(47, 31), Vector2(37, 32),
+					Vector2(35, 39), Vector2(42, 44), Vector2(42, 48), Vector2(10, 48), Vector2(10, 44), Vector2(17, 39),
+					Vector2(15, 32), Vector2(9, 31), Vector2(5, 25)])
+			p.draw_colored_polygon(anvil, Color(0.12, 0.12, 0.14, 1.0))
+			p.draw_polyline(anvil, m, 2.4, true)
+			p.draw_line(Vector2(9, 28), Vector2(43, 28), m, 1.0, true)
+			for i in 3:
+				p.draw_line(Vector2(16 + i * 8, 47), Vector2(20 + i * 8, 44), m, 1.0, true)
+		3: # Nacre
+			var sc := Vector2(27, 28)
+			var spiral := PackedVector2Array()
+			var inner := PackedVector2Array()
+			for i in 81:
+				var th := 3.3 * PI * i / 80.0
+				var r := 1.8 * exp(0.24 * th)
+				var d := Vector2(cos(th + 2.4), sin(th + 2.4))
+				spiral.append(sc + d * r)
+				if th > PI:
+					inner.append(sc + d * r * 0.78)
+			p.draw_polyline(spiral, m, 2.6, true)
+			p.draw_polyline(inner, m, 1.0, true)
+			for i in range(24, 80, 8): # chamber walls
+				var th := 3.3 * PI * i / 80.0
+				var r := 1.8 * exp(0.24 * th)
+				var d := Vector2(cos(th + 2.4), sin(th + 2.4))
+				p.draw_line(sc + d * r * 0.55, sc + d * r, m, 1.0, true)
+			# a star chart round it: dots joined by fine lines
+			var chart := [Vector2(6, 8), Vector2(14, 4), Vector2(24, 6), Vector2(44, 10), Vector2(48, 20)]
+			for i in chart.size() - 1:
+				if i != 2:
+					p.draw_line(chart[i], chart[i + 1], m, 0.8, true)
+			for q in chart:
+				p.draw_circle(q, 1.5, m, true, -1.0, true)
+			p.draw_circle(sc, 2.6, a, true, -1.0, true)
+			_star4(p, Vector2(44, 10), 4.0, a)
+		4: # the joker
+			for sx in [-1.0, 1.0]:
+				var e := c + Vector2(sx * 11.0, 2.0)
+				var lens := PackedVector2Array()
+				for i in 25:
+					var t := TAU * i / 24.0
+					lens.append(e + Vector2(cos(t) * 11.0, sin(t) * 7.5))
+				p.draw_polyline(lens, m, 2.4, true)
+				p.draw_circle(e, 3.2, a, true, -1.0, true)
+			for i in 7:
+				var t := PI + PI * (i + 0.5) / 7.0
+				p.draw_line(c + Vector2(cos(t), sin(t)) * 17.0, c + Vector2(cos(t), sin(t)) * 23.0, m, 1.0, true)
+			_star4(p, Vector2(26, 42), 4.0, m)
 
 
 # ---------------------------------------------------------------- the card itself
@@ -942,7 +1165,7 @@ func _emblem(p: Painter, k: int) -> void:
 	var acc: Color = GoodsCard.SUITS[k].accent
 	match k:
 		0: # Ossuren: bone ribs arched over a gold star
-			var bone := Color(0.93, 0.86, 0.7)
+			var bone: Color = GoodsCard.SUITS[0].metal
 			var ac := Vector2(32, 50)
 			for r in [28.0, 19.0]:
 				p.draw_arc(ac, r, PI, TAU, 28, ink, 6.0, true)
@@ -952,7 +1175,7 @@ func _emblem(p: Painter, k: int) -> void:
 			_star4(p, Vector2(32, 40), 14.0, ink)
 			_star4(p, Vector2(32, 40), 11.0, acc)
 		1: # Vael: a teal drop inside a silver ring
-			var silver := Color(0.85, 0.95, 0.96)
+			var silver: Color = GoodsCard.SUITS[1].metal
 			p.draw_arc(c, 27.0, 0, TAU, 48, ink, 7.0, true)
 			p.draw_arc(c, 27.0, 0, TAU, 48, silver, 4.4, true)
 			var drop := PackedVector2Array([Vector2(32, 10)])
@@ -975,7 +1198,7 @@ func _emblem(p: Painter, k: int) -> void:
 				var x := 16.0 + i * 9.0
 				p.draw_line(Vector2(x, 54), Vector2(x + 6, 49), acc, 2.4, true)
 		3: # Nacre: a spiral shell in pearl, the spiral in coral, chambers in sea green
-			var pearl := Color(1.0, 0.92, 0.9)
+			var pearl: Color = GoodsCard.SUITS[3].metal
 			var sea := Color(0.3, 0.8, 0.62)
 			var sc := Vector2(34, 33)
 			var spiral := PackedVector2Array()
