@@ -40,7 +40,6 @@ const FIRE_REST := Color(0.55, 0.07, 0.02)
 const FIRE_HELD := Color(1.3, 0.33, 0.08)
 const FOLD_GLOW := Color(0.55, 0.35, 1.0)
 const KEY_GLOW := Color(0.1, 0.45, 0.42)
-const GAUGES := {"Fold": Color(0.55, 0.35, 1.0)} # (the collar keeps the fold's charge; hull and fuel moved to the tubes)
 ## The gauge tubes over the fold lever (tools/build_console_v4.py "Tanks"): the shield, large, and fuel (the spice).
 const TANK_COL := {"Shield": Color(0.42, 0.78, 1.0)} # (fuel is the bubble: FuelBubble, drawn in 2D)
 const TANK_LOW := Color(1.0, 0.12, 0.06)
@@ -73,16 +72,17 @@ var _last := {} # what was drawn last: a key per part, so a frame is drawn only 
 var _dirty := true
 ## Frames asked for so far (for checks: the desk is drawn only when something on it changed).
 var draws := 0
-## The plate behind the radar (tools/build_console_v4.py "Plate"): moved between PlateLo (folded under the desk) and
-## PlateHi (standing over the glass); the shutter over its slot opens first. While it stands, the part above the strip is
-## drawn by a second small picture (_top: the same world, a camera with the desk camera's lens shifted up over just the
-## centre shelf), updated only when the desk draws and only while the plate is out.
+## The leave plate left of the radar (tools/build_console_v4.py "Plate", at the back of the helm shelf): moved between
+## PlateLo (folded under the desk) and PlateHi (standing); the shutter over its slot opens first. While it stands, the
+## part above the strip is drawn by a second small picture (_top: the same world, a camera with the desk camera's lens
+## shifted up over the strip's whole width), updated only when the desk draws and only while the plate is out.
 const SHUTTER_OPEN := -1.83 # radians about the hinge
 const PLATE_SINK := 0.07    # m it gives when pressed
 const PLATE_LIT := Color(1.0, 0.62, 0.2) * 1.5
 const TOP_K := 0.36         # the picture above the strip: this share of the strip's height (held sideways TOP_K_WIDE)
 const TOP_K_WIDE := 0.56
-const PLATE_WIDE := 1.4     # held sideways the desk is drawn small: the plate stands this much larger (52 px or more)
+const PLATE_WIDE := 1.82    # held sideways the desk is drawn small: the plate stands this much larger (52 px or more)
+const PLATE_WIDE_SHIFT := -1.0 # m held sideways: the plate moved out over the helm's piece, clear of the seam
 var _plate: Node3D
 var _plate_lo := Transform3D()
 var _plate_hi := Transform3D()
@@ -91,7 +91,7 @@ var _shutter_rest := Transform3D()
 var _plate_pos := 0.0
 var _top: SubViewport
 var _top_cam: Camera3D
-var _top_rect := Rect2() # in the upright view (canvas units): above the strip, over the centre shelf
+var _top_rect := Rect2() # in the upright view (canvas units): above the strip, its whole width
 
 
 func _init() -> void:
@@ -222,7 +222,7 @@ func lay_out(strip: Vector2, px_per_unit: float, wide: bool) -> void:
 	_lay_top()
 
 
-# The picture above the strip: from the centre shelf's left seam to the right end (the plate and the gauges), TOP_K
+# The picture above the strip: its whole width (the plate on the left, the gauges on the right), TOP_K
 # of the strip high, through a camera with the desk camera's own lens shifted, so its foot meets the strip's top
 # exactly. Drawn only when the desk is.
 func _lay_top() -> void:
@@ -230,7 +230,7 @@ func _lay_top() -> void:
 		return
 	var k := Vector2(size) / _view
 	var e := ceilf(_view.y * (TOP_K_WIDE if split else TOP_K))
-	_top_rect = Rect2(cut_l, -e, _view.x - cut_l, e)
+	_top_rect = Rect2(0.0, -e, _view.x, e)
 	var want := Vector2i(maxi(int(_top_rect.size.x * k.x), 8), maxi(int(e * k.y), 8))
 	_top.size = want
 	var near := _camera.near
@@ -239,7 +239,7 @@ func _lay_top() -> void:
 	_top_cam.near = near
 	_top_cam.far = _camera.far
 	_top_cam.size = want.x * p
-	_top_cam.frustum_offset = Vector2((cut_l * k.x + want.x * 0.5 - size.x * 0.5) * p, (size.y * 0.5 + want.y * 0.5) * p)
+	_top_cam.frustum_offset = Vector2((want.x * 0.5 - size.x * 0.5) * p, (size.y * 0.5 + want.y * 0.5) * p)
 
 
 ## The plate: pos 0 folded .. 1 standing (a little past while it overshoots), the shutter 0 shut .. 1 open, its face
@@ -250,6 +250,8 @@ func show_plate(pos: float, shutter: float, face: float, pressed: float) -> void
 	var o := _plate_lo.origin.lerp(_plate_hi.origin, pos)
 	var b := _plate_lo.basis.get_rotation_quaternion().slerp(_plate_hi.basis.get_rotation_quaternion(), clampf(pos, 0.0, 1.0))
 	var n := Vector3(0.0, 0.46, 0.89) # (its face's normal, toward the camera)
+	if split:
+		o.x += PLATE_WIDE_SHIFT
 	var t := Transform3D(Basis(b).scaled(Vector3.ONE * (PLATE_WIDE if split else 1.0)), o - n * PLATE_SINK * pressed)
 	var sh := _shutter_rest * Transform3D(Basis(Vector3.RIGHT, SHUTTER_OPEN * shutter), Vector3.ZERO)
 	var was_up := _plate_pos > 0.0
@@ -261,6 +263,8 @@ func show_plate(pos: float, shutter: float, face: float, pressed: float) -> void
 	_last["plate_face"] = snappedf(face, 0.01)
 	for m: ShaderMaterial in _glows.get("PlateGlow", []):
 		m.set_shader_parameter(&"glow", PLATE_LIT * face)
+	for m: ShaderMaterial in _glows.get("PlateDimGlow", []): # (the far chevron, as FlightGlyphs.LEAVE draws it)
+		m.set_shader_parameter(&"glow", PLATE_LIT * face * 0.55)
 	if (pos > 0.0) != was_up:
 		_lay_top()
 	_dirty = true
@@ -271,7 +275,7 @@ func show_plate(pos: float, shutter: float, face: float, pressed: float) -> void
 
 
 ## The picture above the strip (the plate, the gauges): [[texture, region (its pixels), rect in the strip (canvas
-## units)]], held sideways one for the centre piece and one for the right.
+## units)]], held sideways one for each piece (as `pieces`).
 func top_pieces() -> Array:
 	if _plate == null and _tanks == null:
 		return []
@@ -281,9 +285,11 @@ func top_pieces() -> Array:
 	var ph := float(_top.size.y)
 	if not split:
 		return [[tex, Rect2(0.0, 0.0, _top.size.x, ph), r]]
-	var w := cut_r - cut_l
-	return [[tex, Rect2(0.0, 0.0, w * k, ph), Rect2(_strip.x * 0.5 - w * 0.5, r.position.y, w, r.size.y)],
-		[tex, Rect2(w * k, 0.0, (r.size.x - w) * k, ph), Rect2(_strip.x - (_view.x - cut_r), r.position.y, r.size.x - w, r.size.y)]]
+	var out := []
+	for p in [[0.0, cut_l, 0.0], [cut_l, cut_r, _strip.x * 0.5 - (cut_r - cut_l) * 0.5],
+			[cut_r, _view.x, _strip.x - (_view.x - cut_r)]]:
+		out.append([tex, Rect2(p[0] * k, 0.0, (p[1] - p[0]) * k, ph), Rect2(p[2], r.position.y, p[1] - p[0], r.size.y)])
+	return out
 
 
 ## The gauge tubes: per tube ("Shield", "Fuel") [level 0..1, kept 0..1 (fuel: what stays after the set course's fold),
@@ -322,9 +328,11 @@ func plate_rect() -> Rect2:
 	if mi == null:
 		return Rect2()
 	var box := mi.global_transform * mi.get_aabb()
-	var r := Rect2(to_strip(box.position), Vector2.ZERO)
+	var r := Rect2(_flat(box.position), Vector2.ZERO)
 	for i in 8:
-		r = r.expand(to_strip(box.get_endpoint(i)))
+		r = r.expand(_flat(box.get_endpoint(i)))
+	var c := r.get_center() # (held sideways moved whole with the piece its middle is in: its box's corners may cross a seam)
+	r.position += _piece(c) - c
 	return r
 
 
@@ -473,14 +481,6 @@ func show_state(stick: Vector2, lever: float, fire: bool, charging: bool, charge
 		elif not fold_dead:
 			on = 0.12 # (ready: a faint glow; dry: dark)
 		glow["FoldLamp%dGlow" % (k + 1)] = FOLD_GLOW * on * 1.4
-	# the collar's fold gauge: four segments lit by the charge (hull and fuel are the gauge tubes now)
-	var fold_share := 1.0 if folding else (charge if charging else 0.0)
-	for g: String in GAUGES:
-		var col: Color = GAUGES[g]
-		for k in 4:
-			var lit := clampf(roundf((fold_share * 4.0 - k) * 4.0) / 4.0, 0.0, 1.0) # (in quarter steps)
-			glow["Gauge%s%d" % [g, k + 1]] = col * 1.3 * lit
-		glow["Gauge%sSign" % g] = col * 0.6
 	for named: String in keys:
 		if not _keys.has(named):
 			continue

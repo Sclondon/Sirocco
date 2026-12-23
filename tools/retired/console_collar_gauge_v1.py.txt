@@ -1,0 +1,50 @@
+# Retired 2026-12-23 from tools/build_console_v4.py (the user, asked what the purple gauge under the radar was:
+# "Yes take it off"). The collar's fold gauge: a chevron sign and four lit segments on the collar's front crest,
+# repeating the five lamps by the fold lever. ConsoleModel lit them from its GAUGES table (also gone).
+# Not loaded by anything; kept as the source of the retired part.
+
+# the gauges: three arcs of lit segments on the collar's front crest (hull, fuel, fold, left to right)
+
+
+def collar_w(r):
+    """The collar's height (along the axis) at radius r, from its profile."""
+    pts = [(rr, zz) for rr, zz in COLLAR[1:-2]]
+    pts.sort()
+    for (r0, z0), (r1, z1) in zip(pts, pts[1:]):
+        if r0 <= r <= r1:
+            return z0 + (z1 - z0) * (r - r0) / (r1 - r0)
+    return 0.0
+
+
+GR = 1.33 * R / 1.05
+GAUGE_SIGNS = {  # little raised symbols (x along the arc, y up the slope)
+    "Hull": [([(-0.05, 0.05), (0.05, 0.05), (0.05, -0.01), (0.0, -0.06), (-0.05, -0.01)], True)],  # a shield
+    "Fuel": [([(0.0, 0.06), (0.045, -0.01), (0.03, -0.05), (-0.03, -0.05), (-0.045, -0.01)], True)],  # a drop
+    "Fold": [([(-0.05, 0.05), (0.0, 0.0), (0.05, 0.05)], False), ([(-0.05, -0.0), (0.0, -0.05), (0.05, -0.0)], False)],
+}
+
+
+def on_collar(a):
+    """A frame lying on the collar's front slope at angle a (radians) and radius GR: x along the arc, z out of it."""
+    rd = Vector((math.cos(a), math.sin(a), 0.0))
+    t = Vector((-math.sin(a), math.cos(a), 0.0))
+    e = 0.02
+    dz = (collar_w(GR + e) - collar_w(GR - e)) / (2 * e)
+    n = (rd * -dz + Vector((0, 0, 1))).normalized()
+    y = n.cross(t).normalized()
+    m = Matrix((t, y, n)).transposed().to_4x4()
+    m.translation = rd * GR + Vector((0, 0, collar_w(GR)))
+    return F_GLASS @ m
+
+
+for g, (nm, a0) in enumerate((("Fold", 248),)):  # (hull and fuel off the collar: the gauge tubes, 2026-12-23)
+    for k in range(5):
+        Fg = on_collar(math.radians(a0 + (0 if k == 0 else 7.5 + k * 9.0)))
+        if k == 0:
+            make("Gauge%sSign" % nm, lambda bm, Fg=Fg, nm=nm: strokes(bm, Fg, [([(x * 2.1, y * 2.1) for x, y in p], c)
+                                                                      for p, c in GAUGE_SIGNS[nm]], 0.042, -0.04, 0.04,
+                                                                      "bronze_b"), desk_root)
+            continue
+        make("Gauge%s%d" % (nm, k),
+             lambda bm, Fg=Fg: prism(bm, Fg, blob(0, 0, 0.096, 0.062, 4.0, 12), -0.05, 0.035, "lamp", 0.85), desk_root)
+

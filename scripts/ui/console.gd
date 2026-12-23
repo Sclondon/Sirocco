@@ -12,14 +12,15 @@ extends Control
 ## - The helm (left), always there: the stick. Push it and the ship flies that way (Main._fly: how far pushed is the
 ##   thrust, which way is the turn); let go and it coasts to a stop. A touch anywhere left of the centre shelf takes it.
 ## - The centre, always there: the round glass (scanner, course, hails: ConsoleScreen; its touches go there), the
-##   collar's lamps round it (hull, fuel, fold), and under it the chart key (the model's "Chart") and the ship-viewer
+##   collar round it, and under it the chart key (the model's "Chart", wearing the game's logo, Gust) and the overlay
 ##   key ("View"), always lit. **The glass is the dock key** (the user, 2026-12-23: "Your radar screen should just turn
 ##   into the dock button on screen"): while you can dock, the scanner closes into the dock symbol in teal, the collar
 ##   catches teal, and a tap anywhere on glass or collar docks (`dock_on`; held `DOCK_HOLD` past the edge of reach, taps
 ##   in the first `DOCK_GRACE` ignored, a hail on the glass first). **Leave is a plate of the desk** (the user, same
 ##   day: "The leave button then instead should pop up above the radar, and not just a disembodied button but like a
-##   digetic panel pops up out of rhe controls"): out of a slot behind the collar, standing over the glass while you
-##   can leave (`ConsoleModel.show_plate`). FlightPops' land and leave buttons are retired (kept, never asked for).
+##   digetic panel pops up out of rhe controls"; then "The exit button should pop up right here, not block your ship"):
+##   out of a slot at the back of the helm shelf, standing left of the radar between it and the stick, while you can
+##   leave (`ConsoleModel.show_plate`; its symbol is FlightGlyphs.LEAVE, the user's pick). FlightPops' land and leave buttons are retired (kept, never asked for).
 ## - The rack (right): one socket per kind of module (ShipModules.SOCKETS); what the ship has fitted fills them
 ##   (ShipModules.fit), blank covers the rest, and what doesn't fit becomes a button on the glass. Today: the fire
 ##   button (guns; the rest of the rack is its touch), the fold lever (flip it up to charge and engage, bring it back
@@ -58,11 +59,11 @@ var _dock_lost := 0.0
 var _dock_since := 9.0
 var _dock_press := 0.0
 var _dock_pulse := -1.0
-## The plate behind the radar (leave): up in PLATE_UP s with a small overshoot, its face flickering on; down in
+## The leave plate left of the radar: up in PLATE_UP s with a small overshoot, its face flickering on; down in
 ## PLATE_DOWN s, face off first. plate_on while it applies; _plate_t 0..1 its travel.
 const PLATE_UP := 0.4
 const PLATE_DOWN := 0.3
-const PLATE_GAP := 20.0 # canvas units (~11 px on a 390 phone) kept between the plate's touch area and the glass's
+const PLATE_GAP := 20.0 # canvas units (~11 px on a 390 phone) round the plate's touch area that the glass doesn't take
 var plate_on := false
 var _plate_t := 0.0
 var _plate_full := 0.0
@@ -281,7 +282,7 @@ func _process(delta: float) -> void:
 	screen.step(delta)
 
 
-# The plate rising out of the desk behind the radar while leaving applies, and folding away.
+# The plate rising out of the helm shelf left of the radar while leaving applies, and folding away.
 func _step_plate(delta: float, flying: bool) -> void:
 	plate_on = flying and _can_leave()
 	var t0 := _plate_t
@@ -506,7 +507,7 @@ func _touch(index: int, at: Vector2, px: float) -> bool:
 	var g := on_glass(at)
 	if g.length() < 1.5:
 		var pr := plate_rect()
-		if pr.has_area() and at.y < pr.end.y + PLATE_GAP:
+		if pr.has_area() and pr.grow(PLATE_GAP).has_point(at):
 			return true # (the gap between the plate and the glass: neither)
 		g = g.limit_length(1.0)
 		var on_screen := (g * 0.5 + Vector2(0.5, 0.5)) * Vector2(ConsoleScreen.SIZE)

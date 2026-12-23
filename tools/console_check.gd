@@ -114,6 +114,19 @@ func _run() -> void:
 		pr.size.x * sc, pr.size.y * sc, pr.end.y * sc, gtop * sc, (pr.end.y + Console.PLATE_GAP) * sc,
 		100.0 * main.cam.unproject_position(main.ship.global_position).y / c.size.y])
 	_check("plate size", pr.size.x * sc >= 52.0 and pr.size.y * sc >= 52.0)
+	# the plate stands left of the radar: clear of the glass's glow (1.15 of its radius), the ship and the stick
+	var rim := INF
+	for i in 96:
+		var a := TAU * i / 96.0
+		var q: Vector2 = c.strip().position + c._glass["c"] + (c._glass["u"] * cos(a) + c._glass["v"] * sin(a)) * 1.15
+		rim = minf(rim, 0.0 if pr.has_point(q) else (q - q.clamp(pr.position, pr.end)).length())
+	var ship_at: Vector2 = main.cam.unproject_position(main.ship.global_position)
+	var stick_at := c.point("Stick")
+	print("PLATE x %.0f..%.0f px of %.0f, %.0f px from the glass's glow, %.0f px above the stick, ship at %.0f,%.0f" % [
+		pr.position.x * sc, pr.end.x * sc, c.size.x * sc, rim * sc, (stick_at.y - pr.end.y) * sc, ship_at.x * sc, ship_at.y * sc])
+	_check("plate clear of glass", rim * sc >= 4.0, "%.1f px" % (rim * sc))
+	_check("plate clear of ship", not pr.grow(10.0).has_point(ship_at))
+	_check("plate clear of stick", not pr.has_point(stick_at))
 	# the fuel bubble: its touch at least 48 px across, clear of the lever's band
 	var bb: FuelBubble = c.bubble
 	var grip: Vector2 = c.point("FoldGrip") if c.model.has_part("FoldGrip") else c.point("FoldLever")

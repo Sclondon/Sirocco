@@ -1553,8 +1553,11 @@ regeneration (`git checkout -- <file>`, then `--import`).
   bake; its docstring lists every part) -> `assets/models/console_v4.glb` (its own camera `ConsoleEye`),
   `assets/console/console_v4_atlas.png` (1024, lossy 0.85, no mipmaps: the desk is drawn at about one texel a pixel
   and never moves), `art/console/console_v4.blend`. Left the stick (bronze base plate, collar, grip with finger
-  grooves and two thumb buttons) in a shallow dish; middle the round radar glass in a collar whose lamps show the
-  fold's charge (violet), under it the chart key (`Chart`) and overlay key (`View`), always lit; right fire (a red
+  grooves and two thumb buttons) in a shallow dish; middle the round radar glass in its collar, under it the chart key (`Chart`, wearing the
+  game's logo, Gust: the user, 2026-12-23, "The map button icon should look lile the sirocco logo"; filled from the
+  same sums as `tools/bake_backs.gd` `mark_polys(1)`, not redrawn) and overlay key (`View`), always lit. The collar's
+  violet fold gauge is gone (the user, same day: "Yes take it off"; it repeated the lever's lamps): its builder lines
+  are kept in `tools/retired/console_collar_gauge_v1.py.txt`; right fire (a red
   dome with a crosshair following its curve), the fold lever with five violet lamps, and the launch key, only on
   ships with a bay (`BlankKeySocket1` otherwise).
   **The glass is the dock key** (the user, 2026-12-23: "Your radar screen should just turn into the dock button on
@@ -1564,13 +1567,16 @@ regeneration (`git checkout -- <file>`, then `--import`).
   `DOCK_HOLD` (0.5 s) past the edge of reach, taps in the first `DOCK_GRACE` (0.2 s) are ignored, a hail on the glass
   comes first, and the module buttons on it keep theirs.
   **Leave is a plate of the desk** (the user, same day: "The leave button then instead should pop up above the
-  radar, and not just a disembodied button but like a digetic panel pops up out of rhe controls"): a slot behind the
-  collar with a bronze shutter (`PlateShutter`); the plate (`Plate`: a ceramic body, bronze frame and arms, dark glass
-  face, `PlateGlow` the leave symbol in amber) is exported folded under the desk (`PlateLo`) and stands at `PlateHi`.
+  radar, and not just a disembodied button but like a digetic panel pops up out of rhe controls"; then, on a phone in
+  orbit, circling the place: "The exit button should pop up right here, not block your ship. Also its not using rhe
+  correct symbol"): a slot at the back of the helm shelf, left of the radar between it and the stick, with a bronze
+  shutter (`PlateShutter`); the plate (`Plate`: a ceramic body, bronze frame and arms, dark glass face carrying
+  `FlightGlyphs.LEAVE` point for point, the user's pick: `PlateGlow` the curve and near chevron in amber,
+  `PlateDimGlow` the far chevron at 0.55) is exported folded under the desk (`PlateLo`) and stands at `PlateHi`.
   It is up while `main.can_leave()`. It rises in 0.4 s with an overshoot and its face flickers on, and folds in
-  0.3 s, face off first. Pressed, it gives and the ship leaves. Its touch area is `Console.plate_rect()`, kept
-  `PLATE_GAP` (20 units, ~11 px on a 390 phone) above the glass's. At 390x844 it measures 70x63 px. Sideways it
-  stands 1.4x (60x53 px). It is kept general: another symbol is one more `<X>Glow` under `Plate`.
+  0.3 s, face off first. Pressed, it gives and the ship leaves. Its touch area is `Console.plate_rect()`; the glass
+  takes no tap within `PLATE_GAP` (20 units, ~11 px on a 390 phone) of it. The picture above the strip (`_top`) spans
+  the strip's whole width. Sideways it stands 1.82x and `PLATE_WIDE_SHIFT` (1 m) out over the helm's piece, clear of the seam. Measured: 69x59 px at 390x844, 63x54 at 360x640, 65x52 at 844x390. It is kept general: another symbol is one more `<X>Glow` under `Plate`.
   **The gauges** (the user, same day: "Shield health and fuel should have dedicated panels gauges above the hyperjump
   toggle", then "I think you should only have a shield gauge its just about protecting the cards, if you get hit
   without shields thats it"): a low ceramic panel (`Tanks`) at the back of the right shelf over the fold lever,
