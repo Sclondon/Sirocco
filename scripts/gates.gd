@@ -176,6 +176,9 @@ const HUB_CHANCE := 0.3 # a stop's pick leans to Sol or the core this often
 const CORE := -1 # the galactic core as an end (not a system)
 const CORE_OUT := 900.0 # a core tube's middle this far from Sgr A*
 const UNVISITED_CAP := 60.0 # days: a place not stood at for this long counts as never
+const WAY_CLEAR := 450.0 # the straight way in before each mouth keeps this long clear of anything solid (the
+# coordinator, 2026-12-23: a planet or station there shoved players off the axis; Claude's pick in their 400-500)
+const WAY_PAD := 40.0 # and this far off its line, past the thing's own radius
 
 enum P { PARKED, LEAVING, AWAY, ARRIVING }
 ## Per pair: {phase, t (seconds into leaving or arriving), n (stop number), a, b (ends: a system or CORE), since,
@@ -187,6 +190,7 @@ var visited := {} # end -> the last day a highliner stood there
 var _sched_run: RunState # the run the schedule belongs to (a new run starts a new one)
 var _reach_c := {}
 var _lane_segs := PackedVector3Array() # lane segment ends (the trade lanes, fixed), for keeping tubes off them
+var _solid_cache: Array = [] # what is solid but tubes (Solids.all), read once a pick: the ways in keep clear of it
 var log_moves := false # tools: print each departure and arrival
 
 
@@ -300,6 +304,7 @@ func _pick(p: int, n: int, day: float, r: RandomNumberGenerator) -> Dictionary:
 				score += 3.0
 			cands.append([score, a, b])
 	cands.sort_custom(func(u, v): return u[0] > v[0])
+	_solid_cache = Solids.all(main).filter(func(sd: Array) -> bool: return int(sd[3]) != -2) if main != null else []
 	for lanes_too in [true, false]: # (off the lanes where it can; never no stop at all)
 		for c in cands:
 			var f := _fit(int(c[1]), int(c[2]), p, lanes_too)
@@ -332,6 +337,8 @@ func _fit(a: int, b: int, p: int, lanes_too: bool) -> Dictionary:
 				continue
 			if not (_clear_of_outposts(pa, axis) and _clear_of_outposts(pb, -axis)):
 				continue
+			if not (_way_clear(pa, -axis) and _way_clear(pb, axis)):
+				continue
 			if lanes_too and not (_off_lanes(pa, axis) and _off_lanes(pb, axis)):
 				continue
 			return {"a": a, "b": b, "pa": pa, "pb": pb, "axis": axis}
@@ -357,6 +364,21 @@ func _free_at(p: Vector3, out: Vector3, own: int) -> bool:
 			var c := Geometry3D.get_closest_points_between_segments(p, p + out * DRIFT, sp[0], (sp[0] as Vector3) + (sp[1] as Vector3) * DRIFT)
 			if (c[0] as Vector3).distance_to(c[1]) < 700.0:
 				return false
+	return true
+
+
+## The straight way in to the mouth of a tube at p that faces `back` (the side a ship comes from, and leaves by
+## going the other way): WAY_CLEAR long, clear of every planet, sun, station and body by WAY_PAD (tubes not counted:
+## _free_at keeps them apart).
+func _way_clear(p: Vector3, back: Vector3) -> bool:
+	var a0 := p + back * HALF
+	var a1 := p + back * (HALF + WAY_CLEAR)
+	for sd: Array in _solid_cache:
+		var c0: Vector3 = sd[0]
+		var c1: Vector3 = sd[1]
+		var c := Geometry3D.get_closest_points_between_segments(a0, a1, _flat(c0), _flat(c1))
+		if (c[0] as Vector3).distance_to(c[1]) < float(sd[2]) + WAY_PAD:
+			return false
 	return true
 
 
