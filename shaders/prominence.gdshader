@@ -180,8 +180,9 @@ void vertex() {
 	}
 	vec3 d = e * cos(psi) + nn * sin(psi);
 	vec3 b = cross(c, d);
-	float ang = little ? span * (0.03 + 0.06 * h(k + 4.0)) : span * (0.12 + 0.34 * h(k + 4.0) * h(k + 4.5));
-	float H = min(tall * radius * ang * (1.1 + 0.8 * h(k + 5.0)), radius * 0.5);
+	// (the user, 2026-12-23: "too big": big loops 12-18% of the radius high on narrow feet, small ones 4-8%)
+	float ang = little ? span * (0.02 + 0.03 * h(k + 4.0)) : span * (0.06 + 0.08 * h(k + 4.0) * h(k + 4.5));
+	float H = radius * (little ? mix(0.04, 0.08, h(k + 5.0)) : mix(0.12, 0.18, h(k + 5.0))) * clamp(tall, 0.9, 1.1);
 	float lean = (h(k + 6.0) - 0.5) * 0.9;
 	vec2 sh = vec2(mix(0.65, 1.5, h(k + 17.0)), step(0.55, h(k + 18.0)) * 0.3 * h(k + 19.0));
 	float sway = 0.08 * sin(6.28318530718 * (clock / WRITHE + h(k + 7.0)));
@@ -197,7 +198,7 @@ void vertex() {
 		float erupt = step(0.6, h(k + 9.0));
 		float end = smoothstep(0.7, 1.0, age);
 		// rising over the first fifth; at the end it sinks back, or blows out: bends aside and spreads, no higher
-		H *= smoothstep(0.0, 0.2, age) * mix(1.0 - 0.7 * end, 1.0 + 0.25 * end, erupt);
+		H *= smoothstep(0.0, 0.2, age) * mix(1.0 - 0.7 * end, 1.0 + 0.15 * end, erupt);
 		lean += erupt * end * (lean < 0.0 ? -0.8 : 0.8);
 		spread_k = 1.0 + 1.5 * end * erupt;
 		a *= smoothstep(0.0, 0.06, age) * (1.0 - end * (1.0 - erupt * 0.5));
@@ -208,8 +209,8 @@ void vertex() {
 		float s = age / dur;
 		a = step(h(k + 11.0), 0.8) * (1.0 - step(1.0, s));
 		reach = smoothstep(0.0, 0.45, s);
-		ang = 0.1 + 0.15 * h(k + 4.0);
-		H = radius * (0.2 + 0.25 * h(k + 13.0)) * min(flare_hard, 1.2);
+		ang = 0.06 + 0.1 * h(k + 4.0);
+		H = radius * (0.14 + 0.11 * h(k + 13.0)) * min(flare_hard, 1.0); // (at most a quarter of the radius)
 		a *= (1.0 - smoothstep(0.3, 1.0, s)) * flare_hard;
 		heat = 0.9 - 0.7 * t;
 	}
@@ -234,10 +235,10 @@ void vertex() {
 		}
 	}
 	float tw = 0.6 * sin(PI * t * (1.0 + 2.0 * h(k + 12.0)) + 6.28318530718 * clock / WRITHE * 0.5);
-	float spread = radius * (little ? 0.015 : 0.06) * pow(arch, 0.7) * spread_k * span;
+	float spread = radius * (little ? 0.01 : 0.03) * pow(arch, 0.7) * spread_k * span;
 	vec3 radial = normalize(p);
 	p += (b * cos(tw) + radial * sin(tw)) * across * spread + radial * (sk - 0.5) * spread * 0.5;
-	p += radial * radius * 0.008 * arch * sin(t * (9.0 + 8.0 * sk) + 6.28318530718 * (sj + clock / WRITHE)); // a ragged wander per strand
+	p += radial * radius * 0.004 * arch * sin(t * (9.0 + 8.0 * sk) + 6.28318530718 * (sj + clock / WRITHE)); // a ragged wander per strand
 	// turning with the star's face
 	float rot = 6.28318530718 * fract(clock * turn / 3600.0);
 	p = rot_y(p, rot);

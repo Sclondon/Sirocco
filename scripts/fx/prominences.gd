@@ -87,15 +87,16 @@ static func tune(m: ShaderMaterial, s: int) -> void:
 	m.set_shader_parameter("seed", seed)
 	m.set_shader_parameter("turn", maxf(1.0, floorf(float(d["flow"]) * 5.0 + 0.5)))
 	var yel := (1.0 - red) * (1.0 - blue)
-	# loop colours: red stars their own; yellow a deeper gold to orange, blue-white an electric blue to violet, so
-	# they stand out of the pale corona
-	var l_hot := hot.lerp(Color.WHITE, 0.15).lerp(Color(1.0, 0.72, 0.22), yel).lerp(Color(0.38, 0.48, 1.0), blue)
-	var l_cool := cool.lerp(Color(0.92, 0.3, 0.04), yel).lerp(Color(0.32, 0.12, 0.95), blue)
+	# loop colours: the star's own (the user, 2026-12-23: "need to match star color"), its surface's hot and cool a
+	# touch richer so they show against the corona, never another hue
+	var l_hot := Color(hot.r, hot.g, hot.b).lerp(cool, 0.15)
+	var l_cool := cool * 0.9
 	m.set_shader_parameter("hot", l_hot)
 	m.set_shader_parameter("cool", l_cool)
-	m.set_shader_parameter("bright", lerpf(1.3, 1.0, blue)) # (brighter would wash the blue to white)
-	m.set_shader_parameter("loops", clampf(roundf(5.0 + 0.4 * red - 2.0 * blue + odd * 0.4), 3.0, 5.0))
-	m.set_shader_parameter("small", clampf(roundf(5.0 + red - 3.0 * blue), 2.0, 6.0))
+	m.set_shader_parameter("bright", 1.15)
+	# more small loops than big
+	m.set_shader_parameter("loops", clampf(roundf(3.0 + 0.4 * red - blue + odd * 0.4), 2.0, 4.0))
+	m.set_shader_parameter("small", clampf(roundf(5.0 + red - blue), 4.0, 6.0))
 	m.set_shader_parameter("span", lerpf(1.0, 1.5, big) * lerpf(1.0, 0.75, blue) * lerpf(1.0, 1.35, yel))
 	m.set_shader_parameter("tall", lerpf(1.0, 1.3, big) * lerpf(1.0, 1.5, blue) * lerpf(1.0, 1.2, yel))
 	m.set_shader_parameter("life", lerpf(60.0, 110.0, big) * lerpf(1.0, 0.8, red * (1.0 - big)))
