@@ -1070,11 +1070,13 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   key (`FlightGlyphs.layers`); the model's own arrows are hidden (`ConsoleModel.hide_signs`) and painted over, and
   the node names stay until the new console model. The screen's up/down pair is gone. `FlightPops`
   (`scripts/ui/flight_pops.gd`, a child of Console, drawn in 2D, not part of the model): Land, a teal main-action
-  plate centred just over the screen housing, only while `_can_dock` (in orbit over a port: our ship coming down on
-  a world's curve with a stall's awning; at a station: the ship nosing into a clamp), pulses once when it comes up;
+  plate centred just over the screen housing, only while `_can_dock` (in orbit over a port or at a station: two
+  chevrons coming down onto a pad, a stall's awning in the corner), pulses once when it comes up;
   Leave, a bronze plate over the stick, only while `Main.can_leave`. Each springs in (overshoot) and shrinks out;
   touches go to them first. `Console.top()` includes them in flight, so the chase camera and the encounter box stay
-  clear. Symbols in `scripts/ui/flight_glyphs.gd` (`FlightGlyphs`, three candidates each kept for the sheet).
+  clear. Symbols in `scripts/ui/flight_glyphs.gd` (`FlightGlyphs`): land and leave (two chevrons rising off a world's
+  curve) are the user's picks of three each (2026-12-23: "Just use these 2"; the rest retired in
+  `scripts/ui/retired/flight_glyphs_candidates_v1.gd.txt`); the port's launch key wears leave too (Icon `"leave"`).
   E or Enter still docks; R past the top still climbs out of orbit. Look and symbols Claude's picks.
   **Modules** (`scripts/ship_modules.gd`, `ShipModules`): `components(run)` is the one list of what is fitted ("fold",
   "guns", "bay", and "layers" on every ship, which lights the two layer keys; a hull row may say `"fold": false` / `"guns": false`); the ship viewer reads the same list. `LIST` maps

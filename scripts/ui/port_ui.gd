@@ -228,7 +228,7 @@ func _build_tabs() -> void:
 		_tab_buttons.append(b)
 	# (no galactic market key here: it opens from the star chart only, the user, 2026-12-23: "I thiught ainsaid the
 	# market button should be on the map screen")
-	_launch = Icon.button("launch", Vector2(150, 100))
+	_launch = Icon.button("leave", Vector2(150, 100)) # (the flight's leave symbol, so leaving always looks the same)
 	_launch.name = "Launch"
 	_launch.theme_type_variation = "BuyButton"
 	_launch.pressed.connect(func() -> void: main.undock())

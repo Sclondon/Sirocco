@@ -5,9 +5,8 @@ extends Control
 ## which places them each frame and hands them its touches first. Not part of the console's model (a new console is
 ## being designed), so they keep their own look: the panel kit's main teal plate for land, a bronze one for leave.
 ##
-## - Land, centred over the radar screen, only while you can land or dock (Console._can_dock): over a world with a
-##   port the ship comes down on its curve with a stall mark; at a station it noses into a clamp. It pulses once
-##   when it first comes up.
+## - Land, centred over the radar screen, only while you can land or dock (Console._can_dock), the same symbol over a
+##   world's port and at a station. It pulses once when it comes up.
 ## - Leave, over the stick, only in orbit (Main.can_leave).
 ## Each springs in (a little overshoot) and shrinks out; while out it takes no touches. Symbols: FlightGlyphs.
 
@@ -17,9 +16,9 @@ const GAP := 14.0 # layout units between a button and the housing under it
 const IN_TIME := 0.28
 const OUT_TIME := 0.14
 
-var land := {"t": 0.0, "on": false, "rect": Rect2(), "kind": FlightGlyphs.LAND, "market": false, "pulse": -1.0,
+var land := {"t": 0.0, "on": false, "rect": Rect2(), "kind": FlightGlyphs.LAND, "pulse": -1.0,
 	"pressed": 0.0, "main": true}
-var leave := {"t": 0.0, "on": false, "rect": Rect2(), "kind": FlightGlyphs.LEAVE, "market": false, "pulse": -1.0,
+var leave := {"t": 0.0, "on": false, "rect": Rect2(), "kind": FlightGlyphs.LEAVE, "pulse": -1.0,
 	"pressed": 0.0, "main": false}
 var _theme: Theme
 
@@ -32,10 +31,8 @@ func _ready() -> void:
 
 
 ## Each frame: whether each is wanted and where it stands (its centre bottom, pixels), and the pixels of a unit.
-func step(delta: float, land_on: bool, land_kind: String, market: bool, land_at: Vector2, leave_on: bool,
+func step(delta: float, land_on: bool, land_at: Vector2, leave_on: bool,
 		leave_at: Vector2, unit: float) -> void:
-	land["kind"] = land_kind
-	land["market"] = market
 	if land_on and float(land["t"]) <= 0.0:
 		land["pulse"] = 0.0 # (comes up from nothing: one pulse)
 	_ease(land, land_on, delta)
@@ -103,4 +100,4 @@ func _draw() -> void:
 		var box: StyleBox = _theme.get_stylebox("pressed" if float(b["pressed"]) > 0.3 else "normal", "BuyButton" if main else "Button")
 		box.draw(get_canvas_item(), rr)
 		var ink: Color = Skins.pal("desert")["buy_text"] if main else Icon.AMBER
-		FlightGlyphs.draw(self, String(b["kind"]), rr.grow(-rr.size.x * 0.2), Color(ink, clampf(t * 2.0, 0.0, 1.0)), bool(b["market"]))
+		FlightGlyphs.draw(self, String(b["kind"]), rr.grow(-rr.size.x * 0.2), Color(ink, clampf(t * 2.0, 0.0, 1.0)))

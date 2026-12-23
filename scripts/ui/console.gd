@@ -208,11 +208,9 @@ func _process(delta: float) -> void:
 	}, delta)
 	var u := unit()
 	var flying := main != null and main.state == Main.S.FLY
-	var at_station := main != null and main.orbit_planet < 0
 	var glass := housing("Centre")
 	var helm := housing("Helm")
-	pops.step(delta, flying and _can_dock(), FlightGlyphs.DOCK if at_station else FlightGlyphs.LAND, not at_station,
-		Vector2(glass.get_center().x, glass.position.y), flying and _can_leave(), Vector2(helm.get_center().x, helm.position.y), u)
+	pops.step(delta, flying and _can_dock(), Vector2(glass.get_center().x, glass.position.y), flying and _can_leave(), Vector2(helm.get_center().x, helm.position.y), u)
 	screen.step(delta)
 	queue_redraw()
 

@@ -136,6 +136,8 @@ func _draw() -> void:
 			draw_arc(p(0.5, 0.58), 0.34 * _s, -0.9, PI + 0.9, 32, c, maxf(2.0, 0.09 * _s), true)
 			_line(0.5, 0.06, 0.5, 0.5, c)
 			_poly([[0.34, 0.38], [0.66, 0.38], [0.5, 0.6]], c)
+		"leave": # leaving: the flight's leave-orbit pop-up symbol (FlightGlyphs), for the port's launch key
+			FlightGlyphs.draw(self, FlightGlyphs.LEAVE, Rect2(Vector2.ZERO, size), c)
 		"launch":
 			_poly([[0.5, 0.06], [0.7, 0.6], [0.5, 0.5], [0.3, 0.6]], c)
 			_poly([[0.4, 0.62], [0.6, 0.62], [0.5, 0.94]], Color(1.0, 0.55, 0.2))
