@@ -123,6 +123,48 @@ func sell(p: int, g: int) -> bool:
 	return true
 
 
+## A whole deal at port p: pending[g] > 0 buys that many, < 0 sells. Sales are worked first, as trade_deal does them,
+## each unit stepping its price as sell / buy do, so the sum is the trade. Returns pay (+ you pay, - you get), gold
+## and space after, whether each holds up, and any (something pending). The rules of trading live here, apart from
+## the screen (TradeExchange), so another way to trade could use them.
+func quote_deal(p: int, pending: Array) -> Dictionary:
+	var keep: Array = (factors[p] as Array).duplicate()
+	var got := 0
+	var spent := 0
+	var net := 0
+	for g in pending.size():
+		for k in maxi(0, -int(pending[g])):
+			factors[p][g] = float(factors[p][g]) / STEP
+			got += price(p, g)
+		net += int(pending[g])
+	for g in pending.size():
+		for k in maxi(0, int(pending[g])):
+			spent += price(p, g)
+			factors[p][g] = float(factors[p][g]) * STEP
+	factors[p] = keep
+	var gold_after := gold + got - spent
+	var space_after := space() - net
+	return {"pay": spent - got, "gold": gold_after, "space": space_after, "gold_ok": gold_after >= 0,
+		"space_ok": space_after >= 0, "any": pending.any(func(n: int) -> bool: return n != 0)}
+
+
+## Does a whole deal (quote_deal) or nothing: false if money or space would go below zero, or a buy isn't sold here.
+func trade_deal(p: int, pending: Array) -> bool:
+	var q := quote_deal(p, pending)
+	if not q["any"] or not q["gold_ok"] or not q["space_ok"]:
+		return false
+	for g in pending.size():
+		if int(pending[g]) > 0 and not Data.sells(p, g):
+			return false
+	for g in pending.size():
+		for k in maxi(0, -int(pending[g])):
+			sell(p, g)
+	for g in pending.size():
+		for k in maxi(0, int(pending[g])):
+			buy(p, g)
+	return true
+
+
 func buy_max(p: int, g: int) -> void:
 	while buy(p, g):
 		pass

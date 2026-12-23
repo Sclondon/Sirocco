@@ -875,21 +875,6 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   third for that reason. Bake: `tools/bake_cards.gd` (needs a window), then `--import`; sheet: `tools/card_sheet.gd`
   (all nine, true phone size, states, metals; `art/cards/card_sheet_v2.png`). Hook-up into the trade screen is
   the trade screen's owner's (`TradeExchange._build_tile` / `_lit`). Art, scenes and numbers are Claude's picks.
-- **Decision: goods cards are space tarot cards** (the user, 2026-12-22: "The item cards need to look more like
-  space tarot cards"; approved 2026-12-23: "The cards looks great", so the style is locked: change it only on their
-  word). `scripts/ui/goods_card.gd` (`GoodsCard`, a Control, 3:5) draws a card from ONE baked atlas,
-  `assets/ui/cards/cards.png` (1024x816, imported as an Image, mipmapped in code; ~4.5 MB GPU): the dark card, an
-  engraved frame in white tinted by the world's metal (`metal`: gold desert, pale blue glass, steel iron), its
-  blurred glow when lit, and one engraved scene per good in the arch window (sun and rising grains by spice grade,
-  moon over waves, copper sun and veined mountain, threads to a star, cogs in an orbit, a prism's rays, the eye over
-  an altar; a constellation for any other good). Text is drawn live (name with grade lozenges, price, a count badge
-  top left, the deal's +n/-n in teal top right). States: NORMAL, PENDING (lit), DRAGGED (bigger, tilted), SHORT
-  (dimmed). The good's hologram stands in the window where `GoodsCard.model_spot(g)` says: fitted by the model's
-  own size (read from its glb) to at most half the window high and 0.8 of it across, foot near the floor, so tall
-  models stand lower and the scene's crown (eye, sun, star) stays seen. Each scene keeps its emblem in the top
-  third for that reason. Bake: `tools/bake_cards.gd` (needs a window), then `--import`; sheet: `tools/card_sheet.gd`
-  (all nine, true phone size, states, metals; `art/cards/card_sheet_v2.png`). Hook-up into the trade screen is
-  the trade screen's owner's (`TradeExchange._build_tile` / `_lit`). Art, scenes and numbers are Claude's picks.
 - UI is built in code in `scripts/ui/`. Use `set_anchors_and_offsets_preset`, not `set_anchors_preset`, on fresh
   controls (the latter keeps their zero size: the port list came out empty).
 - **Decision: the trade screens are a local bazaar with goods holograms** (the user, 2026-12-21: "The trading ui needs
@@ -934,15 +919,21 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   here, and then the deal value in the middle"): deny, the value (+ green earns, - red costs), accept; the totals bar
   under the page is gone, its facts in the header's preview; the planet's name on the crest just under the row ("The
   planet name should also be at the top of the planet just below the dividing line"). Page, top to bottom: header,
-  cargo (one row of cards, scrolling sideways past three with the next one peeking), deal row (`STRIP_H`), name
-  (`NAME_H`), the shop (two rows of three, one larger row for three or fewer; `_share`, `_lay`), a gap, the tabs. A
+  cargo (one row of cards, scrolling sideways past three with the next one peeking), deal row (`STRIP_H`; its
+  line broken either side of the value, which is large), the amount row (`AMOUNT_KEY`), name (`NAME_H`), the shop (two
+  rows of three, one larger row for three or fewer, a short row centred under the full one; `_share`, `_lay`), a
+  gap, the tabs. A
   tap moves one across; an up or down pull carries it (down sells, up buys), a sideways pull scrolls (`DRAG_START` /
   `SCROLL_START`; the ScrollContainer's own drag is off, so one rule decides for touch and mouse); a drop counts
-  anywhere past the line. While carried the good rides above the finger, the line glows and the cards of the half it
-  would land in brighten. The good last moved gets - / + / all on a small bar over its card's foot (`_pill`, over its
-  name and price; no card moves; at 360 wide it overlaps the next card a little). Held sideways the halves stand side
+  anywhere past the line. While carried the whole card rides above the finger with its model in it (`_lift`, a second
+  GoodsCard under the models, kept on the page), the one at home waits faded, the line glows and the cards of the half
+  it would land in brighten. The good last moved gets its picture, - count + and all in the amount row under the deal
+  row (its room kept while nothing is pending, so nothing jumps; it covers no card). Plus, a tap or drop and all stop
+  where neither money nor space allows another, counting what the deal sells (`_fits`); a deal forced past that
+  still shows short and accept refuses. Held sideways the halves stand side
   by side, hold left, the deal row upright between them, and the axes swap. The row layout before is retired in
-  `scripts/ui/retired/trade_exchange_rows_v1.gd.txt`. `quote()` and `approve()` walk sales then buys in RunState's
+  `scripts/ui/retired/trade_exchange_rows_v1.gd.txt`. `quote()` and `approve()` are `RunState.quote_deal` / `trade_deal` (the rules
+  live in RunState, apart from the screen, in case trading becomes a card game), which walk sales then buys in its
   own order, so the sum shown is the trade and splitting changes nothing; accept checks the totals first, so it never
   half finishes. Opening the port (`open`) drops what is pending. The old stall (bays and the buy/sell dock) is
   retired: still built, never shown. `tools/trade_shots.gd`: stills (nothing pending, costs, earns, can't afford, mid

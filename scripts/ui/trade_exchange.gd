@@ -44,7 +44,7 @@ const STRIP_H := 112.0 # the deal row: always this tall (stacked), so the halves
 const STRIP_W := 130.0 # (side by side: its width, standing upright between the halves)
 const NAME_H := 64.0 # the planet's name under the deal row
 const KEY := 96.0 # deny and accept (thumb-sized: 52 px on a 390-wide phone)
-const PILL_KEY := 88.0 # the amount keys on the last moved card
+const AMOUNT_KEY := 88.0 # the amount keys under the deal row
 const METAL := {"desert": GoodsCard.GOLD, "glass": Color(0.8, 0.9, 1.0), "iron": Color(0.78, 0.8, 0.84)} # the cards' frames by skin
 
 var port: PortUI
@@ -54,12 +54,13 @@ var stacked := true # hold above shop (false: side by side, held sideways)
 var _cols: Array[Dictionary] = [] # 0 hold, 1 shop: {"panel", "scroll", "list", "box"}
 var _rows: Array = [[], []] # [side][good] -> tile dict ("panel" is the tile)
 var _split: BoxContainer
-var _strip: PanelContainer
+var _strip: VBoxContainer
 var _strip_row: BoxContainer
-var _line_h: HSeparator
-var _line_v: VSeparator
+var _lines: Array = [] # the deal row's two pieces of line
+var _amount: GridContainer
+var _amount_pic: TextureRect
+var _amount_n: Label
 var _place_l: Label
-var _pill: PanelContainer
 var _strip_all: Button
 var _sel := -1 # the good the strip's keys work on (the last one moved)
 var _stage: HoloStage
@@ -78,6 +79,7 @@ var _scrolling := false
 var _scroll_from := 0
 var _shown: Array = [[], []] # [side] the goods whose tiles are laid out, in order
 var _holder: Control
+var _lift: GoodsCard # the carried good's card, lifted over the finger (its model stands in it); the one at home fades
 
 
 func _init() -> void:
@@ -95,7 +97,6 @@ func _init() -> void:
 	for side in 2:
 		_build_col(side)
 	_build_strip()
-	_build_pill()
 	_place_parts()
 	_stage = HoloStage.new()
 	_stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -109,8 +110,12 @@ func _init() -> void:
 	_holder = Control.new()
 	_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_lift = GoodsCard.new()
+	_lift.name = "Lift"
+	_lift.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lift.visible = false
+	_holder.add_child(_lift) # (under the models: the carried good's model stands in it)
 	_holder.add_child(_stage)
-	_holder.add_child(_pill) # (over the models)
 	resized.connect(_fit)
 
 
@@ -197,22 +202,19 @@ func _strip_key(k: String, sz := KEY) -> Button:
 
 ## The deal row on the dividing line (the user, 2026-12-23, drawing on it: "The accept and deny buttons should go
 ## here, and then the deal value in the middle (+ and green if you make money, - and red if its costing you)"): deny
-## at one end, accept (the seal) at the other, the deal's value large between them. Held sideways it stands upright
-## between the two halves. Replaces the totals bar under the page (money and hold after are in PortUI's header).
+## at one end, accept (the seal) at the other, the deal's value large in a break in the line. Under it the amount
+## keys for the good last moved (its picture, - count + and all), in a row of their own so they cover nothing; the
+## room is kept while nothing is pending, so nothing jumps. Held sideways it all stands upright between the halves.
+## Replaces the totals bar under the page (money and hold after are in PortUI's header).
 func _build_strip() -> void:
-	_strip = PanelContainer.new()
+	_strip = VBoxContainer.new()
 	_strip.name = "Strip"
 	_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_strip.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	_line_h = HSeparator.new() # the line between the halves (glows toward the half a carried good would land in)
-	_line_h.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_strip.add_child(_ign(_line_h))
-	_line_v = VSeparator.new()
-	_line_v.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_strip.add_child(_ign(_line_v))
+	_strip.add_theme_constant_override("separation", 4)
 	_strip_row = BoxContainer.new()
 	_strip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_strip_row.add_theme_constant_override("separation", 8)
+	_strip_row.add_theme_constant_override("separation", 10)
+	_strip_row.custom_minimum_size = Vector2(0, STRIP_H)
 	_strip.add_child(_strip_row)
 	_clear_b = Icon.button("cross", Vector2(KEY, KEY))
 	_clear_b.name = "Clear"
@@ -222,20 +224,29 @@ func _build_strip() -> void:
 	_clear_b.focus_mode = Control.FOCUS_NONE
 	_clear_b.pressed.connect(clear)
 	_strip_row.add_child(_clear_b)
-	var mid := HBoxContainer.new()
-	mid.alignment = BoxContainer.ALIGNMENT_CENTER
-	mid.add_theme_constant_override("separation", 6)
-	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_strip_row.add_child(_ign(mid))
-	_pay_icon = Icon.make("coin", 44)
-	_pay_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	mid.add_child(_pay_icon)
-	_pay_l = _label(60)
-	_pay_l.name = "Value"
-	_pay_l.add_theme_constant_override("outline_size", 12)
-	_pay_l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
-	mid.add_child(_pay_l)
+	for k in 2:
+		# the line, broken either side of the value (it read as a strike-through)
+		var line := _Line.new()
+		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_lines.append(line)
+		_strip_row.add_child(line)
+		if k == 0:
+			var mid := HBoxContainer.new()
+			mid.alignment = BoxContainer.ALIGNMENT_CENTER
+			mid.add_theme_constant_override("separation", 6)
+			mid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			mid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			_strip_row.add_child(_ign(mid))
+			_pay_icon = Icon.make("coin", 52)
+			_pay_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			mid.add_child(_pay_icon)
+			_pay_l = _label(78)
+			_pay_l.name = "Value"
+			_pay_l.add_theme_constant_override("outline_size", 14)
+			_pay_l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+			mid.add_child(_pay_l)
 	_ok_b = Button.new()
 	_ok_b.name = "Approve"
 	_ok_b.theme_type_variation = "Seal" # the approve seal: teal glass when it can be pressed
@@ -250,30 +261,29 @@ func _build_strip() -> void:
 	_ok_b.add_child(_ign(c))
 	_ok_b.pressed.connect(approve)
 	_strip_row.add_child(_ok_b)
-
-
-## The amount keys for the good last moved: - / + / all, a small bar laid over the foot of that card (over its name and
-## price, which the deal row's value stands for while it is up), so no card moves when it comes and goes.
-func _build_pill() -> void:
-	_pill = PanelContainer.new()
-	_pill.name = "Amount"
-	_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0, 0, 0, 0.55)
-	sb.set_corner_radius_all(18)
-	sb.set_content_margin_all(4)
-	_pill.add_theme_stylebox_override("panel", sb)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	_pill.add_child(_ign(row))
-	var minus := _strip_key("minus", PILL_KEY)
+	# the amount keys: always this tall, shown only while a good is pending
+	_amount = GridContainer.new()
+	_amount.name = "Amount"
+	_amount.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_amount.add_theme_constant_override("h_separation", 8)
+	_amount.add_theme_constant_override("v_separation", 8)
+	_amount.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_amount.custom_minimum_size = Vector2(0, AMOUNT_KEY)
+	_strip.add_child(_amount)
+	_amount_pic = TextureRect.new()
+	_amount_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_amount_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_amount_pic.custom_minimum_size = Vector2(AMOUNT_KEY, AMOUNT_KEY)
+	var minus := _strip_key("minus", AMOUNT_KEY)
 	minus.name = "Minus"
-	var plus := _strip_key("plus", PILL_KEY)
+	_amount_n = _label(48, HORIZONTAL_ALIGNMENT_CENTER)
+	_amount_n.custom_minimum_size = Vector2(80, 0)
+	var plus := _strip_key("plus", AMOUNT_KEY)
 	plus.name = "Plus"
-	_strip_all = _strip_key("all_in", PILL_KEY)
+	_strip_all = _strip_key("all_in", AMOUNT_KEY)
 	_strip_all.name = "All"
-	for k in [minus, plus, _strip_all]:
-		row.add_child(k)
+	for k in [_amount_pic, minus, _amount_n, plus, _strip_all]:
+		_amount.add_child(_ign(k) if k is TextureRect or k is Label else k)
 	# minus makes the move smaller, plus bigger, all the most it can be (sell all you hold, buy all that fits)
 	minus.pressed.connect(func() -> void:
 		if _sel >= 0 and pending[_sel] != 0:
@@ -284,7 +294,18 @@ func _build_pill() -> void:
 	_strip_all.pressed.connect(func() -> void:
 		if _sel >= 0 and pending[_sel] != 0:
 			_all(0 if pending[_sel] > 0 else 1, _sel))
-	_pill.visible = false
+
+
+## A thin line along the middle of its rect, across or up and down (the deal row's line, broken by the value).
+class _Line extends Control:
+	var col := Color(1.0, 0.85, 0.6, 0.75)
+	var across := true
+
+	func _draw() -> void:
+		if across:
+			draw_line(Vector2(0, size.y * 0.5), Vector2(size.x, size.y * 0.5), col, 3.0, true)
+		else:
+			draw_line(Vector2(size.x * 0.5, 0), Vector2(size.x * 0.5, size.y), col, 3.0, true)
 
 
 # ---------------------------------------------------------------- layout
@@ -303,7 +324,7 @@ func _fit() -> void:
 ## Stacked, the page's height is shared: one row of cards for the hold, two for the shop (plus the planet's name over
 ## it), so every card is the same size.
 func _share() -> void:
-	var room := size.y - STRIP_H - NAME_H - 4.0 - get_theme_constant("separation")
+	var room := size.y - STRIP_H - AMOUNT_KEY - 4.0 - NAME_H - 4.0 - get_theme_constant("separation")
 	var row := maxf(room / 3.0, 40.0)
 	(_cols[0]["panel"] as Control).size_flags_stretch_ratio = row
 	(_cols[1]["panel"] as Control).size_flags_stretch_ratio = row * 2.0 + NAME_H + 4.0
@@ -321,9 +342,15 @@ func _place_parts() -> void:
 	_split.add_child(_cols[1 - first]["panel"])
 	# the deal row across the line, or upright between the halves held sideways
 	_strip_row.vertical = not stacked
-	_strip.custom_minimum_size = Vector2(0, STRIP_H) if stacked else Vector2(STRIP_W, 0)
-	_line_h.visible = stacked
-	_line_v.visible = not stacked
+	_strip_row.custom_minimum_size = Vector2(0, STRIP_H) if stacked else Vector2(STRIP_W, 0)
+	_strip.alignment = BoxContainer.ALIGNMENT_BEGIN if stacked else BoxContainer.ALIGNMENT_CENTER
+	_amount.columns = 5 if stacked else 1
+	_amount.custom_minimum_size = Vector2(0, AMOUNT_KEY) if stacked else Vector2(STRIP_W, 0)
+	_amount.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_amount_pic.visible = stacked
+	for ln in _lines:
+		(ln as _Line).across = stacked
+		(ln as Control).queue_redraw()
 	for side in 2:
 		var d: Dictionary = _cols[side]
 		(d["box"] as BoxContainer).vertical = not stacked
@@ -365,12 +392,14 @@ func _lay(side: int) -> void:
 		per_row = across
 		rows = ceili(float(n) / per_row)
 	var row_w := mini(n, per_row) * (tw + GAP) - GAP
-	var x0 := maxf(0.0, (w - row_w) * 0.5) # (centred when they fit)
 	for g in Data.GOODS.size():
 		(_rows[side][g]["panel"] as Control).visible = false
 	for k in n:
 		var t := _rows[side][goods[k]]["panel"] as Control
 		t.visible = true
+		# each row centred on its own count when it fits (two under three, one under three)
+		var in_row := mini(per_row, n - (k / per_row) * per_row)
+		var x0 := maxf(0.0, (w - (in_row * (tw + GAP) - GAP)) * 0.5)
 		t.position = Vector2(x0 + (k % per_row) * (tw + GAP), (k / per_row) * (th + GAP))
 		t.size = Vector2(tw, th)
 	if n == 0:
@@ -395,44 +424,15 @@ func _run() -> RunState:
 	return port.main.run
 
 
-## The whole exchange's sums: pay (+ you pay, - you get), gold and space after, and whether each holds up. Sales are
-## worked first, as approve() trades them, each unit stepping its price as RunState.sell / buy do.
+## The whole exchange's sums (RunState.quote_deal: the rules live there).
 func quote() -> Dictionary:
-	var run := _run()
-	var p := port.planet
-	var keep: Array = (run.factors[p] as Array).duplicate()
-	var got := 0
-	var paid := 0
-	var net := 0
-	for g in pending.size():
-		for k in maxi(0, -pending[g]):
-			run.factors[p][g] = float(run.factors[p][g]) / RunState.STEP
-			got += run.price(p, g)
-		net += pending[g]
-	for g in pending.size():
-		for k in maxi(0, pending[g]):
-			paid += run.price(p, g)
-			run.factors[p][g] = float(run.factors[p][g]) * RunState.STEP
-	run.factors[p] = keep
-	var gold_after := run.gold + got - paid
-	var space_after := run.space() - net
-	return {"pay": paid - got, "gold": gold_after, "space": space_after, "gold_ok": gold_after >= 0,
-		"space_ok": space_after >= 0, "any": pending.any(func(n: int) -> bool: return n != 0)}
+	return _run().quote_deal(port.planet, pending)
 
 
-## Does the whole exchange, or nothing.
+## Does the whole exchange, or nothing (RunState.trade_deal).
 func approve() -> bool:
-	var q := quote()
-	if not q["any"] or not q["gold_ok"] or not q["space_ok"]:
+	if not _run().trade_deal(port.planet, pending):
 		return false
-	var run := _run()
-	var p := port.planet
-	for g in pending.size():
-		for k in maxi(0, -pending[g]):
-			run.sell(p, g)
-	for g in pending.size():
-		for k in maxi(0, pending[g]):
-			run.buy(p, g)
 	clear()
 	return true
 
@@ -458,6 +458,9 @@ func move(side: int, g: int) -> bool:
 		if pending[g] >= 0 and not Data.sells(port.planet, g): # (it buys anything, sells only its stock)
 			return false
 		pending[g] += 1
+		if pending[g] > 0 and not _fits():
+			pending[g] -= 1 # (no more than money and space allow, counting what the deal sells)
+			return false
 	_sel = g
 	changed.emit()
 	refresh()
@@ -469,7 +472,11 @@ func _nudge(g: int, d: int) -> void:
 	var n := pending[g] + d
 	if n < -run.cargo[g] or (n > 0 and not Data.sells(port.planet, g)):
 		return
+	var was := pending[g]
 	pending[g] = n
+	if n > was and n > 0 and not _fits():
+		pending[g] = was # (plus stops where neither money nor space allows another)
+		return
 	_sel = g
 	changed.emit()
 	refresh()
@@ -492,6 +499,12 @@ func _all(side: int, g: int) -> void:
 	_sel = g
 	changed.emit()
 	refresh()
+
+
+## Whether the deal as it stands is affordable and fits.
+func _fits() -> bool:
+	var q := quote()
+	return q["gold_ok"] and q["space_ok"]
 
 
 # ---------------------------------------------------------------- the finger
@@ -634,29 +647,34 @@ func _refresh_amount() -> void:
 		for g in pending.size():
 			if pending[g] != 0:
 				_sel = g
-	_pill.visible = _sel >= 0
+	for c in _amount.get_children():
+		(c as CanvasItem).modulate.a = 1.0 if _sel >= 0 else 0.0 # (the row keeps its room)
+		if c is BaseButton:
+			(c as BaseButton).disabled = _sel < 0
 	if _sel < 0:
 		return
+	_amount_n.text = str(absi(pending[_sel]))
+	_amount_pic.texture = _good_icon(_sel)
 	var toward_first := (pending[_sel] > 0) == HOLD_TOP
 	for c in _strip_all.get_children():
 		if c is Icon:
 			(c as Icon).set_kind("all_in" if toward_first else "all_out", Icon.AMBER)
 
 
-## The card the amount keys sit on: the moved good's card on the half it is going to.
-func _amount_card() -> Control:
-	if _sel < 0:
-		return null
-	var side := 0 if pending[_sel] > 0 else 1
-	return _rows[side][_sel]["panel"] as Control
+## The good's front-on picture (the galactic market's, baked from its model), for the amount row.
+func _good_icon(g: int) -> Texture2D:
+	var path := "res://assets/ui/goods/%s.png" % String(Data.GOODS[g]["name"]).to_lower()
+	return load(path) as Texture2D if ResourceLoader.exists(path) else null
 
 
 func _lit(r: Dictionary, on: bool, n: int, _pal: Dictionary) -> void:
 	var card := r["panel"] as GoodsCard
 	card.moved = n if on else 0
 	card.metal = METAL.get(port.skin, GoodsCard.GOLD)
-	if _carrying and card == (_rows[_down_side][_down_g]["panel"] if _down_side >= 0 else null):
-		card.state = GoodsCard.DRAGGED
+	var carried: bool = _carrying and card == (_rows[_down_side][_down_g]["panel"] if _down_side >= 0 else null)
+	card.self_modulate.a = 0.3 if carried else 1.0 # (the lifted copy rides the finger)
+	if carried:
+		card.state = GoodsCard.NORMAL
 	else:
 		card.state = GoodsCard.PENDING if on else GoodsCard.NORMAL
 
@@ -673,8 +691,11 @@ func _process(delta: float) -> void:
 			var card := r["panel"] as GoodsCard
 			var win := card.window_rect() # (card-local units)
 			if _carrying and side == _down_side and g == _down_g:
-				# the carried good rides above the finger, a little bigger
-				_stage.place(i, inv * (_finger - Vector2(0, 120) * _ui_px()), maxf(win.size.y * 0.62, 110.0) * 1.4)
+				# the whole card rides above the finger, its model in it; the one at home waits, faded
+				_carry_card(card, delta)
+				var lx := _lift.get_global_transform()
+				var ls: Array = _lift.model_spot(g)
+				_stage.place(i, inv * (lx * (ls[0] as Vector2)), float(ls[1]) * lx.get_scale().y / _ui_px())
 				continue
 			# the model stands in the card's arch where the card says, fitted by its size (GoodsCard.model_spot)
 			var xf := card.get_global_transform()
@@ -682,6 +703,8 @@ func _process(delta: float) -> void:
 			var at: Vector2 = xf * (spot[0] as Vector2)
 			var on := card.is_visible_in_tree() and clip.size.x > 8.0 and clip.size.y > 8.0 and clip.grow(-4).has_point(at)
 			_stage.place(i, inv * at, float(spot[1]) * xf.get_scale().y / _ui_px() if on else 0.0)
+	if not _carrying and _lift.visible:
+		_lift.visible = false
 	_stage.pick(_down_side * Data.GOODS.size() + _down_g if _carrying else -1)
 	# where a carried good would land: the line glows and the cards of that half brighten (no box round the half)
 	var glow: Color = Skins.pal(port.skin)["glow"]
@@ -696,22 +719,39 @@ func _process(delta: float) -> void:
 			if t.visible:
 				t.modulate = t.modulate.lerp(want, minf(1.0, delta * 14.0))
 	var line_want := Color(glow.r * 1.6, glow.g * 1.6, glow.b * 1.6) if over else (Color(1.2, 1.15, 1.0) if _carrying else Color.WHITE)
-	for ln in [_line_h, _line_v]:
+	for ln in _lines:
 		(ln as Control).modulate = (ln as Control).modulate.lerp(line_want, minf(1.0, delta * 14.0))
-	# the amount keys over the foot of the last moved card (kept inside the page)
-	var card := _amount_card()
-	if card != null and _pill.visible and card.is_visible_in_tree():
-		var r := card.get_global_rect()
-		var hinv := _holder.get_global_transform().affine_inverse()
-		var k := _ui_px()
-		var ps := _pill.get_combined_minimum_size()
-		var foot := hinv * Vector2(r.get_center().x, r.end.y - 4.0 * k)
-		var top_left := foot - Vector2(ps.x * 0.5, ps.y)
-		top_left.x = clampf(top_left.x, 0.0, maxf(0.0, _holder.size.x - ps.x))
-		_pill.position = top_left
-		_pill.size = ps
-	elif card == null:
-		_pill.visible = false
+
+
+## Lays the lifted card over the finger: the home card's size, a little bigger, tilted, its foot just above the finger.
+func _carry_card(home: GoodsCard, delta: float) -> void:
+	var k := _ui_px()
+	var hx := _holder.get_global_transform()
+	var unit := hx.get_scale().y # (holder units to pixels)
+	var sz := home.size * home.get_global_transform().get_scale().y / unit
+	if not _lift.visible:
+		_lift.visible = true
+		_lift.rotation = 0.0
+		_lift.scale = Vector2.ONE
+		_lift.global_position = home.global_position
+	_lift.good = home.good
+	_lift.metal = home.metal
+	_lift.price = home.price
+	_lift.price_color = home.price_color
+	_lift.count = home.count
+	_lift.moved = home.moved
+	_lift.state = GoodsCard.PENDING
+	_lift.size = sz
+	_lift.pivot_offset = sz * 0.5
+	var want := hx.affine_inverse() * (_finger - Vector2(0, 40.0 * k)) - Vector2(sz.x * 0.5, sz.y)
+	# kept on the page (the models are drawn only there): over the hold it stands beside the finger's top
+	want.x = clampf(want.x, 6.0, maxf(6.0, _holder.size.x - sz.x - 6.0))
+	want.y = clampf(want.y, sz.y * 0.06, maxf(0.0, _holder.size.y - sz.y))
+	var t := minf(1.0, delta * 22.0)
+	_lift.position = _lift.position.lerp(want, t)
+	_lift.rotation = lerpf(_lift.rotation, deg_to_rad(-5.0), t)
+	_lift.scale = _lift.scale.lerp(Vector2.ONE * 1.08, t)
+	_lift.queue_redraw()
 
 
 func set_glow(c: Color) -> void:

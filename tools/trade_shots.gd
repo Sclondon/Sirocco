@@ -142,11 +142,27 @@ func _run() -> void:
 	await _frames(4)
 	await _shot("costs")
 	# the amount keys on the card: + then -
-	var plus := ex._pill.find_child("Plus", true, false) as Control
-	var minus := ex._pill.find_child("Minus", true, false) as Control
+	var plus := ex._amount.find_child("Plus", true, false) as Control
+	var minus := ex._amount.find_child("Minus", true, false) as Control
 	await _frames(3)
 	await _tap(_mid(plus))
 	_check("+ on the card adds one", ex.pending[ga] == 2)
+	_check("the count shows between - and +", ex._amount_n.text == "2")
+	# plus and all stop at what money and space allow (selling in the deal makes room)
+	var keep_gold := run.gold
+	run.gold = run.price(p, ga) * 3 + run.price(p, ga) / 2
+	ex._all(0, ga)
+	var q0: Dictionary = ex.quote()
+	var at_all: int = ex.pending[ga]
+	await _tap(_mid(plus))
+	_check("all stops at what fits (%d) and plus adds no more" % at_all, q0["gold_ok"] and q0["space_ok"] and ex.pending[ga] == at_all and at_all >= 1)
+	ex.pending[2] = -run.cargo[2] # (sell all the ore: its money buys more)
+	ex._all(0, ga)
+	_check("selling in the same deal lets all buy more (%d)" % ex.pending[ga], ex.pending[ga] > at_all and ex.quote()["gold_ok"])
+	ex.pending[2] = 0
+	ex.pending[ga] = 2
+	run.gold = keep_gold
+	ex.refresh()
 	await _tap(_mid(minus))
 	_check("- on the card takes one", ex.pending[ga] == 1)
 	# mid drag still: pick up another and hold it over the hold side
@@ -207,6 +223,9 @@ func _run() -> void:
 	# not enough money: buy far more of the dearest than the gold covers
 	for k in 30:
 		ex.move(1, dear)
+	_check("taps stop at what money and space allow (%d)" % ex.pending[dear], ex.pending[dear] < 30 and ex.quote()["gold_ok"] and ex.quote()["space_ok"])
+	ex.pending[dear] = 30 # (forced past it, as if prices moved: the screen still shows short and refuses)
+	ex.refresh()
 	await _frames(5)
 	var q2 := ex.quote()
 	_check("short of money blocks accept", not q2["gold_ok"] and ex._ok_b.disabled and not ex.approve())
