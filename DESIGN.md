@@ -675,6 +675,16 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   The war goes out as `RunState.war_events` ({kind move / taken / held / broke, s, to, from, day}); the overlay and
   chart show them as symbols (the map agent's). `tools/territory_timelapse.gd` films the chart a day a frame, with no
   player marks and the news beside it.
+  Measured (`tools/territory_sim.gd`, 200 runs, no player): 19 changes a run (10-31), at most 3-4 contested at once
+  (mean 1.1), contests 5 days (3-10), free systems 11 at the start and 7-8 from day 60, the free share never under
+  0.37, end sizes like 6/4/3/3 and 5/5/3/3; throne alone 25/27/24/24% (`ALONE_WIN`), after `CAMP_K` [0.38, 1.48,
+  0.39, 1.75] (each side's drive; tuning `FAC_K` instead had to take Ossuren to 0.02). With a strong captain
+  (`tools/card_sim.gd`, 40 runs a side) the throne went 20/25/12/14 of 40 with `SIDE_PUSH_K` (the player's push for
+  their own side, by side) at [0.65, 0.55, 2.0, 4.5] (Karst now 1.8); the weight moves it weakly and noisily (Karst 47% at 1.6, 37% at
+  2.5, 30% at 2.0), so the gap between Ossuren/Vael and Karst/Nacre under campaigns is open. One system can change
+  hands back and forth (Tamsin four times in 40 days in the film); holding a new conquest from its loser (`CAMP_HOLD`)
+  8 or 15 days tipped the throne to Vael (35 and 54 of 60), so it is off. Film: `art/territory/war_timelapse_v2.mp4`
+  (seed 7, the chart with no fronts or letters, the war's events beside it).
 - **The Emperor** (the user, 2026-12-23: "Sol should have its own territory as the emperor"; the rest is the
   coordinator's reading): a fifth holder, `Data.EMPEROR` (4), `EMPEROR_ROW`, holding Sol (the seat) and Corith (a
   distant holding by the core, its art kept). Not a card suit, not a side, not in the race for the throne, so

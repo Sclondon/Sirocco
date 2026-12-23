@@ -770,13 +770,14 @@ func _pulls_now() -> void:
 # campaign there and, past CAMP_PLAYER, start one. Numbers Claude's, tools/territory_sim.gd.
 static var CAMP_DRIVE := 0.075 # a campaign's own gain a day, on top of pull against hold
 static var CAMP_K := [0.38, 1.48, 0.39, 1.75] # each side's drive, evened so each takes the throne about as often alone (tools/territory_sim.gd --tune)
-static var SIDE_PUSH_K := [0.8, 0.75, 1.6, 1.7] # the player's push for their own side, by side, so a strong captain takes the throne about as often on each (tools/card_sim.gd --side=all; under campaigns Ossuren's and Vael's ground gave the player more)
+static var SIDE_PUSH_K := [0.65, 0.55, 1.8, 4.5] # the player's push for their own side, by side, so a strong captain takes the throne about as often on each (tools/card_sim.gd --side=all; under campaigns Ossuren's and Vael's ground gave the player more)
 const CAMP_NOISE := 0.18 # chance's share a day in a campaign
 const CAMP_STRETCH := 5.0 # a side past this many systems presses less
 const CAMP_DAYS := [10, 16] # how long a side presses before giving up
 const CAMP_REST := [3, 8] # days between a side's campaigns
 const CAMP_GUARD := 25.0 # after a push is thrown back, that side leaves the system alone this long
 const CAMP_LOST := 30.0 # a system lost this recently is the loser's first aim (the counter-push)
+const CAMP_HOLD := 0.0 # days a system just taken is safe from the side that lost it (off: 8 or 15 tipped the throne to Vael, 35 and 54 of 60; to retune with CAMP_K if the ping-pong of one system must go)
 const CAMP_SHOW := 0.1 # the campaign shows (rival set, dashed on the chart) past this gain
 const CAMP_PLAYER := 1.5 # pushed influence this high in a system starts a campaign there (a second one at most)
 const HAND_GAIN := 0.15 # a set sold for the campaigning side moves the gain at once by this share of its push
@@ -886,6 +887,7 @@ func _tick_territory() -> void:
 				_rest[f] = day + rng.randi_range(CAMP_REST[0], CAMP_REST[1])
 				if h >= 0:
 					_lost[h * 1000 + s] = day
+					_guard[s * 10 + h] = day + CAMP_HOLD # (a fresh conquest is held a while before the loser can strike back: no ping-pong)
 					for c2: Dictionary in campaigns[h].duplicate(): # the loser turns to win it back
 						if float(territory[int(c2.s)].gain) < 0.3:
 							campaigns[h].erase(c2)
@@ -1302,7 +1304,7 @@ func rep_event(f: int, d, text := "") -> void:
 		_log(f, text, dv)
 	if rep_step(f) != before:
 		step_changes.append([f, before, rep_step(f)])
-		news.append("%s: %s" % [Data.FACTIONS[f].name, REP_STEPS[rep_step(f)]])
+		pass # (the step shows on the reputation panel; FlightOverlay dropped the "<Side>: <step>" line)
 
 
 func _log(f: int, text: String, dv: float) -> void:
