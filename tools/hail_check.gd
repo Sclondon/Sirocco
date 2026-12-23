@@ -66,6 +66,12 @@ func _run() -> void:
 		for i in Data.PLANETS.size():
 			if Data.planet_on_layer(i) and p.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + 400.0:
 				clear = false
+		for gt in main.gates.gates: # (a gate would carry the ship away)
+			if p.distance_to(gt["pos"]) < 600.0:
+				clear = false
+		for o in lanes.outposts:
+			if String(o["kind"]) in ["station", "waystation"] and p.distance_to(o["pos"]) < 300.0:
+				clear = false
 		if not clear:
 			continue
 		main.traffic._flown = 1000.0
@@ -73,8 +79,10 @@ func _run() -> void:
 		var was_popup := false
 		for t in 60 * 8:
 			var q: Vector3 = g["members"][0]["pos"]
-			if t == 0:
-				main.ship.position = q + Vector3(60, 0, 60)
+			# kept 25 m behind it, nose on it: flown up to on purpose
+			var way: Vector3 = g["members"][0].get("fwd", Vector3.FORWARD)
+			main.ship.position = q - way.normalized() * 25.0
+			main.ship.position.y = 0.0
 			var to: Vector3 = q - main.ship.position
 			main.ship.heading = atan2(-to.x, -to.z)
 			main.ship.rotation.y = main.ship.heading
