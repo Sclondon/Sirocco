@@ -228,6 +228,18 @@ func _draw_first(r: Rect2) -> void:
 ## The race: a column per side, its held systems a stack of hexagons on one base line (the leader crowned), under
 ## it the emblem, the count and the trend; yours with a gold base.
 func _draw_race(r: Rect2, views: Array, mine: int) -> void:
+	# the throne at the top, the goal the columns climb toward: the Emperor's sun crown over a fine dashed line
+	var tt := GoodsCard.throne_tex()
+	var ts := minf(72.0, r.size.y * 0.16)
+	if tt != null:
+		var tc := Vector2(r.get_center().x, r.position.y + ts * 0.5)
+		_c.draw_texture_rect_region(tt, Rect2(tc - Vector2(ts, ts) * 0.5, Vector2(ts, ts)), Rect2(GoodsCard.THRONE_BIG))
+		var ly := r.position.y + ts + 12.0
+		var x := r.position.x + r.size.x * 0.06
+		while x < r.end.x - r.size.x * 0.06:
+			_c.draw_line(Vector2(x, ly), Vector2(minf(x + 14.0, r.end.x - r.size.x * 0.06), ly), Color(Data.EMPEROR_ROW.col, 0.45), 2.0)
+			x += 26.0
+		r = Rect2(r.position.x, ly + 6.0, r.size.x, r.end.y - ly - 6.0)
 	var cw := r.size.x / 4.0
 	var base := r.end.y - 170.0
 	var lead := 0

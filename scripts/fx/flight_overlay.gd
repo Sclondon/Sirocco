@@ -232,7 +232,7 @@ func _process(delta: float) -> void:
 		_draw_curtains()
 		_curtain_mat.albedo_color = Color(1, 1, 1, (0.85 + 0.6 * _flash) * _vis)
 		_curtain_mat.uv1_offset.x = fposmod(_curtain_mat.uv1_offset.x + delta * (0.04 + 0.5 * _flash), 1.0)
-		var want := Color(GoodsCard.SUITS[_here]["deep"], 0.09) if _here >= 0 else Color(_tint_col, 0.0)
+		var want := Color(_deep(_here), 0.09) if _here >= 0 else Color(_tint_col, 0.0)
 		_tint_col = _tint_col.lerp(want, 1.0 - exp(-delta * 1.5))
 		_tint_mat.albedo_color = Color(_tint_col, _tint_col.a * _vis)
 		_tint.position = Vector3(main.ship.position.x, Y - 2.0, main.ship.position.z)
@@ -376,7 +376,7 @@ func _draw_curtains() -> void:
 		if at.distance_to(c) - float(w["r_max"]) > REACH:
 			continue
 		var f := int(w["f"])
-		var col: Color = (GoodsCard.SUITS[f]["metal"] as Color).lerp(Color.WHITE, 0.15)
+		var col: Color = _metal(f).lerp(Color.WHITE, 0.15)
 		var k := float(w["kk"]) * (OWN_K if f == main.run.side else 1.0)
 		var pts: PackedVector2Array = w["pts"]
 		var keep: PackedByteArray = w["keep"]
@@ -517,23 +517,33 @@ func _note_crossing(map: MapUI) -> void:
 	_note = note
 	note.custom_minimum_size = Vector2(320, 72)
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var nm := String(GoodsCard.SUITS[f]["name"])
+	var nm := "Emperor" if f == Data.EMPEROR else String(GoodsCard.SUITS[f]["name"])
 	note.draw.connect(func() -> void:
 		var font := Skins.font()
 		var tw := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
 		var x0 := (note.size.x - (64.0 + 14.0 + tw)) * 0.5
 		var cy := note.size.y * 0.5
-		note.draw_rect(Rect2(x0 - 14.0, 4.0, 64.0 + 14.0 + tw + 28.0, note.size.y - 8.0), Color(GoodsCard.SUITS[f]["deep"], 0.7))
-		var tex := GoodsCard.atlas()
+		note.draw_rect(Rect2(x0 - 14.0, 4.0, 64.0 + 14.0 + tw + 28.0, note.size.y - 8.0), Color(_deep(f), 0.7))
+		var tex := GoodsCard.throne_tex() if f == Data.EMPEROR else GoodsCard.atlas()
+		var src := Rect2(GoodsCard.THRONE_SMALL) if f == Data.EMPEROR else Rect2(GoodsCard.emblem_small_rect(f))
 		if tex != null:
-			note.draw_texture_rect_region(tex, Rect2(Vector2(x0, cy - 30.0), Vector2(60, 60)), Rect2(GoodsCard.emblem_small_rect(f)))
+			note.draw_texture_rect_region(tex, Rect2(Vector2(x0, cy - 30.0), Vector2(60, 60)), src)
 		note.draw_string_outline(font, Vector2(x0 + 78.0, cy + 14.0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, 6, Color(0, 0, 0, 0.8))
-		note.draw_string(font, Vector2(x0 + 78.0, cy + 14.0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, GoodsCard.SUITS[f]["metal"]))
+		note.draw_string(font, Vector2(x0 + 78.0, cy + 14.0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, _metal(f)))
 	main.hud.toasts.add_child(note)
 	var tw := note.create_tween()
 	tw.tween_interval(2.4)
 	tw.tween_property(note, "modulate:a", 0.0, 0.6)
 	tw.tween_callback(note.queue_free)
+
+
+## A holder's light colour and its deep one: the four sides' card colours, the Emperor's white-gold on near-black.
+static func _metal(f: int) -> Color:
+	return Data.EMPEROR_ROW.col if f == Data.EMPEROR else GoodsCard.SUITS[f]["metal"]
+
+
+static func _deep(f: int) -> Color:
+	return Data.EMPEROR_ROW.dark if f == Data.EMPEROR else GoodsCard.SUITS[f]["deep"]
 
 
 ## The overlay key's symbol, for the console: two routes crossing over a border line; lit parts by mode (routes

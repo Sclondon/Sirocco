@@ -67,6 +67,6 @@ static func draw_letter(ci: CanvasItem, c: Vector2, s: float, f: int, _open := 0
 	if f >= 0 and f < 4 and tex != null:
 		var e := sr * 1.3
 		ci.draw_texture_rect_region(tex, Rect2(sc - Vector2(e, e) * 0.5, Vector2(e, e)), GoodsCard.emblem_small_rect(f), Color(1, 1, 1, 0.9))
-	elif tex != null:
-		var e := Vector2(sr * 1.5, sr * 1.5 * 56.0 / 80.0)
-		ci.draw_texture_rect_region(tex, Rect2(sc - e * 0.5, e), GoodsCard.crown_rect(2), THRONE_COL.lightened(0.3))
+	elif GoodsCard.throne_tex() != null: # the throne: the Emperor's sun crown
+		var e := sr * 1.5
+		ci.draw_texture_rect_region(GoodsCard.throne_tex(), Rect2(sc - Vector2(e, e) * 0.5, Vector2(e, e)), Rect2(GoodsCard.THRONE_SMALL), Color(1, 1, 1, 0.95))

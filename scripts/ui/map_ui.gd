@@ -95,7 +95,7 @@ const SPAN_SIGHTS := 5200.0 # plain stars as symbols, sights and gates only from
 const SPAN_COMETS := 2600.0
 const SPAN_TRAFFIC := 2600.0
 ## The legend's rows, in order: kind and its one or two words.
-const LEGEND := [["you", "You"], ["route", "Route"], ["f0", "Ossuren"], ["f1", "Vael"], ["f2", "Karst"], ["f3", "Nacre"], ["neutral", "Neutral"],
+const LEGEND := [["you", "You"], ["route", "Route"], ["f0", "Ossuren"], ["f1", "Vael"], ["f2", "Karst"], ["f3", "Nacre"], ["f4", "Emperor"], ["neutral", "Neutral"],
 	["star", "Unclaimed"], ["front", "Front"], ["order", "Order"], ["spice", "Spice"],
 	["world", "World"], ["station", "Station"], ["gate", "Gate"], ["lane", "Trade"],
 	["danger", "Danger"], ["ships", "Ships"], ["black_hole", "Black hole"],
@@ -219,7 +219,7 @@ func _build_legend() -> void:
 		ic.draw.connect(func() -> void:
 			var c := Color(0.85, 0.9, 1.0)
 			match kind:
-				"f0", "f1", "f2", "f3":
+				"f0", "f1", "f2", "f3", "f4":
 					c = _faction_col(int(kind.substr(1)))
 				"neutral":
 					c = Color(0.85, 0.9, 1.0)
@@ -251,7 +251,7 @@ func _build_legend() -> void:
 		l.position = Vector2(78, 8)
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(l)
-		if kind.begins_with("f") and kind.length() == 2: # a side: its reputation page (Claude's pick over hiding its wash)
+		if kind.begins_with("f") and kind.length() == 2 and kind != "f%d" % Data.EMPEROR: # a side: its reputation page (Claude's pick over hiding its wash)
 			b.pressed.connect(func() -> void: main.hud.open_rep(int(kind.substr(1))))
 		elif kind != "you":
 			b.pressed.connect(func() -> void:
@@ -1033,15 +1033,21 @@ func _house_col(s: int) -> Color:
 ## A faction's colours are the cards' (GoodsCard.SUITS, so map and cards change together): metal for lines,
 ## names and symbols over dark, deep for the territory washes.
 func _faction_col(f: int) -> Color:
+	if f == Data.EMPEROR:
+		return Data.EMPEROR_ROW.col
 	return GoodsCard.SUITS[f]["metal"]
 
 
 func _faction_deep(f: int) -> Color: # (lifted a third toward metal: maroon added over space barely showed)
+	if f == Data.EMPEROR: # (the Emperor: white-gold on black, lighter than any side even in grey)
+		return (Data.EMPEROR_ROW.dark as Color).lerp(Data.EMPEROR_ROW.col, 0.3)
 	return (GoodsCard.SUITS[f]["deep"] as Color).lerp(GoodsCard.SUITS[f]["metal"], 0.3)
 
 
 ## A faction's seat (the first of its systems): drawn a little larger than the systems sworn to it.
 func _is_seat(s: int) -> bool:
+	if Data.system_name(s) == String(Data.EMPEROR_ROW.seat):
+		return true
 	var f := Data.system_faction(s)
 	return f >= 0 and String(Data.FACTIONS[f]["systems"][0]) == Data.system_name(s)
 
@@ -1073,6 +1079,8 @@ func _fac(s: int) -> int:
 
 ## The live holding of system s: {"f", "rival", "gain"}.
 func _holder(s: int) -> Dictionary:
+	if Data.imperial_system(s): # the Emperor's (Sol and Corith): always his, never contested
+		return {"f": Data.EMPEROR, "rival": -1, "gain": 0.0}
 	var start := {"f": Data.system_faction(s), "rival": -1, "gain": 0.0}
 	if s < 0 or _is_seat(s) or _is_throne(s):
 		return start
@@ -1177,10 +1185,10 @@ func _build_provinces() -> void:
 		live.append([s, Vector2(Data.system_pos(s).x, Data.system_pos(s).z), _prov_r(s, kk), int(h["f"]), int(h["rival"]) >= 0])
 	if absf(sig - _shape_sig) < 0.0005:
 		return
-	# Corith and Sol belong to nobody: they hold a little ground of their own that provinces stop short of
+	# (Corith and Sol are the Emperor's provinces now; any other throne-like place would keep a little ground)
 	var keep: Array = []
 	for s in Data.SYSTEMS.size():
-		if _is_throne(s):
+		if _is_throne(s) and not Data.imperial_system(s):
 			keep.append([s, Vector2(Data.system_pos(s).x, Data.system_pos(s).z), PROV_MIN * 0.6, -1, false])
 	_shape_sig = sig
 	_prov.clear()
@@ -1340,12 +1348,14 @@ func _contest_on(ci: CanvasItem, at: Vector2, r: float, w: float, hold: Dictiona
 
 
 ## Faction f's emblem from the cards' atlas (baked in colour: drawn as it is), centred on at, size across.
+## The Emperor's (4) is his sun crown from its own texture (GoodsCard.throne_tex).
 func _emblem_on(ci: CanvasItem, f: int, at: Vector2, size_px: float, a := 1.0) -> void:
-	var tex := GoodsCard.atlas()
+	var tex := GoodsCard.throne_tex() if f == Data.EMPEROR else GoodsCard.atlas()
 	if tex == null:
 		return
 	var rect := Rect2(at - Vector2(size_px, size_px) * 0.5, Vector2(size_px, size_px))
-	ci.draw_texture_rect_region(tex, rect, Rect2(GoodsCard.emblem_small_rect(f)), Color(1, 1, 1, a))
+	var src := Rect2(GoodsCard.THRONE_SMALL) if f == Data.EMPEROR else Rect2(GoodsCard.emblem_small_rect(f))
+	ci.draw_texture_rect_region(tex, rect, src, Color(1, 1, 1, a))
 
 
 
@@ -1808,7 +1818,7 @@ func _outline(ci: CanvasItem, pts: PackedVector2Array, c: Color, w: float) -> vo
 func _icon_on(ci: CanvasItem, kind: String, at: Vector2, r: float, c: Color, m := {}) -> void:
 	var w := maxf(1.5, r * 0.14)
 	match kind:
-		"f0", "f1", "f2", "f3", "neutral", "house":
+		"f0", "f1", "f2", "f3", "f4", "neutral", "house":
 			# a faction's system: a hexagon in its colour with its emblem (the cards' own, so map and cards match); the
 			# throne and Sol plain with a gold edge; a contested one split (_contest_on). The houses' strokes
 			# (_crest_on) are retired.
@@ -2389,10 +2399,10 @@ func _draw_orders(marks: Array) -> void:
 			_present["order"] = true
 
 
-## The system whose seat takes faction f's orders (-1: the throne, Corith).
+## The system whose seat takes faction f's orders (-1: the throne, at the Emperor's seat, Sol).
 func _seat_system(f: int) -> int:
 	for s in Data.SYSTEMS.size():
-		if f < 0 and _is_throne(s) and Data.system_name(s) == "Corith":
+		if f < 0 and Data.system_name(s) == String(Data.EMPEROR_ROW.seat):
 			return s
 		if f >= 0 and _is_seat(s) and Data.system_faction(s) == f:
 			return s
