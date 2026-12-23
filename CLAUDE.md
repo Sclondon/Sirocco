@@ -1153,8 +1153,14 @@ regeneration (`git checkout -- <file>`, then `--import`).
   `scripts/derelicts.gd` (`Derelicts`, `main.lanes.piracy.wrecks`). They replace Traffic's old wrecks (`MAX_WRECKS` 0;
   Main's board-or-leave box is unused). The run keeps `AT_ONCE` (4) slots, each one derelict after another, rolled
   from the run's seed: a place in open space between two systems (`OPEN` 450 past every system's reach, `LANE_CLEAR`
-  320 off the lanes), 10-20 days of signal, a card, trap or not. Heard within `HEAR` (3600) of the ship; the first
-  hearing in 45 s puts "Distress signal" on the projector. `signals()` ({id, pos, left, life}, heard and live, never
+  320 off the lanes, `APART` 900 from each other and so off each other's traps), a card, trap or not. Heard within
+  `HEAR` (1900, about 11 days at a Drifter's cruise) of the ship; the first hearing in 45 s puts "Distress signal" on
+  the projector. **A signal can usually be reached** (the coordinator, 2026-12-23, after a03f647 found most heard
+  signals out of reach: heard from 3600, ~22 days, while one lasted 10-20 days): its life counts from when it is
+  heard (`_on_heard`), the days to fly there at cruise x `REACH_K` (1.3) + `REACH_PAD` (3), times a roll of 0.85-1.35
+  (the low end tight), within 10-`LIFE_CAP` (25). Unheard, a slot's derelict still falls silent on its rolled day (10-20
+  days) and the next takes its place. Checked over 150 days of a random walk at cruise: 7 heard, all reachable, lives
+  11-25 days, the nearest two 960 apart. `signals()` ({id, pos, left, life}, heard and live, never
   a trap flag) feeds the star chart (a03f647's beacons, a course is a point course); `nearby()` the radar. Built
   within `BUILD` (1050), sized by FarSize: a dead ship of the fleet or the houses' designs, `SIZE` 46 m, every
   material copied with its colour scorched and emission 0 (same programs), listing and tumbling, plates and cables

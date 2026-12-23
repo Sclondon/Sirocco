@@ -7,7 +7,11 @@ extends Node
 ##     and the day (place, first day, day it falls silent, card, trap or not). Places are in open space between two
 ##     systems, off the lanes. A slot rolls its next when its derelict is emptied or silent and out of sight.
 ##   - Heard within HEAR of the ship (once heard it stays heard): `signals()` for the chart, never with a trap flag.
-##     The first hearing in a while puts "Distress signal" on the notice projector.
+##     The first hearing in a while puts "Distress signal" on the notice projector. A signal's life counts from when
+##     it is heard (`_on_heard`): the days to fly there at cruise x REACH_K + REACH_PAD, times a roll of
+##     REACH_ROLL (a few come out tight), within LIFE_MIN..LIFE_CAP, so most can be reached and none is hopeless at
+##     cruise. Unheard, a slot's derelict still falls silent on its rolled day and the next takes its place.
+##   - Derelicts stand at least APART from each other (and so off each other's traps).
 ##   - Built when the ship comes within BUILD: a dead ship of the fleet or the houses' designs, hull darkened and
 ##     scorched, engines and lights out, listing and tumbling slowly, plates and cables adrift. Smoke, fire, sparks,
 ##     arcs, embers, windows and the far smudge are WreckFx's (scripts/fx/wreck_fx.gd): no new shader, the close
@@ -27,7 +31,12 @@ const AT_ONCE := 4 # derelicts in the galaxy at a time
 const LIFE_MIN := 10.0 # days a distress signal lasts
 const LIFE_MAX := 20.0
 const GAP_MAX := 3.0 # days between one ending and the slot's next starting
-const HEAR := 3600.0 # heard within this of the ship
+const HEAR := 1900.0 # heard within this of the ship (about 11 days at a Drifter's cruise)
+const REACH_K := 1.3 # once heard, a signal lasts the days to fly there x this + REACH_PAD ...
+const REACH_PAD := 3.0
+const REACH_ROLL := Vector2(0.85, 1.35) # ... times a roll in this range (under 1: a tight one) ...
+const LIFE_CAP := 25.0 # ... at most this many days
+const APART := 900.0 # derelicts stand at least this far apart
 const BUILD := 1050.0 # built when the ship comes this near (past FarSize.GONE: grows from nothing)
 const DROP := 1250.0 # freed past this (out of sight)
 const FX_NEAR := 420.0 # smoke, sparks and flashes only this near
@@ -77,6 +86,7 @@ func _process(delta: float) -> void:
 		var d := Vector2(e.pos.x - me.x, e.pos.z - me.z).length()
 		if live and not e.heard and d < HEAR and main.state == Main.S.FLY:
 			e.heard = true
+			_on_heard(e, d)
 			if _notice_t <= 0.0 and d > FarSize.GONE:
 				_notice_t = NOTICE_GAP
 				main.hud.toast("warn", "Distress signal", Color(1.0, 0.7, 0.4))
@@ -99,7 +109,8 @@ func signals() -> Array:
 	var out: Array = []
 	for e in list + _dev:
 		if e.heard and _live(e):
-			out.append({"id": e.id, "pos": e.pos, "left": float(e.end) - main.run.day, "life": float(e.end) - float(e.start)})
+			out.append({"id": e.id, "pos": e.pos, "left": float(e.end) - main.run.day,
+				"life": float(e.end) - float(e.get("heard_day", e.start))})
 	return out
 
 
@@ -141,7 +152,7 @@ func _reset() -> void:
 		var r := _rng(k, 0)
 		var life := r.randf_range(LIFE_MIN, LIFE_MAX)
 		var start := main.run.day - r.randf_range(0.0, life * 0.7) # (some already calling when the run starts)
-		list.append(_entry(k, 0, _place(r), start, start + life, r))
+		list.append(_entry(k, 0, _place(r, k), start, start + life, r))
 
 
 func _rng(slot: int, n: int) -> RandomNumberGenerator:
@@ -163,8 +174,18 @@ func _entry(slot: int, n: int, p: Vector3, start: float, end: float, r: RandomNu
 func _roll_next(e: Dictionary) -> void:
 	var r := _rng(int(e.slot), int(e.n) + 1)
 	var start := maxf(main.run.day, float(e.end) if not e.taken else main.run.day) + r.randf_range(0.0, GAP_MAX)
-	var ne := _entry(int(e.slot), int(e.n) + 1, _place(r), start, start + r.randf_range(LIFE_MIN, LIFE_MAX), r)
+	var ne := _entry(int(e.slot), int(e.n) + 1, _place(r, int(e.slot)), start, start + r.randf_range(LIFE_MIN, LIFE_MAX), r)
 	list[list.find(e)] = ne
+
+
+## Heard d m off: from now it lasts long enough to reach at cruise, most of the time with room to spare.
+func _on_heard(e: Dictionary, d: float) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash([_seed, "heard", e.id])
+	var days := d / maxf(main.run.max_speed(), 1.0) / Main.DAY_SECONDS
+	var life := clampf((days * REACH_K + REACH_PAD) * r.randf_range(REACH_ROLL.x, REACH_ROLL.y), LIFE_MIN, LIFE_CAP)
+	e.heard_day = main.run.day
+	e.end = main.run.day + life
 
 
 func _live(e: Dictionary) -> bool:
@@ -189,8 +210,8 @@ func _card(r: RandomNumberGenerator, trap: bool) -> int:
 	return Cards.make(r.randi() % Cards.SUITS.size(), best)
 
 
-## Open space between two systems, off the lanes, inside the map.
-func _place(r: RandomNumberGenerator) -> Vector3:
+## Open space between two systems, off the lanes, inside the map, APART from the other slots' derelicts.
+func _place(r: RandomNumberGenerator, slot := -1) -> Vector3:
 	var n := Data.SYSTEMS.size()
 	var best := Vector3.INF
 	for tries in 40:
@@ -208,10 +229,19 @@ func _place(r: RandomNumberGenerator) -> Vector3:
 		p.y = 0.0
 		if p.length() > Data.WORLD_EDGE - 400.0:
 			continue
+		if not _apart(p, slot):
+			continue
 		best = p
 		if _open(p):
 			return p
 	return best if best != Vector3.INF else Vector3(0, 0, 4000)
+
+
+func _apart(p: Vector3, slot: int) -> bool:
+	for o in list + _dev:
+		if int(o.slot) != slot and Vector2(o.pos.x - p.x, o.pos.z - p.z).length() < APART:
+			return false
+	return true
 
 
 func _open(p: Vector3) -> bool:
