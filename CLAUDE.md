@@ -1096,6 +1096,16 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   chart's way for other screens. Measured at 390x844 on the desktop (RTX 4080, vsync off): ~9-10 ms a frame in the
   game view and the same pulled all the way out. Checks: `map_look.gd` / `map_cases.gd` (scratch; taps, layer keys,
   legend, opening in open space, mid-fold, mid layer change, by a gate). Look and numbers Claude's.
+  **Factions on the chart** (the user, 2026-12-23: four factions, "The factions should vye for territory over the map
+  over time as well"): systems wear their holder's card emblem (`GoodsCard.emblem_small_rect`) in its `metal` colour
+  (`GoodsCard.SUITS`, so map and cards change together); a seat is 1.18x its sworn systems; Corith and Sol plain
+  with the gold edge; the rest plain stars. Territory: a soft added wash of each held system's colour (`deep` lifted
+  a third toward `metal`) under every mark, eased as holdings change. Holdings are read live from
+  `main.run.territory` when the rules give it (system -> {"f", "rival", "gain"}), else the start
+  (`Data.system_faction`); seats, Corith and Sol never change hands (`MapUI._holder`). A contested system's hexagon
+  is split holder / rival with a small arrow in the gainer's colour (`_contest_on`). `-- --territory-test` shifts a
+  few systems to see it. Legend rows: the four factions and Neutral (hiding one hides its wash). The place card
+  shows the port's faction and, once visited, its want as symbols (`_want_on`, dim while sated). Look Claude's.
 - **The flight console** (the user, 2026-12-20: "The controls need to be an interactive spaceship controls kinda like
   the gulp mobile controls"; v2, 2026-12-21: "The control ui needs to look more futuristic and needs a screen so
   characters can hail you and other info and things can be shown there like a scanner maybe. You should only move

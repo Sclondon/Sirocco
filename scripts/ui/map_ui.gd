@@ -48,6 +48,10 @@ var _body: Control
 var _card: PanelContainer
 var _card_glyph: Control
 var _card_name: Label
+var _card_fac: Control # the port's faction, its emblem (a picked system shows it in its glyph already)
+var _card_want: Control # what the port wants, as symbols, once you have been there (Cards.want, RunState.want_ready)
+var _card_port := -1
+var _goods_tex := {}
 var _days_l: Label
 var _fuel_l: Label
 var _toll_box: HBoxContainer # the highliners' tolls on the route (the user, 2026-12-22: "The high liners should charge a toll to pass through")
@@ -89,7 +93,8 @@ const SPAN_SIGHTS := 5200.0 # plain stars as symbols, sights and gates only from
 const SPAN_COMETS := 2600.0
 const SPAN_TRAFFIC := 2600.0
 ## The legend's rows, in order: kind and its one or two words.
-const LEGEND := [["you", "You"], ["route", "Route"], ["house", "House"], ["star", "Star"], ["spice", "Spice"],
+const LEGEND := [["you", "You"], ["route", "Route"], ["f0", "Ossuren"], ["f1", "Vael"], ["f2", "Karst"], ["f3", "Nacre"], ["neutral", "Neutral"],
+	["star", "Star"], ["spice", "Spice"],
 	["world", "World"], ["station", "Station"], ["gate", "Gate"], ["lane", "Trade"], ["layer", "Layer"],
 	["danger", "Danger"], ["ships", "Ships"], ["other", "Other layer"], ["black_hole", "Black hole"],
 	["pulsar", "Pulsar"], ["nebula", "Nebula"], ["dying_star", "Dying star"], ["comet", "Comet"]]
@@ -102,6 +107,18 @@ func _ready() -> void:
 	clip_contents = true
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS # (the panel kit's art is 2x, mipmapped)
 	_theme = _make_theme()
+	if OS.get_cmdline_user_args().has("--territory-test"):
+		territory_test = true
+	# the territory washes: added light under every mark (deep colours over dark space read as a glow, not a stain)
+	_terr_layer = Control.new()
+	_terr_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_terr_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_terr_layer.show_behind_parent = true
+	var add := CanvasItemMaterial.new()
+	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_terr_layer.material = add
+	_terr_layer.draw.connect(func() -> void: _draw_territory(_terr_layer))
+	add_child(_terr_layer)
 	theme = _theme
 	_body = Control.new()
 	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -211,7 +228,7 @@ func _build_legend() -> void:
 	g.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	g.draw.connect(func() -> void:
 		var s := g.size
-		_icon_on(g, "house", s * Vector2(0.32, 0.3), 12.0, _ui_ink())
+		_icon_on(g, "neutral", s * Vector2(0.32, 0.3), 12.0, _ui_ink())
 		_icon_on(g, "station", s * Vector2(0.32, 0.7), 11.0, _ui_ink())
 		for y in [0.3, 0.7]:
 			g.draw_line(s * Vector2(0.52, y), s * Vector2(0.8, y), Color(_ui_ink(), 0.8), 4.0, true))
@@ -246,8 +263,10 @@ func _build_legend() -> void:
 		ic.draw.connect(func() -> void:
 			var c := Color(0.85, 0.9, 1.0)
 			match kind:
-				"house":
-					c = Lanes.HOUSE_GLOW["Vael"]
+				"f0", "f1", "f2", "f3":
+					c = _faction_col(int(kind.substr(1)))
+				"neutral":
+					c = Color(0.85, 0.9, 1.0)
 				"star":
 					c = Color(1.0, 0.9, 0.7)
 				"world":
@@ -268,7 +287,7 @@ func _build_legend() -> void:
 					c = Color(0.8, 0.95, 1.0)
 				"other":
 					c = Color.WHITE
-			_icon_on(ic, kind, ic.size * 0.5, 17.0, c, {"house": "Vael"} if kind == "house" else {}))
+			_icon_on(ic, kind, ic.size * 0.5, 17.0, c, {"faction": int(kind.substr(1))} if kind.begins_with("f") else {}))
 		b.add_child(ic)
 		var l := Label.new()
 		l.text = String(row[1])
@@ -326,6 +345,20 @@ func _build_card() -> void:
 	_card_name.clip_text = true
 	_card_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	r1.add_child(_card_name)
+	_card_fac = Control.new()
+	_card_fac.custom_minimum_size = Vector2(56, 72)
+	_card_fac.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card_fac.draw.connect(func() -> void:
+		var f := _port_faction(_card_port)
+		if f >= 0:
+			_emblem_on(_card_fac, f, _card_fac.size * 0.5, 52.0))
+	r1.add_child(_card_fac)
+	_card_want = Control.new()
+	_card_want.custom_minimum_size = Vector2(88, 72)
+	_card_want.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card_want.draw.connect(func() -> void:
+		_want_on(_card_want, _card_port, Rect2(Vector2.ZERO, _card_want.size)))
+	r1.add_child(_card_want)
 	_toll_box = HBoxContainer.new()
 	_toll_box.add_theme_constant_override("separation", 8)
 	_toll_box.add_child(Icon.make("coin", 48))
@@ -642,6 +675,9 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	_t += delta
+	_step_territory(delta)
+	if _terr_layer != null:
+		_terr_layer.queue_redraw()
 	_swoop(delta)
 	if not visible:
 		return
@@ -755,6 +791,12 @@ func _pick(s: Dictionary, _user: bool) -> void:
 	_card.show()
 	_card_name.text = String(s["name"])
 	_card_glyph.queue_redraw()
+	_card_port = int(s.get("planet", -1))
+	_card_fac.visible = String(s["kind"]) != "system" and _port_faction(_card_port) >= 0
+	_card_want.visible = _card_port >= 0 and Data.is_market(_card_port) and main.run != null \
+		and _card_port < main.run.visited.size() and main.run.visited[_card_port]
+	_card_fac.queue_redraw()
+	_card_want.queue_redraw()
 	_days_l.text = str(route["days"])
 	var need := float(route["fuel"])
 	var have := main.run.fuel if main.run != null else 0.0
@@ -777,6 +819,61 @@ func _pick(s: Dictionary, _user: bool) -> void:
 	_go.disabled = same
 	_fit.call_deferred()
 
+
+
+## Port p's faction now: whoever holds its system (live, _holder).
+func _port_faction(p: int) -> int:
+	return _fac(Data.planet_system(p)) if p >= 0 else -1
+
+
+## Port p's want as symbols (Cards.want: one faction's cards, a pair of one commodity, a run, matching sets, the spices),
+## dimmed while it is sated (RunState.want_ready).
+func _want_on(ci: CanvasItem, p: int, box: Rect2) -> void:
+	if p < 0 or main.run == null:
+		return
+	var w := Cards.want(p)
+	var a := 1.0 if main.run.want_ready(p) else 0.35
+	var h := box.size.y * 0.78
+	var cw := h * 0.6
+	var mid := box.get_center()
+	var ink := Color(INK, a)
+	var card := func(c: Vector2, hh: float) -> Rect2:
+		var r := Rect2(c - Vector2(cw, hh) * 0.5, Vector2(cw, hh))
+		ci.draw_rect(r, Color(PLATE, 0.9 * a))
+		ci.draw_rect(r, ink, false, 2.0)
+		return r
+	match String(w.get("kind", "")):
+		"suit": # a fan of that faction's cards
+			card.call(mid + Vector2(-cw * 0.35, 0), h)
+			var r: Rect2 = card.call(mid + Vector2(cw * 0.35, 0), h)
+			_emblem_on(ci, int(w["suit"]), r.get_center(), cw * 0.9, a)
+		"rank": # a pair of one good
+			card.call(mid + Vector2(-cw * 0.35, 0), h)
+			var r: Rect2 = card.call(mid + Vector2(cw * 0.35, 0), h)
+			var g := int(Cards.RANK_GOOD[int(w["rank"]) - 2])
+			_good_icon(ci, g, r.get_center(), cw * 0.95, a)
+		"runs": # three cards stepping up
+			for k in 3:
+				card.call(mid + Vector2((k - 1) * cw * 0.7, (1 - k) * h * 0.08), h * (0.8 + 0.1 * k))
+		"sets": # two alike, side by side
+			for k in 2:
+				var r: Rect2 = card.call(mid + Vector2((k - 0.5) * cw * 1.15, 0), h)
+				ci.draw_circle(r.get_center(), cw * 0.16, ink, true, -1.0, true)
+		"faces": # the spices
+			var r: Rect2 = card.call(mid, h)
+			_good_icon(ci, 1, r.get_center(), cw * 0.95, a)
+
+
+func _good_icon(ci: CanvasItem, g: int, at: Vector2, size_px: float, a: float) -> void:
+	var name := String(Data.GOODS[g]["name"]).to_lower()
+	if not _goods_tex.has(name):
+		var path := "res://assets/ui/goods/%s.png" % name
+		_goods_tex[name] = load(path) if ResourceLoader.exists(path) else null
+	var tex: Texture2D = _goods_tex[name]
+	if tex != null:
+		ci.draw_texture_rect(tex, Rect2(at - Vector2(size_px, size_px) * 0.5, Vector2(size_px, size_px)), false, Color(1, 1, 1, a))
+	else:
+		ci.draw_circle(at, size_px * 0.2, Color(INK, a), true, -1.0, true)
 
 func _num(v: float) -> String:
 	return str(ceili(v)) if v >= 10.0 else "%.1f" % v
@@ -964,8 +1061,178 @@ func _sel_planet(i: int) -> Dictionary:
 
 # ---------------------------------------------------------------- drawing
 
+## A system's colour on the chart: its holder's (Data.FACTIONS), or a pale neutral for nobody's.
 func _house_col(s: int) -> Color:
-	return Lanes.HOUSE_GLOW.get(Data.system_name(s), Color(0.85, 0.9, 1.0))
+	var f := _fac(s)
+	return _faction_col(f) if f >= 0 else Color(0.85, 0.9, 1.0)
+
+
+## A faction's colours are the cards' (GoodsCard.SUITS, so map and cards change together): metal for lines,
+## names and symbols over dark, deep for the territory washes.
+func _faction_col(f: int) -> Color:
+	return GoodsCard.SUITS[f]["metal"]
+
+
+func _faction_deep(f: int) -> Color: # (lifted a third toward metal: maroon added over space barely showed)
+	return (GoodsCard.SUITS[f]["deep"] as Color).lerp(GoodsCard.SUITS[f]["metal"], 0.3)
+
+
+## A faction's seat (the first of its systems): drawn a little larger than the systems sworn to it.
+func _is_seat(s: int) -> bool:
+	var f := Data.system_faction(s)
+	return f >= 0 and String(Data.FACTIONS[f]["systems"][0]) == Data.system_name(s)
+
+
+## A system's symbol kind: "f0".."f3" a faction's (the legend's rows), "neutral" the throne and Sol, "star" the rest.
+func _sys_kind(s: int) -> String:
+	var f := _fac(s)
+	if f >= 0:
+		return "f%d" % f
+	return "neutral" if _is_throne(s) else "star"
+
+# ---------------------------------------------------------------- factions and their territory
+# The four factions (Data.FACTIONS: the cards' suits, so a flush hunter sees where to fly). Who holds a system is
+# live: `main.run.territory` when the faction rules give it (system -> {"f": holder or -1, "rival": faction pressing
+# it or -1, "gain": -1..1, + the rival gaining}), else the start (Data.system_faction). The four seats, Corith and Sol
+# never change hands. The chart eases its tints toward what it reads, so a change grows, shrinks and blends.
+
+## `-- --territory-test` (or setting this) shifts a few systems, to see the look before the rules exist.
+static var territory_test := false
+var _terr := {} # system -> {"col": Color, "k": 0..1, "rc": rival Color, "rk": 0..1}
+var _terr_layer: Control
+static var _glow_tex: GradientTexture2D
+
+
+## Who holds system s now (-1 nobody).
+func _fac(s: int) -> int:
+	return int(_holder(s).get("f", -1))
+
+
+## The live holding of system s: {"f", "rival", "gain"}.
+func _holder(s: int) -> Dictionary:
+	var start := {"f": Data.system_faction(s), "rival": -1, "gain": 0.0}
+	if s < 0 or _is_seat(s) or _is_throne(s):
+		return start
+	var live = null
+	if main != null and main.run != null and "territory" in main.run:
+		live = main.run.get("territory")
+	if live is Dictionary and (live as Dictionary).has(s):
+		return live[s]
+	if territory_test:
+		var t := _test_shift()
+		if t.has(s):
+			return t[s]
+	return start
+
+
+## The test switch's few shifts (names, so it follows the data): a sworn system contested, one changed hands, an
+## unclaimed one taken, one taken and still pressed.
+func _test_shift() -> Dictionary:
+	var out := {}
+	var rows := [["Rusk", 0, 2, 0.6], ["Astrel", 3, -1, 0.0], ["Ivren", 1, -1, 0.0], ["Sable", 1, 2, -0.4],
+		["Thessa", -1, 3, 0.3]]
+	for r: Array in rows:
+		for s in Data.SYSTEMS.size():
+			if Data.system_name(s) == r[0]:
+				out[s] = {"f": r[1], "rival": r[2], "gain": r[3]}
+	return out
+
+
+func _step_territory(delta: float) -> void:
+	var k := 1.0 - exp(-delta * 2.5)
+	for s in Data.SYSTEMS.size():
+		var h := _holder(s)
+		var f := int(h["f"])
+		var rv := int(h["rival"])
+		var e: Dictionary = _terr.get(s, {})
+		if e.is_empty():
+			e = {"col": _faction_deep(f) if f >= 0 else Color(1, 1, 1, 0), "k": 1.0 if f >= 0 else 0.0,
+				"rc": _faction_deep(rv) if rv >= 0 else Color(1, 1, 1, 0), "rk": 0.0}
+			_terr[s] = e
+		if f >= 0:
+			e["col"] = (e["col"] as Color).lerp(_faction_deep(f), k) if float(e["k"]) > 0.01 else _faction_deep(f)
+		e["k"] = lerpf(float(e["k"]), 1.0 if f >= 0 else 0.0, k)
+		var want_rk := 0.0
+		if rv >= 0:
+			want_rk = clampf(0.5 + 0.5 * float(h["gain"]), 0.15, 0.85)
+			e["rc"] = (e["rc"] as Color).lerp(_faction_deep(rv), k) if float(e["rk"]) > 0.01 else _faction_deep(rv)
+		e["rk"] = lerpf(float(e["rk"]), want_rk, k)
+
+
+static func _glow() -> GradientTexture2D:
+	if _glow_tex == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		g.add_point(0.45, Color(1, 1, 1, 0.55))
+		g.add_point(0.75, Color(1, 1, 1, 0.15))
+		_glow_tex = GradientTexture2D.new()
+		_glow_tex.gradient = g
+		_glow_tex.fill = GradientTexture2D.FILL_RADIAL
+		_glow_tex.fill_from = Vector2(0.5, 0.5)
+		_glow_tex.fill_to = Vector2(1.0, 0.5)
+		_glow_tex.width = 128
+		_glow_tex.height = 128
+	return _glow_tex
+
+
+## Each held system's soft tint, faint, no borders, under everything else; a contested one carries its rival's
+## colour by how far the rival has got. Hidden with its faction's legend row.
+func _draw_territory(ci: CanvasItem) -> void:
+	var tex := _glow()
+	for s in Data.SYSTEMS.size():
+		var e: Dictionary = _terr.get(s, {})
+		if e.is_empty() or _sys_layer(s) != _layer:
+			continue
+		var kk := float(e["k"])
+		var rk := float(e["rk"])
+		if kk < 0.01 and rk < 0.01:
+			continue
+		var f := _fac(s)
+		if f >= 0 and not _shown("f%d" % f):
+			continue
+		var c := _to_screen(Data.system_pos(s))
+		var r := maxf(Data.system_reach(s) * 2.2 * _vs, 60.0 * _k) * (0.6 + 0.4 * maxf(kk, rk))
+		if not _on_screen(c, r):
+			continue
+		var rect := Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0)
+		var a := 0.7
+		if kk > 0.01:
+			ci.draw_texture_rect(tex, rect, false, Color(e["col"], a * kk * (1.0 - rk)))
+		if rk > 0.01:
+			ci.draw_texture_rect(tex, rect, false, Color(e["rc"], a * rk))
+
+
+## A contested system's hexagon: split down the middle, holder left, rival right, each half faintly filled, and a
+## small arrow in the colour of whoever is gaining, bigger the faster.
+func _contest_on(ci: CanvasItem, at: Vector2, r: float, w: float, hold: Dictionary) -> void:
+	var f := int(hold.get("f", -1))
+	var rv := int(hold.get("rival", -1))
+	var hc := _faction_col(f) if f >= 0 else Color(0.85, 0.9, 1.0)
+	var rc := _faction_col(rv)
+	var h := _poly(at, r, 6, PI / 6.0) # 1 bottom, 4 top
+	var left := PackedVector2Array([h[1], h[2], h[3], h[4]])
+	var right := PackedVector2Array([h[4], h[5], h[0], h[1]])
+	ci.draw_colored_polygon(left, Color(hc, 0.25))
+	ci.draw_colored_polygon(right, Color(rc, 0.25))
+	ci.draw_polyline(left, hc, w, true)
+	ci.draw_polyline(right, rc, w, true)
+	var g := float(hold.get("gain", 0.0))
+	var gc := rc if g > 0.0 else hc
+	var s := r * (0.28 + 0.2 * absf(g))
+	var tip := at + Vector2(r * 1.05, -r * 1.0)
+	ci.draw_colored_polygon(PackedVector2Array([tip + Vector2(0, -s), tip + Vector2(s * 0.85, s * 0.6),
+		tip + Vector2(-s * 0.85, s * 0.6)]), Color(gc, 0.6 + 0.4 * absf(g)))
+
+
+## Faction f's emblem from the cards' atlas (baked in colour: drawn as it is), centred on at, size across.
+func _emblem_on(ci: CanvasItem, f: int, at: Vector2, size_px: float, a := 1.0) -> void:
+	var tex := GoodsCard.atlas()
+	if tex == null:
+		return
+	var rect := Rect2(at - Vector2(size_px, size_px) * 0.5, Vector2(size_px, size_px))
+	ci.draw_texture_rect_region(tex, rect, Rect2(GoodsCard.emblem_small_rect(f)), Color(1, 1, 1, a))
+
 
 
 func _text(at: Vector2, t: String, fs: float, c: Color) -> void:
@@ -1027,7 +1294,7 @@ func _shown(kind: String) -> bool:
 func _kind_of(s: Dictionary) -> String:
 	match String(s["kind"]):
 		"system":
-			return "house" if _is_house(int(s["i"])) else "star"
+			return _sys_kind(int(s["i"]))
 		"planet":
 			return "world"
 		"station":
@@ -1038,7 +1305,7 @@ func _kind_of(s: Dictionary) -> String:
 
 
 func _is_house(s: int) -> bool:
-	return s >= 0 and Lanes.HOUSE_GLOW.has(Data.system_name(s))
+	return s >= 0 and _fac(s) >= 0
 
 
 func _is_throne(s: int) -> bool:
@@ -1063,12 +1330,14 @@ func _marks(ci: float, span: float) -> Array:
 			continue
 		var house := _is_house(s)
 		var throne := _is_throne(s)
-		var kind := "house" if house or throne else "star"
+		var kind := _sys_kind(s)
 		if not _shown(kind):
 			continue
 		var rank := 1 if throne else (2 if house else 3)
 		var far := kind == "star" and span > SPAN_SIGHTS
 		var r := (lerpf(11.0, 17.0, clampf((7000.0 - span) / 4000.0, 0.0, 1.0)) + (2.0 if throne else 0.0)) * _k
+		if _is_seat(s):
+			r *= 1.18
 		if far:
 			r = 4.0 * _k
 		var has_spice := false
@@ -1080,7 +1349,7 @@ func _marks(ci: float, span: float) -> Array:
 		_present[kind] = true
 		var sd := _sel_system(s)
 		out.append({"p": p, "kind": kind, "r": r, "rank": rank, "col": _house_col(s) if house else Data.SYSTEMS[s]["col"],
-			"sel": sd, "house": Data.system_name(s) if house or throne else "", "throne": throne, "far": far,
+			"sel": sd, "faction": _fac(s), "hold": _holder(s), "throne": throne, "far": far,
 			"spice": has_spice and _shown("spice"), "label": Data.system_name(s),
 			"label_at": 8000.0 if rank <= 2 else 4200.0})
 	if main.wonders != null:
@@ -1116,7 +1385,7 @@ func _draw_mark(m: Dictionary, ci: float) -> void:
 	if kind == "other":
 		_icon_on(self, "other", p, m["r"], m["col"])
 		return
-	var sys := kind == "house" or kind == "star"
+	var sys := kind == "star" or kind == "neutral" or kind.begins_with("f")
 	if sys and ci > 0.5:
 		# zoomed into a system: the real sun shows; a thin ring round it, the name beside
 		var s := int(m["sel"]["i"])
@@ -1407,16 +1676,23 @@ func _outline(ci: CanvasItem, pts: PackedVector2Array, c: Color, w: float) -> vo
 func _icon_on(ci: CanvasItem, kind: String, at: Vector2, r: float, c: Color, m := {}) -> void:
 	var w := maxf(1.5, r * 0.14)
 	match kind:
-		"house":
+		"f0", "f1", "f2", "f3", "neutral", "house":
+			# a faction's system: a hexagon in its colour with its emblem (the cards' own, so map and cards match); the
+			# throne and Sol plain with a gold edge; a contested one split (_contest_on). The houses' strokes
+			# (_crest_on) are retired.
 			var hex := _poly(at, r, 6, PI / 6.0)
 			ci.draw_colored_polygon(hex, PLATE)
-			_outline(ci, hex, c, w)
-			if bool(m.get("throne", false)):
-				_outline(ci, _poly(at, r * 1.28, 6, PI / 6.0), GOLD, w * 0.8)
-			var house := String(m.get("house", ""))
-			if house != "" and r >= 10.0:
-				_crest_on(ci, house, at, r * 0.6, c.lightened(0.25))
+			var hold: Dictionary = m.get("hold", {})
+			if int(hold.get("rival", -1)) >= 0 and r >= 8.0:
+				_contest_on(ci, at, r, w, hold)
 			else:
+				_outline(ci, hex, c, w)
+			if bool(m.get("throne", false)) or (kind == "neutral" and m.is_empty()):
+				_outline(ci, _poly(at, r * 1.28, 6, PI / 6.0), GOLD, w * 0.8)
+			var f := int(m.get("faction", int(kind.substr(1)) if kind.begins_with("f") else -1))
+			if f >= 0 and r >= 8.0:
+				_emblem_on(ci, f, at, r * 1.2)
+			elif kind != "neutral":
 				ci.draw_circle(at, r * 0.3, c, true, -1.0, true)
 		"star":
 			var sp := PackedVector2Array()
@@ -1701,7 +1977,9 @@ func _systems(ci: float) -> void:
 			draw_arc(at, rr, 0.0, TAU, 40, Color(hc, a), 3.0 * _k, true)
 			if big:
 				draw_arc(at, rr + 6.0 * _k, 0.0, TAU, 40, Color(GOLD, a), 3.0 * _k, true)
-			_crest(Data.system_name(s), at, rr * 0.72, Color(hc.lightened(0.2), a))
+			var fs := _fac(s)
+			if fs >= 0:
+				_emblem_on(self, fs, at, rr * 1.3, a)
 			for i in spice:
 				if Data.planet_system(i) == s:
 					_vial(p + Vector2(star_r + 22.0 * _k, 0), 15.0 * _k, a)
@@ -1844,7 +2122,7 @@ func _glyph_on(ci: CanvasItem, s: Dictionary, at: Vector2, r: float) -> void:
 	var kind := _kind_of(s)
 	var sys := String(s["kind"]) == "system"
 	var i := int(s["i"])
-	_icon_on(ci, kind, at, r, s["col"], {"house": Data.system_name(i) if sys and (_is_house(i) or _is_throne(i)) else "",
+	_icon_on(ci, kind, at, r, s["col"], {"faction": _fac(i) if sys else -1, "hold": _holder(i) if sys else {},
 		"throne": sys and _is_throne(i), "sel": s})
 
 
