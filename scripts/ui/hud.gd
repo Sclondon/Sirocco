@@ -183,7 +183,11 @@ func _build_top() -> void:
 	cargo_label = Label.new()
 	row.add_child(cargo_label)
 	row.add_child(_spacer())
-	row.add_child(Icon.make("hull", 40))
+	# no hull any more (the user, 2026-12-23: "I think you should only have a shield gauge its just about protecting the
+	# cards"): the shield is a gauge on the desk (Console); the bar is kept, hidden, for old callers
+	var hull_icon := Icon.make("hull", 40)
+	hull_icon.visible = false
+	row.add_child(hull_icon)
 	hull_bar = ProgressBar.new()
 	hull_bar.show_percentage = false
 	hull_bar.custom_minimum_size = Vector2(40, 26)
@@ -191,6 +195,7 @@ func _build_top() -> void:
 	hull_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hull_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(hull_bar)
+	hull_bar.visible = false
 	# the ship viewer (until the console has a key for it)
 	view_btn = Icon.button("ship", Vector2(96, 92))
 	view_btn.name = "ShipView"

@@ -1168,6 +1168,44 @@ func _burn_confirm() -> void:
 	changed.emit()
 
 
+## Whether a drop at `at` (canvas) lands on the tank's bubble (PortUI's rim), with a little slack round it.
+func _on_bubble(at: Vector2) -> bool:
+	var b := port.bubble if port != null else null
+	if b == null or not b.is_visible_in_tree():
+		return false
+	var r := b.get_global_rect()
+	return r.grow(r.size.x * 0.35).has_point(at)
+
+
+## A spice card dropped on the bubble dissolves into it at once (not part of the pending deal: the coordinator's
+## brief, 2026-12-23). The pending deal keeps its cards, their places shifted past the one gone.
+func _dissolve(i: int) -> void:
+	var k := _order.find(i)
+	var at := _canvas(_hcards[k]).get_center() if k >= 0 else Vector2.ZERO
+	var add := _run().consume_spice(i)
+	if add <= 0.0:
+		refresh()
+		return
+	var g2: Array[int] = []
+	for x in give:
+		if x != i:
+			g2.append(x - 1 if x > i else x)
+	give = g2
+	var r2 := {}
+	for x: int in raised:
+		if x != i:
+			r2[x - 1 if x > i else x] = true
+	raised = r2
+	_cue("burn")
+	_fx.burst(_fx_canvas(at), Data.good_color(Data.SPICE), 26, 380.0)
+	port.bubble.gulp()
+	_hand_sig = _run().hand.duplicate() # (so _sync keeps the deal)
+	_sync(true)
+	_q = _run().quote(port.planet, take, give)
+	refresh()
+	changed.emit()
+
+
 # ---------------------------------------------------------------- showing it
 
 ## Keeps the tiles in step with the hand and the table (both change only by a deal, a burn or a restock: then what was
@@ -1492,6 +1530,8 @@ func _move(at: Vector2) -> void:
 	if not _pulling and d.length() > DRAG_START:
 		_pulling = true
 		_group = [_down_k]
+		if _down_kind == "hand" and port.bubble != null and _down_k < _order.size(): # a spice card held: the bubble swells
+			port.bubble.preview = _run().spice_fill(_order[_down_k]) / maxf(1.0, _run().fuel_max())
 		if _down_kind == "hand":
 			var i := _order[_down_k]
 			if not give.has(i):
@@ -1516,6 +1556,9 @@ func _release(at: Vector2) -> void:
 		if k >= _order.size():
 			return
 		var i := _order[k]
+		if pulled and _on_bubble(at):
+			_dissolve(i)
+			return
 		if _burning:
 			if Cards.fuel_of(_run().hand[i]) > 0.0:
 				_burn_ask(i)
@@ -1557,6 +1600,8 @@ func _release(at: Vector2) -> void:
 
 
 func _end_finger() -> void:
+	if port != null and port.bubble != null:
+		port.bubble.preview = 0.0
 	_scrolling = false
 	_group.clear()
 	_pulling = false

@@ -36,6 +36,7 @@ var _gold: Label
 var _hold: HoldBar
 var _hold_l: Label
 var _fuel: ProgressBar
+var bubble: SpiceBubble # the tank, a bubble of spice fluid (a spice card dropped on it fills it: TradeExchange)
 var _fuel_l: Label
 var _fill: Button
 var _burn: Button # burn a spice card for fuel (the trade page)
@@ -214,6 +215,14 @@ func _build_header() -> void:
 	var fuel_icon := Icon.make("fuel", 44)
 	r3.add_child(fuel_icon)
 	_readouts.append(fuel_icon)
+	# the tank as a bubble of spice fluid (the user, 2026-12-23: "The fuel gauge should be a little bubble filled with
+	# your spice melange fluid"); the old icon and bar are kept, hidden
+	fuel_icon.visible = false
+	bubble = SpiceBubble.new()
+	bubble.name = "SpiceBubble"
+	bubble.custom_minimum_size = Vector2(64, 64)
+	bubble.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r3.add_child(bubble)
 	_fuel = ProgressBar.new()
 	_fuel.show_percentage = false
 	_fuel.custom_minimum_size = Vector2(120, 34)
@@ -787,15 +796,17 @@ func _refresh_header() -> void:
 	_fuel.value = run.fuel
 	_fuel.modulate = Data.good_color(Data.SPICE).lightened(0.2) if run.fuel > run.fuel_max() * 0.25 else Color(1, 0.45, 0.4)
 	_fuel_l.text = "%d/%d" % [floori(run.fuel + 0.001), int(run.fuel_max())]
+	_fuel.visible = false
+	bubble.level = run.fuel / maxf(1.0, run.fuel_max())
+	bubble.low = run.fuel <= run.fuel_max() * 0.25
 	if _holdv != null and _holdv.visible and _count.is_empty():
 		var now := 0
 		for n in run.cargo:
 			now += int(n)
 		_holdv.set_readouts(run.gold, gold, gold_ok, now, used, run.capacity(), run.fuel, run.fuel_max())
-	_fill.visible = run.fuel_gap() > 0.01
-	_burn.visible = tab == 0 and _exchange != null and _exchange.can_burn()
-	_fill_l.text = str(run.fill_cost(planet))
-	_fill.disabled = not run.can_fill(planet)
+	_fill.visible = false # (the tank fills only from spice cards: the user, "you should have to consume spice cards to
+	# fill it up"; on the trade page a spice card dropped on the tank's bubble, TradeExchange)
+	_burn.visible = false
 
 
 ## The ship-and-hold scene (HoldView, the hold agent's) over the header and the cargo half: on the trade page,
@@ -1033,8 +1044,8 @@ func _refresh_yard(run: RunState, pal: Dictionary) -> void:
 		if cost >= 0:
 			(b.get_meta("label") as Label).text = str(cost)
 			b.disabled = run.gold < cost
-	var rc := run.repair_cost()
-	(_repair["panel"] as Control).visible = rc > 0
+	var rc := 0 # (no hull, no repair: the shield is all)
+	(_repair["panel"] as Control).visible = false
 	var bar: ProgressBar = _repair["bar"]
 	bar.max_value = run.max_hull()
 	bar.value = run.hull
@@ -1049,8 +1060,8 @@ func _stat(k: String) -> Array:
 	match k:
 		"hold":
 			return [run.capacity(), run.capacity() + 15]
-		"hull":
-			return [int(run.max_hull()), int(run.max_hull()) + 40]
+		"shield":
+			return [int(run.shield_max()), int(run.shield_max() + RunState.SHIELD_STEP)]
 		"engine":
 			return [int(run.max_speed()), int(run.max_speed()) + 9]
 		"guns":
@@ -1077,7 +1088,7 @@ func _refresh_ships(run: RunState, pal: Dictionary) -> void:
 	var mine := run.kind
 	var rows := [
 		[Data.hull_stat(h, "hold") + 15 * int(lv["hold"]), Data.hull_stat(mine, "hold") + 15 * int(lv["hold"]), 150.0],
-		[Data.hull_stat(h, "hull") + 40 * int(lv["hull"]), Data.hull_stat(mine, "hull") + 40 * int(lv["hull"]), 360.0],
+		[Data.hull_stat(h, "hull") * RunState.SHIELD_PER_HULL + RunState.SHIELD_STEP * int(lv.get("shield", 0)), Data.hull_stat(mine, "hull") * RunState.SHIELD_PER_HULL + RunState.SHIELD_STEP * int(lv.get("shield", 0)), 360.0 * RunState.SHIELD_PER_HULL], # (the shield: no hull any more)
 		[Data.hull_stat(h, "speed") + 9 * int(lv["engine"]), Data.hull_stat(mine, "speed") + 9 * int(lv["engine"]), 94.0],
 		[Data.hull_stat(h, "guns") + 6 * int(lv["guns"]), Data.hull_stat(mine, "guns") + 6 * int(lv["guns"]), 42.0],
 	]

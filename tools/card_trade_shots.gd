@@ -121,6 +121,34 @@ func _touch_run() -> void:
 	_check("sets key opens the sets", ex._sets_panel.visible, "" if ex._sets_panel.visible else await _under(_mid(ex._sets_b)))
 	ex.show_sets(false)
 	await _frames(4)
+	# a spice card pulled onto the tank's bubble dissolves into it (the bubble swells while it is held)
+	run.fuel = run.fuel_max() * 0.3
+	port.refresh()
+	await _frames(4)
+	var si := -1
+	for x in run.hand.size():
+		if run.spice_fill(x) > 0.0:
+			si = x
+			break
+	if si >= 0 and port.bubble != null:
+		var n0 := run.hand.size()
+		var f0 := run.fuel
+		var sa := _mid(ex._hcards[ex._order.find(si)])
+		var sb := _mid(port.bubble)
+		_touch(sa, true)
+		await _frames(2)
+		for q in 10:
+			_drag(sa.lerp(sb, (q + 1.0) / 10.0))
+			await _frames(1)
+		_check("a held spice card swells the bubble", port.bubble.preview > 0.0, str(port.bubble.preview))
+		_touch(sb, false)
+		await _frames(6)
+		_check("a spice card dropped on the bubble fills the tank", run.hand.size() == n0 - 1 and run.fuel > f0, "hand %d fuel %.1f -> %.1f" % [run.hand.size(), f0, run.fuel])
+		_check("the bubble settles after", port.bubble.preview == 0.0 and not ex.any())
+		_set_hand(7)
+		await _frames(6)
+	else:
+		_check("a spice card in the hand", false)
 	# an order posted here by a house this port serves, and one by another house (so its card has a course key)
 	var p := port.planet
 	var here_f := -2
