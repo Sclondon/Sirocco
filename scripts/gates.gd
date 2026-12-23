@@ -41,6 +41,13 @@ var out_from_star := 660.0 # each gate's middle at least this far from its star;
 var gate_days := 2.0 # days that pass going through, as for a short fold
 var portal_range := 700.0 # drawn through within this of the camera (beyond: a glow)
 var portal_scale := 0.5 # the portal picture's size, times the screen's
+# The tubes shrink far off like the stations (the user, 2026-12-22: "the tuber ship highliners also need to srhink when
+# far away"), measured from the NEAREST POINT OF THE HULL (the mouths are ~214 from the centre), straight or through
+# the live mouth: true size within gate_near of it (well before the ship can reach a mouth or wall, even folding,
+# since the fold drops out short of a gate), gate_min beyond gate_far, the same ratio for every unit flown between
+var gate_near := 200.0
+var gate_far := 2000.0
+var gate_min := 0.04
 var assist := 1.0 # how hard a ship lined up with a mouth is drawn onto the axis (0 none)
 var cam_shift := Vector3.ZERO # the ship has gone through and the camera not yet: the ship's place minus this is
 # where the camera follows (the gap between the two gates)
@@ -314,6 +321,25 @@ func seen(p: Vector3, q: Vector3) -> float:
 	if live >= 0:
 		d = minf(d, minf((p + offset(live)).distance_to(q), (p - offset(live)).distance_to(q)))
 	return d
+
+
+## How far p is from gate i's hull (0 inside the bore), straight or through the live mouth: what its drawn size
+## goes by.
+func hull_dist(i: int, p: Vector3) -> float:
+	var best := _hull_dist(i, p)
+	if live >= 0:
+		best = minf(best, minf(_hull_dist(i, p + offset(live)), _hull_dist(i, p - offset(live))))
+	return best
+
+
+func _hull_dist(i: int, p: Vector3) -> float:
+	var g := gates[i]
+	var ax: Vector3 = g["axis"]
+	var rel: Vector3 = p - (g["pos"] as Vector3)
+	rel.y = 0.0
+	var along := rel.dot(ax)
+	var off := Vector2(absf(along) - HALF, (rel - ax * along).length() - OUTER)
+	return Vector2(maxf(off.x, 0.0), maxf(off.y, 0.0)).length()
 
 
 ## How far the hull pushes a thing at p with radius pad out of its walls (zero if clear), for gate i.
@@ -590,7 +616,7 @@ func _process(delta: float) -> void:
 	for i in gates.size():
 		var g := gates[i]
 		var d := seen(from, g["pos"])
-		var k := main._shrink(d, main.shrink_near, main.shrink_far, main.shrink_min)
+		var k := pow(clampf(gate_min, 0.001, 1.0), clampf((hull_dist(i, from) - gate_near) / maxf(gate_far - gate_near, 1.0), 0.0, 1.0))
 		g["k"] = k
 		var n: Node3D = g["node"]
 		n.scale = Vector3.ONE * k
