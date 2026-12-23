@@ -258,6 +258,8 @@ func _on_view(at: Vector2) -> bool:
 	if hud == null:
 		return false
 	var bottom: float = hud.console.top() if hud.console != null and hud.console.is_visible_in_tree() else main.get_viewport().get_visible_rect().size.y
+	if hud.console != null and hud.console.has_method("plate_rect") and (hud.console.plate_rect() as Rect2).grow(12.0).has_point(at):
+		return false # (the Leave plate standing up out of the desk, af509's: its own key)
 	return at.y < bottom - 8.0 and at.y > 100.0
 
 
