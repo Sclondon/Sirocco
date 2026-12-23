@@ -34,7 +34,7 @@ const OUTPOST_MODEL := {"station": "station", "waystation": "station", "relay": 
 # station was 79 (bigger than its planet, radius 48-72). Now a quarter of a planet's radius (30 m across: under the
 # Barge carrier's 35 m height, twice the Drifter carrier's 15 m length).
 const STATION_R := 15.0 # capital stations and waystations: their rim on the plane (push), docking reaches 70 past it
-const SAT_R := {"relay": 3.0, "beacon": 0.6, "survey": 2.0} # half widths: the relay 6 m across (6.9 tall), the survey probe 4 (8.2 to its antenna tip), the beacon a 7.4 m spindle: about the Drifter carrier as drawn in orbit (7.5 of its 15 m)
+const SAT_R := {"relay": 3.0, "beacon": 1.2, "survey": 4.0} # half widths: the relay 6 m across (6.9 tall), the survey probe 8 (16 to its antenna tip; the user's favourite, doubled so its cameras read), the beacon a 15 m spindle: about the Drifter carrier as drawn in orbit (7.5 of its 15 m) or a little over
 const SAT_SCALE := 2.5 # retired, unused (the old satellites were drawn at this scale)
 # each house's engine glow (DESIGN.md, "Houses"), by the system it holds
 const HOUSE_GLOW := {
