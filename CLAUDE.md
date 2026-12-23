@@ -654,6 +654,12 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `tools/build_goods_v1.py`. Thin shapes went edge-on to a sliver while turning (a flat mask, side-on gears), so
   every good has depth from all sides. The beam material draws after the good (`render_priority` 1): the shader
   writes depth, and a beam sorted first hid what stood inside it. Check: `tools/trade_shots.gd` at 390x844.
+- **Modular ships** (the user, 2026-12-22): a separate system in `shipyard/` (part kit, joints, builder scene
+  `res://shipyard/builder.tscn`), not wired into the game and kept out of the export (`shipyard/*` in the exclude
+  filter). Everything is in DESIGN.md "Shipyard: modular ships". Rebuild the parts with
+  `shipyard/tools/build_parts.py` and then `--import`. Godot pulls textures out of a glb exported with materials,
+  so the parts are exported with none (`export_materials="NONE"`; the UVs survive) and given the shared material in
+  code.
 - **The ship viewer** (the user, 2026-12-21: "a shipviewer mode where you can check your components"):
   `scripts/ui/ship_viewer.gd` (`ShipViewer`, `Hud.open_viewer()`), your hull full screen and lit in its own
   SubViewport, turned by a drag, zoomed by a pinch or the wheel. Glowing markers on the engines (the hull's nozzles

@@ -206,6 +206,68 @@ stars, warmer and denser toward the core, coloured haze along the arms. Depth an
 Four upgrades, four levels each: hold (+15 units), hull (+40), engine (+9 speed from 40), guns (+6 damage, faster
 fire). Costs rise from about 400-600 to about 3600-4800. Repair costs 2 gold per hull point.
 
+### Shipyard: modular ships (the user's ask, 2026-12-22; the system and every number Claude's pick)
+The user: "a separate system where we can build modular space ships (still in this style), with real components like
+weapons, bodys, engines etc". Built on its own in `shipyard/`, not wired into the game. Nothing in it is loaded at
+start, and `shipyard/*` is in the web export's exclude filter. Open `res://shipyard/builder.tscn` to try it.
+- **Decision: typed snap points + a parts list as data + one merged mesh.** This is the usual way to do it (Starfield,
+  No Man's Sky, KSP-style builders: a typed attach point only takes a part of the same kind and size, so snapping
+  is predictable).
+  - Each part is a Blender-built glb with named Empties for its joints.
+  - A ship is only a list: part, parent, socket, mirror twin (`shipyard/ships/*.json`). Placements are worked out
+    from the joints and never stored, so a rebuilt part carries its children along.
+  - In play a finished ship would be ONE ArrayMesh with one shared material (`ShipPlan.merged_mesh()`): one draw
+    call and no new shader program.
+  - Alternatives:
+    - free placement with collision tests (harder to make look designed, fiddly on a phone);
+    - a hand-built model for each combination (what the fleet is; cannot grow);
+    - keeping each part a separate node in play (a draw call per part).
+  - Phone cost: a ship of 11-14 parts is 4.7-6.2k triangles (the fleet models are 7-10k). One extra texture is
+    shared by every part: a 512 px greyscale panel map, plus a 64 px palette and its glow map. The builder adds a
+    per-part mesh copy for tapping, and part pictures rendered once (13 frames at start).
+- **The joint standard:**
+  - **Plug:** every part has one, `<id>__plug_<type>_<size>`, at its origin. The Empty's axes are basis.y out of the
+    part toward its parent, and basis.z its "ref" (up for things on the front and back, forward for things on top or
+    the sides).
+  - **Sockets:** `<id>__sock_<type>_<size>_<n>[_R]`, each sitting on a raised steel octagon pad.
+  - **Types:** body, engine, weapon, cockpit, wing, utility.
+  - **Sizes:** S, M and L pads are 0.42, 0.72 and 1.12 m round.
+  - **Fit:** a plug fits a socket of the same type and size.
+  - **The seam:** the child's steel collar (16% wider, with a bronze band) sits flush on the pad and hides the seam.
+  - **Placement:** child = parent x socket x (half turn about the ref) x plug⁻¹, so they meet exactly.
+  - **Mirrored pairs:** only right-hand sockets are modelled (`_R`). The left twin (`_L`) is made by reflecting the
+    right-hand placement across the parent's own middle. A part on a mirrored part's socket follows the mirror,
+    so the pair always matches.
+  - **One part per place:** sockets on the same spot share it (a body's nose takes a cockpit OR a spinal weapon; its
+    tail takes an engine OR another body). A body chained behind another loses the front places its plug uses.
+  - Engines carry `glow_N` points (EngineGlow rows in `Parts.PARTS`), guns carry `muzzle_N`.
+- **Stats** are summed in the game's names: hold, tank, hull, guns, and burn (spice from the engines). Speed is
+  46 x thrust / mass, capped at 70, so a heavier ship needs more engine. They are sized so 6-14 parts land in the
+  fleet's ranges.
+- **Look:**
+  - The parts are built as one kit to match the approved fleet and houses: weathered concrete slabs, stepped plates,
+    bronze ribs and clamps, red-lit slots, amber window slits, and violet crystal lights.
+  - **Colour comes in two layers.** UV1 samples one texel of a role swatch in `shipyard/parts/palette.png` (12 roles;
+    `palette_emit.png` lights the glow, crystal, window and slot roles). UV2 is laid in Godot by box projection in
+    ship space, so `panel_detail.png` (plates on a 0.75 m grid, 6 m a tile) has one panel scale across every part
+    of any ship.
+- **Files:**
+  - `shipyard/tools/build_parts.py` (Blender, ~40 s): builds the 13 parts into `shipyard/parts/*.glb` and
+    `shipyard/art/parts.blend`. It checks every closed shell for open edges and inside-out faces by ray parity.
+  - `scripts/parts.gd` holds the data and loader, `scripts/ship_plan.gd` the assembly, mirror, undo data, stats and
+    merge.
+  - `scripts/builder.gd` + `tray.gd` are the builder: portrait; the ship turns in the middle; parts sit in a
+    scrolling tray; tap or drag a part up and its open sockets light; tap a part on the ship to remove it with
+    everything on it; mirror is on by default; there is undo, the example ships, save to `user://shipyard/`, and
+    stat bars.
+  - `shipyard/tools/sheets.gd` renders the parts and ships sheets and checks the joints: gap, facing, and parts
+    poking into each other.
+- **Known limits:**
+  - Nothing yet stops two parts on different sockets from overlapping. Example: small engines on a Spine's sponsons
+    point into a Block chained behind it. The poke check in `sheets.gd` finds these for saved ships; the builder
+    does not.
+  - Engines are meant for rear sockets only (the plume points aft).
+
 ### Hulls (the fleet in play: which ship is the player's is the user's call, the rest Claude's)
 The player starts in the user's top-left ship (Drifter). A third shipyard tab lists every hull as a small turning
 model, its four stats as bars (with the upgrades you own) and its price. Upgrades stack on the hull's base values

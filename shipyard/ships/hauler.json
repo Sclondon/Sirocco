@@ -1,0 +1,89 @@
+{
+	"name": "hauler",
+	"parts": [
+		{
+			"id": 0,
+			"part": "hull_spine",
+			"parent": -1,
+			"socket": "",
+			"twin": -1
+		},
+		{
+			"id": 1,
+			"part": "cockpit_visor",
+			"parent": 0,
+			"socket": "sock_cockpit_M_0",
+			"twin": -1
+		},
+		{
+			"id": 2,
+			"part": "hull_block",
+			"parent": 0,
+			"socket": "sock_body_M_0",
+			"twin": -1
+		},
+		{
+			"id": 3,
+			"part": "engine_bell",
+			"parent": 2,
+			"socket": "sock_engine_L_0",
+			"twin": -1
+		},
+		{
+			"id": 4,
+			"part": "engine_pod",
+			"parent": 2,
+			"socket": "sock_engine_S_0_R",
+			"twin": 5
+		},
+		{
+			"id": 5,
+			"part": "engine_pod",
+			"parent": 2,
+			"socket": "sock_engine_S_0_L",
+			"twin": 4
+		},
+		{
+			"id": 6,
+			"part": "engine_pod",
+			"parent": 2,
+			"socket": "sock_engine_S_1_R",
+			"twin": 7
+		},
+		{
+			"id": 7,
+			"part": "engine_pod",
+			"parent": 2,
+			"socket": "sock_engine_S_1_L",
+			"twin": 6
+		},
+		{
+			"id": 8,
+			"part": "cockpit_spire",
+			"parent": 2,
+			"socket": "sock_cockpit_S_0",
+			"twin": -1
+		},
+		{
+			"id": 9,
+			"part": "pod_sensor",
+			"parent": 2,
+			"socket": "sock_utility_S_0_R",
+			"twin": 10
+		},
+		{
+			"id": 10,
+			"part": "pod_sensor",
+			"parent": 2,
+			"socket": "sock_utility_S_0_L",
+			"twin": 9
+		},
+		{
+			"id": 11,
+			"part": "weapon_turret",
+			"parent": 0,
+			"socket": "sock_weapon_S_0",
+			"twin": -1
+		}
+	]
+}
