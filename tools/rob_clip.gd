@@ -108,9 +108,13 @@ func _run() -> void:
 		run.traders.tick()
 	for i in 10:
 		await process_frame
+	if downed:
+		await _downed_run(run, pir)
+		quit()
+		return
 	# the start: behind a lane trader in open space (the one time place and heading are set)
 	var g: Dictionary = {}
-	for tries in 30:
+	for tries in 80:
 		for k in main.lanes.groups:
 			if not k.has("lt") or k.get("away", false) or (run.traders.list[int(k.lt)].hand as Array).size() < 1:
 				continue
@@ -118,6 +122,15 @@ func _run() -> void:
 			if float(run.traders.list[int(k.lt)].eta) - run.day < 1.0: # (mid-leg: not about to land)
 				continue
 			if p.length() < 1800.0: # (clear of the core's bulge and the black hole)
+				continue
+			var by_tube := false # (no highliner in the frame)
+			for gt in main.gates.gates:
+				if (gt.pos as Vector3).distance_to(p) < 1000.0:
+					by_tube = true
+			for wk in main.wonders.count(): # (nor a nebula or pulsar behind it)
+				if main.wonders.pos(wk).distance_to(p) < 1000.0:
+					by_tube = true
+			if by_tube:
 				continue
 			if pir._body_near(p) != Vector3.INF or pir._body_near(p + (k.get("fwd", Vector3.FORWARD) as Vector3) * 400.0) != Vector3.INF:
 				continue
@@ -156,7 +169,7 @@ func _run() -> void:
 			fw = -m.global_basis.z
 			fw.y = 0.0
 			fw = fw.normalized()
-			main.ship.position = m.global_position - fw * 120.0 + Vector3(-fw.z, 0.0, fw.x) * 20.0
+			main.ship.position = m.global_position - fw * 95.0 + Vector3(-fw.z, 0.0, fw.x) * 15.0
 			main.ship.heading = atan2(-fw.x, -fw.z)
 			main.ship.rotation.y = main.ship.heading
 			main.ship.speed = main.run.max_speed() * 0.8
@@ -168,7 +181,7 @@ func _run() -> void:
 		print("ROB trader not drawn")
 		quit()
 		return
-	for i in 40: # (the thumb already on the stick, following it, before the film starts)
+	for i in 120: # (the camera settled and the thumb already on the stick, following it, before the film starts)
 		_steer_at(n.global_position, 0.9)
 		await process_frame
 	print("ROB start trader %d hand %d" % [lt, (th.hand as Array).size()])
@@ -181,7 +194,13 @@ func _run() -> void:
 	var engaged := false
 	var wreck_at := Vector3.INF
 	var hand0: int = (run.hand as Array).size()
+	var end_f := -1
+	var px_min := INF
+	var px_low := 0
+	var px_n := 0
 	for f in frames:
+		if end_f >= 0 and f >= end_f:
+			break
 		var t := f / 60.0
 		var v: Dictionary = pir.victims[0] if not pir.victims.is_empty() else {}
 		var tgt: Vector3 = Vector3.INF
@@ -205,12 +224,19 @@ func _run() -> void:
 					wreck_at = pir._wrecks[id].at
 					print("ROB t=%.1f killed, %d cards loose" % [t, run.book_cards(int(id)).size()])
 			killed_at = f
+		# the target as drawn on screen, every frame (its box's corners projected)
+		var tg: Node3D = pir.fight.target
+		var px := -1.0
+		if tg != null and is_instance_valid(tg):
+			var sr: Rect2 = pir.fight.screen_rect(tg)
+			if sr.has_area():
+				px = maxf(sr.size.x, sr.size.y)
+			if px > 0.0 and tg.global_position.distance_to(main.ship.position) < 260.0:
+				px_n += 1
+				px_min = minf(px_min, px)
+				if px < 60.0:
+					px_low += 1
 		if f % 30 == 0:
-			var tg: Node3D = pir.fight.target
-			var px := -1.0
-			if tg != null and is_instance_valid(tg) and not main.cam.is_position_behind(tg.global_position):
-				var l: float = pir.fight.length_of(tg) * tg.scale.x
-				px = main.cam.unproject_position(tg.global_position).distance_to(main.cam.unproject_position(tg.global_position + main.cam.global_basis.x * l))
 			if tg != null and is_instance_valid(tg):
 				print("ROB   target %s visible %s victims %d lane-node %s n.visible %s state %d" % [tg.get_class(), str(tg.visible), pir.victims.size(), str(tg == n), str(n.visible if is_instance_valid(n) else false), main.state])
 			print("ROB t=%.1f target %s px %.0f dist %.0f shield %s hand %d" % [t, str(tg != null), px, tgt.distance_to(main.ship.position) if tgt != Vector3.INF else -1.0, str(v.get("shield", -1)), (run.hand as Array).size()])
@@ -219,11 +245,14 @@ func _run() -> void:
 			_fire(false)
 			if pir._wrecks.is_empty() or run.space() <= 0:
 				_stick(0.0, 0.7) # (all taken: fly on)
+				if end_f < 0:
+					end_f = f + 60 # (the film ends a second after the scoop)
+					print("ROB t=%.1f scooped, hand %d" % [t, (run.hand as Array).size()])
 			else:
 				_steer_at(wreck_at, 0.8)
 		elif tgt != Vector3.INF:
 			var d: float = main.ship.position.distance_to(tgt)
-			var off: float = _steer_at(tgt, 1.0 if d > 110.0 else (0.5 if d > 80.0 else 0.15))
+			var off: float = _steer_at(tgt, 1.0 if d > 75.0 else (0.5 if d > 55.0 else 0.15)) # (close behind it: nearer reads better than bigger)
 			if not v.is_empty() and bool(v.pleaded) and plea_t < 0.0:
 				plea_t = t
 				print("ROB t=%.1f plea" % t)
@@ -231,5 +260,75 @@ func _run() -> void:
 			_fire(t > 1.6 and off < 0.6 and d < 260.0 and not hold)
 		await _frame()
 	_fire(false)
+	print("ROB px: target in range %d frames, smallest %.0f px, %d frames under 60" % [px_n, px_min, px_low])
 	print("ROB end: hand %d -> %d, victims %d, wrecks %d, killed at %.1f" % [hand0, (run.hand as Array).size(), pir.victims.size(), pir._wrecks.size(), killed_at / 60.0])
 	quit()
+
+
+## Being robbed, by fake thumbs: placed once in open space with a band of two ahead and the shield low; the thumb
+## steers gently at the marked raider and never fires; the band breaks the shield, the last hit, the line of light,
+## the hand taken, the box; the film ends 1.5 s after the box.
+func _downed_run(run, pir: Piracy) -> void:
+	var spot := Vector3.INF
+	for k in 400:
+		var a := k * 2.399
+		var p := Vector3(cos(a), 0.0, sin(a)) * (2500.0 + k * 9.0)
+		if pir._body_near(p) == Vector3.INF and main.traffic._clear(p, 900.0):
+			var ok := true
+			for g in main.gates.gates:
+				if (g.pos as Vector3).distance_to(p) < 1600.0:
+					ok = false
+			for wk in main.wonders.count():
+				if main.wonders.pos(wk).distance_to(p) < 1000.0:
+					ok = false
+			if ok:
+				spot = p
+				break
+	main.ship.position = spot
+	main.ship.heading = 0.6
+	main.ship.rotation.y = main.ship.heading
+	main.ship.speed = main.run.max_speed() * 0.4
+	while (run.hand as Array).size() < 5:
+		run.hand.append(run.hand[0] if not (run.hand as Array).is_empty() else 4)
+	for i in 120: # (the camera settled, the thumb on the stick)
+		_stick(0.0, 0.4)
+		await process_frame
+	for j in 2:
+		var pr := Pirate.new()
+		pr.setup(Models.fleet(Data.PIRATE_MODEL))
+		pr.position = main.ship.position + main.ship.forward() * 230.0 + main.ship.right() * (j * 2 - 1) * 40.0
+		pr.hp = 25.0 + run.day * 0.35
+		pr.damage = 5.0 + run.day / 25.0
+		main.add_child(pr)
+		main.pirates.append(pr)
+	var boxed := -1
+	var hit := false
+	var broke := false
+	var down := false
+	for f in int(maxf(secs, 30.0) * 60.0):
+		var t := f / 60.0
+		if not hit and run.shield < run.shield_max() - 0.01:
+			hit = true # (the film's shield starts low at the first hit, so it is short)
+			run.shield = run.shield_max() * 0.35
+			print("ROB t=%.1f first hit" % t)
+		if not broke and run.shield <= 0.0:
+			broke = true
+			print("ROB t=%.1f shield down" % t)
+		if not down and not pir._down.is_empty():
+			down = true
+			print("ROB t=%.1f last hit: being robbed, %d cards" % [t, (pir._down.get("cards", []) as Array).size()])
+		if boxed < 0 and main.talk != null and main.talk.is_open():
+			boxed = f
+			print("ROB t=%.1f the box, hand %d" % [t, (run.hand as Array).size()])
+		if boxed >= 0 and f - boxed > 90:
+			break
+		var tg: Node3D = pir.fight.target
+		if main.state == Main.S.FLY and tg != null and is_instance_valid(tg):
+			_steer_at(tg.global_position, 0.35)
+		elif main.state == Main.S.FLY:
+			_stick(0.0, 0.35)
+		if f % 30 == 0:
+			print("ROB t=%.1f shield %.0f state %d pirates %d" % [t, run.shield, main.state, main.pirates.size()])
+		await _frame()
+	_fire(false)
+	print("ROB downed end: broke %s, robbed %s, box %s" % [str(broke), str(down), str(boxed >= 0)])

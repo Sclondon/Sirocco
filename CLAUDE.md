@@ -922,8 +922,10 @@ regeneration (`git checkout -- <file>`, then `--import`).
   `Lanes.tow`). **The player's hand** (`run.hand`, up to 12) hangs in one line behind the stern, read from the chase
   camera as a column down the screen from the engines to the console, each nearer card over the lower part of the
   one before, like a column in solitaire (first card of the hand at the ship). The room is worked out on the screen
-  (the band between the stern and `hud.console.top()`; cards about one size on screen, a touch larger toward you,
-  smaller and tighter for a bigger hand) and carried back into the world as link lengths; the cards hang on those
+  (the band between the stern and `hud.console.top()` as a hand of `SIZE_OF` (3) would fill it: one card size and
+  one spacing whatever the count, a touch larger toward you; a longer hand runs on down behind the desk, never shrunk
+  or faded: the user, 2026-12-23, "The cards shouldn't shrink to show the whole hand its fine if they get hidden by
+  the panel"; while the fuel bubble lights spice cards the spacing closes up so all are in view) and carried back into the world as link lengths; the cards hang on those
   links follow-the-leader, so turns swing the tail out like a train, a dodge whips it, a stop slackens it and a
   fold pulls it straight. Each card lies turned about the view axis left, right, left (`LAY`, ~9 degrees, plus a
   small fixed turn by its value) and shifted the same way so its corner peeks out; the turn belongs to the card
@@ -1002,36 +1004,51 @@ regeneration (`git checkout -- <file>`, then `--import`).
   - **One target**: the hostile ship nearest the nose within 0.7 rad and 320 m, kept while it lives and is within
     480 m. A short tap on any ship drawn on screen picks it instead (`_input`, `ship_at`), a peaceful trader too, so
     you can choose to rob it. Firing on a marked lane trader hands the mark to the victim. The mark (`_Mark`, its
-    own CanvasLayer): a ring round the ship as drawn, its shield as an arc round the ring, an arrow at the edge of
+    own CanvasLayer): a ring round the ship as drawn (`screen_rect`: its box's corners projected), its shield as an
+    arc right round the hull inside the ring (hits spark small on the shield where they land, not over the ship), an arrow at the edge of
     the play band when it is off screen. Markers' own ring is a03f647's (told to skip `fight.target`).
   - **Drawn large**: hostile ships and victims in a fight are scaled at least `K` (1.5) and enough to be `MIN_PX`
-    (70) long on screen, at most `K_MAX` (8), eased (`fight_k`, `length_of`). Their towed cards keep their own size
+    (90) across on screen as measured each frame (`screen_rect`), at most `K_MAX` (8), eased (`fight_k`, `GROW` 4/s).
+    A marked lane ship not yet shot is grown the same way through its meta `fight_k`, which `Lanes` multiplies into
+    its size. rob_clip measures it every frame: 90 px in range, under 60 only in the 0.15 s it grows after the tap. Their towed cards keep their own size
     (the tow's `k`). Hit reach grows with the scale (`hit_reach`).
   - **Aim help** (`aim`, `bend`): your shots lead the target within 0.8 rad and 320 m and bend toward it at up to
     1.6 rad/s. An aimed shot passes over its target's own towed cards to the hull (`Piracy.hit(..., aimed)`): in a
     chase the cards stream back between you, and the shots burned the prize. Cards burn to shots fired with no mark.
-  - **Raiders in turns** (`mark_for`, called by Main's `_step_pirates`): one makes a run at you (60% of its speed,
-    firing 0.3x its interval), breaks off to its side at 1.3 gaps or after 6 s, and the next starts as it breaks; the
-    rest wait at stations 150 ahead, either side. A day-one band of three on a still ship takes the shield in ~19-21 s
-    now (was 7-10 s with all three at once); piracy_check's floor (6 s) still holds.
-  - **The robbery is a chase** (`Piracy._flee`): the trader runs nearly straight ahead of you at `CHASE_K` (0.85) of
-    your top speed, weaving `WEAVE` (0.3 rad), away from any planet or sun nearer than `OPEN_SPACE` (500). When
-    its shield breaks it pleads at once and drops a card, crawls for `PLEA_SLOW` (3 s), and no shot ends it for
+  - **Raiders in turns** (`mark_for`, called by Main's `_step_pirates`): one makes a run at you (60% of its speed),
+    and only it fires (`fires`: within `RUN_REACH` 170, nose within 0.7 rad, every `RUN_EVERY` 0.9 s); it breaks off
+    to its side at 1.3 gaps or after 6 s, and the next sets off `HAND_ON` (1.5 s) before that or as the first nears,
+    so there is no lull for the shield to refill in (it waits 3 s). The rest wait at stations 150 ahead, either side.
+    `tools/band_check.gd` (a still Drifter in open space, nothing else about; bands of two and three from four
+    sides): every run breaks the shield, ~10-12 s under fire (~16-18 s from the band showing at 300 m), longest lull
+    2-3.4 s; fails 0. Before the hand-on, two of eight runs took 26-30 s (lulls of 4.7 s let it refill).
+  - **No box opens during a fight** (the coordinator, 2026-12-23: a rule for the game): `Fight.in_fight()` (a
+    hostile within 480, a victim, or being robbed) is read by `Traffic.in_fight`, which `Traffic._free` (every
+    hail, inspection and pirate meeting) and Main's envoy offer (`_take_news`) wait on.
+  - **Bands** (`Traffic._try_pirates`): two ships early, three from day 40 (`PIRATES_MAX` 3, spice convoys and
+    pirate country included), and only in open space (`AMBUSH_OPEN`, 500 from any planet's or sun's surface).
+  - **The robbery is a chase** (`Piracy._flee`): the trader runs nearly straight ahead of you at `CHASE_K` (0.72; you close to ~60-75 m) of
+    your top speed, weaving `WEAVE` (0.3 rad), away from any planet or sun nearer than `OPEN_SPACE` (500). Its shield (`TRADER_SHIELD` 160, freighters 230) lasts ~4.7 s of
+    your aimed fire on day one. When it breaks it pleads at once and drops a card, crawls for `PLEA_SLOW` (3 s), and no shot ends it for
     `PLEA_GRACE` (1 s); left alone `LET_GO` (5 s) it runs for good. Killed: fireball, flash and ring of fire, its
-    cards hung in a ring `RING_R` (16) round the wreck (`_ring`), drawn in toward you as you near (`DRAW_IN`); loose
+    cards hung in a ring `RING_R` (16) round the wreck (`_ring`), drawn in toward you as you near (`DRAW_IN`), then each flies in an arc to the tail of your line
+    (`CardTow.fly`'s `arc`) with a small flash where it leaves and where it joins; loose
     cards are drawn `CardTow.LOOSE_H` (8 m) high.
   - **Patrols answer later**: a seen deed brings at most `ANSWER_MAX` (2) of that side's warships, `ANSWER_WAIT`
     (10 s) later, from out of sight ahead and to one side (`_answers_step`).
   - **Being robbed is one moment** (`player_downed`, `_downing`, `_Cine`): the game holds (Main's POPUP state,
     every shot cleared), the camera eases back to frame your ship and the thief (`_Cine`, process_priority 1000);
-    ONE pirate comes to the middle distance ahead, large, and throws a line of light onto your cable (`fight.beam`);
+    ONE pirate comes to the middle distance ahead, large (1.3x its fight size), and throws a line of light onto your cable (`fight.beam`);
     the cards fly one by one but all in view (0.7-1.5 s) into a line behind it; it turns and flies off (from 1.7 s);
     the box at 2.6 s. Shot down by anyone else the hand burns card by card.
   - The camera (`frame()`, read by Main's `_follow_cam`; a785 told): up to 1.3x back with the target far, turned
     toward it at most 0.3 rad at 0.45 rad/s, eased in and out, never a swing.
   - Film: `tools/rob_clip.gd` (fake thumbs only: a thumb on the stick steers, a tap marks, fire is held; the ship's
     place and heading are set once, at the start behind a lane trader in open space; true speed; frames every 0.5 s in
-    `half/` and every 2nd frame in `all/`). Clips of play are made only this way (the coordinator, 2026-12-23).
+    `half/` and every 2nd frame in `all/`; the trader is picked 1000+ from tubes and destinations; filming starts
+    after 2 s with the camera settled and ends 1 s after the scoop; `ROB px` the per-frame size). `--downed`: being
+    robbed (two raiders, your thumb steering gently, never firing; the shield set to 35% at the first hit so the film
+    is short): attack, break, last hit, the line of light, the hand taken, the box. Clips of play are made only this way (the coordinator, 2026-12-23).
   Numbers Claude's.
 - **Spice is fuel** (the user, 2026-12-21; DESIGN.md "Spice is fuel"): `RunState.fuel` / `fuel_max()` / `dry()` /
   `burn()` / `fill(p)` / `fill_cost(p)` / `tow_cost(d)`, `Data.burn`, `Data.SPICE`, `Data.spice_worlds()`,

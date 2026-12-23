@@ -23,9 +23,9 @@ extends Node
 ##   - Bounty hunters while run.bounty >= 1. No pirates near home in the first days (Traffic).
 ## Looks: Fx's rings and flashes, CardTow's cards. Numbers Claude's.
 
-const TRADER_SHIELD := 14.0
+const TRADER_SHIELD := 160.0 # ~5 s of your fire on day one: a fight to watch (the coordinator, 2026-12-23)
 const TRADER_HP := 22.0
-const FREIGHT_SHIELD := 24.0
+const FREIGHT_SHIELD := 230.0
 const FREIGHT_HP := 45.0
 const NPC_REST := 5.0 # seconds without a hit before a victim's shield comes back
 const NPC_CHARGE := 4.0 # its shield a second, then
@@ -39,7 +39,7 @@ const WRECK_LIFE := 60.0
 const WRECK_LEAVE := 1200.0
 const HUNT_GAP := 90.0
 const DOWN_TIME := 2.6 # being robbed, from the hit to the box: the thief's line, the cards leaving, its getaway
-const CHASE_K := 0.85 # a trader you fire on runs at this share of your top speed, nearly straight ahead of you
+const CHASE_K := 0.72 # a trader you fire on runs at this share of your top speed, nearly straight ahead of you
 const WEAVE := 0.3 # ... weaving this much (rad) either side of its line
 const PLEA_SLOW := 3.0 # pleading it slows to a crawl this long: let it go, or fire
 const PLEA_GRACE := 1.0 # from its plea no shot ends it for this long
@@ -202,7 +202,7 @@ func _downing(delta: float) -> void:
 		thief.position = (d.from as Vector3).lerp(spot, u)
 		var want_h := atan2(-f.x, -f.z)
 		thief.heading = lerp_angle(float(d.heading), want_h, u)
-		thief.scale = Vector3.ONE * lerpf(thief.scale.x, Fight.K * 1.25, minf(1.0, delta * 4.0))
+		thief.scale = Vector3.ONE * lerpf(thief.scale.x, maxf(Fight.K * 1.25, fight.fight_k(thief) * 1.3), minf(1.0, delta * 4.0)) # (large: the star of the moment)
 		if t > 1.7: # its getaway: off ahead and a little aside, faster and faster
 			var go := t - 1.7
 			thief.position = spot + (f + Vector3(-f.z, 0.0, f.x) * float(d.side) * 0.25).normalized() * (40.0 * go * go + 25.0 * go)
@@ -424,7 +424,9 @@ func _damage(v: Dictionary, dmg: float, at: Vector3) -> void:
 		var take := minf(v.shield, dmg)
 		v.shield -= take
 		dmg -= take
-		Fx.burst(main, at, "ring", Color(0.5, 0.8, 1.0) * 1.3, _radius(n, String(v.model)) * 2.5, 0.3, 0.5, 1.1)
+		var on: Vector3 = n.position + (at - n.position).limit_length(_radius(n, String(v.model)) * 0.8) # (a spark on the shield where it was hit)
+		Fx.burst(main, on, "flash", Color(0.55, 0.85, 1.0) * 1.8, _radius(n, String(v.model)) * 0.7, 0.18, 0.5, 1.2)
+		Fx.burst(main, on, "ring", Color(0.5, 0.8, 1.0) * 1.2, _radius(n, String(v.model)) * 0.9, 0.25, 0.4, 1.0)
 		if v.shield <= 0.0 and v.kind == "trader" and v.call_t < 0.0:
 			v.call_t = CALL_DELAY # (its call for help goes out unless it dies first)
 		return
@@ -692,12 +694,12 @@ func _flee(v: Dictionary, n: Pirate, delta: float) -> void:
 	var away2 := n.position - me
 	away2.y = 0.0
 	if away2.length() > 1.0 and dir.dot(away2.normalized()) < 0.2:
-		dir = dir.slerp(away2.normalized(), minf(1.0, delta * 0.8)).normalized()
+		dir = _toward(dir, away2.normalized(), minf(1.0, delta * 0.8))
 	var b := _body_near(n.position)
 	if b != Vector3.INF:
 		var off := n.position - b
 		off.y = 0.0
-		dir = dir.slerp(off.normalized(), minf(1.0, delta * 1.2)).normalized()
+		dir = _toward(dir, off.normalized(), minf(1.0, delta * 1.2))
 	v.dir = dir
 	var weave := sin(_now * 0.9 + float(v.phase)) * WEAVE
 	var frac := 1.0
@@ -708,6 +710,12 @@ func _flee(v: Dictionary, n: Pirate, delta: float) -> void:
 		frac = 1.35 # (let go: it runs for good)
 	n.max_speed = main.run.max_speed() * CHASE_K
 	n.cruise(delta, n.position + dir.rotated(Vector3.UP, weave) * 120.0, frac)
+
+
+## a eased toward b by t, kept a unit (a lerp: a slerp between opposite ways has no axis).
+static func _toward(a: Vector3, b: Vector3, t: float) -> Vector3:
+	var c := a.lerp(b, t)
+	return c.normalized() if c.length() > 0.001 else b
 
 
 ## The nearest planet's or sun's centre within OPEN_SPACE of its surface from p, or Vector3.INF.
@@ -853,8 +861,14 @@ func _scoop(_delta: float) -> void:
 					main.hud.toast("warn", "Hold full", Icon.AMBER)
 				break
 			var got := run.book_take(id, k)
+			var line: Dictionary = lanes.tow.line_of(-1)
+			var tail: Vector3 = (line.pts as Array)[-1] if not line.is_empty() and not (line.pts as Array).is_empty() else me
 			for c: int in got:
-				lanes.tow.fly(c, q, me, 0.3, 4.0)
+				# in an arc to the tail of your line, a small flash where it leaves and where it joins
+				Fx.burst(main, q, "flash", Color(1.0, 0.9, 0.6) * 1.6, 6.0, 0.2, 0.4, 1.2)
+				lanes.tow.fly(c, q, tail, 0.45, 4.0, false, 10.0)
+				var fx_at := tail
+				get_tree().create_timer(0.45).timeout.connect(func(): Fx.burst(main, fx_at, "flash", Color(1.0, 0.9, 0.6) * 1.6, 7.0, 0.22, 0.4, 1.3))
 				main.hud.toast("check", "+1", Color(0.5, 0.95, 0.7))
 			(lw.offs as Array).remove_at(k)
 			break

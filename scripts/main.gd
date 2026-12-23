@@ -1880,13 +1880,16 @@ func _step_pirates(delta: float) -> void:
 			mark_vel = f["vel"]
 			p.gap = 8.0
 		var may_fire := true
-		if f.is_empty() and lanes != null and lanes.piracy != null:
+		var turns := f.is_empty() and lanes != null and lanes.piracy != null
+		if turns:
 			# raiders attack in turns from ahead, a run-in and a break, the rest waiting where you can see them (Fight)
 			var mk: Array = lanes.piracy.fight.mark_for(p, delta)
 			mark = mk[0]
 			mark_vel = mk[1]
 			may_fire = mk[2]
 		var fire := p.step(delta, mark, mark_vel) and may_fire
+		if turns:
+			fire = lanes.piracy.fight.fires(p, delta) # (only the raider on its run, at its own rate: Fight)
 		_push_out(p, 5.0)
 		if fire:
 			mark = ship.position # (a run-in fires at you)
@@ -2440,7 +2443,7 @@ func _bot_port(delta: float) -> void:
 ## The territory game's news (RunState.news): one line each, a toast, never a pop-up; and when a system changed hands,
 ## its capital station is repainted (Lanes.refresh_factions; fleets re-dress on their own at trip ends).
 func _take_news() -> void:
-	if state == S.FLY and not run.bribe_offer().is_empty():
+	if state == S.FLY and not (traffic != null and traffic.in_fight()) and not run.bribe_offer().is_empty(): # (never during a fight)
 		meet_envoy(run.offer)
 	if run.news.is_empty():
 		return

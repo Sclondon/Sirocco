@@ -1208,7 +1208,8 @@ func _process(delta: float) -> void:
 		else:
 			n.rotation = Vector3(0.0, atan2(-f.x, -f.z), 0.0)
 		_heat(n, float(m["heat"]))
-		var s := FarSize.model_k(float(e[0])) * float(m["cap"]) * float(g["ke"]) * float(m["dock"])
+		var s := FarSize.model_k(float(e[0])) * float(m["cap"]) * float(g["ke"]) * float(m["dock"]) \
+			* float(n.get_meta("fight_k", 1.0)) # (drawn larger while it is the fight's target: Fight._grow)
 		n.scale = Vector3.ONE * maxf(s, 0.001)
 		# sized by the distance through a live gate mouth when that is shorter: then it is drawn for the portal's view
 		# only, so the main view doesn't show it full size far off beyond the mouth

@@ -11,9 +11,9 @@ extends Node
 ## _step_pirates (mark_for), _follow_cam (frame).
 
 const K := 1.5 # hostile ships in a fight are drawn at least this times their model ...
-const MIN_PX := 70.0 # ... and at least this long on screen (px), up to K_MAX: so the target reads on a phone
+const MIN_PX := 90.0 # ... and at least this long on screen (px), up to K_MAX: so the target reads on a phone
 const K_MAX := 8.0
-const GROW := 1.6 # how fast (a second) a ship grows to its fight size, and back
+const GROW := 4.0 # how fast (a second) a ship grows to its fight size, and back
 const PICK_CONE := 0.7 # a ship within this of the nose (rad) and PICK_REACH becomes the target by itself
 const PICK_REACH := 320.0
 const LOSE_REACH := 480.0 # a target further off than this is let go
@@ -26,12 +26,15 @@ const STATION_SIDE := 90.0 # ... and this far either side (more for the second a
 const RUN_MAX := 6.0 # a run-in lasts at most this long
 const BREAK_TIME := 2.5 # then it peels off to the side and back out ahead
 const WAIT_MIN := 0.6 # the next raider waits at least this long before its run
+const RUN_REACH := 170.0 # a raider on its run fires from this far ...
+const RUN_EVERY := 0.9 # ... this often (a day-one band of two or three takes a still Drifter's shield in ~12-15 s)
+const HAND_ON := 1.5 # the next raider sets off this long before a run's time is up (or as it nears you)
 const RUN_SPEED := 0.6 # ... and closes at this share of its top speed
-const RUN_FIRE := 0.3 # on its run a raider fires this times as often as it would (one at a time, the band hits as hard as a swarm did)
 
 var main: Main
 var piracy: Piracy
 var target: Node3D = null
+var _lane_big: Node3D = null # the lane ship drawn large as the target (its meta fight_k)
 var _tap_pin := false # the target was picked by a tap (kept while it lives and is near)
 var _roles := {} # Pirate -> {state, t, side}
 var _turn: Pirate = null # the raider on its run (one at a time)
@@ -121,27 +124,59 @@ func _grow(delta: float) -> void:
 		if is_instance_valid(p):
 			var k := fight_k(p) if fighting.has(p) else 1.0
 			p.scale = Vector3.ONE * move_toward(p.scale.x, k, GROW * k * delta)
+	var vs := {}
 	for v in piracy.victims:
 		if is_instance_valid(v.node):
 			var n: Node3D = v.node
+			vs[n] = true
+			if n.has_meta("fight_k"): # (its size is set here now, from where it is drawn)
+				n.remove_meta("fight_k")
 			var k := fight_k(n)
 			n.scale = Vector3.ONE * move_toward(n.scale.x, k, GROW * k * delta)
+	# a lane ship marked but not yet shot: Lanes sizes it each frame, times its meta "fight_k" (eased here), so it is
+	# drawn as large as a ship in the fight while marked within reach
+	var ln: Node3D = target if target != null and is_instance_valid(target) and not target is Pirate and not vs.has(target) else null
+	if _lane_big != null and is_instance_valid(_lane_big) and _lane_big != ln:
+		_lane_big.remove_meta("fight_k")
+	_lane_big = ln
+	if ln != null:
+		var cur := float(ln.get_meta("fight_k", 1.0))
+		var base := ln.scale.x / cur
+		var want := 1.0
+		if base > 0.5 and ln.global_position.distance_to(main.ship.position) < LOSE_REACH:
+			want = fight_k(ln) / base
+		ln.set_meta("fight_k", move_toward(cur, want, GROW * want * delta))
 
 
-## The size a ship in the fight is drawn at: K, or more so it is MIN_PX long on screen where it is (at most K_MAX).
+## The size a ship in the fight is drawn at: K, or more so it is MIN_PX across on screen as drawn now (its box's
+## corners projected), at most K_MAX. Measured on screen, not worked out from a factor.
 func fight_k(n: Node3D) -> float:
+	var r := screen_rect(n)
+	if not r.has_area():
+		return maxf(n.scale.x, K)
+	return clampf(n.scale.x * MIN_PX / maxf(r.size.x, r.size.y), K, K_MAX)
+
+
+## Where ship n is drawn on screen: the rect round its hull's box, corners projected (empty when behind the camera).
+func screen_rect(n: Node3D) -> Rect2:
 	var cam := main.cam
 	if cam == null or cam.is_position_behind(n.global_position):
-		return K
-	var p := n.global_position
-	var ppm := cam.unproject_position(p).distance_to(cam.unproject_position(p + cam.global_basis.x)) # px a metre there
-	return clampf(MIN_PX / maxf(length_of(n) * ppm, 0.01), K, K_MAX)
+		return Rect2()
+	var b := box_of(n)
+	var r := Rect2()
+	for k in 8:
+		var q := n.global_transform * b.get_endpoint(k)
+		if cam.is_position_behind(q):
+			return Rect2()
+		var sp := cam.unproject_position(q)
+		r = Rect2(sp, Vector2.ZERO) if k == 0 else r.expand(sp)
+	return r
 
 
-## A ship's model length at node scale 1 (measured once, near, where its model is at true size).
-func length_of(n: Node3D) -> float:
-	if n.has_meta("flen"):
-		return float(n.get_meta("flen"))
+## A ship's hull box in its own frame at node scale 1 (measured once, near, where its model is at true size).
+func box_of(n: Node3D) -> AABB:
+	if n.has_meta("fbox"):
+		return n.get_meta("fbox")
 	var box := AABB()
 	var first := true
 	var inv := n.global_transform.affine_inverse()
@@ -153,11 +188,31 @@ func length_of(n: Node3D) -> float:
 		var b := (inv * m.global_transform) * m.get_aabb()
 		box = b if first else box.merge(b)
 		first = false
-	var l := maxf(box.size.x, box.size.z) if not first else 8.0
-	l = clampf(l, 3.0, 60.0)
+	if first:
+		box = AABB(Vector3(-2, -1, -4), Vector3(4, 2, 8))
 	if n.global_position.distance_to(main.ship.position) < FarSize.NEAR * 0.8:
-		n.set_meta("flen", l)
-	return l
+		n.set_meta("fbox", box)
+	return box
+
+
+## A ship's hull length at node scale 1.
+func length_of(n: Node3D) -> float:
+	var b := box_of(n)
+	return clampf(maxf(b.size.x, b.size.z), 3.0, 60.0)
+
+
+## Is a fight going on? A hostile ship or a victim within reach, or you being robbed. No box opens during one.
+func in_fight() -> bool:
+	if main == null:
+		main = piracy.main if piracy != null else null
+	if main == null or main.ship == null:
+		return false
+	if not piracy._down.is_empty() or not piracy.victims.is_empty():
+		return true
+	for n: Node3D in hostiles():
+		if n.global_position.distance_to(main.ship.position) < LOSE_REACH:
+			return true
+	return false
 
 
 ## A tap on a ship drawn on screen makes it the target (any ship: a peaceful trader too, so you can choose to rob it).
@@ -294,21 +349,20 @@ func mark_for(p: Pirate, delta: float) -> Array:
 		if _turn != null:
 			_roles[_turn].state = "run"
 			_roles[_turn].t = 0.0
-			if not _roles[_turn].has("every"):
-				_roles[_turn].every = _turn.fire_interval
+			if not _roles[_turn].has("top"):
 				_roles[_turn].top = _turn.max_speed
-			_turn.fire_interval = float(_roles[_turn].every) * RUN_FIRE # (one at a time, so each run counts)
 			_turn.max_speed = float(_roles[_turn].top) * RUN_SPEED # (a steady run-in you can see and answer)
 	match String(ro.state):
 		"run":
 			var d := p.position.distance_to(me)
+			if _turn == p and (d < p.gap * 2.2 or float(ro.t) > RUN_MAX - HAND_ON):
+				_turn = null # (the next sets off before this one breaks, so its run joins on: no lull for your shield to refill in)
 			if d < p.gap * 1.3 or float(ro.t) > RUN_MAX:
 				ro.state = "break"
 				ro.t = 0.0
-				p.fire_interval = float(ro.get("every", p.fire_interval))
 				p.max_speed = float(ro.get("top", p.max_speed))
 				if _turn == p:
-					_turn = null # (the next starts its run as this one breaks: no lull for your shield to refill in)
+					_turn = null
 			return [me, vel, true]
 		"break":
 			if float(ro.t) > BREAK_TIME:
@@ -318,12 +372,31 @@ func mark_for(p: Pirate, delta: float) -> Array:
 	return [_station(ro, me, f, r), vel, false]
 
 
+## Does raider p fire this frame? Only on its run, within RUN_REACH, nose on you, every RUN_EVERY.
+func fires(p: Pirate, delta: float) -> bool:
+	var ro: Dictionary = _roles.get(p, {})
+	if ro.is_empty():
+		return false
+	ro.cd = float(ro.get("cd", 0.0)) - delta
+	if String(ro.state) != "run" or float(ro.cd) > 0.0:
+		return false
+	var to := main.ship.position - p.position
+	to.y = 0.0
+	if to.length() > RUN_REACH or p.forward().angle_to(to) > 0.7:
+		return false
+	ro.cd = RUN_EVERY
+	return true
+
+
 func _station(ro: Dictionary, me: Vector3, f: Vector3, r: Vector3) -> Vector3:
 	var k := int(ro.get("rank", 0)) / 2
 	return me + f * (STATION + 40.0 * k) + r * float(ro.side) * (STATION_SIDE + 70.0 * k)
 
 
 func reset() -> void:
+	if _lane_big != null and is_instance_valid(_lane_big):
+		_lane_big.remove_meta("fight_k")
+	_lane_big = null
 	target = null
 	_tap_pin = false
 	_roles.clear()
@@ -387,19 +460,20 @@ class _Mark extends Control:
 		var on := not behind and s.x > 8.0 and s.x < size.x - 8.0 and s.y > top + 8.0 and s.y < bottom - 8.0
 		if on:
 			# the ring: a little bigger than the ship as drawn
-			var len := fight.length_of(t) * t.scale.x
-			var edge := cam.unproject_position(p + cam.global_basis.x * len * 0.6)
-			var rad := clampf(edge.distance_to(s), 16.0, 90.0) + 6.0
-			draw_arc(s, rad, 0.0, TAU, 48, Color(col, 0.85), 2.0, true)
+			var sr := fight.screen_rect(t)
+			if sr.has_area():
+				s = sr.get_center()
+			var rad := clampf(maxf(sr.size.x, sr.size.y) * 0.5, 12.0, 120.0) + 5.0 # (close round the hull as drawn)
+			draw_arc(s, rad + 6.0, 0.0, TAU, 48, Color(col, 0.85), 2.0, true) # (the ring outside, the shield arc next to the hull)
 			for q in 4: # four ticks
 				var d := Vector2.RIGHT.rotated(q * PI * 0.5 + PI * 0.25)
-				draw_line(s + d * (rad + 3.0), s + d * (rad + 9.0), Color(col, 0.9), 2.0, true)
+				draw_line(s + d * (rad + 9.0), s + d * (rad + 15.0), Color(col, 0.9), 2.0, true)
 			var sh := fight.shield_of(t)
 			if sh.y > 0.0:
 				var f := clampf(sh.x / sh.y, 0.0, 1.0)
-				draw_arc(s, rad + 5.0, -PI * 0.5, -PI * 0.5 + TAU, 48, Color(0.4, 0.75, 1.0, 0.25), 3.0, true)
+				draw_arc(s, rad, -PI * 0.5, -PI * 0.5 + TAU, 48, Color(0.4, 0.75, 1.0, 0.25), 3.0, true)
 				if f > 0.0:
-					draw_arc(s, rad + 5.0, -PI * 0.5, -PI * 0.5 + TAU * f, 48, Color(0.5, 0.85, 1.0, 0.95), 3.0, true)
+					draw_arc(s, rad, -PI * 0.5, -PI * 0.5 + TAU * f, 48, Color(0.5, 0.85, 1.0, 0.95), 3.0, true)
 			return
 		# off screen: an arrow at the edge of the play band toward it
 		var c := Vector2(size.x * 0.5, (top + bottom) * 0.5)

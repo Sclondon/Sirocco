@@ -32,6 +32,7 @@ var fake := false # made-up hands for traders without one (the look, before the 
 var _tilt := {} # card -> its turn about the view axis now (eased to its place's side: left, right, left...)
 var attached := {} # key -> {node, hand (the live array), model, dim}: towing out of the lanes
 const LOOSE_H := 8.0 # a loose card's height (m): big enough to read as cards from a fight's distance
+const SIZE_OF := 3 # the towed hand is drawn as a hand of this many would fill the room; more run on behind the desk
 var loose := {} # book id -> {at, offs, pts, t, life}: a wreck's cards drifting
 signal card_arrived(card: int, screen: Vector2) # a burn_into flight has reached its screen point (flash there)
 var cut_tail := 0 # cards at the tail not drawn (Piracy: the hand leaving one by one when you are downed)
@@ -180,7 +181,9 @@ func _chain(key, anchor: Vector3, back: Vector3, count: int, gap: float, delta: 
 		var d := p - prev
 		var l := d.length()
 		var dir := d / l if l > 0.01 else back
-		dir = dir.slerp(back, minf(1.0, delta * 0.6)) if k == 0 else dir # (the first card eases in line behind)
+		if k == 0: # (the first card eases in line behind; a lerp, as a slerp between opposite ways has no axis)
+			var eased := dir.lerp(back, minf(1.0, delta * 0.6))
+			dir = eased.normalized() if eased.length() > 0.001 else back
 		var want := prev + dir * gap
 		p = want if l > gap else p.lerp(want, minf(1.0, delta * 2.5)) # (slack: gathers in, doesn't snap)
 		pts[k] = p
@@ -242,9 +245,9 @@ func _cable(mm: MultiMesh, i: int, a: Vector3, b: Vector3, w: float, cp: Vector3
 ## The player's hand towed in a line behind the ship (the user, 2026-12-23: "Your hand should be towed in a line
 ## behind you"). Seen from the chase camera the line runs down the screen from the engines toward the console, each
 ## nearer card over the lower part of the one before, so every card's top (rank and emblem) shows, like a column in
-## solitaire: the first card of the hand at the ship, the last nearest you. Room and spacing are worked out on the
-## screen (the band between the stern and the console's top, so the last card always ends above the console at full
-## brightness, on any screen and hull), then carried back into the world as the length of each link; the cards hang
+## solitaire: the first card of the hand at the ship, the last nearest you. Size and spacing are worked out on the
+## screen (the band between the stern and the console's top filled by a hand of SIZE_OF, on any screen and hull; a
+## longer hand runs on behind the desk, never shrunk), then carried back into the world as the length of each link; the cards hang
 ## on those links follow-the-leader, so a turn swings the tail out like a train, a stop bunches it, a fold pulls it
 ## straight. Sizes even out the perspective: about one size on screen, a touch larger toward you. A thin cable of
 ## light runs through all. Faded only right at the lens.
@@ -291,15 +294,23 @@ func _player(mm: MultiMesh, i: int, cam: Camera3D, delta: float) -> int:
 	if yb - ya < 80.0:
 		ya = yb - 80.0
 	var band := yb - ya
-	var step_k := lerpf(0.48, 0.32, clampf((n - 2) / 10.0, 0.0, 1.0)) # (roomy for a few, tighter for many)
-	var chh := minf(vp.y * 0.1, band * 0.92 / (1.12 + (n - 1) * step_k))
-	var dy := (band - chh * 1.12) / maxf(n - 1, 1) if n > 1 else 0.0
+	# one card size and one spacing whatever the count, those of a hand of three (the user, 2026-12-23: "The cards
+	# shouldn't shrink to show the whole hand its fine if they get hidden by the panel"): a longer hand runs on down
+	# behind the desk. While the fuel bubble lights spice cards (lit) the spacing closes up so every card is in view.
+	var step_k := 0.45
+	var chh := minf(vp.y * 0.1, band * 0.92 / (1.12 + (SIZE_OF - 1) * step_k))
+	var dy := (band - chh * 1.12) / float(SIZE_OF - 1)
+	var fit: float = _trains.get(-5, {"v": 0.0})["v"]
+	fit = move_toward(fit, 1.0 if not lit.is_empty() else 0.0, delta * 3.0)
+	_trains[-5] = {"v": fit, "seen": _frame}
+	if n > SIZE_OF and fit > 0.0:
+		dy = lerpf(dy, minf(dy, (band - chh * 1.12) / float(n - 1)), fit)
 	# each card's distance back along the line, read off the screen
 	var dist: Array = []
 	var hs: Array = []
 	var last := 0.0
 	for c in n:
-		var grow := 1.0 + 0.12 * float(c) / maxf(n - 1, 1)
+		var grow := 1.0 + 0.06 * float(mini(c, SIZE_OF - 1)) # (a touch larger toward you, the same for every hand)
 		var y := ya + chh * grow * 0.5 + dy * c
 		var hit = plane.intersects_ray(cam.project_ray_origin(Vector2(s_st.x, y)), cam.project_ray_normal(Vector2(s_st.x, y)))
 		var p: Vector3 = hit if hit != null else stern - fwd * (last + chh * 0.1)
@@ -328,7 +339,8 @@ func _player(mm: MultiMesh, i: int, cam: Camera3D, delta: float) -> int:
 		var dir := p - prev
 		dir -= up * dir.dot(up) # (on the line's plane)
 		dir = dir.normalized() if dir.length() > 0.001 else want_dir
-		dir = dir.slerp(want_dir, minf(1.0, delta * stiff * (2.0 if c == 0 else 1.0))).normalized()
+		var to_want := dir.lerp(want_dir, minf(1.0, delta * stiff * (2.0 if c == 0 else 1.0))) # (a lerp: a slerp between opposite ways has no axis)
+		dir = to_want.normalized() if to_want.length() > 0.001 else want_dir
 		p = prev + dir * link
 		pts[c] = p
 		prev = p
@@ -375,10 +387,10 @@ func _player(mm: MultiMesh, i: int, cam: Camera3D, delta: float) -> int:
 
 ## Loose cards: each flies from a to b over dur seconds (eased), turning a little, fading over its last third.
 ## Used by ports (sold cards sinking into the world), wrecks and thefts.
-func fly(c: int, a: Vector3, b: Vector3, dur: float, h: float, dim := false) -> void:
+func fly(c: int, a: Vector3, b: Vector3, dur: float, h: float, dim := false, arc := 0.0) -> void:
 	if flyers.size() < 60:
 		flyers.append({"c": c, "a": a, "b": b, "t": 0.0, "dur": maxf(dur, 0.05), "h": h, "spin": randf_range(-1.5, 1.5),
-			"dim": dim})
+			"dim": dim, "arc": arc}) # (arc: how high it rises on its way, m)
 
 
 ## A trader's sold cards sink into port p's world, when that world is drawn near the player.
@@ -412,7 +424,7 @@ func _draw_flyers(mm: MultiMesh, i: int, cam: Camera3D, delta: float) -> int:
 		if i >= MAX - 1:
 			continue
 		var e := u * u * (3.0 - 2.0 * u)
-		var at: Vector3 = (f.a as Vector3).lerp(f.b, e)
+		var at: Vector3 = (f.a as Vector3).lerp(f.b, e) + Vector3.UP * float(f.get("arc", 0.0)) * 4.0 * e * (1.0 - e)
 		var h: float = float(f.h) * (1.0 - 0.75 * e if f.has("to_screen") else 1.0)
 		var a := clampf((1.0 - u) * 3.0, 0.0, 1.0) * clampf((at.distance_to(cp) - h * 1.2) / (h * 1.5), 0.0, 1.0)
 		if a <= 0.02:
