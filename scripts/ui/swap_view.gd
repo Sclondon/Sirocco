@@ -55,6 +55,7 @@ var _line_b: Control
 var _ghosts: Array = [] # NearSets.Ghost in the tray (slim)
 var _draws: Array = []
 var _head: _Head
+var _plate: ColorRect # the ornate hologram plate behind the trader's name
 
 
 static func open_for(m: Main, i: int, v: String, deals: int) -> SwapView:
@@ -101,6 +102,19 @@ func _ready() -> void:
 	for ln: Control in [_line_a, _line_b]:
 		ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(ln)
+	# the trader's name plate in the encounter box's ornate hologram frame (holo_screen shape 2), in its colour
+	_plate = ColorRect.new()
+	_plate.name = "Plate"
+	_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pm := ShaderMaterial.new()
+	pm.shader = TalkBox.SHADER
+	pm.set_shader_parameter("mode", 0.0)
+	pm.set_shader_parameter("shape", 2.0)
+	pm.set_shader_parameter("arch_w", 0.18)
+	pm.set_shader_parameter("glass", 0.78)
+	pm.set_shader_parameter("open", 1.0)
+	_plate.material = pm
+	add_child(_plate)
 	_head = _Head.new()
 	_head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_head)
@@ -141,6 +155,7 @@ func open(i: int, v: String, deals: int) -> void:
 	_name = EncounterLines.name_for(voice, main.rng)
 	var side := int((_lt().list[trader] as Dictionary).get("side", -1))
 	_head.set_who(main._voice_color(voice), _name, side)
+	(_plate.material as ShaderMaterial).set_shader_parameter("col", main._voice_color(voice).lerp(Color(1.0, 0.85, 0.55), 0.35))
 	_buy.clear()
 	_sell.clear()
 	_build()
@@ -283,6 +298,7 @@ func _lay() -> void:
 	var vp := size
 	var bottom: float = main.hud.console.top() / zk - 10.0 if main.hud.console != null and main.hud.console.is_visible_in_tree() else vp.y - 10.0
 	var top := TOP_BAR / zk + 6.0
+	top = maxf(top, 20.0 / maxf(get_global_transform_with_canvas().get_scale().x, 0.01) + 12.0) # (the plate's arch and halo, 20 px, under the screen's top)
 	var d := DEAL_H # (the keys keep their full 96: the smallest tap)
 	var rows := _rows()
 	_dim.position = Vector2.ZERO
@@ -348,12 +364,29 @@ func _lay() -> void:
 		_line_a.size = Vector2(maxf(0.0, _value.position.x - 10.0 - _line_a.position.x), 4.0)
 		_line_b.position = Vector2(_value.position.x + _value.size.x + 10.0, ly)
 		_line_b.size = Vector2(maxf(0.0, _ok.position.x - 10.0 - _line_b.position.x), 4.0)
+	_lay_plate()
 	_deny.size = Vector2(d, d)
 	_ok.size = Vector2(d, d)
 	_value.add_theme_font_size_override("font_size", 56)
 	_line_a.queue_redraw()
 	_line_b.queue_redraw()
 	_glints()
+
+
+## The ornate plate behind the trader's bust and name (the want tip's small form: arch 12, notch 12.8, halo 8 px).
+func _lay_plate() -> void:
+	var pad := 8.0
+	var arch := 12.0
+	var notch := 12.8
+	var z := get_global_transform_with_canvas().get_scale().x
+	var r := Rect2(_head.position - Vector2(0.0, 6.0), Vector2(_head.size.x, HEAD_H + 12.0))
+	_plate.position = r.position - Vector2(pad, pad + arch) / z
+	_plate.size = r.size + Vector2(pad * 2.0, pad * 2.0 + arch) / z
+	var m := _plate.material as ShaderMaterial
+	m.set_shader_parameter("px", _plate.size * z)
+	m.set_shader_parameter("pad", pad)
+	m.set_shader_parameter("arch", arch * z)
+	m.set_shader_parameter("notch", notch * z)
 
 
 ## The trader's cards (and yours being sold) in rows across r, as large as fit: up to max_rows rows, side by side
