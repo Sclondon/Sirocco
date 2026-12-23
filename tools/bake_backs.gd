@@ -59,7 +59,7 @@ func _run() -> void:
 			for x in em.get_width():
 				em.set_pixel(x, y, Color(1, 1, 1, em.get_pixel(x, y).a))
 		emblems.append(ImageTexture.create_from_image(em))
-	for k in 3:
+	for k in 4:
 		var img: Image = await _render(Vector2i(roundi(U.x * SS), roundi(U.y * SS)), _back.bind(k + 1))
 		img.save_png("%s/back_%d.png" % [OUT, k + 1])
 		print("BACK ", k + 1)
@@ -225,12 +225,14 @@ func _back(p: Painter, k: int) -> void:
 		1: _gust_field(p)
 		2: _mirage_field(p)
 		3: _throne_field(p)
+		4: _wind_field(p)
 	_border(p)
-	var r: float = [68.0, 74.0, 66.0][k - 1] # the mark's reach, in card units
+	var r: float = [68.0, 74.0, 66.0, GUST_R][k - 1] # the mark's reach, in card units
+	var m := 0 if k == 4 else k - 1 # 4: Gust on Mirage's ground
 	var d := r * 2.0 / 0.92
 	var box := Rect2(C - Vector2(d, d) * 0.5, Vector2(d, d))
-	p.draw_texture_rect(marks[k - 1], box.grow(2.2), false, GOLD_D)
-	p.draw_texture_rect(marks[k - 1], box, false, GOLD)
+	p.draw_texture_rect(marks[m], box.grow(2.2), false, GOLD_D)
+	p.draw_texture_rect(marks[m], box, false, GOLD)
 
 
 static func _round_rect(r: Rect2, rad: float) -> PackedVector2Array:
@@ -398,3 +400,92 @@ func _throne_field(p: Painter) -> void:
 
 func _lozenge_reach(d: Vector2) -> float:
 	return 1.0 / (absf(d.x) / 86.0 + absf(d.y) / 150.0)
+
+
+# ---------------------------------------------------------------- 4: the chosen back (the user, 2026-12-23: "I like the
+# symbol of the left one but rhe bg of the middle one"): Gust on Mirage's ground. Dunes, wind, grains and the ship
+# crossing above, their half-turn below; the wind's lines run in from the card's edge, along the outside of Gust's
+# arm, off its tip and away, so the swirl is born from the wind (the same both ways up).
+
+const GUST_R := 68.0 # Gust's reach on the back: one unit of the mark, in card units
+
+
+## Gust's first arm at t (0 root .. 1 tip), the same sums as `arm`: [the direction from the middle, the outer edge's
+## distance from the middle] in card units.
+static func gust_edge(t: float) -> Array:
+	var r := lerpf(0.36, 1.0, pow(t, 0.85))
+	var a := PI * 0.02 + PI * 1.42 * t
+	var grow := smoothstep(0.0, 0.14, t) * 0.45 + 0.55
+	var w := 0.27 * grow * pow(1.0 - t, 0.75) * 0.5
+	return [Vector2(cos(a), sin(a)), (r + w) * GUST_R]
+
+
+static func _hermite(p0: Vector2, t0: Vector2, p1: Vector2, t1: Vector2, n: int) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in n + 1:
+		var s := float(i) / n
+		var s2 := s * s
+		var s3 := s2 * s
+		out.append(p0 * (2 * s3 - 3 * s2 + 1) + t0 * (s3 - 2 * s2 + s) + p1 * (-2 * s3 + 3 * s2) + t1 * (s3 - s2))
+	return out
+
+
+## One stream: in from the left edge a little below where it meets the arm, along the arm `gap` outside its edge from T_IN to the tip,
+## and away to the right edge at y_out.
+static func wind_stream(gap: float, y_out: float) -> PackedVector2Array:
+	const T_IN := 0.8
+	var path := PackedVector2Array()
+	var hug := PackedVector2Array()
+	for i in 25:
+		var t := lerpf(T_IN, 1.0, i / 24.0)
+		var e: Array = gust_edge(t)
+		hug.append(C + (e[0] as Vector2) * ((e[1] as float) + gap))
+	var t_in := (hug[1] - hug[0]).normalized()
+	var t_out := (hug[24] - hug[23]).normalized()
+	var start := Vector2(17, hug[0].y + 26.0)
+	var reach := (hug[0] - start).length()
+	var lead := ((hug[0] - start).normalized() + Vector2(1, 0)).normalized() # in level from the edge, turning toward the arm
+	path += _hermite(start, lead * reach * 0.8, hug[0], t_in * reach * 0.9, 24)
+	path += hug.slice(1)
+	var end := Vector2(U.x - 17, y_out)
+	path += _hermite(hug[24], t_out * (end - hug[24]).length() * 1.3, end, Vector2(1, -0.25) * (end - hug[24]).length(), 24).slice(1)
+	return path
+
+
+func _wind_field(p: Painter) -> void:
+	var streams: Array = []
+	for j in 5:
+		streams.append(wind_stream(3.0 + j * 5.5, 96.0 - j * 11.0))
+	_both(p, func(q: Painter) -> void:
+		for j in 2: # dune ridges low on the horizon, each with a sharp slip face, faint behind the wind
+			var pts := PackedVector2Array()
+			for i in 121:
+				var x := lerpf(16, U.x - 16, i / 120.0)
+				# a long windward slope up to a sharp crest, a short steep slip face down
+				var u := fposmod(x / 52.0 + j * 0.41, 1.0)
+				var h := smoothstep(0.0, 1.0, u / 0.8 if u < 0.8 else (1.0 - u) / 0.2)
+				pts.append(Vector2(x, 70.0 + j * 11.0 - 9.0 * h))
+			q.draw_polyline(pts, Color(GOLD, 0.55 - j * 0.2), 1.0 - j * 0.2, true)
+		for j in 3: # the high wind
+			var pts := PackedVector2Array()
+			for i in 41:
+				var t := i / 40.0
+				pts.append(Vector2(lerpf(18, U.x - 18, t), 27.0 + j * 7.0 + sin(t * 5.0 + j) * 3.0 - t * 6.0))
+			q.draw_polyline(pts, Color(SILVER, 0.45), 0.7, true)
+		for j in streams.size(): # the streams that make the swirl
+			q.draw_polyline(streams[j], GOLD if j == 0 else Color(SILVER, 0.62 - j * 0.07), 1.1 if j == 0 else 0.75, true)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 9
+		for i in 46: # grains riding the streams, thicker toward the arm
+			var s: PackedVector2Array = streams[rng.randi_range(0, streams.size() - 1)]
+			var at := s[rng.randi_range(0, s.size() - 1)] + Vector2(rng.randf_range(-2.5, 2.5), rng.randf_range(-2.5, 2.5))
+			q.draw_circle(at, rng.randf_range(0.5, 1.1), GOLD, true, -1.0, true)
+		for i in 18: # and a few in the high wind
+			var x := rng.randf_range(18, U.x - 18)
+			q.draw_circle(Vector2(x, rng.randf_range(24, 46) - (x - 18) * 0.03), rng.randf_range(0.5, 1.0), GOLD, true, -1.0, true)
+		# the ship crossing, a long low silhouette
+		var sh := Vector2(64, 40)
+		var hull := PackedVector2Array([sh + Vector2(-16, 0), sh + Vector2(-6, -3), sh + Vector2(10, -3.5), sh + Vector2(20, 0),
+				sh + Vector2(10, 2.5), sh + Vector2(-8, 2.5)])
+		q.draw_colored_polygon(hull, GOLD)
+		q.draw_line(sh + Vector2(-16, 0), sh + Vector2(-34, -1.5), Color(SILVER, 0.7), 0.8, true))

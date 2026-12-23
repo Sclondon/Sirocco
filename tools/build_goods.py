@@ -1002,29 +1002,147 @@ LIGHTS["organics"] = [((0.0, 0.0, 0.95), (0.7, 1.0, 0.6), 1.5, 0.04)]
 GOODS.update({"organics": organics, "xenon": xenon, "carmine": carmine})
 
 
-# ---------------------------------------------------------------- the spice marbles (2026-12-23)
-# The user: "The 4 spices models should be marbles filled with cool particles and fluid vfx to represent each"; then
-# the four named after their worlds: Ochre (J), Amaranth (Q), Cerule (K), Solferine (A). Each is a perfect glass ball
-# ("Marble", drawn by shaders/marble.gdshader through its own material, assets/models/goods/marble_<good>.tres, set as
-# the glb's external material) over a very slim dark ring with a gold line (baked into the good's palette cell like
-# any other part, so it takes the hologram's look). They took the cells of the retired vessels (spice, rose, azure,
-# carmine: kept in art/goods/retired_spice_v3/ with the palette as it was; their builders stay above).
+# ---------------------------------------------------------------- the spice glass shapes (2026-12-23)
+# The user: "The 4 spices models should be marbles filled with cool particles and fluid vfx to represent each"; the four
+# named after their worlds: Ochre (J), Amaranth (Q), Cerule (K), Solferine (A); then "I like the marbles, but actually
+# lets have them each but a unique 3d shape". Each glb is ONE glass mesh, "Marble", drawn by shaders/marble.gdshader
+# through its own material (assets/models/goods/marble_<good>.tres, set as the glb's external material), floating free
+# over the market's projector (no stand). The shader repeats these shapes' sums as its inside test, so change both:
+#   ochre      an hourglass, smooth and stemless (a surface of revolution, waist 0.085)
+#   amaranth   a closed bud of six soft lobes twisting as they rise to a point
+#   cerule     a ring standing upright, its flat oval tube turned half round once along the loop (a Moebius twist)
+#   solferine  an eight-pointed star crystal: two crossed tetrahedra, a point straight up, flat facets
+# Shapes live in a unit space (y up, as in Godot), MARBLE_S model units to one, centred MARBLE_C over the floor. The
+# ball version (marble_ring, marble_ball below, retired) is kept in art/goods/retired_marbles_v1/.
 MARBLES = ["ochre", "amaranth", "cerule", "solferine"]
-MARBLE_C = 0.5   # the ball's centre over the floor (Blender z)
-MARBLE_R = 0.42  # its radius
+MARBLE_C = 0.5   # the shape's middle over the floor (Blender z)
+MARBLE_R = 0.42  # (the retired ball's radius)
+MARBLE_S = 0.42  # model units to one shape unit (the shader's `size`)
+RING_R, RING_A, RING_B = 0.62, 0.3, 0.14
+
+
+def _gb(x, y, z):
+    """Godot-style unit space (y up, +z toward the market's camera) to Blender (z up, front -Y)."""
+    return Vector((x * MARBLE_S, -z * MARBLE_S, y * MARBLE_S + MARBLE_C))
+
+
+def hourglass_r(y):
+    ay = abs(y)
+    t = min(max(ay / 0.5, 0.0), 1.0)
+    return min(math.sqrt(max(1.0 - ay * ay, 0.0)) * 0.98, 0.085 + 0.56 * t * t * (3 - 2 * t))
+
+
+def bud_r(y, th):
+    t = min(max((y + 1.0) * 0.5, 0.0), 1.0)
+    r = 0.64 * math.sin(math.pi * t ** 0.72) * (1.0 - 0.32 * t)
+    return r * (1.0 + 0.22 * math.cos(6.0 * (th + 1.1 * y)))
+
+
+def _revolved(rad, nu, ys):
+    """A closed surface round the upright axis: rings at heights ys (first and last are poles), radius rad(y, angle)."""
+    bm = bmesh.new()
+    bot = bm.verts.new(_gb(0, ys[0], 0))
+    top = bm.verts.new(_gb(0, ys[-1], 0))
+    rings = []
+    for y in ys[1:-1]:
+        ring = []
+        for i in range(nu):
+            th = 2 * math.pi * i / nu
+            r = rad(y, th)
+            ring.append(bm.verts.new(_gb(r * math.cos(th), y, r * math.sin(th))))
+        rings.append(ring)
+    for i in range(nu):
+        j = (i + 1) % nu
+        bm.faces.new((bot, rings[0][j], rings[0][i]))
+        bm.faces.new((top, rings[-1][i], rings[-1][j]))
+        for k in range(len(rings) - 1):
+            bm.faces.new((rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]))
+    return bm
+
+
+def shape_ochre():
+    # rings closer together at the ends, where the profile turns fastest, and a few more round the waist
+    ys = [math.sin(math.pi / 2 * (k / 16.0 - 1.0)) for k in range(33)]
+    ys = sorted(set([round(y, 5) for y in ys] + [-0.12, -0.06, 0.06, 0.12]))
+    return _revolved(lambda y, th: hourglass_r(y), 20, ys)
+
+
+def shape_amaranth():
+    ys = [-1.0 + 2.0 * k / 24.0 for k in range(25)]
+    return _revolved(bud_r, 30, ys)
+
+
+def shape_cerule(nu=48, nv=12):
+    bm = bmesh.new()
+    rings = []
+    for i in range(nu):
+        ph = 2 * math.pi * i / nu
+        c, s = math.cos(ph * 0.5), math.sin(ph * 0.5)
+        ring = []
+        for j in range(nv):
+            ps = 2 * math.pi * j / nv
+            u0, v0 = RING_A * math.cos(ps), RING_B * math.sin(ps)
+            u, v = c * u0 - s * v0, s * u0 + c * v0  # the tube's oval turned by half the angle round the loop
+            ring.append(bm.verts.new(_gb((RING_R + u) * math.cos(ph), (RING_R + u) * math.sin(ph), v)))
+        rings.append(ring)
+    for i in range(nu):
+        a = rings[i]
+        last = i == nu - 1
+        b = rings[0] if last else rings[i + 1]
+        sh = nv // 2 if last else 0  # after a full loop the oval has turned half round: join it to the opposite side
+        for j in range(nv):
+            j2 = (j + 1) % nv
+            bm.faces.new((a[j], a[j2], b[(j2 + sh) % nv], b[(j + sh) % nv]))
+    return bm
+
+
+def shape_solferine():
+    # cube corners at the unit radius, a body diagonal turned upright (the shader's to_cube, transposed)
+    rot = Matrix(((0.78868, -0.57735, -0.21132), (0.57735, 0.57735, 0.57735), (-0.21132, -0.57735, 0.78868)))
+    bm = bmesh.new()
+    for parity in (1, -1):
+        vs = []
+        for c in ((1, 1, 1), (1, -1, -1), (-1, 1, -1), (-1, -1, 1)):
+            g = rot @ (Vector(c) * parity / math.sqrt(3.0))
+            vs.append(bm.verts.new(_gb(g.x, g.y, g.z)))
+        hull = bmesh.ops.convex_hull(bm, input=vs)["geom"]
+        # a narrow chamfer on every edge, so the cut edges catch the light
+        edges = list({e for f in hull if isinstance(f, bmesh.types.BMFace) for e in f.edges})
+        bmesh.ops.bevel(bm, geom=edges, offset=0.008, segments=2, profile=0.5, affect="EDGES")
+    return bm
+
+
+SHAPES = {"ochre": shape_ochre, "amaranth": shape_amaranth, "cerule": shape_cerule, "solferine": shape_solferine}
+
+
+def marble_shape(name):
+    bm = SHAPES[name]()
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new("Marble")
+    bm.to_mesh(me)
+    bm.free()
+    ob = link(bpy.data.objects.new("Marble", me))
+    flat = name == "solferine"
+    for p in me.polygons:
+        p.use_smooth = not flat
+    m = bpy.data.materials.get("marble_" + name) or bpy.data.materials.new("marble_" + name)
+    me.materials.append(m)
+    return ob
 
 
 def marble_ring():
+    """(Retired with the balls.) A slim iron ring with a gold line, cradling the ball."""
     bm = new_bm()
     rr = 0.2
-    z = MARBLE_C - math.sqrt(MARBLE_R ** 2 - rr ** 2) - 0.018  # cradling the ball, just under its curve
+    z = MARBLE_C - math.sqrt(MARBLE_R ** 2 - rr ** 2) - 0.018
     torus(bm, rr, 0.022, 40, 8, "iron", Matrix.Translation((0, 0, z)), squash=0.7)
     torus(bm, rr - 0.012, 0.005, 40, 5, "gold", Matrix.Translation((0, 0, z + 0.014)))
     return bm
 
 
 def marble_ball(name):
-    """The glass ball: a UV sphere (shaded smooth; the shader works the true sphere out from `centre`)."""
+    """(Retired.) The glass ball: a UV sphere."""
     bm = bmesh.new()
     bmesh.ops.create_uvsphere(bm, u_segments=48, v_segments=24, radius=MARBLE_R)
     bmesh.ops.translate(bm, verts=bm.verts, vec=(0, 0, MARBLE_C))
@@ -1037,9 +1155,6 @@ def marble_ball(name):
     m = bpy.data.materials.get("marble_" + name) or bpy.data.materials.new("marble_" + name)
     me.materials.append(m)
     return ob
-
-
-GOODS.update({k: marble_ring for k in MARBLES})
 
 
 # ---------------------------------------------------------------- build, unwrap, bake, export
@@ -1184,7 +1299,7 @@ def main():
     bad = 0
     built = {}
     for name in ORDER:
-        if name not in ONLY:
+        if name not in ONLY or name in MARBLES:  # (the spices are glass shapes, exported below; their cells keep what they had)
             continue
         _mi.clear()
         bm = GOODS[name]()
@@ -1241,14 +1356,19 @@ def main():
         bpy.ops.object.select_all(action="DESELECT")
         ob.select_set(True)
         bpy.context.view_layer.objects.active = ob
-        if name in MARBLES:
-            ball = marble_ball(name)
-            ball.select_set(True)
-            bad += check(ball)
         bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + ".glb"), use_selection=True, export_apply=True,
                                   export_yup=True, export_image_format="NONE")
-        if name in MARBLES:
-            ball.name = "Marble_" + name  # (so the next good's ball is "Marble" again)
+    for name in MARBLES:  # the spices: one glass mesh each, no palette
+        if name not in ONLY:
+            continue
+        ob = marble_shape(name)
+        bad += check(ob)
+        bpy.ops.object.select_all(action="DESELECT")
+        ob.select_set(True)
+        bpy.context.view_layer.objects.active = ob
+        bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + ".glb"), use_selection=True, export_apply=True,
+                                  export_yup=True, export_image_format="NONE")
+        ob.name = "Marble_" + name  # (so the next one is "Marble" again)
     for m in MATS.values():
         m.use_fake_user = True
     img.pack()

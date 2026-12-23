@@ -1114,25 +1114,32 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   390x844 (`390x844_shop_end.png` shows Rose and Azure). The hologram shader keeps the models in full colour (the
   user's "the holograms should be full color"; it had tinted them grey-brown toward the skin's gold): nearly solid
   (alpha 0.95), lifted by the key light, a touch more saturated, the skin's glow only a thin rim and a faint sweep.
-  **Decision: the four spices are glass marbles** (the user, 2026-12-23: "The 4 spices models should be marbles filled
-  with cool particles and fluid vfx to represent each"; named after their worlds the same day: J Ochre, Q Amaranth,
-  K Cerule, A Solferine, so "Spice" is the four together). Each glb (`assets/models/goods/<good>.glb`, built by
-  `build_goods.py` MARBLES) is a ball, mesh "Marble" (radius 0.42 round (0, 0.5, 0)), over a slim iron ring with a gold
-  line baked in the good's palette cell. The ball's material is `marble_<good>.tres`, set as the glb's external
+  **Decision: the four spices are glass shapes** (the user, 2026-12-23: "The 4 spices models should be marbles filled
+  with cool particles and fluid vfx to represent each", then "I like the marbles, but actually lets have them each but
+  a unique 3d shape"; named after their worlds the same day: J Ochre, Q Amaranth, K Cerule, A Solferine, so "Spice" is
+  the four together). Shapes (the coordinator's proposals): Ochre an hourglass, Amaranth a closed bud of six twisted
+  lobes, Cerule an upright ring whose oval tube turns half round once (edge-on it reads as a twisted bar for a moment
+  as it turns), Solferine an eight-pointed star crystal (two crossed tetrahedra, chamfered edges). Each glb
+  (`assets/models/goods/<good>.glb`, `build_goods.py` MARBLES / SHAPES, 104-1,400 triangles, 0 inside-out) is ONE mesh
+  "Marble" floating free over the market's projector, its material `marble_<good>.tres` set as the glb's external
   material in its `.import`, so it looks right wherever the glb is loaded. All four share ONE program,
-  `shaders/marble.gdshader` (`kind` 0-3 and four colours): it looks into the sphere (the ray bent at the glass, 5
-  steps, one or two reads each of ONE 256 px tiling noise texture `marble_noise.png` from `tools/bake_marble.gd`), with
-  grains, rising lights and embers from hashed cells and points, a dark glass edge, a sky band and two highlights
-  fixed to the view. Ochre has a sandstorm streaming round over a dune floor with amber grains; Amaranth slow folding
-  magenta smoke with darker petals; Cerule iridescent liquid (blue, teal, violet) with a few broad slow filaments (hair-thin ones glittered at card size) and rising
-  lights; Solferine near-black red round a black sun with a glowing rim, arcs and thrown embers. They are told apart
-  in greyscale by their build. Every rate is whole cycles an hour and every hashed grid wraps, so the hourly TIME wrap
-  is clean. `still` >= 0 freezes one (the market pictures use 3 s). HoloStage leaves meshes named "Marble..." alone (no scanlines;
-  agreed with its owner); `GoodsCard.model_spot` stands marbles bigger (`MARBLE_TALL` 0.56: at 0.66 they hid the scene's sun). Measured at 390x844
-  on the desktop, six spice cards against six plain goods: 5.5 against 6.5 ms a frame, the models' view 0.39 against
-  0.47 ms GPU (within noise). Sheets: `card_sheet.gd --marbles` (`--clip` with `--fixed-fps 30` films the large
-  row), `--perf [--marbles]`. The vessels they replaced (spice hopper, rose capsule, azure blades, carmine reliquary;
-  builders kept in build_goods.py), their market pictures and the palette as it was are in
+  `shaders/marble.gdshader` (`kind` 0-3, `centre`, `size` 0.42, four colours): the shape is repeated there as an
+  inside test in its own unit space (change both together), the ray is bent by the mesh's normal and sampled 7 times
+  through the unit ball, inside only (so it leaves and re-enters the ring's hole), one or two reads each of ONE 256 px
+  tiling noise texture `marble_noise.png` (`tools/bake_marble.gd`); grains, lights and embers from hashed cells and
+  points; the glass from the mesh's own normals (facets catch the light), a dark edge, a sky band, two highlights
+  fixed to the view. Ochre: a storm swirling in the upper bulb pouring through the waist onto a heap with amber glints;
+  Amaranth: magenta smoke folding upward with darker petals; Cerule: iridescent liquid (blue, teal, violet) running
+  round the ring with a few broad slow filaments (hair-thin ones glittered at card size) and lights carried round;
+  Solferine: near-black red round a black sun with a burning rim, light bleeding along the points, embers thrown out
+  along them. Every rate is whole cycles an hour and every hashed grid wraps, so the hourly TIME wrap is clean.
+  `still` >= 0 freezes one (the market pictures use 3 s). HoloStage leaves meshes named "Marble..." alone (no
+  scanlines; agreed with its owner); `GoodsCard.model_spot` stands them bigger (`MARBLE_TALL` 0.56, so each scene's
+  sun rises over them). Measured at 390x844 on the desktop, six spice cards against six plain goods: 5.3 against 5.0
+  ms a frame, the models' view 0.39 against 0.34 ms GPU. Sheets: `card_sheet.gd --marbles` (`--clip` with
+  `--fixed-fps 30` films the large row), `--perf [--marbles]`. Retired, kept: the balls (glbs, materials, shader,
+  pictures) in `art/goods/retired_marbles_v1/`; the vessels before them (spice hopper, rose capsule, azure blades,
+  carmine reliquary; builders kept in build_goods.py), their pictures and the palette as it was in
   `art/goods/retired_spice_v3/`. Looks, colours and numbers Claude's.
 - **Modular ships** (the user, 2026-12-22): a separate system in `shipyard/` (part kit, joints, builder scene
   `res://shipyard/builder.tscn`), not wired into the game and kept out of the export (`shipyard/*` in the exclude

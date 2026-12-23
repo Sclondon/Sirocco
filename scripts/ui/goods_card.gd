@@ -234,10 +234,10 @@ func model_spot(g := -1) -> Array:
 		n = String(Data.GOODS[g].name).to_lower()
 	var b := model_box_named(n)
 	var drawn := 0.85 # HoloStage draws a model `size` x 0.85 world units per unit
-	var ball := MARBLES.has(n) # a spice marble: bigger, and round, so its width is its width from every side
+	var ball := MARBLES.has(n) # a spice in glass: it stands bigger
 	var s := w.size.y * (MARBLE_MAX if ball else MODEL_MAX)
 	s = minf(s, w.size.y * (MARBLE_TALL if ball else MODEL_TALL) / (drawn * maxf(b.y, 0.1)))
-	s = minf(s, w.size.x * MODEL_WIDE / (drawn * maxf(b.x if ball else Vector2(b.x, b.z).length(), 0.1)))
+	s = minf(s, w.size.x * MODEL_WIDE / (drawn * maxf(Vector2(b.x, b.z).length(), 0.1)))
 	var foot := w.position.y + w.size.y * MODEL_FOOT
 	return [Vector2(w.get_center().x, foot - s * 0.42), s] # HoloStage stands the foot 0.42 x size under the centre
 
