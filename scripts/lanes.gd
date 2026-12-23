@@ -47,7 +47,13 @@ const OUTPOST_MODEL := {"station": "station", "waystation": "station", "relay": 
 # Barge carrier's 35 m height, twice the Drifter carrier's 15 m length).
 const STATION_R := 15.0 # capital stations: their rim on the plane (push), docking reaches 70 past it
 const WAY_K := 0.75     # waystations: a smaller single wheel (rim 11.25)
-const SAT_R := {"relay": 3.0, "beacon": 1.2, "survey": 4.0} # half widths: the relay 6 m across (6.9 tall), the survey probe 8 (16 to its antenna tip; the user's favourite, doubled so its cameras read), the beacon a 15 m spindle: about the Drifter carrier as drawn in orbit (7.5 of its 15 m) or a little over
+# half widths. Small beside the ship riding an orbit (the Drifter carrier drawn ~7.8 long there; the user, 2026-12-23:
+# "The satellites and surverours etc need to be much smaller"): the survey probe's body ~1.6 across (3.9 to its
+# antenna tip, a fifth of the ship), the relay 2 m across (3.3 to its dish), the beacon a 4.3 m spindle. They always
+# sit at orbit height, the ship's own orbit stage (FlightScale 1), so these are their sizes beside it there; past
+# the orbit the ship is drawn twice as long and they look half as big against it, as ships landing do. Far off the
+# glint (sat_glint) carries them. Were relay 3, beacon 1.2, survey 4 (a little over the ship in orbit).
+const SAT_R := {"relay": 1.0, "beacon": 0.35, "survey": 0.8}
 const SAT_SCALE := 2.5 # retired, unused (the old satellites were drawn at this scale)
 # each house's engine glow (DESIGN.md, "Houses"), by the system it holds
 const HOUSE_GLOW := {

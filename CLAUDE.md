@@ -214,7 +214,12 @@ regeneration (`git checkout -- <file>`, then `--import`).
   under `outpost_cap` (0.5) x its planet's drawn radius far off, let go over `outpost_cap_from`-`outpost_cap_to`
   (500-1100). **Sizes are target radii** (the user, 2026-12-22: "the space stations also need to be smaller"):
   `Lanes.STATION_R` 15 (capital stations and waystations, 30 m across, a quarter of a planet's radius) and `SAT_R`
-  (relay 2.5, survey 1.8, beacon 0.5: all under the Drifter carrier's 15 m), each model scaled to fit when loaded
+  (relay 1.0, survey 0.8, beacon 0.35 since the user's "The satellites and surverours etc need to be much smaller",
+  2026-12-23; were 3 / 4 / 1.2: beside the Drifter riding an orbit, drawn ~7.8 long, the survey probe is ~1.6 across
+  and 3.9 to its antenna tip, the relay 3.3 to its dish, the beacon a 4.3 m spindle; they never take FlightScale,
+  since they always sit at orbit height, the ship's own orbit stage, so the proportion holds there and past the
+  orbit, where the ship is drawn twice as long, they look half as big against it, as ships landing do; the
+  highliners' mouth beacons keep 1.2, `Gates.MOUTH_BEACON`), each model scaled to fit when loaded
   (`_half_width`: half its widest of x or z), so a rebuilt model drops in at the right size. A capital station counts
   in its system's extent (`Main.sys_outer`: zones and true size reach past it) and near it (`_by_gate`), so its
   planet is whole beside it; inside a system's own extent that system is active even where zones overlap.

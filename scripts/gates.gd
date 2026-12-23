@@ -215,7 +215,7 @@ func _beacons(n: Node3D, i: int) -> Array:
 			if side != sgn: # (one each side, at opposite mouths)
 				continue
 			var b := ps.instantiate() as Node3D
-			b.scale = Vector3.ONE * float(Lanes.SAT_R["beacon"]) / maxf(maxf(Main._model_box(b).size.x, Main._model_box(b).size.z) * 0.5, 0.01)
+			b.scale = Vector3.ONE * MOUTH_BEACON / maxf(maxf(Main._model_box(b).size.x, Main._model_box(b).size.z) * 0.5, 0.01)
 			b.position = Vector3(side * (OUTER + 25.0), 0.0, -sgn * (HALF + 30.0))
 			n.add_child(b)
 			var gl := Fx.sprite("glow", Color(1.0, 0.3, 0.25) * 1.6, 1.0)
@@ -255,6 +255,7 @@ const PICK_TRIES := 80 # stops tried (in score order) before taking the shortest
 const PATH_CLEAR := 90.0 # a tube's way keeps its hull this far off anything solid (past the thing's radius)
 const PATH_STEP := 40.0 # its way is sampled this often (a smooth curve through the bends)
 const PLAN_BUDGET := 1500 # microseconds a frame for planning a departure (a stop placed ~0.1-0.5 ms, a way ~0.4-2 ms)
+const MOUTH_BEACON := 1.2 # half width of the beacon at each mouth (the satellites' beacon was this size; they shrank, these did not)
 const GRID_CELL := 400.0 # the cell of the grid a way's points look up what is solid near them in
 const AHEAD := 260.0 # ships this far ahead of a moving tube (and beside it) are eased aside
 const NUDGE := 40.0 # at up to this many units a second
