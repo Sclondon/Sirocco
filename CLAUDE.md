@@ -1040,7 +1040,8 @@ regeneration (`git checkout -- <file>`, then `--import`).
   with the model). Convoys and patrols tow nothing. **Loose cards** (`fly`): a trader's sold cards sink into the
   port's world when it is drawn near you (`sink`); wrecks and thefts use the same. One draw: a QuadMesh MultiMesh
   with custom data (rank, suit, scene, alpha) and `shaders/tow_card.gdshader` composing the card from the cards
-  atlas, without names or prices. Why: the user's asks; one MultiMesh is the cheap way to draw many cards (one
+  atlas, without names or prices, in GoodsCard's one look (house cards: ivory numeral, aged or court gold frame, the
+  suit's wash fading to black in the middle, deep-coloured niche heads, plain white scene; keep the two in step). Why: the user's asks; one MultiMesh is the cheap way to draw many cards (one
   program, one draw); the shader is new because a card is built from several atlas regions per instance. Hooks for
   others: `card_at(screen_pt)` and `screen_cards` (the tapped hand), `hide_line`, `lit` (the fuel bubble dims all
   but these), `burn_into` / `card_arrived`, `line_of(key)` (where a line was drawn; Piracy's hits), `attached` and
