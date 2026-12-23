@@ -1127,8 +1127,10 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   another system's planets are drawn as dots (only the active system exists in 3D). **Keys**: two columns, home, locate and the legend down the left,
   close, the market and reputation (your side's emblem) down the right. **Legend**: opens a list of only the kinds on
   the chart now (portrait under its key, sideways beside the left column); a row hides or shows its kind
-  (`hidden_kinds`), a faction's row opens its reputation page. Opens on the whole galaxy, under the keys (`_open_view` =
-  `_fit_all`; `SPAN_MAX` 14000 so a phone held sideways fits it); seats, Corith and Sol are named all the way out. `course_to(i)` sets a course the
+  (`hidden_kinds`), a faction's row opens its reputation page. Opens on the war, centred (`_open_view` = `_fit_all(true)`: every held
+  province, Corith, Sol and the core; the farthest unclaimed systems are a pinch out; `SPAN_MAX` 14000 fits all).
+  All twelve faction systems, Corith and Sol are named all the way out; unclaimed systems (the prizes) are a plain dim
+  hexagon with their star as a dot, named from 6500 across in. `course_to(i)` sets a course the
   chart's way for other screens. Measured at 390x844 on the desktop (RTX 4080, vsync off): ~9-10 ms a frame in the
   game view and the same pulled all the way out. Checks: `map_look.gd` / `map_cases.gd` (scratch; taps, layer keys,
   legend, opening in open space, mid-fold, mid layer change, by a gate). Look and numbers Claude's.
@@ -1142,14 +1144,14 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   added light (its `deep` colour lifted a third toward `metal`, brighter at the system) and edged with a fine
   engraved double line in its `metal`, left out between provinces of one side and dashed round a contested system
   (`_draw_borders`). While the chart is open and pulled out the galaxy is eased a little down through the world
-  environment's adjustments (saturation 0.6, brightness 0.7, contrast 1 so space stays black; `_mute_galaxy`, back
+  environment's adjustments (saturation 0.85 so the core keeps its warmth, brightness 0.88, contrast 1 so space stays black; `_mute_galaxy`, back
   on closing). Holdings are read live from
   `main.run.territory` when the rules give it (system -> {"f", "rival", "gain"}), else the start
   (`Data.system_faction`); seats, Corith and Sol never change hands (`MapUI._holder`). A contested system's hexagon
   is split holder / rival with an arrow in the gainer's colour, top left clear of the spice flask, (`_contest_on`). `-- --territory-test` shifts a
   few systems to see it. Legend rows: the four factions (each opens its reputation page) and Neutral. The place card
-  shows the port's faction and, once visited, its want as symbols (`_want_on`, dim while sated). Where selling good
-  hands would push your side in (`RunState.front_open`) a small caret in your side's colour sits under the symbol.
+  shows the port's faction and, once visited, its want as symbols (`_want_on`, dim while sated). Your side's best chances, at most `FRONTS` (3; `RunState.best_fronts(n)` if the rules rank
+  them, else `front_open` systems by your pull) get an arrow in your colour pointing in (legend "Front").
   Spice flasks follow `Data.spice_worlds()`. Look Claude's.
   **The reputation screen** (the user, 2026-12-23: "We need a reputation screen for the factions then probably"):
   `scripts/ui/reputation_panel.gd` (`ReputationPanel`, `Hud.open_rep(f)`), from the chart's reputation key or a

@@ -38,6 +38,7 @@ const SPAN_MAX := 14000.0 # the furthest out (world units across the short side)
 const SPAN_MIN := 260.0 # the closest in
 const CRUISE_TAIL := 220.0 # the last stretch of each leg flown at cruise (the fold drops out short of worlds and gates)
 const DAY_GOLD := 100.0 # a day of trading in gold, to weigh a tube's toll against the days and spice it saves (a190's estimate)
+const FRONTS := 3 # the most front arrows shown (the coordinator: "at most the two or three best chances")
 
 var main: Main
 var focus := -1 # kept for old tools: the system the view is nearest when zoomed into one, else -1
@@ -85,6 +86,7 @@ var _blocked: Array[Rect2] = [] # buttons and panels this frame: names keep out 
 var _legend_key: Button
 var _legend: PanelContainer
 var _legend_rows: Array[Button] = []
+var _fronts: Array = [] # this frame's best chances (_best_fronts)
 var _rep: Button # the reputation key, beside the market's
 
 const SPAN_SIGHTS := 5200.0 # plain stars as symbols, sights and gates only from this close in (world units across)
@@ -92,7 +94,7 @@ const SPAN_COMETS := 2600.0
 const SPAN_TRAFFIC := 2600.0
 ## The legend's rows, in order: kind and its one or two words.
 const LEGEND := [["you", "You"], ["route", "Route"], ["f0", "Ossuren"], ["f1", "Vael"], ["f2", "Karst"], ["f3", "Nacre"], ["neutral", "Neutral"],
-	["star", "Star"], ["spice", "Spice"],
+	["star", "Unclaimed"], ["front", "Front"], ["spice", "Spice"],
 	["world", "World"], ["station", "Station"], ["gate", "Gate"], ["lane", "Trade"],
 	["danger", "Danger"], ["ships", "Ships"], ["black_hole", "Black hole"],
 	["pulsar", "Pulsar"], ["nebula", "Nebula"], ["dying_star", "Dying star"], ["comet", "Comet"]]
@@ -217,6 +219,8 @@ func _build_legend() -> void:
 					c = _faction_col(int(kind.substr(1)))
 				"neutral":
 					c = Color(0.85, 0.9, 1.0)
+				"front":
+					c = _faction_col(int(main.run.side)) if main != null and main.run != null else GOLD
 				"star":
 					c = Color(1.0, 0.9, 0.7)
 				"world":
@@ -558,10 +562,10 @@ func _fit() -> void:
 	_legend.size = Vector2(340, minf(rows * 64.0 + pad, maxf(bottom - ly, 200.0)))
 
 
-## The opening view: the whole galaxy, every system on screen (the one plane, 2026-12-23: the coordinator's brief
-## "opening view should frame the whole galaxy on a phone").
+## The opening view: the war, every held province, Corith, Sol and the core on screen (the coordinator, 2026-12-23:
+## "open a little closer on the factions, core and Sol", the farthest unclaimed systems left for a pinch out).
 func _open_view() -> Array:
-	return _fit_all()
+	return _fit_all(true)
 
 
 ## Shows faction f's territory: eased to frame every system it holds (from the reputation page's map key).
@@ -582,16 +586,19 @@ func show_faction(f: int) -> void:
 
 
 ## The view centre and scale that show every system and the core, clear of the keys and the card.
-func _fit_all() -> Array:
+func _fit_all(war := false) -> Array:
 	var r := Rect2(Vector2.ZERO, Vector2.ZERO)
 	for s in Data.SYSTEMS.size():
+		if war and _fac(s) < 0 and not _is_throne(s):
+			continue
 		var p := Data.system_pos(s)
-		r = r.expand(Vector2(p.x, p.z) - Vector2.ONE * Data.system_reach(s))
-		r = r.expand(Vector2(p.x, p.z) + Vector2.ONE * Data.system_reach(s))
+		var e := _prov_r(s, 1.0) if war else Data.system_reach(s)
+		r = r.expand(Vector2(p.x, p.z) - Vector2.ONE * e)
+		r = r.expand(Vector2(p.x, p.z) + Vector2.ONE * e)
 	# portrait: under the two columns of keys; sideways: between them
 	var wide := size.x > size.y * 1.05
-	var top := 0.0 if wide else 380.0 * _k
-	var room := size - (Vector2(300, 30) if wide else Vector2(30, 30)) * _k - Vector2(0, top)
+	var top := 0.0 if wide or war else 380.0 * _k # (the war is centred on the screen, between the key columns)
+	var room := size - (Vector2(300, 30) if wide else Vector2(30, 400 if war else 30)) * _k - Vector2(0, top)
 	var sc := minf(room.x / r.size.x, room.y / r.size.y)
 	return [r.get_center() - Vector2(0, top * 0.5 / sc), sc]
 
@@ -1295,8 +1302,8 @@ func _mute_galaxy(m: float) -> void:
 	if env == null:
 		return
 	env.adjustment_enabled = m > 0.001
-	env.adjustment_saturation = lerpf(1.0, 0.6, m)
-	env.adjustment_brightness = lerpf(1.0, 0.7, m)
+	env.adjustment_saturation = lerpf(1.0, 0.85, m) # (the core keeps its warmth)
+	env.adjustment_brightness = lerpf(1.0, 0.88, m)
 	env.adjustment_contrast = 1.0 # (space stays black)
 
 
@@ -1363,6 +1370,7 @@ func _draw() -> void:
 	_draw_lanes(ci, span)
 	_draw_gates(span)
 	_draw_danger()
+	_fronts = _best_fronts() if _shown("front") else []
 	var marks := _marks(ci, span)
 	if ci > 0.0:
 		_draw_chart(ci, marks)
@@ -1424,10 +1432,12 @@ func _marks(ci: float, span: float) -> Array:
 		if not _shown(kind):
 			continue
 		var rank := 1 if throne else (2 if house else 3)
-		var far := kind == "star" and span > SPAN_SIGHTS
+		var far := false # (unclaimed systems keep their hexagon all the way out: they are the prizes)
 		var r := (lerpf(11.0, 17.0, clampf((7000.0 - span) / 4000.0, 0.0, 1.0)) + (2.0 if throne else 0.0)) * _k
 		if kind.begins_with("f"):
 			r = maxf(r, 22.0 * _k) # (the emblem reads pulled all the way out)
+		elif kind == "star":
+			r = maxf(r * 0.8, 11.0 * _k)
 		if _is_seat(s):
 			r *= 1.2
 		if far:
@@ -1443,7 +1453,7 @@ func _marks(ci: float, span: float) -> Array:
 		out.append({"p": p, "kind": kind, "r": r, "rank": rank, "col": _house_col(s) if house else Data.SYSTEMS[s]["col"],
 			"sel": sd, "faction": _fac(s), "hold": _holder(s), "throne": throne, "far": far,
 			"spice": has_spice and _shown("spice"), "label": Data.system_name(s),
-			"label_at": 13000.0 if throne or _is_seat(s) else (8000.0 if rank <= 2 else 4200.0)})
+			"label_at": 16000.0 if rank <= 2 else 6500.0})
 	if main.wonders != null:
 		for k in main.wonders.count():
 			var kind := String(Wonders.LIST[k]["kind"])
@@ -1486,18 +1496,29 @@ func _draw_mark(m: Dictionary, ci: float) -> void:
 		_icon_on(self, kind, p, m["r"], m["col"], m)
 		if m.get("spice", false):
 			_icon_on(self, "spice", p + Vector2(m["r"] * 0.95, -m["r"] * 0.95), maxf(m["r"] * 0.55, 8.0 * _k), Color.WHITE)
-		if sys and _front_open(int(m["sel"]["i"])): # selling good hands here would push your side in: a caret in its colour
-			var fr := maxf(m["r"] * 0.32, 6.0 * _k)
-			var fa := p + Vector2(m["r"] * 0.95, m["r"] * 0.85)
-			draw_circle(fa, fr * 1.5, PLATE, true, -1.0, true)
-			_chevron(fa, 1, fr, _faction_col(int(main.run.side)))
+		if sys and _fronts.has(int(m["sel"]["i"])): # one of your side's best chances: an arrow in its colour pointing in
+			_present["front"] = true
+			var ar := maxf(m["r"] * 1.0, 18.0 * _k) * (1.0 + 0.08 * sin(_t * 4.0))
+			_icon_on(self, "front", p + Vector2(m["r"] + ar, -m["r"] - ar) * 0.78, ar, _faction_col(int(main.run.side)))
 	if m.has("sel"):
 		_hits.append([p, maxf(m["r"], 30.0 * _k), m["sel"]])
 
 
-## True where selling good hands would push your side into system s (RunState.front_open), when the rules have it.
-func _front_open(s: int) -> bool:
-	return main.run != null and main.run.has_method("front_open") and main.run.front_open(s)
+## Your side's best chances, at most FRONTS: systems where selling good hands would push it in
+## (RunState.front_open), its pull there highest first (RunState.best_fronts when the rules rank them). Each frame.
+func _best_fronts() -> Array:
+	var run := main.run
+	if run == null or not run.has_method("front_open") or int(run.side) < 0:
+		return []
+	if run.has_method("best_fronts"):
+		return run.call("best_fronts", FRONTS)
+	var out: Array = []
+	for s: int in run.territory:
+		if run.front_open(s):
+			out.append(s)
+	out.sort_custom(func(a: int, b: int) -> bool:
+		return float(run.territory[a].pull[run.side]) > float(run.territory[b].pull[run.side]))
+	return out.slice(0, FRONTS)
 
 
 ## Names, most important first, each where it overlaps no other name, symbol or button; names that don't fit
@@ -1794,12 +1815,11 @@ func _icon_on(ci: CanvasItem, kind: String, at: Vector2, r: float, c: Color, m :
 				_emblem_on(ci, f, at, r * 1.2)
 			elif kind != "neutral":
 				ci.draw_circle(at, r * 0.3, c, true, -1.0, true)
-		"star":
-			var sp := PackedVector2Array()
-			for k in 8:
-				sp.append(at + Vector2.from_angle(TAU * k / 8.0 - PI * 0.5) * r * (1.0 if k % 2 == 0 else 0.3))
-			ci.draw_circle(at, r * 0.75, PLATE, true, -1.0, true)
-			ci.draw_colored_polygon(sp, c.lightened(0.2))
+		"star": # an unclaimed system: a plain hexagon, dimmer than a faction's, its star a dot
+			var hx := _poly(at, r, 6, PI / 6.0)
+			ci.draw_colored_polygon(hx, PLATE)
+			_outline(ci, hx, Color(0.85, 0.82, 0.75, 0.55), maxf(1.2, w * 0.8))
+			ci.draw_circle(at, r * 0.22, Color(c, 0.8), true, -1.0, true)
 		"spice":
 			var sc := Data.good_color(Data.SPICE)
 			var fl := PackedVector2Array([at + Vector2(-0.22, -1.0) * r, at + Vector2(0.22, -1.0) * r, at + Vector2(0.22, -0.4) * r,
@@ -1833,6 +1853,15 @@ func _icon_on(ci: CanvasItem, kind: String, at: Vector2, r: float, c: Color, m :
 		"ships":
 			for q: Vector2 in [Vector2(0, -0.45), Vector2(-0.5, 0.35), Vector2(0.5, 0.35)]:
 				ci.draw_circle(at + q * r, r * 0.2, Color(0.85, 0.95, 1.0), true, -1.0, true)
+		"front": # an arrow pointing down-left into the system it marks
+			var d := Vector2(-1, 1).normalized()
+			var sd := Vector2(-d.y, d.x)
+			var tip := at + d * r * 0.9
+			var head := PackedVector2Array([tip, tip - d * r * 0.9 + sd * r * 0.6, tip - d * r * 0.9 - sd * r * 0.6])
+			ci.draw_line(at - d * r * 0.9, tip - d * r * 0.6, Color(0, 0, 0, 0.7), r * 0.5, true)
+			ci.draw_line(at - d * r * 0.9, tip - d * r * 0.6, c, r * 0.3, true)
+			ci.draw_colored_polygon(head, c)
+			_outline(ci, head, Color(0, 0, 0, 0.7), maxf(1.0, w * 0.5))
 		"you":
 			var f: Vector2 = m.get("dir", Vector2.UP)
 			var sd := Vector2(-f.y, f.x)
