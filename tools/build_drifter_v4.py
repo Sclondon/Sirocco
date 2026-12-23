@@ -271,9 +271,204 @@ def lofted():
     return core, pod
 
 
+# ------------------------------------------------------------------ panels from corners marked by hand on the sheet
+# How a modeller works from blueprints (the coordinator, 2026-12-23): the corners of the drawn panels were read off
+# enlarged, gridded crops of the five views (scratch: crop.py), not by outline tracing. Units: sheet pixels.
+#   s = along the ship from the nose (side view x; the top view's x agrees within a pixel)
+#   u = out from the centre line (top view: 190.5 - y; front/back view: (180.5 - x) x 0.933, that view is drawn wider)
+#   z = down (side and front views' y; 121 is the ship's middle)
+# The sheet is not fully self-consistent (it is a painting): where the views disagree the choice is noted.
+
+def P(s, u, z):
+    return Vector((u * S_TOP, (273.0 - s) * S_SIDE, (SIDE_ZC - z) * S_SIDE))
+
+
+# The side hull's cross-section at its widest (s 293-383), corner by corner from the back view (its silhouette there
+# is this hull), as (u, z): inner top, top inner, top outer, fin shoulder, outer upper, outer lower, lower facet,
+# vent shoulder, bottom outer, bottom inner, inner bottom.
+POD_RING = [(37, 54), (55, 36), (92, 46), (120, 72), (166, 103), (166, 133), (125, 158), (92, 181), (77, 212),
+            (47, 210), (37, 194)]
+# Stations: s, outer u (top view outline: a straight edge from the nose corner (18,129) to (293,24), level to 383,
+# in past the fins to the engine block), top z and bottom z (side view: the hull's upper edge runs from (14,104) to
+# (237,54); the lower edge from the nose facet to the belly line).
+POD_ST = [(12, 40, 104, 124), (18, 61, 101, 132), (47, 72, 95, 160), (122, 101, 80, 182), (200, 131, 62, 198),
+          (237, 145, 54, 205), (293, 166, 38, 212), (383, 166, 36, 212), (430, 150, 42, 206), (470, 125, 50, 198),
+          (520, 108, 56, 190)]
+# The central hull: an eight-sided column (front/back views: flat top to u 24 at z 26, shoulders to u 37 at z 52,
+# straight sides, bottom corners at u 30). Stations s, half width u, top z, bottom z (side view top line, top view).
+CORE_RING = [(-0.65, 0.0), (0.65, 0.0), (1.0, 0.15), (1.0, 0.92), (0.8, 1.0), (-0.8, 1.0), (-1.0, 0.92), (-1.0, 0.15)]
+CORE_ST = [(0, 6, 109, 117), (12, 18, 100, 136), (47, 27, 77, 166), (122, 33, 59, 176), (228, 35.5, 47, 180),
+           (268, 35.5, 32, 182), (290, 35.5, 26, 182), (480, 35.5, 26, 182), (510, 35.5, 46, 182),
+           (546, 33, 56, 178)]
+
+
+def ring_loft(name, rings):
+    """Closed loft through rings of 3D points (all the same count, same order), capped at both ends."""
+    n = len(rings[0])
+    verts = [v for r in rings for v in r]
+    faces = []
+    for s in range(len(rings) - 1):
+        a, b = s * n, (s + 1) * n
+        for k in range(n):
+            faces.append([a + k, a + (k + 1) % n, b + (k + 1) % n, b + k])
+    faces.append(list(range(n))[::-1])
+    faces.append(list(range((len(rings) - 1) * n, len(rings) * n)))
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(v) for v in verts], [], faces)
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+    bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=1e-4)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    return link(bpy.data.objects.new(name, me))
+
+
+def pod_rings():
+    u0, u1 = 37.0, 166.0
+    z0, z1 = 36.0, 212.0
+    rings = []
+    for s, uo, zt, zb in POD_ST:
+        r = []
+        for u, z in POD_RING:
+            a = (u - u0) / (u1 - u0)
+            b = (z - z0) / (z1 - z0)
+            r.append(P(s, u0 + a * (uo - u0), zt + b * (zb - zt)))
+        rings.append(r)
+    return rings
+
+
+def core_rings():
+    rings = []
+    for s, hu, zt, zb in CORE_ST:
+        rings.append([P(s, a * hu, zt + b * (zb - zt)) for a, b in CORE_RING])
+    return rings
+
+
+def slab(name, quad, thick):
+    """A flat plate through four corners (root front, root rear, tip rear, tip front), `thick` m thick, edges kept."""
+    q = [Vector(v) for v in quad]
+    n = (q[1] - q[0]).cross(q[3] - q[0]).normalized()
+    a = [v + n * thick / 2 for v in q]
+    b = [v - n * thick / 2 for v in q]
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(v) for v in a + b], [], [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2],
+                                                   [2, 6, 7, 3], [3, 7, 4, 0]])
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    return link(bpy.data.objects.new(name, me))
+
+
+def hex_pts(s, cu, cz, ru, rz, cut=0.42):
+    """A flat-sided six-sided outline round (cu, cz): corners cut by `cut` of the half height (the bells' shape)."""
+    return [P(s, cu - ru, cz - rz * cut), P(s, cu - ru * 0.55, cz - rz), P(s, cu + ru * 0.7, cz - rz),
+            P(s, cu + ru, cz - rz * 0.2), P(s, cu + ru, cz + rz * 0.5), P(s, cu + ru * 0.6, cz + rz),
+            P(s, cu - ru * 0.6, cz + rz), P(s, cu - ru, cz + rz * cut)]
+
+
+def bell(name, cu, cz, ru, rz, s0, s1, depth=24):
+    """An engine bell: a six-sided housing from s0 back to s1 with a deep stepped mouth you can look into."""
+    ob = ring_loft(name, [hex_pts(s0, cu, cz, ru * 0.92, rz * 0.92), hex_pts(s1 - 6, cu, cz, ru, rz),
+                          hex_pts(s1, cu, cz, ru * 0.97, rz * 0.97)])
+    mouth = ring_loft("mouth", [hex_pts(s1 - depth, cu, cz, ru * 0.55, rz * 0.55),
+                                hex_pts(s1 - 6, cu, cz, ru * 0.74, rz * 0.74),
+                                hex_pts(s1 + 4, cu, cz, ru * 0.76, rz * 0.76)])
+    boolean(ob, mouth, "DIFFERENCE")
+    return ob
+
+
+def bevel(ob, w=0.018, angle=28):
+    m = ob.modifiers.new("bev", "BEVEL")
+    m.width = w
+    m.segments = 2
+    m.limit_method = "ANGLE"
+    m.angle_limit = math.radians(angle)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.select_all(action="DESELECT")
+    ob.select_set(True)
+    bpy.ops.object.modifier_apply(modifier=m.name)
+    bpy.ops.object.shade_flat()
+
+
+def set_origin(ob, p):
+    """The part's pivot (where it turns) at p, the mesh left where it is."""
+    ob.data.transform(Matrix.Translation(-p))
+    ob.location = p
+
+
+def panels():
+    core = ring_loft("Hull", core_rings())
+    pod = ring_loft("Pod_R", pod_rings())
+    # Fins, corners from the side view (s, z) and the front view (u): the top view's outer fin reaches u 188 where
+    # the front view's lower rod ends at u 145; the side and front views agree on heights, so the lower fin is taken
+    # to u 168, just past the hull (Claude's pick between the two).
+    fin_u = slab("Fin_UR", [P(355, 101, 54), P(465, 101, 54), P(462, 134, 3), P(430, 134, 3)], 0.07)
+    fin_l = slab("Fin_LR", [P(353, 112, 174), P(452, 112, 174), P(464, 168, 222), P(448, 168, 222)], 0.07)
+    # Engine bells, two a side hull (back view: hex mouths round u 72 at z 95 and z 155), housings out past the
+    # hull's end (side view: to s 548).
+    bell_u = bell("Bell_UR", 72, 95, 30, 25, 505, 548)
+    bell_l = bell("Bell_LR", 72, 156, 30, 24, 505, 546)
+    # Belly plates (side view, dark): a fore plate s 40-150 and an aft one s 232-410 under the central hull.
+    belly_f = ring_loft("Belly_F", [[P(40, -26, 168), P(40, 26, 168), P(40, 22, 182), P(40, -22, 182)],
+                                    [P(60, -30, 176), P(60, 30, 176), P(60, 26, 200), P(60, -26, 200)],
+                                    [P(150, -32, 178), P(150, 32, 178), P(150, 28, 205), P(150, -28, 205)]])
+    belly_r = ring_loft("Belly_R", [[P(232, -33, 178), P(232, 33, 178), P(232, 28, 196), P(232, -28, 196)],
+                                    [P(300, -33, 180), P(300, 33, 180), P(300, 29, 219), P(300, -29, 219)],
+                                    [P(398, -33, 180), P(398, 33, 180), P(398, 29, 219), P(398, -29, 219)],
+                                    [P(410, -33, 180), P(410, 33, 180), P(410, 29, 206), P(410, -29, 206)]])
+    for ob in (core, pod, fin_u, fin_l, bell_u, bell_l, belly_f, belly_r):
+        bevel(ob, 0.012 if ob.name.startswith("Fin") else 0.02)
+    # pivots: fins at their root's middle, bells at their front, the side hull at its inner edge's middle
+    set_origin(fin_u, (P(355, 101, 54) + P(465, 101, 54)) / 2)
+    set_origin(fin_l, (P(353, 112, 174) + P(452, 112, 174)) / 2)
+    set_origin(bell_u, P(505, 72, 95))
+    set_origin(bell_l, P(505, 72, 156))
+    set_origin(pod, P(300, 37, 121))
+    bpy.context.view_layer.update()
+    for ob in (fin_u, fin_l, bell_u, bell_l):
+        ob.parent = pod
+        ob.matrix_parent_inverse = pod.matrix_world.inverted()
+    mirror_side(pod)
+    return core
+
+
+def mirror_side(pod):
+    """The port side hull and its parts: mirrored copies, names R -> L, pivots mirrored."""
+    made = {}
+    for ob in [pod] + list(pod.children):
+        c = ob.copy()
+        c.data = ob.data.copy()
+        c.name = ob.name[:-1] + "L"
+        link(c)
+        c.data.transform(Matrix.Scale(-1, 4, (1, 0, 0)))
+        c.data.flip_normals()
+        made[ob.name] = c
+    for name, c in made.items():
+        src = bpy.data.objects[name]
+        w = src.matrix_world.copy()
+        c.parent = None
+        c.matrix_world = Matrix.Scale(-1, 4, (1, 0, 0)) @ w @ Matrix.Scale(-1, 4, (1, 0, 0))
+    bpy.context.view_layer.update()
+    for name, c in made.items():
+        src = bpy.data.objects[name]
+        if src.parent is not None:
+            w = c.matrix_world.copy()
+            c.parent = made[src.parent.name]
+            c.matrix_world = w
+
+
 def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    core, pod = lofted() if STAGE != "vhull" else body()
+    if STAGE == "vhull":
+        core, pod = body()
+    elif STAGE == "loft":
+        core, pod = lofted()
+    else:
+        return panels()
     mirror_copy(pod, "Pod_L")
     return core
 
