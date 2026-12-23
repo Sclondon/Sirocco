@@ -17,8 +17,11 @@ extends Control
 ## The frame is the panel kit's (Kit "frame", tinted by the market's skin), the graph sits in a glass well. Layout,
 ## spans and the picks above are Claude's.
 ##
-## Built when first opened and freed when closed (Hud.market_panel; 2026-12-23, for memory: its controls held about
-## 9 MB from the start). Only the span picked is kept between openings.
+## Built only while the star chart is open (its one way in), in the chart's own opening frame, and freed with it
+## (Hud.market_panel; 2026-12-23, for memory: its controls held about 9 MB from the start). Only the span picked is
+## kept between openings.
+
+signal closed
 
 const SPANS := [30, 90, 0] # days shown; 0 = everything kept
 const OVERVIEW_DAYS := 14 # the change the overview ranks by
@@ -458,7 +461,7 @@ func close() -> void:
 	if _paused_game:
 		get_tree().paused = false
 		_paused_game = false
-	queue_free() # built again on the next opening (Hud.market_panel)
+	closed.emit() # (Hud frees it unless the chart is open: Hud.market_panel)
 
 
 ## The layout not in use (the column upright, or the two sides sideways) is out of the tree: free it with the panel.

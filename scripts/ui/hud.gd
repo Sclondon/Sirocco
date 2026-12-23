@@ -129,6 +129,7 @@ func setup(m: Main) -> void:
 	root.add_child(map)
 	map.picked.connect(func(i: int) -> void: main.set_course(i))
 	map.closed.connect(func() -> void: main.close_map())
+	map.visibility_changed.connect(_on_map_shown)
 	overlay = FlightOverlay.new()
 	overlay.main = m
 	m.add_child.call_deferred(overlay)
@@ -137,7 +138,7 @@ func setup(m: Main) -> void:
 	viewer = ShipViewer.new()
 	viewer.main = m
 	root.add_child(viewer)
-	# (the galactic market is built when opened and freed when closed: market_panel)
+	# (the galactic market is built while the chart is open: market_panel)
 	rep = ReputationPanel.new()
 	rep.main = m
 	rep.show_territory.connect(func(f: int) -> void: map.show_faction(f))
@@ -172,17 +173,50 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## The galactic market, built if it isn't open (it frees itself when closed), where it always stood among the screens:
-## just under the factions' panel.
-func market_panel(skin := "desert") -> MarketPanel:
+## The galactic market, built only while the star chart is open (its one way in) and freed when the chart closes;
+## opened over the chart. Built just after the chart's camera settles (_on_map_shown), so the
+## market key answers at once (building it on the tap was a 40-90 ms frame in Chrome on the desktop). Opened from
+## anywhere else (tools) it is built on the spot and freed on closing. Placed where it always stood among the
+## screens: just under the factions' panel.
+func market_panel(skin := "") -> MarketPanel:
 	if market == null:
+		if skin == "":
+			skin = _market_skin()
 		market = MarketPanel.new()
 		market.main = main
 		market.theme = Skins.theme(skin) # (before it enters the tree: theming every control again on open was ~20 ms)
 		root.add_child(market)
 		root.move_child(market, rep.get_index())
 		market.tree_exiting.connect(func() -> void: market = null)
+		market.closed.connect(func() -> void:
+			if not map.visible:
+				_free_market())
 	return market
+
+
+func _market_skin() -> String:
+	return port.skin if port.skin != "" else "desert"
+
+
+func _on_map_shown() -> void:
+	if not map.visible:
+		if market != null and not market.visible:
+			_free_market()
+		return
+	# a few frames after the camera settles over the chart: a long frame while it swoops would show as a jerk, and the
+	# settling frame is already the chart's longest. A tap on the key before then builds it on the spot.
+	while map.visible and not map._settled():
+		await get_tree().process_frame
+	for i in 6:
+		await get_tree().process_frame
+	if map.visible:
+		market_panel()
+
+
+func _free_market() -> void:
+	if market != null:
+		market.queue_free()
+		market = null
 
 
 func _spacer() -> Control:
@@ -317,7 +351,7 @@ func open_viewer() -> void:
 ## Opens the galactic market on good g (-1: the overview), in the last market's skin; in flight it pauses the game.
 ## Over the star chart too (its key is there): the chart stays as it was under it.
 func open_market(g := -1) -> void:
-	var s := port.skin if port.skin != "" else "desert"
+	var s := _market_skin()
 	market_panel(s).open(g, s)
 
 
