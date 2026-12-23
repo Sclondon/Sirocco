@@ -98,7 +98,7 @@ func _draw() -> void:
 	if not sos.is_empty(): # a distress signal: its beacon, and the arrow in its colour
 		var lk := clampf(float(sos.get("left", 0.0)) / maxf(float(sos.get("life", 1.0)), 0.01), 0.0, 1.0)
 		_mark(cam, sos["pos"], MapUI.DISTRESS, 16.0, true, lk)
-	elif main.has_course() and (main.course < 0 or not main.course_via.is_empty()):
+	elif main.has_course() and (main.course < 0 or main.course >= main.planets.size() or not main.course_via.is_empty()):
 		# a gate mouth on the way, or a place that is not a planet (a destination, a station)
 		_mark(cam, main.course_point(), Color(1.0, 0.85, 0.45), 9.0, true)
 	elif main.course >= 0:

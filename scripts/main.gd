@@ -716,9 +716,10 @@ func system_scale(s: int) -> float:
 	return sys_scale[s]
 
 
-## How big planet i is drawn now, as a share of its true size (both shrinks).
+## How big planet i is drawn now, as a share of its true size (both shrinks). A port id past the planets (a station,
+## since stations are ports) is drawn at its own size: 1.
 func planet_scale(i: int) -> float:
-	return planet_k[i]
+	return planet_k[i] if i >= 0 and i < planet_k.size() else 1.0
 
 
 ## How big star s is drawn now, as a share of its true size (both shrinks).

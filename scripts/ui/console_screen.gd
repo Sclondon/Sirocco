@@ -375,7 +375,7 @@ func _draw_course() -> void:
 	var d := 0.0
 	if has:
 		target = main.course_point()
-		var known: bool = main.course >= 0 and main.course < Data.PLANETS.size()
+		var known: bool = main.course >= 0 and (main.course < Data.PLANETS.size() or Data.is_station(main.course)) # (stations are ports)
 		named = Data.planet_name(main.course) if known else ""
 		d = ship.position.distance_to(target)
 		if known:
