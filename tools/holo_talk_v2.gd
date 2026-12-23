@@ -15,6 +15,8 @@ func _initialize() -> void:
 			out = a.substr(6)
 		elif a == "--clip":
 			clip = true
+		elif a.begins_with("--frame="): # (the frame's design: 0 old, 1 restrained, 2 richer)
+			TalkBox.frame_shape = int(a.substr(8))
 	DirAccess.make_dir_recursive_absolute(out)
 	_run.call_deferred()
 
@@ -118,4 +120,43 @@ func _run() -> void:
 	tb.finish_text()
 	await _until(func() -> bool: return tb._opt_t >= 0.8)
 	await _shot("6_trader")
+	tb.choose(1, true)
+	await _fly()
+	await _cards()
 	quit()
+
+
+## Small notice cards (the notice projector's size, 84 units high) in both shaped frames, at true size, for a look.
+func _cards() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 20
+	root.add_child(layer)
+	var k := Skins.zoom(main.talk)
+	for i in 2:
+		var sz := Vector2(360.0, 84.0) * k
+		var arch := 0.0 if i == 0 else 6.0 * k * 2.0
+		var r := ColorRect.new()
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/holo_screen.gdshader")
+		var hp := 8.0
+		r.position = Vector2(40.0, 140.0 + i * 110.0 - hp - arch)
+		r.size = sz + Vector2(hp * 2.0, hp * 2.0 + arch)
+		m.set_shader_parameter("mode", 0.0)
+		m.set_shader_parameter("shape", float(i + 1))
+		m.set_shader_parameter("pad", hp)
+		m.set_shader_parameter("px", r.size)
+		m.set_shader_parameter("arch", arch)
+		m.set_shader_parameter("arch_w", 0.18)
+		m.set_shader_parameter("notch", 8.0 * k * 1.6)
+		m.set_shader_parameter("glass", 0.72)
+		m.set_shader_parameter("col", Color(0.45, 0.6, 1.0))
+		r.material = m
+		layer.add_child(r)
+		var l := Label.new()
+		l.text = "Vael took Sennet"
+		l.add_theme_font_size_override("font_size", int(34 * k))
+		l.position = Vector2(r.position.x + hp + 22.0 * k, r.position.y + hp + arch + 18.0 * k)
+		l.add_theme_color_override("font_color", Color(0.85, 0.9, 1.0))
+		layer.add_child(l)
+	await _frames(3)
+	await _shot("7_cards")

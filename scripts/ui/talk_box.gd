@@ -62,6 +62,11 @@ const STAGE := Vector2(390, 350) # the speaker's room above the box (units), at 
 const STAGE_MIN := 0.55 # below this share the box gives way by up to half its gap to the desk
 const TOP_KEEP_PX := 40.0 # kept clear at the top of the screen (the notices' projector)
 const HALO := 12.0 # px of soft glow round the glass
+## The frame's design (holo_screen.gdshader's shape: 0 the old cut corners, 1 restrained, 2 richer); per shape the
+## arch's height and the corners' scoop in units (the user, 2026-12-23: "more curved and Indian looking design")
+static var frame_shape := 2
+const ARCH_U := [0.0, 54.0, 70.0]
+const NOTCH_U := [0.0, 18.0, 22.0]
 const BEAM_TINT := 0.45 # the beam's dark under its light, for bright worlds
 const BEAM_BRIGHT := 1.0 # the beam's light (kept so the shield band and fuel globe read through it)
 
@@ -162,6 +167,11 @@ func _ready() -> void:
 	for side in ["left", "right", "top", "bottom"]:
 		clear.set("content_margin_" + side, PAD)
 	clear.content_margin_top = PAD - 4.0
+	if frame_shape > 0: # (the text kept clear of the scooped corners)
+		clear.content_margin_left = PAD + NOTCH_U[frame_shape] * 0.6
+		clear.content_margin_right = PAD + NOTCH_U[frame_shape] * 0.6
+		clear.content_margin_top = PAD + NOTCH_U[frame_shape] * 0.15
+		clear.content_margin_bottom = PAD + NOTCH_U[frame_shape] * 0.3
 	_panel.add_theme_stylebox_override("panel", clear)
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_panel.gui_input.connect(_on_tap)
@@ -334,13 +344,42 @@ func _choice_button(o: Dictionary) -> Button:
 	var on := bool(o.get("enabled", true))
 	b.disabled = not on
 	b.set_meta("on", on)
-	for st in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
-		b.add_theme_stylebox_override(st, _key_style(st))
+	var inset := 24.0
+	if frame_shape > 0: # (a cartouche drawn by the screen's shader behind it, its pointed ends kept clear of the text)
+		for st in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
+			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		var plate := ColorRect.new()
+		plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var m := ShaderMaterial.new()
+		m.shader = SHADER
+		m.set_shader_parameter("mode", 2.0)
+		m.set_shader_parameter("shape", float(frame_shape))
+		m.set_shader_parameter("col", _holo)
+		m.set_shader_parameter("pad", 4.0)
+		plate.material = m
+		b.add_child(plate)
+		var fit := func() -> void:
+			plate.position = Vector2(-4.0, -4.0) / _zk
+			plate.size = b.size + Vector2(8.0, 8.0) / _zk
+			m.set_shader_parameter("px", plate.size * _zk)
+		b.resized.connect(fit)
+		var look := func(down: bool) -> void:
+			var off := b.disabled
+			m.set_shader_parameter("plate", 0.06 if off else (0.32 if down else 0.12))
+			m.set_shader_parameter("glass", 0.55 if off else (0.8 if down else 0.72))
+			m.set_shader_parameter("bright", 0.4 if off else (1.15 if down else 0.9))
+		b.button_down.connect(look.bind(true))
+		b.button_up.connect(look.bind(false))
+		look.call(false)
+		inset = 40.0
+	else:
+		for st in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
+			b.add_theme_stylebox_override(st, _key_style(st))
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.offset_left = 24
-	row.offset_right = -24
+	row.offset_left = inset
+	row.offset_right = -inset
 	b.add_child(row)
 	var t := Label.new()
 	t.text = String(o.get("text", ""))
@@ -658,10 +697,15 @@ func _fit() -> void:
 	_frame.position = Vector2(x, top)
 	_frame.pivot_offset = Vector2(w * 0.5, h)
 	var hp := HALO / k
-	_glass.position = Vector2(-hp, -hp)
-	_glass.size = Vector2(w + hp * 2.0, h + hp * 2.0)
+	var au: float = ARCH_U[frame_shape]
+	_glass.position = Vector2(-hp, -hp - au) # (the arch's room over the box's top, the speaker standing in it)
+	_glass.size = Vector2(w + hp * 2.0, h + hp * 2.0 + au)
 	_mat_glass.set_shader_parameter("px", _glass.size * k)
 	_mat_glass.set_shader_parameter("pad", HALO)
+	_mat_glass.set_shader_parameter("shape", float(frame_shape))
+	_mat_glass.set_shader_parameter("arch", au * k)
+	_mat_glass.set_shader_parameter("arch_w", 0.3)
+	_mat_glass.set_shader_parameter("notch", float(NOTCH_U[frame_shape]) * k)
 	stage.size = ss
 	_stage_at = Vector2(x + (w - ss.x) * 0.5, top - ss.y) if not beside else Vector2(x + w + 4.0, top + h - ss.y)
 	_beside = beside
@@ -728,9 +772,17 @@ class _Beam extends Control:
 		var c := r.get_center()
 		var half := r.size.x * 0.5 # (as wide as the radar's glass, from its near edge up)
 		var base := Vector2(c.x, r.position.y + r.size.y * 0.12)
+		var con := box._console()
+		if con != null and con.has_method("glass_centre"): # (the glass as drawn, af50922's)
+			c = con.call("glass_centre")
+			var gr: float = con.call("glass_radius")
+			half = gr * 0.85
+			base = c - Vector2(0.0, gr * 0.35)
 		if base.y - foot_y < 12.0: # (the screen stands beside the radar, not over it: no beam)
 			return
-		TalkBox.draw_cone(self, base, half, Vector2(cx, foot_y), w * 0.5, SLICES)
+		# (its top meets the box's lower edge between the scooped corners)
+		var foot_half := w * 0.5 - float(TalkBox.NOTCH_U[TalkBox.frame_shape]) * k * f.scale.x
+		TalkBox.draw_cone(self, base, half, Vector2(cx, foot_y), foot_half, SLICES)
 
 
 ## One cone of projected light drawn on `ci` (inside its _draw), for holo_screen.gdshader's mode 1 (the caller sets
