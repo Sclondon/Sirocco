@@ -58,7 +58,7 @@ var _tab_buttons: Array[Button] = []
 var _launch: Button
 var _pages: Control
 var _market: MarginContainer
-var _stage: HoloStage
+var _stage: HoloStage # (retired with the stall: null)
 var _grid: GridContainer
 var _bay_group := ButtonGroup.new()
 var _bays: Array[Dictionary] = []
@@ -113,44 +113,256 @@ func _ready() -> void:
 	for s in ["left", "right", "top", "bottom"]:
 		_frame.add_theme_constant_override("margin_" + s, 14)
 	_body.add_child(_frame)
-	_build_header()
-	_build_tabs()
-	_pages = MarginContainer.new()
-	_pages.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_pages.size_flags_stretch_ratio = 1.7
-	_pages.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_build_market()
-	_exchange = TradeExchange.new()
-	_exchange.name = "Exchange"
-	_exchange.port = self
-	_exchange.changed.connect(_refresh_header)
-	_exchange.paid.connect(func(a: int, b: int) -> void:
-		_gold.text = str(a) # (approve refreshed the header to the new sum first)
-		_count = [a, b, 0.0]) # (the money counts from before to after; while a deal is pending it shows what you have now)
-	_pages.add_child(_exchange)
-	_build_yard()
-	_parts = PartsPage.new()
-	_parts.name = "Parts"
-	_parts.port = self
-	_parts.visible = false
-	_parts.changed.connect(refresh)
-	_pages.add_child(_parts)
-	_build_ships()
-	_build_dock()
-	_side = VBoxContainer.new()
-	_side.add_theme_constant_override("separation", 12)
-	_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_side.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resized.connect(_fit)
-	_arrange(false, true)
 	var view := PortView.new() # the planet behind the see-through port (scripts/port_view.gd)
 	view.name = "PortView"
 	view.port = self
 	add_child(view)
-	var dh: GDScript = load("res://scripts/ui/desk_hook.gd") # the 3D trade desk, behind its switch (off by default)
-	if dh.wanted():
-		add_child(dh.new(self))
+	if not late():
+		build_all()
+
+
+# ---------------------------------------------------------------- built over frames
+# Decision (the coordinator, 2026-12-23, option 1 of three; the method and numbers Claude's): the port's pages are
+# built over frames on the approach and freed once well away, so in flight the game does not hold them (~8-9 MB of
+# Godot's count and ~4.8 MB of textures, ~980 nodes). The shell (the tap-catching backdrop, the body and frame, and
+# PortView, which the landing reads) is always there. build_step(usec) builds the next pieces until usec has gone,
+# each piece small (at most ~4 ms on the desktop: 10-20 ms there is 50-100 ms on a phone, which shows while flying
+# in); _warm (in _process) decides when: some seconds out from any port (or a course's port), on a tow or a robbery
+# offer (their box gives the time), at the title; with a bigger budget while landing or docking at a station, and
+# open() finishes what is left at once. Freed (free_pages) only past FREE_FAR from every port and FREE_WAIT seconds
+# later, so hopping between a planet and its station never rebuilds. Usual practice: time-sliced construction
+# (a frame budget for work spread over frames) and pooling or keeping what is about to be used. Alternatives: a
+# background thread (Godot's scene tree is not thread-safe to build into, and the web build has no threads), a
+# smaller always-built port (still held in flight), building on the tap (the hitch). `-- --port-now` builds at start.
+
+const WARM_SECS := 6.0 # s: start building this long before reaching a port at the speed flown
+const WARM_NEAR := 260.0 # m from a port's surface: always building inside this (slow or stopped near one)
+const FREE_FAR := 1200.0 # m from every port's surface before the pages may go
+const FREE_WAIT := 8.0 # s that far off before they go
+const STEP_USEC := 3000 # a frame's building while warming (each piece is small, so a frame runs about this or a piece over)
+const RUSH_USEC := 4000 # while landing or docking at a station (~25 frames of the landing; open() finishes the rest)
+const STEPS := 12
+
+var _steps_done := 0
+var _shaped := false # the box and its slots exist (_arrange may run)
+var _rush := false # a tow or robbery box is up: build now, then hold until docked
+var _far_t := 0.0
+var _hooked := false
+var _yield := false # a piece that steps itself (goods, desk) has used its time or is waiting on a load: next frame
+var step_log = null # (tools: an Array to get [piece, ms] of every piece built)
+
+
+static func late() -> bool:
+	return not OS.get_cmdline_user_args().has("--port-now")
+
+
+## Every page built: until then the port is a shell, never shown (open() builds what is left first).
+func built() -> bool:
+	return _steps_done >= STEPS
+
+
+func build_all() -> void:
+	while not built():
+		build_step(-1)
+
+
+## Builds the next pieces until usec has gone (at least one piece; -1 all). True when all are built.
+func build_step(usec: int) -> bool:
+	var until := Time.get_ticks_usec() + usec
+	while not built():
+		var t0 := Time.get_ticks_usec()
+		var left := until - t0 if usec >= 0 else -1
+		var k := _steps_done
+		if _do_step(k, maxi(left, 500) if usec >= 0 else -1):
+			_steps_done += 1
+		if step_log != null:
+			step_log.append([k, (Time.get_ticks_usec() - t0) / 1000.0])
+		if usec >= 0 and (_yield or Time.get_ticks_usec() >= until):
+			break
+		_yield = false
+	_yield = false
+	return built()
+
+
+## One piece; true when it is done (the goods and the desk take several calls).
+func _do_step(k: int, usec: int) -> bool:
+	match k:
+		0:
+			_build_header()
+		1:
+			_build_tabs()
+		2:
+			_pages = MarginContainer.new()
+			_pages.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			_pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_pages.size_flags_stretch_ratio = 1.7
+			_pages.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_build_market()
+			_build_yard()
+			_build_dock()
+			_side = VBoxContainer.new()
+			_side.add_theme_constant_override("separation", 12)
+			_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_side.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_shaped = true
+			_arrange(false, true)
+		3:
+			_exchange = TradeExchange.new() # (its goods' holograms come in the next steps: HoloStage.begin_goods)
+			_exchange.name = "Exchange"
+			_exchange.port = self
+			_exchange.changed.connect(_refresh_header)
+			_exchange.paid.connect(func(a: int, b: int) -> void:
+				_gold.text = str(a) # (approve refreshed the header to the new sum first)
+				_count = [a, b, 0.0]) # (the money counts from before to after; while a deal is pending it shows what you have now)
+		4:
+			_pages.add_child(_exchange)
+		5:
+			if _exchange.has_method("build_step"): # (its own pieces, once it builds in steps)
+				return _part(_exchange.build_step(usec if usec >= 0 else 1 << 40))
+		6:
+			return _part(_exchange._stage.goods_step(usec))
+		7:
+			_parts = PartsPage.new()
+			_parts.name = "Parts"
+			_parts.port = self
+			_parts.visible = false
+			_parts.changed.connect(refresh)
+			_pages.add_child(_parts)
+		8:
+			_build_ships()
+		9:
+			var dh: GDScript = load("res://scripts/ui/desk_hook.gd") # the 3D trade desk, behind its switch
+			if dh.wanted():
+				add_child(dh.new(self))
+		10:
+			var hook := get_node_or_null("DeskHook")
+			if hook != null and hook.get("desk") != null and hook.desk.has_method("build_step"):
+				return _part(hook.desk.build_step(usec if usec >= 0 else 1 << 40)) # (all: it waits for its loads)
+		11:
+			# (no _fit here: open() lays it out; laid out while hidden, the 3D views would hold full-size pictures)
+			if skin != "":
+				set_skin(skin) # (pages built after a skin was set: their colours)
+	return true
+
+
+## A piece that steps itself: not done means its time is used (or it waits on a load), so the frame ends there.
+func _part(done: bool) -> bool:
+	if not done:
+		_yield = true
+	return done
+
+
+## Frees every page, back to the shell (only while hidden). They are built again on the next approach.
+func free_pages() -> void:
+	if visible or _steps_done == 0:
+		return
+	var view := get_node_or_null("PortView")
+	for c in get_children():
+		if c != _bg and c != _body and c != view:
+			c.queue_free()
+	for c in _frame.get_children():
+		c.queue_free()
+	for c: Node in [_valance, _header, _tabs, _pages, _dock, _side, _leave_b]:
+		if c != null and is_instance_valid(c) and c.get_parent() == null:
+			c.queue_free() # (the ones the layout left out of the tree)
+	_valance = null
+	_header = null
+	_tabs = null
+	_pages = null
+	_dock = null
+	_side = null
+	_box = null
+	_leave_b = null
+	_launch = null
+	_exchange = null
+	_parts = null
+	_market = null
+	_stage = null
+	_grid = null
+	_yard = null
+	_ships = null
+	_ship_stage = null
+	_holdv = null
+	_r2 = null
+	_r3 = null
+	_readouts.clear()
+	_tab_buttons.clear()
+	_bays.clear()
+	_ship_bars.clear()
+	_ship_vals.clear()
+	_ups.clear()
+	_repair.clear()
+	_hulls.clear()
+	_bay_group = ButtonGroup.new()
+	_count.clear()
+	_header_set = Vector2.INF
+	_header_home = Vector2.ZERO
+	_tabs_set = Vector2.INF
+	_tabs_home = Vector2.ZERO
+	_header_dy = 0.0
+	_slim = false
+	_shown_hull = -1
+	_hold_btn = null
+	_swiping = false
+	landscape = false
+	_shaped = false
+	_steps_done = 0
+
+
+## When to build and when to free (each frame, also while hidden).
+func _warm(delta: float) -> void:
+	if not late() or main == null:
+		return
+	if not _hooked and main.lanes != null and main.lanes.piracy != null:
+		_hooked = true
+		main.lanes.piracy.downed.connect(func(_by: String) -> void: _rush = true) # (robbed: the box, then a port)
+	var budget := -2 # -2 none, else usec a frame
+	var near := INF
+	if main.state == Main.S.TITLE or main.state == Main.S.PORT:
+		budget = STEP_USEC # (the title glides into the port; docked, it is open and built)
+		_rush = false
+	elif main._land >= 0 and main._land_dir > 0 or main.station_dock != null and main.station_dock.active():
+		budget = RUSH_USEC
+	elif main.run != null:
+		if _rush or main.run.dry():
+			budget = STEP_USEC # (a tow or a robbery ends at a port)
+		near = _port_near()
+		if _steps_done == 0 and _near_port >= 0 and Skins.for_planet(_near_port) != skin:
+			set_skin(Skins.for_planet(_near_port))
+		var reach := maxf(WARM_NEAR, main.ship.speed * WARM_SECS)
+		if near < reach:
+			budget = STEP_USEC
+	if budget > -2:
+		_far_t = 0.0
+		if not built():
+			build_step(budget)
+		return
+	if near > FREE_FAR and not visible:
+		_far_t += delta
+		if _far_t >= FREE_WAIT and _steps_done > 0:
+			free_pages()
+	else:
+		_far_t = 0.0
+
+
+## The distance from the ship to the nearest port's surface: planets with a market and the stations (their rims).
+var _ports: Array = [] # [place, radius, port] of each, read once (ports never move)
+var _near_port := -1
+
+
+func _port_near() -> float:
+	if _ports.is_empty():
+		for p in Data.ports():
+			_ports.append([Data.planet_pos(p), Data.planet_radius(p), p])
+	var at := main.ship.position
+	var best := INF
+	for r: Array in _ports:
+		var d := at.distance_to(r[0]) - float(r[1])
+		if d < best:
+			best = d
+			_near_port = int(r[2])
+	return best
 
 
 # ---------------------------------------------------------------- building
@@ -306,7 +518,9 @@ func _build_tabs() -> void:
 
 ## Leaves the planet: on the trade page the entrance plays backwards first.
 func launch() -> void:
-	if tab == 0 and _exchange.is_visible_in_tree():
+	if not built():
+		main.undock()
+	elif tab == 0 and _exchange.is_visible_in_tree():
 		if not _exchange.entering() or _exchange.phase(0.0, 1.0) >= 1.0:
 			_exchange.leave(func() -> void: main.undock()) # (the entrance played backwards, then up and away)
 	else:
@@ -323,67 +537,8 @@ func _build_market() -> void:
 	_grid.add_theme_constant_override("v_separation", 10)
 	_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_market.add_child(_grid)
-	var names: Array = []
-	for g in Data.GOODS.size():
-		names.append(String(Data.GOODS[g]["name"]))
-		_grid.add_child(_make_bay(g))
-	_stage = HoloStage.new()
-	_market.add_child(_stage)
-	_stage.set_goods(names, Color(1.0, 0.75, 0.35))
-
-
-func _make_bay(g: int) -> Button:
-	var b := Button.new()
-	b.name = "Bay%d" % g
-	b.theme_type_variation = "Bay"
-	b.toggle_mode = true
-	b.button_group = _bay_group
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 140)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	b.pressed.connect(func() -> void: _pick(g))
-	var m := MarginContainer.new()
-	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for s in ["left", "right", "top", "bottom"]:
-		m.add_theme_constant_override("margin_" + s, 14)
-	b.add_child(_ignore(m))
-	var box := BoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
-	m.add_child(_ignore(box))
-	var spot := Control.new()
-	spot.custom_minimum_size = Vector2(110, 96)
-	spot.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	spot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	box.add_child(_ignore(spot))
-	var info := VBoxContainer.new()
-	info.alignment = BoxContainer.ALIGNMENT_CENTER
-	info.add_theme_constant_override("separation", 0)
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	box.add_child(_ignore(info))
-	var n := _label(36)
-	n.text = String(Data.GOODS[g]["name"])
-	info.add_child(n)
-	var rows: Array[Label] = []
-	for k in ["tri_up", "tri_down"]:
-		var r := HBoxContainer.new()
-		r.add_theme_constant_override("separation", 4)
-		r.add_child(Icon.make(k, 26))
-		r.add_child(Icon.make("coin", 32))
-		var l := _label(38)
-		r.add_child(l)
-		info.add_child(_ignore(r))
-		rows.append(l)
-	var held := HBoxContainer.new()
-	held.add_theme_constant_override("separation", 4)
-	held.add_child(Icon.make("crate", 30))
-	var hl := _label(34)
-	held.add_child(hl)
-	info.add_child(_ignore(held))
-	_bays.append({"button": b, "box": box, "spot": spot, "info": info, "buy": rows[0], "sell": rows[1],
-		"held": held, "held_l": hl, "up": (rows[0].get_parent().get_child(0) as Icon),
-		"down": (rows[1].get_parent().get_child(0) as Icon)})
-	return b
+	# (retired with the stall, 2026-12-22, and never shown since: its bays and holograms are no longer built, ~18 ms
+	# and a 3D view; _make_bay and the stall's refresh are in scripts/ui/retired/port_ui_retired.gd.txt)
 
 
 func _build_dock() -> void:
@@ -444,59 +599,7 @@ func _build_yard() -> void:
 	_yard.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_yard.scroll_deadzone = 14
 	_pages.add_child(_yard)
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 10)
-	_yard.add_child(col)
-	for k: String in Data.UPGRADE_KEYS:
-		var p := PanelContainer.new()
-		p.theme_type_variation = "BayPanel"
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 12)
-		p.add_child(row)
-		row.add_child(Icon.make(String(Data.UPGRADE_ICONS[k]), 72))
-		var mid := VBoxContainer.new()
-		mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		mid.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.add_child(mid)
-		var pips := HBoxContainer.new()
-		pips.add_theme_constant_override("separation", 6)
-		mid.add_child(pips)
-		var stat := HBoxContainer.new()
-		stat.add_theme_constant_override("separation", 6)
-		var now := _label(38)
-		stat.add_child(now)
-		var arrow := Icon.make("right", 26)
-		stat.add_child(arrow)
-		var nxt := _label(38)
-		stat.add_child(nxt)
-		mid.add_child(stat)
-		var b := _price_button("BuyButton", "coin")
-		b.pressed.connect(func() -> void: _act(func() -> void: main.run.upgrade(k)))
-		row.add_child(b)
-		var done := Icon.make("check", 72)
-		done.custom_minimum_size = Vector2(200, 72)
-		row.add_child(done)
-		col.add_child(p)
-		_ups[k] = {"pips": pips, "now": now, "next": nxt, "arrow": arrow, "button": b, "done": done}
-	var rp := PanelContainer.new()
-	rp.theme_type_variation = "BayPanel"
-	var rr := HBoxContainer.new()
-	rr.add_theme_constant_override("separation", 12)
-	rp.add_child(rr)
-	rr.add_child(Icon.make("hull", 72))
-	var bar := ProgressBar.new()
-	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(120, 34)
-	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	rr.add_child(bar)
-	var rb := _price_button("Button", "wrench")
-	rb.name = "Repair"
-	rb.pressed.connect(func() -> void: _act(func() -> void: main.run.repair()))
-	rr.add_child(rb)
-	col.add_child(rp)
-	_repair = {"panel": rp, "bar": bar, "button": rb}
+	# (retired, never shown: the parts page replaced it; its rows are no longer built, see port_ui_retired.gd.txt)
 
 
 func _price_button(variation: String, icon: String) -> Button:
@@ -606,6 +709,8 @@ func _fit() -> void:
 
 
 func _arrange(wide: bool, force := false) -> void:
+	if not _shaped:
+		return # (no pages yet: build_step lays them out)
 	if wide == landscape and not force:
 		return
 	landscape = wide
@@ -660,12 +765,15 @@ func _arrange(wide: bool, force := false) -> void:
 
 
 func _process(delta: float) -> void:
+	_warm(delta)
+	if not built():
+		return
 	_step_holdv()
 	_step_entrance(delta)
 	_step_tray()
 	if not visible:
 		return
-	if _market.visible:
+	if _market.visible and _stage != null:
 		var inv := _stage.get_global_transform().affine_inverse()
 		for g in _bays.size():
 			var spot: Control = _bays[g]["spot"]
@@ -689,6 +797,8 @@ func _process(delta: float) -> void:
 # ---------------------------------------------------------------- actions
 
 func open(p: int) -> void:
+	if not built():
+		build_all() # (docked before the approach had built it all: what is left, now)
 	planet = p
 	_exchange.clear() # (a pending exchange is dropped on leaving; a new visit starts empty)
 	var s := Skins.for_planet(p)
@@ -714,14 +824,15 @@ func open(p: int) -> void:
 
 func set_skin(s: String) -> void:
 	skin = s
-	theme = Skins.theme(s)
+	theme = Skins.theme(s) # (set before the pages are built, they enter the tree themed once)
+	if _steps_done < STEPS - 1:
+		return # (the pages take the rest when they are built)
 	# no backdrop: the planet you landed on shows through the glass (the user, 2026-12-22: "It should be semi
 	# transparent to show the planet beneath"; PortView places the camera). The empty rect still takes the taps.
 	_bg.texture = Skins.tex(s, "pattern") if Skins.use_v1 else null
 	_valance.visible = false # (the bazaar awning is retired with the wood: the kit has none)
 	var pal := Skins.pal(s)
 	_bg.modulate = pal["back"]
-	_stage.set_glow(pal["glow"])
 	_exchange.set_glow(pal["glow"])
 	_hold.back = pal["bar_back"]
 	_dots.col = pal["text"]
@@ -734,6 +845,8 @@ func set_skin(s: String) -> void:
 
 
 func show_tab(t: int) -> void:
+	if not built():
+		return
 	if t != 0 and planet >= 0 and Data.is_station(planet):
 		t = 0 # (a station only trades)
 	_stop_hold()
@@ -759,7 +872,7 @@ func rebuild() -> void:
 
 
 func refresh() -> void:
-	if main == null or main.run == null or planet < 0:
+	if not built() or main == null or main.run == null or planet < 0:
 		return
 	var run := main.run
 	var pal := Skins.pal(skin)
@@ -775,7 +888,7 @@ func refresh() -> void:
 
 ## The header plate only (planet, day, money, hold, tank): cheap, run on every pending change of the exchange.
 func _refresh_header() -> void:
-	if main == null or main.run == null or planet < 0:
+	if not built() or main == null or main.run == null or planet < 0:
 		return
 	var run := main.run
 	_name.text = place_name()
@@ -1008,90 +1121,6 @@ func place_name() -> String:
 	return Data.planet_name(planet)
 
 
-## Retired with the stall (2026-12-22): the exchange (TradeExchange) is the market page now.
-func _refresh_market(run: RunState, pal: Dictionary) -> void:
-	for g in _bays.size():
-		var b: Dictionary = _bays[g]
-		var buy := run.price(planet, g)
-		var sell := sell_price(g)
-		(b["buy"] as Label).text = str(buy)
-		(b["sell"] as Label).text = str(sell)
-		var ratio := float(buy) / Data.good_base(g)
-		(b["buy"] as Label).modulate = pal["cheap"] if ratio < 0.8 else (pal["dear"] if ratio > 1.3 else Color.WHITE)
-		(b["up"] as Icon).set_kind("tri_up", pal["cheap"])
-		(b["down"] as Icon).set_kind("tri_down", pal["dear"])
-		var held: int = run.cargo[g]
-		(b["held"] as Control).modulate.a = 1.0 if held > 0 else 0.0
-		(b["held_l"] as Label).text = str(held)
-		if held > 0:
-			(b["sell"] as Label).modulate = pal["cheap"] if sell > run.avg_paid(g) else pal["dear"]
-		else:
-			(b["sell"] as Label).modulate = Color(1, 1, 1, 0.75)
-	var g := picked
-	_dock_name.text = String(Data.GOODS[g]["name"])
-	_dock_held.text = str(run.cargo[g])
-	_buy_l.text = str(run.price(planet, g))
-	_sell_l.text = str(sell_price(g))
-	_buy_b.disabled = run.gold < run.price(planet, g) or run.space() <= 0
-	_sell_b.disabled = run.cargo[g] <= 0
-	(_buy_b.get_meta("arrow") as Icon).set_kind("tri_up", pal["buy_text"])
-	(_sell_b.get_meta("arrow") as Icon).set_kind("tri_down", pal["sell_text"])
-
-
-func _refresh_yard(run: RunState, pal: Dictionary) -> void:
-	for k: String in _ups:
-		var u: Dictionary = _ups[k]
-		var lvl := int(run.levels[k])
-		var n_levels: int = (Data.UPGRADE_COSTS[k] as Array).size()
-		var pips: HBoxContainer = u["pips"]
-		while pips.get_child_count() < n_levels:
-			var pip := ColorRect.new()
-			pip.custom_minimum_size = Vector2(30, 30)
-			pip.mouse_filter = Control.MOUSE_FILTER_PASS
-			pips.add_child(pip)
-		for i in pips.get_child_count():
-			(pips.get_child(i) as ColorRect).color = pal["bar"] if i < lvl else pal["bar_back"].lightened(0.15)
-		var cost := run.upgrade_cost(k)
-		var st := _stat(k)
-		(u["now"] as Label).text = str(st[0])
-		(u["next"] as Label).text = str(st[1])
-		(u["next"] as Label).modulate = pal["cheap"]
-		(u["arrow"] as Icon).set_kind("right", pal["cheap"])
-		(u["next"] as Label).visible = cost >= 0
-		(u["arrow"] as Icon).visible = cost >= 0
-		var b: Button = u["button"]
-		b.visible = cost >= 0
-		(u["done"] as Icon).visible = cost < 0
-		if cost >= 0:
-			(b.get_meta("label") as Label).text = str(cost)
-			b.disabled = run.gold < cost
-	var rc := 0 # (no hull, no repair: the shield is all)
-	(_repair["panel"] as Control).visible = false
-	var bar: ProgressBar = _repair["bar"]
-	bar.max_value = run.max_hull()
-	bar.value = run.hull
-	var rb: Button = _repair["button"]
-	(rb.get_meta("label") as Label).text = str(rc)
-	rb.disabled = rc <= 0 or run.gold <= 0
-
-
-## [now, after the next upgrade] for upgrade k.
-func _stat(k: String) -> Array:
-	var run := main.run
-	match k:
-		"hold":
-			return [run.capacity(), run.capacity() + 15]
-		"shield":
-			return [int(run.shield_max()), int(run.shield_max() + RunState.SHIELD_STEP)]
-		"engine":
-			return [int(run.max_speed()), int(run.max_speed()) + 9]
-		"guns":
-			return [int(run.gun_damage()), int(run.gun_damage()) + 6]
-		"tank":
-			return [int(run.fuel_max()), int(run.fuel_max()) + Data.TANK_STEP]
-	return [0, 0]
-
-
 func _refresh_ships(run: RunState, pal: Dictionary) -> void:
 	if _hulls.is_empty():
 		return
@@ -1151,7 +1180,6 @@ func _pick(g: int) -> void:
 	_stop_hold()
 	for i in _bays.size():
 		(_bays[i]["button"] as Button).set_pressed_no_signal(i == g)
-	_stage.pick(g)
 	refresh()
 
 

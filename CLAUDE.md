@@ -1307,6 +1307,19 @@ regeneration (`git checkout -- <file>`, then `--import`).
   0.72-0.76 ms, against 3.1 ms / GPU 0.76 with the old opaque port (the 3D scene drew under it before too; no traffic
   runs while docked). `tools/port_view_shots.gd` (`--at=Zahra,Kesh --tab=2 --land --ease --bare --time --list`) takes the
   stills. Numbers Claude's.
+- **Decision: the port screen is built over frames on the approach** (the coordinator, 2026-12-23, option 1 of three;
+  method and numbers Claude's; the full record is in `PortUI`'s header over `build_step`). A shell (the tap-catching
+  backdrop, body, frame and PortView) is always there; the pages come in pieces, each a few ms on the desktop
+  (`PortUI.build_step(usec)`, `built()`, `free_pages()`), and TradeExchange, TradeDesk and HoloStage step themselves
+  (`build_step` / `goods_step`, their owners' code). `PortUI._warm` starts them `WARM_SECS` (6 s) out from any port at
+  the speed flown (at least `WARM_NEAR` 260 from its surface), at the title, on a dry tank or Piracy's `downed` (their
+  boxes give the time), and while landing or docking at a station; `open()` finishes what is left at once. Freed only
+  `FREE_FAR` (1200) from every port for `FREE_WAIT` (8 s), so a planet and its station never rebuild. Anything that
+  reads the pages must check `built()` (or `_exchange != null`) while flying. Measured in flight at 390x844 on the
+  desktop: the pages are +4.7 MB of Godot's count, +3.6 MB of textures and ~570 nodes while hidden, all given back
+  when freed; the whole build ~107 ms over ~25 frames (most pieces 2-4 ms; left: one exchange phase ~20 ms, the desk's
+  first upload ~11 ms); docking with nothing built ~135-155 ms. The retired stall's bays and holograms and the old
+  yard's rows are no longer built (`scripts/ui/retired/port_ui_retired.gd.txt`). `-- --port-now` builds it at start.
 - **Decision: goods cards are space tarot cards** (the user, 2026-12-22: "The item cards need to look more like
   space tarot cards"; approved 2026-12-23: "The cards looks great", so the style is locked: change it only on their
   word). `scripts/ui/goods_card.gd` (`GoodsCard`, a Control, 3:5) draws a card from ONE baked atlas,

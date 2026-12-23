@@ -288,7 +288,7 @@ func _build_stage_rest() -> void:
 		for k in COPIES:
 			(_slots[n.to_lower()] as Array).append(names.size())
 			names.append(n)
-	_stage.set_goods(names, Color(1.0, 0.75, 0.35))
+	_stage.begin_goods(names, Color(1.0, 0.75, 0.35)) # (built over frames: PortUI steps goods_step before the exchange shows)
 	_holder = Control.new()
 	_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
