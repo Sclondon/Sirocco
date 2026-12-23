@@ -30,6 +30,13 @@ var _box := {} # model name -> length (m)
 var _mat: ShaderMaterial
 var fake := false # made-up hands for traders without one (the look, before the trading rules give them)
 var _tilt := {} # card -> its turn about the view axis now (eased to its place's side: left, right, left...)
+var attached := {} # key -> {node, hand (the live array), model, dim}: towing out of the lanes
+var loose := {} # book id -> {at, offs, pts, t, life}: a wreck's cards drifting
+signal card_arrived(card: int, screen: Vector2) # a burn_into flight has reached its screen point (flash there)
+var hide_line := false # (the opened hand, a785's: the line fades out while it is up)
+var lit: Array = [] # hand indices to light (the fuel bubble, af50922's): while not empty the other cards dim
+var screen_cards: Array = [] # the player's cards as drawn last: {i, card, pos, size, angle} on screen, far to near
+var lines := {} # train key -> {pts, h, seen}: where each towed line was drawn last (Piracy's hits)
 var flyers: Array = [] # loose cards on their way: {c, a, b, t, dur, h, spin, dim}
 var counts := [0, 0] # cards drawn last frame: [traders', player's]
 
@@ -106,15 +113,38 @@ func _process(delta: float) -> void:
 		var hand: Array = g["hand"] if g.has("hand") else (fake_hand(g) if fake else [])
 		if hand.is_empty():
 			continue
-		var len := _length(String(m["model"]), n) * n.scale.x
-		var h := len * TRADER_CARD
-		var back := -n.global_basis.z.normalized() * -1.0 # (the model's nose is -Z: back is +Z)
-		var anchor := n.global_position + n.global_basis.z.normalized() * len * 0.5
-		var pts := _chain(int(g.get("i", 0)), anchor, back, hand.size(), h * TRADER_GAP, delta).duplicate()
-		for k in pts.size(): # (a little below the hull, so the line reads under it from behind)
-			pts[k] = (pts[k] as Vector3) - Vector3.UP * h * 0.3
-		i = _draw_train(mm, i, pts, hand, h, cam, false, 1.0)
+		i = _tow(mm, i, "g%d" % int(g.get("lt", g.get("i", 0))), n, String(m["model"]), hand, cam, delta)
 		counts[0] += hand.size()
+	# ships towing out of the lanes (Piracy: traders under fire, pirates with cards they took)
+	for key in attached.keys():
+		var e: Dictionary = attached[key]
+		if not is_instance_valid(e.node) or not (e.node as Node3D).is_inside_tree():
+			attached.erase(key)
+			continue
+		var n: Node3D = e.node
+		var hand: Array = e.hand
+		if hand.is_empty() or not n.visible:
+			continue
+		i = _tow(mm, i, key, n, String(e.model), hand, cam, delta, bool(e.get("dim", false)))
+	# loose cards drifting by a wreck, glowing (Piracy scoops them)
+	for id in loose.keys():
+		var lw: Dictionary = loose[id]
+		var cards: Array = main.run.book_cards(int(id)) if main.run != null else []
+		if cards.is_empty():
+			loose.erase(id)
+			continue
+		var offs: Array = lw.offs
+		while offs.size() < cards.size():
+			offs.append(Vector3(randf_range(-1, 1), 0.0, randf_range(-1, 1)).normalized() * randf_range(4.0, 14.0))
+		var pts: Array = []
+		lw.t = float(lw.t) + delta
+		for k in cards.size():
+			var o: Vector3 = (offs[k] as Vector3).rotated(Vector3.UP, float(lw.t) * 0.15)
+			pts.append((lw.at as Vector3) + o * (1.0 + float(lw.t) * 0.01) + Vector3.UP * sin(float(lw.t) * 1.3 + k) * 1.2)
+		lw.pts = pts
+		var glow := 0.75 + 0.25 * sin(float(lw.t) * 3.0)
+		var fade := clampf((float(lw.get("life", 60.0)) - float(lw.t)) / 5.0, 0.0, 1.0)
+		i = _draw_loose(mm, i, pts, cards, 5.0, cam, glow * fade)
 	# the player's hand
 	if flying and main.run != null and main.ship != null and main.ship.visible and main.ship.model != null \
 			and main.ship.model.visible:
@@ -236,10 +266,15 @@ func _player(mm: MultiMesh, i: int, cam: Camera3D, delta: float) -> int:
 	fold = move_toward(fold, 1.0 if main.fold != null and main.fold.busy() else 0.0, delta * 2.5)
 	_trains[-3] = {"v": fold, "seen": _frame}
 	# an encounter box or the swap view open over it: the line fades out (it would show through their glass)
-	var boxed := (main.talk != null and main.talk.is_open()) or SwapView.is_up(main)
+	var boxed := (main.talk != null and main.talk.is_open()) or SwapView.is_up(main) or hide_line
 	var shown: float = _trains.get(-4, {"v": 1.0})["v"]
 	shown = move_toward(shown, 0.0 if boxed else 1.0, delta * 4.0)
 	_trains[-4] = {"v": shown, "seen": _frame}
+	# landing: the line fades as the view rolls round to the docked view; lifting off it comes back after
+	if main._land >= 0:
+		var lt: float = main._land_t
+		shown *= 1.0 - smoothstep(0.4, 0.8, lt) if main._land_dir > 0 else smoothstep(0.2, 0.6, lt)
+	screen_cards.clear()
 	if shown <= 0.01:
 		return i
 	# the line hangs from under the stern, clear of the engines' flames
@@ -254,7 +289,7 @@ func _player(mm: MultiMesh, i: int, cam: Camera3D, delta: float) -> int:
 	if yb - ya < 80.0:
 		ya = yb - 80.0
 	var band := yb - ya
-	var step_k := lerpf(0.45, 0.22, clampf((n - 2) / 10.0, 0.0, 1.0)) # (roomy for a few, tighter for many)
+	var step_k := lerpf(0.48, 0.32, clampf((n - 2) / 10.0, 0.0, 1.0)) # (roomy for a few, tighter for many)
 	var chh := minf(vp.y * 0.1, band * 0.92 / (1.12 + (n - 1) * step_k))
 	var dy := (band - chh * 1.12) / maxf(n - 1, 1) if n > 1 else 0.0
 	# each card's distance back along the line, read off the screen
@@ -298,6 +333,7 @@ func _player(mm: MultiMesh, i: int, cam: Camera3D, delta: float) -> int:
 		prev_s = float(dist[c])
 	pts.resize(n)
 	_trains[-1] = {"pts": pts, "anchor": stern, "seen": _frame}
+	lines[-1] = {"pts": pts.duplicate(), "h": float(hs[n - 1]), "seen": _frame}
 	# the cable through all, then the cards from the ship outward (each nearer one over the one before)
 	var cam_up := cam.global_basis.y.normalized()
 	var at_prev := stern
@@ -311,6 +347,8 @@ func _player(mm: MultiMesh, i: int, cam: Camera3D, delta: float) -> int:
 		var h: float = hs[c]
 		var p: Vector3 = pts[c]
 		var a := clampf((p.distance_to(cp) - h * 1.2) / (h * 1.5), 0.0, 1.0) * shown # (only right at the lens)
+		if not lit.is_empty() and not lit.has(c):
+			a *= 0.3
 		if a <= 0.02:
 			continue
 		var tl := _lay_tilt(int(hand[c]), c, delta) * (1.0 - fold)
@@ -325,6 +363,10 @@ func _player(mm: MultiMesh, i: int, cam: Camera3D, delta: float) -> int:
 		var d := card_data(int(hand[c]), false)
 		mm.set_instance_custom_data(i, Color(d.x, d.y, d.z, a))
 		i += 1
+		if not cam.is_position_behind(at):
+			var sc := cam.unproject_position(at)
+			var hp := absf(cam.unproject_position(at + u2 * h * 0.5).y - sc.y) * 2.0
+			screen_cards.append({"i": c, "card": int(hand[c]), "pos": sc, "size": Vector2(hp * ASPECT, hp), "angle": -tl, "world": at, "h": h})
 	counts[1] += n
 	return i
 
@@ -361,13 +403,15 @@ func _draw_flyers(mm: MultiMesh, i: int, cam: Camera3D, delta: float) -> int:
 		f.t = float(f.t) + delta
 		var u := float(f.t) / float(f.dur)
 		if u >= 1.0:
+			if f.has("to_screen"):
+				card_arrived.emit(int(f.c), f.to_screen)
 			flyers.remove_at(k)
 			continue
 		if i >= MAX - 1:
 			continue
 		var e := u * u * (3.0 - 2.0 * u)
 		var at: Vector3 = (f.a as Vector3).lerp(f.b, e)
-		var h: float = f.h
+		var h: float = float(f.h) * (1.0 - 0.75 * e if f.has("to_screen") else 1.0)
 		var a := clampf((1.0 - u) * 3.0, 0.0, 1.0) * clampf((at.distance_to(cp) - h * 1.2) / (h * 1.5), 0.0, 1.0)
 		if a <= 0.02:
 			continue
@@ -396,3 +440,90 @@ func _lay_tilt(card: int, place: int, delta: float) -> float:
 	now = move_toward(now, want, delta * 0.8)
 	_tilt[card] = now
 	return now
+
+
+## One ship's towed line: hand behind node n (its model's length sets the card size), a little below the hull so the
+## line reads under it from behind; laid left, right, left like the player's. Remembered in lines[key] for hits.
+func _tow(mm: MultiMesh, i: int, key, n: Node3D, model: String, hand: Array, cam: Camera3D, delta: float, dim := false) -> int:
+	var len := _length(model, n) * n.scale.x
+	var h := len * TRADER_CARD
+	var back := n.global_basis.z.normalized() # (the model's nose is -Z: back is +Z)
+	var anchor := n.global_position + back * len * 0.5
+	var pts := _chain(key, anchor, back, hand.size(), h * TRADER_GAP, delta).duplicate()
+	for k in pts.size():
+		pts[k] = (pts[k] as Vector3) - Vector3.UP * h * 0.3
+	lines[key] = {"pts": pts, "h": h, "seen": _frame}
+	return _draw_train(mm, i, pts, hand, h, cam, dim, 1.0)
+
+
+## Where towed line key was drawn last: {pts, h}, or {} (Piracy tests shots and grabs against it). The player's
+## line is key -1, its tail (nearest the camera) last.
+func line_of(key) -> Dictionary:
+	var e: Dictionary = lines.get(key, {})
+	return e if not e.is_empty() and _frame - int(e.seen) <= 2 else {}
+
+
+## A wreck's loose cards (book id), drifting round at, glowing, for life seconds (Piracy closes the book after).
+func drift(id: int, at: Vector3, life := 60.0) -> void:
+	loose[id] = {"at": at, "offs": [], "pts": [], "t": 0.0, "life": life}
+
+
+func _draw_loose(mm: MultiMesh, i: int, pts: Array, cards: Array, h: float, cam: Camera3D, glow: float) -> int:
+	var cp := cam.global_position
+	for k in pts.size():
+		if i >= MAX - 1:
+			break
+		var at: Vector3 = pts[k]
+		var a := clampf((at.distance_to(cp) - h * 1.2) / (h * 1.5), 0.0, 1.0) * glow
+		if a <= 0.02:
+			continue
+		var to_cam := (cp - at).normalized()
+		var r := Vector3.UP.cross(to_cam).normalized()
+		if r.length() < 0.1:
+			r = Vector3.RIGHT
+		var b := Basis(r, to_cam.cross(r).normalized(), to_cam).rotated(to_cam, sin(_t * 0.7 + k * 2.1) * 0.5)
+		mm.set_instance_transform(i, Transform3D(b.scaled_local(Vector3.ONE * h), at))
+		var d := card_data(int(cards[k]), false)
+		mm.set_instance_custom_data(i, Color(d.x, d.y, d.z, a))
+		i += 1
+	return i
+
+
+## A card burning where it hung: a flash in its suit's colour and the card thrown off, shrinking and fading.
+func burn(c: int, at: Vector3, h: float) -> void:
+	var col: Color = GoodsCard.SUITS[Cards.suit(c)].metal if not Cards.is_joker(c) else Color(0.9, 0.3, 0.9)
+	Fx.burst(main, at, "flash", col * 2.2, h * 2.5, 0.35, 0.3, 1.2)
+	Fx.burst(main, at, "glow", col * 1.6, h * 3.0, 0.6, 0.5, 1.5)
+	fly(c, at, at + Vector3(randf_range(-1, 1), 0.6, randf_range(-1, 1)) * h * 1.5, 0.5, h, true)
+
+
+## Which card of your hand (its index in run.hand) is at screen point pt, -1 none: the nearest drawn on top wins;
+## a card counts at least min_px wide (and 4/3 of that high) round its middle, so a thin card is still easy to tap.
+func card_at(pt: Vector2, min_px := 48.0) -> int:
+	for k in range(screen_cards.size() - 1, -1, -1):
+		var e: Dictionary = screen_cards[k]
+		var sz: Vector2 = (e.size as Vector2).max(Vector2(min_px, min_px * 4.0 / 3.0))
+		var q := (pt - (e.pos as Vector2)).rotated(-float(e.angle))
+		if absf(q.x) <= sz.x * 0.5 and absf(q.y) <= sz.y * 0.5:
+			return int(e.i)
+	return -1
+
+
+## Card c flies from world point from (its place in the line: line_of(-1).pts[k] is run.hand[k]) to screen point
+## to, shrinking, and card_arrived(c, to) is emitted as it gets there (the fuel bubble flashes and fills).
+func burn_into(c: int, from: Vector3, to: Vector2, dur := 0.45) -> void:
+	var line: Dictionary = line_of(-1)
+	var h: float = float(line.get("h", 1.0))
+	fly(c, from, main.cam.project_position(to, 6.0), dur, h * 0.8, false)
+	flyers[-1]["to_screen"] = to
+
+
+## Hand card k flies from its place in the line to screen point pt over dur seconds, shrinking and fading as it
+## goes (the fuel bubble's spice card dissolving). Does nothing if k is not drawn.
+func fly_to_screen(k: int, pt: Vector2, dur := 0.6) -> void:
+	var cam := main.cam
+	for e in screen_cards:
+		if int(e.i) == k:
+			var to := cam.project_position(pt, cam.near * 4.0 + 0.5)
+			fly(int(e.card), e.world, to, dur, float(e.h) * 0.5, false)
+			return
