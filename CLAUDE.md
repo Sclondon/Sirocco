@@ -327,8 +327,11 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   against space and from orbit on the horizon; loops already up keep their places (`view`, `view_old`, `view_at`),
   so nothing jumps. That needs a clock the script can read, so the node feeds `clock` each frame (wrapping hourly;
   every rate is a whole number of times an hour). By kind (`Prominences.tune`): red stars more loops and frequent
-  hard flares, giants wider, taller, slower loops, blue-white fewer and thinner ones (often lost in their bright
-  corona). Over the bright face a loop is a thin faint darker filament. Faded within `near_fade` (40) or half the
+  hard flares, giants wider, taller, slower loops, blue-white fewer, thinner and taller ones. Loop colours by kind
+  (coordinator, 2026-12-22): red stars their own, yellow a deeper gold to orange, blue an electric blue to violet,
+  so they stand out of the pale corona; a faint dark veil behind each big loop thins the corona where it stands
+  (`veil`). Arches vary: lean, uneven legs, now and then a sagging top. Riding a sun, new loops come up past the
+  horizon so only their arches rise into view. Over the bright face a loop is a thin faint darker filament. Faded within `near_fade` (40) or half the
   star's drawn radius of the camera, kept low when standing right by the camera (riding the sun), and faded while
   the star is under ~4% of the screen. The hash is sine-free (the sine one put neighbouring slots in clumps).
   `PROJECTION_MATRIX[1][1]` is negative here: the shader uses its abs (GOTCHAS). Cost: ~11k vertices, one draw, one

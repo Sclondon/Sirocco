@@ -35,6 +35,7 @@ uniform float width = 0.004; // a strand's half width, of the radius
 uniform float flare_every = 72.0; // seconds between a flare slot's chances
 uniform float flare_hard = 1.0;
 uniform float bright = 1.3;
+uniform float veil = 0.4; // how much a loop's veil thins the corona behind it
 uniform float near_fade = 40.0; // fully faded this close to the camera, or within half the star's drawn radius if more
 
 const float BIG = 5.0;
@@ -49,6 +50,7 @@ varying float v_heat;
 varying float v_over;
 varying float v_top;
 varying float v_flow;
+varying float v_body; // 1 on a loop's soft middle strand: drawn as a dark veil that thins the corona behind the threads
 varying vec2 v_uv;
 
 
@@ -108,7 +110,10 @@ vec3 centre_of(float k, float P, float cyc, float slot) {
 		vec3 w = cross(vd, u);
 		vec3 ring = u * cos(lon) + w * sin(lon);
 		float edge = acos(clamp(radius / vl, 0.0, 1.0)); // the limb's angle from the point under the camera
-		float off = edge + (h(k + 2.0) - 0.35) * 0.3; // mostly just past the edge, so the arch stands clear of the face
+		float off = edge + (h(k + 2.0) - 0.7) * 0.3; // mostly just this side of the edge: from close by, past it hides the feet and most of the arch
+		if (vl < radius * 1.4) {
+			off = edge + 0.12 + 0.4 * h(k + 2.0); // riding it: out past the horizon, so only the arches rise into view, never beside the ship
+		}
 		c = vd * cos(off) + ring * sin(off);
 	} else {
 		float lat = (h(k + 2.0) - 0.5) * 1.3;
@@ -119,7 +124,7 @@ vec3 centre_of(float k, float P, float cyc, float slot) {
 
 
 // A loop's centre line at t (0 one foot .. 1 the other) or a flare's (0 its root .. 1 its tip).
-vec3 line_at(bool flare, vec3 c, vec3 d, vec3 b, float ang, float H, float t, float lean, float sway, float reach) {
+vec3 line_at(bool flare, vec3 c, vec3 d, vec3 b, float ang, float H, float t, float lean, float sway, float reach, vec2 sh) {
 	if (flare) {
 		float te = t * reach;
 		float th = ang * 4.0 * te * te; // bending over as it goes
@@ -128,8 +133,11 @@ vec3 line_at(bool flare, vec3 c, vec3 d, vec3 b, float ang, float H, float t, fl
 	}
 	float th = mix(-ang, ang, t);
 	vec3 base = c * cos(th) + d * sin(th);
-	float arch = sin(PI * t);
-	return base * (radius + H * pow(arch, 0.8)) + d * (lean * H * arch * arch) + b * (sway * H * arch);
+	// uneven legs (the top shifted toward one foot) and now and then a sagging top
+	float tt = pow(t, sh.x);
+	float arch = sin(PI * tt);
+	float rise = pow(arch, 0.8) - sh.y * arch * exp(-pow((tt - 0.5) / 0.16, 2.0));
+	return base * (radius + H * rise) + d * (lean * H * arch * arch) + b * (sway * H * arch);
 }
 
 
@@ -174,7 +182,8 @@ void vertex() {
 	vec3 b = cross(c, d);
 	float ang = little ? span * (0.03 + 0.06 * h(k + 4.0)) : span * (0.12 + 0.34 * h(k + 4.0) * h(k + 4.5));
 	float H = min(tall * radius * ang * (1.1 + 0.8 * h(k + 5.0)), radius * 0.5);
-	float lean = (h(k + 6.0) - 0.5) * 0.6;
+	float lean = (h(k + 6.0) - 0.5) * 0.9;
+	vec2 sh = vec2(mix(0.65, 1.5, h(k + 17.0)), step(0.55, h(k + 18.0)) * 0.3 * h(k + 19.0));
 	float sway = 0.08 * sin(6.28318530718 * (clock / WRITHE + h(k + 7.0)));
 	float a = 1.0;
 	float heat = 0.15;
@@ -207,18 +216,22 @@ void vertex() {
 	// one standing right by the camera (riding the sun) stays low, so it never stands up the screen as a pillar
 	vec3 cam0 = rot_y((inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz, -6.28318530718 * fract(clock * turn / 3600.0));
 	H *= mix(0.25, 1.0, smoothstep(radius * 0.15, radius * 0.7, length(c * radius - cam0)));
-	vec3 p = line_at(flare, c, d, b, ang, H, t, lean, sway, reach);
-	vec3 tang = line_at(flare, c, d, b, ang, H, min(t + 0.01, 1.0), lean, sway, reach)
-		- line_at(flare, c, d, b, ang, H, max(t - 0.01, 0.0), lean, sway, reach);
+	vec3 p = line_at(flare, c, d, b, ang, H, t, lean, sway, reach, sh);
+	vec3 tang = line_at(flare, c, d, b, ang, H, min(t + 0.01, 1.0), lean, sway, reach, sh)
+		- line_at(flare, c, d, b, ang, H, max(t - 0.01, 0.0), lean, sway, reach, sh);
 	// the strands of a loop lie in a loose sheet across it, gathered at the feet, a gentle twist along it
 	float sk = h(strand * 7.3 + slot * 1.7);
 	float sj = h(strand * 3.1 + slot * 4.3 + cyc);
 	float arch = flare ? t : sin(PI * t);
 	float across = (sj * 2.0 - 1.0) * (0.35 + 0.65 * sk); // uneven: bunches and gaps
+	v_body = 0.0;
 	bool body = strand < 0.5; // strand 0: a soft faint glow along the middle, wide, nothing at its edges
 	if (body) {
 		across = 0.0;
-		a *= 0.35;
+		v_body = 1.0;
+		if (little || flare) {
+			a = 0.0; // (a veil only behind the big loops)
+		}
 	}
 	float tw = 0.6 * sin(PI * t * (1.0 + 2.0 * h(k + 12.0)) + 6.28318530718 * clock / WRITHE * 0.5);
 	float spread = radius * (little ? 0.015 : 0.06) * pow(arch, 0.7) * spread_k * span;
@@ -241,7 +254,7 @@ void vertex() {
 	float past = length(cross(cam, ray));
 	float over = (1.0 - smoothstep(radius * 0.92, radius * 1.02, past)) * step(dot(p, cam), dot(cam, cam));
 	float w = radius * width * (0.7 + 0.6 * sk) * (flare ? 1.6 * (1.0 - t) + 0.05 : 1.0) * mix(1.0, 0.5, over);
-	w *= body ? 9.0 * (little ? 0.5 : 1.0) * (0.4 + 0.6 * arch) : 1.0;
+	w *= body ? 10.0 * arch : 1.0;
 	// never thinner than about a pixel and a half: thinner, it is widened and dimmed by as much (no shimmer)
 	float pxs = abs(PROJECTION_MATRIX[1][1]); // (abs: the Compatibility renderer flips y into a viewport)
 	float px = length(to) * 2.0 / (pxs * VIEWPORT_SIZE.y);
@@ -257,7 +270,7 @@ void vertex() {
 	a *= 1.0 - top_cut * smoothstep(0.2, 0.7, arch);
 	v_a = a;
 	v_heat = flare ? heat : heat + 0.25 * (1.0 - arch);
-	v_over = over;
+	v_over = flare ? 0.0 : over;
 	v_top = arch;
 	v_flow = FLOW * (0.6 + floor(sk * 8.0) * 0.1);
 	float tiles = (2.0 * ang * radius + 2.0 * H) / (radius * 0.12);
@@ -277,4 +290,9 @@ void fragment() {
 	a *= 1.0 - 0.6 * v_over;
 	ALBEDO = min(col * bright, vec3(1.0));
 	ALPHA = clamp(a, 0.0, 1.0);
+	if (v_body > 0.5) {
+		// the corona thinned where a loop stands (seen against space it is dark on dark: nothing)
+		ALBEDO = cool * 0.08;
+		ALPHA = clamp(v_a * across * across * veil * (1.0 - v_over), 0.0, 1.0);
+	}
 }
