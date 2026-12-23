@@ -908,6 +908,8 @@ static func for_sale(h: int) -> bool:
 
 ## For sale at port p: the general list, plus a house ship at its own system's ports.
 static func for_sale_at(h: int, p: int) -> bool:
+	if is_station(p):
+		return false # (a station trades only)
 	if String(HULLS[h].get("class", "")) == "house":
 		return system_name(planet_system(p)) == String(HULLS[h].house)
 	return for_sale(h)
@@ -1109,6 +1111,8 @@ static func system_name(s: int) -> String:
 
 
 static func planet_system(i: int) -> int:
+	if i >= PLANETS.size():
+		return int(station(i)["system"])
 	return int(PLANETS[i]["system"])
 
 
@@ -1142,6 +1146,8 @@ const EMPEROR_ROW := {"name": "the Emperor", "short": "Imperial", "systems": ["S
 
 
 static func imperial_system(s: int) -> bool:
+	if s < 0:
+		return false
 	return (EMPEROR_ROW.systems as Array).has(system_name(s))
 
 
@@ -1164,6 +1170,8 @@ static var held := {}
 
 
 static func system_faction(s: int) -> int:
+	if s < 0:
+		return -1 # (a waystation: nobody's)
 	if held.has(s):
 		return int(held[s])
 	return start_faction(s)
@@ -1179,6 +1187,8 @@ static func start_faction(s: int) -> int:
 
 
 static func planet_faction(i: int) -> int:
+	if i >= PLANETS.size() and int(station(i)["system"]) < 0:
+		return -1 # (a waystation is nobody's)
 	return system_faction(planet_system(i))
 
 
@@ -1190,6 +1200,8 @@ static func faction_name(s: int) -> String:
 
 ## Where planet (or moon) i is: round its star, or round its parent planet. True places; Main draws them shrunk.
 static func planet_pos(i: int) -> Vector3:
+	if i >= PLANETS.size():
+		return station(i)["pos"]
 	var d: Dictionary = PLANETS[i]
 	var a: float = deg_to_rad(float(d["angle"]))
 	if d.has("parent"):
@@ -1222,11 +1234,15 @@ static func system_push(s: int) -> float:
 
 ## The planet moon i circles, or -1 for a planet.
 static func planet_parent(i: int) -> int:
+	if i >= PLANETS.size():
+		return -1
 	return int(PLANETS[i].get("parent", -1))
 
 
 ## Does planet i have a port (docking, market, shipyard)? Worlds without one can be orbited, not docked at.
 static func is_market(i: int) -> bool:
+	if i >= PLANETS.size():
+		return true
 	return bool(PLANETS[i].get("market", true))
 
 
@@ -1256,6 +1272,8 @@ static var _stock: Array = []
 
 
 static func stock(p: int) -> Array[int]:
+	if p >= PLANETS.size():
+		return STATION_STOCK.duplicate()
 	if _stock.size() != PLANETS.size():
 		_build_stock()
 	var out: Array[int] = []
@@ -1264,14 +1282,18 @@ static func stock(p: int) -> Array[int]:
 
 
 static func sells(p: int, g: int) -> bool:
-	return p >= 0 and p < PLANETS.size() and g in stock(p)
+	return p >= 0 and (p < PLANETS.size() or is_station(p)) and g in stock(p)
 
 
 static func port_dev(p: int) -> int:
+	if p >= PLANETS.size():
+		return 1
 	return int(PLANETS[p].get("dev", 1))
 
 
 static func port_res(p: int) -> int:
+	if p >= PLANETS.size():
+		return 1
 	return int(PLANETS[p].get("res", 1))
 
 
@@ -1328,6 +1350,8 @@ static func _build_stock() -> void:
 
 
 static func is_capital(i: int) -> bool:
+	if i >= PLANETS.size():
+		return false
 	return bool(PLANETS[i].get("capital", false))
 
 
@@ -1338,6 +1362,121 @@ static func markets() -> Array[int]:
 		if is_market(i):
 			out.append(i)
 	return out
+
+
+# ---------------------------------------------------------------- stations are ports of their own (the user,
+# 2026-12-23: "When you dock on a station why does it send you to a planet", then "The stations are their own shop,
+# but max of 3"). Every capital's station and every waystation is a port with its own table of at most three cards
+# (RunState.STATION_TABLE), back room, prices and standing; never its planet's. A station's port id comes after the
+# planets: PLANETS.size() + k (is_station, station, stations). The port helpers above take those ids too (planet_pos,
+# planet_name, planet_system: -1 at a waystation, planet_faction: the system's holder, nobody's at a waystation,
+# planet_radius: the rim, sells: everything). This table is the one source of where they are: Lanes builds its
+# stations from it. Markets() stays planets only, so orders, the market panel's history and the traders' legs are
+# planets' alone. Places: a capital's station as Lanes had it (off the capital's far side from its star, past the
+# patrol loop); a waystation halfway between the two capitals of each trade lane (each capital to its two nearest
+# systems'), where that is in open space, 260 clear of every planet. Names and rules Claude's picks.
+const STATION_LOOK := {"kind": "station", "dot": Color(0.78, 0.8, 0.84)}
+const STATION_STOCK: Array[int] = [0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13] # a crossroads: every good (not retired) passes through
+static var _stations: Array = []
+
+
+static func stations() -> Array[int]:
+	if _stations.is_empty():
+		_build_stations()
+	var out: Array[int] = []
+	for k in _stations.size():
+		out.append(PLANETS.size() + k)
+	return out
+
+
+static func is_station(p: int) -> bool:
+	if _stations.is_empty():
+		_build_stations()
+	return p >= PLANETS.size() and p < PLANETS.size() + _stations.size()
+
+
+## Station port p's row: {name, kind ("station" / "waystation"), system (-1 a waystation), planet (the capital it
+## serves, -1), pos, rim, big (the double wheel)}.
+static func station(p: int) -> Dictionary:
+	if _stations.is_empty():
+		_build_stations()
+	return _stations[p - PLANETS.size()]
+
+
+## Every port: planets with a market, then the stations.
+static func ports() -> Array[int]:
+	var out := markets()
+	out.append_array(stations())
+	return out
+
+
+## The planet a system's capital station serves: its capital, else its first port (Lanes._capital).
+static func system_capital(s: int) -> int:
+	var first := -1
+	for i in PLANETS.size():
+		if planet_system(i) != s or not is_market(i):
+			continue
+		if is_capital(i):
+			return i
+		if first < 0:
+			first = i
+	return first
+
+
+## The four seats, Corith and Sol have the double wheel (Lanes._great_station).
+static func great_station(s: int) -> bool:
+	if imperial_system(s):
+		return true
+	for f in FACTIONS:
+		if String((f["systems"] as Array)[0]) == system_name(s):
+			return true
+	return false
+
+
+static func _build_stations() -> void:
+	_stations.clear()
+	var caps: Array[int] = []
+	for s in SYSTEMS.size():
+		caps.append(system_capital(s))
+	for s in SYSTEMS.size():
+		var cap := caps[s]
+		if cap < 0:
+			continue
+		var c := system_pos(s)
+		var cp := planet_pos(cap)
+		var out := cp - c
+		out = out.normalized() if out.length() > 1.0 else Vector3.RIGHT
+		var big := great_station(s)
+		var rim := Lanes.station_rim("station", big)
+		_stations.append({"name": system_name(s) + " Station", "kind": "station", "system": s, "planet": cap, "big": big,
+			"rim": rim, "pos": cp + out.rotated(Vector3.UP, 0.5) * (planet_radius(cap) + 230.0 + rim)})
+	var done := {}
+	var wr := Lanes.station_rim("waystation")
+	for s in SYSTEMS.size():
+		if caps[s] < 0:
+			continue
+		var near: Array = []
+		for o in SYSTEMS.size():
+			if o != s and caps[o] >= 0:
+				near.append([system_pos(s).distance_to(system_pos(o)), o])
+		near.sort_custom(func(x, y): return x[0] < y[0])
+		for n in mini(2, near.size()):
+			var o: int = near[n][1]
+			var key := "%d-%d" % [mini(s, o), maxi(s, o)]
+			if done.has(key):
+				continue
+			done[key] = true
+			var p := (planet_pos(caps[s]) + planet_pos(caps[o])) * 0.5 + Vector3(0, 0, wr + 40.0)
+			var open := true
+			for t in SYSTEMS.size():
+				if Vector2(p.x - system_pos(t).x, p.z - system_pos(t).z).length() < system_reach(t):
+					open = false
+			for i in PLANETS.size():
+				if planet_pos(i).distance_to(p) < planet_radius(i) + 260.0:
+					open = false
+			if open:
+				_stations.append({"name": "%s-%s Waystation" % [system_name(mini(s, o)), system_name(maxi(s, o))],
+					"kind": "waystation", "system": -1, "planet": -1, "big": false, "rim": wr, "pos": p})
 
 
 ## How far system s's planets go from its star.
@@ -1359,20 +1498,28 @@ static func system_at(p: Vector3) -> int:
 
 
 static func planet_radius(i: int) -> float:
+	if i >= PLANETS.size():
+		return float(station(i)["rim"])
 	return float(PLANETS[i]["radius"])
 
 
 static func planet_name(i: int) -> String:
+	if i >= PLANETS.size():
+		return String(station(i)["name"])
 	return String(PLANETS[i]["name"])
 
 
 ## The file key of planet i's baked maps (assets/planets/<key>_surface.png): its row's "map", else its name in lower case
 ## (Amaranth and Solferine were renamed 2026-12-23 and keep their maps' old names).
 static func planet_key(i: int) -> String:
+	if i >= PLANETS.size():
+		return planet_key(int(station(i)["planet"])) if int(station(i)["planet"]) >= 0 else "station"
 	return String(PLANETS[i].get("map", String(PLANETS[i]["name"]).to_lower()))
 
 
 static func planet_look(i: int) -> Dictionary:
+	if i >= PLANETS.size(): # (a station: the look of the world it serves, a waystation a plain grey one)
+		return planet_look(int(station(i)["planet"])) if int(station(i)["planet"]) >= 0 else STATION_LOOK
 	return PLANETS[i]["look"]
 
 

@@ -145,7 +145,7 @@ static func suit_of_port(p: int) -> int:
 ## One port's want (the user's "Each port wants something, shown simply"): {kind, suit, rank}. kind: "suit" (a set
 ## all from one faction: never its own), "rank" (a set of that commodity), "runs", "sets", "faces". Fixed per port.
 static func want(p: int) -> Dictionary:
-	var row: Dictionary = Data.PLANETS[p]
+	var row: Dictionary = Data.PLANETS[p] if p < Data.PLANETS.size() else {} # (a station: no dear goods)
 	var dear: Array = row.get("dear", [])
 	match (p * 7 + 3) % 5:
 		0:

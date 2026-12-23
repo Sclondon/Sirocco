@@ -26,6 +26,9 @@ var hull_k := -1 # --hull=<name>: the starting ship
 var _near := {}
 var planning := false # the "planner" style: a captain that keeps pairs and threes toward the big hands
 const BIG := ["four", "full_house", "court", "run5", "flush5"]
+var use_stations := true # --no_stations: the bots ignore the stations' tables (to compare)
+var station_stops := 0 # landings at a station, all styles
+var station_buys := 0 # cards bought off a station's table
 var lever := "" # --lever=<name>: a way to make the big hands reachable, tried in the sim (see _lever)
 
 
@@ -61,6 +64,14 @@ func _init() -> void:
 			RunState.CAMP_K = Array(a.substr(9).split(",")).map(func(x): return float(x))
 		elif a.begins_with("--drive="):
 			RunState.CAMP_DRIVE = float(a.substr(8))
+		elif a == "--no_stations":
+			use_stations = false
+		elif a.begins_with("--station_w="):
+			RunState.STATION_W = float(a.substr(12))
+		elif a.begins_with("--station_buy="):
+			RunState.STATION_BUY_K = float(a.substr(14))
+		elif a.begins_with("--station_high="):
+			RunState.STATION_HIGH = float(a.substr(15))
 		elif a.begins_with("--seed0="):
 			SEED0 = int(a.substr(8))
 		elif a.begins_with("--stand="):
@@ -181,6 +192,7 @@ func _style(st: String, sd: int) -> void:
 	print("  SPICE consumed %.1f a run (one per %.0f days), days of travel cruised for want of spice %.1f a run; tanks needed %.1f a run; spice on the table at %d%% of landings (%d landings a run)" % [float(ev.get("spice", 0)) / runs, 150.0 * runs / maxf(1.0, float(ev.get("spice", 0))), float(ev.get("crawl", 0.0)) / runs, float(ev.get("fuel_need", 0.0)) / runs, roundi(100.0 * int(ev.get("spice_seen", 0)) / maxf(1.0, int(ev.get("land", 0)))), int(ev.get("land", 0)) / runs])
 	if int(ev.get("kills", 0)) > 0:
 		print("  PIRATE kills %.1f a run, cards destroyed %.1f a run" % [float(ev.kills) / runs, float(ev.get("burnt", 0)) / runs])
+	print("  STATIONS landings %.1f a run (of %d), cards bought there %.1f a run" % [float(ev.get("st_stop", 0)) / runs, int(ev.get("land", 0)) / runs, float(ev.get("st_buy", 0)) / runs])
 	print("  THRONE side won %d of %d; score median %d best %d; switched %d" % [int(ev.get("won", 0)), runs, sc[sc.size() / 2] if not sc.is_empty() else 0, sc[-1] if not sc.is_empty() else 0, int(ev.get("switched", 0))])
 	print("  THRONE taken by (Ossuren, Vael, Karst, Nacre): ", ev.get("wins_by", []))
 	var pc := {}
@@ -251,7 +263,11 @@ func _play(st: String, seed_: int, sets: Dictionary, ev: Dictionary, sd := 0) ->
 		_sell(st, run, p, sets, rng)
 		_spend(st, run, p, ev, got)
 		var h0 := run.hand.duplicate()
+		var n0 := run.hand.size() - run.table(p).size()
 		_buy(st, run, p, rng)
+		if Data.is_station(p):
+			ev["st_stop"] = int(ev.get("st_stop", 0)) + 1
+			ev["st_buy"] = int(ev.get("st_buy", 0)) + maxi(0, (run.hand.size() - run.table(p).size()) - n0) / 2
 		if run.hand == h0:
 			sets["~no_buy"] = [int(sets.get("~no_buy", [0, 0])[0]) + 1, 0]
 		seen[p] = run.table(p).duplicate()
@@ -567,6 +583,8 @@ func _buy(st: String, run: RunState, p: int, rng: RandomNumberGenerator) -> void
 
 func _spend(st: String, run: RunState, p: int, ev: Dictionary, got: Dictionary) -> void:
 	run.fill(p)
+	if Data.is_station(p):
+		return # (a station trades only)
 	run.repair()
 	var keep := 700
 	for n in ["Barge", "Regent"]:
@@ -673,7 +691,7 @@ func _near_ports(p: int) -> Array:
 	if not _near.has(p):
 		var l := 0
 		var out: Array = []
-		for q in Data.markets():
+		for q in (Data.ports() if use_stations else Data.markets()):
 			if q != p and Data.planet_pos(p).distance_to(Data.planet_pos(q)) < REACH:
 				out.append(q)
 		_near[p] = out
