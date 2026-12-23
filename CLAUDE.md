@@ -1141,6 +1141,18 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   pictures) in `art/goods/retired_marbles_v1/`; the vessels before them (spice hopper, rose capsule, azure blades,
   carmine reliquary; builders kept in build_goods.py), their pictures and the palette as it was in
   `art/goods/retired_spice_v3/`. Looks, colours and numbers Claude's.
+  **The card back and the logo** (the user, 2026-12-23: "I like the symbol of the left one but rhe bg of the middle one"):
+  the mark is Gust (two streams of sand turning round a star, half-turn symmetric), the back Mirage's ground (dunes,
+  wind lines, grains, a dune-barge crossing and its half-turn below) with Gust in the middle and the wind running
+  into and off its arms. `tools/bake_backs.gd` (candidates in `art/cards/backs_v1/`, `CHOSEN` 4) writes
+  `assets/ui/cards/back.png` (216x360, its own picture: the atlas has no free card slot); `GoodsCard.face_down`,
+  `flip(down, secs)` (narrows to an edge, swaps faces there) and `showing_back()` (hide the hologram while true).
+  The logo (`tools/bake_title.gd`): Gust carved in the cards' gold, `assets/ui/title/mark.png`, is the loading
+  picture (on night), the web icon (`assets/ui/icon.png`, on a night tile) and small atop the faction screen. The
+  title v2 (Gust over SIROCCO set in Cinzel and carved) is in `art/title_v2/` for review; the game still shows v1.
+  **The Emperor's emblem** (the user: "Sol should have its own territory as the emperor"; a holder, no cards): a
+  rayed sun crown in white-gold, `tools/bake_throne.gd` -> `assets/ui/cards/throne.png` (`GoodsCard.throne_tex()`,
+  `THRONE_BIG` engraved, `THRONE_SMALL` bold, the sizes of the faction emblems). Looks Claude's.
 - **Modular ships** (the user, 2026-12-22): a separate system in `shipyard/` (part kit, joints, builder scene
   `res://shipyard/builder.tscn`), not wired into the game and kept out of the export (`shipyard/*` in the exclude
   filter). Everything is in DESIGN.md "Shipyard: modular ships". The parts are cut out of five fleet ships, the guns modelled
