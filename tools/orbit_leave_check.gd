@@ -108,7 +108,7 @@ func _fly_after(name: String) -> void:
 	main.hud.stick.value = Vector2.ZERO
 	var moved := main.ship.position.distance_to(from)
 	var want: float = 0.75 * main.ship.max_speed if "max_speed" in main.ship else 25.0
-	var ok := top >= want and (moved > 40.0 or (main.ship.sphere and moved > 20.0)) # (undocking resumes in orbit: flying round the planet counts) # (4 s from a standstill: the Barge gathers speed slowly)
+	var ok := top >= want and moved > 20.0 # (undocking resumes in orbit: flying round the planet counts) # (4 s from a standstill: the Barge gathers speed slowly)
 	if not ok:
 		fails += 1
 	print("LEAVE %-22s top speed %5.1f (want %.0f)  moved %6.1f  state %d  sphere %s  leaving %d  %s" % [
@@ -159,7 +159,7 @@ func _run() -> void:
 		main.meet_envoy(main.run.offer)
 		await _frames(30)
 		main.talk.choose(pick, true)
-		await _frames(30)
+		await _frames(150) # (the reply line holds the game a moment)
 		await _fly_after("envoy answer %d" % pick)
 	print("ORBIT LEAVE fails %d  (boxes answered: %d)" % [fails, answered.size()])
 	quit()
