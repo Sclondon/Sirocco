@@ -116,9 +116,6 @@ var _notice := false
 var _approve_at := -1.0
 var _dip_until := -1.0
 var _np: Node # the notice projector (flight_overlay.gd makes it)
-## Web memory checks only (the page's ?snd=off|nomusic|nofx): parts of the sound left out, to see what they cost.
-var _diag := ""
-var _mem_at := 0.0
 
 
 static func off() -> bool:
@@ -191,18 +188,9 @@ func _ready() -> void:
 		muted = bool(cfg.get_value("sound", "muted", false))
 		for k: String in levels:
 			levels[k] = float(cfg.get_value("sound", k, levels[k]))
-	if OS.has_feature("web"):
-		var q := str(JavaScriptBridge.eval("location.search", true))
-		for d in ["off", "nomusic", "nofx"]:
-			if ("snd=" + d) in q:
-				_diag = d
-	if _diag == "off":
-		muted = true
-		set_process(false)
-		return
-	for n: String in (FX if _diag != "nofx" else {}):
+	for n: String in FX:
 		_fx[n] = _load_set("sfx/" + n)
-	for n: String in (LOOPS if _diag != "nofx" else []):
+	for n: String in LOOPS:
 		var set := _load_set("sfx/" + n)
 		if set.is_empty():
 			continue
@@ -445,9 +433,6 @@ func _on_cue(what: String) -> void:
 
 func _process(delta: float) -> void:
 	clock += delta
-	if OS.has_feature("web") and clock - _mem_at > 1.0: # (Godot's own count and peak, for the page's memory checks)
-		_mem_at = clock
-		JavaScriptBridge.eval("window.__gmem=[%d,%d]" % [OS.get_static_memory_usage(), OS.get_static_memory_peak_usage()])
 	if _approve_at > 0.0 and clock - _approve_at > 0.15:
 		_approve_at = -1.0
 		play("refused")
@@ -604,7 +589,7 @@ func _change(from: String, to: String) -> Dictionary:
 
 
 func _want_music(name: String) -> void:
-	if not _music_ok or _diag == "nomusic":
+	if not _music_ok:
 		return
 	if name != "" and not _tracks.has(name):
 		var path := DIR + "music/%s.ogg" % name

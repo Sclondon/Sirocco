@@ -103,7 +103,14 @@ func _run() -> void:
 	await _shot("4_coming")
 	await _until(func() -> bool: return tb._opt_t >= 0.8)
 	await _shot("5_all")
-	print("BEAM ", tb._beam.get_parent().name, " vis ", tb._beam.is_visible_in_tree(), " rect ", tb._beam.get_global_rect(), " radar ", tb.radar(), " idx ", tb._beam.get_index(), " z ", tb._beam.z_index)
+	# the same over black space: nothing 3D drawn but the sky, for one still
+	var cam: Camera3D = main.cam
+	var mask := cam.cull_mask
+	cam.cull_mask = 0 # (only the sky)
+	await _frames(3)
+	await _shot("5_all_dark")
+	cam.cull_mask = mask
+	print("BEAM", tb._beam.get_parent().name, " vis ", tb._beam.is_visible_in_tree(), " rect ", tb._beam.get_global_rect(), " radar ", tb.radar(), " idx ", tb._beam.get_index(), " z ", tb._beam.z_index)
 	if "--plainbeam" in OS.get_cmdline_user_args():
 		tb._beam.material = null
 		await _frames(2)

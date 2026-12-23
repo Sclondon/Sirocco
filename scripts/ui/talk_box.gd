@@ -121,8 +121,8 @@ func _ready() -> void:
 	_mat_beam.shader = SHADER
 	_mat_beam.set_shader_parameter("mode", 1.0)
 	_mat_beam.set_shader_parameter("tint", BEAM_TINT)
-	_mat_beam.set_shader_parameter("ray_lo", 0.3)
-	_mat_beam.set_shader_parameter("side", 0.55)
+	_mat_beam.set_shader_parameter("ray_lo", 0.5) # (no dark gaps between the rays)
+	_mat_beam.set_shader_parameter("side", 0.84) # (filled near to its edges, soft only at the very sides)
 	_mat_beam.set_shader_parameter("bright", BEAM_BRIGHT)
 	_beam.material = _mat_beam
 	add_child(_beam)
@@ -169,10 +169,10 @@ func _ready() -> void:
 		clear.set("content_margin_" + side, PAD)
 	clear.content_margin_top = PAD - 4.0
 	if frame_shape > 0: # (the text kept clear of the scooped corners)
-		clear.content_margin_left = PAD + NOTCH_U[frame_shape] * 0.6
-		clear.content_margin_right = PAD + NOTCH_U[frame_shape] * 0.6
-		clear.content_margin_top = PAD + NOTCH_U[frame_shape] * 0.15
-		clear.content_margin_bottom = PAD + NOTCH_U[frame_shape] * 0.3
+		clear.content_margin_left = PAD + NOTCH_U[frame_shape] * 0.6 + 12.0 # (+12: the coordinator, room inside the ornate frame)
+		clear.content_margin_right = PAD + NOTCH_U[frame_shape] * 0.6 + 12.0
+		clear.content_margin_top = PAD + NOTCH_U[frame_shape] * 0.15 + 12.0
+		clear.content_margin_bottom = PAD + NOTCH_U[frame_shape] * 0.3 + 8.0
 	_panel.add_theme_stylebox_override("panel", clear)
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_panel.gui_input.connect(_on_tap)
@@ -774,7 +774,8 @@ func _pose() -> void:
 ## so the gauges read through it (the user, 2026-12-23: "Why is the hologram trying to avoid the panel?"); soft sides,
 ## rays, a faint dark under the light for bright worlds.
 class _Beam extends Control:
-	const SLICES := 14
+	const SLICES := 20
+	const FLARE := 1.35 # (sides curving out toward the box: 1 straight)
 	var box: TalkBox
 
 	func _draw() -> void:
@@ -793,16 +794,14 @@ class _Beam extends Control:
 		if con != null and con.has_method("glass_centre"): # (the glass as drawn, af50922's)
 			c = con.call("glass_centre")
 			var gr: float = con.call("glass_radius")
-			half = gr * 0.85
-			base = c - Vector2(0.0, gr * 0.35)
-			var band = con.get("band") # (the shield band over the radar: the light comes up from behind it)
-			if band is Control and (band as Control).visible and (band as Control).size.y > 0.0:
-				base.y = minf(base.y, (band as Control).position.y + 2.0)
+			# a narrow bright root inside the glass's lower middle, in front of the glass, its rim, the shield band and
+			# the panels (the user, 2026-12-23, drawing it: "Seems like the projection beam gets cut off")
+			half = gr * 0.55
+			base = c + Vector2(0.0, gr * 0.4)
 		if base.y - foot_y < 12.0: # (the screen stands beside the radar, not over it: no beam)
 			return
-		# (its top meets the box's lower edge between the scooped corners)
-		var foot_half := w * 0.5 - float(TalkBox.NOTCH_U[TalkBox.frame_shape]) * k * f.scale.x
-		TalkBox.draw_cone(self, base, half, Vector2(cx, foot_y), foot_half, SLICES)
+		# (its top spans the box's whole foot, corner to corner, the sides flaring a little on the way up)
+		TalkBox.draw_cone(self, base, half, Vector2(cx, foot_y), w * 0.53, SLICES, 12, FLARE) # (0.53: its soft sides land on the corners)
 
 
 ## One cone of projected light drawn on `ci` (inside its _draw), for holo_screen.gdshader's mode 1 (the caller sets
@@ -814,7 +813,7 @@ class _Beam extends Control:
 ## alone still left the rays saw-toothed; small cells keep the error under a pixel. Shared by the event box's beam
 ## and the robbed trader's plea (fight.gd).
 static func draw_cone(ci: CanvasItem, from_c: Vector2, from_half: float, to_c: Vector2, to_half: float, slices := 14,
-		cols := 12) -> void:
+		cols := 12, flare := 1.0) -> void:
 	var along := from_c - to_c
 	if along.length() < 0.5:
 		return
@@ -827,7 +826,7 @@ static func draw_cone(ci: CanvasItem, from_c: Vector2, from_half: float, to_c: V
 	for i in n + 1:
 		var t := float(i) / n
 		var p := to_c.lerp(from_c, t)
-		var h := lerpf(to_half, from_half, t)
+		var h := from_half + (to_half - from_half) * pow(1.0 - t, flare) # (flare > 1: the sides curve out toward `to`)
 		for j in m + 1:
 			var u := float(j) / m
 			pts.append(p + across * h * (u * 2.0 - 1.0))
