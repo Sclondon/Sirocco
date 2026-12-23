@@ -254,6 +254,8 @@ const TRAVEL_SHARE := 0.33 # a journey (leaving to open) is at most about this s
 const PICK_TRIES := 80 # stops tried (in score order) before taking the shortest journey found
 const PATH_CLEAR := 90.0 # a tube's way keeps its hull this far off anything solid (past the thing's radius)
 const PATH_STEP := 40.0 # its way is sampled this often (a smooth curve through the bends)
+const PLAN_BUDGET := 1500 # microseconds a frame for planning a departure (a stop placed ~0.1-0.5 ms, a way ~0.4-2 ms)
+const GRID_CELL := 400.0 # the cell of the grid a way's points look up what is solid near them in
 const AHEAD := 260.0 # ships this far ahead of a moving tube (and beside it) are eased aside
 const NUDGE := 40.0 # at up to this many units a second
 const DRIFT := 0.0 # (the old fold-away ran each tube out this far along its axis; gone since they fly)
@@ -276,7 +278,10 @@ var visited := {} # end -> the last day a highliner stood there
 var _sched_run: RunState # the run the schedule belongs to (a new run starts a new one)
 var _reach_c := {}
 var _lane_segs := PackedVector3Array() # lane segment ends (the trade lanes, fixed), for keeping tubes off them
+var _lane_box := PackedFloat32Array() # their boxes, four floats a segment
 var _solid_cache: Array = [] # what is solid but tubes (Solids.all), read once a pick: the ways in keep clear of it
+var _plan := {} # the departure being planned, a few frames: {p, n, day, park, pick (the pick in steps), legs}
+var _queue: Array[int] = [] # pairs whose day has come, in order, waiting to be planned
 var log_moves := false # tools: print each departure and arrival
 
 
@@ -356,6 +361,8 @@ func _start(s: int, day: float) -> void:
 	seed_now = s
 	visited.clear()
 	ships.clear()
+	_plan = {}
+	_queue.clear()
 	for p in PAIRS:
 		ships.append({"phase": P.AWAY, "n": 0, "a": -2, "b": -2, "since": day, "until": day, "dep": day, "open_at": day, "next": {}, "legs": []})
 	for p in PAIRS:
@@ -384,6 +391,14 @@ func _rng(p: int, n: int) -> RandomNumberGenerator:
 ## most about TRAVEL_SHARE of the stop's life; failing that within PICK_TRIES, the shortest journey that fits. Its
 ## ends are matched to the tubes the shorter way round (gate 2p goes to pa).
 func _pick(p: int, n: int, day: float, r: RandomNumberGenerator, park := 0.0) -> Dictionary:
+	var pl := _pick_begin(p, n, day, r, park)
+	_pick_step(pl, 1 << 30)
+	return pl["st"]
+
+
+## The start of a pick (the same rolls of r as picking at once): the stops in score order and what is solid. Then
+## _pick_step until it is done.
+func _pick_begin(p: int, n: int, day: float, r: RandomNumberGenerator, park := 0.0) -> Dictionary:
 	var ends: Array[int] = [CORE]
 	for s in Data.SYSTEMS.size():
 		ends.append(s)
@@ -417,38 +432,92 @@ func _pick(p: int, n: int, day: float, r: RandomNumberGenerator, park := 0.0) ->
 				score += 3.0
 			cands.append([score, a, b])
 	cands.sort_custom(func(u, v): return u[0] > v[0])
-	_solid_cache = Solids.all(main).filter(func(sd: Array) -> bool: return int(sd[3]) != -2) if main != null else []
+	var pl := {"p": p, "n": n, "day": day, "park": park, "cands": cands, "pass": 0, "ci": 0, "tries": 0,
+		"best": {}, "best_t": INF, "limit": INF, "f": {}, "wa": -1.0, "st": {}, "done": false}
+	_solid_cache = []
+	if main != null:
+		for sd: Array in Solids.all(main):
+			if int(sd[3]) != -2: # (flattened once, with its box grown by its radius and WAY_PAD: a way outside it is clear of it)
+				var f0 := _flat(sd[0])
+				var f1 := _flat(sd[1])
+				var m := float(sd[2]) + WAY_PAD + 1.0
+				_solid_cache.append([f0, f1, float(sd[2]), minf(f0.x, f1.x) - m, maxf(f0.x, f1.x) + m, minf(f0.z, f1.z) - m, maxf(f0.z, f1.z) + m])
+	pl["solid_cache"] = _solid_cache
+	pl["route"] = _route_solids(p) # (what the ways go round, read once a departure)
 	var sh := ships[p] if p < ships.size() else {}
-	var from_a: Vector3 = sh.get("pa", Vector3.INF)
-	var from_b: Vector3 = sh.get("pb", Vector3.INF)
-	var limit := INF
-	if park > 0.0 and from_a != Vector3.INF:
-		limit = park * TRAVEL_SHARE / (1.0 - TRAVEL_SHARE) # (journey <= share x (park + journey))
-	var best := {}
-	var best_t := INF
-	var tries := 0
-	for lanes_too in [true, false]: # (off the lanes where it can; never no stop at all)
-		for c in cands:
-			var f := _fit(int(c[1]), int(c[2]), p, lanes_too)
-			if f.is_empty():
+	pl["from_a"] = sh.get("pa", Vector3.INF)
+	pl["from_b"] = sh.get("pb", Vector3.INF)
+	if park > 0.0 and pl["from_a"] != Vector3.INF:
+		pl["limit"] = park * TRAVEL_SHARE / (1.0 - TRAVEL_SHARE) # (journey <= share x (park + journey))
+	return pl
+
+
+## Works on a pick until `budget` microseconds have gone (a stop placed or a way worked out a step); true once it
+## is done, the stop in pl["st"] ({} if nothing fits). The same steps in the same order whatever the budget, so
+## spreading a pick over frames gives the stop picking it at once would.
+func _pick_step(pl: Dictionary, budget: int) -> bool:
+	if pl["done"]:
+		return true
+	_solid_cache = pl["solid_cache"]
+	var p: int = pl["p"]
+	var cands: Array = pl["cands"]
+	var limit: float = pl["limit"]
+	var from_a: Vector3 = pl["from_a"]
+	var from_b: Vector3 = pl["from_b"]
+	var t0 := Time.get_ticks_usec()
+	while Time.get_ticks_usec() - t0 < budget:
+		var f: Dictionary = pl["f"]
+		if not f.is_empty(): # (a stop the straight line allowed: its two ways, one a step)
+			if float(pl["wa"]) < 0.0:
+				pl["wa"] = _way_len(p, from_a, f["pa"], pl["route"])
 				continue
-			if limit == INF:
-				return f
-			f = _match(f, from_a, from_b)
-			var t := journey_days(maxf(from_a.distance_to(f["pa"]), from_b.distance_to(f["pb"])))
-			if t <= limit: # (the straight line says it may do: the ways as they will be flown decide)
-				t = journey_days(maxf(_way_len(p, from_a, f["pa"]), _way_len(p, from_b, f["pb"])))
-				if t <= limit:
-					return f
-			if t < best_t:
-				best_t = t
-				best = f
-			tries += 1
-			if tries >= PICK_TRIES:
-				return best
-		if not best.is_empty():
-			return best
-	return best
+			var t := journey_days(maxf(float(pl["wa"]), _way_len(p, from_b, f["pb"], pl["route"])))
+			pl["f"] = {}
+			pl["wa"] = -1.0
+			if t <= limit:
+				return _pick_end(pl, f)
+			if _pick_tried(pl, f, t):
+				return true
+			continue
+		if int(pl["ci"]) >= cands.size(): # (off the lanes where it can; never no stop at all)
+			if int(pl["pass"]) == 1 or not (pl["best"] as Dictionary).is_empty():
+				return _pick_end(pl, pl["best"])
+			pl["pass"] = 1
+			pl["ci"] = 0
+			continue
+		var c: Array = cands[int(pl["ci"])]
+		pl["ci"] = int(pl["ci"]) + 1
+		f = _fit(int(c[1]), int(c[2]), p, int(pl["pass"]) == 0)
+		if f.is_empty():
+			continue
+		if limit == INF:
+			return _pick_end(pl, f)
+		f = _match(f, from_a, from_b)
+		var t := journey_days(maxf(from_a.distance_to(f["pa"]), from_b.distance_to(f["pb"])))
+		if t <= limit: # (the straight line says it may do: the ways as they will be flown decide)
+			pl["f"] = f
+			continue
+		if _pick_tried(pl, f, t):
+			return true
+	return false
+
+
+## One more stop tried that would take too long (t days): kept if the shortest yet; true when PICK_TRIES are used up.
+func _pick_tried(pl: Dictionary, f: Dictionary, t: float) -> bool:
+	if t < float(pl["best_t"]):
+		pl["best_t"] = t
+		pl["best"] = f
+	pl["tries"] = int(pl["tries"]) + 1
+	if int(pl["tries"]) >= PICK_TRIES:
+		_pick_end(pl, pl["best"])
+		return true
+	return false
+
+
+func _pick_end(pl: Dictionary, st: Dictionary) -> bool:
+	pl["st"] = st
+	pl["done"] = true
+	return true
 
 
 ## The stop with its ends swapped if that makes the longer of the two tubes' journeys shorter.
@@ -460,8 +529,8 @@ func _match(f: Dictionary, from_a: Vector3, from_b: Vector3) -> Dictionary:
 	return {"a": f["b"], "b": f["a"], "pa": f["pb"], "pb": f["pa"], "axis": -(f["axis"] as Vector3)}
 
 
-func _way_len(p: int, a: Vector3, b: Vector3) -> float:
-	var pts := _route_round(p, _flat(a), _flat(b))
+func _way_len(p: int, a: Vector3, b: Vector3, ctx := {}) -> float:
+	var pts := _route_round(p, _flat(a), _flat(b), ctx)
 	var l := 0.0
 	for k in range(1, pts.size()):
 		l += pts[k].distance_to(pts[k - 1])
@@ -489,11 +558,15 @@ static func _flat(v: Vector3) -> Vector3:
 ## Where a pair joining a and b stands, by the placing rules, or {} when nothing fits.
 func _fit(a: int, b: int, p: int, lanes_too: bool) -> Dictionary:
 	var dir := _flat(_end_pos(b) - _end_pos(a)).normalized()
+	var pbs: Array[Vector3] = [] # (each end's five places worked out once; an end past the edge fails every pairing)
+	for tb in [0.0, 25.0, -25.0, 50.0, -50.0]:
+		pbs.append(_end_pos(b) - dir.rotated(Vector3.UP, deg_to_rad(tb)) * _end_out(b))
 	for ta in [0.0, 25.0, -25.0, 50.0, -50.0]:
-		for tb in [0.0, 25.0, -25.0, 50.0, -50.0]:
-			var pa := _end_pos(a) + dir.rotated(Vector3.UP, deg_to_rad(ta)) * _end_out(a)
-			var pb := _end_pos(b) - dir.rotated(Vector3.UP, deg_to_rad(tb)) * _end_out(b)
-			if pa.distance_to(pb) < 1200.0 or pa.length() > Data.WORLD_EDGE - 200.0 or pb.length() > Data.WORLD_EDGE - 200.0:
+		var pa := _end_pos(a) + dir.rotated(Vector3.UP, deg_to_rad(ta)) * _end_out(a)
+		if pa.length() > Data.WORLD_EDGE - 200.0:
+			continue
+		for pb: Vector3 in pbs:
+			if pa.distance_to(pb) < 1200.0 or pb.length() > Data.WORLD_EDGE - 200.0:
 				continue
 			var axis := (pb - pa).normalized()
 			if not (_clear_of_systems(pa, a, axis) and _clear_of_systems(pb, b, axis)):
@@ -540,10 +613,14 @@ func _way_clear(p: Vector3, back: Vector3) -> bool:
 	var a1 := p + back * (HALF + WAY_CLEAR)
 	if a1.length() > Data.WORLD_EDGE - 40.0:
 		return false # (the way in ran past the map's edge, where the ship is held back: it could never line up)
+	var x0 := minf(a0.x, a1.x)
+	var x1 := maxf(a0.x, a1.x)
+	var z0 := minf(a0.z, a1.z)
+	var z1 := maxf(a0.z, a1.z)
 	for sd: Array in _solid_cache:
-		var c0: Vector3 = sd[0]
-		var c1: Vector3 = sd[1]
-		var c := Geometry3D.get_closest_points_between_segments(a0, a1, _flat(c0), _flat(c1))
+		if x1 < float(sd[3]) or x0 > float(sd[4]) or z1 < float(sd[5]) or z0 > float(sd[6]):
+			continue
+		var c := Geometry3D.get_closest_points_between_segments(a0, a1, sd[0], sd[1])
 		if (c[0] as Vector3).distance_to(c[1]) < float(sd[2]) + WAY_PAD:
 			return false
 	return true
@@ -580,11 +657,24 @@ func _off_lanes(p: Vector3, axis: Vector3) -> bool:
 				segs.append(pts[k])
 				segs.append(pts[k + 1])
 		_lane_segs = segs
+		_lane_box = PackedFloat32Array() # (each segment's box on the plane grown by the room: a tube outside it is off it)
+		var m := OUTER + 70.0 + 1.0
+		for k in range(0, segs.size(), 2):
+			_lane_box.append_array([minf(segs[k].x, segs[k + 1].x) - m, maxf(segs[k].x, segs[k + 1].x) + m,
+				minf(segs[k].z, segs[k + 1].z) - m, maxf(segs[k].z, segs[k + 1].z) + m])
 	var segs := _lane_segs
+	var bx := _lane_box
 	var a0 := p - axis * (HALF + 60.0)
 	var a1 := p + axis * (HALF + 60.0)
 	var room := OUTER + 70.0
+	var x0 := minf(a0.x, a1.x)
+	var x1 := maxf(a0.x, a1.x)
+	var z0 := minf(a0.z, a1.z)
+	var z1 := maxf(a0.z, a1.z)
 	for k in range(0, segs.size(), 2):
+		var b := k * 2
+		if x1 < bx[b] or x0 > bx[b + 1] or z1 < bx[b + 2] or z0 > bx[b + 3]:
+			continue
 		var c := Geometry3D.get_closest_points_between_segments(a0, a1, segs[k], segs[k + 1])
 		if (c[0] as Vector3).distance_to(c[1]) < room:
 			return false
@@ -662,12 +752,14 @@ func _sched_step(delta: float) -> void:
 		_start(main.rng.randi(), main.run.day)
 	var day: float = main.run.day if main.run != null else 1.0
 	var holds: bool = main.state == Main.S.POPUP or main.state == Main.S.MAP
+	_plan_tick(holds)
 	for p in ships.size():
 		var sh := ships[p]
 		match int(sh["phase"]):
 			P.PARKED:
-				if day >= float(sh["until"]) and not _engaged(p) and not holds:
-					_leave(p, day)
+				if not sh.has("due") and day >= float(sh["until"]) and not _engaged(p) and not holds:
+					sh["due"] = day # (its departure is planned over the next frames, then it leaves as of this day)
+					_queue.append(p)
 			P.LEAVING, P.AWAY:
 				if int(sh["phase"]) == P.LEAVING and day >= float(sh["dep"]) + CLOSE_DAYS + SWING_DAYS:
 					sh["phase"] = P.AWAY
@@ -687,29 +779,83 @@ func _sched_step(delta: float) -> void:
 			_bow(p, delta, holds)
 
 
-## Pair p leaves on `day`: its next stop is picked, and each tube's way there planned (round anything solid, once).
+## Pair p leaves on `day` at once: its next stop is picked, and each tube's way there planned (round anything solid,
+## once). Tools call it; in play a departure is planned over a few frames (_plan_tick), to the same result.
 func _leave(p: int, day: float) -> void:
-	var sh := ships[p]
-	sh["n"] = int(sh["n"]) + 1
-	var r := _rng(p, int(sh["n"]))
+	_queue.erase(p) # (a departure of its being planned over frames is dropped: this one is it)
+	if not _plan.is_empty() and int(_plan["p"]) == p:
+		_plan = {}
+	var pl := _plan_begin(p, day)
+	while not _plan_step(pl, 1 << 30):
+		pass
+	_plan_commit(pl)
+
+
+## Each frame: some of the departure being planned (PLAN_BUDGET: picking a stop takes ~5-60 ms of work, too much for
+## one frame), the next one waiting begun once it is done, and a planned one sent off unless the game holds. One at a
+## time, in the order their days came, so each picks knowing where the one before is going, as if all left at once.
+## A pair waiting here stays parked until it goes, then is on its way as of its day (sh["due"]); a day skip past
+## several departures (being robbed skips days) plans them one after another over the next frames.
+func _plan_tick(holds: bool) -> void:
+	if _plan.is_empty():
+		if _queue.is_empty():
+			return
+		var p: int = _queue.pop_front()
+		_plan = _plan_begin(p, float(ships[p]["due"]))
+	if not _plan.has("ready") and _plan_step(_plan, PLAN_BUDGET):
+		_plan["ready"] = true
+	if _plan.has("ready") and not holds:
+		_plan_commit(_plan)
+		_plan = {}
+
+
+## A departure of pair p as of `day`, to be planned in steps: the stop's rolls (the same as leaving at once).
+func _plan_begin(p: int, day: float) -> Dictionary:
+	var n := int(ships[p]["n"]) + 1
+	var r := _rng(p, n)
 	var park := r.randf_range(PARK_MIN, PARK_MAX)
-	var st := _pick(p, int(sh["n"]), day, r, park)
+	return {"p": p, "n": n, "day": day, "park": park, "pick": _pick_begin(p, n, day, r, park), "legs": []}
+
+
+## Works on a departure for up to `budget`: the pick, then each tube's leg a step of its own. True when done.
+func _plan_step(pl: Dictionary, budget: int) -> bool:
+	var pk: Dictionary = pl["pick"]
+	if not pk["done"]:
+		_pick_step(pk, budget)
+		return false
+	var st: Dictionary = pk["st"]
+	var legs: Array = pl["legs"]
+	if st.is_empty() or legs.size() >= 2:
+		return true
+	var p: int = pl["p"]
+	var k := legs.size()
+	var g := gates[p * 2 + k]
+	var to: Vector3 = st["pa"] if k == 0 else st["pb"]
+	legs.append(_plan_leg(p, g["pos"], to, g.get("look", g["axis"]), st["axis"], float(pl["day"]), pk["route"]))
+	return legs.size() >= 2
+
+
+## A planned departure sent off: the pair is on its way as of the plan's day (or, nowhere fitting, stays a day more).
+func _plan_commit(pl: Dictionary) -> void:
+	var p: int = pl["p"]
+	var sh := ships[p]
+	var day: float = pl["day"]
+	var st: Dictionary = (pl["pick"] as Dictionary)["st"]
+	sh.erase("due")
+	if int(sh["phase"]) != P.PARKED or int(sh["n"]) + 1 != int(pl["n"]):
+		return # (it was sent off another way meanwhile)
 	if st.is_empty():
 		sh["until"] = day + 1.0 # (nowhere fits now: stays a day more)
-		sh["n"] = int(sh["n"]) - 1
 		return
+	sh["n"] = pl["n"]
 	sh["next"] = st
-	sh["park"] = park
+	sh["park"] = pl["park"]
 	sh["phase"] = P.LEAVING
 	sh["dep"] = day
 	_forget(p * 2)
-	var legs: Array = []
+	var legs: Array = pl["legs"]
 	var open_at := day
-	for k in 2:
-		var g := gates[p * 2 + k]
-		var to: Vector3 = st["pa"] if k == 0 else st["pb"]
-		var leg := _plan_leg(p, g["pos"], to, g.get("look", g["axis"]), st["axis"], day)
-		legs.append(leg)
+	for leg: Dictionary in legs:
 		open_at = maxf(open_at, float(leg["end"]) + TURN_DAYS)
 	sh["legs"] = legs
 	sh["open_at"] = open_at
@@ -721,8 +867,8 @@ func _leave(p: int, day: float) -> void:
 ## One tube's journey from `from` to `to` leaving on `day`: its way (round what is solid, a smooth curve), the days
 ## it flies (go to end), the way its nose points on it (sgn: the tube is the same both ends, so it flies whichever end
 ## first turns least), and where it looks before and after (look0, look1).
-func _plan_leg(p: int, from: Vector3, to: Vector3, look0: Vector3, axis1: Vector3, day: float) -> Dictionary:
-	var pts := _route_round(p, _flat(from), _flat(to))
+func _plan_leg(p: int, from: Vector3, to: Vector3, look0: Vector3, axis1: Vector3, day: float, ctx := {}) -> Dictionary:
+	var pts := _route_round(p, _flat(from), _flat(to), ctx)
 	var cum := PackedFloat32Array([0.0])
 	for k in range(1, pts.size()):
 		cum.append(cum[k - 1] + pts[k].distance_to(pts[k - 1]))
@@ -736,24 +882,52 @@ func _plan_leg(p: int, from: Vector3, to: Vector3, look0: Vector3, axis1: Vector
 		"look0": look0, "d0": d0 * sgn, "d1": d1 * sgn, "look1": look1}
 
 
-## A way from a to b that keeps a tube's hull PATH_CLEAR off everything solid (planets, suns, stations, bodies, and the
-## other pairs' tubes where they stand), then sampled every PATH_STEP along a smooth curve through its bends.
-func _route_round(p: int, a: Vector3, b: Vector3) -> PackedVector3Array:
+## What pair p's ways go round (everything solid, the other pairs' tubes where they stand, each system as one keep-out),
+## flattened onto the plane, each with its box grown by its radius and the room, and a grid of them: {solids, grid}.
+## Read once a departure (the pick's ways and both legs share it), or by _route_round when not given.
+func _route_solids(p: int) -> Dictionary:
+	var room := OUTER + PATH_CLEAR
 	var solids: Array = []
+	var add := func(c0: Vector3, c1: Vector3, r: float) -> void:
+		var f0 := _flat(c0)
+		var f1 := _flat(c1)
+		var m := r + room + 1.0
+		solids.append([f0, f1, r, minf(f0.x, f1.x) - m, maxf(f0.x, f1.x) + m, minf(f0.z, f1.z) - m, maxf(f0.z, f1.z) + m])
 	if main != null:
 		for sd: Array in Solids.all(main):
 			if int(sd[3]) != -2:
-				solids.append(sd)
+				add.call(sd[0], sd[1], float(sd[2]))
 	for q in gates.size():
 		if (q >> 1) == p:
 			continue
 		var g := gates[q]
 		var ax: Vector3 = g.get("look", g["axis"])
-		solids.append([g["pos"] - ax * HALF, g["pos"] + ax * HALF, OUTER, -2])
+		add.call(g["pos"] - ax * HALF, g["pos"] + ax * HALF, OUTER)
 	for sy in Data.SYSTEMS.size(): # (a system is one round keep-out: the way goes round it, not between its worlds)
-		solids.append([Data.system_pos(sy), Data.system_pos(sy), _reach(sy), -1])
-	var pts: Array[Vector3] = [a, b]
+		add.call(Data.system_pos(sy), Data.system_pos(sy), _reach(sy))
+	var grid := {}
+	for i in solids.size():
+		var sd: Array = solids[i]
+		for gx in range(floori(float(sd[3]) / GRID_CELL), floori(float(sd[4]) / GRID_CELL) + 1):
+			for gz in range(floori(float(sd[5]) / GRID_CELL), floori(float(sd[6]) / GRID_CELL) + 1):
+				var key := Vector2i(gx, gz)
+				if not grid.has(key):
+					grid[key] = PackedInt32Array()
+				grid[key].append(i)
+	return {"solids": solids, "grid": grid}
+
+
+## A way from a to b that keeps a tube's hull PATH_CLEAR off everything solid (planets, suns, stations, bodies, and the
+## other pairs' tubes where they stand), then sampled every PATH_STEP along a smooth curve through its bends. A segment
+## or point outside a solid's grown box can't come within reach of it, so the tests skip it: the same way as testing
+## every solid (~25x cheaper).
+func _route_round(p: int, a: Vector3, b: Vector3, ctx := {}) -> PackedVector3Array:
+	if ctx.is_empty():
+		ctx = _route_solids(p)
 	var room := OUTER + PATH_CLEAR
+	var solids: Array = ctx["solids"]
+	var grid: Dictionary = ctx["grid"]
+	var pts: Array[Vector3] = [a, b]
 	for guard in 40:
 		var hit := false
 		for k in pts.size() - 1:
@@ -762,9 +936,15 @@ func _route_round(p: int, a: Vector3, b: Vector3) -> PackedVector3Array:
 			var worst := 0.0
 			var at := Vector3.ZERO
 			var away := Vector3.ZERO
+			var sx0 := minf(u.x, v.x)
+			var sx1 := maxf(u.x, v.x)
+			var sz0 := minf(u.z, v.z)
+			var sz1 := maxf(u.z, v.z)
 			for sd: Array in solids:
-				var c0 := _flat(sd[0])
-				var c1 := _flat(sd[1])
+				if sx1 < float(sd[3]) or sx0 > float(sd[4]) or sz1 < float(sd[5]) or sz0 > float(sd[6]):
+					continue
+				var c0: Vector3 = sd[0]
+				var c1: Vector3 = sd[1]
 				var cl := Geometry3D.get_closest_points_between_segments(u, v, c0, c1)
 				var gap := (cl[0] as Vector3).distance_to(cl[1]) - float(sd[2]) - room
 				# (not the places it starts or ends by: its own end is placed clear already)
@@ -801,20 +981,36 @@ func _route_round(p: int, a: Vector3, b: Vector3) -> PackedVector3Array:
 			out.append(0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3))
 	out.append(b)
 	# then each sampled point is eased out of anything it still comes near (a bend's curve can cut a corner), a few
-	# passes, keeping the ends
+	# passes, keeping the ends. A point tests only the solids listed in its grid cell (each solid in every cell its box
+	# touches, in list order); when a push moves it to another cell it goes on with that cell's list past the solid
+	# that pushed it, so the result is the same as testing every solid in order.
+	var none := PackedInt32Array()
 	for sweep in 4:
 		var moved := false
 		for k in range(1, out.size() - 1):
 			var q := out[k]
 			if q.distance_to(a) < room * 2.0 or q.distance_to(b) < room * 2.0:
 				continue
-			for sd: Array in solids:
-				var c := Geometry3D.get_closest_point_to_segment(q, _flat(sd[0]), _flat(sd[1]))
+			var cell := Vector2i(floori(q.x / GRID_CELL), floori(q.z / GRID_CELL))
+			var list: PackedInt32Array = grid.get(cell, none)
+			var j := 0
+			while j < list.size():
+				var i := list[j]
+				j += 1
+				var sd: Array = solids[i]
+				if q.x < float(sd[3]) or q.x > float(sd[4]) or q.z < float(sd[5]) or q.z > float(sd[6]):
+					continue
+				var c := Geometry3D.get_closest_point_to_segment(q, sd[0], sd[1])
 				var need := float(sd[2]) + room
 				var off := q - c
 				if off.length() < need:
 					q = c + (off.normalized() if off.length() > 0.5 else Vector3.RIGHT) * need
 					moved = true
+					var now := Vector2i(floori(q.x / GRID_CELL), floori(q.z / GRID_CELL))
+					if now != cell:
+						cell = now
+						list = grid.get(cell, none)
+						j = list.bsearch(i + 1)
 			out[k] = q
 		if not moved:
 			break

@@ -789,7 +789,20 @@ regeneration (`git checkout -- <file>`, then `--import`).
   `Gates.ships[p]`), each parked `PARK_MIN`-`PARK_MAX` (12-20) days on its own clock, then both ends fly to new places as
   ships (the user: "Do the highliners teleport? They should actually move around"): `_leave` picks the stop and plans
   each tube's leg once (`_plan_leg`, `_route_round`: round `Solids.all` and the other tubes, smoothed, eased clear;
-  `_along` and `_on_way` give place and heading by the day); `_pose` sets everything each frame from the day (mouths
+  `_along` and `_on_way` give place and heading by the day). **A departure is planned over frames** (2026-12-23,
+  after a stutter of up to ~500 ms in the browser after being robbed, when the 5-day skip carried pairs past their
+  days): a pair whose day comes is noted (`sh["due"]`, the day) and queued (`_queue`); `_plan_tick` works on one at a
+  time for `PLAN_BUDGET` (1.5 ms) a frame (`_plan_begin`, `_pick_step`: the pick in steps, a stop placed or a way a
+  step; then a leg a step) and sends it off as of its due day (`_plan_commit`; not while the box or chart holds), so
+  it stays parked a few frames longer and then is where its day says. The steps are the same whatever the budget,
+  so the stops match leaving at once: `highliner_check --log` gives the same 18 stops as before. `_leave` still
+  plans at once (tools; it drops a queued plan of that pair). The ways are cheaper too: what they go round is read
+  once a departure (`_route_solids`, shared by the pick's ways and both legs), every test skips solids whose box
+  (grown by radius and room) can't reach, and the easing sweeps look solids up in a 400 m grid (`GRID_CELL`), giving
+  the same points as testing all (checked on 40 ways): a cross-map way 30 -> 1.2 ms; `_way_clear` and `_off_lanes`
+  skip by box as well. Measured (desktop, headless): one departure's worst frame 51 -> 2.3 ms, all three at once
+  103 -> 3.6 ms (~35 frames of ~2 ms). Left: the chart's look-ahead (`_peek_next`) still picks at once when opened
+  in a pair's last `NEXT_AHEAD` days (2-30 ms, was ~60). `_pose` sets everything each frame from the day (mouths
   dark `open`, hull lights `lit`/`chase`, engines `burn`, `look` the way the node faces; `_rig`/`_rig_step` draw lights
   and engines with Fx setups); the pair opens at `open_at`, when the later is turned in. `here(i)` means at a stop,
   `moving(i)` on its way (drawn, solid, met, not crossable; `nudge` eases the player and free ships aside; lane groups through `g.dodge` in `Lanes.member_at`).

@@ -188,8 +188,10 @@ func _wait() -> void:
 		main.ship.speed = 0.0
 	_check("wait: does not leave with the ship inside", int(g.ships[p]["phase"]) == Gates.P.PARKED)
 	main.ship.position += Vector3(4000, 0, 4000)
-	for k in 10:
+	for k in 240: # (a departure is planned over a few frames, Gates._plan_tick)
 		await process_frame
+		if int(g.ships[p]["phase"]) != Gates.P.PARKED:
+			break
 	_check("wait: leaves once the ship is clear", int(g.ships[p]["phase"]) == Gates.P.LEAVING)
 
 
@@ -223,7 +225,11 @@ func _replan() -> void:
 	_check("replan: the plan goes through the tube", used, "via %d" % main.course_via.size())
 	g.ships[i >> 1]["until"] = main.run.day - 0.1
 	main.ship.position += Vector3(6000, 0, 0) # (away, so it can go)
-	for k in 6:
+	for k in 240: # (planned over a few frames, then gone)
+		await process_frame
+		if int(g.ships[i >> 1]["phase"]) != Gates.P.PARKED:
+			break
+	for k in 3:
 		await process_frame
 	main.course_point()
 	var still := false
