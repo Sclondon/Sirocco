@@ -48,11 +48,7 @@ static func card_rect(f: int) -> Rect2i:
 
 ## The capital world of faction f's seat (the first of its systems).
 static func home_world(f: int) -> int:
-	var seat := String(Data.FACTIONS[f]["systems"][0])
-	for i in Data.PLANETS.size():
-		if Data.system_name(Data.planet_system(i)) == seat and bool(Data.PLANETS[i].get("capital", false)):
-			return i
-	return 0
+	return RunState.home_port(f) # (where the run starts docked: the screen stands over it, the glide lands there)
 
 
 static func last_side() -> int:

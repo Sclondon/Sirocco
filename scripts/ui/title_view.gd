@@ -337,11 +337,28 @@ func _close_pick() -> void:
 	_best_row.show()
 
 
-## Sworn to side f. (Until the flow is built the run still starts at Zahra: the title comes back to it first.)
+## Sworn to side f: the screen already stands over its home world (RunState.home_port), so the run starts docked
+## there and the glide goes from this view down to it. The title art stays hidden.
 func _on_sworn(f: int) -> void:
 	FactionPick.save_side(f)
-	_close_pick()
+	pick.close()
+	set_home(FactionPick.home_world(f))
 	_on_play()
+
+
+## Back to the choosing screen (a restart at the end of a run): the title scene, then the picker over it.
+func reopen_pick() -> void:
+	open()
+	_open_pick()
+
+
+## A tap or click during the glide into play skips to its end (the port then fades in as usual).
+func _input(e: InputEvent) -> void:
+	if _glide < 0.0 or _glide >= GLIDE_TIME:
+		return
+	if (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed):
+		_glide = GLIDE_TIME
+		get_viewport().set_input_as_handled()
 
 
 ## Stands the title over world i instead: the old world's night and sphere put back, the light and layer moved.

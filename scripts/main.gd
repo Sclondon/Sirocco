@@ -681,6 +681,12 @@ func show_title() -> void:
 	hud.show_title(best)
 
 
+## The end card's restart: back to the title scene with the choosing screen open (a new side, or the same).
+func restart() -> void:
+	show_title()
+	hud.title.reopen_pick()
+
+
 func start_run() -> void:
 	_clear_space()
 	run = RunState.new(0, FactionPick.last_side()) # the side picked on the title (FactionPick)
@@ -1354,7 +1360,7 @@ func end_run() -> void:
 	hud.show_flight()
 	hud.flight.hide()
 	hud.popup.open("star", Icon.GOLD, [["coin", str(nw)], ["star", str(best)]], [
-		{"icon": "restart", "do": func() -> void: start_run()},
+		{"icon": "restart", "do": func() -> void: restart()},
 	])
 
 
