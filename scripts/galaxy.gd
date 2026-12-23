@@ -618,3 +618,11 @@ func _put(buf: PackedFloat32Array, i: int, p: Vector3, s: float, c: Color) -> vo
 	buf[o + 13] = c.g
 	buf[o + 14] = c.b
 	buf[o + 15] = 1.0
+
+
+## Tell the star and haze materials where the galaxy's top is now (Main calls it whenever it moves the node, as in a
+## layer switch): the near fade and the stir only act on stars above that top, and stir() sets it only while stirring.
+func set_top() -> void:
+	for m in [_star_mat, _haze_mat]:
+		if m != null:
+			m.set_shader_parameter("top_y", global_position.y)
