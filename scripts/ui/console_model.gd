@@ -82,7 +82,8 @@ const PLATE_LIT := Color(1.0, 0.62, 0.2) * 1.5
 const TOP_K := 0.36         # the picture above the strip: this share of the strip's height (held sideways TOP_K_WIDE)
 const TOP_K_WIDE := 0.56
 const PLATE_WIDE := 1.82    # held sideways the desk is drawn small: the plate stands this much larger (52 px or more)
-const PLATE_WIDE_SHIFT := -1.0 # m held sideways: the plate moved out over the helm's piece, clear of the seam
+const PLATE_WIDE_SHIFT := -0.6 # m held sideways: the plate moved out over the helm's piece, clear of the seam and
+# the screen's left edge
 var _plate: Node3D
 var _plate_lo := Transform3D()
 var _plate_hi := Transform3D()

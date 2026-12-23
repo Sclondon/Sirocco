@@ -625,7 +625,9 @@ CUTS = [(STICK[0], bowl_cut),
         (CHART[0], well(F_CHART, KEYLOOP, 0.14)), (VIEW[0], well(F_VIEW, KEYLOOP, 0.14)),
         (LAUNCH[0], well(F_LAUNCH, KEYLOOP, 0.14)),
         (FIRE[0], well(F_FIRE, blob(0, 0, FIRE_R + 0.03, FIRE_R + 0.03, 2.0, 40), 0.25)),
-        (LEVER_X, well(F_LEVER, blob(0, 0, SLOT_HALF, LLEN / 2 + 0.18, 6.0, 28), 0.5))]
+        # (the channel only as deep as the camera sees its far wall through it: the tops are mapped as the camera sees
+        # them, so a deeper wall's hidden foot took the same texels as the desk beside the lip, a black smudge there)
+        (LEVER_X, well(F_LEVER, blob(0, 0, SLOT_HALF, LLEN / 2 + 0.18, 6.0, 28), 0.3))]
 CUTS += [(LAMP_X, well(frame(LAMP_X, y), blob(0, 0, 0.1, 0.1, 2.0, 14), 0.05)) for y in lamp_ys]
 CUTS += [(LAMP_X, lambda bm: prism(bm, frame(LAMP_X, (lamp_ys[0] + lamp_ys[-1]) / 2),
                                    blob(0, 0, 0.03, (lamp_ys[-1] - lamp_ys[0]) / 2, 6.0, 12), -0.03, 1.5, "ceramic_d"))]
@@ -841,7 +843,8 @@ make("ViewBorderGlow", lambda bm: strokes(bm, F_VIEW, [([(-0.19 * _kk, -0.13 * _
 # but like a digetic panel pops up out of rhe controls"; then, on a phone in orbit: "The exit button should pop up right
 # here, not block your ship" (circled at the back of the helm shelf, between the stick and the radar, as high as the
 # gauges on the right). A slot at the back of the helm shelf, closed by a bronze shutter (PlateShutter, hinged at its
-# back edge); a ceramic plate in a bronze frame on two bronze arms with a dark glass face carrying the leave symbol, the
+# back edge); a round ceramic plate on two bronze arms, a rolled bronze rim round a dark round glass in the radar's
+# style (the user, 2026-12-23: "The leave button panel should be circular as well"), carrying the leave symbol, the
 # user's pick (FlightGlyphs.LEAVE, scripts/ui/flight_glyphs.gd: two chevrons rising off a world's curve; PlateGlow the
 # curve and the near chevron, PlateDimGlow the far one at 0.55). The plate is built standing up (PlateHi) and exported
 # folded away under the desk (PlateLo); ConsoleModel moves "Plate" between the two.
@@ -849,7 +852,9 @@ make("ViewBorderGlow", lambda bm: strokes(bm, F_VIEW, [([(-0.19 * _kk, -0.13 * _
 SLOT = (-1.9, 1.72)
 SLOT_W = 0.3           # the slot's half width
 PLATE_ARM = 0.36       # along the plate's up from the slot to its foot
-PLATE_W, PLATE_H = 1.3, 1.2
+PLATE_R = 0.62         # the round plate's radius (its middle PLATE_H / 2 up the plate)
+PLATE_H = 2 * PLATE_R
+PLATE_GLASS = PLATE_R - 0.17  # the glass inside the rim
 _P0 = Vector((SLOT[0], SLOT[1], H(*SLOT)))
 _pn = (Vector((0.0, -6.69, 6.14)) - (_P0 + Vector((0, 0.5, 1.5)))).normalized()  # its face toward the camera
 _pn = Vector((0, _pn.y, _pn.z)).normalized()
@@ -870,15 +875,15 @@ make("PlateShutterLeaf", lambda bm: prism(bm, desk_frame(TOP_SIDE),
 plate_pivot = empty("Plate", Matrix.Translation(_P0), desk_root)
 empty("PlateHi", Matrix.Translation(_P0), desk_root)
 empty("PlateLo", Matrix.Translation(_P0 - Vector((0, 0, 2.2))) @ Matrix.Rotation(math.radians(-30), 4, "X"), desk_root)
-_pr = rounded_rect(-PLATE_W / 2, 0.0, PLATE_W / 2, PLATE_H, 0.14)
-make("PlateBody", lambda bm: prism(bm, F_PLATE, _pr, -0.07, 0.05, "ceramic"), plate_pivot)
-make("PlateFrame", lambda bm: strokes(bm, F_PLATE, [(rounded_rect(-PLATE_W / 2 + 0.075, 0.075, PLATE_W / 2 - 0.075,
-                                                                  PLATE_H - 0.075, 0.1), True)], 0.07, 0.03, 0.085, "bronze"),
+make("PlateBody", lambda bm: prism(bm, F_PLATE, blob(0, PLATE_R, PLATE_R, PLATE_R, 2.0, 48), -0.07, 0.05, "ceramic"),
      plate_pivot)
-make("PlateFace", lambda bm: prism(bm, F_PLATE, rounded_rect(-PLATE_W / 2 + 0.17, 0.17, PLATE_W / 2 - 0.17, PLATE_H - 0.17, 0.08),
+lip("PlateFrame", F_PLATE @ Matrix.Translation((0, PLATE_R, 0.03)), blob(0, 0, PLATE_GLASS, PLATE_GLASS, 2.0, 48),
+    plate_pivot, 0.12, 0.08, "bronze")
+make("PlateFace", lambda bm: prism(bm, F_PLATE, blob(0, PLATE_R, PLATE_GLASS + 0.02, PLATE_GLASS + 0.02, 2.0, 48),
                                    0.03, 0.06, "glass_d"), plate_pivot)
-# FlightGlyphs.LEAVE, point for point: drawn in a unit square (y down), here GLYPH_S across, its middle on the face's
-GLYPH_S = 0.8
+# FlightGlyphs.LEAVE, point for point: drawn in a unit square (y down), here GLYPH_S across (1.25 x the glass's radius:
+# its curve's ends ~0.8 of the way to the rim, as the land symbol sits in its ring on the radar), its middle on the face's
+GLYPH_S = 1.25 * PLATE_GLASS
 _gm = (0.5, 0.57)  # (the glyph's own middle: the curve runs to y 0.99, the far chevron's tip to y 0.06)
 
 
@@ -900,7 +905,7 @@ for _sx in (-0.2, 0.2):
     make("PlateArm%d" % (1 if _sx > 0 else 0), lambda bm, _sx=_sx: rod(bm, _P0 + Vector((_sx, 0, 0)) - _pv * 0.7,
                                                                         F_PLATE @ Vector((_sx, 0.22, -0.07)), 0.06, 0.05, 10,
                                                                         "bronze"), plate_pivot)
-make("PlateBar", lambda bm: rod(bm, F_PLATE @ Vector((-0.46, 0.1, -0.08)), F_PLATE @ Vector((0.46, 0.1, -0.08)), 0.055, 0.055, 10,
+make("PlateBar", lambda bm: rod(bm, F_PLATE @ Vector((-0.3, 0.12, -0.08)), F_PLATE @ Vector((0.3, 0.12, -0.08)), 0.055, 0.055, 10,
                                 "bronze"), plate_pivot)
 
 # ---------------------------------------------------------------- the gauges (shield, fuel) over the fold lever

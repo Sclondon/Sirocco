@@ -374,6 +374,15 @@ func plate_rect() -> Rect2:
 	return Rect2(r.position + strip().position, r.size)
 
 
+## On the round plate: its touch area is the disc as drawn (an ellipse, seen at a slant), `grow` more round it.
+func on_plate(at: Vector2, grow := 0.0) -> bool:
+	var r := plate_rect()
+	if not r.has_area():
+		return false
+	var d := (at - r.get_center()) / (r.size * 0.5 + Vector2(grow, grow))
+	return d.length_squared() <= 1.0
+
+
 # The glass turning into the dock key and back.
 func _step_dock(delta: float, flying: bool) -> void:
 	var want := flying and _can_dock() and not screen.hailing
@@ -432,8 +441,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if t.pressed:
-			var pr := plate_rect()
-			if pr.has_area() and pr.grow(4.0).has_point(t.position):
+			if on_plate(t.position, 4.0):
 				_plate_press = 1.0
 				if _can_leave():
 					main.leave_orbit()
@@ -506,8 +514,7 @@ func _touch(index: int, at: Vector2, px: float) -> bool:
 	# the glass and its collar (a tap on the collar counts at the glass's edge)
 	var g := on_glass(at)
 	if g.length() < 1.5:
-		var pr := plate_rect()
-		if pr.has_area() and pr.grow(PLATE_GAP).has_point(at):
+		if on_plate(at, PLATE_GAP):
 			return true # (the gap between the plate and the glass: neither)
 		g = g.limit_length(1.0)
 		var on_screen := (g * 0.5 + Vector2(0.5, 0.5)) * Vector2(ConsoleScreen.SIZE)

@@ -143,6 +143,9 @@ func _run() -> void:
 	# a tap in the gap between them does nothing; the plate leaves (and folds away); the glass turns back
 	await _tap(2, Vector2(pr.get_center().x, pr.end.y + Console.PLATE_GAP * 0.5))
 	_check("gap", main.state == Main.S.FLY and main._leaving < 0)
+	# the plate is round: a tap in its box's corner, off the disc, does not leave
+	await _tap(2, pr.position + pr.size * 0.06)
+	_check("plate corner", main._leaving < 0 and c.plate_on, "%s" % (pr.position + pr.size * 0.06))
 	_touch(2, pr.get_center(), true)
 	await _frames(2)
 	_touch(2, pr.get_center(), false)

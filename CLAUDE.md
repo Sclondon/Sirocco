@@ -1588,13 +1588,14 @@ regeneration (`git checkout -- <file>`, then `--import`).
   radar, and not just a disembodied button but like a digetic panel pops up out of rhe controls"; then, on a phone in
   orbit, circling the place: "The exit button should pop up right here, not block your ship. Also its not using rhe
   correct symbol"): a slot at the back of the helm shelf, left of the radar between it and the stick, with a bronze
-  shutter (`PlateShutter`); the plate (`Plate`: a ceramic body, bronze frame and arms, dark glass face carrying
+  shutter (`PlateShutter`); the plate (`Plate`: round since the user's "The leave button panel should be circular as
+  well": a ceramic disc, a rolled bronze rim round dark round glass as the radar's, bronze arms, carrying
   `FlightGlyphs.LEAVE` point for point, the user's pick: `PlateGlow` the curve and near chevron in amber,
   `PlateDimGlow` the far chevron at 0.55) is exported folded under the desk (`PlateLo`) and stands at `PlateHi`.
   It is up while `main.can_leave()`. It rises in 0.4 s with an overshoot and its face flickers on, and folds in
-  0.3 s, face off first. Pressed, it gives and the ship leaves. Its touch area is `Console.plate_rect()`; the glass
+  0.3 s, face off first. Pressed, it gives and the ship leaves. Its touch area is the disc as drawn (`Console.on_plate`, the ellipse in `plate_rect()`); the glass
   takes no tap within `PLATE_GAP` (20 units, ~11 px on a 390 phone) of it. The picture above the strip (`_top`) spans
-  the strip's whole width. Sideways it stands 1.82x and `PLATE_WIDE_SHIFT` (1 m) out over the helm's piece, clear of the seam. Measured: 69x59 px at 390x844, 63x54 at 360x640, 65x52 at 844x390. It is kept general: another symbol is one more `<X>Glow` under `Plate`.
+  the strip's whole width. Sideways it stands 1.82x and `PLATE_WIDE_SHIFT` (0.6 m) out over the helm's piece, clear of the seam and wholly on screen. Measured (round): 66x61 px at 390x844, 61x56 at 360x640, 62x54 at 844x390 (x from 4 px). It is kept general: another symbol is one more `<X>Glow` under `Plate`.
   **The gauges** (the user, same day: "Shield health and fuel should have dedicated panels gauges above the hyperjump
   toggle", then "I think you should only have a shield gauge its just about protecting the cards, if you get hit
   without shields thats it"): a low ceramic panel (`Tanks`) at the back of the right shelf over the fold lever,
