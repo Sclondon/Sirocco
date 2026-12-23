@@ -710,3 +710,8 @@ func _step_music(delta: float) -> void:
 				p.stop()
 				if i != _cur:
 					_mus_name[i] = ""
+					# a shop's tune is let go once faded out (they start from the top anyway); flying and battle
+					# stay, they come back often. Keeps at most ~2.5 MB of music in the page's memory.
+					if nm.begins_with("shop") and nm != _want:
+						p.stream = null
+						_tracks.erase(nm)
