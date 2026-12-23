@@ -74,6 +74,21 @@ var _layer := 0 # the layer shown (Data.LAYERS); opens on the one flown
 var _layer_keys: Array[Button] = []
 var _switch_i: Icon
 var _mcam := MapCamera.new() # flies main.cam up to look down on the galaxy, and back
+var hidden_kinds := {} # symbol kinds turned off from the legend
+var _present := {} # symbol kinds drawn this frame (the legend lists only these)
+var _blocked: Array[Rect2] = [] # buttons and panels this frame: names keep out from under them
+var _legend_key: Button
+var _legend: PanelContainer
+var _legend_rows: Array[Button] = []
+
+const SPAN_SIGHTS := 5200.0 # plain stars as symbols, sights and gates only from this close in (world units across)
+const SPAN_COMETS := 2600.0
+const SPAN_TRAFFIC := 2600.0
+## The legend's rows, in order: kind and its one or two words.
+const LEGEND := [["you", "You"], ["route", "Route"], ["house", "House"], ["star", "Star"], ["spice", "Spice"],
+	["world", "World"], ["station", "Station"], ["gate", "Gate"], ["lane", "Trade"], ["layer", "Layer"],
+	["danger", "Danger"], ["ships", "Ships"], ["other", "Other layer"], ["black_hole", "Black hole"],
+	["pulsar", "Pulsar"], ["nebula", "Nebula"], ["dying_star", "Dying star"], ["comet", "Comet"]]
 var _plane_y := 0.0 # the height of the plane the camera looks at (the shown layer's, eased)
 
 
@@ -90,13 +105,14 @@ func _ready() -> void:
 	_close.pressed.connect(func() -> void: closed.emit())
 	_home = _key("map")
 	_home.name = "Home"
-	_home.pressed.connect(func() -> void: _ease_to(_fit_all()[0], _fit_all()[1]))
+	_home.pressed.connect(func() -> void: _ease_to(_open_view()[0], _open_view()[1]))
 	_locate = _key("locate")
 	_locate.name = "Locate"
 	_locate.pressed.connect(func() -> void:
 		_ease_to(Vector2(main.ship.position.x, main.ship.position.z), maxf(_vs, _scale_for(2400.0))))
 	_build_layer_keys()
 	_build_card()
+	_build_legend()
 	resized.connect(_fit)
 	# hidden by anyone (Hud._hide_all too): the camera, console and markers are given back at once
 	visibility_changed.connect(func() -> void:
@@ -172,6 +188,110 @@ func _outpost_layer(o: Dictionary) -> int:
 ## A gate's layer: its home system's (the core's is the plane).
 func _gate_layer(i: int) -> int:
 	return _sys_layer(int(main.gates.gates[i].get("home", -1)))
+
+
+## The legend: a key (three small symbols) opens a list of every symbol on the chart now, each with its name, drawn
+## by the same _icon_on as the chart. Tapping a row hides or shows that kind (not "you").
+func _build_legend() -> void:
+	_legend_key = Button.new()
+	_legend_key.name = "Legend"
+	_legend_key.focus_mode = Control.FOCUS_NONE
+	_legend_key.toggle_mode = true
+	_legend_key.custom_minimum_size = Vector2(104, 104)
+	var g := Control.new()
+	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	g.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	g.draw.connect(func() -> void:
+		var s := g.size
+		_icon_on(g, "house", s * Vector2(0.32, 0.3), 12.0, INK)
+		_icon_on(g, "station", s * Vector2(0.32, 0.7), 11.0, INK)
+		for y in [0.3, 0.7]:
+			g.draw_line(s * Vector2(0.52, y), s * Vector2(0.8, y), Color(INK, 0.8), 4.0, true))
+	_legend_key.add_child(g)
+	_legend_key.toggled.connect(func(on: bool) -> void:
+		_legend.visible = on
+		_fit())
+	_body.add_child(_legend_key)
+	_legend = PanelContainer.new()
+	_legend.name = "LegendPanel"
+	_body.add_child(_legend)
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_legend.add_child(sc)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 2)
+	sc.add_child(col)
+	for row: Array in LEGEND:
+		var kind := String(row[0])
+		var b := Button.new()
+		b.name = "Row_" + kind
+		b.set_meta("kind", kind)
+		b.focus_mode = Control.FOCUS_NONE
+		b.theme_type_variation = "LegendRow"
+		b.custom_minimum_size = Vector2(300, 62)
+		var ic := Control.new()
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ic.position = Vector2(8, 3)
+		ic.size = Vector2(56, 56)
+		ic.draw.connect(func() -> void:
+			var c := Color(0.85, 0.9, 1.0)
+			match kind:
+				"house":
+					c = Lanes.HOUSE_GLOW["Vael"]
+				"star":
+					c = Color(1.0, 0.9, 0.7)
+				"world":
+					c = INK
+				"station":
+					c = Color(0.4, 1.0, 0.9)
+				"gate":
+					c = FOLD_COL
+				"layer":
+					c = GOLD
+				"pulsar":
+					c = Color(0.6, 0.8, 1.0)
+				"nebula":
+					c = Color(1.0, 0.5, 0.8)
+				"dying_star":
+					c = Color(0.5, 1.0, 0.8)
+				"comet":
+					c = Color(0.8, 0.95, 1.0)
+				"other":
+					c = Color.WHITE
+			_icon_on(ic, kind, ic.size * 0.5, 17.0, c, {"house": "Vael"} if kind == "house" else {}))
+		b.add_child(ic)
+		var l := Label.new()
+		l.text = String(row[1])
+		l.add_theme_font_size_override("font_size", 32)
+		l.position = Vector2(78, 8)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(l)
+		if kind != "you":
+			b.pressed.connect(func() -> void:
+				if hidden_kinds.has(kind):
+					hidden_kinds.erase(kind)
+				else:
+					hidden_kinds[kind] = true
+				b.modulate.a = 0.4 if hidden_kinds.has(kind) else 1.0
+				queue_redraw())
+		col.add_child(b)
+		_legend_rows.append(b)
+	_legend.hide()
+
+
+## Only the rows for what the chart shows now (or what was turned off, so it can come back).
+func _legend_step() -> void:
+	if not _legend.visible:
+		return
+	var n := 0
+	for b in _legend_rows:
+		var kind := String(b.get_meta("kind"))
+		var on := _present.has(kind) or hidden_kinds.has(kind)
+		if b.visible != on:
+			b.visible = on
+			n += 1
+	if n > 0:
+		_fit()
 
 
 func _build_card() -> void:
@@ -259,6 +379,12 @@ func _make_theme() -> Theme:
 	t.set_stylebox("hover", "GoButton", plate.call(Color(INK.lightened(0.2), 0.9), Color.WHITE, 3))
 	t.set_stylebox("pressed", "GoButton", plate.call(INK.lightened(0.4), Color.WHITE, 3))
 	t.set_stylebox("disabled", "GoButton", plate.call(Color(0.2, 0.3, 0.3, 0.6), Color(INK, 0.25), 2))
+	t.set_type_variation("LegendRow", "Button")
+	var row: StyleBoxFlat = plate.call(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0)
+	t.set_stylebox("normal", "LegendRow", row)
+	t.set_stylebox("hover", "LegendRow", row)
+	t.set_stylebox("pressed", "LegendRow", plate.call(Color(INK, 0.12), Color(0, 0, 0, 0), 0))
+	t.set_stylebox("focus", "LegendRow", StyleBoxEmpty.new())
 	var panel: StyleBoxFlat = plate.call(Color(0.01, 0.05, 0.06, 0.92), Color(INK, 0.55), 3)
 	panel.set_corner_radius_all(16)
 	panel.content_margin_left = 22
@@ -277,7 +403,7 @@ func _make_theme() -> Theme:
 func open() -> void:
 	show()
 	_fit()
-	var f := _fit_all()
+	var f := _open_view()
 	_vc = f[0]
 	_vs = f[1]
 	_easing = false
@@ -360,6 +486,7 @@ func zoom(s: int, snap := false) -> void:
 	if snap:
 		_vc = c
 		_vs = sc
+		_easing = false
 	else:
 		_ease_to(c, sc)
 	queue_redraw()
@@ -379,9 +506,32 @@ func _fit() -> void:
 		var x := 20.0 if wide else w.x - 104 - 20
 		var y0 := (20.0 + 2 * (104 + 16)) if wide else (20.0 + 104 + 36)
 		_layer_keys[k].position = Vector2(x, y0 + k * (104 + 12))
+	# the legend key under locate, its list beside the keys down to the card
+	_legend_key.position = Vector2(20, 20 + 2 * (104 + 16))
 	_card.custom_minimum_size = Vector2(minf(640.0, w.x * 0.45) if wide else w.x - 40.0, 0)
 	_card.reset_size()
 	_card.position = Vector2(w.x - _card.size.x - 20, w.y - _card.size.y - 20) if wide else Vector2(20, w.y - _card.size.y - 20)
+	if wide: # (held sideways the layer keys have the left column)
+		_legend_key.position = Vector2(w.x - 104 - 20, 20 + 104 + 16)
+	var lx := (w.x - 20 - 340) if wide else 20.0
+	var ly := _legend_key.position.y + 104 + 12
+	var bottom := (_card.position.y - 12) if _card.visible and not wide else w.y - 20
+	if wide and _card.visible:
+		bottom = _card.position.y - 12
+	var rows := 0
+	for b in _legend_rows:
+		if b.visible:
+			rows += 1
+	_legend.position = Vector2(lx, ly)
+	_legend.size = Vector2(340, minf(rows * 64.0 + 40.0, maxf(bottom - ly, 200.0)))
+
+
+## The opening view: centred between the ship and the core, near enough that the galaxy fills a tall phone (the
+## coordinator's review, 2026-12-22: the whole-map fit used only the middle of the screen).
+func _open_view() -> Array:
+	var sp := Vector2(main.ship.position.x, main.ship.position.z)
+	var span := clampf(sp.length() * 1.05 + 1400.0, 3000.0, SPAN_MAX)
+	return [sp * 0.35, _scale_for(span)]
 
 
 ## The view centre and scale that show every system and the core, clear of the keys and the card.
@@ -412,9 +562,14 @@ func _ease_to(c: Vector2, sc: float) -> void:
 func _to_screen(p: Vector3, l := 99) -> Vector2:
 	if not _mcam.engaged:
 		return size * 0.5 + (Vector2(p.x, p.z) - _vc) * _vs
-	var cam: Camera3D = main.cam
 	var q := p
 	q.y += Data.layer_y(_layer if l == 99 else l, main.layer_f)
+	return _project(q)
+
+
+## A point as drawn in the world (already at its height) onto the chart.
+func _project(q: Vector3) -> Vector2:
+	var cam: Camera3D = main.cam
 	if cam.is_position_behind(q):
 		return Vector2(-1e5, -1e5)
 	return get_global_transform_with_canvas().affine_inverse() * cam.unproject_position(q)
@@ -437,6 +592,7 @@ func _process(delta: float) -> void:
 	_swoop(delta)
 	if not visible:
 		return
+	_legend_step()
 	if _easing:
 		var k := 1.0 - exp(-delta * 7.0)
 		# ease the scale in log space and keep the centre moving with it
@@ -574,6 +730,17 @@ func _is_course(s: Dictionary) -> bool:
 	if int(s["planet"]) >= 0:
 		return main.course == int(s["planet"])
 	return main.course < 0 and main.course_goal != Vector3.INF and main.course_goal.distance_to(s["goal"]) < 1.0
+
+
+## Sets a course to planet i the way the chart's set-course key would (gates and a layer change planned by plan()),
+## for other screens such as the market panel: main.hud.map.course_to(i).
+func course_to(i: int) -> void:
+	var s := _sel_planet(i)
+	var r := plan(s["goal"], int(s["layer"]))
+	var via: Array[Dictionary] = []
+	for v: Dictionary in r["via"]:
+		via.append(v)
+	main.set_route(i, s["goal"], via)
 
 
 func _set_course() -> void:
@@ -715,20 +882,526 @@ func _draw() -> void:
 	if main == null or main.run == null:
 		return
 	_hits.clear()
+	_present.clear()
 	var ci := _close_in()
-	# (retired with the drawn screen: the BG fill, the baked galaxy picture MAP_TEX, _grid and _scan; the real galaxy
-	# is under the chart now)
-	_danger()
-	_lanes(ci)
-	_gates()
-	_route_lines()
-	_wonders(ci)
-	_systems(ci)
+	var span := minf(size.x, size.y) / _vs
+	# (retired with the drawn screen: the BG fill, the baked galaxy picture MAP_TEX, _grid and _scan, and the first
+	# chart's _danger, _lanes, _gates, _route_lines, _wonders, _systems, _system_chart, _traffic, _ship, _selection;
+	# kept below, not called. The real galaxy is under the chart now.)
+	# Order of importance, last drawn on top: trade lanes, gates, danger, places, your route, the pick, you.
+	_blocked.clear()
+	for c: Control in [_close, _home, _locate, _legend_key, _card, _legend]:
+		if c.visible:
+			_blocked.append(_local_rect(c).grow(6.0 * _k))
+	for b in _layer_keys:
+		_blocked.append(_local_rect(b).grow(6.0 * _k))
+	_draw_lanes(ci, span)
+	_draw_gates(span)
+	_draw_danger()
+	var marks := _marks(ci, span)
 	if ci > 0.0:
-		_system_chart(ci)
-	_traffic()
-	_ship()
-	_selection()
+		_draw_chart(ci, marks)
+	for m: Dictionary in marks:
+		_draw_mark(m, ci)
+	_draw_route()
+	_draw_ships(span)
+	_draw_pick()
+	_draw_labels(marks)
+
+
+# ---------------------------------------------------------------- the chart over the real view (2026-12-22)
+
+## A control's rectangle in this chart's own space.
+func _local_rect(c: Control) -> Rect2:
+	var r := c.get_global_rect()
+	return Rect2(r.position - get_global_rect().position, r.size)
+
+
+func _shown(kind: String) -> bool:
+	return not hidden_kinds.has(kind)
+
+
+## The symbol kind of a pick or a place: the legend's rows use the same names.
+func _kind_of(s: Dictionary) -> String:
+	match String(s["kind"]):
+		"system":
+			return "house" if _is_house(int(s["i"])) else "star"
+		"planet":
+			return "world"
+		"station":
+			return "station"
+		"wonder":
+			return String(Wonders.LIST[int(s["i"])]["kind"])
+	return "star"
+
+
+func _is_house(s: int) -> bool:
+	return s >= 0 and Lanes.HOUSE_GLOW.has(Data.system_name(s))
+
+
+func _is_throne(s: int) -> bool:
+	return bool(Data.SYSTEMS[s].get("imperial", false)) or bool(Data.SYSTEMS[s].get("sol", false))
+
+
+## Every place on the shown layer worth a mark at this zoom, with how much it matters (rank 0 first):
+## 0 the pick, 1 the throne world, Sol and the core, 2 the houses, 3 other stars and the sights, 4 comets.
+## Fewer as the chart pulls out: plain stars and sights only from SPAN_SIGHTS in, comets from SPAN_COMETS.
+func _marks(ci: float, span: float) -> Array:
+	var out: Array = []
+	var spice := Data.spice_worlds()
+	for s in Data.SYSTEMS.size():
+		var lay := _sys_layer(s)
+		var p := _to_screen(Data.system_pos(s), lay)
+		if not _on_screen(p, 60.0 * _k):
+			continue
+		if lay != _layer:
+			if _shown("other"):
+				_present["other"] = true
+				out.append({"p": p, "kind": "other", "r": 6.0 * _k, "rank": 9, "col": Data.SYSTEMS[s]["col"]})
+			continue
+		var house := _is_house(s)
+		var throne := _is_throne(s)
+		var kind := "house" if house or throne else "star"
+		if not _shown(kind):
+			continue
+		var rank := 1 if throne else (2 if house else 3)
+		var far := kind == "star" and span > SPAN_SIGHTS
+		var r := (lerpf(11.0, 17.0, clampf((7000.0 - span) / 4000.0, 0.0, 1.0)) + (2.0 if throne else 0.0)) * _k
+		if far:
+			r = 4.0 * _k
+		var has_spice := false
+		for i in spice:
+			if Data.planet_system(i) == s:
+				has_spice = true
+		if has_spice and _shown("spice"):
+			_present["spice"] = true
+		_present[kind] = true
+		var sd := _sel_system(s)
+		out.append({"p": p, "kind": kind, "r": r, "rank": rank, "col": _house_col(s) if house else Data.SYSTEMS[s]["col"],
+			"sel": sd, "house": Data.system_name(s) if house or throne else "", "throne": throne, "far": far,
+			"spice": has_spice and _shown("spice"), "label": Data.system_name(s),
+			"label_at": 8000.0 if rank <= 2 else 4200.0})
+	if main.wonders != null:
+		for k in main.wonders.count():
+			var wl := Wonders.layer(k)
+			var kind := String(Wonders.LIST[k]["kind"])
+			var core := kind == "black_hole"
+			if wl != _layer or not _shown(kind):
+				continue
+			if not core and span > (SPAN_COMETS if kind == "comet" else SPAN_SIGHTS):
+				continue
+			var p := _to_screen(main.wonders.pos(k), wl)
+			if not _on_screen(p, 60.0 * _k):
+				continue
+			_present[kind] = true
+			var s := {"kind": "wonder", "i": k, "pos": main.wonders.pos(k), "name": main.wonders.wonder_name(k),
+				"col": main.wonders.color(k), "planet": -1, "goal": main.wonders.pos(k), "layer": wl}
+			out.append({"p": p, "kind": kind, "r": 12.0 * _k, "rank": 1 if core else (4 if kind == "comet" else 3),
+				"col": main.wonders.color(k), "sel": s, "label": s["name"], "label_at": 9000.0 if core else 3600.0})
+	if not sel.is_empty():
+		for m: Dictionary in out:
+			if m.has("sel") and _picked(m["sel"]):
+				m["rank"] = 0
+				m["label_at"] = INF
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["rank"]) > int(b["rank"]))
+	return out
+
+
+## One place's symbol, and its tap target (never under 30 units).
+func _draw_mark(m: Dictionary, ci: float) -> void:
+	var p: Vector2 = m["p"]
+	var kind := String(m["kind"])
+	if kind == "other":
+		_icon_on(self, "other", p, m["r"], m["col"])
+		return
+	var sys := kind == "house" or kind == "star"
+	if sys and ci > 0.5:
+		# zoomed into a system: the real sun shows; a thin ring round it, the name beside
+		var s := int(m["sel"]["i"])
+		var rr := maxf(Data.star_radius(s) * _vs * 1.3, 14.0 * _k)
+		draw_arc(p, rr, 0.0, TAU, 48, Color(m["col"], 0.7 * ci), 2.0 * _k, true)
+		m["r"] = rr
+	elif m.get("far", false):
+		draw_circle(p, m["r"], Color(m["col"], 0.8), true, -1.0, true)
+	else:
+		_icon_on(self, kind, p, m["r"], m["col"], m)
+		if m.get("spice", false):
+			_icon_on(self, "spice", p + Vector2(m["r"] * 0.95, -m["r"] * 0.95), maxf(m["r"] * 0.55, 8.0 * _k), Color.WHITE)
+	if m.has("sel"):
+		_hits.append([p, maxf(m["r"], 30.0 * _k), m["sel"]])
+
+
+## Names, most important first, each where it overlaps no other name, symbol or button; names that don't fit
+## are left out. Pulling out drops the lesser ones (label_at: the widest span a name shows at).
+func _draw_labels(marks: Array) -> void:
+	var span := minf(size.x, size.y) / _vs
+	var taken: Array[Rect2] = _blocked.duplicate()
+	for m: Dictionary in marks:
+		var r: float = m["r"]
+		taken.append(Rect2(m["p"] - Vector2(r, r), Vector2(r, r) * 2.0))
+	var font := Skins.font()
+	var order := marks.duplicate()
+	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["rank"]) < int(b["rank"]))
+	for m: Dictionary in order:
+		if not m.has("label") or span > float(m["label_at"]):
+			continue
+		var rank := int(m["rank"])
+		var fs := int((32.0 if rank <= 2 else 28.0) * _k)
+		var t := String(m["label"])
+		var ts := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+		var p: Vector2 = m["p"]
+		var r: float = m["r"] + 4.0 * _k
+		var tries := [p + Vector2(-ts.x * 0.5, r), p + Vector2(r + 2.0 * _k, -ts.y * 0.5), p + Vector2(-r - 2.0 * _k - ts.x, -ts.y * 0.5),
+			p + Vector2(-ts.x * 0.5, -r - ts.y)]
+		for tl: Vector2 in tries:
+			var box := Rect2(tl, ts)
+			if not Rect2(Vector2.ZERO, size).encloses(box):
+				continue
+			var free := true
+			for o in taken:
+				if o.intersects(box):
+					free = false
+					break
+			if not free:
+				continue
+			taken.append(box)
+			var col: Color = m["col"]
+			col = col.lerp(Color.WHITE, 0.5)
+			if rank == 0:
+				col = GOLD.lightened(0.3)
+			elif rank >= 3:
+				col = Color(col, 0.85)
+			var base := tl + Vector2(0, font.get_ascent(fs))
+			draw_string_outline(font, base, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(7 * _k), Color(0, 0, 0, 0.9))
+			draw_string(font, base, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+			break
+
+
+## Trade lanes thin and calm; spice routes in the spice colour; in-system ways only zoomed in.
+func _draw_lanes(ci: float, span: float) -> void:
+	if main.lanes == null or not _shown("lane"):
+		return
+	var calm := clampf((span - 2500.0) / 5000.0, 0.0, 1.0) # quieter pulled out
+	for r: Dictionary in main.lanes.routes:
+		if _sys_layer(int(r.get("sys", -1))) != _layer:
+			continue
+		var c := Color(INK, lerpf(0.2, 0.11, calm))
+		match String(r["kind"]):
+			"lane":
+				pass
+			"gate":
+				c = Color(FOLD_COL, lerpf(0.2, 0.1, calm))
+			"spice":
+				c = Color(Data.good_color(Data.SPICE), lerpf(0.32, 0.18, calm))
+			_:
+				if ci <= 0.0:
+					continue
+				c = Color(INK, 0.12 * ci)
+		var pts := PackedVector2Array()
+		for p: Vector3 in r["pts"]:
+			pts.append(_to_screen(p))
+		if bool(r.get("loop", false)) and pts.size() > 1:
+			pts.append(pts[0])
+		if pts.size() > 1:
+			_present["lane"] = true
+			draw_polyline(pts, c, 1.4 * _k, true)
+
+
+## Gate mouths (portal rings) and a faint dashed tie between a pair; only from SPAN_SIGHTS in.
+func _draw_gates(span: float) -> void:
+	if main.gates == null or not _shown("gate") or span > SPAN_SIGHTS:
+		return
+	var gs: Array = main.gates.gates
+	for i in gs.size():
+		if _gate_layer(i) != _layer:
+			continue
+		var g: Dictionary = gs[i]
+		var p := _to_screen(g["pos"])
+		var to := int(g["to"])
+		if i < to and _gate_layer(to) == _layer:
+			_dashed(p, _to_screen(gs[to]["pos"]), Color(FOLD_COL, 0.22), 1.5 * _k, 10.0 * _k)
+		if not _on_screen(p, 30.0 * _k):
+			continue
+		_present["gate"] = true
+		_icon_on(self, "gate", p, 11.0 * _k, FOLD_COL)
+
+
+## Danger: a broken red ring round the worst systems.
+func _draw_danger() -> void:
+	if not _shown("danger"):
+		return
+	for s in Data.SYSTEMS.size():
+		var dg := Data.system_danger(s)
+		if dg <= 1.0 or _sys_layer(s) != _layer:
+			continue
+		var c := _to_screen(Data.system_pos(s))
+		var r := maxf(Data.system_reach(s) * 1.4 * _vs, 30.0 * _k)
+		if not _on_screen(c, r):
+			continue
+		_present["danger"] = true
+		_dashed_ring(c, r, Color(DANGER, 0.75), 2.0 * _k)
+
+
+func _dashed_ring(c: Vector2, r: float, col: Color, w: float) -> void:
+	var n := 24
+	for k in n:
+		var a := TAU * k / n
+		draw_arc(c, r, a, a + TAU / n * 0.55, 6, col, w, true)
+
+
+## Zoomed into a system: thin rings on its worlds (the real ones show inside them for the system you are in),
+## faint orbits, the stations. Names join the others in _draw_labels.
+func _draw_chart(ci: float, marks: Array) -> void:
+	for s in Data.SYSTEMS.size():
+		var sp := _to_screen(Data.system_pos(s))
+		if _sys_layer(s) != _layer or not _on_screen(sp, Data.system_reach(s) * _vs):
+			continue
+		var live := s == main.active_system
+		for i in Data.PLANETS.size():
+			if Data.planet_system(i) != s:
+				continue
+			var moon := Data.planet_parent(i) >= 0
+			var pp := Data.planet_pos(i)
+			var oc := Data.planet_pos(Data.planet_parent(i)) if moon else Data.system_pos(s)
+			draw_arc(_to_screen(oc), (pp - oc).length() * _vs, 0.0, TAU, 96, Color(INK, 0.1 * ci), 1.2 * _k, true)
+			# the real world where it is drawn (the system you are in), else where it is
+			var p := _project(main.planets[i].global_position) if live else _to_screen(pp)
+			var wr := Data.planet_radius(i) * (main.planet_scale(i) if live else 1.0) * _vs
+			if not live:
+				draw_circle(p, maxf(wr, 3.0 * _k), Color(Data.planet_color(i), ci), true, -1.0, true)
+			if not _shown("world"):
+				continue
+			_present["world"] = true
+			var rr := maxf(wr + 5.0 * _k, (7.0 if moon else 10.0) * _k)
+			_icon_on(self, "world", p, rr, Color(Data.planet_color(i).lerp(INK, 0.4), ci))
+			var sel_p := _sel_planet(i)
+			_hits.append([p, maxf(rr, 26.0 * _k), sel_p])
+			if ci > 0.45:
+				marks.append({"p": p, "kind": "world", "r": rr, "rank": 2 if _picked(sel_p) else (4 if moon else 3),
+					"col": Color(0.9, 1.0, 0.97) if Data.is_market(i) else Color(0.6, 0.75, 0.75), "label": Data.planet_name(i),
+					"label_at": INF})
+				if main.course == i:
+					draw_arc(p, rr + 6.0 * _k, 0.0, TAU, 40, Color(GOLD, ci), 2.5 * _k, true)
+	if main.lanes == null or not _shown("station"):
+		return
+	for o: Dictionary in main.lanes.outposts:
+		var kind := String(o["kind"])
+		if kind != "station" and kind != "waystation" or _outpost_layer(o) != _layer:
+			continue
+		var p := _to_screen(o["pos"])
+		if not _on_screen(p, 30.0 * _k):
+			continue
+		_present["station"] = true
+		_icon_on(self, "station", p, (10.0 if kind == "station" else 7.0) * _k, Color(0.4, 1.0, 0.9, ci))
+		if kind == "station":
+			var mk := int(o["market"])
+			_hits.append([p, 26.0 * _k, {"kind": "station", "i": mk, "pos": o["pos"], "name": Data.planet_name(mk) if mk >= 0 else "",
+				"col": Color(0.4, 1.0, 0.9), "planet": -1, "goal": o["pos"], "layer": _outpost_layer(o)}])
+
+
+## Your route: the brightest line on the chart. Folding legs solid (violet edge), the cruise tail dashed, gate
+## jumps a dashed arc, the layer change a ringed chevron.
+func _draw_route() -> void:
+	if sel.is_empty() or route.is_empty():
+		return
+	_present["route"] = true
+	var legs: Array = route["legs"]
+	var via: Array = route["via"]
+	var core := Color(1.0, 0.95, 0.8)
+	for k in legs.size():
+		var l: Dictionary = legs[k]
+		var a := _to_screen(l["a"], Data.current_layer if k == 0 and not (route["switch"] as Dictionary).is_empty() else 99)
+		var b := _to_screen(l["b"])
+		var seg := (l["a"] as Vector3).distance_to(l["b"])
+		var m := a.lerp(b, 1.0 - float(l["tail"]) / maxf(seg, 0.01))
+		if bool(l["fold"]):
+			draw_line(a, m, Color(FOLD_COL, 0.35), 14.0 * _k, true)
+			draw_line(a, m, Color(GOLD, 0.55), 8.0 * _k, true)
+			draw_line(a, m, core, 3.5 * _k, true)
+		else:
+			m = a
+		draw_line(m, b, Color(GOLD, 0.3), 10.0 * _k, true)
+		_dashed(m, b, core, 4.0 * _k, 9.0 * _k)
+		if k < via.size():
+			var e := _to_screen(via[k]["entry"])
+			var x := _to_screen(via[k]["exit"])
+			var n := (x - e).orthogonal().normalized() * minf(e.distance_to(x) * 0.25, 160.0 * _k)
+			var pts := PackedVector2Array()
+			for j in 25:
+				var t := j / 24.0
+				pts.append(e.lerp(x, t) + n * 4.0 * t * (1.0 - t))
+			for j in range(0, 24, 2):
+				draw_line(pts[j], pts[j + 1], core, 3.0 * _k, true)
+	var sw: Dictionary = route["switch"]
+	if not sw.is_empty():
+		_present["layer"] = true
+		_icon_on(self, "layer", _to_screen(sw["pos"], Data.current_layer), 16.0 * _k, GOLD, {"dir": int(sw["dir"])})
+
+
+## Traffic (zoomed in only) and your ship.
+func _draw_ships(span: float) -> void:
+	if main.lanes != null and _layer == Data.current_layer and span < SPAN_TRAFFIC and _shown("ships"):
+		var ship := main.ship.position
+		for g: Dictionary in main.lanes.groups:
+			var at: Vector3 = main.lanes._group_frame(g)[0]
+			if at.distance_to(ship) > 2600.0:
+				continue
+			var p := _to_screen(at)
+			if not _on_screen(p, 10.0):
+				continue
+			_present["ships"] = true
+			var c := Color(0.85, 0.95, 1.0)
+			match String(g["kind"]):
+				"spice":
+					c = Data.good_color(Data.SPICE)
+				"patrol":
+					c = INK
+			draw_circle(p, 3.0 * _k, Color(c, 0.85), true, -1.0, true)
+		for pr in main.pirates:
+			draw_circle(_to_screen(pr.position), 3.5 * _k, DANGER, true, -1.0, true)
+	_present["you"] = true
+	var p := _to_screen(main.ship.position, Data.current_layer)
+	if _layer != Data.current_layer:
+		draw_arc(p, 12.0 * _k, 0.0, TAU, 24, Color(1, 1, 1, 0.4), 2.0 * _k, true)
+		return
+	var f3 := main.ship.forward()
+	var f := Vector2(f3.x, f3.z)
+	_icon_on(self, "you", p, 17.0 * _k, Color.WHITE, {"dir": f.normalized() if f.length() > 0.01 else Vector2.UP})
+
+
+## The pick: four gold brackets.
+func _draw_pick() -> void:
+	if sel.is_empty():
+		return
+	var p := _to_screen(sel["pos"], int(sel.get("layer", _layer)))
+	var r := (30.0 + 3.0 * sin(_t * 4.0)) * _k
+	for k in 4:
+		var a := TAU * k / 4.0 + PI * 0.25
+		draw_arc(p, r, a - 0.3, a + 0.3, 10, GOLD, 3.5 * _k, true)
+
+
+# ---------------------------------------------------------------- the symbol set (map, legend and card)
+
+const PLATE := Color(0.0, 0.03, 0.045, 0.85) # the dark plate behind a symbol: reads over a bright galaxy
+
+
+func _poly(at: Vector2, r: float, n: int, a0: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for k in n:
+		pts.append(at + Vector2.from_angle(a0 + TAU * k / n) * r)
+	return pts
+
+
+func _outline(ci: CanvasItem, pts: PackedVector2Array, c: Color, w: float) -> void:
+	var q := pts.duplicate()
+	q.append(pts[0])
+	ci.draw_polyline(q, c, w, true)
+
+
+## One symbol, told apart by shape: house (hexagon with its emblem), star (four-point sparkle), spice (flask), world
+## (ring), station (diamond), gate (portal rings on a tube), trade lane, your route, layer change (chevron in a
+## ring), danger (broken red ring), ships (three dots), other layer (hollow point), you (arrowhead), black hole (dark
+## disc in a tilted ring), pulsar (two beams), nebula (cloud), dying star (shells), comet (head and tail).
+func _icon_on(ci: CanvasItem, kind: String, at: Vector2, r: float, c: Color, m := {}) -> void:
+	var w := maxf(1.5, r * 0.14)
+	match kind:
+		"house":
+			var hex := _poly(at, r, 6, PI / 6.0)
+			ci.draw_colored_polygon(hex, PLATE)
+			_outline(ci, hex, c, w)
+			if bool(m.get("throne", false)):
+				_outline(ci, _poly(at, r * 1.28, 6, PI / 6.0), GOLD, w * 0.8)
+			var house := String(m.get("house", ""))
+			if house != "" and r >= 10.0:
+				_crest_on(ci, house, at, r * 0.6, c.lightened(0.25))
+			else:
+				ci.draw_circle(at, r * 0.3, c, true, -1.0, true)
+		"star":
+			var sp := PackedVector2Array()
+			for k in 8:
+				sp.append(at + Vector2.from_angle(TAU * k / 8.0 - PI * 0.5) * r * (1.0 if k % 2 == 0 else 0.3))
+			ci.draw_circle(at, r * 0.75, PLATE, true, -1.0, true)
+			ci.draw_colored_polygon(sp, c.lightened(0.2))
+		"spice":
+			var sc := Data.good_color(Data.SPICE)
+			var fl := PackedVector2Array([at + Vector2(-0.22, -1.0) * r, at + Vector2(0.22, -1.0) * r, at + Vector2(0.22, -0.4) * r,
+				at + Vector2(0.7, 0.2) * r, at + Vector2(0.55, 0.9) * r, at + Vector2(-0.55, 0.9) * r, at + Vector2(-0.7, 0.2) * r,
+				at + Vector2(-0.22, -0.4) * r])
+			ci.draw_colored_polygon(fl, Color(0.08, 0.03, 0.0, 0.9))
+			ci.draw_colored_polygon(PackedVector2Array([at + Vector2(-0.6, 0.2) * r, at + Vector2(0.6, 0.2) * r,
+				at + Vector2(0.5, 0.82) * r, at + Vector2(-0.5, 0.82) * r]), sc)
+			_outline(ci, fl, sc.lightened(0.3), maxf(1.2, w * 0.8))
+		"world":
+			ci.draw_arc(at, r, 0.0, TAU, 40, c, maxf(1.5, 2.0 * _k), true)
+		"station":
+			var dm := _poly(at, r, 4, -PI * 0.5)
+			ci.draw_colored_polygon(dm, PLATE)
+			_outline(ci, dm, c, w)
+			ci.draw_circle(at, r * 0.25, c, true, -1.0, true)
+		"gate":
+			ci.draw_line(at - Vector2(r * 1.1, 0), at + Vector2(r * 1.1, 0), Color(c, 0.7), w, true)
+			for x in [-0.45, 0.45]:
+				_ell_on(ci, at + Vector2(x * r, 0), Vector2(r * 0.25, 0), Vector2(0, r * 0.8), c, w)
+		"lane":
+			ci.draw_line(at - Vector2(r * 1.2, r * 0.3), at + Vector2(r * 1.2, -r * 0.3), Color(INK, 0.6), 2.0, true)
+		"route":
+			ci.draw_line(at - Vector2(r * 1.2, 0), at + Vector2(r * 0.6, 0), Color(GOLD, 0.4), r * 0.5, true)
+			ci.draw_line(at - Vector2(r * 1.2, 0), at + Vector2(r * 0.6, 0), Color(1.0, 0.95, 0.8), r * 0.18, true)
+			ci.draw_colored_polygon(PackedVector2Array([at + Vector2(r * 1.2, 0), at + Vector2(r * 0.4, -r * 0.45), at + Vector2(r * 0.4, r * 0.45)]), Color(1.0, 0.95, 0.8))
+		"layer":
+			var dir := int(m.get("dir", 1))
+			ci.draw_circle(at, r, PLATE, true, -1.0, true)
+			ci.draw_arc(at, r, 0.0, TAU, 32, c, w, true)
+			for y in [-0.25, 0.25]:
+				var o := at + Vector2(0, y * r * float(dir))
+				var u := Vector2(0, -r * 0.35) * float(dir)
+				ci.draw_polyline(PackedVector2Array([o - u + Vector2(-r * 0.45, 0), o + u, o - u + Vector2(r * 0.45, 0)]), c, w, true)
+		"danger":
+			for k in 12:
+				var a := TAU * k / 12.0
+				ci.draw_arc(at, r, a, a + TAU / 12.0 * 0.55, 4, DANGER, w, true)
+		"ships":
+			for q: Vector2 in [Vector2(0, -0.45), Vector2(-0.5, 0.35), Vector2(0.5, 0.35)]:
+				ci.draw_circle(at + q * r, r * 0.2, Color(0.85, 0.95, 1.0), true, -1.0, true)
+		"other":
+			ci.draw_arc(at, r, 0.0, TAU, 16, Color(c, 0.45), maxf(1.2, r * 0.25), true)
+		"you":
+			var f: Vector2 = m.get("dir", Vector2.UP)
+			var sd := Vector2(-f.y, f.x)
+			ci.draw_circle(at, r * 1.25, Color(INK, 0.18), true, -1.0, true)
+			var arrow := PackedVector2Array([at + f * r, at - f * r * 0.6 + sd * r * 0.7, at - f * r * 0.25, at - f * r * 0.6 - sd * r * 0.7])
+			ci.draw_colored_polygon(arrow, Color.WHITE)
+			_outline(ci, arrow, Color(0, 0, 0, 0.7), maxf(1.0, w * 0.5))
+		"black_hole":
+			ci.draw_circle(at, r * 0.95, PLATE, true, -1.0, true)
+			_ell_on(ci, at, Vector2(r * 1.25, 0), Vector2(0, r * 0.42), Color(1.0, 0.62, 0.25), w)
+			ci.draw_circle(at, r * 0.45, Color.BLACK, true, -1.0, true)
+			ci.draw_arc(at, r * 0.5, 0.0, TAU, 24, Color(1.0, 0.85, 0.6), w * 0.8, true)
+		"pulsar":
+			var d := Vector2.from_angle(-PI * 0.3)
+			ci.draw_line(at - d * r * 1.2, at + d * r * 1.2, Color(c, 0.85), w * 1.2, true)
+			ci.draw_circle(at, r * 0.42, PLATE, true, -1.0, true)
+			ci.draw_circle(at, r * 0.28, Color.WHITE, true, -1.0, true)
+		"nebula":
+			for q in [[-0.45, 0.1, 0.5], [0.35, 0.15, 0.48], [0.0, -0.25, 0.55]]:
+				ci.draw_circle(at + Vector2(q[0], q[1]) * r, r * q[2], Color(c, 0.35), true, -1.0, true)
+				ci.draw_arc(at + Vector2(q[0], q[1]) * r, r * q[2], 0.0, TAU, 20, Color(c.lightened(0.3), 0.9), w * 0.7, true)
+		"dying_star":
+			ci.draw_circle(at, r, PLATE, true, -1.0, true)
+			ci.draw_arc(at, r, 0.0, TAU, 32, Color(c, 0.9), w * 0.8, true)
+			ci.draw_arc(at, r * 0.62, 0.0, TAU, 24, Color(c, 0.9), w * 0.8, true)
+			ci.draw_circle(at, r * 0.2, Color.WHITE, true, -1.0, true)
+		"comet":
+			var away := Vector2(1, 1).normalized()
+			if m.has("sel"):
+				var sun := Data.sun_pos()
+				var sp3: Vector3 = m["sel"]["pos"]
+				away = (Vector2(sp3.x, sp3.z) - Vector2(sun.x, sun.z)).normalized()
+			var side := away.orthogonal()
+			ci.draw_colored_polygon(PackedVector2Array([at + side * r * 0.35, at + away * r * 1.7, at - side * r * 0.35]), Color(c, 0.6))
+			ci.draw_circle(at, r * 0.35, Color.WHITE, true, -1.0, true)
+		_:
+			ci.draw_circle(at, r * 0.5, c, true, -1.0, true)
 
 
 ## A faint holo grid: rings round the core and spokes, finer as you zoom in.
@@ -1066,6 +1739,15 @@ func _scan() -> void:
 
 ## The pick's symbol on any canvas item (the card uses it too).
 func _glyph_on(ci: CanvasItem, s: Dictionary, at: Vector2, r: float) -> void:
+	var kind := _kind_of(s)
+	var sys := String(s["kind"]) == "system"
+	var i := int(s["i"])
+	_icon_on(ci, kind, at, r, s["col"], {"house": Data.system_name(i) if sys and (_is_house(i) or _is_throne(i)) else "",
+		"throne": sys and _is_throne(i), "sel": s})
+
+
+## RETIRED (2026-12-22), not called: the first chart's glyphs, before the symbol set above.
+func _glyph_on_v1(ci: CanvasItem, s: Dictionary, at: Vector2, r: float) -> void:
 	var c: Color = s["col"]
 	match String(s["kind"]):
 		"system":
