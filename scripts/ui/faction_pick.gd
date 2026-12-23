@@ -14,7 +14,7 @@ const ARCANA_PATH := "res://assets/ui/cards/arcana.png"
 const CARD := Vector2i(288, 480) # one arcana, texels; the picture is two across, two down
 const SIDE_CFG := "user://side.cfg" # last run's side
 ## What each side is good at, in a line (afd3's draft traits, 2026-12-23; the rules are RunState's).
-const SAY := ["One more card in the hold", "Burns a quarter less fuel", "Cheaper parts, a tougher hull",
+const SAY := ["Cards carried far sell for more", "Fuel costs a quarter less", "Cheaper parts, a tougher hull",
 	"Planets' wants pay far more"]
 const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
 const SETTLE := 9.0 # how fast the row eases onto a card (per second)

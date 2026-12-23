@@ -1714,12 +1714,12 @@ func _arc_frame(p: Painter, f: int) -> void:
 func _trait(p: Painter, f: int, c: Vector2, s: float, L: Color, a: Color) -> void:
 	var w := 2.2
 	match f:
-		0: # two cards and a plus
-			for k in 2:
-				var o := c + Vector2(-5 + k * 5, k * 2.5 - 1.0)
-				p.draw_polyline(_rect_pts(Rect2(o - Vector2(6, 9), Vector2(12, 18)), -0.18 + k * 0.18), L, w, true)
-			p.draw_line(c + Vector2(9, -9), c + Vector2(9, -1), a, w * 1.2, true)
-			p.draw_line(c + Vector2(5, -5), c + Vector2(13, -5), a, w * 1.2, true)
+		0: # a card carried far (a long dotted path behind it) and a rising chevron: worth more the farther it goes
+			for k in 6:
+				var t := k / 5.0
+				p.draw_circle(c + Vector2(-14 + t * 14.0, 11.0 - t * 9.0 - sin(t * PI) * 4.0), 0.9 + t * 0.6, a, true, -1.0, true)
+			p.draw_polyline(_rect_pts(Rect2(c + Vector2(1, -9), Vector2(11, 16)), 0.18), L, w, true)
+			p.draw_polyline(PackedVector2Array([c + Vector2(-8, -6), c + Vector2(-3, -12), c + Vector2(2, -6)]), a, w * 1.1, true)
 		1: # a fuel vial and a falling chevron
 			p.draw_polyline(_join([PackedVector2Array([c + Vector2(-7, -12), c + Vector2(1, -12)]),
 				PackedVector2Array([c + Vector2(-1, -12), c + Vector2(-1, -7)]),
