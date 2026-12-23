@@ -37,11 +37,22 @@ func _touch(at: Vector2, down: bool) -> void:
 
 
 func _tap(c: Control) -> void:
+	if c is GoodsCard: # (cards overlap and ease into place: wait, then tap the strip of it that shows)
+		await _frames(20)
 	var at := c.get_global_rect().get_center()
+	if c is GoodsCard:
+		at.x = c.get_global_rect().position.x + c.size.x * 0.12
 	_touch(at, true)
 	await _frames(2)
 	_touch(at, false)
 	await _frames(4)
+
+
+## Which row a card lies in: 0 the trader's, 1 yours (upright the trader's is above the value, sideways left of it).
+func _side(sv: SwapView, g: Control) -> int:
+	var c := g.get_global_rect().get_center()
+	var v := sv._value.get_global_rect().get_center()
+	return (1 if c.y > v.y else 0) if sv.size.y >= sv.size.x else (1 if c.x > v.x else 0)
 
 
 func _shot(name: String) -> void:
@@ -92,6 +103,8 @@ func _run() -> void:
 	# take one of its cards
 	await _tap(sv._tcards[0])
 	_check("tap its card: pending", sv._buy == [0], str(sv._buy))
+	await _frames(20)
+	_check("its card lies in your row", _side(sv, sv._tcards[0]) == 1)
 	# sell one of yours it bids on
 	var sell := -1
 	for k in sv._bids.size():
@@ -101,6 +114,8 @@ func _run() -> void:
 	if sell >= 0:
 		await _tap(sv._hcards[sell])
 		_check("tap your card: pending", sv._sell == [sell], str(sv._sell))
+		await _frames(20)
+		_check("your card lies in its row", _side(sv, sv._hcards[sell]) == 0)
 		_check("value", sv.net() == int(sv._bids[sell].gold) - int(sv._offer[0].ask), "%d" % sv.net())
 		# a third is refused (two deals)
 		if sv._hcards.size() > sell + 1:
@@ -116,6 +131,7 @@ func _run() -> void:
 		await _tap(sv._hcards[sell])
 	var g0 := main.run.gold
 	var expect := sv.net()
+	await _frames(20) # (the cards settle)
 	await _tap(sv._ok)
 	await _frames(6)
 	_check("accept trades", not sv.visible and main.run.hand.size() == hn + 1 - (1 if sell >= 0 else 0) and (lt.list[i].hand as Array).size() == tn - 1 + (1 if sell >= 0 else 0),

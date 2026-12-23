@@ -53,6 +53,9 @@ const RAISE := 0.16 # a raised card stands this share of its height up (over the
 const DROP := 0.18 # a card being sold lifts out over the lip this share toward the line
 const TAKE := 0.1 # a table card being bought rises this share toward the line
 const LABEL_H := 26.0 # room under the cards going out for a set's name
+const SOLD_SHARE := 0.4 # the row of cards being sold, over the line on the planet's side: at most this share of its height
+const SOLD_OVER := 0.35 # ...and the planet's cards draw back behind it by this share of its height
+const SEAL_TIME := 0.45 # s: the pulse along the line when the deal is sealed
 const KEY_BAND := 20.0 # room over the hand (raised cards rise past it, over the rim)
 const LIP_KEY := 96.0 # the sort and sets keys at the lip's ends
 const LIP_H := 30.0 # the tray's front lip
@@ -163,6 +166,12 @@ var _finger := Vector2.ZERO
 var _pulling := false
 var _group: Array[int] = []
 var _touch_hint := -1
+# Pending cards lie on the other side of the line at once (the user, 2026-12-23: "The cards should move to other side
+# before you click check"): places as {r: Rect2, z, tilt, covered, whole}, r in the units of the side they lie on
+var _sold_rect := {} # hand index -> its place in the sold row, in _table's units
+var _buy_rect := {} # table index -> its sorted place in the hand, in _hold's units
+var _slot_rect := {} # table index -> its own place on the planet's side (a taken one's stays, faint), _table's units
+var _seal_t := -1.0
 var _here_at := -100000 # (msec) when a card bought at this port was dealt or the seal tried with one: they light and say why
 const HERE_SHOW := 1800 # how long the reason stays (msec)
 var _burning := false
@@ -262,7 +271,7 @@ func _build_hold() -> void:
 	_hold.add_child(_ign(_glows))
 	_lip = _Lip.new()
 	_lip.ex = self
-	_lip.z_index = 1 # (over the front row's feet)
+	_lip.z_index = 14 # (over the front row's feet: the cards are 1 up, left to right)
 	_hold.add_child(_ign(_lip))
 	_sort_b = Button.new()
 	_sort_b.name = "Sort"
@@ -601,7 +610,27 @@ func _lay_hand() -> void:
 	if w < 10.0 or h < 10.0:
 		return
 	var inner := w - TRAY_PAD * 2.0
-	var n := _order.size()
+	# the row: the hand's cards that stay and the planet's cards being bought, in their sorted places; the cards being
+	# sold lie over the line on the planet's side (_lay_table, _lay_cross)
+	var run := _run()
+	var tb: Array = run.table(port.planet) if port != null and port.planet >= 0 else []
+	var row: Array = [] # [card, 0 hand tile k | 1 table index j, k or j]
+	for k in _order.size():
+		if not give.has(_order[k]):
+			row.append([run.hand[_order[k]], 0, k])
+	for j: int in take:
+		if j < tb.size() and j < _tcards.size():
+			row.append([int(tb[j]), 1, j])
+	var by_suit := sort_by_suit
+	row.sort_custom(func(a: Array, b: Array) -> bool:
+		if card_less(int(a[0]), int(b[0]), by_suit):
+			return true
+		if card_less(int(b[0]), int(a[0]), by_suit):
+			return false
+		if int(a[1]) != int(b[1]):
+			return int(a[1]) < int(b[1])
+		return int(a[2]) < int(b[2]))
+	var n := row.size()
 	# the sets and sort keys in the rim's band under its readouts (the coordinator: "the band under money, hold and
 	# fuel is empty"), the cards just under them; held sideways at the tray's top; else under the lip's ends
 	var in_rim := _rim.has_area() and _row_end > 0.0 and not flip()
@@ -649,46 +678,32 @@ func _lay_hand() -> void:
 		y_top = _feet - ch
 	var shown := _joins_shown()
 	for k in _hcards.size():
-		var t := _hcards[k]
-		t.visible = k < n
-		if k >= n:
-			continue
-		var i := _order[k]
-		var row := k / per
-		var kk := k % per
-		var cnt := mini(per, n - row * per)
+		_hcards[k].visible = k < _order.size()
+		_hcards[k].set_meta("order", k)
+	_buy_rect.clear()
+	for q in n:
+		var e: Array = row[q]
+		var bought := int(e[1]) == 1
+		var i: int = -1 if bought else _order[int(e[2])]
+		var rw := q / per
+		var kk := q % per
+		var cnt := mini(per, n - rw * per)
 		var x0 := TRAY_PAD + (inner - (cw + (cnt - 1) * step)) * 0.5
-		var y := y_top + row * pitch
-		if flip(): # (all toward the line: going out highest)
-			if give.has(i):
-				y -= DROP * ch
-			elif raised.has(i):
-				y -= RAISE * ch * 0.5
-			elif shown.has(i):
-				y -= RAISE * ch * 0.25
-		elif give.has(i):
-			y += DROP * ch
+		var y := y_top + rw * pitch
+		if bought: # (pending: a little up toward the line, a small tilt)
+			y -= RAISE * ch * 0.4
 		elif raised.has(i):
-			y -= RAISE * ch
+			y -= RAISE * ch * (0.5 if flip() else 1.0)
 		elif shown.has(i):
-			y -= RAISE * ch * 0.5
-		t.size = Vector2(cw, ch)
-		t.pivot_offset = t.size * 0.5
-		t.set_meta("home", Vector2(x0 + kk * step, y))
-		t.self_modulate.a = 1.0
-		t.set_meta("order", k)
+			y -= RAISE * ch * (0.25 if flip() else 0.5)
 		var last := kk == cnt - 1
-		# the cards going out stand over the lip; overlapped cards show the small emblem under the rank (GoodsCard)
-		if not _group.has(k) or _down_kind != "hand":
-			t.z_index = 2 if give.has(i) else 1
-		t.covered = not raised.has(i) and _overlap and not last
-		# only the top card of an overlap carries its model (the coordinator: the lifted cards' models piled up): the last
-		# card, or a card going out whose right-hand neighbour stays in (that one is drawn under it)
-		var next_out := not last and give.has(_order[k + 1])
-		t.set_meta("whole", not _overlap or last or (give.has(i) and not next_out))
-		if not t.has_meta("placed"):
-			t.position = t.get_meta("home")
-			t.set_meta("placed", true)
+		var place := {"r": Rect2(Vector2(x0 + kk * step, y), Vector2(cw, ch)), "z": 1 + mini(q, 12),
+			"tilt": deg_to_rad(-2.5 if q % 2 == 0 else 2.5) if bought else 0.0,
+			"covered": (bought or not raised.has(i)) and _overlap and not last, "whole": not _overlap or last}
+		if bought:
+			_buy_rect[int(e[2])] = place
+		else:
+			_home(_hcards[int(e[2])], int(e[2]), place)
 	_tray_y = 0.0
 	_tray.size = Vector2(w, _feet + LIP_H * 0.6)
 	if flip(): # from over the cards' heads down to the rim's foot (Tray.fit reaches it)
@@ -705,6 +720,7 @@ func _lay_hand() -> void:
 	_sort_b.position = Vector2(w - TRAY_PAD * 0.5 - LIP_KEY, ky)
 	_burn_panel.reset_size()
 	_burn_panel.position = Vector2((w - _burn_panel.size.x) * 0.5, maxf(0.0, y_top - _burn_panel.size.y - 8.0))
+	_lay_cross()
 
 
 ## [card width, step] for count cards in a row of width inner, cards at most ch high.
@@ -719,8 +735,9 @@ static func _row_fit(count: int, ch: float, inner: float) -> Array:
 	return [cw, step]
 
 
-## The planet's cards: rows of three, each row centred, from the line down, room over them to rise
-## when taken.
+## The planet's cards: rows of three, each row centred, hanging from the planet (or from the top held sideways); a
+## taken card lies in your hand while pending and its place here stays, faint (_Marks). The cards being sold lie in a
+## row of their own in front of them, just over the line, their sets together; the planet's cards draw back for it.
 func _lay_table() -> void:
 	var w := _table.size.x
 	var h := _table.size.y
@@ -730,10 +747,26 @@ func _lay_table() -> void:
 	var per := mini(maxi(n, 1), 3) # (rows of three: a planet lays out at most six, the user's rule)
 	var rows := maxi(1, ceili(float(n) / per))
 	var top := TOP_SAFE if flip() else 0.0
-	var ch := minf((h - top - GAP * (rows - 1)) / (rows + TAKE), CARD_H_MAX)
+	var sold := _sold_order()
+	_sold_rect.clear()
+	var band := 0.0
+	if not sold.is_empty():
+		var fit := _row_fit(sold.size(), minf(CARD_H_MAX, (h - top) * SOLD_SHARE), w - GAP * 2.0)
+		var cws: float = fit[0]
+		var st: float = fit[1]
+		var chs := cws / CARD_W
+		band = chs * (1.0 - SOLD_OVER)
+		var over := sold.size() > 1 and st < cws * 0.9
+		var sx := (w - (cws + st * (sold.size() - 1))) * 0.5
+		for k in sold.size():
+			var last := k == sold.size() - 1
+			_sold_rect[sold[k]] = {"r": Rect2(Vector2(sx + k * st, h - chs), Vector2(cws, chs)), "z": 2 + mini(k, 12),
+				"tilt": deg_to_rad(2.5 if k % 2 == 0 else -2.5), "covered": over and not last, "whole": not over or last}
+	var avail := h - top - band
+	var ch := minf((avail - GAP * (rows - 1)) / (rows + TAKE), CARD_H_MAX)
 	var pitch_k := 1.0 # a row's pitch, a share of (ch + GAP)
 	if flip() and rows > 1: # a little overlap between the rows buys a bigger card
-		ch = minf((h - top) / (rows + TAKE - ROW_OVERLAP * (rows - 1)), CARD_H_MAX)
+		ch = minf(avail / (rows + TAKE - ROW_OVERLAP * (rows - 1)), CARD_H_MAX)
 		pitch_k = (1.0 - ROW_OVERLAP) * ch / (ch + GAP)
 	var cw := ch * CARD_W
 	if per * cw + (per - 1) * GAP > w:
@@ -741,6 +774,7 @@ func _lay_table() -> void:
 		ch = cw / CARD_W
 		pitch_k = 1.0
 	_table_ch = ch
+	_slot_rect.clear()
 	for i in _tcards.size():
 		var t := _tcards[i]
 		t.visible = i < n
@@ -749,19 +783,82 @@ func _lay_table() -> void:
 		var r := i / per
 		var in_row := mini(per, n - r * per)
 		var x0 := (w - (in_row * (cw + GAP) - GAP)) * 0.5
-		var y := TAKE * ch + r * (ch + GAP) - (TAKE * ch if take.has(i) else 0.0)
-		if flip(): # (hanging from the planet: taken ones come down toward the line)
-			y = top + r * (ch + GAP) * pitch_k + (TAKE * ch if take.has(i) else 0.0)
-		t.size = Vector2(cw, ch)
-		t.pivot_offset = t.size * 0.5
-		t.set_meta("home", Vector2(x0 + (i % per) * (cw + GAP), y))
+		var y := TAKE * ch + r * (ch + GAP)
+		if flip(): # (hanging from the planet)
+			y = top + r * (ch + GAP) * pitch_k
+		_slot_rect[i] = Rect2(Vector2(x0 + (i % per) * (cw + GAP), y), Vector2(cw, ch))
 		t.set_meta("order", i)
-		if not _group.has(i) or _down_kind != "table":
-			t.z_index = 2 if take.has(i) else 0
-		t.covered = false
-		if not t.has_meta("placed"):
-			t.position = t.get_meta("home")
-			t.set_meta("placed", true)
+		if not take.has(i):
+			_home(t, i, {"r": _slot_rect[i], "z": 0})
+	_lay_cross()
+
+
+## The cards being sold in the order they lie over the line: each set together (the quote's sets), then the rest as
+## the hand shows them.
+func _sold_order() -> Array:
+	var out: Array = []
+	if not _q.is_empty():
+		for m: Dictionary in _q.get("melds", []):
+			if String(m.kind) == "single":
+				continue
+			var cs: Array = (m.cards as Array).duplicate()
+			cs.sort_custom(func(a: int, b: int) -> bool: return _order.find(a) < _order.find(b))
+			for i: int in cs:
+				if give.has(i) and not out.has(i):
+					out.append(i)
+	for i in _order:
+		if give.has(i) and not out.has(i):
+			out.append(i)
+	return out
+
+
+## Sets a tile's place: p {r, z, tilt, covered, whole}, r carried into the tile's parent's units by xf.
+func _home(t: GoodsCard, idx: int, p: Dictionary, xf := Transform2D.IDENTITY) -> void:
+	var r: Rect2 = p.r
+	t.size = xf.basis_xform(r.size)
+	t.pivot_offset = t.size * 0.5
+	t.set_meta("home", xf * r.position)
+	t.set_meta("tilt", float(p.get("tilt", 0.0)))
+	t.set_meta("whole", bool(p.get("whole", true)))
+	t.covered = bool(p.get("covered", false))
+	t.self_modulate.a = 1.0
+	var kind := "table" if t.get_parent() == _table else "hand"
+	if not _group.has(idx) or _down_kind != kind:
+		t.z_index = int(p.get("z", 1))
+	if not t.has_meta("placed"):
+		t.position = t.get_meta("home")
+		t.set_meta("placed", true)
+
+
+## The cards that cross the line while pending: sold hand cards into their row on the planet's side, bought table cards
+## into their places in the hand (each tile stays a child of its own side; its place is carried across).
+func _lay_cross() -> void:
+	if _hold == null or _table == null or not _hold.is_inside_tree():
+		return
+	var hx := _hold.get_global_transform()
+	var tx := _table.get_global_transform()
+	var t2h := hx.affine_inverse() * tx
+	var h2t := tx.affine_inverse() * hx
+	for k in _order.size():
+		var i := _order[k]
+		if give.has(i) and _sold_rect.has(i):
+			_home(_hcards[k], k, _sold_rect[i], t2h)
+	for j: int in take:
+		if j < _tcards.size() and _buy_rect.has(j):
+			_home(_tcards[j], j, _buy_rect[j], h2t)
+
+
+## The hand's order: by rank, then house (by house first when sorting by suit); the joker last.
+static func card_less(ca: int, cb: int, by_suit: bool) -> bool:
+	var ra := 15 if Cards.is_joker(ca) else Cards.rank(ca)
+	var rb := 15 if Cards.is_joker(cb) else Cards.rank(cb)
+	var sa := 4 if Cards.is_joker(ca) else Cards.suit(ca)
+	var sb := 4 if Cards.is_joker(cb) else Cards.suit(cb)
+	if by_suit and sa != sb:
+		return sa < sb
+	if ra != rb:
+		return ra < rb
+	return sa < sb
 
 
 ## Where the line between the hand and the planet's cards is on screen (canvas pixels), for PortView's horizon.
@@ -870,6 +967,11 @@ func approve() -> bool:
 	_key_lock = Time.get_ticks_msec() + int(KEY_LOCK * 1000.0)
 	_sync(true)
 	refresh()
+	for t: GoodsCard in _hcards + _tcards: # (the cards already lie where they end: no easing back from the deal's places)
+		if t.has_meta("home"):
+			t.position = t.get_meta("home")
+			t.rotation = 0.0
+	_seal_t = 0.0
 	for s in sold:
 		_launch_flyer(s[0], s[1], -1)
 	for j in bought.size():
@@ -1274,18 +1376,10 @@ func _sort_hand() -> void:
 	var hand: Array[int] = run.hand
 	var by_suit := sort_by_suit
 	_order.sort_custom(func(a: int, b: int) -> bool:
-		var ca := hand[a]
-		var cb := hand[b]
-		var ra := 15 if Cards.is_joker(ca) else Cards.rank(ca)
-		var rb := 15 if Cards.is_joker(cb) else Cards.rank(cb)
-		var sa := 4 if Cards.is_joker(ca) else Cards.suit(ca)
-		var sb := 4 if Cards.is_joker(cb) else Cards.suit(cb)
-		if by_suit and sa != sb:
-			return sa < sb
-		if ra != rb:
-			return ra < rb
-		if sa != sb:
-			return sa < sb
+		if card_less(hand[a], hand[b], by_suit):
+			return true
+		if card_less(hand[b], hand[a], by_suit):
+			return false
 		return a < b)
 	_lay_hand()
 
@@ -1558,7 +1652,7 @@ func _move(at: Vector2) -> void:
 					if rk >= 0 and rk != _down_k and not give.has(r):
 						_group.append(rk)
 		for g in _group:
-			(_hcards[g] if _down_kind == "hand" else _tcards[g]).z_index = 10
+			(_hcards[g] if _down_kind == "hand" else _tcards[g]).z_index = 16
 
 
 func _release(at: Vector2) -> void:
@@ -1585,11 +1679,11 @@ func _release(at: Vector2) -> void:
 			return
 		var ch := _hand_ch
 		var toward := (-d.y if flip() else d.y) + (d.x if not stacked else 0.0)
-		if not pulled:
+		if not pulled: # a tap carries it over the line at once, and back (the user: "The cards should move to other side before you click check")
 			if give.has(i):
 				undeal(i)
 			else:
-				toggle_raise(i)
+				deal_cards([i])
 		elif give.has(i):
 			if toward < -ch * 0.2:
 				undeal(i)
@@ -1691,6 +1785,20 @@ func _process(delta: float) -> void:
 			_pay_l.modulate = pal["dear"] if _pay_count[0] > 0 else pal["cheap"]
 			_pay_l.modulate.a = 1.0 - t * t
 			_pay_icon.visible = true
+	if _seal_t >= 0.0: # the seal: a pulse runs out along the line from the value
+		_seal_t += delta / SEAL_TIME
+		if _seal_t >= 1.0:
+			_seal_t = -1.0
+		else:
+			var gc: Color = (Skins.pal(port.skin)["glow"] as Color).lerp(Color.WHITE, 0.5)
+			for ln in _lines:
+				var e: Array = (ln as _Line)._ends()
+				var mid_first: bool = ln == _lines[0]
+				var a: Vector2 = e[1] if mid_first else e[0]
+				var b: Vector2 = e[0] if mid_first else e[1]
+				for k in 3:
+					var u := clampf(_seal_t * 1.2 - k * 0.08, 0.0, 1.0)
+					_fx.glint((ln as Control).get_global_transform() * a.lerp(b, u), gc)
 	var ease_k := 1.0 - exp(-delta * 18.0)
 	var d := (_finger - _down_at) / _ui_px() if _pulling else Vector2.ZERO
 	for side in 2:
@@ -1706,7 +1814,7 @@ func _process(delta: float) -> void:
 				t.scale = t.scale.lerp(Vector2.ONE * 1.06, ease_k)
 			else:
 				t.position = t.position.lerp(home, ease_k)
-				t.rotation = lerpf(t.rotation, 0.0, ease_k)
+				t.rotation = lerpf(t.rotation, float(t.get_meta("tilt", 0.0)), ease_k)
 				t.scale = t.scale.lerp(Vector2.ONE, ease_k)
 	_place_models()
 	if not _bld.is_empty() or _touch_hint >= 0 or not _q.get("melds", []).is_empty():
@@ -1733,7 +1841,7 @@ func _place_models() -> void:
 	var used := {}
 	var want: Array = []
 	for i in _table_sig.size():
-		if i < _tcards.size() and _tcards[i].visible:
+		if i < _tcards.size() and _tcards[i].visible and bool(_tcards[i].get_meta("whole", true)):
 			want.append(_tcards[i])
 	var n := _order.size()
 	for k in n: # (every hand card seen whole: all of them when they don't overlap, else the last and raised ones)
@@ -2011,7 +2119,7 @@ func _step_flyers(delta: float) -> void:
 			to = Rect2(gx * home, gx.basis_xform(tc.size))
 		else:
 			var s := from.size * 0.3
-			to = Rect2(Vector2(sink.get_center().x, sink.end.y) - s * 0.5, s)
+			to = Rect2(Vector2(sink.get_center().x, sink.position.y + sink.size.y * 0.3 if flip() else sink.end.y) - s * 0.5, s)
 		var e := t * t * (3.0 - 2.0 * t)
 		var pos := from.position.lerp(to.position, e) + Vector2(-sin(PI * t) * 30.0 * _ui_px(), 0)
 		var sz := from.size.lerp(to.size, e) * (1.0 + 0.12 * sin(PI * t))
@@ -2266,18 +2374,24 @@ class _Marks extends Control:
 				var fs := 32
 				var w := FONT.get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 				var at := Vector2((lo + hi) * 0.5 - w * 0.5, foot + FONT.get_ascent(fs) + 2.0)
-				if ex.flip(): # (over them: under them is the rest of the hand)
-					at.y = head - FONT.get_descent(fs) - 4.0
+				at.y = head - FONT.get_descent(fs) - 4.0 # (over them: they lie over the line, the planet name under them)
 				var col: Color = WANT_GOLD if bool(m.wanted) else TEAL
 				draw_string_outline(FONT, at, name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.75))
 				draw_string(FONT, at, name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 		_draw_here(inv)
+		var tx := inv * ex._table.get_global_transform()
+		for j: int in ex.take: # a taken card's place on the planet's side stays, faint, while it lies in your hand
+			if ex._slot_rect.has(j):
+				var r0: Rect2 = ex._slot_rect[j]
+				var r := Rect2(tx * r0.position, tx.basis_xform(r0.size))
+				draw_rect(r, Color(1.0, 0.9, 0.7, 0.06))
+				_dashed(r, Color(1.0, 0.9, 0.7, 0.35), maxf(2.0, r.size.x * 0.015))
 		var pulse := 0.65 + 0.35 * sin(Time.get_ticks_msec() / 400.0)
 		for i in ex._table_sig.size():
 			if i >= ex._tcards.size():
 				break
 			var t := ex._tcards[i]
-			if not t.visible or String(t.get_meta("hint", "")) == "" or t.modulate.a < 0.5:
+			if not t.visible or ex.take.has(i) or String(t.get_meta("hint", "")) == "" or t.modulate.a < 0.5:
 				continue
 			var r := _rect(t, inv)
 			var c := r.position + Vector2(r.size.x * 0.5, -r.size.x * 0.05)
@@ -2325,6 +2439,16 @@ class _Marks extends Control:
 		var a := minf(1.0, lit * 3.0)
 		draw_string_outline(FONT, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.8 * a))
 		draw_string(FONT, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.45, 0.38, a))
+
+	func _dashed(r: Rect2, c: Color, lw: float) -> void:
+		var pts := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position]
+		for k in 4:
+			var a: Vector2 = pts[k]
+			var b: Vector2 = pts[k + 1]
+			var n := maxi(2, int(a.distance_to(b) / (lw * 6.0)))
+			for q in n:
+				if q % 2 == 0:
+					draw_line(a.lerp(b, float(q) / n), a.lerp(b, float(q + 1) / n), c, lw)
 
 	func _lock(c: Vector2, w: float, col: Color, lit: float) -> void:
 		if lit > 0.0:

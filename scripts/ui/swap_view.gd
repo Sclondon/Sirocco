@@ -146,6 +146,9 @@ func _build() -> void:
 		_bids.append(_lt().bid(trader, c))
 	_cards(_tcards, (t.hand as Array).size(), true)
 	_cards(_hcards, main.run.hand.size(), false)
+	for g: GoodsCard in _tcards + _hcards: # (laid fresh: no easing in from the last meeting's places)
+		g.remove_meta("home")
+		g.rotation = 0.0
 	for j in _tcards.size():
 		TradeExchange._face(_tcards[j], int(t.hand[j]))
 	for k in _hcards.size():
@@ -245,6 +248,8 @@ func _lay() -> void:
 		_floor = _ship_floor()
 	var top_min := maxf(vp.y * TOP_MIN, _floor) # (the chase camera does not reliably lift the ship for a taller frame: measured)
 	var d := DEAL_H # (the keys keep their full 96: the smallest tap)
+	var rows := _rows()
+	var most := maxi((rows[0] as Array).size(), (rows[1] as Array).size())
 	var gap := 8.0 # (rows close to the deal line)
 	if vp.x > vp.y:
 		# held sideways: its cards left, the deal upright in the middle, your hand right, one band; the trader over
@@ -252,7 +257,7 @@ func _lay() -> void:
 		var w := minf(vp.x - 24.0, 1280.0)
 		var mid := d + 40.0
 		var half := (w - mid) * 0.5
-		var ch := minf(bottom - top_min - HEAD_H - ROW_PAD * 2.0, _fit_w(half, maxi(_tcards.size(), _hcards.size())) * 5.0 / 3.0)
+		var ch := minf(bottom - top_min - HEAD_H - ROW_PAD * 2.0, _fit_w(half, most) * 5.0 / 3.0)
 		ch = maxf(ch, d * 2.0 + 60.0 - HEAD_H)
 		var cw := ch * 0.6
 		_k = cw / CARD_W
@@ -268,8 +273,8 @@ func _lay() -> void:
 		_head.fs = 40
 		_head.queue_redraw()
 		var y := top + ROW_PAD + HEAD_H
-		_row(_tcards, x0, half, y, cw, _buy)
-		_row(_hcards, x0 + half + mid, half, y, cw, _sell)
+		_row(rows[0], true, x0, half, y, cw)
+		_row(rows[1], false, x0 + half + mid, half, y, cw)
 		var cx := x0 + half + mid * 0.5
 		_deny.position = Vector2(cx - d * 0.5, top + ROW_PAD)
 		_ok.position = Vector2(cx - d * 0.5, top + h - ROW_PAD - d)
@@ -285,7 +290,7 @@ func _lay() -> void:
 		var wr := w - side * 2.0
 		var name_h := 44.0
 		var val_h := 64.0
-		var by_w := _fit_w(wr + ROW_PAD * 2.0, maxi(_tcards.size(), _hcards.size()))
+		var by_w := _fit_w(wr + ROW_PAD * 2.0, most)
 		var by_h := (bottom - top_min - name_h - val_h - ROW_PAD * 2.0 - gap * 2.0) * 0.5 * 0.6
 		var cw := maxf(60.0, minf(by_w, by_h))
 		var ch := cw * 5.0 / 3.0
@@ -303,7 +308,7 @@ func _lay() -> void:
 		_head.fs = 36
 		_head.queue_redraw()
 		var y := top + ROW_PAD + name_h
-		_row(_tcards, x0 + side - ROW_PAD, wr + ROW_PAD * 2.0, y, cw, _buy)
+		_row(rows[0], true, x0 + side - ROW_PAD, wr + ROW_PAD * 2.0, y, cw)
 		var y_shade := y
 		y += ch + gap
 		var mid_y := y + val_h * 0.5
@@ -312,7 +317,7 @@ func _lay() -> void:
 		_value.position = Vector2(x0 + side, y)
 		_value.size = Vector2(wr, val_h)
 		y += val_h + gap
-		_row(_hcards, x0 + side - ROW_PAD, wr + ROW_PAD * 2.0, y, cw, _sell)
+		_row(rows[1], false, x0 + side - ROW_PAD, wr + ROW_PAD * 2.0, y, cw)
 		_shade.position = Vector2(x0 + side - 8.0, y_shade - 8.0)
 		_shade.size = Vector2(wr + 16.0, y + ch + 8.0 - y_shade + 8.0)
 	_deny.size = Vector2(d, d)
@@ -347,11 +352,44 @@ func _fit_w(w: float, n: int) -> float:
 	return minf(CARD_MAX, avail / (1.0 + 0.62 * (n - 1)))
 
 
-func _row(list: Array[GoodsCard], x0: float, w: float, y: float, cw: float, pend: Array) -> void:
+## The two rows as they lie while the deal is pending (the user, of the trade screen: "The cards should move to other
+## side before you click check"): the trader's row is its cards not bought plus your cards being sold (lit, at its
+## end); your row is your cards not sold plus its cards being bought, in the hand's sorted order. [GoodsCard, pending].
+func _rows() -> Array:
+	var t: Dictionary = _lt().list[trader] if trader >= 0 else {"hand": []}
+	var top: Array = []
+	for j in _tcards.size():
+		if not _buy.has(j):
+			top.append([_tcards[j], false])
+	for k: int in _sell:
+		if k < _hcards.size():
+			top.append([_hcards[k], true])
+	var mine: Array = [] # [card, 0 yours | 1 its, index]
+	for k in _hcards.size():
+		if not _sell.has(k) and k < main.run.hand.size():
+			mine.append([main.run.hand[k], 0, k])
+	for j: int in _buy:
+		if j < _tcards.size():
+			mine.append([int(t.hand[j]), 1, j])
+	mine.sort_custom(func(a: Array, b: Array) -> bool:
+		if TradeExchange.card_less(int(a[0]), int(b[0]), false):
+			return true
+		if TradeExchange.card_less(int(b[0]), int(a[0]), false):
+			return false
+		if int(a[1]) != int(b[1]):
+			return int(a[1]) < int(b[1])
+		return int(a[2]) < int(b[2]))
+	var bot: Array = []
+	for e: Array in mine:
+		bot.append([_tcards[int(e[2])] if int(e[1]) == 1 else _hcards[int(e[2])], int(e[1]) == 1])
+	return [top, bot]
+
+
+func _row(list: Array, theirs: bool, x0: float, w: float, y: float, cw: float) -> void:
 	var n := list.size()
-	if list == _tcards:
+	if theirs:
 		# a trader with no cards: one empty card's outline where they would be, so the bare half reads as "none"
-		_head.empty = Rect2() if n > 0 else Rect2(Vector2(x0 + w * 0.5 - cw * 0.5, y) - _head.position, Vector2(cw, cw * 5.0 / 3.0))
+		_head.empty = Rect2() if n > 0 or not _sell.is_empty() or _tcards.size() > 0 else Rect2(Vector2(x0 + w * 0.5 - cw * 0.5, y) - _head.position, Vector2(cw, cw * 5.0 / 3.0))
 		_head.queue_redraw()
 	if n == 0:
 		return
@@ -360,11 +398,28 @@ func _row(list: Array[GoodsCard], x0: float, w: float, y: float, cw: float, pend
 	var span := cw + step * (n - 1)
 	var x := x0 + (w - span) * 0.5
 	for k in n:
-		var g := list[k]
+		var g := list[k][0] as GoodsCard
+		var pend := bool(list[k][1])
 		g.size = Vector2(cw, cw * 5.0 / 3.0)
-		g.position = Vector2(x + step * k, y - (10.0 * _k if pend.has(k) else 0.0))
+		g.pivot_offset = g.size * 0.5
+		var home := Vector2(x + step * k, y - (10.0 * _k if pend else 0.0))
+		if not g.has_meta("home"):
+			g.position = home
+		g.set_meta("home", home)
+		g.set_meta("tilt", deg_to_rad(-2.5 if k % 2 == 0 else 2.5) if pend else 0.0)
 		g.covered = step < cw * 0.9 and k < n - 1
-		g.z_index = 0
+		g.z_index = k # (left to right, so each overlaps the one before)
+
+
+## Cards ease to where they lie (a tapped card crosses the line, and back).
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	var e := 1.0 - exp(-delta * 18.0)
+	for g: GoodsCard in _tcards + _hcards:
+		if g.has_meta("home"):
+			g.position = g.position.lerp(g.get_meta("home"), e)
+			g.rotation = lerpf(g.rotation, float(g.get_meta("tilt", 0.0)), e)
 
 
 func _on_deny() -> void:
