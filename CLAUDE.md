@@ -128,6 +128,17 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   usual cheap way to draw a star field on phones and WebGL (one draw call, one shader program, colour in data).
   Alternatives: GPU particles (not in Compatibility/WebGL), one picture (what it replaced, flat). Look and numbers
   are Claude's picks, after Spore's galaxy view; no Spore assets.
+- **The galaxy from each layer** (the user, 2026-12-22: "when you go between them the layers move instead of you
+  moving down deeper into the galaxy"). The squashed cloud is only ~240 deep and the lower layer flies 375 under its
+  top, so the haze vanished (one-sided sheets above the camera) and the lower layer was a void. Now: the haze quad
+  carries both windings (seen from below too, same shader and culling); a deep population at true depth
+  (`Galaxy.DEEP_STARS` 16k along and between the arms, 26 glowing clouds, `DEEP_TOP`-`DEEP_BOTTOM` 120-1050 under the
+  top) in a third MultiMesh with its own material of the wake shader (near fade on every star, so nothing blots the
+  lens), and two deep haze sheets (560 and 880 down, wider). `Galaxy.place(layer_f, depth)` (Main calls it each frame
+  of a switch) drops the galaxy `Data.LAYER_GAP` a layer below the middle one but only `UP_GAP` (150) above it, so from
+  the upper layer it is big and close under the ship, and eases the look: deep haze `DEEP_AT_MID` (0.15) and deep
+  stars `DEEP_STARS_AT_MID` (0.35) of full from the middle layer, full on the lower; top haze +`UP_BOOST` (35%) from
+  the upper. Cost: +16k billboards in one draw, two more full-screen additive sheets (five in all). Numbers Claude's.
 - **Decision: destinations between the systems** (the user, 2026-12-21: "add other destinations to the galaxy, such
   as comets, black holes, nebula, plusars, and other astronomical features", made real by the coordinator's brief):
   `scripts/wonders.gd` (`Wonders`, `Main.wonders`), its own list `Wonders.LIST` apart from the systems: Sagittarius
