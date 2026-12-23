@@ -21,8 +21,8 @@ extends Node
 ## **Upside down** (the user, 2026-12-23: "when you click land, it should flip upside so the planet and its hand come
 ## down from the top, which feels more natural for a card game"): the view is rolled half round about its own axis, so
 ## the planet hangs from the top, its lower edge bulging down to just over the deal row (TradeExchange.split_y). The
-## roll plays with the landing's drop (ROLL_TIME, the last of it, eased), the ease in finishes it if a tap skipped the
-## drop, and the lift-off rolls it back over the ease out. The pose is solved unrolled for the mirrored crest and
+## ship rolls over with the view at the start of the landing (_land_roll), then drops; the ease in finishes the roll if
+## a tap skipped the landing, and the lift-off plays it all backwards. The pose is solved unrolled for the mirrored crest and
 ## rolled after; blends are done unrolled and rolled by the eased angle, so nothing turns the long way.
 
 const EASE_IN := 1.6 # s
@@ -33,7 +33,7 @@ const EDGE_DROP_WIDE := 0.2 # held sideways (the sides are further out)
 const SUN_NEAR := 35.0 # degrees: the camera's spot is moved round to within this of the sun-facing point (a lit view)
 const BELOW_LINE := 0.006 # the crest just under the line (share of height), so the shop's goods stand on the planet
 const FLIP := true # the planet hangs from the top (TradeExchange.HOLD_TOP false); false: the old view, planet below
-const ROLL_TIME := 1.4 # s: the half roll, over the end of the landing's drop
+const ROLL_TIME := 1.4 # (unused since the roll moved to the landing's start: Main.LAND_ROLL_*)
 const CREST_FLIP := 0.45 # rolled, on other pages: the planet's lower edge at this share from the top
 
 var port: PortUI
@@ -50,6 +50,9 @@ var _ab := Vector2.ZERO
 var _roll := 0.0 # the roll on the camera now (0 .. PI)
 var _roll_from := 0.0 # the roll when the docked view started (a skipped landing's part roll)
 var _line := 0.383 # the deal row's last place (share of height), for the pose solved while landing
+var _rel: Transform3D # the camera in the ship's frame when a landing or lift-off began (it rides with the ship)
+var _have_rel := false
+var _model_scale := Vector3.ONE
 
 
 func _init() -> void:
@@ -117,6 +120,8 @@ func _process(delta: float) -> void:
 		_out = 0.0 if m.state == Main.S.FLY else -1.0 # (into the chart or the end card: theirs to place)
 		if _out < 0.0:
 			_roll = 0.0
+	if FLIP and m._land >= 0 and m._land_dir < 0 and not m.bot:
+		_out = -1.0 # (the lift-off plays the landing backwards: _land_roll carries the camera out of the docked view)
 	if _out < 0.0:
 		_land_roll(m)
 		return
@@ -135,21 +140,41 @@ func _process(delta: float) -> void:
 	m.cam.global_transform = _rolled(_blend(m, _rolled(_last, -from_roll), m.cam.global_transform, e), _roll)
 
 
-## The landing's drop rolls the view half round over its last ROLL_TIME (Main's _land, _land_dir, _land_t, read only).
+## The landing: the ship and the view roll over together, half a turn about the line from the camera through the
+## ship, so the ship stays where it is on screen, the same way up, while the planet and the stars wheel round from
+## below to overhead (the user, 2026-12-23: "your ship should flip upside down as well in time with the rotating
+## planet (or rather the camera should rotate with the ship)"). Then the drop: the camera rides down with the ship
+## (where Main's chase camera had it, in the ship's frame), so the ship shrinks in place toward the ground overhead
+## instead of falling away up the screen, and over the last of it the camera settles into the docked view. The
+## lift-off is the same backwards. Main's land_roll and _land_down set the timing; read only here.
 func _land_roll(m: Main) -> void:
-	if not FLIP or m._land < 0 or m._land_dir <= 0 or m.bot:
-		_roll = 0.0
+	if not FLIP or m._land < 0 or m.bot:
+		_have_rel = false
+		if m._land < 0:
+			_roll = 0.0
 		return
-	var left: float = (1.0 - m._land_t) * m.land_time # seconds of the drop to go
-	var u := clampf(1.0 - left / ROLL_TIME, 0.0, 1.0)
-	var e := _smoother(u)
-	_roll = PI * e
-	if _roll > 0.0:
-		# the roll carries the camera all the way to the docked view, so the planet is overhead when the port opens
-		# and nothing swings after it (the coordinator: "Best if the roll itself brings it there")
-		_i = m._land
-		_last = _rolled(_blend(m, m.cam.global_transform, pose(m, m._land), e), _roll)
-		m.cam.global_transform = _last
+	if not _have_rel:
+		_rel = m.ship.global_transform.affine_inverse() * m.cam.global_transform
+		_have_rel = true
+		if m.ship.model != null:
+			_model_scale = m.ship.model.scale
+	var a: float = m.land_roll() * PI
+	var down: float = m._land_down()
+	var f := m.ship.global_transform * _rel
+	var d := m.ship.global_position - f.origin
+	d = d.normalized() if d.length() > 0.001 else -f.basis.z
+	f = Transform3D(Basis(d, a) * f.basis.orthonormalized(), f.origin)
+	if m.ship.model != null:
+		# the ship turned by the same turn about the same line, so on screen it is unchanged; its nose tipping over on
+		# the drop (Main's pitch, the same sum) kept under it
+		var dl := (m.ship.global_basis.orthonormalized().inverse() * d).normalized()
+		var pitch := -0.45 * sin(PI * down) * float(m._land_dir)
+		m.ship.model.transform.basis = Basis(dl, a) * Basis(Vector3.RIGHT, pitch) * Basis.from_scale(_model_scale)
+	_i = m._land
+	_roll = a
+	var b := smoothstep(0.45, 1.0, down) # (near the ground: into the docked view; leaving, out of it)
+	_last = _blend(m, f, _rolled(pose(m, m._land), PI), b) if b > 0.0 else f
+	m.cam.global_transform = _last
 
 
 ## A camera turned by a about its own view axis.
@@ -171,6 +196,10 @@ func _clear_sky(m: Main) -> void:
 		var n: Node3D = o.get("node")
 		if n != null and (o["pos"] as Vector3).distance_to(c) < reach:
 			n.visible = false
+
+
+static func smoother(u: float) -> float:
+	return _smoother(u)
 
 
 static func _smoother(u: float) -> float:

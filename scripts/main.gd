@@ -910,10 +910,28 @@ func dock_near() -> void:
 		_dock(near_planet, true)
 
 
-## How far down the drop is, 0 in orbit .. 1 on the ground (eased; the lift-off plays it backwards).
+## How far down the drop is, 0 in orbit .. 1 on the ground (eased; the lift-off plays it backwards). The landing
+## rolls over first (land_roll) and then goes down; the lift-off comes up first and then rolls back.
 func _land_down() -> float:
-	var e := smoothstep(0.0, 1.0, _land_t)
-	return e if _land_dir > 0 else 1.0 - e
+	if _land_dir > 0:
+		return smoothstep(LAND_DOWN_FROM, 1.0, _land_t)
+	return 1.0 - smoothstep(0.0, 1.0 - LAND_DOWN_FROM, _land_t)
+
+
+## How far the ship and the view have rolled over together, 0 .. 1 (half a turn): the landing's first part, the
+## lift-off's last (the user, 2026-12-23: "your ship should flip upside down as well in time with the rotating planet
+## (or rather the camera should rotate with the ship)"). PortView turns the camera and the ship by it.
+func land_roll() -> float:
+	if _land < 0:
+		return 0.0
+	if _land_dir > 0:
+		return PortView.smoother((_land_t - LAND_ROLL_FROM) / LAND_ROLL_LEN)
+	return 1.0 - PortView.smoother((_land_t - (1.0 - LAND_ROLL_FROM - LAND_ROLL_LEN)) / LAND_ROLL_LEN)
+
+
+const LAND_ROLL_FROM := 0.06 # the landing's share of time before the roll starts (a small lead-in)
+const LAND_ROLL_LEN := 0.5 # the roll's share of the landing's time
+const LAND_DOWN_FROM := 0.4 # the drop starts as the roll is near done (overlapping a little, so it flows)
 
 
 func _start_land(i: int, dir: int) -> void:
@@ -1022,7 +1040,7 @@ func _land_step(delta: float) -> void:
 	var dir := _land_dir
 	_land = -1
 	if ship.model != null:
-		ship.model.rotation.x = 0.0
+		ship.model.rotation = Vector3.ZERO # (the pitch and PortView's roll; the bank comes back with flight)
 	if _land_fx != null:
 		_land_fx.queue_free()
 		_land_fx = null

@@ -296,7 +296,15 @@ regeneration (`git checkout -- <file>`, then `--import`).
   `_land_step`, `land_time` 2 s, a tap skips): straight down to 0.25 over the ground, nose over, shrinking, with air
   a heat glow round it and a heat trail streaming up (Fx glow sprite and `comet_tail` plume: no new shader), on an
   airless world a dust puff, on a gas giant (no ground) it fades into the cloud tops (`_land_fade`). Undocking
-  after a landing plays the lift-off backwards with the engines bright. The bot docks straight away. Dev sliders
+  after a landing plays the lift-off backwards with the engines bright. **The ship rolls over with the view** (the
+  user, 2026-12-23: "your ship should flip upside down as well in time with the rotating planet (or rather the camera
+  should rotate with the ship)"): over the landing's first half (`Main.land_roll`, `LAND_ROLL_FROM` 0.06,
+  `LAND_ROLL_LEN` 0.5) PortView turns the camera and the ship's model half round about the line from the camera
+  through the ship, so the ship stays put on screen while the planet wheels from below to overhead; then the drop
+  (`LAND_DOWN_FROM` 0.4 on): the camera rides with the ship (where the chase camera had it, in the ship's frame), so
+  it shrinks in place toward the ground, and settles into the docked view over the last half of the drop. The
+  lift-off is the same backwards. `tools/port_view_shots.gd --ease --film=1` films both (no cuts at Zahra and
+  Glacis; at most 9 degrees a frame of roll). The bot docks straight away. Dev sliders
   "ship size in orbit", "ship size landed", "landing time". Numbers Claude's.
 - **Decision: prominences and flares are one shared ribbon mesh moved by one shader** (the user, 2026-12-22: "stars
   need flares and arcs"). `scripts/fx/prominences.gd` (`Prominences`, a MeshInstance3D hung on each star's root by
