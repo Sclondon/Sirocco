@@ -960,9 +960,13 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   leave at 60, 30 and uncapped: 2026-12-23 at 390x844 on the desktop, 60 fps one 34 ms frame at the start, else
   17 ms; 30 fps at most 35.5 ms; uncapped at most 7.5 ms entrance, 8.3 deal, 13.3 leave with the lift-off), `--clip`
   (frames of a landing, a deal and leaving; run with `--fixed-fps 30`). Beats and numbers Claude's.
-  **Waiting: the ship-and-hold scene** (`HoldView`, the hold agent's) is hooked up behind `PortUI.HOLD_SCENE`
-  (false) while its new version is agreed: on, the header's frame and readout rows hide, the header keeps
-  `HOLD_STRIP` for its strip, and the cargo cards stand in its `card_rect()` (`TradeExchange.set_bay`).
+  **The ship and hold over the cargo** (`HoldView` v2, the hold agent's, agreed 2026-12-23) is on
+  (`PortUI.HOLD_SCENE`; false brings back the plain header): on the trade page held upright, the header's frame and
+  readout rows hide (its strip reads money, hold and tank; the fill key stays), `layout(area)` gets the header and
+  the cargo half (everything above the deal line), the cargo cards hang in its `card_rect()` at its card height
+  (`TradeExchange.set_bay`; past the row's width they scroll as before), and each frame
+  `set_hangers(TradeExchange.hanger_xs())` puts a clamp over each card shown. Its doors open with the entrance
+  (`set_open`), and the money on its strip counts after a deal.
   **Decision: a port sells one to six kinds** (the user, 2026-12-23: "each planet should only be able to sell 6
   different item types max", then "Some should have less than 6, 6 should just be the max, depends on the
   development and resources of the planet"). `Data.stock(p)` / `Data.sells(p, g)`, from two numbers in each port's

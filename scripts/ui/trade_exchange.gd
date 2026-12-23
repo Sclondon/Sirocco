@@ -423,19 +423,16 @@ func _lay(side: int) -> void:
 		th = tw / CARD_W
 		per_row = across
 		rows = ceili(float(n) / per_row)
-	# in the ship's open hold (HoldView): the cards fitted into its bay, centred there
+	# hung under the ship's rail (HoldView): its card row and card size, centred along it, scrolling past it
 	var room := Rect2(0, 0, w, h)
 	if side == 0 and stacked and _bay.has_area():
 		var inv := sc.get_global_transform_with_canvas().affine_inverse()
-		var b := Rect2(inv * _bay.position, inv.basis_xform(_bay.size)).intersection(room)
+		var b := Rect2(inv * _bay.position, inv.basis_xform(_bay.size))
 		if b.size.y > 40.0 and b.size.x > 40.0:
 			room = b
-			th = minf(b.size.y * 0.94, CARD_H_MAX * 1.2)
+			th = b.size.y
 			tw = th * CARD_W
-			if tw * ACROSS + GAP * (ACROSS - 1) > b.size.x * 0.96:
-				tw = (b.size.x * 0.96 - GAP * (ACROSS - 1)) / ACROSS
-				th = tw / CARD_W
-	var y0 := room.get_center().y - th * 0.5 if room.size.y < h else 0.0
+	var y0 := room.get_center().y - th * 0.5 if room.size.y < h or room.position.y != 0.0 else 0.0
 	var row_w := mini(n, per_row) * (tw + GAP) - GAP
 	for g in Data.GOODS.size():
 		(_rows[side][g]["panel"] as Control).visible = false
@@ -463,7 +460,26 @@ func hold_area() -> Control:
 	return _cols[0]["scroll"] as Control
 
 
-## The ship's open hold to stand the cargo cards in (canvas units), or an empty rect for the plain row.
+## The row under the ship's rail to hang the cargo cards in (HoldView.card_rect, canvas units; its height is a
+## card's), or an empty rect for the plain row.
+## The hold's visible cards' centres across (canvas units), for the ship's clamps (HoldView.set_hangers).
+func hanger_xs() -> PackedFloat32Array:
+	var xs := PackedFloat32Array()
+	var clip := _canvas_of(_cols[0]["scroll"] as Control)
+	for g in Data.GOODS.size():
+		var c := _rows[0][g]["panel"] as Control
+		if c.visible and c.modulate.a > 0.5:
+			var r := _canvas_of(c)
+			if clip.grow(4.0).has_point(r.get_center()):
+				xs.append(r.get_center().x)
+	return xs
+
+
+func _canvas_of(c: Control) -> Rect2:
+	var t := c.get_global_transform_with_canvas()
+	return Rect2(t * Vector2.ZERO, t.basis_xform(c.size))
+
+
 func set_bay(r: Rect2) -> void:
 	if r.is_equal_approx(_bay):
 		return

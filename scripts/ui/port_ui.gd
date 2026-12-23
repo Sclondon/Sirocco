@@ -42,12 +42,12 @@ var _fill_l: Label
 var _readouts: Array[Control] = [] # the header's money, hold and tank rows: HoldView reads them out on the trade page
 var _holdv: HoldView # your ship over the port, its hold open with the cargo cards in it (the trade page, held upright)
 var _holdv_area := Rect2()
-const HOLD_STRIP := 100.0
+const HOLD_STRIP := 0.0 # (the ship's own strip of readouts sits over it: the header keeps no room)
 const COUNT_TIME := 0.6 # s: the money counting to what a deal left
 var _count: Array = [] # [from, to, t] while the money counts
 var _tabs_set := Vector2.INF # where the entrance last put the tabs (so a re-sort of the box is seen as their new home)
 var _tabs_home := Vector2.ZERO
-const HOLD_SCENE := false # the ship-and-hold scene over the cargo (HoldView): off until its new version is agreed
+const HOLD_SCENE := true # the ship-and-hold scene over the cargo (HoldView v2, agreed 2026-12-23); false: the plain header
 var _tabs: HBoxContainer
 var _tab_buttons: Array[Button] = []
 var _launch: Button
@@ -797,6 +797,7 @@ func _step_holdv() -> void:
 		_holdv_area = area
 		_holdv.layout(area)
 		_exchange.set_bay(_holdv.card_rect())
+	_holdv.set_hangers(_exchange.hanger_xs())
 
 
 ## The port's part of the entrance (TradeExchange plays the rest and keeps the time): the ship gliding in with its
