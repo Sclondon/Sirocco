@@ -1553,9 +1553,11 @@ regeneration (`git checkout -- <file>`, then `--import`).
   bake; its docstring lists every part) -> `assets/models/console_v4.glb` (its own camera `ConsoleEye`),
   `assets/console/console_v4_atlas.png` (1024, lossy 0.85, no mipmaps: the desk is drawn at about one texel a pixel
   and never moves), `art/console/console_v4.blend`. The shelf tops are mapped into the atlas as the camera sees them
-  (`DESK_WIDE` 1.14 of the frame straight, squeezed only past that, and `grid_cut` cuts finer toward the ends): a
-  phone's strip shows past the camera's frame, and big cells laid across the squeeze overlapped in the bake and drew
-  black wedges at the screen's edges (fixed 2026-12-23; Blender's own renders never showed them). Left the stick (bronze base plate, collar, grip with finger
+  (`DESK_WIDE` 1.14 of the frame straight, squeezed only past that, and `grid_cut` cuts finer toward the ends).
+  **The glb imports with `meshes/generate_lods=false`**: the console's view is small, so Godot drew its generated LOD
+  meshes, whose merged vertices stretched the tops' UVs over the black under the stick's lip: sharp black patches by
+  the stick (2026-12-23; Blender's renders and the atlas were clean). Keep LODs off for any baked, camera-mapped
+  model. Left the stick (bronze base plate, collar, grip with finger
   grooves and two thumb buttons) in a shallow dish; middle the round radar glass in its collar, under it the chart key (`Chart`, wearing the
   game's logo, Gust: the user, 2026-12-23, "The map button icon should look lile the sirocco logo"; filled from the
   same sums as `tools/bake_backs.gd` `mark_polys(1)`, not redrawn) and overlay key (`View`), always lit. The collar's

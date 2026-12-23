@@ -521,9 +521,8 @@ def grid_cut(bm, fs):
     """Cuts the broad faces into cells no bigger than about half a metre (finer near the middle), so a texture laid as
     the camera sees it bends with the view across them instead of sliding along long slivers."""
     xs = [-3.93 + x * 1.0 for x in range(9)] + [-6.0, -9.0, 6.0, 9.0]  # (off every control's centre: cuts there left slivers)
-    # finer toward the frame's ends: the tops are mapped as the camera sees them and squeezed past the frame's edge (not
-    # straight in x), so a cell running from inside the frame far out past it was laid across the squeeze as one flat
-    # triangle; those triangles' UVs overlapped in the bake and drew black wedges at the screen's edge (2026-12-23)
+    # finer toward the frame's ends, where a phone's strip shows past the camera's frame and the tops' mapping is
+    # squeezed (2026-12-23; the black patches seen there then were Godot's generated LODs, see the glb's .import)
     xs += [s * x for s in (-1.0, 1.0) for x in (4.3, 4.65, 5.05, 5.5, 7.0, 8.0, 11.0)]
     for x in xs:
         geom = list(bm.verts) + list(bm.edges) + list(bm.faces)
@@ -1199,8 +1198,9 @@ from bpy_extras.object_utils import world_to_camera_view
 
 DESK_V = 0.55
 DESK_WIDE = 1.14  # the tops are mapped straight (unsqueezed) over this much the frame's width: a strip wider than
-# CAM_ASPECT shows past the frame's ends, and the squeeze there, laid over the shelf's big cells, drew black wedges
-# at the screen's edges (2026-12-23)
+# CAM_ASPECT shows past the frame's ends (2026-12-23)
+# The glb must import with meshes/generate_lods=false: the tops' UVs are the camera's view, and Godot's simplified LOD
+# meshes, picked because the console view is small, stretch them over the black under the stick's lip and the slots
 casts = [s[0] for s in SECTIONS]
 others = [o for o in every if o not in casts]
 bpy.ops.object.select_all(action="DESELECT")
