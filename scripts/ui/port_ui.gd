@@ -38,6 +38,10 @@ var _hold_l: Label
 var _fuel: ProgressBar
 var _fuel_l: Label
 var _fill: Button
+var _burn: Button # burn a spice card for fuel (the trade page)
+var _leave_b: Button # leaving from the upgrades and ships pages, where the trade page's deny/leave key stands
+var _header_set := Vector2.INF # where the entrance last put the header (it slides down with the cargo tray)
+var _header_home := Vector2.ZERO
 var _fill_l: Label
 var _readouts: Array[Control] = [] # the header's money, hold and tank rows: HoldView reads them out on the trade page
 var _holdv: HoldView # your ship over the port, its hold open with the cargo cards in it (the trade page, held upright)
@@ -230,6 +234,18 @@ func _build_header() -> void:
 		main.run.fill(planet)
 		refresh())
 	r3.add_child(_fill)
+	# burning a spice card (J, Q, K) for fuel, on purpose only (TradeExchange.burn_mode: pick a card, confirm); a tap
+	# on the tank's bar does the same
+	_burn = Icon.button("fire", Vector2(96, 96))
+	_burn.name = "Burn"
+	_burn.theme_type_variation = "RoundButton"
+	_burn.visible = false
+	_burn.pressed.connect(func() -> void: _exchange.burn_mode(true))
+	r3.add_child(_burn)
+	r3.move_child(_burn, r3.get_children().find(_fill))
+	_fuel.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and (e as InputEventMouseButton).pressed and tab == 0 and _exchange.can_burn():
+			_exchange.burn_mode(true))
 
 
 func _build_tabs() -> void:
@@ -249,13 +265,28 @@ func _build_tabs() -> void:
 	_launch = Icon.button("leave", Vector2(150, 100)) # (the flight's leave symbol, so leaving always looks the same)
 	_launch.name = "Launch"
 	_launch.theme_type_variation = "BuyButton"
-	_launch.pressed.connect(func() -> void:
-		if tab == 0 and _exchange.is_visible_in_tree():
-			if not _exchange.entering() or _exchange.phase(0.0, 1.0) >= 1.0:
-				_exchange.leave(func() -> void: main.undock()) # (the entrance played backwards, then up and away)
-		else:
-			main.undock())
+	_launch.pressed.connect(launch)
+	_launch.visible = false
 	_tabs.add_child(_launch)
+	# no launch key in the row (the user, 2026-12-23: "remove the bottom right leave button, thats what the x and check
+	# are for"): the trade page's deny key leaves when nothing is in the deal; on the other pages _leave_b stands in
+	# the same place. (_launch is kept, hidden, for tools that press it.)
+	_leave_b = Icon.button("leave", Vector2(96, 96))
+	_leave_b.name = "Leave"
+	_leave_b.theme_type_variation = "RoundButton"
+	_leave_b.visible = false
+	_leave_b.top_level = true
+	_leave_b.pressed.connect(launch)
+	add_child.call_deferred(_leave_b)
+
+
+## Leaves the planet: on the trade page the entrance plays backwards first.
+func launch() -> void:
+	if tab == 0 and _exchange.is_visible_in_tree():
+		if not _exchange.entering() or _exchange.phase(0.0, 1.0) >= 1.0:
+			_exchange.leave(func() -> void: main.undock()) # (the entrance played backwards, then up and away)
+	else:
+		main.undock()
 
 
 func _build_market() -> void:
@@ -607,6 +638,7 @@ func _arrange(wide: bool, force := false) -> void:
 func _process(delta: float) -> void:
 	_step_holdv()
 	_step_entrance(delta)
+	_step_tray()
 	if not visible:
 		return
 	if _market.visible:
@@ -727,21 +759,18 @@ func _refresh_header() -> void:
 	var cargo: Array = run.cargo
 	var gold_ok := true
 	var space_ok := true
-	if tab == 0 and _exchange != null and _exchange.pending.any(func(n: int) -> bool: return n != 0):
-		# what the money and the hold will be if the deal is accepted; the short one in red
-		var q := _exchange.quote()
-		if _holdv == null or not _holdv.visible:
-			gold = run.gold # (the deal line shows the change; the money counts to the new sum after accept)
-		else:
-			gold = q["gold"]
-		gold_ok = q["gold_ok"]
-		space_ok = q["space_ok"]
-		cargo = []
-		for g in run.cargo.size():
-			cargo.append(maxi(0, run.cargo[g] + _exchange.pending[g]))
+	var q := _exchange.deal_quote() if tab == 0 and _exchange != null else {}
+	if not q.is_empty():
+		# the hold as it will be if the deal is accepted; money or hold in red when short (the money itself shows what
+		# you have: the deal line shows the change, and the money counts to the new sum after accept)
+		gold_ok = String(q.why) != "gold"
+		space_ok = String(q.why) != "space"
+		cargo = _exchange.cargo_after()
 	var used := 0
 	for n in cargo:
 		used += int(n)
+	if not q.is_empty():
+		used = run.capacity() - int(q.space)
 	_gold.text = str(gold)
 	_gold.modulate = pal["text"] if gold_ok else pal["dear"]
 	_coin.modulate = Color.WHITE if gold_ok else pal["dear"]
@@ -759,6 +788,7 @@ func _refresh_header() -> void:
 			now += int(n)
 		_holdv.set_readouts(run.gold, gold, gold_ok, now, used, run.capacity(), run.fuel, run.fuel_max())
 	_fill.visible = run.fuel_gap() > 0.01
+	_burn.visible = tab == 0 and _exchange != null and _exchange.can_burn()
 	_fill_l.text = str(run.fill_cost(planet))
 	_fill.disabled = not run.can_fill(planet)
 
@@ -834,6 +864,44 @@ func _step_entrance(delta: float) -> void:
 		if t >= 1.0:
 			_count.clear()
 			_refresh_header()
+
+
+## The cargo tray (TradeExchange._Tray) takes the header as its upper rim on the trade page held upright: the header's
+## own frame hides, the tray is drawn round it, and in the entrance it slides down with the tray. On the other pages
+## the leave key stands where the trade page's deny/leave key is.
+var _header_dy := 0.0
+
+
+func _step_tray() -> void:
+	var on := visible and tab == 0 and not landscape and planet >= 0 and _exchange.is_visible_in_tree() \
+			and not Skins.use_v1 and (_holdv == null or not _holdv.visible)
+	if _header.position != _header_set:
+		_header_home = _header.position # (laid out afresh by its box)
+		_header_dy = 0.0
+	if on:
+		var k := _exchange.tray_k()
+		_header_dy = -(1.0 - k) * 900.0
+		_header.self_modulate.a = 0.0
+		_header.modulate.a = minf(1.0, k * 2.0)
+		var r := _header.get_global_rect()
+		r.position.y -= (_header.position.y - _header_home.y) * _body.scale.y
+		_exchange.set_rim(r)
+	else:
+		_header_dy = 0.0
+		_header.self_modulate.a = 1.0
+		_header.modulate.a = 1.0
+		_exchange.set_rim(Rect2())
+	_header.position = _header_home + Vector2(0, _header_dy)
+	_header_set = _header.position
+	if _leave_b != null:
+		var show := visible and tab != 0 and planet >= 0 and main != null and main.state == Main.S.PORT
+		_leave_b.visible = show
+		if show:
+			var r := _exchange.leave_key_rect()
+			if r.size.x < 8.0:
+				r = Rect2(Vector2(20, _tabs.get_global_rect().position.y - 120.0), Vector2(96, 96) * _body.scale)
+			_leave_b.position = r.position
+			_leave_b.size = r.size
 
 
 static func _canvas_rect(c: Control) -> Rect2:
