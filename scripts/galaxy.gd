@@ -74,8 +74,21 @@ const RIBBON_WIDE := 230.0 # toward this (wider than a true Kelvin V near the sh
                            # and the console on a phone)
 const RIBBON_FADE := 5.5 # seconds for a stretch of it to fade to a third
 const RIBBON_SINK := 140.0 # over this far behind, it sinks from under the ship (5 below) into the top of the soup
+const RIBBON_LIFE := 22.0 # seconds a cross-section is kept (its light is under 2% by then)
+const RIBBON_MAX := 200 # cross-sections kept at most
+const RIBBON_INNER := 0.85 # in a turn the inner side reaches at most this share of the turn's radius (never folds)
+const RIBBON_EASE := 0.4 # that limit eases in and out by at most this much across per unit along
+const RIBBON_ROUND := 14.0 # and meets the half-width in a curve about this wide
+const RIBBON_COLS := [-1.0, -0.86, -0.74, -0.37, 0.0, 0.37, 0.74, 0.86, 1.0] # across, share of the half-width
 var _ribbon: MeshInstance3D
-var _ribbon_mesh: ImmediateMesh
+## The ribbon's cross-sections, oldest first, each laid once where the stern passed and never moved after: where
+## (on the plane), the ship's heading then, when, its speed then and its strength (Galaxy._lay_ribbon).
+var _rib_p := PackedVector3Array()
+var _rib_d := PackedVector3Array()
+var _rib_t := PackedFloat32Array()
+var _rib_v := PackedFloat32Array()
+var _rib_w := PackedFloat32Array()
+var _ribbon_mesh: ArrayMesh
 var _ribbon_mat: ShaderMaterial
 var _haze_mat: ShaderMaterial
 
@@ -332,10 +345,11 @@ func build() -> void:
 	_ribbon_mat = ShaderMaterial.new()
 	_ribbon_mat.shader = _star_mat.shader
 	_ribbon_mat.set_shader_parameter("mode", 2)
+	_ribbon_mat.set_shader_parameter("tex", Models.CLOUD_DETAIL) # the clouds' wisps, already loaded: the wake's foam
 	_ribbon_mat.set_shader_parameter("ribbon_spread", RIBBON_SPREAD)
 	_ribbon_mat.set_shader_parameter("ribbon_wide", RIBBON_WIDE)
 	_ribbon_mat.render_priority = 1
-	_ribbon_mesh = ImmediateMesh.new()
+	_ribbon_mesh = ArrayMesh.new()
 	_ribbon = MeshInstance3D.new()
 	_ribbon.mesh = _ribbon_mesh
 	_ribbon.top_level = true # laid in the world, not in the turned galaxy
@@ -409,7 +423,9 @@ func stir(pos: Vector3, speed: float, delta: float, fwd := Vector3.ZERO) -> void
 		lo = Vector2(minf(lo.x, t.x), minf(lo.y, t.y))
 		hi = Vector2(maxf(hi.x, t.x), maxf(hi.y, t.y))
 		oldest = maxf(oldest, age)
-	_build_ribbon(pos, fwd, clampf(speed / FOLD_SPEED, 0.0, 1.5) * wake_strength)
+	var now_w := clampf(speed / FOLD_SPEED, 0.0, 1.5) * wake_strength
+	_lay_ribbon(pos, fwd, speed, delta, now_w)
+	_build_ribbon(pos, fwd, speed, now_w)
 	for m in [_star_mat, _haze_mat]:
 		m.set_shader_parameter("trail_count", live.size())
 	if live.is_empty():
@@ -422,53 +438,103 @@ func stir(pos: Vector3, speed: float, delta: float, fwd := Vector3.ZERO) -> void
 		m.set_shader_parameter("top_y", global_position.y)
 
 
-## The ribbon: from the ship's stern back along the trail. The trail's places are uneven (one every 26 units or
-## 0.4 s, per frame on a slow phone), so the path is resampled at an even RIBBON_STEP and its direction taken over
-## several samples, so the strip runs smooth instead of kinking at each place (the user, of a phone at 30 fps: "its
-## glitchy").
-func _build_ribbon(pos: Vector3, fwd: Vector3, now_w: float) -> void:
+## The ribbon's cross-sections (the user, 2026-12-22, of the wake on an iPhone: "glitchy zig zags"). Each is laid once,
+## every RIBBON_STEP along the stern's path, and then stays where it was left, as foam does: it only widens and fades
+## with its age. Between frames (one every 16 units at 20 fps, 50 in a hitch) the path is filled along the curve the
+## ship flew (Hermite from its heading at both ends), and each section lies square to the ship's own heading there,
+## not to a difference of sampled places, so a turn reads as a smooth fan. (What it replaced: a strip rebuilt every
+## frame from the stern back along the 26-unit trail, its width by distance behind the ship, so in a turn the whole V
+## swung with the ship and its inner side, wider than the turn's radius, folded back over itself into saw teeth.)
+func _lay_ribbon(pos: Vector3, fwd: Vector3, speed: float, delta: float, w: float) -> void:
+	var p := Vector3(pos.x, 0.0, pos.z)
+	var d := Vector3(fwd.x, 0.0, fwd.z)
+	if d.length() < 0.01:
+		d = _rib_d[_rib_d.size() - 1] if _rib_d.size() > 0 else Vector3.FORWARD
+	d = d.normalized()
+	p -= d * 3.0 # the stern
+	var n := _rib_p.size()
+	if n == 0:
+		_rib_add(p, d, _clock, speed, w)
+	else:
+		var a := _rib_p[n - 1]
+		var moved := a.distance_to(p)
+		if moved > maxf(200.0, speed * delta * 3.0 + 60.0): # a jump (a dock, a tow, a gate): start again here
+			_rib_clear()
+			_rib_add(p, d, _clock, speed, w)
+		elif moved >= RIBBON_STEP:
+			var da := _rib_d[n - 1]
+			var ta := _rib_t[n - 1]
+			var va := _rib_v[n - 1]
+			var wa := _rib_w[n - 1]
+			var steps := mini(ceili(moved / RIBBON_STEP), 16)
+			var turn := da.signed_angle_to(d, Vector3.UP)
+			for k in range(1, steps + 1):
+				var u := float(k) / steps
+				# Hermite between the last section and the stern, tangents the headings: the arc the ship flew
+				var h00 := 2.0 * u * u * u - 3.0 * u * u + 1.0
+				var h10 := u * u * u - 2.0 * u * u + u
+				var h01 := -2.0 * u * u * u + 3.0 * u * u
+				var h11 := u * u * u - u * u
+				var q := a * h00 + da * moved * h10 + p * h01 + d * moved * h11
+				_rib_add(q, da.rotated(Vector3.UP, turn * u), lerpf(ta, _clock, u), lerpf(va, speed, u), lerpf(wa, w, u))
+	while _rib_p.size() > RIBBON_MAX or (_rib_t.size() > 0 and _clock - _rib_t[0] > RIBBON_LIFE):
+		_rib_p.remove_at(0)
+		_rib_d.remove_at(0)
+		_rib_t.remove_at(0)
+		_rib_v.remove_at(0)
+		_rib_w.remove_at(0)
+
+
+func _rib_add(p: Vector3, d: Vector3, t: float, v: float, w: float) -> void:
+	_rib_p.append(p)
+	_rib_d.append(d)
+	_rib_t.append(t)
+	_rib_v.append(v)
+	_rib_w.append(w)
+
+
+func _rib_clear() -> void:
+	_rib_p.clear()
+	_rib_d.clear()
+	_rib_t.clear()
+	_rib_v.clear()
+	_rib_w.clear()
+
+
+## The ribbon as drawn this frame: the live stern, then the laid sections newest first. A section's "back" (UV.y, the
+## shader's distance behind) is how far the ship had gone since laying it at the speed it was laid at, so the V opens
+## where it was left, the same shape as before on a straight run. Its sides reach the half-width for that, except on the
+## inside of a turn, where they stop at RIBBON_INNER of the turn's radius (sections there are rays from the turn's
+## middle: past it the inner edge would run backward), and UV.x says how far across that is, so the shader's crests
+## and churn keep their places and the inner arm is only cut short.
+func _build_ribbon(pos: Vector3, fwd: Vector3, speed: float, now_w: float) -> void:
 	_ribbon_mesh.clear_surfaces()
 	_ribbon_mat.set_shader_parameter("ribbon_strength", 1.0)
-	# the raw path, newest first: the stern, then the trail's places
-	var raw: Array[Vector3] = [Vector3(pos.x, 0.0, pos.z) - Vector3(fwd.x, 0.0, fwd.z) * 3.0]
-	var raw_a: Array[float] = [_ribbon_alpha(now_w, 0.0)]
-	var total := 0.0
-	for k in range(_trail.size() - 1, -1, -1):
-		var t := _trail[k]
-		var p := Vector3(t.x, 0.0, t.y)
-		var d := p.distance_to(raw[raw.size() - 1])
-		if d < 1.0:
-			continue
-		if d > 160.0: # a jump in the trail (a tow): stop there
-			break
-		raw.append(p)
-		raw_a.append(_ribbon_alpha(t.w, _clock - t.z))
-		total += d
-		if total > RIBBON_LEN:
-			break
-	if raw.size() < 2 or total < RIBBON_STEP * 2.0:
+	var m := _rib_p.size()
+	if m < 1:
 		_ribbon.hide()
 		return
-	# even samples along it
-	var pts: Array[Vector3] = []
-	var alpha: Array[float] = []
-	var back: Array[float] = []
-	var seg := 0
-	var seg_start := 0.0
-	var dist := 0.0
-	while dist <= minf(total, RIBBON_LEN) and seg < raw.size() - 1:
-		var seg_len := raw[seg].distance_to(raw[seg + 1])
-		if dist > seg_start + seg_len:
-			seg_start += seg_len
-			seg += 1
-			continue
-		var u := (dist - seg_start) / maxf(seg_len, 0.001)
-		pts.append(raw[seg].lerp(raw[seg + 1], u))
-		alpha.append(lerpf(raw_a[seg], raw_a[seg + 1], u))
-		back.append(dist)
-		dist += RIBBON_STEP
+	var d0 := Vector3(fwd.x, 0.0, fwd.z)
+	d0 = d0.normalized() if d0.length() > 0.01 else _rib_d[m - 1]
+	var pts: Array[Vector3] = [Vector3(pos.x, 0.0, pos.z) - d0 * 3.0]
+	var dirs: Array[Vector3] = [d0]
+	var back: Array[float] = [0.0]
+	var alpha: Array[float] = [_ribbon_alpha(now_w, 0.0)]
+	var total := 0.0
+	for k in range(m - 1, -1, -1):
+		var seg := _rib_p[k].distance_to(pts[pts.size() - 1])
+		if seg < 0.5 and k == m - 1:
+			continue # the stern is right on the newest section
+		total += seg
+		if total > RIBBON_LEN:
+			break
+		var age := _clock - _rib_t[k]
+		pts.append(_rib_p[k])
+		dirs.append(_rib_d[k])
+		back.append(maxf(maxf(age * _rib_v[k], total), back[back.size() - 1])) # never less than the way behind (speeding up)
+		alpha.append(_ribbon_alpha(_rib_w[k], age))
 	var n := pts.size()
-	if n < 3:
+	if n < 2 or total < RIBBON_STEP:
 		_ribbon.hide()
 		return
 	var any := false
@@ -478,35 +544,92 @@ func _build_ribbon(pos: Vector3, fwd: Vector3, now_w: float) -> void:
 		_ribbon.hide()
 		return
 	_ribbon.show()
-	# the way across at each sample, from the path over a few samples either side (smooth through bends)
+	# how far each side may reach: the half-width, or short of the middle of the turn on the inside
 	var sides: Array[Vector3] = []
+	var lim_plus: Array[float] = []
+	var lim_minus: Array[float] = []
 	for k in n:
-		var i0 := maxi(k - 3, 0)
-		var i1 := mini(k + 3, n - 1)
-		var along := pts[i1] - pts[i0]
-		along.y = 0.0
-		if along.length() < 0.01:
-			along = -Vector3(fwd.x, 0.0, fwd.z)
-		along = along.normalized()
-		sides.append(Vector3(-along.z, 0.0, along.x))
+		sides.append(Vector3(-dirs[k].z, 0.0, dirs[k].x))
+		lim_plus.append(INF)
+		lim_minus.append(INF)
+	for k in n - 1:
+		var seg := maxf(pts[k].distance_to(pts[k + 1]), 0.001)
+		# k is newer than k + 1: the heading's swing toward +side per unit along is the bend toward +side
+		var c := (dirs[k] - dirs[k + 1]).dot(sides[k + 1]) / seg
+		if absf(c) < 0.00001:
+			continue
+		var r := RIBBON_INNER / absf(c)
+		if c > 0.0:
+			lim_plus[k] = minf(lim_plus[k], r)
+			lim_plus[k + 1] = minf(lim_plus[k + 1], r)
+		else:
+			lim_minus[k] = minf(lim_minus[k], r)
+			lim_minus[k + 1] = minf(lim_minus[k + 1], r)
+	# ease the limits in and out along the strip (at most RIBBON_EASE across per unit along), so the inner edge bends
+	# into a turn instead of stepping in where the turn starts
+	for lim in [lim_plus, lim_minus]:
+		for k in range(1, n):
+			lim[k] = _soft_min(lim[k], lim[k - 1] + RIBBON_EASE * pts[k].distance_to(pts[k - 1]))
+		for k in range(n - 2, -1, -1):
+			lim[k] = _soft_min(lim[k], lim[k + 1] + RIBBON_EASE * pts[k].distance_to(pts[k + 1]))
 	var top := global_position.y
+	# columns across each section at the shader's lines (edges, crests at 0.74, the churn down the middle), so a fanned
+	# quad in a turn can't bend those lines at its diagonal (one quad from edge to edge drew them as zig zags there)
+	var cols := RIBBON_COLS.size()
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var colors := PackedColorArray()
+	verts.resize(n * cols)
+	uvs.resize(n * cols)
+	colors.resize(n * cols)
 	for k in n:
 		# just under the ship at the stern, sinking into the soup behind
-		pts[k].y = lerpf(pos.y - 5.0, top - 8.0, smoothstep(0.0, RIBBON_SINK, back[k]))
-	_ribbon_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _ribbon_mat)
+		var at := pts[k]
+		at.y = lerpf(pos.y - 5.0, top - 8.0, smoothstep(0.0, RIBBON_SINK, back[k]))
+		var hw := _ribbon_half(back[k])
+		var a := _soft_min(hw, lim_minus[k])
+		var b := _soft_min(hw, lim_plus[k])
+		for j in cols:
+			var f: float = RIBBON_COLS[j]
+			var across := maxf(f * hw, -a) if f < 0.0 else minf(f * hw, b)
+			verts[k * cols + j] = at + sides[k] * across
+			uvs[k * cols + j] = Vector2(0.5 + 0.5 * across / hw, back[k])
+			# red: how far in from the side it really ends at (a turn can cut one short), for the shader to fade the edge
+			var inn := (across + a) if f < 0.0 else (b - across)
+			colors[k * cols + j] = Color(clampf(inn / (0.12 * hw + 6.0), 0.0, 1.0), 1.0, 1.0, alpha[k])
+	# one winding, seen from above (the play camera always is; the wake settles before an orbit): clockwise as seen
+	var idx := PackedInt32Array()
+	idx.resize((n - 1) * (cols - 1) * 6)
+	var i := 0
 	for k in n - 1:
-		var wa := _ribbon_half(back[k])
-		var wb := _ribbon_half(back[k + 1])
-		var quad := [[pts[k] - sides[k] * wa, 0.0, back[k], alpha[k], wa], [pts[k] + sides[k] * wa, 1.0, back[k], alpha[k], wa],
-			[pts[k + 1] + sides[k + 1] * wb, 1.0, back[k + 1], alpha[k + 1], wb], [pts[k + 1] - sides[k + 1] * wb, 0.0, back[k + 1], alpha[k + 1], wb]]
-		# both windings, so it shows from above and below
-		for idx in [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]:
-			var v: Array = quad[idx]
-			var at: Vector3 = v[0]
-			_ribbon_mesh.surface_set_uv(Vector2(v[1], v[2]))
-			_ribbon_mesh.surface_set_color(Color(1, 1, 1, v[3]))
-			_ribbon_mesh.surface_add_vertex(at)
-	_ribbon_mesh.surface_end()
+		for j in cols - 1:
+			var a0 := k * cols + j
+			var b0 := a0 + cols
+			idx[i] = a0
+			idx[i + 1] = a0 + 1
+			idx[i + 2] = b0 + 1
+			idx[i + 3] = a0
+			idx[i + 4] = b0 + 1
+			idx[i + 5] = b0
+			i += 6
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = idx
+	_ribbon_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_ribbon_mesh.surface_set_material(0, _ribbon_mat)
+
+
+## The lesser of a and b, rounded where they meet (never more than either), so the inner edge has no corner there.
+func _soft_min(a: float, b: float) -> float:
+	if b == INF:
+		return a
+	if a == INF:
+		return b
+	var lo := minf(a, b)
+	return lo - RIBBON_ROUND * log(1.0 + exp(-absf(a - b) / RIBBON_ROUND))
 
 
 ## The ribbon's half-width at a distance behind the stern (the shader sums the same).
@@ -523,6 +646,7 @@ func _ribbon_alpha(w: float, age: float) -> float:
 func calm() -> void:
 	if _ribbon_mesh != null:
 		_ribbon_mesh.clear_surfaces()
+	_rib_clear()
 	_trail.clear()
 	_last = Vector3.INF
 	if _star_mat != null:

@@ -264,7 +264,13 @@ func _process(delta: float) -> void:
 	# the wake: the ship stirs the galaxy below as it goes (only while flying)
 	if main.galaxy != null:
 		main.galaxy.wake_strength = wake_strength
-		if s.sphere:
+		if main.switching_layer():
+			# the galaxy dives past by a layer (400) under the ship: the wake left in the old layer's soup would hang
+			# above the new one, so settle it once when the switch starts (the fold can't run during one)
+			if not _calmed:
+				main.galaxy.calm()
+				_calmed = true
+		elif s.sphere:
 			# over a planet the camera rolls to the planet's radius, and the flat wake ribbon left behind on the plane
 			# then stands across the view as a wall: settle the wake once on arrival, and stir none while there
 			if not _calmed:

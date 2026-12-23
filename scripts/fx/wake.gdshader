@@ -103,23 +103,30 @@ void fragment() {
 	if (mode == 2) {
 		float ax = abs(UV.x * 2.0 - 1.0); // 0 down the middle, 1 at the outer edge
 		float back = UV.y;
-		vec2 w = v_world.xz; // world place: the churn's pattern stays where it was left, as foam does
-		// turbulence: a few drifting waves in the world, no pattern tied to the strip (that drew kinked chevrons)
-		float n = sin(w.x * 0.045 + TIME * 1.7) * sin(w.y * 0.052 - TIME * 1.3)
-			+ 0.6 * sin(w.x * 0.11 - w.y * 0.09 + TIME * 2.9) + 0.4 * sin(w.y * 0.17 + w.x * 0.05 - TIME * 3.7);
-		n = n * 0.25 + 0.5; // about 0..1
-		// widths in world units, so near the ship, where the strip is narrow, the crests and the churn stay thin
-		// lines instead of filling it into one bright wash. The half-width is Galaxy._build_ribbon's own sum.
+		vec2 w = v_world.xz; // world place: the foam's pattern stays where it was left, as foam does
+		// foam: the shared cloud wisp texture (tex, set by Galaxy) read at two sizes drifting apart, so it swirls
+		// slowly in place; no pattern tied to the strip (that drew kinked chevrons)
+		float f1 = texture(tex, w * 0.0045 + vec2(TIME * 0.011, -TIME * 0.007)).r;
+		float f2 = texture(tex, w * 0.011 + vec2(-TIME * 0.019, TIME * 0.013)).r;
+		float foam_n = smoothstep(0.12, 0.55, f1 * f2 * 2.2);
+		// widths in world units, growing behind: thin and sharp near the ship, broad and soft far back. The
+		// half-width is Galaxy._build_ribbon's own sum.
 		float hw = ribbon_base + ribbon_wide * (1.0 - exp(-back / ribbon_spread));
 		float across = ax * hw;
 		float crest = 0.74 * hw;
-		float arm = exp(-pow((across - crest) / (4.0 + back * 0.035), 2.0)) * (0.75 + 0.5 * n);
-		float churn = exp(-pow(across / (3.0 + back * 0.09), 2.0)) * (0.35 + 0.65 * exp(-back / 450.0)) * (0.45 + 0.9 * n);
-		float wash = (1.0 - smoothstep(0.0, 0.8, ax)) * 0.1 * n; // a faint stirred sheen between the arms
+		float arm_w = 3.0 + back * 0.04;
+		float arm = exp(-pow((across - crest) / arm_w, 2.0));
+		float arm_wide = exp(-pow((across - crest) / (arm_w * 1.8), 2.0)); // the foam spilling off each crest
+		float churn_w = 2.5 + back * 0.08;
+		float churn = exp(-pow(across / churn_w, 2.0)) * (0.4 + 0.6 * exp(-back / 450.0));
+		float churn_wide = exp(-pow(across / (churn_w * 2.0), 2.0));
+		float inside = 1.0 - smoothstep(0.6, 0.95, ax); // the stirred soup between the arms
+		float foam_amt = (arm_wide * 0.35 + churn_wide * 0.3 + inside * 0.05) * foam_n;
 		float start = smoothstep(0.0, 10.0, back); // from just behind the engines
-		float edge = 1.0 - smoothstep(0.88, 1.0, ax);
+		float edge = smoothstep(0.0, 1.0, COLOR.r); // fades to where the side really ends (Galaxy: 0 there, 1 well inside)
 		float a = COLOR.a * start * edge * ribbon_strength;
-		ALBEDO = (tint * (arm * 0.8 + churn * 0.36 + wash) + vec3(0.9, 0.97, 1.0) * churn * 0.11) * a;
+		ALBEDO = (tint * (arm * (0.9 + 0.6 * foam_n) + churn * 0.45 + foam_amt * 0.5)
+			+ vec3(0.9, 0.97, 1.0) * churn * 0.18) * a;
 	} else {
 		vec3 g = texture(tex, UV).rgb;
 		vec3 c = COLOR.rgb * g;

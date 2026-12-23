@@ -459,8 +459,22 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   glows. Only stars inside the trail's box run the loop. Why: Gulp's wake is a GPU wave simulation in SubViewports
   (more programs and passes than a phone build wants); a point trail in the medium's own shader is the cheap form.
   The old tunnel/ribbon/streak textures are retired, unused. A wake ribbon (`Galaxy._build_ribbon`, shader mode 2)
-  comes off the ship along the trail so the play camera sees it (the user: "should be coming off the ship"), and the
-  galaxy's generated depths go through `Galaxy.squash` (bulk within ~150 of the plane; the user: "still too low").
+  comes off the ship along the trail so the play camera sees it (the user: "should be coming off the ship").
+  **Since the user's "glitchy zig zags" (2026-12-22) it is built from fixed cross-sections** (`Galaxy._lay_ribbon`):
+  one every `RIBBON_STEP` along the stern's path, filled between frames along the arc flown (Hermite from the
+  headings), each square to the ship's heading then. A section never moves after it is laid; it only widens
+  (its `back` grows with age x the speed it was laid at) and fades. On the inside of a turn a side stops at
+  `RIBBON_INNER` (0.85) of the turn's radius, eased along the strip and soft-min'd into the half-width. Before, the
+  strip was rebuilt each frame from the 26-unit trail with its width by distance behind the ship, so in a turn the V
+  swung with the ship, and its inner side (half-width ~238 against a ~260 turn radius) folded back over itself.
+  `tools/wake_probe.gd` counted hundreds of folded edges in every turn at 60, 30 and 20 fps; now there are 0.
+  Columns across each section sit at the shader's lines (`RIBBON_COLS`: edges, crests at 0.74, middle), so fanned
+  quads can't kink the crests at their diagonals. It is one indexed ArrayMesh with a single winding, seen from above
+  (the camera always is, and the wake settles on orbit and at a layer switch). `COLOR.r` fades the edge where a side
+  really ends. The foam is the clouds' shared `cloud_detail.png`, read in world place. Cost ~0.5 ms a frame on the
+  desktop. `tools/wake_check.gd` takes the phone stills and a clip at ~24 fps with hitches. Look and numbers are
+  Claude's.
+  The galaxy's generated depths go through `Galaxy.squash` (bulk within ~150 of the plane; the user: "still too low").
 - **Encounters are ships in the world** (the user, 2026-12-20: "you should have to run into the pirates, traders etc
   going about their business"): `scripts/traffic.gd` (`Main.traffic`) makes pirate groups (patrolling lanes or
   lurking), traders (planet-to-planet routes) and wrecks in a ring round the player, removes them far off, and calls
