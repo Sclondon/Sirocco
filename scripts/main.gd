@@ -1707,7 +1707,10 @@ func _fire_player() -> void:
 	var dir := f
 	var target: Pirate = null
 	var best_a := 0.4
-	for p in pirates:
+	var marks: Array = pirates.duplicate()
+	if lanes != null and lanes.skirmish != null:
+		marks.append_array(lanes.skirmish.ships()) # (a skirmish near you: the player may join in)
+	for p: Pirate in marks:
 		var to := p.position - ship.position
 		if to.length() > 230.0:
 			continue
@@ -1749,6 +1752,8 @@ func _step_bullets(delta: float) -> void:
 					p.hp -= float(b["dmg"])
 					hit = true
 					break
+			if not hit and lanes != null and lanes.skirmish != null and lanes.skirmish.hit(n.position, float(b["dmg"])):
+				hit = true
 		elif wing.hit(n.position, float(b["dmg"])):
 			hit = true # (a fighter in the way)
 		elif hits_ship(n.position):

@@ -84,6 +84,7 @@ const INSPECT_CONTRA := 2.0
 const CALL_GIVE_UP := 40.0
 const ATTACK_REACH := 320.0
 var _inspected := -1000.0 # the day of the last inspection call
+var skirmish: Skirmish # holder against rival in a contested system, near the player (scripts/skirmish.gd)
 const PATROL_HP := 45.0 # a warship turned on you (a pirate has 30)
 const BANNER_K := 0.45 # a banner light's size against the warship's widest (was 0.3; "half as big again")
 
@@ -132,6 +133,9 @@ var _reslot := false # a group re-dressed: its ships' lights move to their new c
 
 func build() -> void:
 	rng.seed = 2112
+	skirmish = Skirmish.new()
+	skirmish.main = main
+	add_child(skirmish)
 	_build_routes()
 	_build_groups()
 	_build_outposts()
@@ -917,6 +921,21 @@ func _calling(g: Dictionary, to_me: float, delta: float) -> void:
 		g["calling"] = false
 
 
+## A warship as a free-flying ship (Pirate) in its design, hull tint and engine colour, PATROL_HP: a patrol turned on
+## you, or a side in a skirmish (scripts/skirmish.gd).
+func warship(model: String, col: Color) -> Pirate:
+	var t := Models.house_ship(model.substr(6)) if model.begins_with("house:") else Models.fleet(model)
+	if model.begins_with("house:"):
+		_tint_hull(t, col)
+	var e := Data.engine_for(model).duplicate(true)
+	e["col"] = col
+	e["core"] = col.lerp(Color.WHITE, 0.6) if col.v > 0.75 else col * 1.4
+	var pr := Pirate.new()
+	pr.setup(t, e)
+	pr.hp = PATROL_HP
+	return pr
+
+
 ## Group g turns on the player: each warship becomes a hostile ship (Pirate) where it is drawn, in its own design and
 ## engine colour, and the group is hidden (away) until it is out of sight. Returns the ships for Main's fight.
 func turn_hostile(g: Dictionary) -> Array:
@@ -925,15 +944,7 @@ func turn_hostile(g: Dictionary) -> Array:
 		var model := String(m["model"])
 		if not (model == NAVY_MODEL or model.begins_with("house:")):
 			continue
-		var t := Models.house_ship(model.substr(6)) if model.begins_with("house:") else Models.fleet(model)
-		if model.begins_with("house:"):
-			_tint_hull(t, m["col"])
-		var e := Data.engine_for(model).duplicate(true)
-		e["col"] = m["col"]
-		e["core"] = (m["col"] as Color).lerp(Color.WHITE, 0.6) if (m["col"] as Color).v > 0.75 else (m["col"] as Color) * 1.4
-		var pr := Pirate.new()
-		pr.setup(t, e)
-		pr.hp = PATROL_HP
+		var pr := warship(model, m["col"])
 		var at: Vector3 = m["dp"] if m.has("dp") else m["pos"]
 		at.y = 0.0
 		pr.position = at

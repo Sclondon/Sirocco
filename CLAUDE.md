@@ -793,12 +793,18 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   group's warships turn into `Pirate` nodes at once (`Lanes.turn_hostile`: same house models, hull tint and engine
   colour, `PATROL_HP` 45; the group hides, `g["away"]`, until you are GONE + 200 off), fight (`"fight_patrol"`) or
   fold away. Lines in `EncounterLines` (patrol_*). Check `tools/patrol_check.gd` (fails 0). Rules and numbers
-  Claude's. **Skirmishes, not built**
-  (waiting on the territory rules): patrols already chase and shoot pirates within reach of the player
-  (`_patrols`, `_shoot`, `_step_free`); patrol against patrol needs a hostility rule (which sides are at war, from
-  the territory game), a target that is a group rather than a `Pirate` node (hit points per member, and losses
-  that remove a member and re-slot its light), and where it happens (only within `FarSize.GONE` of the player, as
-  now, with off-screen fights settled by a sum). Numbers and the design mix Claude's picks.
+  Claude's. **Skirmishes** (`scripts/skirmish.gd`, `Lanes.skirmish`; the coordinator's
+  brief on the territory rules): in a contested system (`RunState.contested_by`, within its reach and `AROUND` (1000)
+  past it, `Skirmish.around`) the holder's and the rival's warships fight within sight of the player, one at a time,
+  15 s of flight after arriving and then every 60-120 s. Two or three a side (`Lanes.warship`: designs, tint, engines,
+  45 hp; ordinary `Pirate` nodes, not lane groups), made 800 either side of a meeting point 380 ahead of the player
+  (past GONE, so they fly in from specks), clear of planets by 260 and of suns; their own bolts (70% hit, 9 a hit);
+  sized by FarSize like Traffic's ships. The player may join: Main's aim and bullets include them (`ships()`,
+  `hit()`); at the end each side the player hit loses 1.5 a hit (at most 12) and the other gains 1 (at most 8), one
+  logged line each. The side left flying gets `PUSH` 0.2 in that system's territory push (+0.15 if the player hit
+  the loser); a fight left standing 75 s, or left behind by the player, breaks off with no winner; survivors
+  `Traffic.depart`. Out of sight nothing is fought (the territory tick is the war). Check `tools/skirmish_check.gd`
+  (fails 0; `--clip`): ~1500 frames a fight, static memory +4 MB while one runs (the house models). Numbers and the design mix Claude's picks.
 - **Spice is fuel** (the user, 2026-12-21; DESIGN.md "Spice is fuel"): `RunState.fuel` / `fuel_max()` / `dry()` /
   `burn()` / `fill(p)` / `fill_cost(p)` / `tow_cost(d)`, `Data.burn`, `Data.SPICE`, `Data.spice_worlds()`,
   `Data.spice_markup(p)`, `Data.system_danger(s)`; Main burns it each flying frame (`_burn_fuel`) and offers the tow
