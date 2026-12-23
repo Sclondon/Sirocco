@@ -4,13 +4,15 @@ extends SceneTree
 ## market worlds with their kind and look brightness (to pick the brightest).
 ## "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tools/port_view_shots.gd -- --out=<dir> --at=Zahra,Kesh [--tab=2] [--land]
 ## --land: drop from orbit to the city first (the landing's end eases into the view); --time: frame times docked
-## against in flight.
+## against in flight. --ease (with --land): the camera's move each frame through the landing, the ease in, and
+## after undocking the lift-off and ease out; prints the largest steps and any cut (a step far over its neighbours').
 
 var out := "user://port_view_shots"
 var names: Array = []
 var tab := 0
 var land := false
 var timing := false
+var ease := false
 var bare := false # (--bare: a second still with the port see-through to nothing, to check the horizon)
 var main: Main
 
@@ -27,6 +29,9 @@ func _initialize() -> void:
 			land = true
 		elif a == "--bare":
 			bare = true
+		elif a == "--ease":
+			ease = true
+			land = true
 		elif a == "--time":
 			timing = true
 		elif a == "--list":
@@ -108,7 +113,10 @@ func _run() -> void:
 			main._into_orbit(p)
 			await _wait(2.5)
 			main._start_land(p, 1)
-			await _wait(main.land_time + 0.2)
+			if ease:
+				await _track("land+ease in %s" % nm, main.land_time + 2.2)
+			else:
+				await _wait(main.land_time + 0.2)
 		else:
 			main.ship.position = c + Vector3(1, 0, 0.3).normalized() * (r + 30.0)
 			main._dock(p, false)
@@ -123,6 +131,10 @@ func _run() -> void:
 			await _frames(2)
 			await _shot("pv_%s_bare" % nm.to_lower())
 			main.hud.port.modulate.a = 1.0
+		if ease:
+			var drawn: Transform3D = main.cam.global_transform # (undock snaps the chase camera before anything is drawn)
+			main.undock()
+			await _track("lift-off+ease out %s" % nm, 3.0, drawn)
 		if timing:
 			print("TIME %s docked ms/frame %s" % [nm, await _ms(2.0)])
 	if timing:
@@ -131,3 +143,35 @@ func _run() -> void:
 		print("TIME flight ms/frame %s" % await _ms(2.0))
 	print("DONE")
 	quit()
+
+
+## Follows the camera as drawn, frame by frame, for `sec` s: per frame its move (m) and turn (degrees). A cut is a frame whose
+## move or turn is over 3x the larger of its two neighbours' and big enough to see.
+func _track(label: String, sec: float, from: Variant = null) -> void:
+	var steps: Array = []
+	var last: Transform3D = from if from != null else main.cam.global_transform
+	var t := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t < sec * 1000.0:
+		await RenderingServer.frame_post_draw # (the camera as drawn)
+		var now: Transform3D = main.cam.global_transform
+		var turn := rad_to_deg(last.basis.get_rotation_quaternion().angle_to(now.basis.get_rotation_quaternion()))
+		steps.append([now.origin.distance_to(last.origin), turn, main.state])
+		last = now
+	var cuts := 0
+	var mm := 0.0
+	var mt := 0.0
+	for i in steps.size():
+		mm = maxf(mm, steps[i][0])
+		mt = maxf(mt, steps[i][1])
+		var a: Array = steps[maxi(i - 1, 0)]
+		var b: Array = steps[mini(i + 1, steps.size() - 1)]
+		var big_m: bool = steps[i][0] > 0.3 and steps[i][0] > 3.0 * maxf(a[0], b[0])
+		var big_t: bool = steps[i][1] > 0.6 and steps[i][1] > 3.0 * maxf(a[1], b[1])
+		if big_m or big_t:
+			cuts += 1
+			print("CUT %s frame %d move %.2f turn %.2f (neighbours %.2f/%.2f, %.2f/%.2f) state %d" % [label, i, steps[i][0], steps[i][1], a[0], b[0], a[1], b[1], steps[i][2]])
+	var line := ""
+	for i in range(0, steps.size(), 4):
+		line += "%.1f/%.1f " % [steps[i][0], steps[i][1]]
+	print("EASE %s frames %d max move %.2f max turn %.2f cuts %d" % [label, steps.size(), mm, mt, cuts])
+	print("STEPS ", line)

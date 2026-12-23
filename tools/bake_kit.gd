@@ -14,9 +14,9 @@ const AMBER := Color(1.0, 0.7, 0.3)
 const TEAL := Color(0.45, 0.97, 0.87)
 # the glass is see-through (the user, 2026-12-22: "It should be semi transparent to show the planet beneath"): how
 # dark each glass is over what is behind it. Wells lightest, so the planet shows; slots darker, so names, prices and
-# models stay readable over a bright world (a slot in a well is ~0.86 dark); the panel frame's glass between.
+# models stay readable over a bright world (a slot in a well is ~0.8 dark); the panel frame's glass between.
 const GLASS_FRAME := 0.62
-const GLASS_INSET := 0.5
+const GLASS_INSET := 0.33
 const GLASS_SLOT := 0.7
 
 var nm := FastNoiseLite.new() # mottling

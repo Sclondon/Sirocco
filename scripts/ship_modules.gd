@@ -11,7 +11,10 @@ extends RefCounted
 ## the console: "lever", "button" or "key"), part (its node in console.glb, built at its socket by
 ## tools/build_console.py; "" for a control with no 3D part), icon (for its button on the console's screen), rank
 ## (lower fits first), hold (true: works while held, like the guns; else a press). The core (the stick, the screen,
-## the chart, ship-viewer, dock and leave keys, the hull lamp) is always there and not in the table.
+## the chart and ship-viewer keys, the two layer keys under the screen, the hull lamp) is always there and not in the
+## table; landing and leaving orbit are FlightPops, buttons that pop up only when usable. "layers" (every ship) lights
+## the layer keys (Console; the user, 2026-12-23: "the current land and take off buttons change to the layer switching
+## buttons"; they were two buttons on the screen).
 ## When a socket kind runs out, the rest go onto the screen as small buttons, lowest rank first.
 ## To add a component: put a row here (or `register()` it), give it a `hook()` (can it be used now? use it), and if it
 ## should be a 3D part, build it in tools/build_console.py at a socket of its kind and name it as `part`.
@@ -20,9 +23,6 @@ const LIST := [
 	{"id": "guns", "needs": "guns", "socket": "button", "part": "ModFire", "icon": "fire", "rank": 0, "hold": true},
 	{"id": "fold", "needs": "fold", "socket": "lever", "part": "ModFold", "icon": "fold", "rank": 1},
 	{"id": "launch", "needs": "bay", "socket": "key", "part": "ModLaunch", "icon": "launch", "rank": 2},
-	# the layer switch (Main.switch_layer): two screen buttons, up and down (no 3D part yet)
-	{"id": "layer_up", "needs": "layers", "socket": "key", "part": "", "icon": "tri_up", "rank": 3},
-	{"id": "layer_down", "needs": "layers", "socket": "key", "part": "", "icon": "tri_down", "rank": 4},
 ]
 
 ## The console's sockets by kind, in the order they fill (each has a blank cover in console.glb: Blank<socket>).
@@ -63,7 +63,7 @@ static func components(run: RunState) -> Array[String]:
 		out.append("guns")
 	if Data.hull_bay(run.kind) > 0:
 		out.append("bay")
-	if Data.LAYERS.size() > 1: # every ship can switch layers
+	if Data.LAYERS.size() > 1: # every ship can switch layers (the two keys under the screen)
 		out.append("layers")
 	for c in test_components:
 		if not out.has(c):

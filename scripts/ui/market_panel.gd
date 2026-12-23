@@ -1,8 +1,9 @@
 class_name MarketPanel
 extends Control
 ## The galactic market (the user, 2026-12-22: "there needs to be some kind of galactic market place panel, where you
-## can see market place graphs of the economy"). Full screen over the game, like the ship viewer: opened from the
-## top bar in flight (pauses the game) and from the port's graph key (Hud.open_market). Phone portrait first.
+## can see market place graphs of the economy"). Full screen over the game, like the ship viewer: opened only from
+## the star chart's graph key (Hud.open_market; the user, 2026-12-23: "the market button should be on the map screen").
+## Phone portrait first.
 ##
 ## Top: a key per good (its colour, name and, if you carry it, how many) and an overview key. The overview lists
 ## every good, the biggest risers over OVERVIEW_DAYS first, the biggest fallers last, each with its 30-day line. A
@@ -439,7 +440,6 @@ func open(g: int, s: String) -> void:
 	_days.clear()
 	show()
 	_fit()
-	_port_under(true)
 	if main.state != Main.S.PORT and not get_tree().paused:
 		get_tree().paused = true
 		_paused_game = true
@@ -451,23 +451,9 @@ func open(g: int, s: String) -> void:
 
 func close() -> void:
 	hide()
-	_port_under(false)
 	if _paused_game:
 		get_tree().paused = false
 		_paused_game = false
-
-
-## At a port the port's own panels are faded out under this one, so only the world shows through its glass (both
-## sets of see-through glass over each other read as a jumble); the port keeps its layout, so the view stays put.
-func _port_under(open_now: bool) -> void:
-	if main == null or main.hud == null or main.hud.port == null or Skins.use_v1:
-		return
-	main.hud.port.modulate.a = 0.0 if open_now and main.state == Main.S.PORT else 1.0
-
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_VISIBILITY_CHANGED and not visible:
-		_port_under(false)
 
 
 func _fit() -> void:
@@ -626,6 +612,8 @@ func _refresh_good(run: RunState, h: MarketHistory) -> void:
 		var p := ports[k]
 		var r: Dictionary = _port_rows[p]
 		_port_list.move_child(r["button"], k)
+		# to buy, only the ports that sell it (each sells six kinds at most, Data.stock); to sell, every port buys
+		(r["button"] as Control).visible = sell_first or Data.sells(p, g)
 		var pr := run.price(p, g)
 		var li := lines.find(p)
 		(r["button"] as Button).set_pressed_no_signal(li >= 0)
