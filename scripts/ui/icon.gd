@@ -66,7 +66,7 @@ static func button_text(k: String, text: String, sz := Vector2(200, 96), c: Colo
 ## down once from the render and kept, so it is sharp whatever the item's texture filter.
 const COIN_TEX := "res://assets/ui/coin/coin.png"
 const COIN_TEX_SMALL := "res://assets/ui/coin/coin_small.png"
-const COIN_SMALL_PX := 24
+const COIN_SMALL_PX := 40
 static var _coins := {}
 
 
@@ -83,7 +83,8 @@ static func coin_tex(px: float) -> Texture2D:
 
 ## Draws the coin on any canvas item, `r` its radius in that item's units (the old drawn coins' circle).
 static func draw_coin(ci: CanvasItem, at: Vector2, r: float, mod := Color.WHITE) -> void:
-	var px := r * 2.0 * ci.get_screen_transform().get_scale().x
+	# (true pixels: the canvas transform and the window's stretch, which get_screen_transform leaves out)
+	var px := r * 2.0 * ci.get_global_transform_with_canvas().get_scale().x * ci.get_viewport().get_final_transform().get_scale().x
 	ci.draw_texture_rect(coin_tex(px), Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), false, mod)
 
 

@@ -1059,11 +1059,7 @@ regeneration (`git checkout -- <file>`, then `--import`).
     pirate country included), and only in open space (`AMBUSH_OPEN`, 500 from any planet's or sun's surface).
   - **The robbery is a chase** (`Piracy._flee`): the trader runs nearly straight ahead of you at `CHASE_K` (0.72; you close to ~60-75 m) of
     your top speed, weaving `WEAVE` (0.3 rad), away from any planet or sun nearer than `OPEN_SPACE` (500). Its shield (`TRADER_SHIELD` 160, freighters 230) lasts ~4.7 s of
-    your aimed fire on day one. When it breaks it pleads at once ("Take it. Let us go." on a small hologram card in its
-    house's colour beside it on screen, following it: `Fight.say`, `_Plea`, the notice projector's look and
-    `holo_screen.gdshader`, mode 0; right of the ring, else left, else above, 50 units in from the sides, inside the
-    play band; never touched; for `PLEA_SLOW` + 0.5 s, gone at once when the ship dies or leaves; 34 units, 17 px at
-    360 wide; the coordinator, 2026-12-23) and drops a card, crawls for `PLEA_SLOW` (3 s), and no shot ends it for
+    your aimed fire on day one. When it breaks it pleads at once and drops a card, crawls for `PLEA_SLOW` (3 s), and no shot ends it for
     `PLEA_GRACE` (1 s); left alone `LET_GO` (5 s) it runs for good. Killed: fireball, flash and ring of fire, its
     cards hung in a ring `RING_R` (16) round the wreck (`_ring`), drawn in toward you as you near (`DRAW_IN`), then each flies in an arc to the tail of your line
     (`CardTow.fly`'s `arc`) with a small flash where it leaves and where it joins; loose
