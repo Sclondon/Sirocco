@@ -1,9 +1,9 @@
 class_name DeskHook
 extends Node
 ## The 3D trade desk (scripts/ui/trade_desk.gd, a8452's TradeDesk) hooked into the port in place of the trade page's
-## tray, lip, strip keys, header and tabs. Behind a switch, OFF by default, while the desk's look is finished
-## (the coordinator, 2026-12-23: "hook it up now behind a switch, off by default, so that the finish can change under
-## it"): `DeskHook.ON`, or `-- --desk` on any run. PortUI makes one in _ready when it is on; nothing else changes then.
+## tray, lip, strip keys, header and tabs. Behind a switch (`DeskHook.ON`, or `-- --desk` on any run), built off
+## while the desk's look was finished and ON since 2026-12-23 (the coordinator: for the release after the one frozen
+## at b5ddf82). `-- --no-desk` gives the old page. PortUI makes one in _ready when it is on; nothing else changes then.
 ## What it does each frame: lays the desk out (upright as modelled, the tray's arch over the hand's tray; sideways the
 ## tray behind the hand and the foot under the side column), stands the hand's feet on the desk's lip
 ## (TradeExchange.feet_lift), puts the deal row's keys where the old ones are, lights the open page's key, shows the
@@ -12,7 +12,7 @@ extends Node
 ## key (pages, leave, accept, sets, sort). The spice globe: a spice card dragged onto it dissolves into the tank
 ## (TradeExchange.drop_globe), a tap on it opens burning (pick a spice card, confirm).
 
-static var ON := false
+static var ON := true
 
 var port: PortUI
 var ex: TradeExchange
@@ -26,7 +26,8 @@ var _sig: Array = [] # what the last layout was laid from (laid again only when 
 
 
 static func wanted() -> bool:
-	return ON or OS.get_cmdline_user_args().has("--desk")
+	var args := OS.get_cmdline_user_args()
+	return (ON or args.has("--desk")) and not args.has("--no-desk")
 
 
 func _init(p: PortUI) -> void:
