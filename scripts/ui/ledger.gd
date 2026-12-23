@@ -32,7 +32,7 @@ const FOOT := [0.42, 0.82]
 ## for the stagger; its card before the figures).
 const INDENT := [0.2, 0.27]
 ## The card back: its height over the digits' height, its width over its height, its tilt (radians).
-const CARD_H := 1.35
+const CARD_H := 1.62
 const CARD_W := 0.62
 const CARD_TILT := 0.12
 ## Of the digits' height: the margin round them, the gap between symbol and number. DIGIT: the font size over the
@@ -238,7 +238,9 @@ func _draw() -> void:
 		draw_set_transform(mid, CARD_TILT, Vector2.ONE)
 		var r := Rect2(-cw * 0.5, -ch * 0.5, cw, ch)
 		draw_rect(r.grow(maxf(1.0, c * 0.06)), Color(0.05, 0.03, 0.02, 0.85))
-		draw_texture_rect(back, r, false, Color(1.0, 0.55, 0.5) if _full else Color.WHITE)
+		# the back lifted (it is dark on the dark glass) and a thin bright gold edge, so it reads as a card
+		draw_texture_rect(back, r, false, Color(2.0, 1.4, 1.2) if _full else Color(1.9, 1.75, 1.45))
+		draw_rect(r, Color(1.0, 0.82, 0.45), false, maxf(1.0, c * 0.07))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	for k in LINES.size():
 		var x := _tx(k)
