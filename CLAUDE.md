@@ -1459,6 +1459,12 @@ regeneration (`git checkout -- <file>`, then `--import`).
   sets a free course to it and `FlightOverlay.hunting` keeps the course on the band as it flies (until it is caught
   or gone or another course is set). In flight a red ring and an edge arrow (markers.gd); the radar mark is the
   glass's owner's (af50). Check: scratchpad notes_check.gd. Claude's look.
+  **The chart draws in batches** (2026-12-23, a39bb measured 685 draws with it open, ~527 from its own canvas): every
+  shape on the chart goes through `_c_circle`, `_c_arc`, `_c_line`, `_c_polyline`, `_c_colored_polygon`, `_c_rect`,
+  `_c_primitive` (text and textures through `_c_string`, `_c_texture_rect_region`...); inside `_draw` they are gathered
+  as triangles and drawn once a stage by `_flush` (`canvas_item_add_triangle_array`), text and textures after the
+  stage's shapes. Never call `draw_*` on the chart directly; anything else drawing onto it calls `_flush()` first.
+  Open chart 191 draws in all at 390x844 (flight 180), zoomed in 80. Claude's pick.
   **The flight overlay** (the user, 2026-12-23: "There should be a way to toggle on a trade route and territory
   overlay while you fly around"): `scripts/fx/flight_overlay.gd` (`FlightOverlay`, `Hud.overlay`). The console's
   View key (under the radar) and O step it: off, trade routes, territory, both; kept in `user://settings.cfg`. The
