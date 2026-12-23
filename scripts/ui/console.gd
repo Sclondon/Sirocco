@@ -239,6 +239,9 @@ func _throw(on: bool) -> void:
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
+		# (the projection settles even while the desk is hidden, so it never comes back dark)
+		_proj = _box_projection()
+		_proj_off = 1.0 if _proj > 0.0 else 0.0
 		screen.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		if _stick_touch != -1 or _fire_touch != -1 or _lever_touch != -1:
 			release()
@@ -689,7 +692,25 @@ func glass_radius() -> float:
 	return r
 
 
+## What is projecting now, read off the box itself each frame, not trusted from paired project() calls: the glass
+## once went black and stayed black (no sweep, no marks, no land key) after a run of boxes (robbed, towed, a hail
+## answered), so the picture is off only while an encounter box is really on screen with its beam out.
+func _box_projection() -> float:
+	var box: Node = main.talk if main != null and "talk" in main else null
+	if box == null or not is_instance_valid(box) or not box.is_inside_tree() or not (box as CanvasItem).is_visible_in_tree():
+		return 0.0
+	var k = box.get("_projected")
+	return clampf(float(k), 0.0, 1.0) if k != null else 0.0
+
+
 func _step_proj(delta: float) -> void:
+	var live := _box_projection()
+	if absf(live - _proj) > 0.001:
+		_proj = live
+		var c = main.talk.get("_holo") if live > 0.0 else null
+		if c is Color:
+			_proj_col = c
+		queue_redraw()
 	var want := 1.0 if _proj > 0.0 else 0.0
 	if _proj_off != want:
 		_proj_off = move_toward(_proj_off, want, delta / PROJ_FLICK)
