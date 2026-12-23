@@ -26,6 +26,7 @@ var hull_k := -1 # --hull=<name>: the starting ship
 var _near := {}
 var planning := false # the "planner" style: a captain that keeps pairs and threes toward the big hands
 const BIG := ["four", "full_house", "court", "run5", "flush5"]
+var derelicts := 0.0 # --derelicts=N: distress-signal cards picked up a run (Derelicts: a fresh card by its RANK_W, a trap's the better of two; each costs a day's detour)
 var use_stations := true # --no_stations: the bots ignore the stations' tables (to compare)
 var station_stops := 0 # landings at a station, all styles
 var station_buys := 0 # cards bought off a station's table
@@ -64,6 +65,8 @@ func _init() -> void:
 			RunState.CAMP_K = Array(a.substr(9).split(",")).map(func(x): return float(x))
 		elif a.begins_with("--drive="):
 			RunState.CAMP_DRIVE = float(a.substr(8))
+		elif a.begins_with("--derelicts="):
+			derelicts = float(a.substr(12))
 		elif a == "--no_stations":
 			use_stations = false
 		elif a.begins_with("--station_w="):
@@ -298,6 +301,24 @@ func _play(st: String, seed_: int, sets: Dictionary, ev: Dictionary, sd := 0) ->
 				run.gold - g0, run.gold, run.hand.size(), run.capacity(), _hand_text(run), Data.planet_name(q), d, used])
 		run.advance(_days_for(run, d) + crawl)
 		p = q
+		if derelicts > 0.0 and rng.randf() < derelicts * (_days_for(run, d) + crawl) / float(RunState.days_total) and run.space() > 0:
+			var trap := rng.randf() < Derelicts.TRAP_SHARE
+			var best := 2
+			for k in (2 if trap else 1):
+				var tot := 0.0
+				for x in Derelicts.RANK_W:
+					tot += x
+				var u := rng.randf() * tot
+				for j in Derelicts.RANK_W.size():
+					u -= float(Derelicts.RANK_W[j])
+					if u <= 0.0:
+						best = maxi(best, j + 2)
+						break
+			run.hand.append(Cards.make(rng.randi() % Cards.SUITS.size(), best))
+			run.hand_from.append([-1, run.day, 0])
+			run._sync()
+			run.advance(1.0) # (the detour)
+			ev["derelict"] = int(ev.get("derelict", 0)) + 1
 		if pirate:
 			_rob(run, p, rng, ev)
 		while mark <= int(run.day) and mark <= days:
