@@ -31,6 +31,7 @@ var _mat: ShaderMaterial
 var fake := false # made-up hands for traders without one (the look, before the trading rules give them)
 var _tilt := {} # card -> its turn about the view axis now (eased to its place's side: left, right, left...)
 var attached := {} # key -> {node, hand (the live array), model, dim}: towing out of the lanes
+const LOOSE_H := 8.0 # a loose card's height (m): big enough to read as cards from a fight's distance
 var loose := {} # book id -> {at, offs, pts, t, life}: a wreck's cards drifting
 signal card_arrived(card: int, screen: Vector2) # a burn_into flight has reached its screen point (flash there)
 var cut_tail := 0 # cards at the tail not drawn (Piracy: the hand leaving one by one when you are downed)
@@ -126,7 +127,7 @@ func _process(delta: float) -> void:
 		var hand: Array = e.hand
 		if hand.is_empty() or not n.visible:
 			continue
-		i = _tow(mm, i, key, n, String(e.model), hand, cam, delta, bool(e.get("dim", false)))
+		i = _tow(mm, i, key, n, String(e.model), hand, cam, delta, bool(e.get("dim", false)), float(e.get("k", -1.0)))
 	# loose cards drifting by a wreck, glowing (Piracy scoops them)
 	for id in loose.keys():
 		var lw: Dictionary = loose[id]
@@ -145,7 +146,7 @@ func _process(delta: float) -> void:
 		lw.pts = pts
 		var glow := 0.75 + 0.25 * sin(float(lw.t) * 3.0)
 		var fade := clampf((float(lw.get("life", 60.0)) - float(lw.t)) / 5.0, 0.0, 1.0)
-		i = _draw_loose(mm, i, pts, cards, 5.0, cam, glow * fade)
+		i = _draw_loose(mm, i, pts, cards, LOOSE_H, cam, glow * fade)
 	# the player's hand
 	if flying and main.run != null and main.ship != null and main.ship.visible and main.ship.model != null \
 			and main.ship.model.visible:
@@ -445,8 +446,8 @@ func _lay_tilt(card: int, place: int, delta: float) -> float:
 
 ## One ship's towed line: hand behind node n (its model's length sets the card size), a little below the hull so the
 ## line reads under it from behind; laid left, right, left like the player's. Remembered in lines[key] for hits.
-func _tow(mm: MultiMesh, i: int, key, n: Node3D, model: String, hand: Array, cam: Camera3D, delta: float, dim := false) -> int:
-	var len := _length(model, n) * n.scale.x
+func _tow(mm: MultiMesh, i: int, key, n: Node3D, model: String, hand: Array, cam: Camera3D, delta: float, dim := false, own_k := -1.0) -> int:
+	var len := _length(model, n) * (n.scale.x if own_k < 0.0 else own_k) # (k: a size of its own, not the node's: a fight draws ships larger, not their cards)
 	var h := len * TRADER_CARD
 	var back := n.global_basis.z.normalized() # (the model's nose is -Z: back is +Z)
 	var anchor := n.global_position + back * len * 0.5

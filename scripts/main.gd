@@ -1616,6 +1616,8 @@ func _follow_cam(delta: float, snap: bool) -> void:
 	var k := pow(ship_size(), 0.75) * 0.88
 	var pitch := deg_to_rad(clampf(cam_pitch if portrait else cam_pitch - 10.0, 2.0, 85.0))
 	var dist: float = CAM_DIST[0 if portrait else 1] * k
+	var fr := lanes.piracy.fight.frame() if lanes != null and lanes.piracy != null and not ship.sphere else Vector2(1.0, 0.0)
+	dist *= fr.x # (a fight: drawn back a little and turned toward the target, so both are in view: Fight.frame)
 	var down := minf(pitch + deg_to_rad(cam_below if portrait else CAM_BELOW_WIDE), deg_to_rad(89.0))
 	var back := dist * cos(down)
 	var up := gates.cam_up(dist * sin(down), ship.position) # low enough to pass through a gate
@@ -1623,6 +1625,8 @@ func _follow_cam(delta: float, snap: bool) -> void:
 	cam.keep_aspect = Camera3D.KEEP_WIDTH if portrait else Camera3D.KEEP_HEIGHT
 	cam.fov = 62.0 + (fold.fov_add() if fold != null else 0.0)
 	var f := _lagged_forward(delta, snap)
+	if fr.y != 0.0:
+		f = f.rotated(Vector3.UP, fr.y)
 	# over a planet the camera's up is the ship's (eased to the planet's radius), so it rides behind and above
 	# with the planet's curve filling the lower view
 	var cu := ship.up if ship.sphere else Vector3.UP
@@ -1795,28 +1799,16 @@ func _spawn_bullet(pos: Vector3, vel: Vector3, mine: bool, dmg: float) -> void:
 func _fire_player() -> void:
 	var f := ship.forward()
 	var dir := f
-	var target: Pirate = null
-	var best_a := 0.4
-	var marks: Array = pirates.duplicate()
-	if lanes != null and lanes.skirmish != null:
-		marks.append_array(lanes.skirmish.ships()) # (a skirmish near you: the player may join in)
-	if lanes != null and lanes.piracy != null:
-		marks.append_array(lanes.piracy.ships()) # (ships you have fired on; aim never picks a peaceful one)
-	for p: Pirate in marks:
-		var to := p.position - ship.position
-		if to.length() > 230.0:
-			continue
-		var a := f.angle_to(to)
-		if a < best_a:
-			best_a = a
-			target = p
 	var shot_speed := 150.0 + ship.speed
-	if target != null:
-		var t := target.position.distance_to(ship.position) / shot_speed
-		dir = (target.position + target.forward() * target.speed * t - ship.position).normalized()
 	var side := ship.right() * (1.0 if rng.randf() < 0.5 else -1.0)
 	# (from the carrier's bow, off to one side of its beam)
-	_spawn_bullet(ship.position + f * _half.z * 0.9 + side * _half.x * 0.6, dir * shot_speed, true, run.gun_damage())
+	var from := ship.position + f * _half.z * 0.9 + side * _half.x * 0.6
+	# aim help (Fight): led to the target within a wide cone of the nose, so the stick needs only rough aim
+	var aimed := lanes.piracy.fight.aim(from, shot_speed) if lanes != null and lanes.piracy != null else Vector3.ZERO
+	if aimed != Vector3.ZERO:
+		dir = aimed
+	_spawn_bullet(from, dir * shot_speed, true, run.gun_damage())
+	bullets[-1]["aimed"] = aimed != Vector3.ZERO # (it bends a little toward the target on its way: Fight.bend)
 
 
 ## A fighter's shot (scripts/wing.gd): an ordinary bullet of the player's side.
@@ -1835,12 +1827,14 @@ func _step_bullets(delta: float) -> void:
 	for i in range(bullets.size() - 1, -1, -1):
 		var b: Dictionary = bullets[i]
 		var n: Node3D = b["node"]
+		if b["mine"] and lanes != null and lanes.piracy != null:
+			lanes.piracy.fight.bend(b, delta)
 		n.position += (b["vel"] as Vector3) * delta
 		b["life"] = float(b["life"]) - delta
 		var hit := false
 		if b["mine"]:
 			for p in pirates:
-				if p.position.distance_to(n.position) < 4.5:
+				if p.position.distance_to(n.position) < Fight.hit_reach(p):
 					if lanes != null and lanes.piracy != null:
 						lanes.piracy.strike(p, float(b["dmg"])) # (its shield first, then the hit ends it)
 					else:
@@ -1849,7 +1843,7 @@ func _step_bullets(delta: float) -> void:
 					break
 			if not hit and lanes != null and lanes.skirmish != null and lanes.skirmish.hit(n.position, float(b["dmg"])):
 				hit = true
-			if not hit and lanes != null and lanes.piracy != null and lanes.piracy.hit(n.position, float(b["dmg"])):
+			if not hit and lanes != null and lanes.piracy != null and lanes.piracy.hit(n.position, float(b["dmg"]), bool(b.get("aimed", false))):
 				hit = true # (any ship, its towed cards, a wreck's loose cards: Piracy)
 		elif wing.hit(n.position, float(b["dmg"])):
 			hit = true # (a fighter in the way)
@@ -1885,9 +1879,17 @@ func _step_pirates(delta: float) -> void:
 			mark.y = 0.0
 			mark_vel = f["vel"]
 			p.gap = 8.0
-		var fire := p.step(delta, mark, mark_vel)
+		var may_fire := true
+		if f.is_empty() and lanes != null and lanes.piracy != null:
+			# raiders attack in turns from ahead, a run-in and a break, the rest waiting where you can see them (Fight)
+			var mk: Array = lanes.piracy.fight.mark_for(p, delta)
+			mark = mk[0]
+			mark_vel = mk[1]
+			may_fire = mk[2]
+		var fire := p.step(delta, mark, mark_vel) and may_fire
 		_push_out(p, 5.0)
 		if fire:
+			mark = ship.position # (a run-in fires at you)
 			var t := p.position.distance_to(mark) / 130.0
 			var aim := (mark + mark_vel * t * 0.7 - p.position).normalized()
 			_spawn_bullet(p.position + p.forward() * 3.0, aim * 130.0, false, p.damage)

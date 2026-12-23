@@ -951,7 +951,7 @@ regeneration (`git checkout -- <file>`, then `--import`).
   `GRACE` (1 s) in which nothing hits; red only at the screen's edges, between the top bar and the console's top
   (`_Eye.edge`, never over the desk or words), pulsing gently and fading as the shield refills, gone when it is full.
   Down, any hit on the ship or its towed hand is the last: `player_downed(by)` plays the hand leaving first
-  (`DOWN_TIME` 1.2 s, nothing else hits, the ship slows to a stop): card by card from the tail (`CardTow.cut_tail`)
+  (`DOWN_TIME` 2.6 s; since the fight rebuild it is played as one moment, below): card by card from the tail (`CardTow.cut_tail`)
   each flies to the nearest pirate (by "pirate") or burns; then `Main._wrecked(by)` calls `run.downed` (the pirates'
   book or the burn, the tow, the run's end if `RunState.END_ON_DOWN`) and the box. Enemy bullets carry `by`
   ("pirate", "patrol"). **The thieves can be hunted**: the new book is `Piracy.stolen`, the band flying on at
@@ -980,6 +980,45 @@ regeneration (`git checkout -- <file>`, then `--import`).
   `HUNT_GAP` (90 s) of free flight while `run.bounty >= 1`. No pirate bands within 2500 of home in the first 5 days
   (`Traffic.SAFE_DAYS`, `SAFE_REACH`, the coordinator's call). Touch controls unchanged. Check `tools/piracy_check.gd`
   (a trader shot down, its plea and call, scooping; the shield, the grace, a band of three to downed; fails 0; `--clip` films the robbery from the first shot to the scoop and being downed).
+  Numbers Claude's.
+  **The fight on a phone** (the coordinator's brief, 2026-12-23, after the user called the first robbery film
+  "complete nonsense ... just driving in a circle shooting"): `scripts/fight.gd` (`Fight`, `Lanes.piracy.fight`).
+  After the usual targeting of chase-camera space shooters (a locked target ring, an off-screen arrow, a target
+  picked in a cone ahead, aim help that leads and bends shots, a camera framing you and the target; no source
+  documents Freelancer's or Everspace's own HUD):
+  - **One target**: the hostile ship nearest the nose within 0.7 rad and 320 m, kept while it lives and is within
+    480 m. A short tap on any ship drawn on screen picks it instead (`_input`, `ship_at`), a peaceful trader too, so
+    you can choose to rob it. Firing on a marked lane trader hands the mark to the victim. The mark (`_Mark`, its
+    own CanvasLayer): a ring round the ship as drawn, its shield as an arc round the ring, an arrow at the edge of
+    the play band when it is off screen. Markers' own ring is a03f647's (told to skip `fight.target`).
+  - **Drawn large**: hostile ships and victims in a fight are scaled at least `K` (1.5) and enough to be `MIN_PX`
+    (70) long on screen, at most `K_MAX` (8), eased (`fight_k`, `length_of`). Their towed cards keep their own size
+    (the tow's `k`). Hit reach grows with the scale (`hit_reach`).
+  - **Aim help** (`aim`, `bend`): your shots lead the target within 0.8 rad and 320 m and bend toward it at up to
+    1.6 rad/s. An aimed shot passes over its target's own towed cards to the hull (`Piracy.hit(..., aimed)`): in a
+    chase the cards stream back between you, and the shots burned the prize. Cards burn to shots fired with no mark.
+  - **Raiders in turns** (`mark_for`, called by Main's `_step_pirates`): one makes a run at you (60% of its speed,
+    firing 0.3x its interval), breaks off to its side at 1.3 gaps or after 6 s, and the next starts as it breaks; the
+    rest wait at stations 150 ahead, either side. A day-one band of three on a still ship takes the shield in ~19-21 s
+    now (was 7-10 s with all three at once); piracy_check's floor (6 s) still holds.
+  - **The robbery is a chase** (`Piracy._flee`): the trader runs nearly straight ahead of you at `CHASE_K` (0.85) of
+    your top speed, weaving `WEAVE` (0.3 rad), away from any planet or sun nearer than `OPEN_SPACE` (500). When
+    its shield breaks it pleads at once and drops a card, crawls for `PLEA_SLOW` (3 s), and no shot ends it for
+    `PLEA_GRACE` (1 s); left alone `LET_GO` (5 s) it runs for good. Killed: fireball, flash and ring of fire, its
+    cards hung in a ring `RING_R` (16) round the wreck (`_ring`), drawn in toward you as you near (`DRAW_IN`); loose
+    cards are drawn `CardTow.LOOSE_H` (8 m) high.
+  - **Patrols answer later**: a seen deed brings at most `ANSWER_MAX` (2) of that side's warships, `ANSWER_WAIT`
+    (10 s) later, from out of sight ahead and to one side (`_answers_step`).
+  - **Being robbed is one moment** (`player_downed`, `_downing`, `_Cine`): the game holds (Main's POPUP state,
+    every shot cleared), the camera eases back to frame your ship and the thief (`_Cine`, process_priority 1000);
+    ONE pirate comes to the middle distance ahead, large, and throws a line of light onto your cable (`fight.beam`);
+    the cards fly one by one but all in view (0.7-1.5 s) into a line behind it; it turns and flies off (from 1.7 s);
+    the box at 2.6 s. Shot down by anyone else the hand burns card by card.
+  - The camera (`frame()`, read by Main's `_follow_cam`; a785 told): up to 1.3x back with the target far, turned
+    toward it at most 0.3 rad at 0.45 rad/s, eased in and out, never a swing.
+  - Film: `tools/rob_clip.gd` (fake thumbs only: a thumb on the stick steers, a tap marks, fire is held; the ship's
+    place and heading are set once, at the start behind a lane trader in open space; true speed; frames every 0.5 s in
+    `half/` and every 2nd frame in `all/`). Clips of play are made only this way (the coordinator, 2026-12-23).
   Numbers Claude's.
 - **Spice is fuel** (the user, 2026-12-21; DESIGN.md "Spice is fuel"): `RunState.fuel` / `fuel_max()` / `dry()` /
   `burn()` / `fill(p)` / `fill_cost(p)` / `tow_cost(d)`, `Data.burn`, `Data.SPICE`, `Data.spice_worlds()`,
