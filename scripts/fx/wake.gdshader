@@ -114,10 +114,10 @@ void fragment() {
 		float hw = ribbon_base + ribbon_wide * (1.0 - exp(-back / ribbon_spread));
 		float across = ax * hw;
 		float crest = 0.74 * hw;
-		float arm_w = 3.0 + back * 0.04;
-		float arm = exp(-pow((across - crest) / arm_w, 2.0));
+		float arm_w = 3.0 + back * 0.07; // spreading behind...
+		float arm = exp(-pow((across - crest) / arm_w, 2.0)) * 3.0 / (3.0 + back * 0.012); // ...and dimming as it does, so the arms dissolve instead of narrowing to blades
 		float arm_wide = exp(-pow((across - crest) / (arm_w * 1.8), 2.0)); // the foam spilling off each crest
-		float churn_w = 2.5 + back * 0.08;
+		float churn_w = 2.5 + back * 0.1;
 		float churn = exp(-pow(across / churn_w, 2.0)) * (0.4 + 0.6 * exp(-back / 450.0));
 		float churn_wide = exp(-pow(across / (churn_w * 2.0), 2.0));
 		float inside = 1.0 - smoothstep(0.6, 0.95, ax); // the stirred soup between the arms

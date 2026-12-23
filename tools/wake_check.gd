@@ -26,10 +26,13 @@ func _shot(name: String) -> void:
 
 
 ## One frame, now and then a hitch (a slow phone frame); with clip, the frame is saved.
-func _tick(clip := false) -> void:
+func _tick(clip := false, full := "") -> void:
 	if _rng.randf() < 0.1:
 		OS.delay_msec(_rng.randi_range(60, 140))
 	await process_frame
+	if full != "":
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("%s/%s.png" % [out, full])
 	if clip:
 		await RenderingServer.frame_post_draw
 		var img := root.get_texture().get_image()
@@ -66,7 +69,7 @@ func _run() -> void:
 		await _tick()
 	main.fold.toggle()
 	for i in 40:
-		await _tick()
+		await _tick(false, "start_%02d" % i if i < 24 else "")
 	await _shot("straight")
 	Input.action_press("turn_right")
 	for i in 70:
@@ -78,8 +81,8 @@ func _run() -> void:
 		await _tick(true)
 	if main.fold.mode != FoldDrive.F.IDLE:
 		main.fold.toggle() # drop out
-	for i in 12:
-		await _tick(true)
+	for i in 30:
+		await _tick(true, "end_%02d" % i)
 	await _shot("after_fold")
 	print("clip frames ", _n, " fold mode ", main.fold.mode)
 	quit()

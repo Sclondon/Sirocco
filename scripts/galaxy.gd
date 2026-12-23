@@ -99,6 +99,7 @@ const RIBBON_MAX := 200 # cross-sections kept at most
 const RIBBON_INNER := 0.85 # in a turn the inner side reaches at most this share of the turn's radius (never folds)
 const RIBBON_EASE := 0.4 # that limit eases in and out by at most this much across per unit along
 const RIBBON_ROUND := 14.0 # and meets the half-width in a curve about this wide
+const RIBBON_BLEND := 90.0 # the strength along the strip is softened over about this far
 const RIBBON_COLS := [-1.0, -0.86, -0.74, -0.37, 0.0, 0.37, 0.74, 0.86, 1.0] # across, share of the half-width
 var _ribbon: MeshInstance3D
 ## The ribbon's cross-sections, oldest first, each laid once where the stern passed and never moved after: where
@@ -653,6 +654,16 @@ func _build_ribbon(pos: Vector3, fwd: Vector3, speed: float, now_w: float) -> vo
 	if n < 2 or total < RIBBON_STEP:
 		_ribbon.hide()
 		return
+	# where the strength changes in a few units (the ship slowing at a drop-out, speeding up at a start), dim the bright
+	# side toward the change over about RIBBON_BLEND (a blurred copy, kept only where it is lower), so the folded V
+	# dissolves at its ends instead of a straight cut, and never lends its light to the narrow slow stretch beside it
+	var soft := alpha.duplicate()
+	for k in range(1, n):
+		soft[k] = lerpf(soft[k], soft[k - 1], exp(-pts[k].distance_to(pts[k - 1]) / RIBBON_BLEND))
+	for k in range(n - 2, -1, -1):
+		soft[k] = lerpf(soft[k], soft[k + 1], exp(-pts[k].distance_to(pts[k + 1]) / RIBBON_BLEND))
+	for k in n:
+		alpha[k] = minf(alpha[k], soft[k])
 	var any := false
 	for v in alpha:
 		any = any or v > 0.01
@@ -712,7 +723,7 @@ func _build_ribbon(pos: Vector3, fwd: Vector3, speed: float, now_w: float) -> vo
 			uvs[k * cols + j] = Vector2(0.5 + 0.5 * across / hw, back[k])
 			# red: how far in from the side it really ends at (a turn can cut one short), for the shader to fade the edge
 			var inn := (across + a) if f < 0.0 else (b - across)
-			colors[k * cols + j] = Color(clampf(inn / (0.12 * hw + 6.0), 0.0, 1.0), 1.0, 1.0, alpha[k])
+			colors[k * cols + j] = Color(clampf(inn / (0.3 * hw + 10.0), 0.0, 1.0), 1.0, 1.0, alpha[k])
 	# one winding, seen from above (the play camera always is; the wake settles before an orbit): clockwise as seen
 	var idx := PackedInt32Array()
 	idx.resize((n - 1) * (cols - 1) * 6)
