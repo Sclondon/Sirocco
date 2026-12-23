@@ -1110,7 +1110,8 @@ regeneration (`git checkout -- <file>`, then `--import`).
     through `Voice.say`) on a small hologram card in its house's colour that the ship projects above itself (the
     user, 2026-12-23: "They should project it above their head"): `Fight.say`, `_Plea`, the notice projector's look
     (`holo_screen.gdshader` mode 0) and a cone of light from the hull up through the target ring (mode 1, a785's
-    `TalkBox.draw_cone`). Centred over the ship, slid sideways only as far as the screen needs (50 units in from the
+    `TalkBox.draw_cone`), in the encounter box's ornate frame (shape 2, a785's small-form settings: arch 8, notch
+    8, glow 8 px, words 22 in; the cone meets the glass between the scoops). Centred over the ship, slid sideways only as far as the screen needs (50 units in from the
     sides), the cone leaning with it; near the top bar it goes as high as it may and the cone shortens to 14 units;
     only then beside the ship (the side away from its towed cards first), then below. It opens as a light at the hull,
     the cone rising, the card unfolding up from its lower edge (0.55 s), and folds back the same way; for
@@ -1148,16 +1149,25 @@ regeneration (`git checkout -- <file>`, then `--import`).
   hearing in 45 s puts "Distress signal" on the projector. `signals()` ({id, pos, left, life}, heard and live, never
   a trap flag) feeds the star chart (a03f647's beacons, a course is a point course); `nearby()` the radar. Built
   within `BUILD` (1050), sized by FarSize: a dead ship of the fleet or the houses' designs, `SIZE` 46 m, every
-  material copied with its colour scorched and emission 0 (same programs), listing and tumbling, plates drifting;
-  smoke as additive `neb_puff` sprites trailing off behind its drift, sparks in bursts with a flicker on the hull, a
-  small flash inside now and then, all only within `FX_NEAR` (420); far off a dim glint. One card turns beside it in
+  material copied with its colour scorched and emission 0 (same programs), listing and tumbling, plates and cables
+  adrift. **The look is `scripts/fx/wreck_fx.gd`** (`WreckFx`; the coordinator, 2026-12-23: "sparking smoking ships",
+  unmistakable): smoke from two or three breaks, light not dark (dark smoke doesn't show on black space), warm by the
+  fire and cooling to a grey-blue rim, a trail two to three hull lengths long, one MultiMesh drawn by the galaxy's
+  billboard program (`wake.gdshader` mode 0, as the nebula puffs; `top_y` high so nothing fades near the camera);
+  a flickering fire at each break; white-orange spark showers every 0.7-1.9 s thrown clear and falling off in arcs (a
+  second MultiMesh), a flicker on the hull; a crackling arc between torn plates every 3.5-8 s (Fx streak plumes); a
+  small flash inside; glowing torn edges and flickering windows on the hull; all only within `FX_NEAR` (420). Far
+  off a smudge of smoke kept a few pixels across with blinks of orange. Not done: cut and burnt hulls in Blender
+  (torn openings, missing pieces, scorch painted in): proposed, about half a day for three hulls and ~1.5-2.5 MB of
+  download, no new program. A course set to a signal is cleared when it ends ("Signal lost"). One card turns beside it in
   a glow (a "drift" book drawn by CardTow's loose cards; a fresh card, not from the ports' stocks: afd3's yes); flown
   into it swings onto your line; a full hold leaves it there and shows "Hold full". Solid: the player is pushed off,
   free ships steer round it (appended to `Solids.near`).
   **Traps** (`TRAP_SHARE` 0.25, none near home before `Traffic.SAFE_DAYS`): a band of two (three after day 40) lies
   dark beyond the wreck as seen from where you came; taking the card or coming within `SPRING` (140) lights them and
   they attack at once, no hail and no box (a box never opens in a fight; an ambush doesn't talk). Tells, always true:
-  thin smoke in an even beat, sparks in a 1.5 s beat, a clean hull (dimmed grey, no scorch), a faint red glint at
+  one break with thin smoke in an even beat and a short trail, small sparks in a 1.5 s beat, no fire glow worth the
+  name, no embers, windows, arcs, flashes or debris, a clean hull (dimmed grey, no scorch), a faint red glint at
   each pirate's stern. The prize is rolled twice, the better kept. Card odds `RANK_W` (low common, spices ~13%, the
   Ace ~0.6%). Cost: two wrecks near, ~+0.7-1.5 ms a frame at 390x844 on the desktop. Signals for sound: `spark`,
   `flash`, `taken`, `sprung`. `tools/derelict_shots.gd` (stills near, middling, far, a trap beside a real one;

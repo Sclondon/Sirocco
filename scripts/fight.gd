@@ -458,7 +458,9 @@ class _Mark extends Control:
 			return
 		var main := fight.main
 		var cam := main.cam
-		var top := 0.0 # (no top strip since 2026-12-23)
+		var top := 0.0
+		if main.hud != null and main.hud.top_bar != null:
+			top = main.hud.top_bar.get_global_rect().end.y
 		var bottom: float = main.hud.console.top() if main.hud != null and main.hud.console != null else size.y
 		if not fight.beam.is_empty() and is_instance_valid(fight.beam.from):
 			var a := cam.unproject_position((fight.beam.from as Node3D).global_position)
@@ -532,8 +534,11 @@ func shield_of(n: Node3D) -> Vector2:
 ## Text at 34 units (17 px on a 360-wide phone).
 class _Plea extends Control:
 	const FS := 34
-	const PAD := 20.0
+	const PAD := 22.0 # (the words this far in from the glass's sides: a785's ornate frame)
 	const H := 70.0
+	const ARCH := 8.0 # the ornate frame (holo_screen shape 2, a785's settings for a 34-unit card): the arch's rise,
+	const NOTCH := 8.0 # ... the scooped corners' radius (units), and the outer glow round the glass (px)
+	const GLOW_PX := 8.0
 	const OPEN := 0.55 # (seconds from nothing to the card open: light, cone, card)
 	const SIDE := 50.0 # (clear of the arrows at the screen's sides: Markers' course arrow, the mark's own)
 	const EDGE := 70.0 # (inside the play band's edges, where the off-screen arrows stand)
@@ -588,6 +593,9 @@ class _Plea extends Control:
 		_m.shader = sh
 		_m.set_shader_parameter(&"mode", 0.0)
 		_m.set_shader_parameter(&"glass", 0.72)
+		_m.set_shader_parameter(&"shape", 2.0)
+		_m.set_shader_parameter(&"arch_w", 0.18)
+		_m.set_shader_parameter(&"bright", 1.0)
 		_card = Control.new()
 		_card.mouse_filter = MOUSE_FILTER_IGNORE
 		_card.material = _m
@@ -639,7 +647,9 @@ class _Plea extends Control:
 			return
 		# where the ship is drawn, and the ring round it (Fight._Mark: ring at rad + 6, ticks out to rad + 15)
 		var vp := get_viewport_rect().size
-		var top := 0.0 # (no top strip since 2026-12-23)
+		var top := 0.0
+		if fight.main.hud != null and fight.main.hud.top_bar != null:
+			top = fight.main.hud.top_bar.get_global_rect().end.y
 		var bottom: float = fight.main.hud.console.top() if fight.main.hud != null and fight.main.hud.console != null else vp.y
 		var c := Vector2(vp.x * 0.5, (top + bottom) * 0.5)
 		var rad := 16.0
@@ -694,19 +704,19 @@ class _Plea extends Control:
 		match pick:
 			"r":
 				_to = Vector2(cr.position.x, cr.get_center().y)
-				_to_half = size.y * 0.5
+				_to_half = size.y * 0.5 - NOTCH
 				dir = Vector2.RIGHT
 			"l":
 				_to = Vector2(cr.end.x, cr.get_center().y)
-				_to_half = size.y * 0.5
+				_to_half = size.y * 0.5 - NOTCH
 				dir = Vector2.LEFT
 			"down":
-				_to = Vector2(cr.get_center().x, cr.position.y)
-				_to_half = size.x * 0.5
+				_to = Vector2(cr.get_center().x, cr.position.y - ARCH)
+				_to_half = size.x * 0.5 * 0.18 # (up into the arch's point)
 				dir = Vector2.DOWN
 			_:
 				_to = Vector2(cr.get_center().x, cr.end.y) # (leaning with the card when it slid sideways)
-				_to_half = size.x * 0.5
+				_to_half = size.x * 0.5 - NOTCH # (the glass's lower edge between the scoops)
 		_from = c + dir * rad * 0.3
 		_from_half = maxf(3.0, rad * 0.16)
 		_redraw()
@@ -768,10 +778,17 @@ class _Plea extends Control:
 			return
 		_m.set_shader_parameter(&"open", e)
 		_m.set_shader_parameter(&"col", col)
-		_m.set_shader_parameter(&"px", _card.size)
-		var sz := _card.size
+		# the ornate frame: the rect grown by the glow each side and the arch on top (a785's settings), in px for the shader
+		var zk := maxf(get_viewport().get_final_transform().x.x, 0.01) # (UI units to px)
+		var g := GLOW_PX / zk
+		var sz := _card.size + Vector2(2.0 * g, 2.0 * g + ARCH)
+		var o := Vector2(-g, -g - ARCH)
+		_m.set_shader_parameter(&"px", sz * zk)
+		_m.set_shader_parameter(&"pad", GLOW_PX)
+		_m.set_shader_parameter(&"arch", ARCH * zk)
+		_m.set_shader_parameter(&"notch", NOTCH * zk)
 		# up from its lower edge (the shader's own way), where the cone meets it
-		var pts := PackedVector2Array([Vector2.ZERO, Vector2(sz.x, 0), sz, Vector2(0, sz.y)])
+		var pts := PackedVector2Array([o, o + Vector2(sz.x, 0), o + sz, o + Vector2(0, sz.y)])
 		var uvs := PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
 		_card.draw_polygon(pts, PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE]), uvs)
 

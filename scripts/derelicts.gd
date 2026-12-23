@@ -9,10 +9,9 @@ extends Node
 ##   - Heard within HEAR of the ship (once heard it stays heard): `signals()` for the chart, never with a trap flag.
 ##     The first hearing in a while puts "Distress signal" on the notice projector.
 ##   - Built when the ship comes within BUILD: a dead ship of the fleet or the houses' designs, hull darkened and
-##     scorched, engines and lights out, listing and tumbling slowly, two or three plates drifting with it; smoke from
-##     a broken place in soft puffs that catch the light, sparks from it in short bursts with a flicker on the hull,
-##     now and then a small flash inside; far off a faint smoky glint with an occasional spark (FarSize's curve).
-##     All Fx sprites and the materials the models already have: no new shader, effects only within FX_NEAR.
+##     scorched, engines and lights out, listing and tumbling slowly, plates and cables adrift. Smoke, fire, sparks,
+##     arcs, embers, windows and the far smudge are WreckFx's (scripts/fx/wreck_fx.gd): no new shader, the close
+##     effects only within FX_NEAR. A course set to a signal is cleared when it ends ("Signal lost" if it fell silent).
 ##   - One card floats turning beside it in a soft glow (a "drift" book drawn by CardTow's loose cards). Fly into it
 ##     and it swings onto the end of your line; with a full hold it stays and "Hold full" shows.
 ##   - Traps (TRAP_SHARE): a pirate band lies dark beyond the wreck, engines off. Taking the card or coming within
@@ -72,6 +71,9 @@ func _process(delta: float) -> void:
 	me.y = 0.0
 	for e in list + _dev:
 		var live := _live(e)
+		if not live and e.get("was_live", false):
+			_ended(e)
+		e.was_live = live
 		var d := Vector2(e.pos.x - me.x, e.pos.z - me.z).length()
 		if live and not e.heard and d < HEAR and main.state == Main.S.FLY:
 			e.heard = true
@@ -247,33 +249,29 @@ func _build(e: Dictionary) -> void:
 	pivot.rotation = Vector3(r.randf_range(0.25, 0.55) * (1.0 if r.randf() < 0.5 else -1.0), r.randf() * TAU,
 		r.randf_range(-0.6, 0.6))
 	var spin := Vector3(r.randf_range(-1, 1), r.randf_range(-0.4, 0.4), r.randf_range(-1, 1)).normalized()
-	# the broken place: a point on the hull's box, where smoke and sparks come out
-	var dir := Vector3(r.randf_range(-1, 1), r.randf_range(0.2, 1.0), r.randf_range(-1, 1)).normalized()
-	var brk := Vector3(dir.x * box.size.x, dir.y * box.size.y, dir.z * box.size.z) * 0.45 * k
-	# plates drifting with it
+	var drift := Vector3(r.randf_range(-1, 1), 0.0, r.randf_range(-1, 1)).normalized() * r.randf_range(0.3, 0.8)
+	# smoke, fire, sparks, embers, windows, the far smudge (scripts/fx/wreck_fx.gd)
+	var fx := WreckFx.new()
+	root.add_child(fx)
+	fx.setup(pivot, box, k, bool(e.trap), r, drift)
+	fx.spark.connect(func(at: Vector3) -> void: spark.emit(at))
+	fx.flash.connect(func(at: Vector3) -> void: flash.emit(at))
+	# plates and cables torn off, drifting with it (a trap's hull is whole)
 	var plates: Array = []
-	var pm := Models.mat(Color(0.22, 0.2, 0.19))
-	for j in r.randi_range(2, 3):
+	var pm := Models.mat(Color(0.2, 0.18, 0.17))
+	for j in (0 if e.trap else r.randi_range(5, 7)):
 		var bm := BoxMesh.new()
-		bm.size = Vector3(r.randf_range(1.6, 3.6), 0.18, r.randf_range(1.2, 2.8))
+		var cable := j >= 4
+		bm.size = Vector3(0.25, 0.25, r.randf_range(6.0, 11.0)) if cable else Vector3(r.randf_range(2.5, 6.0), 0.22, r.randf_range(2.0, 4.5))
 		var mi := MeshInstance3D.new()
 		mi.mesh = bm
 		mi.material_override = pm
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi)
 		var a := r.randf() * TAU
-		plates.append({"mi": mi, "a": a, "rad": r.randf_range(14.0, 24.0), "y": r.randf_range(-4.0, 4.0),
+		plates.append({"mi": mi, "a": a, "rad": r.randf_range(SIZE * 0.45, SIZE * 0.8), "y": r.randf_range(-6.0, 6.0),
 			"w": r.randf_range(0.02, 0.05) * (1.0 if r.randf() < 0.5 else -1.0),
 			"spin": Vector3(r.randf(), r.randf(), r.randf()).normalized(), "sw": r.randf_range(0.2, 0.6)})
-	# far off: a faint smoky glint (FarSize's speck curve)
-	var glint := Fx.sprite("glow", Color(0.75, 0.55, 0.4) * 0.7, 1.0)
-	glint.visible = false
-	root.add_child(glint)
-	# by the break: a flicker on the hull while sparks fly
-	var flick := Fx.sprite("glow", Color(1.0, 0.7, 0.4), 1.0)
-	flick.visible = false
-	pivot.add_child(flick)
-	flick.position = brk
 	# the card beside it, in a soft glow
 	var side := Vector3(cos(r.randf() * TAU), 0.0, sin(r.randf() * TAU)).normalized()
 	var book := -1
@@ -285,10 +283,8 @@ func _build(e: Dictionary) -> void:
 		glow = Fx.sprite("glow", Color(1.0, 0.85, 0.55) * 0.9, 24.0)
 		root.add_child(glow)
 	var w := {"root": root, "pivot": pivot, "model": model, "spin": spin, "spin_w": r.randf_range(0.05, 0.11),
-		"brk": brk, "plates": plates, "glint": glint, "flick": flick, "side": side, "book": book, "glow": glow,
-		"drift": Vector3(r.randf_range(-1, 1), 0.0, r.randf_range(-1, 1)).normalized() * r.randf_range(0.3, 0.8),
-		"puffs": [], "puff_t": 0.0, "spark_t": r.randf_range(0.3, 1.5), "flash_t": r.randf_range(4.0, 10.0),
-		"burst": [], "flick_k": 0.0, "t": 0.0, "warned": false, "band": [], "rng": r, "rad": SIZE * 0.42}
+		"plates": plates, "fx": fx, "side": side, "book": book, "glow": glow, "drift": drift,
+		"t": 0.0, "warned": false, "band": [], "rng": r, "rad": SIZE * 0.42}
 	e.w = w
 	if e.trap:
 		_lay_band(e, w)
@@ -402,9 +398,6 @@ func _free(e: Dictionary) -> void:
 	for pr in w.band:
 		if is_instance_valid(pr):
 			(pr as Node).queue_free()
-	for p in w.puffs:
-		if is_instance_valid(p.mi):
-			(p.mi as Node).queue_free()
 	if int(w.book) >= 0:
 		main.run.books.erase(int(w.book))
 		piracy.lanes.tow.loose.erase(int(w.book))
@@ -426,14 +419,6 @@ func _step(e: Dictionary, delta: float, d: float) -> void:
 	var mk := FarSize.model_k(d)
 	pivot.visible = mk > 0.0
 	pivot.scale = Vector3.ONE * maxf(mk, 0.001)
-	var lk := FarSize.light_k(d)
-	var glint: MeshInstance3D = w.glint
-	glint.visible = lk > 0.0
-	if glint.visible:
-		var tw := 1.0
-		if not e.trap and fmod(t * 0.37 + float(e.id), 1.0) < 0.05:
-			tw = 2.4 # (now and then a spark shows from afar)
-		glint.scale = Vector3.ONE * maxf(root.global_position.distance_to(cp) * FarSize.PX * 0.8 * lk * tw, 0.001)
 	for p in w.plates:
 		p.a = float(p.a) + float(p.w) * delta
 		var mi: MeshInstance3D = p.mi
@@ -469,9 +454,7 @@ func _step(e: Dictionary, delta: float, d: float) -> void:
 				(pr as Pirate).glow.power = 0.0
 		if d < SPRING and main.state == Main.S.FLY:
 			_spring(e, w)
-	if d < FX_NEAR:
-		_fx(e, w, delta, mk)
-	_step_puffs(w, delta)
+	(w.fx as WreckFx).step(delta, mk, d < FX_NEAR, d, cp)
 
 
 ## Flown into, the card swings onto the end of your line; with the hold full it stays and "Hold full" shows.
@@ -511,90 +494,13 @@ func _take(e: Dictionary, w: Dictionary, at: Vector3) -> void:
 		_spring(e, w)
 
 
-## Smoke, sparks and the odd flash. A real wreck's come unevenly; a trap's in a beat, its smoke thin.
-func _fx(e: Dictionary, w: Dictionary, delta: float, mk: float) -> void:
-	var r: RandomNumberGenerator = w.rng
-	var pivot: Node3D = w.pivot
-	var brk: Vector3 = pivot.global_transform * (w.brk as Vector3)
-	var out := (brk - (w.root as Node3D).global_position)
-	out = out.normalized() if out.length() > 0.1 else Vector3.UP
-	var rise := (out * 0.4 - (w.drift as Vector3).normalized() + Vector3.UP * 0.3).normalized() # (smoke trails off behind its drift, across the view)
-	w.puff_t = float(w.puff_t) - delta
-	if float(w.puff_t) <= 0.0 and (w.puffs as Array).size() < 30:
-		var thin := bool(e.trap)
-		w.puff_t = 0.8 if thin else r.randf_range(0.12, 0.4)
-		var s0 := (3.5 if thin else r.randf_range(5.0, 8.0)) * mk
-		var mi := Fx.sprite("neb_puff", Color.BLACK, s0)
-		main.add_child(mi)
-		mi.global_position = brk
-		mi.rotation.z = r.randf() * TAU
-		var v := (rise * (3.0 if thin else r.randf_range(2.0, 3.5)) + Vector3(r.randf_range(-1, 1), r.randf_range(-0.5, 0.5),
-			r.randf_range(-1, 1)) * (0.4 if thin else 0.8)) * mk
-		(w.puffs as Array).append({"mi": mi, "t": 0.0, "life": 3.0 if thin else r.randf_range(6.0, 9.0), "v": v,
-			"s0": s0, "s1": (12.0 if thin else r.randf_range(26.0, 38.0)) * mk, "a": 0.24 if thin else r.randf_range(0.5, 0.65)})
-	w.spark_t = float(w.spark_t) - delta
-	if float(w.spark_t) <= 0.0:
-		var n := 3 if e.trap else r.randi_range(2, 5)
-		w.spark_t = 1.5 if e.trap else r.randf_range(0.5, 3.2)
-		var burst: Array = w.burst
-		for j in n:
-			burst.append(j * (0.09 if e.trap else r.randf_range(0.04, 0.12)))
-		spark.emit(brk)
-	var burst: Array = w.burst
-	for j in range(burst.size() - 1, -1, -1):
-		burst[j] = float(burst[j]) - delta
-		if float(burst[j]) <= 0.0:
-			burst.remove_at(j)
-			_sparks(brk, out, mk, r)
-			w.flick_k = 1.0
-	w.flick_k = maxf(0.0, float(w.flick_k) - delta * 7.0)
-	var flick: MeshInstance3D = w.flick
-	flick.visible = float(w.flick_k) > 0.02
-	if flick.visible:
-		var fk := float(w.flick_k) * (0.6 + 0.4 * r.randf())
-		(flick.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.65, 0.35) * 1.4 * fk
-		flick.scale = Vector3.ONE * 16.0
-	w.flash_t = float(w.flash_t) - delta
-	if float(w.flash_t) <= 0.0:
-		w.flash_t = r.randf_range(5.0, 13.0)
-		var at := (w.root as Node3D).global_position + (brk - (w.root as Node3D).global_position) * 0.3
-		Fx.burst(main, at, "flash", Color(1.0, 0.55, 0.25) * 1.3, 11.0 * mk, 0.35, 0.3, 1.0)
-		Fx.burst(main, at, "glow", Color(1.0, 0.5, 0.2) * 0.8, 18.0 * mk, 0.5, 0.5, 1.2)
-		flash.emit(at)
-
-
-func _sparks(at: Vector3, out: Vector3, mk: float, r: RandomNumberGenerator) -> void:
-	Fx.burst(main, at, "flash", Color(1.0, 0.8, 0.5) * 1.4, 3.5 * mk, 0.12, 0.4, 1.0)
-	for i in 4:
-		var s := Fx.sprite("glow", Color(1.0, 0.78, 0.45) * 2.0, 0.9 * mk)
-		main.add_child(s)
-		s.global_position = at
-		var dir := (out + Vector3(r.randf_range(-1, 1), r.randf_range(-1, 1), r.randf_range(-1, 1)) * 0.8).normalized()
-		var m := s.material_override as StandardMaterial3D
-		var tw := s.create_tween()
-		tw.set_parallel(true)
-		var life := r.randf_range(0.3, 0.55)
-		tw.tween_property(s, "global_position", at + dir * r.randf_range(4.0, 9.0) * mk, life).set_ease(Tween.EASE_OUT)
-		tw.tween_property(s, "scale", Vector3.ONE * 0.15, life)
-		tw.tween_property(m, "albedo_color", Color(0, 0, 0), life).set_ease(Tween.EASE_IN)
-		tw.chain().tween_callback(s.queue_free)
-
-
-## Smoke puffs: they drift off, grow and fade; lit warm grey (additive: a dark puff would not show over space).
-func _step_puffs(w: Dictionary, delta: float) -> void:
-	var puffs: Array = w.puffs
-	for j in range(puffs.size() - 1, -1, -1):
-		var p: Dictionary = puffs[j]
-		var mi: MeshInstance3D = p.mi
-		p.t = float(p.t) + delta
-		var k := float(p.t) / float(p.life)
-		if k >= 1.0 or not is_instance_valid(mi):
-			if is_instance_valid(mi):
-				mi.queue_free()
-			puffs.remove_at(j)
-			continue
-		mi.global_position += (p.v as Vector3) * delta
-		p.v = (p.v as Vector3) * (1.0 - 0.25 * delta)
-		mi.scale = Vector3.ONE * lerpf(float(p.s0), float(p.s1), sqrt(k))
-		var a := float(p.a) * smoothstep(0.0, 0.12, k) * (1.0 - k) * (1.0 - k)
-		(mi.material_override as StandardMaterial3D).albedo_color = Color(0.78, 0.66, 0.56) * a
+## A signal has ended (fallen silent or taken): a course set to it is cleared, with a short notice when it fell silent.
+func _ended(e: Dictionary) -> void:
+	if main.course >= 0 or main.course_goal == Vector3.INF:
+		return
+	var g: Vector3 = main.course_goal
+	if Vector2(g.x - e.pos.x, g.z - e.pos.z).length() > 5.0:
+		return
+	main.set_route(-1, Vector3.INF, [] as Array[Dictionary], false)
+	if not e.taken:
+		main.hud.toast("warn", "Signal lost", Color(1.0, 0.7, 0.4))

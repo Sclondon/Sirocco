@@ -95,6 +95,16 @@ func _run() -> void:
 		await _time(main, w, dir)
 		quit()
 		return
+	if clip == "near": # 4 s of a real one near, the ship still
+		var en: Dictionary = w.dev_spawn(400.0, 0)
+		_look(main, en.pos, 95.0, dir)
+		await _frames(90)
+		for f in 120:
+			await process_frame
+			if f % 2 == 0:
+				await _shot("near_%03d" % (f / 2))
+		quit()
+		return
 	if clip == "take" or clip == "trap":
 		await _film(main, w, dir, clip == "trap")
 		quit()
@@ -106,7 +116,7 @@ func _run() -> void:
 		_look(main, p, float(v[1]), dir)
 		await _frames(150 if v[0] == "near" else 60)
 		await _shot("real_" + String(v[0]))
-		print("DER ", v[0], " built ", not (e.w as Dictionary).is_empty(), " puffs ", (e.w.puffs as Array).size() if not (e.w as Dictionary).is_empty() else 0)
+		print("DER ", v[0], " built ", not (e.w as Dictionary).is_empty())
 	print("DER clear")
 	_clear(w)
 	await _frames(3)
