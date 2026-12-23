@@ -101,19 +101,63 @@ const RIBBON_EASE := 0.4 # that limit eases in and out by at most this much acro
 const RIBBON_ROUND := 14.0 # and meets the half-width in a curve about this wide
 const RIBBON_BLEND := 90.0 # the strength along the strip is softened over about this far
 const RIBBON_TIP := 4.0 # the bow wave's rounded point: its half-width there (the crests meet in a curve this wide)
+const FREE_REACH := 300.0 # how far a let-go bow wave runs on before it stops, at the end of a short fold
+const FREE_SETTLE := 3.5 # and how many seconds it takes to settle; both grow up to 1.5x after a long fold (20 s)
+const RELEASE_ON := 0.5 # a wake this strong counts as folding (strength: speed / FOLD_SPEED x wake_strength)
+const RELEASE_OFF := 0.35 # and one that falls under this from folding is let go
 const RIBBON_COLS := [-1.0, -0.86, -0.74, -0.37, 0.0, 0.37, 0.74, 0.86, 1.0] # across, share of the half-width
 var _ribbon: MeshInstance3D
-## The ribbon's cross-sections, oldest first, each laid once where the stern passed and never moved after: where
-## (on the plane), the ship's heading then, when, its speed then and its strength (Galaxy._lay_ribbon).
-var _rib_p := PackedVector3Array()
-var _rib_d := PackedVector3Array()
-var _rib_t := PackedFloat32Array()
-var _rib_v := PackedFloat32Array()
-var _rib_w := PackedFloat32Array()
+## A wake: the cross-sections it laid, oldest first, each laid once where its stern passed and never moved after
+## (where on the plane, the heading then, when, the speed then and the strength), and its head. The ship's own wake
+## (`_wave`), or a free one (`_free`) let go at the end of a fold (the user, 2026-12-22: "rather than stopping when
+## you do the wave caused should continue and then settle"): its head runs on the way the ship was heading, slowing,
+## and its strength settles to nothing, so the bow wave passes ahead of the braking ship, broadens and flattens.
+class Wave:
+	var p := PackedVector3Array()
+	var d := PackedVector3Array()
+	var t := PackedFloat32Array()
+	var v := PackedFloat32Array()
+	var w := PackedFloat32Array()
+	var front_w := 0.0 # the live bow wave's strength, eased: it forms at the bow within a third of a second
+	var hull := Vector3(2.0, 1.0, 4.0) # the ship's half extents (Main.ship_half) when it made this wave
+	var fold_t := 0.0 # how long the ship folded while this was its wake
+	var free := false
+	var pos := Vector3.ZERO # a free wave's head: where the ship would be had it coasted on
+	var dir := Vector3.FORWARD
+	var speed := 0.0 # its speed when let go
+	var w0 := 0.0 # and strength
+	var age := 0.0 # seconds since let go
+	var settle := 3.5 # seconds to settle
+	var tau := 1.0 # its speed falls by e every this many seconds
+	var fade := -1.0 # cleared quickly (a layer change, an orbit): seconds left of a short fade, or -1
+	var gain := 1.0 # the whole wave's light, lowered by that fade
+
+	func add(q: Vector3, dd: Vector3, tt: float, vv: float, ww: float) -> void:
+		p.append(q)
+		d.append(dd)
+		t.append(tt)
+		v.append(vv)
+		w.append(ww)
+
+	func clear() -> void:
+		p.clear()
+		d.clear()
+		t.clear()
+		v.clear()
+		w.clear()
+
+	func drop_first() -> void:
+		p.remove_at(0)
+		d.remove_at(0)
+		t.remove_at(0)
+		v.remove_at(0)
+		w.remove_at(0)
+
+var _wave := Wave.new()
+var _free: Array[Wave] = []
+var _fast_speed := 0.0 # the ship's speed the last frame it was folding (a let-go wave starts at it)
+var _stirred := -1 # the frame stir() last built the ribbon (else _process steps the free waves itself)
 var _ribbon_mesh: ArrayMesh
-var _front_w := 0.0 # the live bow wave's strength, eased: it forms fast at a fold's start and dissolves over
-# about a second at its end, from the point back, while what was laid behind keeps its own strength and fades by age
-var _hull := Vector3(2.0, 1.0, 4.0) # the flying ship's half extents (Main.ship_half), for the bow wave
 var lens: WakeLens # the wake's lens over the finished picture (scripts/fx/wake_lens.gd)
 var _ribbon_mat: ShaderMaterial
 var _haze_mat: ShaderMaterial
@@ -554,10 +598,17 @@ func stir(pos: Vector3, speed: float, delta: float, fwd := Vector3.ZERO) -> void
 	var now_w := clampf(speed / FOLD_SPEED, 0.0, 1.5) * wake_strength
 	var mn := get_parent()
 	if mn != null and mn.has_method("ship_half"):
-		_hull = mn.call("ship_half")
-	_front_w = move_toward(_front_w, now_w, delta * (3.0 if now_w > _front_w else 1.2))
-	_lay_ribbon(pos, fwd, speed, delta, now_w)
-	_build_ribbon(pos, fwd, speed, _front_w)
+		_wave.hull = mn.call("ship_half")
+	if now_w >= RELEASE_ON:
+		_fast_speed = speed
+		_wave.fold_t += delta
+	elif _wave.front_w >= RELEASE_ON and now_w < RELEASE_OFF and _wave.p.size() > 0:
+		_let_go(pos, fwd) # the fold ended (lever, spice, arrival, a stop): the bow wave runs on by itself
+	_wave.front_w = move_toward(_wave.front_w, now_w, delta * (3.0 if now_w > _wave.front_w else 1.2))
+	_lay_ribbon(_wave, pos, fwd, speed, delta, now_w)
+	_step_free(delta)
+	_build_ribbons(pos, fwd)
+	_stirred = Engine.get_process_frames()
 	for m in [_star_mat, _haze_mat]:
 		m.set_shader_parameter("trail_count", live.size())
 	if live.is_empty():
@@ -577,27 +628,27 @@ func stir(pos: Vector3, speed: float, delta: float, fwd := Vector3.ZERO) -> void
 ## not to a difference of sampled places, so a turn reads as a smooth fan. (What it replaced: a strip rebuilt every
 ## frame from the stern back along the 26-unit trail, its width by distance behind the ship, so in a turn the whole V
 ## swung with the ship and its inner side, wider than the turn's radius, folded back over itself into saw teeth.)
-func _lay_ribbon(pos: Vector3, fwd: Vector3, speed: float, delta: float, w: float) -> void:
+func _lay_ribbon(wk: Wave, pos: Vector3, fwd: Vector3, speed: float, delta: float, w: float) -> void:
 	var p := Vector3(pos.x, 0.0, pos.z)
 	var d := Vector3(fwd.x, 0.0, fwd.z)
 	if d.length() < 0.01:
-		d = _rib_d[_rib_d.size() - 1] if _rib_d.size() > 0 else Vector3.FORWARD
+		d = wk.d[wk.d.size() - 1] if wk.d.size() > 0 else Vector3.FORWARD
 	d = d.normalized()
-	p -= d * _hull.z # the stern
-	var n := _rib_p.size()
+	p -= d * wk.hull.z # the stern
+	var n := wk.p.size()
 	if n == 0:
-		_rib_add(p, d, _clock, speed, w)
+		wk.add(p, d, _clock, speed, w)
 	else:
-		var a := _rib_p[n - 1]
+		var a := wk.p[n - 1]
 		var moved := a.distance_to(p)
 		if moved > maxf(200.0, speed * delta * 3.0 + 60.0): # a jump (a dock, a tow, a gate): start again here
-			_rib_clear()
-			_rib_add(p, d, _clock, speed, w)
+			wk.clear()
+			wk.add(p, d, _clock, speed, w)
 		elif moved >= RIBBON_STEP:
-			var da := _rib_d[n - 1]
-			var ta := _rib_t[n - 1]
-			var va := _rib_v[n - 1]
-			var wa := _rib_w[n - 1]
+			var da := wk.d[n - 1]
+			var ta := wk.t[n - 1]
+			var va := wk.v[n - 1]
+			var wa := wk.w[n - 1]
 			var steps := mini(ceili(moved / RIBBON_STEP), 16)
 			var turn := da.signed_angle_to(d, Vector3.UP)
 			for k in range(1, steps + 1):
@@ -608,29 +659,9 @@ func _lay_ribbon(pos: Vector3, fwd: Vector3, speed: float, delta: float, w: floa
 				var h01 := -2.0 * u * u * u + 3.0 * u * u
 				var h11 := u * u * u - u * u
 				var q := a * h00 + da * moved * h10 + p * h01 + d * moved * h11
-				_rib_add(q, da.rotated(Vector3.UP, turn * u), lerpf(ta, _clock, u), lerpf(va, speed, u), lerpf(wa, w, u))
-	while _rib_p.size() > RIBBON_MAX or (_rib_t.size() > 0 and _clock - _rib_t[0] > RIBBON_LIFE):
-		_rib_p.remove_at(0)
-		_rib_d.remove_at(0)
-		_rib_t.remove_at(0)
-		_rib_v.remove_at(0)
-		_rib_w.remove_at(0)
-
-
-func _rib_add(p: Vector3, d: Vector3, t: float, v: float, w: float) -> void:
-	_rib_p.append(p)
-	_rib_d.append(d)
-	_rib_t.append(t)
-	_rib_v.append(v)
-	_rib_w.append(w)
-
-
-func _rib_clear() -> void:
-	_rib_p.clear()
-	_rib_d.clear()
-	_rib_t.clear()
-	_rib_v.clear()
-	_rib_w.clear()
+				wk.add(q, da.rotated(Vector3.UP, turn * u), lerpf(ta, _clock, u), lerpf(va, speed, u), lerpf(wa, w, u))
+	while wk.p.size() > RIBBON_MAX or (wk.t.size() > 0 and _clock - wk.t[0] > RIBBON_LIFE):
+		wk.drop_first()
 
 
 ## The ribbon as drawn this frame: the live stern, then the laid sections newest first. A section's "back" (UV.y, the
@@ -639,19 +670,116 @@ func _rib_clear() -> void:
 ## inside of a turn, where they stop at RIBBON_INNER of the turn's radius (sections there are rays from the turn's
 ## middle: past it the inner edge would run backward), and UV.x says how far across that is, so the shader's crests
 ## and churn keep their places and the inner arm is only cut short.
-func _build_ribbon(pos: Vector3, fwd: Vector3, speed: float, now_w: float) -> void:
+## Every live wake into the one ribbon mesh (one surface, one draw): the ship's own, then the free ones settling.
+## A free wave that draws nothing any more is dropped.
+func _build_ribbons(pos: Vector3, fwd: Vector3) -> void:
 	_ribbon_mesh.clear_surfaces()
 	_ribbon_mat.set_shader_parameter("ribbon_strength", 1.0)
-	var m := _rib_p.size()
-	if m < 1:
+	var parts: Array = []
+	var own := _wave_arrays(_wave, pos, fwd, _wave.front_w)
+	if not own.is_empty():
+		parts.append(own)
+	var keep: Array[Wave] = []
+	for f in _free:
+		var a := _wave_arrays(f, f.pos, f.dir, f.front_w)
+		if not a.is_empty():
+			parts.append(a)
+		if (not a.is_empty() or f.age < f.settle) and f.fade != 0.0:
+			keep.append(f)
+	_free = keep
+	if parts.is_empty():
 		_ribbon.hide()
 		return
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var colors := PackedColorArray()
+	var idx := PackedInt32Array()
+	for a in parts:
+		var base := verts.size()
+		verts.append_array(a[0])
+		uvs.append_array(a[1])
+		colors.append_array(a[2])
+		var ix: PackedInt32Array = a[3]
+		for q in ix.size():
+			ix[q] += base
+		idx.append_array(ix)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = idx
+	_ribbon_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_ribbon_mesh.surface_set_material(0, _ribbon_mat)
+	_ribbon.show()
+
+
+## The fold has ended: the ship's wake, bow wave and all, is let go as it is this instant (same place, shape and
+## strength, so nothing jumps) and runs on by itself; the ship starts a new, quiet one. At most two free waves: a
+## third lets the oldest fade out quickly.
+func _let_go(pos: Vector3, fwd: Vector3) -> void:
+	var f := _wave
+	var d := Vector3(fwd.x, 0.0, fwd.z)
+	f.dir = d.normalized() if d.length() > 0.01 else (f.d[f.d.size() - 1] if f.d.size() > 0 else Vector3.FORWARD)
+	f.pos = Vector3(pos.x, 0.0, pos.z)
+	f.speed = maxf(_fast_speed, 1.0)
+	f.w0 = f.front_w
+	var long := clampf(f.fold_t / 20.0, 0.0, 1.0)
+	f.settle = FREE_SETTLE * lerpf(1.0, 1.5, long)
+	f.tau = FREE_REACH * lerpf(1.0, 1.5, long) / f.speed
+	f.free = true
+	f.age = 0.0
+	_free.append(f)
+	if _free.size() > 2:
+		_free[0].fade = minf(_free[0].fade, 0.4) if _free[0].fade >= 0.0 else 0.4
+		if _free.size() > 3:
+			_free.remove_at(0)
+	_wave = Wave.new()
+	_wave.hull = f.hull
+
+
+## The free waves run on: each head slows (its speed falls by e every tau, so it stops after FREE_REACH-ish), keeps
+## laying its wake behind it, and its strength settles to nothing over its settle time with no step at the end.
+func _step_free(delta: float) -> void:
+	for f in _free:
+		f.age += delta
+		var sp := f.speed * exp(-f.age / f.tau)
+		f.pos += f.dir * sp * delta
+		var u := f.age / f.settle
+		var k := f.w0 * (1.0 - smoothstep(0.0, 1.0, u)) # (no slope at either end: nothing steps)
+		if f.fade >= 0.0:
+			f.fade = maxf(f.fade - delta, 0.0)
+			f.gain = f.fade / 0.4
+		f.front_w = k
+		_lay_ribbon(f, f.pos, f.dir, sp, delta, k)
+
+
+## Docked, over a planet, in a layer switch (no stir): free waves still settle (and fade) on their own. They hold
+## still while the game holds (an encounter box, the chart), like everything else. (If stir ran last frame it runs
+## this one too, whichever of the two is processed first.)
+func _process(delta: float) -> void:
+	if _ribbon_mesh == null or _free.is_empty() or _stirred >= Engine.get_process_frames() - 1:
+		return
+	var mn := get_parent()
+	if mn != null and "state" in mn and (mn.state == Main.S.POPUP or mn.state == Main.S.MAP):
+		return
+	_clock += delta
+	_step_free(delta)
+	_build_ribbons(_wave.p[_wave.p.size() - 1] if _wave.p.size() > 0 else Vector3.ZERO, Vector3.FORWARD)
+
+
+func _wave_arrays(wk: Wave, pos: Vector3, fwd: Vector3, now_w: float) -> Array:
+	var m := wk.p.size()
+	if m < 1:
+		return []
 	var d0 := Vector3(fwd.x, 0.0, fwd.z)
-	d0 = d0.normalized() if d0.length() > 0.01 else _rib_d[m - 1]
+	d0 = d0.normalized() if d0.length() > 0.01 else wk.d[m - 1]
 	# the bow wave: the live front, carried with the ship, from its point a little ahead of the nose back to the stern
 	# (sections closer together at the point, where it curves most), then the laid sections
-	var stern := Vector3(pos.x, 0.0, pos.z) - d0 * _hull.z
-	var bow := _bow_reach()
+	var stern := Vector3(pos.x, 0.0, pos.z) - d0 * wk.hull.z
+	var bow := _bow_reach(wk.hull)
+	# a let-go wave broadens as it settles: its point rounds out and its whole V opens a little
+	var grow := 90.0 * smoothstep(0.0, 1.0, wk.age / wk.settle) if wk.free else 0.0
 	var pts: Array[Vector3] = []
 	var dirs: Array[Vector3] = []
 	var back: Array[float] = []
@@ -659,26 +787,25 @@ func _build_ribbon(pos: Vector3, fwd: Vector3, speed: float, now_w: float) -> vo
 	for f in [0.0, 0.04, 0.12, 0.25, 0.45, 0.7, 1.0]:
 		pts.append(stern + d0 * bow * (1.0 - f))
 		dirs.append(d0)
-		back.append(bow * f)
-		alpha.append(_ribbon_alpha(now_w, 0.0))
+		back.append(bow * f + grow)
+		alpha.append(wk.gain * _ribbon_alpha(now_w, 0.0))
 	var fr := pts.size() - 1 # the stern's index
 	var total := 0.0
 	for k in range(m - 1, -1, -1):
-		var seg := _rib_p[k].distance_to(pts[pts.size() - 1])
+		var seg := wk.p[k].distance_to(pts[pts.size() - 1])
 		if seg < 0.5 and k == m - 1:
 			continue # the stern is right on the newest section
 		total += seg
 		if total > RIBBON_LEN:
 			break
-		var age := _clock - _rib_t[k]
-		pts.append(_rib_p[k])
-		dirs.append(_rib_d[k])
-		back.append(maxf(bow + maxf(age * _rib_v[k], total), back[back.size() - 1])) # never less than the way behind (speeding up)
-		alpha.append(_ribbon_alpha(_rib_w[k], age))
+		var age := _clock - wk.t[k]
+		pts.append(wk.p[k])
+		dirs.append(wk.d[k])
+		back.append(maxf(bow + grow + maxf(age * wk.v[k], total), back[back.size() - 1])) # never less than the way behind (speeding up)
+		alpha.append(wk.gain * _ribbon_alpha(wk.w[k], age))
 	var n := pts.size()
 	if n < fr + 2 or total < RIBBON_STEP:
-		_ribbon.hide()
-		return
+		return []
 	# where the strength changes in a few units (the ship slowing at a drop-out, speeding up at a start), dim the bright
 	# side toward the change over about RIBBON_BLEND (a blurred copy, kept only where it is lower), so the folded V
 	# dissolves at its ends instead of a straight cut, and never lends its light to the narrow slow stretch beside it
@@ -693,9 +820,7 @@ func _build_ribbon(pos: Vector3, fwd: Vector3, speed: float, now_w: float) -> vo
 	for v in alpha:
 		any = any or v > 0.01
 	if not any:
-		_ribbon.hide()
-		return
-	_ribbon.show()
+		return []
 	# how far each side may reach: the half-width, or short of the middle of the turn on the inside
 	var sides: Array[Vector3] = []
 	var lim_plus: Array[float] = []
@@ -773,14 +898,7 @@ func _build_ribbon(pos: Vector3, fwd: Vector3, speed: float, now_w: float) -> vo
 			idx[i + 4] = b0 + 1
 			idx[i + 5] = b0
 			i += 6
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_INDEX] = idx
-	_ribbon_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	_ribbon_mesh.surface_set_material(0, _ribbon_mat)
+	return [verts, uvs, colors, idx]
 
 
 ## The lesser of a and b, rounded where they meet (never more than either), so the inner edge has no corner there.
@@ -802,12 +920,12 @@ func _ribbon_half(back: float) -> float:
 
 ## How far ahead of the stern the bow wave's point is: a little past the nose, and far enough that the crests (at
 ## 0.74 of the half-width) pass clear of the hull's widest point beside its middle, for any hull.
-func _bow_reach() -> float:
-	var need := (_hull.x * 1.15 + 2.0) / 0.74
+func _bow_reach(hull: Vector3) -> float:
+	var need := (hull.x * 1.15 + 2.0) / 0.74
 	var g := sqrt(maxf(need * need - RIBBON_TIP * RIBBON_TIP, 0.0))
 	var at_mid := -RIBBON_SPREAD * log(maxf(1.0 - g / RIBBON_WIDE, 0.05))
-	var margin := maxf(0.5 * _hull.z + 4.0, at_mid - _hull.z)
-	return 2.0 * _hull.z + margin
+	var margin := maxf(0.5 * hull.z + 4.0, at_mid - hull.z)
+	return 2.0 * hull.z + margin
 
 
 ## How bright a stretch of ribbon is: strong only when folding (a strength near 1), fading with its age.
@@ -817,10 +935,22 @@ func _ribbon_alpha(w: float, age: float) -> float:
 
 ## Forget the trail (a new run, a dock).
 func calm() -> void:
-	if _ribbon_mesh != null:
-		_ribbon_mesh.clear_surfaces()
-	_rib_clear()
-	_front_w = 0.0
+	# (what is drawn fades out over 0.4 s rather than cutting: the ship's wake is let go where it is and fades with
+	# the free ones, which carry on settling even while nothing stirs)
+	if _wave.p.size() > 0:
+		var f := _wave
+		f.free = true
+		f.dir = f.d[f.d.size() - 1]
+		f.pos = f.p[f.p.size() - 1] + f.dir * f.hull.z # (its head: the stern is drawn hull.z behind it)
+		f.speed = 0.0
+		f.tau = 1.0
+		f.w0 = f.front_w
+		_free.append(f)
+	for f in _free:
+		f.fade = minf(f.fade, 0.4) if f.fade >= 0.0 else 0.4
+	var hull := _wave.hull
+	_wave = Wave.new()
+	_wave.hull = hull
 	_trail.clear()
 	_last = Vector3.INF
 	if _star_mat != null:

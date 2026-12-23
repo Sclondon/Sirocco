@@ -553,9 +553,22 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   ship, from a rounded point (`RIBBON_TIP`, the half-width there) a little ahead of the nose back to the stern, then
   the laid sections as before (their `back` counts from the point). `_bow_reach()` sets how far ahead from the
   hull's own size (`Main.ship_half`, read each frame), so the crests clear the widest part of any hull; the
-  half-width is `sqrt(tip^2 + g^2)`, the same sum in the shader. The front's strength is eased (`_front_w`): it forms
-  at the bow within a third of a second at a fold's start, and at the end the point dissolves over about a second
-  while what was laid behind keeps its strength and fades by age. **The bending is a distortion buffer** (the
+  half-width is `sqrt(tip^2 + g^2)`, the same sum in the shader. The front's strength is eased (`Wave.front_w`): it forms
+  at the bow within a third of a second at a fold's start. **At a fold's end the wave rolls on and settles** (the
+  user, 2026-12-22: "rather than stopping when you do the wave caused should continue and then settle"): a wake is a
+  `Galaxy.Wave` (its laid sections and its head); when the strength falls from folding (0.5+) to under 0.35, however
+  the fold ended, `_let_go` hands the ship's whole wave over as a free one, in the same place, shape and strength, and
+  the ship starts a new quiet one. The free head runs on the way the ship was heading at release, from the fold speed,
+  slowing by e every `tau` (it goes about `FREE_REACH`, 300, and passes ahead of the braking ship by ~200), still
+  laying sections behind it; its strength settles to nothing over `FREE_SETTLE` (3.5 s) on a smoothstep (no step at
+  either end), and its point broadens (90 more behind the point by the end), so the crest lowers and widens and the
+  shader's swells follow it. Both numbers grow up to 1.5x after a 20 s fold. Folding again starts a new wave; at most
+  two free ones, a third fades the oldest. `calm()` (layer switch, entering an orbit, docking, a new run) no longer
+  cuts: every wave fades over 0.4 s (`gain`). Free waves keep settling where nothing stirs (`Galaxy._process`:
+  docked, in orbit, mid-switch) and hold still while the game holds (encounter box, chart). All waves go into the one
+  mesh, so the lens stays on until the last has settled. An arriving wave rolls on into the planet ahead and bends it
+  until the orbit catches the ship. Measured (390x844 desktop, over haze): GPU 2.0 ms settling against 1.6 folding,
+  CPU unchanged; `tools/wake_check.gd --clip --case=straight|turn|refold|arrive` films each and prints WAVE lines. **The bending is a distortion buffer** (the
   coordinator's brief after v1, which bent only the galaxy's own stars and haze in their shader and read as
   "scattered dashes of dust"): `WakeLens` (`scripts/fx/wake_lens.gd`, built by `Galaxy.build`, `galaxy.lens`) draws
   the ribbon's mesh (shared, not copied) with `wake_lens.gdshader` into a SubViewport at a quarter of the screen,

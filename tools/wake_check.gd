@@ -121,28 +121,77 @@ func _clip(main) -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--fps="):
 			fps = int(a.substr(6))
+	# --case=: the fold's end and the bow wave let go, rolling on and settling (galaxy.gd's free waves):
+	# straight (a stop), turn (a stop out of a turn), refold (folding again at once), arrive (dropping out short of a
+	# planet ahead); with no case, the old clip (straight, turning, dropping out)
+	var case := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--case="):
+			case = a.substr(7)
+	if case == "arrive":
+		var pl := -1
+		for i in Data.PLANETS.size():
+			if Data.planet_on_layer(i) and Data.PLANETS[i].get("parent", -1) == -1:
+				pl = i
+				break
+		var pc := Data.planet_pos(pl)
+		var from := pc + Vector3(-0.8, 0, 0.6).normalized() * 1400.0
+		var to := (pc - from).normalized()
+		main.ship.position = from
+		main.ship.heading = atan2(-to.x, -to.z)
+		main.ship.rotation.y = main.ship.heading
+		main._follow_cam(1.0, true)
+		main.galaxy.calm()
+		print("ARRIVE at ", Data.PLANETS[pl]["name"])
 	main.fold.toggle()
 	for i in 90: # (the drive charges and the ribbon grows before the clip starts)
 		await process_frame
 	var n := 0
 	var steps := [["", 2.0], [turn, 2.0], ["drop", 2.0]]
+	match case:
+		"straight": steps = [["", 1.0], ["drop", 7.0]]
+		"turn": steps = [[turn, 1.5], ["drop+" + turn, 0.6], ["", 6.0]]
+		"refold": steps = [["", 1.0], ["drop", 1.0], ["fold", 3.0], ["drop", 6.0]]
+		"arrive": steps = [["", 6.0]]
+	var shots := "--noframes" not in OS.get_cmdline_user_args()
 	for s in steps:
-		if s[0] == "drop":
+		var key: String = s[0]
+		if key.begins_with("drop"):
 			if main.fold.mode != FoldDrive.F.IDLE:
 				main.fold.toggle()
-		elif s[0] != "":
-			Input.action_press(s[0])
+			key = key.substr(5) if key.begins_with("drop+") else ""
+		elif key == "fold":
+			main.fold.toggle()
+			key = ""
+		if key != "":
+			Input.action_press(key)
 		for i in int(s[1] * fps):
 			await process_frame
-			await RenderingServer.frame_post_draw
-			root.get_texture().get_image().save_png("%s/seq_%04d.png" % [out, n])
-			if n % 30 == 0 and main.galaxy.lens != null: # the lens's slope picture, to see the bends themselves
-				main.galaxy.lens._vp.get_texture().get_image().save_png("%s/slope_%04d.png" % [out, n])
+			if n % 15 == 0:
+				_wave_line(main, n, fps)
+			if shots:
+				await RenderingServer.frame_post_draw
+				root.get_texture().get_image().save_png("%s/seq_%04d.png" % [out, n])
+				if n % 30 == 0 and main.galaxy.lens != null: # the lens's slope picture, to see the bends themselves
+					main.galaxy.lens._vp.get_texture().get_image().save_png("%s/slope_%04d.png" % [out, n])
 			n += 1
-		if s[0] != "" and s[0] != "drop":
-			Input.action_release(s[0])
+		if key != "":
+			Input.action_release(key)
 	print("CLIP frames ", n, " at ", fps)
 	quit()
+
+
+## One line on the wakes: the ship's speed, its own wave's strength, and each free wave's age, strength, speed and
+## how far its head is ahead of the ship (along the way it was let go).
+func _wave_line(main, n: int, fps: int) -> void:
+	var g = main.galaxy
+	var t := "WAVE t %.2f fold %d ship v %.0f own w %.2f lens %s" % [float(n) / fps, main.fold.mode, main.ship.speed,
+		g._wave.front_w, g.lens != null and g.lens._vp.render_target_update_mode != SubViewport.UPDATE_DISABLED]
+	for f in g._free:
+		var ahead: float = (f.pos - Vector3(main.ship.position.x, 0, main.ship.position.z)).dot(f.dir)
+		t += " | free age %.2f w %.2f gain %.2f v %.0f ahead %.0f secs %d" % [f.age, f.front_w, f.gain,
+			f.speed * exp(-f.age / f.tau), ahead, f.p.size()]
+	print(t)
 
 
 ## --twinkle: the galaxy's stars twinkling with the ship still, 48 frames at 24 fps (tw_##), then from the star chart's
@@ -163,8 +212,8 @@ func _twinkle(main) -> void:
 	quit()
 
 
-## --time: GPU and CPU frame time cruising (no wake) against folding (the wake drawn and bending the galaxy), same
-## place, no frame cap or hitches. Prints the two averages in ms.
+## --time: GPU and CPU frame time cruising (no wake) against folding (the wake drawn and bending the galaxy) and just
+## after dropping out (the let-go wave settling), same place, no frame cap or hitches. Prints the two averages in ms.
 func _time(main) -> void:
 	Engine.max_fps = 0
 	if "--nolens" in OS.get_cmdline_user_args() and main.galaxy.lens != null:
@@ -172,11 +221,13 @@ func _time(main) -> void:
 		main.galaxy.lens = null
 	var vp := root.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(vp, true)
-	for phase in ["cruise", "fold"]:
+	for phase in ["cruise", "fold", "settle"]:
 		if phase == "fold":
 			main.fold.toggle()
 			for i in 60:
 				await process_frame
+		if phase == "settle": # (dropped out: the bow wave let go, rolling on and settling)
+			main.fold.toggle()
 		var gpu := 0.0
 		var cpu := 0.0
 		var lens_gpu := 0.0
