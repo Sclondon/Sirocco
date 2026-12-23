@@ -218,6 +218,42 @@ const THRONE_SMALL := Rect2i(56, 0, 32, 32)
 static var _throne: Texture2D
 
 
+## The faction logos (the user's yes, 2026-12-23, to art/concept/logos/logos_v1_gemini.jpeg, redrawn as our own
+## shapes by tools/logo_art.gd, baked by tools/bake_logos.gd): k 0-3 the factions (SUITS order), LOGO_EMPEROR the
+## Emperor. The crest (the mark in its scalloped cartouche) from ~48 px up: banners, stations, the start pick,
+## reputation, large pop-ups. The figure (the main shape alone, bolder) for anything smaller; the cards atlas's emblem
+## slots and throne.png hold the same figures, so emblem_rect / emblem_small_rect / throne_tex give it too.
+const LOGO_PATH := "res://assets/ui/logos/logos.png"
+const LOGO_ATLAS := Vector2i(832, 296)
+const CREST_PX := 160
+const FIGURE_PX := 128
+const LOGO_EMPEROR := 4
+static var _logos: Texture2D
+
+
+static func logo_tex() -> Texture2D:
+	if _logos == null and ResourceLoader.exists(LOGO_PATH):
+		var img: Image = (load(LOGO_PATH) as Image).duplicate()
+		img.generate_mipmaps()
+		_logos = ImageTexture.create_from_image(img)
+	return _logos
+
+
+static func crest_rect(k: int) -> Rect2i:
+	return Rect2i(k * (CREST_PX + 4), 0, CREST_PX, CREST_PX)
+
+
+static func figure_rect(k: int) -> Rect2i:
+	return Rect2i(k * (FIGURE_PX + 4), CREST_PX + 4, FIGURE_PX, FIGURE_PX)
+
+
+## Draws logo k (0-3 a faction, LOGO_EMPEROR the Emperor) square in r: the crest or the figure.
+static func draw_logo(ci: CanvasItem, r: Rect2, k: int, crest: bool, mod := Color.WHITE) -> void:
+	var t := logo_tex()
+	if t != null and k >= 0 and k <= LOGO_EMPEROR:
+		ci.draw_texture_rect_region(t, r, Rect2(crest_rect(k) if crest else figure_rect(k)), mod)
+
+
 static func throne_tex() -> Texture2D:
 	if _throne == null and ResourceLoader.exists(THRONE_PATH):
 		var img: Image = (load(THRONE_PATH) as Image).duplicate()

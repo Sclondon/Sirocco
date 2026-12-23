@@ -1,4 +1,6 @@
 extends SceneTree
+## RETIRED (2026-12-23): throne.png now holds the Emperor's logo figure, written by tools/bake_logos.gd. Kept for the
+## record; running it would put the old sun crown back.
 ## The Emperor's emblem (the user, 2026-12-23: "Sol should have its own territory as the emperor"): the throne is a
 ## fifth holder on the map, not a side you play and not a card suit, so it has no cards, only this mark, in the
 ## family of the four faction emblems (tools/bake_cards.gd `_emblem` bold, `_seal` engraved). A rayed sun crown: a

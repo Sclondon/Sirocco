@@ -877,7 +877,7 @@ func _draw_tab(mark: Control, f: int) -> void:
 		mark.draw_circle(c, sz.x * 0.47, Color(0.02, 0.02, 0.05, 0.75), true, -1.0, true)
 		mark.draw_arc(c, sz.x * 0.47, 0.0, TAU, 48, m, maxf(2.0, sz.x * 0.035), true)
 	var e := sz.x * (0.66 if on else 0.8)
-	mark.draw_texture_rect_region(GoodsCard.atlas(), Rect2(c - Vector2(e, e) * 0.5, Vector2(e, e)), GoodsCard.emblem_small_rect(f), Color(m, 1.0 if on else 0.32))
+	GoodsCard.draw_logo(mark, Rect2(c - Vector2(e, e) * 0.5, Vector2(e, e)), f, true, Color(1, 1, 1, 1.0 if on else 0.32)) # (the crest: in its own colours)
 
 
 func _draw_planet_page(s: float) -> void:

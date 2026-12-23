@@ -310,7 +310,7 @@ func _draw_page(r: Rect2, f: int) -> void:
 	var tex := GoodsCard.atlas()
 	var es := 190.0 if not wide else 120.0
 	if tex != null:
-		_c.draw_texture_rect_region(tex, Rect2(Vector2(cx - es * 0.5, y), Vector2(es, es)), Rect2(GoodsCard.emblem_rect(f)))
+		GoodsCard.draw_logo(_c, Rect2(Vector2(cx - es * 0.5, y), Vector2(es, es)), f, true) # (large: the crest)
 	y += es + 60.0
 	var nm := String(GoodsCard.SUITS[f]["name"])
 	_text_c(Vector2(cx, y), nm, Fonts.dsize(66), metal, Fonts.display()) # (the house name)
@@ -395,8 +395,7 @@ func _draw_page(r: Rect2, f: int) -> void:
 	var room := r.end.y - 130.0 - ry
 	if not wide and room > 260.0 and tex != null:
 		var s := minf(room - 40.0, col_w * 0.6)
-		_c.draw_texture_rect_region(tex, Rect2(Vector2(cx - s * 0.5, ry + (room - s) * 0.5), Vector2(s, s)),
-			Rect2(GoodsCard.emblem_rect(f)), Color(1, 1, 1, 0.12))
+		GoodsCard.draw_logo(_c, Rect2(Vector2(cx - s * 0.5, ry + (room - s) * 0.5), Vector2(s, s)), f, true, Color(1, 1, 1, 0.12))
 
 
 ## What step k gives, by the rules when they are in (RunState.step_gives), else nothing.

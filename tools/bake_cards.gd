@@ -70,15 +70,23 @@ func _run() -> void:
 		var r := GoodsCard.scene_rect(slot)
 		atlas.blit_rect(sc, Rect2i(Vector2i.ZERO, r.size), r.position)
 		print("SCENE ", GoodsCard.SCENES[slot])
-	# the faction emblems: engraved for the right niche, bold small ones under the rank (and for the chart)
+	# the faction emblems, in the niche's roundel and small under the rank (and for the chart): the logos' figures
+	# (assets/ui/logos/logos.png, tools/bake_logos.gd; the old engraved _seal and bold _emblem are retired, unused);
+	# the joker keeps its mask
+	var logos := Image.load_from_file(ProjectSettings.globalize_path(GoodsCard.LOGO_PATH))
+	logos.convert(Image.FORMAT_RGBA8)
 	for k in GoodsCard.SUIT_COUNT:
-		var em: Image = await _render(GoodsCard.EMB.x, GoodsCard.EMB.y, _seal.bind(k))
-		_bolden(em)
-		var r := GoodsCard.emblem_rect(k)
-		atlas.blit_rect(em, Rect2i(Vector2i.ZERO, r.size), r.position)
-		var sm: Image = await _render(GoodsCard.EMB_SMALL.x, GoodsCard.EMB_SMALL.y, _emblem_small.bind(k))
-		var rs := GoodsCard.emblem_small_rect(k)
-		atlas.blit_rect(sm, Rect2i(Vector2i.ZERO, rs.size), rs.position)
+		for r: Rect2i in [GoodsCard.emblem_rect(k), GoodsCard.emblem_small_rect(k)]:
+			var em: Image
+			if k < 4:
+				em = logos.get_region(GoodsCard.figure_rect(k))
+				em.resize(r.size.x, r.size.y, Image.INTERPOLATE_LANCZOS)
+			elif r.size == GoodsCard.EMB:
+				em = await _render(r.size.x, r.size.y, _seal.bind(k))
+				_bolden(em)
+			else:
+				em = await _render(r.size.x, r.size.y, _emblem_small.bind(k))
+			atlas.blit_rect(em, Rect2i(Vector2i.ZERO, r.size), r.position)
 	# the numerals, engraved (Cinzel, OFL, in art/fonts: used only here)
 	cinzel = FontVariation.new()
 	var ff := FontFile.new()
