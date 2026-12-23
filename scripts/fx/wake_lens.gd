@@ -74,7 +74,7 @@ func setup(g: Galaxy, mesh: Mesh, base: float, spread: float, wide: float) -> vo
 func _process(_delta: float) -> void:
 	if _vp == null:
 		return
-	var on := galaxy._ribbon.is_visible_in_tree() or _warm > 0
+	var on := galaxy.lens_on() or _warm > 0 # (folds and highliners only: the small wake keeps to the ribbon)
 	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 	_rect.visible = on
 	if not on:

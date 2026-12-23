@@ -20,6 +20,7 @@ uniform float range = 0.08;     // the largest shift stored, a share of the scre
 uniform bool linear_out = false;
 
 varying vec3 v_world;
+varying vec2 v_shape; // UV2: the ribbon's size as a share of the fold's (the small wake, Galaxy._shape) and the share of its light bent here
 
 vec3 to_linear(vec3 c) {
 	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
@@ -27,6 +28,7 @@ vec3 to_linear(vec3 c) {
 
 void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_shape = vec2(max(UV2.x, 0.05), UV2.y);
 }
 
 void fragment() {
@@ -39,10 +41,10 @@ void fragment() {
 	float ax;
 	float crest;
 	float rw;
-	wake_wave(UV, COLOR, ribbon_base, ribbon_spread, ribbon_wide, ribbon_strength, TIME * 1.2566, side, along, slope,
+	wake_wave(UV, COLOR, ribbon_base * v_shape.x, ribbon_spread * v_shape.x, ribbon_wide * v_shape.x, ribbon_strength, TIME * 1.2566, side, along, slope,
 		ridge, amp, hw, ax, crest, rw);
 	// a pixel shows what lies where the wave pushed it from: against the slope, and from ahead along the ridges
-	vec2 sh = -(side * slope * lens + along * ridge * drag) * amp;
+	vec2 sh = -(side * slope * lens + along * ridge * drag) * amp * v_shape.y; // (only the fold's part bends: the small wake does not)
 	mat4 vp = PROJECTION_MATRIX * VIEW_MATRIX;
 	vec4 a = vp * vec4(v_world, 1.0);
 	vec4 b = vp * vec4(v_world + vec3(sh.x, 0.0, sh.y), 1.0);
