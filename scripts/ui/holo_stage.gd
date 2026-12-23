@@ -21,6 +21,9 @@ var _ship_box := AABB()
 var _t := 0.0
 
 
+var _dims := {} # slot -> brightness from place()
+
+
 func _init() -> void:
 	stretch = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -126,9 +129,11 @@ func set_glow(c: Color) -> void:
 
 
 ## Where good i's hologram stands: a spot centred at `centre` (this control's coordinates), `size` tall.
-func place(i: int, centre: Vector2, size_ui: float) -> void:
+## dim: the model's brightness (1 as it is; the trade screen dims the planet's cards behind a row being sold).
+func place(i: int, centre: Vector2, size_ui: float, dim := 1.0) -> void:
 	if i < 0 or i >= _spots.size():
 		return
+	_dims[i] = dim
 	_spots[i] = [centre, size_ui]
 	_layout()
 
@@ -253,6 +258,6 @@ func _process(delta: float) -> void:
 		var s := lerpf(it.scale.x, want, minf(1.0, delta * 10.0)) if it.scale.x > 0.001 else want
 		it.scale = Vector3.ONE * s
 		spin.position.y = 0.08 + 0.05 * sin(_t * 1.6 + i)
-		var b := 1.3 if i == _picked else 0.92
+		var b := (1.3 if i == _picked else 0.92) * float(_dims.get(i, 1.0))
 		for m: ShaderMaterial in _mats[i]:
 			m.set_shader_parameter("bright", b)

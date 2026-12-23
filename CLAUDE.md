@@ -1268,8 +1268,10 @@ regeneration (`git checkout -- <file>`, then `--import`).
   four rows, whichever gives the biggest card, keys at the tray's top. **Pending cards lie on the other side of the line at once** (the user, 2026-12-23,
   after seeing it live: "The cards should move to other side before you click check"; the check only makes it
   final): a tap or pull carries a card across, a tap or pull on a pending one sends it back, deny sends all back.
-  Sold cards lie in a row of their own on the planet's side just over the planet's name, each set together and
-  named over it (`_sold_order`, `_sold_rect`, at most `SOLD_SHARE` 0.4 of the side's height), the planet's cards
+  Sold cards lie in a row of their own on the planet's side just over the planet's name, each set together; the
+  sets' names and multipliers stand on the deal line under the value ("Run of 4 x3.2 + Pair x1.6"; sideways, a dark
+  plate over each set, `_Marks._draw_sets`, the layer over the holograms); the planet's cards behind are dimmed with
+  their models (`HoloStage.place`'s `dim`) (`_sold_order`, `_sold_rect`, at most `SOLD_SHARE` 0.4 of the side's height), the planet's cards
   shrinking and drawing back `SOLD_OVER` behind it; your hand closes the gap. Bought cards lie in your hand in their
   sorted place (`card_less`, `_buy_rect`), the planet's row keeping a faint dashed place (`_slot_rect`, `_Marks`).
   Each tile stays a child of its own side and its place is carried across (`_lay_cross`, `_home`), so its

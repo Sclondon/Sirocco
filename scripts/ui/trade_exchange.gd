@@ -383,7 +383,7 @@ func _build_shop() -> void:
 	_hold.add_child(_sets_b) # (at the lip's left end; the name row keeps only the want and the name)
 	_marks = _Marks.new()
 	_marks.ex = self
-	_marks.z_index = 15
+	_marks.z_index = 21 # (over the holograms at 20: the sets' plates and the locks must read)
 	_marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sets_panel = _build_sets()
 
@@ -1424,6 +1424,9 @@ func refresh() -> void:
 		t.price = run.card_price(p, tb[i])
 		t.price_color = Color(1, 0.96, 0.9)
 		t.state = GoodsCard.PENDING if take.has(i) else (GoodsCard.SHORT if _burning else GoodsCard.NORMAL)
+		var back := not give.is_empty() and not take.has(i) # (behind the sold row: dimmed a little, model too)
+		t.self_modulate = Color(0.62, 0.62, 0.66) if back else Color.WHITE
+		t.set_meta("dim", 0.55 if back else 1.0)
 		t.set_meta("hint", String(hints[i]) if i < hints.size() else "")
 	_place_l.text = port.place_name()
 	_refresh_letters(run, p)
@@ -1867,7 +1870,7 @@ func _place_models() -> void:
 		used[slot] = true
 		var xf := c.get_global_transform()
 		var spot: Array = c.model_spot()
-		_stage.place(slot, inv * (xf * (spot[0] as Vector2)), float(spot[1]) * xf.get_scale().y / _stage.get_global_transform().get_scale().y * _holo_k(c))
+		_stage.place(slot, inv * (xf * (spot[0] as Vector2)), float(spot[1]) * xf.get_scale().y / _stage.get_global_transform().get_scale().y * _holo_k(c), float(c.get_meta("dim", 1.0)))
 	for nm: String in _slots:
 		for s: int in _slots[nm]:
 			if not used.has(s):
@@ -2351,33 +2354,7 @@ class _Marks extends Control:
 		if ex == null or ex.port == null:
 			return
 		var inv := get_global_transform().affine_inverse()
-		if not ex._q.is_empty():
-			for m: Dictionary in ex._q.melds:
-				if String(m.kind) == "single":
-					continue
-				var lo := INF
-				var hi := -INF
-				var foot := -INF
-				var head := INF
-				for i: int in m.cards:
-					var k := ex._order.find(i)
-					if k < 0:
-						continue
-					var r := _rect(ex._hcards[k], inv)
-					lo = minf(lo, r.position.x)
-					hi = maxf(hi, r.end.x)
-					foot = maxf(foot, r.end.y)
-					head = minf(head, r.position.y)
-				if lo == INF:
-					continue
-				var name_ := String(Cards.KIND_NAME.get(m.kind, m.kind))
-				var fs := 32
-				var w := FONT.get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-				var at := Vector2((lo + hi) * 0.5 - w * 0.5, foot + FONT.get_ascent(fs) + 2.0)
-				at.y = head - FONT.get_descent(fs) - 4.0 # (over them: they lie over the line, the planet name under them)
-				var col: Color = WANT_GOLD if bool(m.wanted) else TEAL
-				draw_string_outline(FONT, at, name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.75))
-				draw_string(FONT, at, name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+		_draw_sets(inv)
 		_draw_here(inv)
 		var tx := inv * ex._table.get_global_transform()
 		for j: int in ex.take: # a taken card's place on the planet's side stays, faint, while it lies in your hand
@@ -2439,6 +2416,75 @@ class _Marks extends Control:
 		var a := minf(1.0, lit * 3.0)
 		draw_string_outline(FONT, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.8 * a))
 		draw_string(FONT, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.45, 0.38, a))
+
+	## The sets being sold, by name and multiplier: upright on the deal line under the value ("Run of 4 x2.8 + Pair
+	## x1.6"; the coordinator: over the planet's cards the holograms hid them); sideways, where the line is a narrow
+	## column, on a small dark plate across the top of each set, drawn over the models (this layer is above them).
+	func _draw_sets(inv: Transform2D) -> void:
+		if ex._q.is_empty():
+			return
+		var parts: Array = [] # [text, colour, meld]
+		for m: Dictionary in ex._q.melds:
+			if String(m.kind) == "single":
+				continue
+			var mult := ("x%.1f" % float(m.mult)).trim_suffix(".0")
+			parts.append([String(Cards.KIND_NAME.get(m.kind, m.kind)) + " " + mult, WANT_GOLD if bool(m.wanted) else TEAL, m])
+		if parts.is_empty():
+			return
+		var outline := Color(0, 0, 0, 0.8)
+		if ex.stacked:
+			var fs := 32
+			var sep := "  +  "
+			var widths: Array = []
+			var total := 0.0
+			var x0 := (inv * Vector2.ZERO).x
+			var x1 := (inv * Vector2(get_viewport_rect().size.x, 0.0)).x
+			while true:
+				widths.clear()
+				total = 0.0
+				for p: Array in parts:
+					var wpx := FONT.get_string_size(String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+					widths.append(wpx)
+					total += wpx
+				total += FONT.get_string_size(sep, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * (parts.size() - 1)
+				if total <= x1 - x0 - 16.0 or fs <= 24:
+					break
+				fs -= 2
+			var vr := ex._mid.get_global_rect()
+			var at := Vector2(inv * Vector2(vr.get_center().x, 0)).x - total * 0.5
+			at = clampf(at, x0 + 8.0, maxf(x0 + 8.0, x1 - total - 8.0))
+			var y := (inv * Vector2(0, vr.end.y)).y + FONT.get_ascent(fs) - 4.0
+			for k in parts.size():
+				var p: Array = parts[k]
+				if k > 0:
+					draw_string_outline(FONT, Vector2(at, y), sep, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, outline)
+					draw_string(FONT, Vector2(at, y), sep, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.9, 0.7, 0.8))
+					at += FONT.get_string_size(sep, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+				draw_string_outline(FONT, Vector2(at, y), String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, outline)
+				draw_string(FONT, Vector2(at, y), String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, p[1])
+				at += float(widths[k])
+			return
+		for p: Array in parts: # sideways: a plate over each set
+			var m: Dictionary = p[2]
+			var lo := INF
+			var hi := -INF
+			var head := INF
+			for i: int in m.cards:
+				var k := ex._order.find(i)
+				if k < 0:
+					continue
+				var r := _rect(ex._hcards[k], inv)
+				lo = minf(lo, r.position.x)
+				hi = maxf(hi, r.end.x)
+				head = minf(head, r.position.y)
+			if lo == INF:
+				continue
+			var fs := 28
+			var sz := FONT.get_string_size(String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+			var plate := Rect2(Vector2((lo + hi) * 0.5 - sz.x * 0.5 - 10.0, head - sz.y * 0.5 - 4.0), Vector2(sz.x + 20.0, sz.y + 4.0))
+			draw_rect(plate, Color(0.03, 0.025, 0.03, 0.85))
+			draw_rect(plate, Color(p[1], 0.7), false, 2.0)
+			draw_string(FONT, Vector2(plate.position.x + 10.0, plate.position.y + 2.0 + FONT.get_ascent(fs)), String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, p[1])
 
 	func _dashed(r: Rect2, c: Color, lw: float) -> void:
 		var pts := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position]
