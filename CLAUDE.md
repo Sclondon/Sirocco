@@ -1317,8 +1317,9 @@ regeneration (`git checkout -- <file>`, then `--import`).
   `FREE_FAR` (1200) from every port for `FREE_WAIT` (8 s), so a planet and its station never rebuild. Anything that
   reads the pages must check `built()` (or `_exchange != null`) while flying. Measured in flight at 390x844 on the
   desktop: the pages are +4.7 MB of Godot's count, +3.6 MB of textures and ~570 nodes while hidden, all given back
-  when freed; the whole build ~107 ms over ~25 frames (most pieces 2-4 ms; left: one exchange phase ~20 ms, the desk's
-  first upload ~11 ms); docking with nothing built ~135-155 ms. The retired stall's bays and holograms and the old
+  when freed; the whole build ~50-60 ms over ~14 frames (most pieces under 4 ms; the goods' palette and models are
+  read on a loader thread; left: one exchange phase ~20 ms in the tree, the desk's first upload ~11-27 ms); docking
+  with nothing built ~90-155 ms. The retired stall's bays and holograms and the old
   yard's rows are no longer built (`scripts/ui/retired/port_ui_retired.gd.txt`). `-- --port-now` builds it at start.
 - **Decision: goods cards are space tarot cards** (the user, 2026-12-22: "The item cards need to look more like
   space tarot cards"; approved 2026-12-23: "The cards looks great", so the style is locked: change it only on their
