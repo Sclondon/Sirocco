@@ -73,7 +73,7 @@ func _run() -> void:
 	for k in 5:
 		var cr := crest(k, GoodsCard.CREST_PX)
 		atlas.blit_rect(cr, Rect2i(Vector2i.ZERO, cr.get_size()), GoodsCard.crest_rect(k).position)
-		var fg: Image = await figure(k, GoodsCard.FIGURE_PX)
+		var fg: Image = figure(k, GoodsCard.FIGURE_PX)
 		atlas.blit_rect(fg, Rect2i(Vector2i.ZERO, fg.get_size()), GoodsCard.figure_rect(k).position)
 	atlas.save_png(GoodsCard.LOGO_PATH)
 	var cards := Image.load_from_file(ProjectSettings.globalize_path(GoodsCard.PATH))
@@ -81,12 +81,12 @@ func _run() -> void:
 	for k in 4:
 		for r: Rect2i in [GoodsCard.emblem_rect(k), GoodsCard.emblem_small_rect(k)]:
 			cards.fill_rect(r, Color(0, 0, 0, 0))
-			cards.blit_rect(await figure(k, r.size.x), Rect2i(Vector2i.ZERO, r.size), r.position)
+			cards.blit_rect(figure(k, r.size.x), Rect2i(Vector2i.ZERO, r.size), r.position)
 	cards.save_png(ProjectSettings.globalize_path(GoodsCard.PATH))
 	var th := Image.create(GoodsCard.THRONE_SIZE.x, GoodsCard.THRONE_SIZE.y, false, Image.FORMAT_RGBA8)
 	th.fill(Color(0, 0, 0, 0))
 	for r: Rect2i in [GoodsCard.THRONE_BIG, GoodsCard.THRONE_SMALL]:
-		th.blit_rect(await figure(GoodsCard.LOGO_EMPEROR, r.size.x), Rect2i(Vector2i.ZERO, r.size), r.position)
+		th.blit_rect(figure(GoodsCard.LOGO_EMPEROR, r.size.x), Rect2i(Vector2i.ZERO, r.size), r.position)
 	th.save_png(ProjectSettings.globalize_path(GoodsCard.THRONE_PATH))
 	await _sheet()
 	print("LOGOS done")
@@ -246,8 +246,7 @@ func _trace(sheet: Image, k: int) -> void:
 		while cls[bot * w + w / 2] < 0:
 			bot -= 1
 		ring_t = t
-		inner = Rect2i(fb.position.x, fb.position.y, fb.size.x, bot - t - fb.position.y)
-		fb = inner
+		inner = Rect2i(0, fb.position.y, w, bot - t - fb.position.y) # (the full width: the horn and the far end)
 	# the ring: frame texels within its thickness (8-way steps) of the outside
 	var ring_d := PackedInt32Array()
 	if k == 2:
@@ -278,10 +277,27 @@ func _trace(sheet: Image, k: int) -> void:
 						q.append(n)
 	var ring := func(i: int) -> bool:
 		return ring_d[i] <= ring_t + 3
+	var in_fig := func(i: int) -> bool:
+		return cls[i] >= 0 and (keep.has(part[i]) or (part[i] == frame and inner.has_point(Vector2i(i % w, i / w)) and not ring.call(i)))
+	if k == 2: # the bounds of all it keeps, the anvil included
+		var first := true
+		for i in w * h:
+			if in_fig.call(i):
+				var p := Vector2i(i % w, i / w)
+				fb = Rect2i(p, Vector2i.ONE) if first else fb.expand(p).expand(p + Vector2i.ONE)
+				first = false
+	# Ossuren: the dunes run into the frame's lower corners; round those off as a clean edge
+	var cr := fb.size.x * 0.3
+	var lc := Vector2(fb.position.x + cr, fb.end.y - cr)
+	var rc := Vector2(fb.end.x - cr, fb.end.y - cr)
 	figures.append(_square(w, fb, func(i: int) -> Color:
-		if cls[i] >= 0 and (keep.has(part[i]) or (part[i] == frame and inner.has_point(Vector2i(i % w, i / w)) and not ring.call(i))):
-			return col.call(i)
-		return Color(0, 0, 0, 0), 0.04))
+		if not in_fig.call(i):
+			return Color(0, 0, 0, 0)
+		if k == 0:
+			var p := Vector2(i % w, i / w) + Vector2(0.5, 0.5)
+			if (p.x < lc.x and p.y > lc.y and p.distance_to(lc) > cr) or (p.x > rc.x and p.y > rc.y and p.distance_to(rc) > cr):
+				return Color(0, 0, 0, 0)
+		return col.call(i), 0.04))
 
 
 ## A square premultiplied picture of bounds b (a margin of `pad` of its size round it), texel i of the tile by fn.
@@ -324,8 +340,46 @@ func crest(k: int, px: int) -> Image:
 
 func figure(k: int, px: int) -> Image:
 	if k == 1: # Vael: drawn, the drop filled
-		return await _drawn(1, px)
+		return _vael(px)
 	return _down(figures[k], px)
+
+
+## Vael's figure worked out per texel at 4x (crisp round moon and its dark ring): the sapphire drop with a lighter
+## edge, a clear ring round the moon, the pale moon with its crescent bite.
+func _vael(px: int) -> Image:
+	var big := px * 4
+	var tip := Vector2(50, 23)
+	var cc := Vector2(50, 57)
+	var r := 17.0
+	var drop := Art._drop(tip, cc, r)
+	var moon := cc + Vector2(-1.5, 1.5)
+	var mr := r * 0.58
+	var bite := moon + Vector2(3.8, -3.4)
+	var br := mr * 0.84
+	var pal: Array = PAL[1]
+	var s := 92.0 / 52.0 # (the drop's bounds, 23..74 high, filling 4..96)
+	var o := Vector2(50, 50) - Vector2(50, 48.5) * s
+	var img := Image.create(big, big, false, Image.FORMAT_RGBAF)
+	img.fill(Color(0, 0, 0, 0))
+	var edge := 1.1 # units of the lighter edge
+	for y in big:
+		for x in big:
+			var p := (Vector2(x + 0.5, y + 0.5) * 100.0 / big - o) / s
+			if not Geometry2D.is_point_in_polygon(p, drop):
+				continue
+			var dm := p.distance_to(moon)
+			var c: Color
+			if dm < mr and p.distance_to(bite) >= br:
+				c = pal[1][1]
+			elif dm < mr + 2.2:
+				continue
+			else:
+				var dc := p.distance_to(cc)
+				var near := (dc > r - edge and dc <= r + 0.01 and p.y > cc.y - r * 0.5) or (p.y < cc.y and Geometry2D.get_closest_point_to_segment(p, tip, drop[1]).distance_to(p) < edge) \
+						or (p.y < cc.y and Geometry2D.get_closest_point_to_segment(p, tip, drop[drop.size() - 1]).distance_to(p) < edge)
+				c = pal[0][2] if near else pal[0][1]
+			img.set_pixel(x, y, c)
+	return _down(img, px)
 
 
 ## Logo k's drawn figure (tools/logo_art.gd) at px: the passes at 4x, joined (ink, cut, ink, cut), filtered down.
@@ -378,7 +432,7 @@ func _sheet() -> void:
 			x += s + 12
 		x += 40
 		for s: int in fig_sizes:
-			var im: Image = await figure(k, s)
+			var im: Image = figure(k, s)
 			sheet.blend_rect(im, Rect2i(Vector2i.ZERO, im.get_size()), Vector2i(x, y + (160 - s) / 2))
 			x += s + 12
 	sheet.save_png(ProjectSettings.globalize_path("res://art/concept/logos/logos_v2_sizes.png"))
