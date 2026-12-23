@@ -25,11 +25,14 @@ BUDGET = 11000  # triangles a bust (shown up to ~600 px tall on a phone)
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 ONLY = None
 LOOK = None
+POSE = None  # --pose <dir>: no glb; the half figure with its gesture, in material colours, rendered for concept work
 for i, a in enumerate(args):
 	if a == "--only":
 		ONLY = args[i + 1].split(",")
 	if a == "--look":
 		LOOK = args[i + 1]
+	if a == "--pose":
+		POSE = args[i + 1]
 
 
 def clear():
@@ -124,21 +127,43 @@ def box(name, lo, hi, p=8.0, seg=16):
 
 
 def tube(name, pts, r, seg=8):
-	"""A closed tube along a polyline (end caps)."""
+	"""A closed tube along a polyline (end caps). r: one radius, or one per point (a taper). The ring's frame is
+	carried along the line (parallel transport), so curling lines don't twist."""
 	rings = []
+	a = None
 	for i, p in enumerate(pts):
 		d = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
-		up = Vector((0, 0, 1)) if abs(d.z) < 0.9 else Vector((1, 0, 0))
-		a = d.cross(up).normalized()
+		if a is None:
+			up = Vector((0, 0, 1)) if abs(d.z) < 0.9 else Vector((1, 0, 0))
+			a = d.cross(up).normalized()
+		else:
+			a = (a - d * a.dot(d)).normalized()
 		b = d.cross(a).normalized()
+		rr = r[i] if isinstance(r, (list, tuple)) else r
 		ring = []
 		for k in range(seg):
 			t = -2 * math.pi * k / seg
-			ring.append(p + (a * math.cos(t) + b * math.sin(t)) * r)
+			ring.append(p + (a * math.cos(t) + b * math.sin(t)) * rr)
 		rings.append(ring)
 	ob = loft(name, rings)
 	fix_out(ob)
 	return ob
+
+
+def torus(name, c, R, r, rot=(0, 0, 0), n=48, seg=10):
+	"""A ring of radius R, tube r, flat in xy, then turned by rot (degrees) and moved to c."""
+	rings = []
+	for i in range(n):
+		a = 2 * math.pi * i / n
+		rad = Vector((math.cos(a), math.sin(a), 0))
+		ring = []
+		for k in range(seg):
+			t = 2 * math.pi * k / seg
+			ring.append(rad * (R + r * math.cos(t)) + Vector((0, 0, r * math.sin(t))))
+		rings.append(ring)
+	ob = loft(name, rings, loop=True)
+	fix_out(ob)
+	return place(ob, c, rot)
 
 
 def fix_out(ob):
@@ -186,16 +211,76 @@ def place(ob, loc=(0, 0, 0), rot=(0, 0, 0), scale=None):
 
 
 PARTS = []  # (object, value, glow, weights: bone or callable(z) -> {bone: w})
+BODY_W = 1.0
+PAINT = {}  # object name -> material colour (pose renders only; the game's bust is greyscale)
+COLS = {}   # the bust's colour by part-name prefix, longest first; "" is the default
 
 
-def part(ob, value, bone="chest", glow=0.0, lvl=1, hard=False):
-	"""Adds a part: smoothed (subdivided lvl times) or, hard, kept crisp with small bevels on its edges."""
+def part(ob, value, bone="chest", glow=0.0, lvl=1, hard=False, col=None):
+	"""Adds a part: smoothed (subdivided lvl times) or, hard, kept crisp with small bevels on its edges. col: its
+	material colour for the pose renders (else by name from COLS)."""
 	if hard:
 		bevel(ob)
 	elif lvl:
 		subdiv(ob, lvl)
+	if col is None:
+		for k in sorted(COLS, key=len, reverse=True):
+			if ob.name.startswith(k):
+				col = COLS[k]
+				break
+	PAINT[ob.name] = col or (value, value, value)
 	PARTS.append((ob, value, glow, bone))
 	return ob
+
+
+def oriented(ob, c, ax, ay, az):
+	"""Moves a part built round the origin to c with its x, y, z axes along ax, ay, az (lengths kept)."""
+	m = Matrix((ax, ay, az)).transposed().to_4x4()
+	m.translation = c
+	ob.matrix_world = m
+	bpy.context.view_layer.objects.active = ob
+	for o in bpy.context.selected_objects:
+		o.select_set(False)
+	ob.select_set(True)
+	bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+	return ob
+
+
+def arm(sx, wrist, palm, grip=0.0, point=False, col=None, sleeve=None, r=0.042, hd=None):
+	"""Pose renders: a forearm from the hanging upper arm's elbow to the wrist, and a hand. palm: the way the palm
+	faces; grip 0 open flat .. 1 a fist; point: the index stays straight. sleeve: the forearm's colour. hd: the way the
+	fingers run (the wrist bent), else on along the forearm."""
+	elbow = Vector((sx * 0.2 * BODY_W, 0.01, -0.13))
+	wrist = Vector(wrist)
+	part(ellipsoid("elbow", tuple(elbow), (r * 1.1, r * 1.1, r * 1.1), 12, 8), 0.4, col=sleeve)
+	part(tube("forearm", [elbow, elbow.lerp(wrist, 0.5), wrist], r * 0.85, 12), 0.4, lvl=1, col=sleeve)
+	part(loft("cuff", [sring(0, 0, z, r, r, 14) for z in (-0.012, 0.012)]), 0.3, col=sleeve)
+	cuff = PARTS[-1][0]
+	fd = (wrist - elbow).normalized()
+	oriented(cuff, wrist - fd * 0.02, fd.orthogonal().normalized(), fd.cross(fd.orthogonal()).normalized(), fd)
+	d = Vector(hd).normalized() if hd else fd
+	n = Vector(palm).normalized()
+	n = (n - d * n.dot(d)).normalized()
+	side = d.cross(n).normalized()
+	skin = col or (0.62, 0.5, 0.42)
+	palm_c = wrist + d * 0.045
+	part(oriented(ellipsoid("palm", (0, 0, 0), (1, 1, 1), 12, 8), palm_c, side * 0.04, -n * 0.016, d * 0.05), 0.5, col=skin)
+	for i in range(4):
+		off = (i - 1.5) * 0.019
+		length = (0.045, 0.05, 0.048, 0.038)[i]
+		g = 0.0 if (point and i == 0) else grip
+		p = palm_c + d * 0.042 + side * off * sx
+		pts = [p]
+		dd = d.copy()
+		for k in range(3):
+			ang = math.radians(g * 80.0)
+			dd = (dd * math.cos(ang) + n * math.sin(ang)).normalized()
+			p = p + dd * length / 3
+			pts.append(p)
+		part(tube("finger", pts, 0.0085, 8), 0.5, lvl=0, col=skin)
+	tb = palm_c - side * sx * 0.03 + d * 0.0
+	tip = tb + (d * 0.6 - side * sx * 0.5 + n * (0.2 + grip * 0.5)).normalized() * 0.045
+	part(tube("thumb", [tb, tb.lerp(tip, 0.5), tip], 0.01, 8), 0.5, lvl=0, col=skin)
 
 
 def blend(lo, hi, a="chest", b="head"):
@@ -212,11 +297,16 @@ TORSO = [(-0.08, 0.195, 0.112, 2.6, 0.0), (0.02, 0.2, 0.116, 2.6, 0.0), (0.09, 0
 	(0.25, 0.058, 0.058, 2.0, 0.015)]
 
 
-def body(widen=1.0, value=0.36):
-	part(loft("torso", [sring(0, cy, z, rx * widen, ry, 28, p) for z, rx, ry, p, cy in TORSO]), value)
+def body(widen=1.0, value=0.36, deep=1.0):
+	"""widen: shoulders and chest across (0.85 slight .. 1.15 heavy); deep: front to back. In pose renders the torso
+	and arms run on down to the waist and elbows."""
+	global BODY_W
+	BODY_W = widen
+	rows = ([(-0.26, 0.17, 0.105, 2.4, 0.0), (-0.16, 0.18, 0.108, 2.5, 0.0)] if POSE else []) + TORSO
+	part(loft("torso", [sring(0, cy, z, rx * widen, ry * deep, 28, p) for z, rx, ry, p, cy in rows]), value)
 	for sx in (-1, 1):  # the upper arms hanging from the shoulders
 		part(loft("arm", [sring(sx * 0.2 * widen, 0.008, z, r, r * 1.05, 14) for z, r in
-			((-0.09, 0.05), (0.05, 0.056), (0.13, 0.06), (0.175, 0.05))]), value)
+			((-0.14 if POSE else -0.09, 0.045 if POSE else 0.05), (0.05, 0.056), (0.13, 0.06), (0.175, 0.05))]), value)
 	part(loft("neck", [sring(0, 0.012, z, r, r * 1.02, 14) for z, r in ((0.22, 0.058), (0.28, 0.048), (0.34, 0.046))]), 0.3, "neck")
 	part(ellipsoid("skull", (0, 0.0, 0.405), (0.08, 0.097, 0.117), 20, 14), 0.45, "head")
 
@@ -225,6 +315,10 @@ def pirate():
 	"""A raider: a close cloth hood with folds, peaked back; a heavy respirator with a beak-like snout and a jaw
 	guard that works when he talks; a slit visor; hoses to the chest; a torn mantle in folds over the shoulders; one
 	shoulder in scavenged plates stacked like scales, with a high guard up beside the head (asymmetric)."""
+	COLS.update({"": (0.3, 0.21, 0.15), "mantle": (0.52, 0.29, 0.17), "hood": (0.4, 0.29, 0.21), "snout": (0.52, 0.52, 0.49),
+		"ridge": (0.6, 0.58, 0.52), "jawguard": (0.44, 0.43, 0.4), "slot": (0.08, 0.08, 0.08), "can": (0.62, 0.46, 0.24),
+		"canrim": (0.15, 0.14, 0.13), "hose": (0.12, 0.12, 0.12), "band": (0.14, 0.13, 0.12), "slit": (1.0, 0.5, 0.15),
+		"lame": (0.5, 0.44, 0.38), "gorget": (0.48, 0.46, 0.42), "strap": (0.24, 0.15, 0.09), "buckle": (0.66, 0.5, 0.26)})
 	body(1.0, 0.34)
 	# the mantle: cloth over the shoulders in folds, torn at the hem
 	mantle = []
@@ -302,6 +396,7 @@ def karst():
 	face plate with square goggle lenses and a grille jaw that drops when he talks; a tall flat-topped square helm
 	flaring upward like an anvil's face; slab plates on the shoulders; two stacks rising behind. Square throughout,
 	after Karst's black slab hulls and stacks."""
+	COLS.update(KARST)
 	body(1.12, 0.4)
 	# higher at the back and sides, cut low in front: a tapering block that frames the face, not a bucket
 	back_high = lambda x, y: 0.1 * max(0.0, y) / 0.14 - 0.04 * max(0.0, -y) / 0.14 + 0.03 * abs(x) / 0.16
@@ -348,7 +443,431 @@ def karst():
 	part(box("visorbar", (-0.098, -0.128, 0.452), (0.098, -0.09, 0.47), 8, 20), 0.66, "head", hard=True)
 
 
-BUSTS = {"pirate": pirate, "karst": karst}
+# ---------------------------------------------------------------- the rest of the cast (blockouts, 2026-12-23)
+# The coordinator's brief: strong shapes, no polish (they are remade from a concept sheet), unmistakable from each other
+# as black shapes, each officer plainly the same people as that faction's trader; ages, builds and genders varied;
+# colours from the factions. Karst is maroon, not pink: the hologram's light washes it toward pink (remake note).
+
+KARST = {"": (0.13, 0.12, 0.13), "collar": (0.4, 0.05, 0.08), "collarband": (0.1, 0.1, 0.1), "slab": (0.33, 0.04, 0.07),
+	"stack": (0.18, 0.17, 0.17), "stackrim": (0.1, 0.1, 0.1), "stackband": (0.95, 0.42, 0.12), "plate": (0.22, 0.2, 0.2),
+	"brow": (0.4, 0.05, 0.08), "slotrim": (0.06, 0.06, 0.06), "sight": (1.0, 0.5, 0.15), "grille": (0.3, 0.29, 0.29),
+	"bar": (0.06, 0.06, 0.06), "apron": (0.45, 0.06, 0.09), "rivet": (0.78, 0.52, 0.3), "seam": (0.06, 0.06, 0.06),
+	"helm": (0.12, 0.11, 0.11), "anvil": (0.4, 0.05, 0.08), "visorbar": (0.3, 0.29, 0.29), "tall": (0.16, 0.15, 0.15),
+	"pauld": (0.36, 0.04, 0.07), "cuir": (0.42, 0.05, 0.08), "ember": (1.0, 0.45, 0.12), "rod": (0.3, 0.29, 0.29)}
+BONE = (0.9, 0.85, 0.72)
+SAND = (0.78, 0.66, 0.48)
+OGOLD = (0.8, 0.6, 0.25)
+SAPH = (0.07, 0.15, 0.55)
+SILVER = (0.8, 0.82, 0.88)
+CERAM = (0.9, 0.91, 0.94)
+GLASS = (0.45, 0.66, 0.95)
+AMETH = (0.4, 0.15, 0.6)
+PEARL = (0.93, 0.89, 0.95)
+LILAC = (0.74, 0.6, 0.9)
+MARBLE = (0.94, 0.93, 0.89)
+GOLD = (0.86, 0.68, 0.3)
+BLACK = (0.07, 0.07, 0.08)
+GCERAM = (0.86, 0.82, 0.74)
+BRONZE = (0.6, 0.42, 0.22)
+TEAL = (0.25, 0.85, 0.8)
+
+
+def hood(name, spec, value, folds=6, amp=0.035, seg=33):
+	"""A cloth hood open at the face: spec rows (z, half width, half depth, centre y, half the opening in degrees)."""
+	rings = [sring(0, cy, z, rx, ry, seg, 2.0, a0=-90 + half, a1=270 - half, folds=folds,
+		fold_amp=amp * (1.0 - i / len(spec)), phase=0.3 + i * 0.25) for i, (z, rx, ry, cy, half) in enumerate(spec)]
+	ob = loft(name, rings, closed=False)
+	solidify(ob, 0.012)
+	return part(ob, value, blend(0.26, 0.34))
+
+
+def mantle(name, value, widen=1.0, folds=7, amp=0.05, jag=0.03, lift=0.0, phase=0.8):
+	"""Cloth over the shoulders in folds, torn at the hem (as the pirate's)."""
+	rows = []
+	for i, (z, rx, ry, p, cy) in enumerate(TORSO[1:]):
+		rows.append(sring(0, cy + 0.003, z - (0.03 if i == 0 else 0.0) + lift, (rx + 0.03 - i * 0.002) * widen, ry + 0.022, 40, p,
+			jag=jag if i == 0 else 0.0, folds=folds, fold_amp=amp * (1.0 - i / 8.0), phase=phase))
+	ob = loft(name, rows, cap0=False, cap1=False)
+	solidify(ob, 0.01)
+	return part(ob, value, blend(0.2, 0.3))
+
+
+def face(skin=0.5, nose=True):
+	"""A plain face on the skull for those who show one: brow, nose, two eyes."""
+	part(box("brow", (-0.062, -0.1, 0.43), (0.062, -0.075, 0.448), 4, 16), skin, "head")
+	if nose:
+		part(loft("nose", [sring(0, cy, z, rx, ry, 10, 2.0) for z, rx, ry, cy in
+			((0.37, 0.016, 0.014, -0.1), (0.4, 0.012, 0.014, -0.103), (0.43, 0.008, 0.01, -0.095))]), skin, "head")
+	for sx in (-1, 1):
+		part(ellipsoid("eye", (sx * 0.033, -0.088, 0.415), (0.014, 0.008, 0.008), 10, 6), 0.1, "head", lvl=0)
+
+
+def ossuren():
+	"""An Ossuren trader: an old woman, slight, wrapped in sand cloth; a long bone mask; behind her head an arch of four
+	ribs fanned like a sail over a small star, with torn cloth vanes hanging from the rib ends."""
+	COLS.update({"": SAND, "torso": SAND, "arm": SAND, "hood": (0.62, 0.5, 0.36), "mantle": (0.7, 0.58, 0.4),
+		"mask": BONE, "rib": BONE, "eye": (0.06, 0.05, 0.04), "vane": (0.72, 0.6, 0.42), "star": OGOLD, "bead": OGOLD,
+		"mouth": (0.08, 0.07, 0.06)})
+	body(0.88, 0.42)
+	mantle("mantle", 0.5, 0.92, folds=9, amp=0.06, jag=0.04)
+	hood("hood", ((0.25, 0.098, 0.098, 0.02, 34), (0.31, 0.11, 0.12, 0.02, 48), (0.37, 0.115, 0.128, 0.02, 54),
+		(0.43, 0.114, 0.128, 0.026, 56), (0.48, 0.106, 0.122, 0.032, 58), (0.52, 0.092, 0.11, 0.04, 62),
+		(0.55, 0.07, 0.092, 0.05, 66), (0.565, 0.04, 0.06, 0.06, 70)), 0.52, folds=7, amp=0.04)
+	# the mask: long and narrow, chin to brow, two slanted eye slits
+	part(loft("mask", [sring(0, cy, z, rx, ry, 20, 2.4) for z, rx, ry, cy in
+		((0.3, 0.025, 0.02, -0.075), (0.33, 0.05, 0.04, -0.07), (0.39, 0.064, 0.05, -0.06), (0.45, 0.068, 0.05, -0.052),
+		(0.49, 0.058, 0.045, -0.048))]), 0.85, "head", hard=True)
+	for sx in (-1, 1):
+		e = box("eye", (-0.018, -0.006, -0.004), (0.018, 0.006, 0.004), 6, 10)
+		part(place(e, (sx * 0.03, -0.11, 0.43), (0, sx * 14, 0)), 0.05, "head", lvl=0)
+	part(box("mouth", (-0.02, -0.112, 0.345), (0.02, -0.1, 0.351), 6, 10), 0.05, "head", lvl=0)
+	# the rib arch behind the head, a star at its middle
+	c = Vector((0, 0.09, 0.28))
+	for i, R in enumerate((0.25, 0.29, 0.33, 0.37)):
+		pts = [c + Vector((math.cos(math.radians(a)) * R, 0.012 * i, math.sin(math.radians(a)) * R)) for a in range(8, 173, 8)]
+		radii = [0.01 + 0.006 * math.sin(math.pi * k / (len(pts) - 1)) for k in range(len(pts))]
+		part(tube("rib%d" % i, pts, radii, 10), 0.85, blend(0.3, 0.4), lvl=0)
+		for sx in (-1, 1):  # torn vanes from the outer two ribs' ends
+			if i >= 2:
+				x = sx * R * math.cos(math.radians(10))
+				v = loft("vane", [sring(x, c.y + 0.012 * i, z, 0.035, 0.004, 8, 6.0, jag=0.02 if z < 0.1 else 0.0)
+					for z in (0.02 - 0.05 * (i - 2), 0.335)])
+				part(v, 0.55, "chest", lvl=0)
+	st = loft("star", [sring(0, 0, z, 0.05, 0.05, 16, 0.7) for z in (-0.006, 0.006)])
+	part(place(st, (0, 0.1, 0.54), (90, 0, 45)), 0.9, "head", hard=True)
+	for k in range(7):  # beads at the throat
+		a = math.radians(-150 + k * 20)
+		part(ellipsoid("bead", (math.cos(a) * 0.075, 0.012 + math.sin(a) * 0.08, 0.235), (0.012, 0.012, 0.012), 8, 6),
+			0.8, "chest", lvl=0)
+
+
+def ossuren_officer():
+	"""An Ossuren patrol officer: a young man, lean and square-shouldered, the same bone and sand people: ribbed bone
+	plates across the chest, a close helm under a crescent of two horns sweeping up and forward, a bone mask with a
+	gold slit, a torn sand cloak, one tall torn vane on a pole rising behind his left shoulder."""
+	COLS.update({"": SAND, "torso": (0.55, 0.42, 0.24), "arm": (0.55, 0.42, 0.24), "rib": BONE, "helm": OGOLD,
+		"horn": BONE, "mask": BONE, "slit": (1.0, 0.8, 0.35), "mantle": (0.68, 0.55, 0.36), "pole": (0.35, 0.26, 0.16),
+		"vane": (0.74, 0.6, 0.4), "tip": OGOLD, "brace": OGOLD})
+	body(1.05, 0.38)
+	mantle("mantle", 0.5, 1.05, folds=8, amp=0.04, jag=0.05)
+	for i, z in enumerate((-0.04, 0.0, 0.04, 0.08, 0.12, 0.16)):
+		w = 0.2 - abs(z - 0.06) * 0.25
+		part(loft("rib%d" % i, [sring(0, 0.0, zz, w * 1.06, 0.13 - i * 0.002, 30, 2.6, a0=-160, a1=-20) for zz in (z, z + 0.022)],
+			closed=False), 0.8, "chest", lvl=0)
+		solidify(PARTS[-1][0], 0.01)
+	part(loft("helm", [sring(0, cy, z, rx, ry, 28, 2.2) for z, rx, ry, cy in
+		((0.38, 0.095, 0.11, 0.01), (0.44, 0.1, 0.115, 0.008), (0.5, 0.09, 0.105, 0.006), (0.54, 0.06, 0.075, 0.006),
+		(0.56, 0.02, 0.03, 0.006))]), 0.7, "head", hard=True)
+	part(loft("mask", [sring(0, cy, z, rx, ry, 20, 2.6) for z, rx, ry, cy in
+		((0.3, 0.035, 0.03, -0.078), (0.34, 0.062, 0.05, -0.07), (0.4, 0.075, 0.056, -0.062), (0.445, 0.078, 0.056, -0.058))]),
+		0.85, "head", hard=True)
+	slit = loft("slit", [sring(0, -0.004, z, 0.08, 0.1185, 24, 2.0, a0=-130, a1=-50) for z in (0.418, 0.428)], closed=False)
+	solidify(slit, 0.004)
+	part(slit, 0.95, "head", glow=1.0, lvl=0)
+	for sx in (-1, 1):  # the crescent: two horns from the temples, up, out and curling forward
+		pts = [Vector((sx * x, y, z)) for x, y, z in ((0.075, 0.0, 0.48), (0.13, 0.01, 0.53), (0.18, 0.0, 0.6),
+			(0.2, -0.03, 0.68), (0.18, -0.07, 0.75), (0.14, -0.1, 0.79))]
+		part(tube("horn", pts, [0.03, 0.026, 0.022, 0.017, 0.011, 0.004], 12), 0.85, "head", lvl=1)
+	# the vane: a pole from the back of his left shoulder, a tall torn cloth hung from a cross bar
+	part(tube("pole", [Vector((0.13, 0.12, 0.05)), Vector((0.15, 0.13, 0.9))], 0.009, 8), 0.3, "chest", lvl=0)
+	part(tube("brace", [Vector((0.15, 0.13, 0.86)), Vector((0.3, 0.13, 0.86))], 0.007, 8), 0.7, "chest", lvl=0)
+	part(loft("vane", [sring(0.225, 0.132, z, 0.068, 0.004, 10, 6.0, jag=0.03 if z < 0.5 else 0.0) for z in (0.48, 0.855)]),
+		0.55, "chest", lvl=0)
+	part(loft("tip", [sring(0.15, 0.13, z, r, r, 8, 2.0) for z, r in ((0.9, 0.012), (0.95, 0.008), (0.99, 0.001))]), 0.8, "chest", lvl=0)
+
+
+def vael():
+	"""A Vael trader: a tall slender woman; a high smooth ceramic collar; a smooth glass hood drawn up into a teardrop's
+	point; a pale ceramic face with a silver line over the eyes; a thin silver ring standing behind her head (a drop in
+	a ring); a smooth sapphire mantle with few folds."""
+	COLS.update({"": SAPH, "torso": SAPH, "arm": SAPH, "mantle": SAPH, "collar": CERAM, "hood": GLASS, "face": CERAM,
+		"line": (0.7, 0.9, 1.0), "ring": SILVER, "trim": SILVER, "drop": GLASS})
+	body(0.86, 0.36)
+	mantle("mantle", 0.4, 0.9, folds=4, amp=0.03, jag=0.0)
+	part(loft("trim", [sring(0, 0.01, z, 0.1, 0.098, 32, 2.2) for z in (0.205, 0.218)]), 0.8, "chest", lvl=0)
+	part(loft("collar", [sring(0, 0.012, z, rx, ry, 32, 2.0) for z, rx, ry in
+		((0.21, 0.09, 0.086), (0.26, 0.08, 0.078), (0.3, 0.084, 0.082), (0.33, 0.098, 0.094), (0.345, 0.104, 0.1))]),
+		0.85, blend(0.24, 0.34), lvl=1)
+	# the hood: a teardrop over the head, open at the face, its point high above
+	spec = ((0.3, 0.106, 0.112, 0.012, 42), (0.36, 0.118, 0.128, 0.012, 50), (0.42, 0.122, 0.134, 0.014, 52),
+		(0.48, 0.116, 0.128, 0.02, 54), (0.54, 0.096, 0.108, 0.028, 58), (0.6, 0.07, 0.082, 0.036, 64),
+		(0.66, 0.042, 0.052, 0.044, 72), (0.705, 0.02, 0.026, 0.05, 80))
+	ob = loft("hood", [sring(0, cy, z, rx, ry, 33, 2.0, a0=-90 + half, a1=270 - half) for z, rx, ry, cy, half in spec],
+		closed=False)
+	solidify(ob, 0.01)
+	part(ob, 0.7, blend(0.3, 0.38), lvl=1)
+	part(ellipsoid("face", (0, -0.03, 0.41), (0.074, 0.075, 0.1), 20, 12), 0.9, "head")
+	line = loft("line", [sring(0, -0.03, z, 0.0755, 0.0765, 24, 2.0, a0=-140, a1=-40) for z in (0.418, 0.424)], closed=False)
+	solidify(line, 0.003)
+	part(line, 0.95, "head", glow=0.8, lvl=0)
+	part(torus("ring", (0, 0.11, 0.46), 0.21, 0.008, (90, 0, 0)), 0.85, "head", lvl=0)
+
+
+def vael_officer():
+	"""A Vael patrol officer: a broad man, smooth and pale; a closed glass helm drawn back into a teardrop's point, a
+	glowing band for eyes; a thin silver ring round the helm, tilted (the drop in a ring); smooth drop-shaped ceramic
+	shoulders over sapphire."""
+	COLS.update({"": SAPH, "torso": SAPH, "arm": SAPH, "collar": SAPH, "helm": GLASS, "band": (0.7, 0.92, 1.0),
+		"ring": SILVER, "pauld": CERAM, "trim": SILVER})
+	body(1.1, 0.36)
+	part(loft("collar", [sring(0, 0.012, z, rx, ry, 32, 2.0) for z, rx, ry in
+		((0.2, 0.12, 0.1), (0.25, 0.1, 0.09), (0.3, 0.085, 0.08))]), 0.5, blend(0.22, 0.32), lvl=1)
+	spec = ((0.3, 0.084, 0.092, 0.0), (0.34, 0.1, 0.112, 0.0), (0.4, 0.108, 0.124, 0.006), (0.46, 0.104, 0.124, 0.016),
+		(0.51, 0.09, 0.112, 0.032), (0.55, 0.068, 0.088, 0.05), (0.58, 0.044, 0.06, 0.07), (0.6, 0.022, 0.032, 0.09),
+		(0.61, 0.004, 0.006, 0.105))
+	part(loft("helm", [sring(0, cy, z, rx, ry, 32, 2.0) for z, rx, ry, cy in spec]), 0.7, "head", lvl=1)
+	band = loft("band", [sring(0, 0.0, z, 0.106, 0.1245, 28, 2.0, a0=-150, a1=-30) for z in (0.41, 0.426)], closed=False)
+	solidify(band, 0.004)
+	part(band, 0.95, "head", glow=1.0, lvl=0)
+	part(torus("ring", (0, 0.03, 0.5), 0.16, 0.007, (16, 0, 0)), 0.85, "head", lvl=0)
+	for sx in (-1, 1):  # drop-shaped shoulders, their points running down the arm
+		d = ellipsoid("pauld", (0, 0, 0), (0.075, 0.1, 0.12), 20, 12)
+		part(place(d, (sx * 0.215, 0.005, 0.12), (0, sx * 30, 0)), 0.85, "chest")
+		part(torus("trim", (sx * 0.2, 0.005, 0.17), 0.072, 0.006, (0, sx * 30, 0)), 0.8, "chest", lvl=0)
+
+
+def nacre():
+	"""A Nacre trader: a heavy-set, middle-aged trader, the face bare (lilac skin, three pale lit eyes); a ridged
+	amethyst shell mantle; a conch spiralling off the back of one side of the head, pearl, tapering to a point."""
+	COLS.update({"": AMETH, "torso": AMETH, "arm": AMETH, "mantle": AMETH, "skull": (0.66, 0.56, 0.7),
+		"neck": (0.62, 0.52, 0.66), "brow": (0.62, 0.52, 0.66), "nose": (0.62, 0.52, 0.66), "eye": (0.95, 0.95, 1.0),
+		"conch": PEARL, "lip": LILAC, "gill": LILAC, "cap": PEARL})
+	body(1.16, 0.36, 1.1)
+	mantle("mantle", 0.45, 1.16, folds=15, amp=0.05, jag=0.0, phase=0.0)
+	part(ellipsoid("cap", (0, 0.015, 0.45), (0.084, 0.1, 0.09), 20, 12), 0.8, "head")
+	face(0.5)
+	part(ellipsoid("eye", (0, -0.094, 0.462), (0.01, 0.006, 0.01), 10, 6), 0.95, "head", glow=0.6, lvl=0)
+	for sx in (-1, 1):
+		for k in range(3):
+			part(box("gill", (-0.003, -0.012, -0.012), (0.003, 0.012, 0.012), 6, 8), 0.6, "head", lvl=0)
+			place(PARTS[-1][0], (sx * 0.078, -0.02 + k * 0.02, 0.36), (0, 0, 0))
+	# the conch: two turns from the head's back-left, shrinking to a point and drifting back and up
+	c = Vector((0.11, 0.05, 0.55))
+	ax = Vector((0.35, 0.45, 0.5)).normalized()
+	pts, radii = [], []
+	n = 40
+	for k in range(n):
+		t = k / (n - 1)
+		th = math.radians(-137) + t * 2.2 * 2 * math.pi
+		rho = 0.13 * (1 - t) ** 1.2 + 0.01
+		pts.append(c + Vector((math.cos(th) * rho, 0.0, math.sin(th) * rho)) + ax * 0.16 * t)
+		radii.append(0.04 * (1 - t) ** 1.1 + 0.004)
+	part(tube("conch", pts, radii, 14), 0.85, "head", lvl=0)
+
+
+def nacre_officer():
+	"""A Nacre patrol officer: a woman, slight; a pearl face plate with one amethyst slit; a fan of ridged shell rising
+	behind her head like a scallop; ridged shell shoulders; the same ridged amethyst mantle as the trader."""
+	COLS.update({"": AMETH, "torso": AMETH, "arm": AMETH, "mantle": AMETH, "fan": PEARL, "fanrib": LILAC, "helm": PEARL,
+		"slit": (0.85, 0.5, 1.0), "pauld": PEARL})
+	body(0.9, 0.36)
+	mantle("mantle", 0.45, 0.94, folds=13, amp=0.045, jag=0.0, phase=0.0)
+	part(loft("helm", [sring(0, cy, z, rx, ry, 28, 2.2) for z, rx, ry, cy in
+		((0.31, 0.07, 0.075, -0.012), (0.36, 0.085, 0.1, -0.006), (0.43, 0.09, 0.108, 0.0), (0.49, 0.082, 0.1, 0.004),
+		(0.53, 0.06, 0.078, 0.006), (0.55, 0.02, 0.03, 0.006))]), 0.8, "head", lvl=1)
+	slit = loft("slit", [sring(0, 0.0, z, 0.0905, 0.109, 24, 2.2, a0=-135, a1=-45) for z in (0.418, 0.428)], closed=False)
+	solidify(slit, 0.004)
+	part(slit, 0.95, "head", glow=1.0, lvl=0)
+	fan = loft("fan", [sring(0, 0, 0, r, r, 33, 2.0, a0=6, a1=174, folds=11, fold_amp=0.05 if r > 0.1 else 0.0) for r in (0.07, 0.31)],
+		closed=False)
+	solidify(fan, 0.012)
+	fix_out(fan)
+	part(place(fan, (0, 0.085, 0.37), (90, 0, 0)), 0.85, "head", lvl=0)
+	for k in range(11):  # ridges down the fan
+		a = math.radians(6 + 168 * (k + 0.5) / 11)
+		pts = [Vector((math.cos(a) * r, 0.073, 0.37 + math.sin(a) * r)) for r in (0.08, 0.2, 0.3)]
+		part(tube("fanrib", pts, [0.008, 0.01, 0.006], 8), 0.6, "head", lvl=0)
+	for sx in (-1, 1):
+		for k in range(3):
+			d = ellipsoid("pauld", (0, 0, 0), (0.07 - k * 0.012, 0.09 - k * 0.01, 0.035), 18, 8)
+			part(place(d, (sx * (0.19 + k * 0.022), 0.006, 0.17 - k * 0.05), (0, sx * (22 + k * 14), 0)), 0.8, "chest")
+
+
+def keeper():
+	"""The highliners' keeper: a very old, very thin official, upright; a tall narrow plain hood; a stiff ceramic collar
+	standing up behind the head; a bronze ring round the head at eye level, a teal lens before one eye; the face bare."""
+	COLS.update({"": (0.22, 0.24, 0.26), "torso": (0.22, 0.24, 0.26), "arm": (0.22, 0.24, 0.26), "hood": (0.2, 0.22, 0.24),
+		"collar": GCERAM, "edge": BRONZE, "ring": BRONZE, "lens": TEAL, "skull": (0.72, 0.62, 0.55), "neck": (0.68, 0.58, 0.5),
+		"brow": (0.68, 0.58, 0.5), "nose": (0.68, 0.58, 0.5), "eye": (0.08, 0.07, 0.06), "stud": BRONZE, "chain": BRONZE})
+	body(0.82, 0.3)
+	face(0.5)
+	hood("hood", ((0.25, 0.09, 0.09, 0.02, 40), (0.31, 0.1, 0.112, 0.024, 54), (0.37, 0.106, 0.122, 0.026, 58),
+		(0.43, 0.106, 0.124, 0.03, 60), (0.49, 0.1, 0.12, 0.036, 62), (0.55, 0.088, 0.108, 0.044, 64),
+		(0.61, 0.07, 0.09, 0.052, 66), (0.67, 0.046, 0.064, 0.06, 70), (0.72, 0.018, 0.03, 0.066, 76)), 0.35, folds=3, amp=0.015)
+	# the collar: a tall stiff half-shell behind the head, open to the front, its top edge bronze
+	ob = loft("collar", [sring(0, cy, z, rx, ry, 30, 2.0, a0=10, a1=170) for z, rx, ry, cy in
+		((0.2, 0.15, 0.12, 0.0), (0.35, 0.17, 0.14, 0.02), (0.5, 0.19, 0.15, 0.03), (0.6, 0.2, 0.15, 0.035))], closed=False)
+	solidify(ob, 0.012)
+	part(ob, 0.85, blend(0.25, 0.35), hard=True)
+	edge = loft("edge", [sring(0, 0.035, z, 0.2, 0.15, 30, 2.0, a0=10, a1=170) for z in (0.6, 0.615)], closed=False)
+	solidify(edge, 0.016)
+	part(edge, 0.6, "head", lvl=0)
+	part(torus("ring", (0, -0.005, 0.418), 0.125, 0.008, (0, 0, 0), 56), 0.7, "head", lvl=0)
+	for sx in (-1, 1):
+		part(box("stud", (sx * 0.12 - 0.01, -0.012, 0.408), (sx * 0.12 + 0.01, 0.008, 0.428), 6, 10), 0.7, "head", lvl=0)
+	lens = loft("lens", [sring(0, 0, z, 0.026, 0.026, 20) for z in (-0.003, 0.003)])
+	part(place(lens, (-0.033, -0.128, 0.418), (90, 0, 0)), 0.9, "head", glow=1.0, lvl=0)
+	part(torus("ring", (-0.033, -0.128, 0.418), 0.027, 0.004, (90, 0, 0), 24, 8), 0.7, "head", lvl=0)
+	for k in range(9):  # a chain of office across the chest
+		a = math.radians(-160 + k * 17.5)
+		part(ellipsoid("chain", (math.cos(a) * 0.12, math.sin(a) * 0.115, 0.13 - math.sin(math.radians(k * 22.5)) * 0.06),
+			(0.012, 0.012, 0.012), 8, 6), 0.7, "chest", lvl=0)
+
+
+def corith():
+	"""The Emperor's officer (Corith): upright, broad; a tall stepped mitre in white marble with gold lines between the
+	steps, a gold eight-pointed star on its top; a smooth gold mask with a black eye line; a black high collar rimmed in
+	gold; stepped white epaulettes; a gold star on the chest."""
+	COLS.update({"": BLACK, "torso": BLACK, "arm": BLACK, "collar": BLACK, "rim": GOLD, "mask": GOLD, "eyes": BLACK,
+		"step": MARBLE, "line": GOLD, "star": GOLD, "ep": MARBLE, "epline": GOLD, "breast": MARBLE})
+	body(1.06, 0.2)
+	part(box("breast", (-0.13, -0.13, -0.08), (0.13, -0.06, 0.19), 3.0, 24), 0.8, "chest", lvl=1)
+	part(loft("collar", [sring(0, 0.012, z, rx, ry, 32, 3.0) for z, rx, ry in
+		((0.2, 0.12, 0.11), (0.28, 0.11, 0.1), (0.34, 0.112, 0.104))]), 0.2, blend(0.24, 0.34), hard=True)
+	part(loft("rim", [sring(0, 0.012, z, 0.117, 0.109, 32, 3.0) for z in (0.335, 0.348)]), 0.85, "head", lvl=0)
+	part(ellipsoid("mask", (0, -0.008, 0.41), (0.082, 0.098, 0.105), 20, 12), 0.85, "head")
+	eyes = loft("eyes", [sring(0, -0.008, z, 0.0835, 0.0995, 24, 2.0, a0=-145, a1=-35) for z in (0.418, 0.426)], closed=False)
+	solidify(eyes, 0.004)
+	part(eyes, 0.05, "head", lvl=0)
+	z = 0.46
+	for i, (rx, ry, h) in enumerate(((0.1, 0.112, 0.06), (0.085, 0.096, 0.07), (0.068, 0.078, 0.07), (0.05, 0.058, 0.07),
+		(0.032, 0.038, 0.07))):
+		part(box("step%d" % i, (-rx, -ry, z), (rx, ry, z + h), 8.0, 24), 0.9, "head", hard=True)
+		part(box("line%d" % i, (-rx - 0.005, -ry - 0.005, z + h - 0.008), (rx + 0.005, ry + 0.005, z + h), 8.0, 24), 0.8, "head", lvl=0)
+		z += h
+	st = loft("star", [sring(0, 0, zz, 0.05, 0.05, 16, 0.6) for zz in (-0.007, 0.007)])
+	part(place(st, (0, 0, z + 0.05), (90, 0, 22.5)), 0.85, "head", hard=True)
+	st2 = loft("star", [sring(0, 0, zz, 0.05, 0.05, 16, 0.6) for zz in (-0.006, 0.006)])
+	part(place(st2, (0, 0, z + 0.05), (90, 0, 0)), 0.85, "head", hard=True)
+	ch = loft("star", [sring(0, 0, zz, 0.045, 0.045, 16, 0.6) for zz in (-0.006, 0.006)])
+	part(place(ch, (0, -0.136, 0.08), (90, 0, 22.5)), 0.85, "chest", hard=True)
+	for sx in (-1, 1):
+		for k in range(3):
+			e = box("ep", (-0.07 + k * 0.01, -0.085, -0.012), (0.07 - k * 0.01, 0.085, 0.012), 10, 20)
+			part(place(e, (sx * (0.2 + k * 0.034), 0.008, 0.2 - k * 0.05), (0, sx * (8 + k * 10), 0)), 0.9, "chest", hard=True)
+			l = box("epline", (-0.072 + k * 0.01, -0.087, -0.003), (0.072 - k * 0.01, 0.087, 0.003), 10, 20)
+			part(place(l, (sx * (0.2 + k * 0.034), 0.008, 0.188 - k * 0.05), (0, sx * (8 + k * 10), 0)), 0.8, "chest", lvl=0)
+
+
+def karst_officer():
+	"""A Karst patrol officer: the same black foundry people, heavier still: a tall square furnace-door helm with the
+	Karst vertical sight slot and a heavy brow, a square collar; maroon square pauldrons stacked three high either side;
+	a plate cuirass with ember seams; one tall stack rising behind the head."""
+	COLS.update(KARST)
+	body(1.14, 0.4)
+	part(loft("collar", [sring(0, 0.015, z, rx, ry, 40, 7.0) for z, rx, ry in
+		((0.19, 0.17, 0.14), (0.27, 0.15, 0.13), (0.31, 0.14, 0.124))]), 0.75, "chest", hard=True)
+	part(box("tall", (-0.098, -0.118, 0.3), (0.098, 0.11, 0.62), 9, 28), 0.66, "head", hard=True)
+	part(box("brow", (-0.104, -0.128, 0.43), (0.104, -0.09, 0.462), 8, 20), 0.82, "head", hard=True)
+	part(box("slotrim", (-0.016, -0.126, 0.33), (0.016, -0.112, 0.425), 8, 16), 0.08, "head", hard=True)
+	part(box("sight", (-0.007, -0.129, 0.338), (0.007, -0.121, 0.418), 8, 16), 0.7, "head", glow=0.8, lvl=0)
+	for i, z in enumerate((0.32, 0.345, 0.37, 0.395)):
+		for sx in (-1, 1):
+			part(box("bar%d" % i, (sx * 0.03 - 0.03, -0.126, z - 0.004), (sx * 0.03 + 0.03, -0.114, z + 0.004), 8, 12), 0.12,
+				"head", lvl=0)
+	part(box("anvil", (-0.112, -0.128, 0.6), (0.112, 0.12, 0.64), 10, 28), 0.8, "head", hard=True)
+	for sx in (-1, 1):
+		for k in range(3):
+			sl = box("pauld", (-0.08, -0.1, -0.022), (0.08, 0.1, 0.022), 10, 20)
+			place(sl, (sx * (0.22 + k * 0.032), 0.008, 0.2 - k * 0.055), (0, sx * (6 + k * 10), 0))
+			part(sl, 0.7 - k * 0.06, "chest", hard=True)
+	part(box("cuir", (-0.15, -0.135, -0.08), (0.15, -0.09, 0.18), 6, 24), 0.62, "chest", hard=True)
+	for z in (0.03, 0.11):
+		part(box("ember", (-0.13, -0.141, z - 0.004), (0.13, -0.13, z + 0.004), 8, 16), 0.9, "chest", glow=0.5, lvl=0)
+	part(box("stack", (-0.03, 0.12, 0.1), (0.03, 0.18, 0.82), 6, 16), 0.58, "chest", hard=True)
+	part(box("stackband", (-0.036, 0.114, 0.76), (0.036, 0.186, 0.78), 6, 16), 0.9, "chest", glow=0.6, lvl=0)
+
+
+BUSTS = {"pirate": pirate, "karst": karst, "karst_officer": karst_officer, "ossuren": ossuren,
+	"ossuren_officer": ossuren_officer, "vael": vael, "vael_officer": vael_officer, "nacre": nacre,
+	"nacre_officer": nacre_officer, "keeper": keeper, "corith": corith}
+
+# Pose renders: each figure's gesture (arm(...) for the raised hand, props) and the idle arm hanging.
+GLOVE = {"pirate": (0.22, 0.15, 0.1), "karst": (0.15, 0.14, 0.14), "karst_officer": (0.3, 0.04, 0.07),
+	"ossuren": (0.62, 0.5, 0.42), "ossuren_officer": BONE, "vael": CERAM, "vael_officer": CERAM, "nacre": (0.66, 0.56, 0.7),
+	"nacre_officer": PEARL, "keeper": (0.72, 0.62, 0.55), "corith": GOLD}
+
+
+def rest(sx, col=None):
+	elbow = Vector((sx * 0.2 * BODY_W, 0.01, -0.13))
+	part(tube("forearm", [elbow, elbow + Vector((sx * 0.01, -0.03, -0.25))], 0.036, 12), 0.4, lvl=1, col=col)
+
+
+def pose(name):
+	g = GLOVE.get(name)
+	if name == "pirate":  # points at you
+		arm(-1, (-0.08, -0.27, 0.1), (0, 0, -1), 1.0, True, g, hd=(0.15, -1, 0.1))
+		rest(1)
+	elif name == "karst":  # a heavy fist raised: a deal struck
+		arm(-1, (-0.12, -0.22, 0.08), (1, 0, 0), 1.0, False, g)
+		rest(1)
+	elif name == "karst_officer":  # a short rod held across, ready
+		arm(-1, (-0.08, -0.24, -0.02), (1, 0, 0), 0.85, False, g)
+		part(tube("rod", [Vector((-0.2, -0.3, -0.02)), Vector((0.12, -0.3, 0.02))], 0.012, 8), 0.4, lvl=0)
+		rest(1)
+	elif name == "ossuren":  # an open hand held up, palm up, offering
+		arm(-1, (-0.1, -0.24, 0.02), (0, 0, 1), 0.25, False, g, hd=(0.2, -1, 0.15))
+		rest(1)
+	elif name == "ossuren_officer":  # a spear held upright
+		arm(-1, (-0.2, -0.17, 0.03), (1, 0, 0), 0.85, False, g)
+		part(tube("pole", [Vector((-0.17, -0.21, -0.35)), Vector((-0.17, -0.21, 0.85))], 0.011, 8), 0.4, lvl=0)
+		part(loft("tip", [sring(-0.17, -0.21, z, r, r * 0.4, 8, 2.0) for z, r in ((0.84, 0.012), (0.9, 0.026), (1.0, 0.002))]),
+			0.8, lvl=0)
+		rest(1)
+	elif name == "vael":  # a glass drop held up on the palm
+		arm(1, (0.07, -0.23, 0.04), (0, 0, 1), 0.35, False, g, hd=(-0.2, -1, 0.15))
+		part(loft("drop", [sring(0.075, -0.275, z, r, r, 16) for z, r in ((0.065, 0.002), (0.075, 0.02), (0.1, 0.024),
+			(0.13, 0.012), (0.155, 0.001))]), 0.8, lvl=1)
+		rest(-1)
+	elif name == "vael_officer":  # palm out: halt
+		arm(-1, (-0.15, -0.23, 0.12), (0, -1, 0), 0.0, False, g, hd=(0, -0.1, 1))
+		rest(1)
+	elif name == "nacre":  # a pearl on an open palm
+		arm(1, (0.11, -0.24, 0.03), (0, 0, 1), 0.25, False, g, hd=(-0.2, -1, 0.15))
+		part(ellipsoid("pearl", (0.115, -0.295, 0.075), (0.026, 0.026, 0.026), 14, 10), 0.9, lvl=0, col=PEARL)
+		rest(-1)
+	elif name == "nacre_officer":  # points
+		arm(-1, (-0.15, -0.28, 0.12), (0, 0, -1), 1.0, True, g, hd=(-0.1, -1, 0.1))
+		rest(1)
+	elif name == "keeper":  # holds up a toll seal
+		arm(-1, (-0.09, -0.2, 0.15), (0, -1, 0.4), 0.55, False, g, hd=(0, -0.3, 1))
+		s = loft("seal", [sring(0, 0, z, 0.04, 0.04, 8) for z in (-0.005, 0.005)])
+		part(place(s, (-0.09, -0.245, 0.235), (80, 0, 22.5)), 0.8, hard=True, col=BRONZE)
+		rest(1)
+	elif name == "corith":  # a hand held out flat, palm down: a command
+		arm(-1, (-0.16, -0.27, 0.02), (0, 0, -1), 0.1, False, g, hd=(0.1, -1, 0))
+		rest(1)
+
+
+def pose_render(name, out):
+	"""The posed half figure in its material colours, even studio light, plain ground: a three-quarter and a front."""
+	sc = bpy.context.scene
+	sc.render.engine = "BLENDER_WORKBENCH"
+	sc.display.shading.light = "STUDIO"
+	sc.display.shading.color_type = "VERTEX"
+	sc.display.shading.show_cavity = True
+	sc.display.shading.cavity_type = "WORLD"
+	sc.render.resolution_x = 720
+	sc.render.resolution_y = 900
+	sc.render.film_transparent = False
+	world = sc.world or bpy.data.worlds.new("w")
+	sc.world = world
+	world.color = (0.42, 0.42, 0.42)
+	sc.view_settings.view_transform = "Standard"
+	cam_d = bpy.data.cameras.new("c")
+	cam_d.type = "ORTHO"
+	cam_d.ortho_scale = 1.34
+	cam = bpy.data.objects.new("c", cam_d)
+	sc.collection.objects.link(cam)
+	sc.camera = cam
+	mid = Vector((0, 0, 0.44))
+	for tag, yaw, pitch in (("three", -30, 6), ("front", 0, 4)):
+		d = Vector((math.sin(math.radians(yaw)) * math.cos(math.radians(pitch)), -math.cos(math.radians(yaw)) * math.cos(math.radians(pitch)),
+			math.sin(math.radians(pitch))))
+		cam.location = mid + d * 3.0
+		cam.rotation_euler = (d * -1).to_track_quat("-Z", "Y").to_euler()
+		sc.render.filepath = os.path.join(out, "%s_pose_%s.png" % (name, tag))
+		bpy.ops.render.render(write_still=True)
 
 # ---------------------------------------------------------------- rig and keys
 
@@ -473,6 +992,11 @@ def join(name):
 		ca = me.color_attributes.new(col_name, "FLOAT_COLOR", "CORNER")
 		for d in ca.data:
 			d.color = (value, value, value, glow)
+		if POSE:
+			pc = me.color_attributes.new("Paint", "FLOAT_COLOR", "CORNER")
+			c = PAINT.get(ob.name, (value, value, value))
+			for d in pc.data:
+				d.color = (c[0], c[1], c[2], 1.0)
 		for b, _, _, _ in BONES:
 			ob.vertex_groups.new(name=b)
 		for v in me.vertices:
@@ -496,7 +1020,7 @@ def join(name):
 	body.name = name + "_bust"
 	body.data.name = name + "_bust"
 	tris = sum(len(p.vertices) - 2 for p in body.data.polygons)
-	if tris > BUDGET:
+	if tris > BUDGET and not POSE:
 		m = body.modifiers.new("d", "DECIMATE")
 		m.ratio = BUDGET / tris
 		bpy.ops.object.modifier_apply(modifier="d")
@@ -587,8 +1111,21 @@ def look(name, body, arm, out):
 def build(name):
 	clear()
 	PARTS.clear()
+	PAINT.clear()
+	COLS.clear()
 	bpy.context.scene.render.fps = FPS
 	BUSTS[name]()
+	if POSE:
+		pose(name)
+		body = join(name)
+		me = body.data
+		me.color_attributes.active_color = me.color_attributes["Paint"]
+		me.color_attributes.render_color_index = list(me.color_attributes).index(me.color_attributes["Paint"])
+		os.makedirs(POSE, exist_ok=True)
+		bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ART, "pose", name + "_pose.blend"))
+		pose_render(name, POSE)
+		print("POSED", name)
+		return
 	body = join(name)
 	tris = sum(len(p.vertices) - 2 for p in body.data.polygons)
 	print("BUST %s triangles %d" % (name, tris))

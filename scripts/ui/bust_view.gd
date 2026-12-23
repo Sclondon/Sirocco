@@ -11,8 +11,12 @@ extends SubViewportContainer
 
 const SHADER := preload("res://shaders/bust_holo.gdshader")
 const DIR := "res://assets/models/busts/%s.glb"
-## Which model a speaker wears: the talk box's bust or voice names (houses by name).
-const MODELS := {"pirate": "pirate", "Karst": "karst", "karst": "karst"}
+## Which model a speaker wears: the talk box's bust or voice names (houses by name). Officers are "<house> patrol"
+## (the box's who); the highliners' keeper comes as "Highliner" (the first word of "Highliner Authority").
+const MODELS := {"pirate": "pirate", "Karst": "karst", "karst": "karst", "Ossuren": "ossuren", "Vael": "vael",
+	"Nacre": "nacre", "Karst patrol": "karst_officer", "Ossuren patrol": "ossuren_officer", "Vael patrol": "vael_officer",
+	"Nacre patrol": "nacre_officer", "keeper": "keeper", "Highliner": "keeper", "Corith": "corith",
+	"Imperial": "corith", "Corith patrol": "corith", "Imperial patrol": "corith"}
 const FOV := 21.0
 const LOOK_AT := Vector3(0.0, 0.325, 0.0) # the figure's middle (model metres: the cut at y 0, the head's top ~0.6)
 const FRAME_H := 0.54 # metres of figure the view's height holds: the head and the full shoulders fill the stage
