@@ -245,7 +245,17 @@ func _build_flat_controls() -> void:
 	flight.add_child(map_btn)
 
 
+## The title: a live scene from the game with carved title art (scripts/ui/title_view.gd).
 func _build_title() -> void:
+	var tv := TitleView.new()
+	root.add_child(tv)
+	tv.setup(main)
+	title = tv
+	best_label = tv.best_label
+
+
+## Retired, unused: the first title (the name in the UI font over the galaxy, a play button and the best score).
+func _build_title_v1() -> void:
 	title = Control.new()
 	title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(title)
