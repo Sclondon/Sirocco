@@ -47,6 +47,8 @@ var places: Array[Vector3] = [] # where each is now (comets move)
 var scales: Array[float] = []
 var _comet_t := 0.0
 var _spin: Array[Node3D] = [] # per destination: a part that turns (disc, beams), or null
+const LAZY := ["bh_disc", "bh_lens", "cats_eye"] # big maps loaded only while their destination is drawn
+var _held := {} # destination -> whether its LAZY maps are loaded (built loaded)
 
 
 ## Where destination k is now (its true place).
@@ -197,6 +199,8 @@ func _flat(root: Node3D, tex: String, c: Color, size: float, y := 0.0) -> MeshIn
 	var mi := MeshInstance3D.new()
 	mi.mesh = Fx.card_mesh()
 	mi.material_override = Fx.card_mat(tex, c)
+	if tex in LAZY:
+		mi.set_meta("lazy_tex", tex)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.rotation_degrees = Vector3(-90, 0, 0)
 	mi.scale = Vector3.ONE * size
@@ -207,8 +211,23 @@ func _flat(root: Node3D, tex: String, c: Color, size: float, y := 0.0) -> MeshIn
 
 func _sprite(root: Node3D, tex: String, c: Color, size: float) -> MeshInstance3D:
 	var mi := Fx.sprite(tex, c, size)
+	if tex in LAZY:
+		mi.set_meta("lazy_tex", tex)
 	root.add_child(mi)
 	return mi
+
+
+## A destination's big maps (LAZY) are held only while it is drawn: ~4 MB of GPU memory otherwise idle on phones.
+func _hold_maps(k: int, on: bool) -> void:
+	_held[k] = on
+	for mi in nodes[k].find_children("*", "MeshInstance3D", true, false):
+		var name := String(mi.get_meta("lazy_tex", ""))
+		var m := (mi as MeshInstance3D).material_override as StandardMaterial3D
+		if name == "" or m == null:
+			continue
+		m.albedo_texture = Fx.tex(name) if on else null
+		if not on:
+			Fx.forget(name)
 
 
 ## Sagittarius A*: a black shadow, the bright accretion disc round it (tilted a little, turning) and, always facing
@@ -379,6 +398,8 @@ func step(delta: float) -> void:
 		scales[k] = s
 		nodes[k].scale = Vector3.ONE * s
 		nodes[k].visible = dist < main.point_far
+		if _held.get(k, true) != nodes[k].visible:
+			_hold_maps(k, nodes[k].visible)
 		var pf := smoothstep(main.point_far * 0.67, main.point_far, dist)
 		var pt := points[k]
 		pt.visible = pf > 0.0

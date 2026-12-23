@@ -284,6 +284,7 @@ func _load_ship(h: int) -> void:
 	if _model != null:
 		_model.queue_free()
 	_model = Models.hull_ship(h)
+	Models.full_maps(_model) # the fleet's maps ship at 512; the viewer fills the screen with the hull
 	_pivot.add_child(_model)
 	_box = _aabb(_model)
 	var c := _box.get_center()

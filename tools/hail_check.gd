@@ -71,6 +71,12 @@ func _run() -> void:
 		for o in lanes.outposts:
 			if String(o["kind"]) in ["station", "waystation"] and p.distance_to(o["pos"]) < 300.0:
 				clear = false
+		for gt in main.gates.gates: # (a gate would carry the ship away)
+			if p.distance_to(gt["pos"]) < 600.0:
+				clear = false
+		for o in lanes.outposts:
+			if String(o["kind"]) in ["station", "waystation"] and p.distance_to(o["pos"]) < 300.0:
+				clear = false
 		if not clear:
 			continue
 		main.traffic._flown = 1000.0
