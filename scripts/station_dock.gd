@@ -90,6 +90,7 @@ func leave() -> void:
 		return
 	phase = OUT
 	_t = 0.0
+	_haze_off()
 	main.ship.visible = true
 	_p0 = _line_up()
 	_h0 = _heading_out()
@@ -158,12 +159,14 @@ func _process(delta: float) -> void:
 			if main.state != Main.S.PORT: # (left some other way: the end card, a new run)
 				phase = NONE
 				o = {}
+				_haze_off()
 				return
 			_view_t += delta
 			var e := smoothstep(0.0, 1.0, _view_t / EASE_VIEW)
 			var want := view(main.cam)
 			_last = Transform3D(_from.basis.slerp(want.basis, e).orthonormalized(), _from.origin.lerp(want.origin, e)) if e < 1.0 else want
 			main.cam.global_transform = _last
+			_haze_step(e)
 		OUT:
 			_t += delta
 			var e := clampf(_t / DOCK_TIME, 0.0, 1.0)
@@ -226,6 +229,55 @@ func view(cam: Camera3D) -> Transform3D:
 	var dist := r * VIEW_WIDE / tan(half_w)
 	var at := target + ax * dist
 	return Transform3D(Basis.looking_at(target - at, Vector3.UP), at)
+
+
+## The haze over the docked view (the coordinator, 2026-12-23: the wheel's near arc was "busy and as bright as the
+## cards"): a dark see-through band in front of the camera behind the cards and the name (HAZE_FROM..HAZE_TO of the
+## height, eased in and out at its ends), so they come first and the rim and lit bays above and the planet below
+## still show. One quad on the camera, an unshaded alpha StandardMaterial3D (the rings' setup) with a baked gradient.
+const HAZE_TOP := Vector2(0.0, 0.09) # transparent at the very top, full by this share down
+const HAZE_FOOT := Vector2(0.48, 0.58) # full to here, gone by here (the deal row)
+const HAZE_A := 0.62
+const HAZE_COL := Color(0.015, 0.02, 0.035)
+var _haze: MeshInstance3D
+
+
+func _haze_step(e: float) -> void:
+	var cam := main.cam
+	if _haze == null or not is_instance_valid(_haze):
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([HAZE_TOP.x, HAZE_TOP.y, HAZE_FOOT.x, HAZE_FOOT.y])
+		g.colors = PackedColorArray([Color(HAZE_COL, 0.0), Color(HAZE_COL, 1.0), Color(HAZE_COL, 1.0), Color(HAZE_COL, 0.0)])
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.width = 4
+		gt.height = 128
+		gt.fill_from = Vector2(0, 0)
+		gt.fill_to = Vector2(0, 1)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_texture = gt
+		m.no_depth_test = true
+		m.render_priority = 10
+		_haze = MeshInstance3D.new()
+		_haze.mesh = QuadMesh.new()
+		_haze.material_override = m
+		cam.add_child(_haze)
+	var d := 0.5
+	var vp := cam.get_viewport().get_visible_rect().size
+	var half := tan(deg_to_rad(cam.fov) * 0.5) * d
+	var w := half * 2.0 if cam.keep_aspect == Camera3D.KEEP_WIDTH else half * 2.0 * vp.x / maxf(vp.y, 1.0)
+	var h := w * vp.y / maxf(vp.x, 1.0)
+	(_haze.mesh as QuadMesh).size = Vector2(w, h) * 1.02
+	_haze.position = Vector3(0, 0, -d)
+	(_haze.material_override as StandardMaterial3D).albedo_color = Color(1, 1, 1, HAZE_A * e)
+
+
+func _haze_off() -> void:
+	if _haze != null and is_instance_valid(_haze):
+		_haze.queue_free()
+	_haze = null
 
 
 ## The station's planet: the market it stood in for, if any.

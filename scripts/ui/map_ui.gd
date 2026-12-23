@@ -822,6 +822,11 @@ func _pick(s: Dictionary, _user: bool) -> void:
 	_warn.visible = short or broke
 	_fold_i.visible = bool(route["folds"])
 	_last_box.visible = String(s["kind"]) == "distress"
+	# a signal that falls silent before you could get there: the days in red, the course key dimmed (still usable).
+	# (Folding doesn't help: the calendar runs by distance flown, FoldDrive.day_rate.)
+	var late := _last_box.visible and int(route["days"]) > ceili(float(s.get("left", 0.0)))
+	_days_l.modulate = Color(1.0, 0.45, 0.4) if late else Color.WHITE
+	_go.modulate.a = 0.45 if late else 1.0
 	if _last_box.visible:
 		_last_l.text = "%dd" % ceili(float(s.get("left", 0.0)))
 	var same := _is_course(s)
