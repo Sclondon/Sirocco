@@ -1107,11 +1107,15 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   **Factions on the chart** (the user, 2026-12-23: four factions, "The factions should vye for territory over the map
   over time as well"): systems wear their holder's card emblem (`GoodsCard.emblem_small_rect`) in its `metal` colour
   (`GoodsCard.SUITS`, so map and cards change together); symbols at least 22 units across so the emblem reads pulled out, a seat 1.2x its sworn systems; Corith and Sol plain
-  with the gold edge; the rest plain stars. Territory: a soft added wash of each held system's colour (`deep` lifted
-  a third toward `metal`) under every mark, eased as holdings change, inside a fine engraved double border in the faction's `metal` (one
-  outline round each side's merged circles, dashed round a contested system: `_draw_borders`). While the chart is
-  open and pulled out the galaxy's own colour is eased down through the world environment's adjustments (saturation
-  0.3, brightness 0.55, contrast 0.8; `_mute_galaxy`, back on closing), so the factions are the colour on the map. Holdings are read live from
+  with the gold edge; the rest plain stars. Territory is provinces, as on an old chart
+  (`_build_provinces`): a slightly irregular outline round each held system (fixed waves on its radius), clipped by
+  each neighbour at the weighted bisector so two provinces touch along one frontier; Corith and Sol keep a little
+  ground of their own. Worked out in world units only when a holding or its eased size changes. Each is washed in
+  added light (its `deep` colour lifted a third toward `metal`, brighter at the system) and edged with a fine
+  engraved double line in its `metal`, left out between provinces of one side and dashed round a contested system
+  (`_draw_borders`). While the chart is open and pulled out the galaxy is eased a little down through the world
+  environment's adjustments (saturation 0.6, brightness 0.7, contrast 1 so space stays black; `_mute_galaxy`, back
+  on closing). Holdings are read live from
   `main.run.territory` when the rules give it (system -> {"f", "rival", "gain"}), else the start
   (`Data.system_faction`); seats, Corith and Sol never change hands (`MapUI._holder`). A contested system's hexagon
   is split holder / rival with an arrow in the gainer's colour, top left clear of the spice flask, (`_contest_on`). `-- --territory-test` shifts a

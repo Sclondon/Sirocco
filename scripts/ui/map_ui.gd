@@ -1181,89 +1181,170 @@ static func _glow() -> GradientTexture2D:
 	return _glow_tex
 
 
-## Each held system's soft tint, faint, no borders, under everything else; a contested one carries its rival's
-## colour by how far the rival has got. Hidden with its faction's legend row.
-func _draw_territory(ci: CanvasItem) -> void:
-	var tex := _glow()
+## Provinces, as on an old chart: each held system's territory is a slightly irregular outline round it (a few slow
+## waves on its radius, fixed per system, so it never shimmers), clipped where it meets a neighbour's so the two
+## touch along one shared frontier instead of overlapping (the weighted bisector: a point belongs to whichever system
+## it is nearer as a share of their sizes). Worked out in world units, only when a holding or its size changes
+## (`_shape_sig`), so a frame only projects the points. The radius grows and shrinks with the eased holding (_terr k).
+const PROV_N := 96 # points round each outline
+const PROV_MIN := 1000.0 # a province's world radius at least (so far-zoomed provinces still read)
+const PROV_K := 2.2 # x the system's reach
+var _prov := {} # system -> {"r": PackedFloat32Array (world radius per direction), "own": PackedInt32Array (the
+#   system that clipped each direction, -1 none), "f": holder, "dash": contested}
+var _shape_sig := -1.0
+
+
+func _prov_r(s: int, k: float) -> float:
+	return maxf(Data.system_reach(s) * PROV_K, PROV_MIN) * (0.6 + 0.4 * k)
+
+
+## The fixed waviness of system s's outline at angle a (a few sines, phases from its number).
+func _prov_wave(s: int, a: float) -> float:
+	var h := float((s * 7919 + 104729) % 997) / 997.0 * TAU
+	return 1.0 + 0.07 * sin(3.0 * a + h) + 0.045 * sin(5.0 * a + h * 2.3) + 0.025 * sin(9.0 * a + h * 4.1)
+
+
+func _build_provinces() -> void:
+	var sig := float(_layer) * 1000.0
+	var live: Array = []
 	for s in Data.SYSTEMS.size():
 		var e: Dictionary = _terr.get(s, {})
 		if e.is_empty() or _sys_layer(s) != _layer:
 			continue
-		var kk := float(e["k"])
-		var rk := float(e["rk"])
-		if kk < 0.01 and rk < 0.01:
+		var kk := maxf(float(e["k"]), float(e["rk"]))
+		if kk < 0.03:
 			continue
+		var h := _holder(s)
+		sig += kk * (s + 1) * 1.37 + float(h["f"]) * (s + 3) * 0.11 + float(h["rival"]) * (s + 5) * 0.07
+		live.append([s, Vector2(Data.system_pos(s).x, Data.system_pos(s).z), _prov_r(s, kk), int(h["f"]), int(h["rival"]) >= 0])
+	if absf(sig - _shape_sig) < 0.0005:
+		return
+	# Corith and Sol belong to nobody: they hold a little ground of their own that provinces stop short of
+	var keep: Array = []
+	for s in Data.SYSTEMS.size():
+		if _is_throne(s) and _sys_layer(s) == _layer:
+			keep.append([s, Vector2(Data.system_pos(s).x, Data.system_pos(s).z), PROV_MIN * 0.6, -1, false])
+	_shape_sig = sig
+	_prov.clear()
+	for i in live.size():
+		var s: int = live[i][0]
+		var ci: Vector2 = live[i][1]
+		var ri: float = live[i][2]
+		var near: Array = []
+		for j in live.size():
+			if j != i and ci.distance_to(live[j][1]) < (ri + float(live[j][2])) * 1.2:
+				near.append(live[j])
+		for o: Array in keep:
+			if ci.distance_to(o[1]) < (ri + float(o[2])) * 1.2:
+				near.append(o)
+		var rr := PackedFloat32Array()
+		var own := PackedInt32Array()
+		rr.resize(PROV_N)
+		own.resize(PROV_N)
+		for n in PROV_N:
+			var a := TAU * n / PROV_N
+			var d := Vector2.from_angle(a)
+			var t := ri * _prov_wave(s, a)
+			var by := -1
+			for o: Array in near:
+				# first t > 0 where t / ri = |t d - w| / rj: t^2 (1/ri^2 - 1/rj^2) + 2 t (d.w) / rj^2 - |w|^2 / rj^2 = 0
+				var w: Vector2 = o[1] - ci
+				var rj: float = o[2]
+				var qa := 1.0 / (ri * ri) - 1.0 / (rj * rj)
+				var qb := 2.0 * d.dot(w) / (rj * rj)
+				var qc := -w.length_squared() / (rj * rj)
+				var root := INF
+				if absf(qa) < 1e-12:
+					if qb > 0.0:
+						root = -qc / qb
+				else:
+					var disc := qb * qb - 4.0 * qa * qc
+					if disc >= 0.0:
+						var sq := sqrt(disc)
+						for r0: float in [(-qb - sq) / (2.0 * qa), (-qb + sq) / (2.0 * qa)]:
+							if r0 > 0.0 and r0 < root:
+								root = r0
+				if root < t:
+					t = root
+					by = o[0]
+			rr[n] = t
+			own[n] = by
+		_prov[s] = {"r": rr, "own": own, "f": live[i][3], "dash": live[i][4], "c": ci}
+
+
+func _prov_points(s: int, inset_px := 0.0) -> PackedVector2Array:
+	var p: Dictionary = _prov[s]
+	var c: Vector2 = p["c"]
+	var y := 0.0
+	var out := PackedVector2Array()
+	var cs := _to_screen(Vector3(c.x, y, c.y))
+	for n in PROV_N:
+		var a := TAU * n / PROV_N
+		var q := _to_screen(Vector3(c.x, y, c.y) + Vector3(cos(a), 0.0, sin(a)) * float(p["r"][n]))
+		if inset_px > 0.0:
+			q = cs + (q - cs) * maxf(0.0, 1.0 - inset_px / maxf(q.distance_to(cs), 1.0))
+		out.append(q)
+	return out
+
+
+## Each province's wash: added light in its faction's deep colour, brighter at the system and fading toward the
+## border (a fan of triangles), a contested one leaning to its rival's colour by how far the rival has got. Hidden
+## with its faction's legend row.
+func _draw_territory(ci: CanvasItem) -> void:
+	_build_provinces()
+	for s: int in _prov:
+		var e: Dictionary = _terr[s]
 		var f := _fac(s)
 		if f >= 0 and not _shown("f%d" % f):
 			continue
+		var kk := float(e["k"])
+		var rk := float(e["rk"])
+		var col: Color = (e["col"] as Color).lerp(e["rc"], rk) if rk > 0.01 else e["col"]
+		var a := 0.5 * maxf(kk, rk)
 		var c := _to_screen(Data.system_pos(s))
-		var r := _terr_r(s, maxf(kk, rk))
-		if not _on_screen(c, r):
-			continue
-		var rect := Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0)
-		var a := 0.5
-		if kk > 0.01:
-			ci.draw_texture_rect(tex, rect, false, Color(e["col"], a * kk * (1.0 - rk)))
-		if rk > 0.01:
-			ci.draw_texture_rect(tex, rect, false, Color(e["rc"], a * rk))
+		var pts := _prov_points(s)
+		var mid := Color(col, a * 0.75)
+		var rim := Color(col, a * 0.3)
+		for n in PROV_N:
+			ci.draw_primitive(PackedVector2Array([c, pts[n], pts[(n + 1) % PROV_N]]),
+				PackedColorArray([mid, rim, rim]), PackedVector2Array())
 
 
-## A territory's glow radius on screen (its border is drawn at BORDER of it).
-func _terr_r(s: int, k: float) -> float:
-	return maxf(Data.system_reach(s) * 2.2 * _vs, 60.0 * _k) * (0.6 + 0.4 * k)
-
-
-const BORDER := 0.72
-
-
-## Each side's border, a fine engraved double line in its metal round its territories, as on an old chart: one
-## outline round the union of a side's circles (the arcs inside a same-side neighbour are left out, so they merge),
-## dashed round a contested system. Under names, routes and marks.
+## The provinces' borders: a fine engraved double line in the faction's metal, left out where a province meets one
+## of its own side (so a side's provinces read as one), dashed round a contested system. Under names, routes and marks.
 func _draw_borders() -> void:
-	var circ: Array = []
-	for s in Data.SYSTEMS.size():
-		var e: Dictionary = _terr.get(s, {})
-		if e.is_empty() or _sys_layer(s) != _layer or float(e["k"]) < 0.05:
-			continue
-		var h := _holder(s)
-		var f := int(h["f"])
+	_build_provinces()
+	for s: int in _prov:
+		var p: Dictionary = _prov[s]
+		var f := int(p["f"])
 		if f < 0 or not _shown("f%d" % f):
 			continue
-		var kk := float(e["k"])
-		circ.append({"c": _to_screen(Data.system_pos(s)), "r": _terr_r(s, kk) * BORDER, "f": f, "a": kk,
-			"dash": int(h["rival"]) >= 0})
-	var n := 96
-	for i in circ.size():
-		var ci: Dictionary = circ[i]
-		var c: Vector2 = ci["c"]
-		if not _on_screen(c, ci["r"]):
+		var c := _to_screen(Data.system_pos(s))
+		var outer := _prov_points(s)
+		if not _on_screen(c, c.distance_to(outer[0]) * 1.3):
 			continue
-		var col: Color = _faction_col(int(ci["f"]))
+		var kk := float(_terr[s]["k"])
+		var col: Color = _faction_col(f)
 		for ring in 2: # the line, and a fainter one just inside it (the engraving)
-			var rr: float = ci["r"] - ring * 3.0 * _k
+			var pts := outer if ring == 0 else _prov_points(s, 3.0 * _k)
 			var run := PackedVector2Array()
-			for j in n + 1:
-				var p := c + Vector2.from_angle(TAU * j / n) * rr
-				var inside := false
-				for k in circ.size():
-					if k != i and circ[k]["f"] == ci["f"] and p.distance_to(circ[k]["c"]) < float(circ[k]["r"]) - ring * 3.0 * _k:
-						inside = true
-						break
-				var gap: bool = bool(ci["dash"]) and (j / 3) % 2 == 1
-				if inside or gap or j == n:
-					if not (inside or gap):
-						run.append(p)
+			for n in PROV_N + 1:
+				var m := n % PROV_N
+				var by := int(p["own"][m])
+				var skip := by >= 0 and _prov.has(by) and int(_prov[by]["f"]) == f
+				var gap := bool(p["dash"]) and (n / 3) % 2 == 1
+				if skip or gap:
 					if run.size() > 1:
-						draw_polyline(run, Color(col, (0.75 if ring == 0 else 0.3) * float(ci["a"])), (1.6 if ring == 0 else 1.0) * _k, true)
+						draw_polyline(run, Color(col, (0.8 if ring == 0 else 0.3) * kk), (1.6 if ring == 0 else 1.0) * _k, true)
 					run = PackedVector2Array()
-					if not (inside or gap) and j < n:
-						run.append(p)
 				else:
-					run.append(p)
+					run.append(pts[m])
+			if run.size() > 1:
+				draw_polyline(run, Color(col, (0.8 if ring == 0 else 0.3) * kk), (1.6 if ring == 0 else 1.0) * _k, true)
 
 
-## With the chart open and pulled out, the galaxy's own colour eases down (less saturated, darker, the core far less
-## white) so the factions' colours are the colour on the map; back on closing. Through the world's environment
+## With the chart open and pulled out, the galaxy's own colour eases down (less saturated, a little darker, space
+## still black) so the factions' colours are the colour on the map; back on closing. Through the world's environment
 ## adjustments, no shader change.
 func _mute_galaxy(m: float) -> void:
 	var env: Environment = main.get_viewport().world_3d.environment if main.get_viewport().world_3d != null else null
@@ -1273,9 +1354,9 @@ func _mute_galaxy(m: float) -> void:
 	if env == null:
 		return
 	env.adjustment_enabled = m > 0.001
-	env.adjustment_saturation = lerpf(1.0, 0.3, m)
-	env.adjustment_brightness = lerpf(1.0, 0.55, m)
-	env.adjustment_contrast = lerpf(1.0, 0.8, m)
+	env.adjustment_saturation = lerpf(1.0, 0.6, m)
+	env.adjustment_brightness = lerpf(1.0, 0.7, m)
+	env.adjustment_contrast = 1.0 # (space stays black)
 
 
 ## A contested system's hexagon: split down the middle, holder left, rival right, each half faintly filled, and a
