@@ -96,6 +96,15 @@ func _ready() -> void:
 	_slider("layer switch time", 0.0, 10.0, 3.0,
 		"How long, in seconds, a dive or climb to the next layer takes. The ship noses over and drops through the galaxy (everything moves past together), then levels out on the new layer; you keep the stick, throttle and guns the whole way.\n1: a quick hop. 3 (default): a dive you can feel. 6 and up: a long, slow descent. Kept above 0.1.",
 		func() -> float: return main.layer_switch_time, func(v: float) -> void: main.layer_switch_time = maxf(v, 0.1))
+	_slider("ship size in orbit", 0.0, 3.0, 0.5,
+		"How big your ship is drawn while over a planet or sun, times its size in open space. It shrinks over the flydown into orbit and grows back over the swoop out, on the same curve. The camera keeps its distance, so a smaller ship is smaller on screen and the planet looks bigger beside it. Hits on the hull shrink with it.\n1: no change. 0.5 (default): half size. 0.25: a speck over the surface, hard to see on a phone. Kept between 0.05 and 4.",
+		func() -> float: return FlightScale.orbit_k, func(v: float) -> void: FlightScale.orbit_k = clampf(v, 0.05, 4.0))
+	_slider("landing time", 0.0, 8.0, 2.0,
+		"How long, in seconds, the drop from orbit to the city takes when you land (and the lift-off back up when you leave port). The ship noses down, shrinks to a speck and glows through the clouds (dust on worlds without air). A tap skips it.\n0: no animation, the port opens at once. 2 (default). 5 and up: a slow descent.",
+		func() -> float: return main.land_time, func(v: float) -> void: main.land_time = maxf(v, 0.0))
+	_slider("ship size landed", 0.0, 1.0, 0.06,
+		"How big your ship is drawn on the ground at the end of a landing, times its size in open space (orbit is the 'ship size in orbit' slider; between them it shrinks by the same ratio for each step down).\n0.06 (default): a speck at the city. 0.2: still clearly a ship. Kept above 0.005.",
+		func() -> float: return FlightScale.surface_k, func(v: float) -> void: FlightScale.surface_k = maxf(v, 0.005))
 	_slider("orbit camera back", 0.0, 80.0, 16.0,
 		"In orbit, how far behind the ship the camera sits (world units, times the hull's size; on a wide screen 1.3 times this). The cruise camera is 20 back.\nLow: right on the ship's tail, the ship big on screen. 16 (default): close to the cruise view, so arriving barely moves it. 40 and up: far back, the ship small over a wide stretch of surface.",
 		func() -> float: return main.orbit_cam_back, func(v: float) -> void: main.orbit_cam_back = maxf(v, 0.0))

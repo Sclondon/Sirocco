@@ -27,11 +27,15 @@ const FREIGHT_COL := Color(1.0, 0.9, 0.72)
 const SPICE_COL := Color(1.0, 0.5, 0.18) # spice freighters' engines (and a spice convoy's one far light)
 const FREIGHT_MODEL := "monolith_cruiser"
 const NAVY_MODEL := "twin_hull_gunship"
-const OUTPOST_MODEL := {"station": "station", "waystation": "station", "relay": "sat_comms", "beacon": "sat_beacon",
-	"survey": "sat_survey"}
-const STATION_SCALE := 3.5 # station.glb is 45 m across: 158 m drawn, over four times a Barge carrier (35 m at 2.5x)
-const STATION_R := 22.5 * STATION_SCALE # its rim on the plane: ships are kept outside it (push), docking reaches 70 past it
-const SAT_SCALE := 2.5 # satellites at the carriers' scale (10-27 m drawn)
+const OUTPOST_MODEL := {"station": "station", "waystation": "station", "relay": "relay", "beacon": "beacon",
+	"survey": "survey"}
+# Sizes are target radii (half the widest side across), so a rebuilt model drops in at the right size: each model is
+# scaled to fit when loaded (_fit). The user, 2026-12-22: "the space stations also need to be smaller"; a capital
+# station was 79 (bigger than its planet, radius 48-72). Now a quarter of a planet's radius (30 m across: under the
+# Barge carrier's 35 m height, twice the Drifter carrier's 15 m length).
+const STATION_R := 15.0 # capital stations and waystations: their rim on the plane (push), docking reaches 70 past it
+const SAT_R := {"relay": 2.5, "beacon": 0.5, "survey": 1.8} # half widths: the relay 5 m across (5.7 tall), the survey probe 3.6 (7.4 to its antenna tip), the beacon a 6 m spindle, all under the Drifter carrier (15 m long, 7.5 in orbit)
+const SAT_SCALE := 2.5 # retired, unused (the old satellites were drawn at this scale)
 # each house's engine glow (DESIGN.md, "Houses"), by the system it holds
 const HOUSE_GLOW := {
 	"Vael": Color(0.55, 1.0, 0.95), "Ossuren": Color(1.0, 0.85, 0.45), "Aurelline": Color(1.0, 0.75, 0.3),
@@ -42,12 +46,20 @@ const HOUSE_GLOW := {
 }
 
 # outposts shrink with the ship's distance like planets do, only harder (the user, 2026-12-22: "the space stations
-# should not be big from far away"): true size within outpost_near of the rim, outpost_min beyond outpost_far, and a
-# capital's station never drawn wider than outpost_cap x its planet's drawn radius once past outpost_near
-var outpost_near := 150.0
-var outpost_far := 900.0
-var outpost_min := 0.06
+# should not be big from far away"): true size within outpost_near of the rim, outpost_min beyond outpost_far, the
+# size between growing by the same ratio for every unit flown (so it reads as flying up to it, not inflating), and a
+# capital's station held under outpost_cap x its planet's drawn radius far off, that hold let go between
+# outpost_cap_from and outpost_cap_to from the rim
+var outpost_near := 120.0
+var outpost_far := 1200.0
+var outpost_min := 0.15
 var outpost_cap := 0.5
+var outpost_cap_from := 500.0
+var outpost_cap_to := 1100.0
+# satellites circle the planets (the user, 2026-12-22: "satellites should be orbiting the planets"): this far over
+# the orbit catch (so they never cross the ship's orbit), a turn every SAT_PERIOD seconds or so
+const SAT_PERIOD := Vector2(80.0, 150.0)
+var sat_clear := 12.0
 
 var main: Main
 var density := 1.0 # groups per route, times this (set before build)
@@ -763,36 +775,47 @@ func _release(m: Dictionary) -> void:
 ## by every outpost of that house (the models share the palette's layout), so a house is one material, not one per
 ## outpost.
 func _outpost_model(kind: String, house: String) -> Node3D:
-	var file: String = OUTPOST_MODEL.get(kind, "sat_comms")
+	var file: String = OUTPOST_MODEL.get(kind, "relay")
 	var root := Node3D.new()
+	if file != "station":
+		# satellites (assets/models/satellites, 3dc560e): Guild-made, one shared material of their own, no house palette
+		var sm := (load("res://assets/models/satellites/%s.glb" % file) as PackedScene).instantiate() as Node3D
+		sm.scale = Vector3.ONE * float(SAT_R.get(kind, 2.0)) / _half_width(sm, file)
+		root.add_child(sm)
+		return root
 	var m := (load("res://assets/models/stations/%s.glb" % file) as PackedScene).instantiate() as Node3D
-	m.scale = Vector3.ONE * (STATION_SCALE if file == "station" else SAT_SCALE)
+	m.scale = Vector3.ONE * STATION_R / _half_width(m, file)
 	root.add_child(m)
 	for c in m.find_children("*", "MeshInstance3D", true, false):
 		var mi := c as MeshInstance3D
-		mi.material_override = _house_mat(house, mi.mesh.surface_get_material(0))
-	if kind == "beacon":
-		var lamp := Fx.sprite("glow", Color(1.0, 0.3, 0.25) * 2.0, 3.0 * SAT_SCALE)
-		lamp.name = "Lamp"
-		lamp.position.y = 2.5 * SAT_SCALE
-		root.add_child(lamp)
+		mi.material_override = _house_mat(house, mi.mesh.surface_get_material(0), file)
 	return root
 
 
+## Half the widest side across (x or z) of a model file at scale 1, measured once per file.
+var _widths := {}
+func _half_width(m: Node3D, file: String) -> float:
+	if not _widths.has(file):
+		var box := Main._model_box(m)
+		_widths[file] = maxf(maxf(box.size.x, box.size.z) * 0.5, 0.01)
+	return _widths[file]
+
+
 ## A house's outpost material: the models' own material with the house's palette pair, made once per house.
-func _house_mat(house: String, base: Material) -> Material:
-	if _house_mats.has(house):
-		return _house_mats[house]
+func _house_mat(house: String, base: Material, file := "") -> Material:
+	# keyed by house and model file: each model keeps its own material setup (the station's detail layer on UV2)
+	if _house_mats.has(house + "|" + file):
+		return _house_mats[house + "|" + file]
 	var path := "res://assets/models/stations/palettes/%s.png" % house
 	if not ResourceLoader.exists(path):
 		house = "neutral"
 		path = "res://assets/models/stations/palettes/neutral.png"
-		if _house_mats.has(house):
-			return _house_mats[house]
+		if _house_mats.has(house + "|" + file):
+			return _house_mats[house + "|" + file]
 	var mat := base.duplicate() as StandardMaterial3D
 	mat.albedo_texture = load(path)
 	mat.emission_texture = load(path.replace(".png", "_emit.png"))
-	_house_mats[house] = mat
+	_house_mats[house + "|" + file] = mat
 	return mat
 
 
@@ -802,8 +825,8 @@ func _add_outpost(kind: String, p: Vector3, market := -1, house := "neutral", la
 	add_child(n)
 	outposts.append({"node": n, "pos": p, "kind": kind, "market": market, "spin": rng.randf_range(-0.1, 0.1),
 		"phase": rng.randf() * TAU, "sys": _sys_at(p, layer), "k": -1.0, "layer": layer, "lift": INF, "own": -1.0,
-		"rim": STATION_R if String(OUTPOST_MODEL.get(kind, "")) == "station" else 10.0 * SAT_SCALE,
-		"lamp": n.get_node_or_null("Lamp") if kind == "beacon" else null})
+		"rim": STATION_R if String(OUTPOST_MODEL.get(kind, "")) == "station" else float(SAT_R.get(kind, 4.0)),
+		"lamp": n.find_child("Lamp", true, false) if kind == "beacon" else null})
 
 
 func _build_outposts() -> void:
@@ -818,19 +841,27 @@ func _build_outposts() -> void:
 		# the capital's station, off its far side from the star: dock there for the capital's market
 		var house := Data.system_name(s).to_lower()
 		_add_outpost("station", cp + out.rotated(Vector3.UP, 0.5) * (Data.planet_radius(cap) + 230.0 + STATION_R), cap, house, Data.system_layer(s)) # (outside the patrol loop)
-		# satellites round the system, past its planets
-		var reach := 0.0
+		outposts[-1]["sys"] = s # (it may sit past the system's reach: it is still that system's, drawn and opened with it)
+		# satellites circling its planets (not moons): one each, two round the capital
+		var kinds := ["relay", "survey", "beacon"]
+		var kn := 0
 		for i in Data.PLANETS.size():
-			if Data.planet_system(i) == s:
-				reach = maxf(reach, Data.planet_pos(i).distance_to(c) + Data.planet_radius(i))
-		for k in 3:
-			var a := rng.randf() * TAU
-			_add_outpost(["relay", "beacon", "survey"][k], c + Vector3(cos(a), 0.0, sin(a)) * (reach + rng.randf_range(50.0, 140.0)), -1, house, Data.system_layer(s))
+			if Data.planet_system(i) != s or Data.planet_parent(i) >= 0 or not _sat_room(i):
+				continue
+			for _j in (2 if i == cap else 1):
+				_add_outpost(kinds[kn % 3], Data.planet_pos(i), -1, house, Data.system_layer(s))
+				kn += 1
+				var o: Dictionary = outposts[-1]
+				o["sys"] = s
+				var ax := Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0)).normalized()
+				var u := ax.cross(Vector3.UP if absf(ax.y) < 0.9 else Vector3.RIGHT).normalized()
+				o["orbit"] = {"planet": i, "u": u, "v": ax.cross(u), "h": rng.randf_range(0.0, 18.0),
+					"w": TAU / rng.randf_range(SAT_PERIOD.x, SAT_PERIOD.y), "a": rng.randf() * TAU}
 	# a waystation halfway along each lane, where that is out in open space
 	for r in routes:
 		if r["kind"] == "lane":
 			var mid: Vector3 = _at(r, float(r["len"]) * 0.5)[0]
-			if _sys_at(mid, int(r["layer"])) < 0:
+			if _sys_at(mid, int(r["layer"])) < 0 and _clear_of_planets(mid + Vector3(0, 0, STATION_R + 40.0), 260.0):
 				_add_outpost("waystation", mid + Vector3(0, 0, STATION_R + 40.0), -1, "neutral", int(r["layer"])) # (beside the lane, not in it)
 	# beacons either side of each gate mouth
 	if main.gates != null:
@@ -856,7 +887,9 @@ func _draw_outposts(delta: float) -> void:
 			n.visible = vis
 		if not vis:
 			continue
-		if k != float(o["k"]) or lift != float(o["lift"]): # (moved only when its system's drawn size or its layer's height changes)
+		if o.has("orbit"):
+			_circle(o, t)
+		elif k != float(o["k"]) or lift != float(o["lift"]): # (moved only when its system's drawn size or its layer's height changes)
 			o["k"] = k
 			o["lift"] = lift
 			n.position = Data.system_pos(s) + ((o["pos"] as Vector3) - Data.system_pos(s)) * k if s >= 0 else o["pos"]
@@ -864,11 +897,11 @@ func _draw_outposts(delta: float) -> void:
 		# its own shrink on top of the system's, about its own centre (its place, rim, docking and push stay true)
 		var rim := float(o["rim"]) * k
 		var d := (main.gates.seen(from, n.position) if main.gates != null else from.distance_to(n.position)) - rim
-		var own := main._shrink(d, outpost_near, outpost_far, outpost_min)
+		var own := pow(clampf(outpost_min, 0.001, 1.0), clampf((d - outpost_near) / maxf(outpost_far - outpost_near, 1.0), 0.0, 1.0))
 		var m := int(o["market"])
 		if m >= 0:
 			var cap := outpost_cap * Data.planet_radius(m) * main.planet_k[m] / maxf(rim, 0.001)
-			own = lerpf(own, minf(own, cap), smoothstep(outpost_near, outpost_near * 2.0, d))
+			own = lerpf(own, minf(own, cap), smoothstep(outpost_cap_from, outpost_cap_to, d))
 		if absf(k * own - float(o["own"])) > 0.001 * k * own:
 			o["own"] = k * own
 			n.scale = Vector3.ONE * (k * own)
@@ -876,6 +909,38 @@ func _draw_outposts(delta: float) -> void:
 			n.rotate_y(float(o["spin"]) * delta)
 			if o["lamp"] != null:
 				(o["lamp"] as Node3D).visible = fmod(t + float(o["phase"]), 1.4) < 0.3 # a blink
+
+
+## Is p at least pad clear of every planet's surface (so a waystation is not on a world's doorstep, among its
+## satellites)?
+func _clear_of_planets(p: Vector3, pad: float) -> bool:
+	for i in Data.PLANETS.size():
+		if Data.planet_pos(i).distance_to(p) < Data.planet_radius(i) + pad:
+			return false
+	return true
+
+
+## Room round planet i for satellites: no moon's surface within the highest satellite orbit (plus a margin).
+func _sat_room(i: int) -> bool:
+	var top := Data.planet_radius(i) * (1.0 + Models.CLOUD_HIGH) + main.orbit_reach + sat_clear + 18.0 + 5.0 + 20.0
+	for m in Data.PLANETS.size():
+		if Data.planet_parent(m) == i and Data.planet_pos(m).distance_to(Data.planet_pos(i)) - Data.planet_radius(m) < top:
+			return false
+	return true
+
+
+## A satellite's place on its orbit at time t: drawn round its planet as drawn, its true place kept in "pos" (the
+## scanner and the chart read that). Its height is over the cloud tops and past the orbit catch, so it never
+## crosses the ship's orbit; it passes behind the planet on the far side.
+func _circle(o: Dictionary, t: float) -> void:
+	var ob: Dictionary = o["orbit"]
+	var i := int(ob["planet"])
+	var a := float(ob["a"]) + float(ob["w"]) * t
+	var dirn: Vector3 = (ob["u"] as Vector3) * cos(a) + (ob["v"] as Vector3) * sin(a)
+	var r := Data.planet_radius(i) * (1.0 + Models.CLOUD_HIGH) + main.orbit_reach + sat_clear + float(ob["h"])
+	o["pos"] = Data.planet_pos(i) + dirn * r
+	var n: Node3D = o["node"]
+	n.position = main.planets[i].position + dirn * r * main.planet_k[i]
 
 
 ## Main._fly: a dockable station within reach stands in for its market planet (the dock key, docking, pirates

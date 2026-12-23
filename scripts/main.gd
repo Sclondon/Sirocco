@@ -33,7 +33,16 @@ var gate_view := -1
 var sys_zone: Array[float] = []
 var zone_slack := 40.0
 var _zones_gated := false # zones were built with the gates' ends in them
+var _zones_laned := false # ... and the stations
+var sys_outer: Array[float] = [] # how far a system's own things reach from its star: planets, and its capital's station
 var map_load_ms := 0.0 # how long the last system's maps took to load (the arrival hitch)
+# the next system's maps are loaded a few a frame while it is still a star point (the web build has no threads, so
+# a background load would still stop the frame): held here until it opens, so opening it reads them from memory
+var prefetch_margin := 450.0 # starts this far before a zone's edge (and within prefetch_gate of a gate to it)
+var prefetch_gate := 1200.0
+var _prefetch_sys := -1
+var _prefetch := {} # path -> the loaded texture, held
+var _prefetch_queue: Array[String] = []
 var point_far := 1500.0 # at or beyond this, a system is only a glowing point
 var point_size := 0.06 # the point's width as a share of its distance from the camera (a steady size on screen)
 var system_points: Array[MeshInstance3D] = []
@@ -83,6 +92,19 @@ var orbit_entry_lat := 30.0 # degrees: over the flydown a soft drift (added to t
 # carries the ship this far up over the body's northern face, so its up turns less than settling on the equator would
 # (Claude's pick; was a forced 45 until the user's "You shouldn't lose control of the ship when transitioning")
 var _edge_alt := 0.0 # the height the swoop runs between orbit and the plane: where the ship met the orbit / leaves it
+# The ship's drawn size runs on ONE curve from the ground to open space (FlightScale.k: landed, orbit, space), so
+# the orbit flydown, landing and lift-off never jump at the joins (the user, 2026-12-22: "you should get smaller when
+# you go into orbit mode", then "a leaving the planet animation where the ships grow from tiny size, and a
+# atmosphere entry one where they get small and land"). The camera keeps its distance, so the ship is smaller on
+# screen; collision, engine glows and the hit box go with the model.
+var ship_draw_k := 1.0 # what that comes to this frame
+var title_view: Node = null # the title's live scene (scripts/ui/title_view.gd): drives the camera on the title
+var land_time := 2.0 # seconds for the drop from orbit to the city, and for the lift-off back up (a tap skips)
+var _land := -1 # the planet being landed on or lifted off from, -1 when neither
+var _land_dir := 0 # 1 landing, -1 lifting off
+var _land_t := 0.0
+var _landed := false # docked on a planet's surface (drawn at the curve's ground end)
+var _land_fx: MeshInstance3D # heat glow on the way through the air, or a dust puff on an airless world
 var orbit_cam_back := 16.0 # the orbit camera: how far behind the ship (portrait; times the hull's size)
 var orbit_cam_up := 15.0 # how far over it, along the body's radius
 var orbit_cam_pitch := 30.0 # how far it looks down, degrees (landscape: 10 less, lower and further back). Close to the
@@ -314,8 +336,7 @@ func _build_galaxy() -> void:
 func set_galaxy(depth: float, bright: float) -> void:
 	galaxy_depth = depth
 	galaxy_bright = bright
-	galaxy.position.y = -depth - layer_f * Data.LAYER_GAP # (the galaxy is part of the world: it moves with the layers)
-	galaxy.set_top()
+	galaxy.place(layer_f, depth) # (the galaxy is part of the world: it moves with the layers; Galaxy.place)
 	galaxy.set_bright(bright)
 
 
@@ -349,7 +370,7 @@ func _build_system_points() -> void:
 func _scale_systems() -> void:
 	var from := ship.position if ship != null and ship.visible else Vector3(cam.position.x, 0.0, cam.position.z)
 	var switching := _layer_t < 1.0
-	if sys_zone.is_empty() or (gates != null and not _zones_gated):
+	if sys_zone.is_empty() or (gates != null and not _zones_gated) or (lanes != null and not _zones_laned):
 		_build_zones()
 	var keep := active_system
 	active_system = -1
@@ -357,6 +378,7 @@ func _scale_systems() -> void:
 		active_system = keep
 		active_system = system_zone_at(from, Data.current_layer)
 	gate_view = int(gates.gates[gates.live]["sys"]) if gates != null and gates.live >= 0 else -1
+	_prefetch_step(from)
 	var lift: Array[float] = []
 	for s in Data.SYSTEMS.size():
 		var lay := Data.system_layer(s)
@@ -435,15 +457,24 @@ func _scale_systems() -> void:
 ## zone_slack, so no two zones touch (the ship is never in two at once, and between them it is in none).
 func _build_zones() -> void:
 	sys_zone.clear()
+	sys_outer.clear()
+	for s in Data.SYSTEMS.size():
+		var r := Data.system_reach(s)
+		if lanes != null:
+			for o in lanes.outposts:
+				if int(o["sys"]) == s and String(o["kind"]) == "station":
+					var sp: Vector3 = o["pos"]
+					r = maxf(r, Vector2(sp.x - Data.system_pos(s).x, sp.z - Data.system_pos(s).z).length() + Lanes.STATION_R + 120.0) # (and round it: docking reaches 70 past its rim)
+		sys_outer.append(r)
 	var n := Data.SYSTEMS.size()
 	for s in n:
 		var r := point_far
-		var rs := Data.system_reach(s)
+		var rs := sys_outer[s]
 		for o in n:
 			if o == s or Data.system_layer(o) != Data.system_layer(s):
 				continue
 			var dd := Data.system_pos(s).distance_to(Data.system_pos(o))
-			var ro := Data.system_reach(o)
+			var ro := sys_outer[o]
 			r = minf(r, rs + maxf(dd - rs - ro, 0.0) * rs / maxf(rs + ro, 1.0) - zone_slack)
 		sys_zone.append(r)
 	# then out to take in its gate ends where that leaves the neighbours room (so coming out of a gate lands you in
@@ -462,8 +493,9 @@ func _build_zones() -> void:
 	# never inside its own outer planets: where two systems truly overlap (Data has such pairs), their zones do too,
 	# and system_zone_at keeps the one the ship is in, else the nearer star
 	for s in n:
-		sys_zone[s] = maxf(sys_zone[s], Data.system_reach(s) + 30.0)
+		sys_zone[s] = maxf(sys_zone[s], sys_outer[s] + 100.0) # (so true size reaches past its last planet or station: _zone keeps 60 inside)
 	_zones_gated = gates != null
+	_zones_laned = lanes != null
 
 
 ## The system on layer l whose zone holds p (on the plane), or -1 (open space). Where zones overlap, the active
@@ -473,23 +505,75 @@ func system_zone_at(p: Vector3, l: int) -> int:
 		_build_zones()
 	var best := -1
 	var bd := INF
+	var core := -1 # among its own planets or by its station: that one wins, whatever was active (overlapping zones)
+	var cd := INF
+	var keep := false
 	for s in Data.SYSTEMS.size():
 		if Data.system_layer(s) != l:
 			continue
 		var d := Vector2(p.x - Data.system_pos(s).x, p.z - Data.system_pos(s).z).length()
+		if d < sys_outer[s] and d < cd:
+			cd = d
+			core = s
 		if d < minf(sys_zone[s], point_far) or _by_gate(p, s):
 			if s == active_system:
-				return s
+				keep = true
 			if d < bd:
 				bd = d
 				best = s
-	return best
+	if core >= 0:
+		return core
+	return active_system if keep else best
+
+
+## Picks the system to load next (the nearest whose zone the ship is closing on, or the far side of a near gate)
+## and loads its maps a few a frame (more while folding); lets go of them when it opens or is no longer next.
+func _prefetch_step(from: Vector3) -> void:
+	var want := -1
+	var best := prefetch_margin
+	for s in Data.SYSTEMS.size():
+		if s == active_system or Data.system_layer(s) != Data.current_layer:
+			continue
+		var d := Vector2(from.x - Data.system_pos(s).x, from.z - Data.system_pos(s).z).length() - minf(sys_zone[s], point_far)
+		if d < best:
+			best = d
+			want = s
+	if gates != null:
+		var gbest := prefetch_gate
+		for g in gates.gates:
+			var to := int(g["sys"])
+			if to < 0 or to == active_system or int(g["layer"]) != Data.current_layer:
+				continue
+			var gd := from.distance_to(g["pos"])
+			if gd < gbest:
+				gbest = gd
+				want = to
+	if want != _prefetch_sys:
+		_prefetch.clear()
+		_prefetch_queue.clear()
+		_prefetch_sys = want
+		if want >= 0:
+			for i in planets.size():
+				if Data.planet_system(i) == want:
+					for e: Array in planets[i].get_meta("maps", []):
+						_prefetch_queue.append(String(e[2]))
+	var n := 3 if fold != null and fold.busy() else 1
+	while n > 0 and not _prefetch_queue.is_empty():
+		var path: String = _prefetch_queue.pop_back()
+		if not _prefetch.has(path):
+			_prefetch[path] = load(path)
+		n -= 1
 
 
 ## Is p in or just round one of system s's gate tubes? Gate ends often sit past the zone (neighbours are close),
 ## so the tube is part of its home system's zone: coming out of a gate lands you in the system, drawn small (it grows
 ## as you fly in) since it is still far.
 func _by_gate(p: Vector3, s: int) -> bool:
+	if lanes != null: # (and its capital's station, which may sit past the system's reach)
+		for o in lanes.outposts:
+			if int(o["sys"]) == s and String(o["kind"]) == "station" \
+					and Vector2(p.x - (o["pos"] as Vector3).x, p.z - (o["pos"] as Vector3).z).length() < Lanes.STATION_R + 300.0:
+				return true
 	if gates == null:
 		return false
 	for g in gates.gates:
@@ -509,7 +593,7 @@ func _by_gate(p: Vector3, s: int) -> bool:
 ## outermost planet and a point by its zone's edge.
 func _zone(s: int) -> Vector3:
 	var pz := minf(point_far, sys_zone[s])
-	var n := maxf(minf(shrink_near, pz - 400.0), minf(Data.system_reach(s) + 30.0, pz - 60.0))
+	var n := maxf(minf(shrink_near, pz - 400.0), minf(sys_outer[s] + 30.0, pz - 60.0))
 	var f := maxf(minf(shrink_far, pz - 30.0), n + 10.0)
 	return Vector3(n, f, maxf(pz, f + 1.0))
 
@@ -710,8 +794,8 @@ func _dock(i: int, pass_day: bool) -> void:
 	if restock > 0:
 		hud.toast("coin", "-%d" % restock, Icon.GOLD)
 	if ship.sphere:
-		# docked from somewhere over the planet: wait there, at the held height
-		ship.position = Data.planet_pos(i) + (ship.position - Data.planet_pos(i)).normalized() * (Data.planet_radius(i) + _hold)
+		# docked from somewhere over the planet: wait there, at the held height (on the ground after the drop)
+		ship.position = Data.planet_pos(i) + (ship.position - Data.planet_pos(i)).normalized() * (Data.planet_radius(i) + (0.25 if _landed else _hold))
 		ship.speed = 0.0
 		_follow_cam(1.0, true)
 		_scale_systems()
@@ -738,8 +822,74 @@ func _dock(i: int, pass_day: bool) -> void:
 
 
 func dock_near() -> void:
-	if state == S.FLY and near_planet >= 0:
+	if state == S.FLY and near_planet >= 0 and _land < 0:
+		# over the planet (not a station's market): the drop to the city plays first, then the port opens
+		if not bot and land_time > 0.0 and ship.sphere and _ride == near_planet and orbit_planet == near_planet and orbit_ease() >= 1.0:
+			_start_land(near_planet, 1)
+			return
 		_dock(near_planet, true)
+
+
+## How far down the drop is, 0 in orbit .. 1 on the ground (eased; the lift-off plays it backwards).
+func _land_down() -> float:
+	var e := smoothstep(0.0, 1.0, _land_t)
+	return e if _land_dir > 0 else 1.0 - e
+
+
+func _start_land(i: int, dir: int) -> void:
+	_land = i
+	_land_dir = dir
+	_land_t = 0.0
+	ship.speed = 0.0
+	var air := float((Data.PLANETS[i]["look"] as Dictionary).get("atmo_k", 0.0)) > 0.0
+	_land_fx = Fx.sprite("glow", Color(1.0, 0.55, 0.2) * 2.2 if air else Color(0.75, 0.66, 0.52) * 1.2, 1.0)
+	_land_fx.set_meta("air", air)
+	ship.add_child(_land_fx)
+	_land_step(0.0)
+
+
+## The drop (or lift-off): straight down (up) under the ship to the surface, the nose tipping over and back, the size
+## down (up) the one curve; with air, a heat glow round the ship through the cloud layer; without, a puff of dust
+## at the ground. No steering here (it is short and a tap skips it); the camera follows as usual.
+func _land_step(delta: float) -> void:
+	_land_t = minf(1.0, _land_t + delta / maxf(land_time, 0.05))
+	var e := _land_down()
+	var c := Data.planet_pos(_land)
+	var r := Data.planet_radius(_land)
+	var up := ship.position - c
+	up = up.normalized() if up.length() > 0.01 else Vector3.UP
+	ship.position = c + up * (r + lerpf(_hold, 0.25, e))
+	ship.speed = 0.0
+	if ship.model != null:
+		ship.model.rotation.x = -0.45 * sin(PI * e) * float(_land_dir) # nose down falling, up climbing
+	if _land_fx != null:
+		var size := ship_size() * FlightScale.k(1.0 - e) * 3.0
+		if bool(_land_fx.get_meta("air")):
+			_land_fx.position = Vector3.ZERO
+			_land_fx.scale = Vector3.ONE * size * pow(sin(PI * e), 2.0) # brightest in the cloud layer, mid-fall
+		else:
+			_land_fx.position = Vector3.ZERO
+			_land_fx.scale = Vector3.ONE * size * 4.0 * smoothstep(0.7, 1.0, e) * (1.0 - smoothstep(0.97, 1.0, e) * 0.5)
+	if _land_t < 1.0:
+		return
+	var i := _land
+	var dir := _land_dir
+	_land = -1
+	if ship.model != null:
+		ship.model.rotation.x = 0.0
+	if _land_fx != null:
+		_land_fx.queue_free()
+		_land_fx = null
+	if dir > 0:
+		_landed = true
+		_dock(i, true)
+
+
+## Skips a landing or lift-off in progress (a tap anywhere).
+func skip_land() -> void:
+	if _land >= 0:
+		_land_t = 1.0
+		_land_step(0.0)
 
 
 func undock() -> void:
@@ -747,7 +897,11 @@ func undock() -> void:
 		return
 	state = S.FLY
 	near_planet = -1
+	var lift := _landed
+	_landed = false
 	_into_orbit(docked_at)
+	if lift and ship.sphere and not bot and land_time > 0.0:
+		_start_land(docked_at, -1) # the lift-off from the city back up to the orbit
 	_follow_cam(1.0, true)
 	hud.show_flight()
 
@@ -958,6 +1112,26 @@ func _turn(a: Vector3, b: Vector3, t: float) -> Vector3:
 	return a.slerp(b, t).normalized()
 
 
+## The ship's size from FlightScale's one curve: stage 0 on the ground, 1 riding the orbit, 2 open space.
+func flight_stage() -> float:
+	if _land >= 0:
+		return 1.0 - _land_down()
+	if state == S.PORT and _landed:
+		return 0.0
+	if _ride >= 0:
+		return 2.0 - orbit_ease()
+	return 2.0
+
+
+func _size_ship() -> void:
+	if ship == null or ship.model == null:
+		return
+	var k := FlightScale.k(flight_stage())
+	if k != ship_draw_k or not is_equal_approx(ship.model.scale.x, Data.CARRIER_SCALE * k):
+		ship_draw_k = k
+		ship.model.scale = Vector3.ONE * Data.CARRIER_SCALE * k
+
+
 ## How far into orbit the swoop is, 0..1, eased in and out the same both ways, so entering is leaving backwards.
 func orbit_ease() -> float:
 	return smoothstep(0.0, 1.0, _orbit_t)
@@ -1084,16 +1258,14 @@ func _layer_step(delta: float) -> void:
 	for n in _left_behind:
 		if is_instance_valid(n):
 			n.position.y = float(n.get_meta("left_y", 0.0)) + Data.layer_y(_layer_from, layer_f)
-	galaxy.position.y = -galaxy_depth - layer_f * Data.LAYER_GAP
-	galaxy.set_top()
+	galaxy.place(layer_f, galaxy_depth)
 	# the ship noses over (or up) and back, the camera tips a little with it (_follow_cam)
 	_dive = sin(PI * _layer_t) * signf(float(_layer_to - _layer_from)) * layer_dive
 	if ship.model != null:
 		ship.model.rotation.x = _dive
 	if _layer_t >= 1.0:
 		layer_f = float(_layer_to)
-		galaxy.position.y = -galaxy_depth - layer_f * Data.LAYER_GAP
-		galaxy.set_top()
+		galaxy.place(layer_f, galaxy_depth)
 		_dive = 0.0
 		if ship.model != null:
 			ship.model.rotation.x = 0.0
@@ -1111,8 +1283,7 @@ func _set_layer(l: int) -> void:
 	_layer_to = l
 	_layer_t = 1.0
 	if galaxy != null:
-		galaxy.position.y = -galaxy_depth - layer_f * Data.LAYER_GAP
-		galaxy.set_top()
+		galaxy.place(layer_f, galaxy_depth)
 
 
 func ship_pad() -> float:
@@ -1234,26 +1405,45 @@ func _process(delta: float) -> void:
 			pl.get_node("Body").rotate_y(delta * 0.03)
 	match state:
 		S.TITLE:
-			_title_angle += delta * 0.05
-			cam.position = Vector3(sin(_title_angle), 0.0, cos(_title_angle)) * 3000.0 + Vector3(0, 1300, 0)
-			cam.look_at(Vector3.ZERO)
+			if title_view != null:
+				title_view.step(delta)
+			else:
+				_title_angle += delta * 0.05
+				cam.position = Vector3(sin(_title_angle), 0.0, cos(_title_angle)) * 3000.0 + Vector3(0, 1300, 0)
+				cam.look_at(Vector3.ZERO)
 		S.FLY:
-			_fly(delta)
+			if _land >= 0:
+				_land_step(delta)
+			else:
+				_fly(delta)
 			gates.cam_in() # a gate's far side: the camera follows the ship from its own side (scripts/gates.gd)
 			_follow_cam(delta, false)
 			gates.cam_out()
 		S.PORT:
+			if title_view != null:
+				title_view.step(delta)
 			if bot:
 				_bot_port(delta)
 		S.POPUP:
 			if bot:
 				_bot_wait -= delta
 				if _bot_wait <= 0.0:
-					hud.popup.choose(1 if pirates.size() > 0 else 0)
+					if talk != null and talk.is_open():
+						talk.choose(1 if pirates.size() > 0 else 0, true)
+					else:
+						hud.popup.choose(1 if pirates.size() > 0 else 0)
 		_:
 			pass
 	_scale_systems()
+	_size_ship()
 	wonders.step(delta)
+
+
+func _input(event: InputEvent) -> void:
+	# a tap (or click, or key) skips a landing or lift-off
+	if _land >= 0 and ((event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed) \
+			or (event is InputEventKey and event.pressed and not event.echo)):
+		skip_land()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1298,7 +1488,8 @@ func _fly(delta: float) -> void:
 	fold.step(delta)
 	ship.step(delta)
 	_burn_fuel(delta)
-	gates.step_ship(was, delta)
+	if gates != null:
+		gates.step_ship(was, delta)
 	_orbit(delta)
 	_push_out(ship, orbit_floor() if ship.sphere else ship_pad())
 	run.advance(delta / DAY_SECONDS * fold.day_rate())
@@ -1409,7 +1600,8 @@ func _clear_console() -> void:
 	var f := ship.forward()
 	var u := ship.up if ship.sphere else Vector3.UP
 	var low := 0.0
-	for p: Vector3 in [ship.position + f * _half.z, ship.position - f * _half.z, ship.position - u * _half.y]:
+	var hh := _half * ship_draw_k
+	for p: Vector3 in [ship.position + f * hh.z, ship.position - f * hh.z, ship.position - u * hh.y]:
 		if cam.is_position_behind(p):
 			return
 		low = maxf(low, cam.unproject_position(p).y / maxf(vp.y, 1.0))

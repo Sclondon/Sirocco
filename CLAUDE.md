@@ -227,9 +227,22 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   sun side. **Outposts shrink too, harder** (the user, 2026-12-22: "the space stations should not be big from far
   away"; before, they only followed their system's shrink, so a 158 m station stood bigger than its planet drawn at
   0.45): `Lanes._draw_outposts` scales each station and satellite about its own centre by the ship's distance to its
-  rim, true size within `outpost_near` (150; docking is within 70 of the rim), `outpost_min` (0.06) beyond
-  `outpost_far` (900), and a capital's station never wider than `outpost_cap` (0.5) x its planet's drawn radius once
-  past 150, blended in over 150-300 (no pop; it grows fast there, since a station is bigger than its planet at true size). Places, rims, docking and the push stay true. Gates keep the system
+  rim: true size within `outpost_near` (120; docking is within 70 of the rim), `outpost_min` (0.15) beyond `outpost_far`
+  (1200), growing by the same ratio for every unit flown between (so it reads as flying up to it, not inflating; at
+  cruise, 40/s, a capital station goes from a speck to full size evenly over ~30 s), and a capital's station held
+  under `outpost_cap` (0.5) x its planet's drawn radius far off, let go over `outpost_cap_from`-`outpost_cap_to`
+  (500-1100). **Sizes are target radii** (the user, 2026-12-22: "the space stations also need to be smaller"):
+  `Lanes.STATION_R` 15 (capital stations and waystations, 30 m across, a quarter of a planet's radius) and `SAT_R`
+  (relay 2.5, survey 1.8, beacon 0.5: all under the Drifter carrier's 15 m), each model scaled to fit when loaded
+  (`_half_width`: half its widest of x or z), so a rebuilt model drops in at the right size. A capital station counts
+  in its system's extent (`Main.sys_outer`: zones and true size reach past it) and near it (`_by_gate`), so its
+  planet is whole beside it; inside a system's own extent that system is active even where zones overlap.
+  Waystations keep 260 clear of any planet. **Satellites orbit** (the user, same day: "satellites should be orbiting
+  the planets"): one round each non-moon planet, two round a capital, none where a moon comes within their orbits
+  (`_sat_room`); on tilted circles (`_circle`) over the cloud tops past the orbit catch, so they never cross the
+  ship's orbit, a turn every 80-150 s, passing behind the planet. Models `assets/models/satellites/` (Guild-made,
+  their own shared `satellite.tres`, no house palette; the beacon's `Lamp` mesh blinks); the old `stations/sat_*.glb`
+  are retired. Places, rims, docking and the push stay true. Gates keep the system
   curve (true size within 650, so the tube is whole long before its mouth). Numbers Claude's.
   **Planets sit clear of their stars** (same day: "planets are too close to their stars"): `Data.system_push(s)`
   moves every planet of a system out by the same amount, so the innermost planet's surface is `STAR_CLEAR_K` (1.25,
@@ -542,10 +555,9 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   shoot them down (in your fight their shots are yours); pirate bands now sit in ambush 170-260 off a lane's edge.
   Outposts: a station by each capital (dock there for the capital's market: `dock_market` stands in as
   `near_planet`), a waystation mid-lane, relays, beacons and survey probes round each system, blinking beacons by
-  gate mouths. Models (`Lanes.OUTPOST_MODEL`): capital stations and waystations `station.glb` at
-  `STATION_SCALE` 3.5 (158 m across, over four times a Barge carrier), relays `sat_comms`, beacons `sat_beacon`,
-  survey probes `sat_survey` at `SAT_SCALE` 2.5 (the carriers'); each wears its system's house palette (waystations,
-  Sol and the core neutral), ONE material per house shared by every outpost of it (`_house_mat`). Stations sit
+  gate mouths. Models (`Lanes.OUTPOST_MODEL`): capital stations and waystations `station.glb` (sized by `STATION_R`, above),
+  relays, beacons and survey probes from `assets/models/satellites/`; stations wear their system's house palette
+  (waystations, Sol and the core neutral), ONE material per house and model file (`_house_mat`, keyed `house|file`). Stations sit
   outside the patrol loop (planet radius + 230 + rim) and waystations beside their lane; `Lanes.push` (from
   `Main._push_out`) keeps ships outside a station's rim on the plane, and docking reaches 70 past it. Cost measured (`tools/lanes_shots.gd`):
   ~0.5 ms CPU a frame on the desktop (so ~2-2.5 ms on a phone), the lights one draw per colour, the 12 models ~12
@@ -561,6 +573,11 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `burn()` / `fill(p)` / `fill_cost(p)` / `tow_cost(d)`, `Data.burn`, `Data.SPICE`, `Data.spice_worlds()`,
   `Data.spice_markup(p)`, `Data.system_danger(s)`; Main burns it each flying frame (`_burn_fuel`) and offers the tow
   (`_offer_tow`, `nearest_port`). Only three planets (`"spice": true`) make it. Icon "fuel" (a glowing vial).
+  **Three grades** (the user, 2026-12-22): `Data.SPICES` [1, 7, 8], Spice (Ochre), Rose (Ember), Azure (Cerule); a
+  GOODS row's `grade`, `fuel` (tank units a crate) and `from`; `Data.spice_source(g)`, `spice_markup(p, g)` by
+  `SPICE_CURVE`, `fuel_per(g)`, `is_spice(g)`. `RunState.fill` / `fill_cost` / `can_fill` / `fuel_grade(p)` share one
+  walk (`_fill`): hold spice lowest grade first, then the grade cheapest per tank unit at that port. Numbers and sums
+  in DESIGN.md "Three grades" (`tools/spice_sums.gd`). Traffic's pirate loot still reads only `cargo[Data.SPICE]`.
 - UI is built in code in `scripts/ui/`. Use `set_anchors_and_offsets_preset`, not `set_anchors_preset`, on fresh
   controls (the latter keeps their zero size: the port list came out empty).
 - **Decision: the trade screens are a local bazaar with goods holograms** (the user, 2026-12-21: "The trading ui needs
@@ -592,6 +609,20 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   user's asks; one view and one shader program keep a phone to one extra pass and one compile. Alternatives: a
   viewport per good (what the old hull list did, seven passes), painted 2D icons (the brief before holograms).
   Layout, skins, art, numbers and the mapping are Claude's picks.
+  **The market page is an exchange** (the user, 2026-12-22: "one side shows the items in your cargo hold and the other
+  shows the shops items and you can drag back and forth and then approve the exchange"): `scripts/ui/trade_exchange.gd`
+  (`TradeExchange`, `PortUI._exchange`). Hold left, shop right, a row per good with its hologram (one HoloStage
+  floated over `_pages`), price, count and spice grade pips. A tap or a sideways pull moves one across; `pending[g]`
+  (+ buying, - selling) shows as a lit stack on the other side with - / + / all (all you hold, or as many as money
+  and space allow). An up-down pull scrolls: the rows scroll their list themselves (`SCROLL_START`; the
+  ScrollContainer's own drag is off), so one rule decides drag or scroll for touch and mouse, and a diagonal pull
+  picks up. The carried good rides above the finger and the side it would land on lights. Below: what you pay or get,
+  money after, hold after, clear and approve (off, with a red coin or crate, when short). `quote()` and `approve()`
+  walk sales then buys in RunState's own order, so the sum shown is the trade and splitting changes nothing; approve
+  checks the totals first, so it never half finishes. Opening the port (`open`) drops what is pending. The old stall
+  (bays and the buy/sell dock) is retired: still built, never shown. `tools/trade_shots.gd`: stills plus a fake-touch
+  run (buy, sell, mixed, drag back, scroll, short of money, split vs whole, each spice grade bought, sold and burned).
+  The amount control, rules and look are Claude's picks.
   **Goods v2** (the user, 2026-12-22: "the commodity models need to be better too, we need 3 types of spice from teh 3
   spice planets as well, of different grades"): each good a real object told by its shape (flask, rough bowl of
   coarse orange spice, tall glazed urn of fine magenta Rose, gold reliquary with a glowing pinch of Azure, mine cart,
