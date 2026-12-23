@@ -192,12 +192,12 @@ def irid_mat(name, strength=4.0):
     nt.links.new(nz.outputs["Fac"], add.inputs[2])
     ramp = nt.nodes.new("ShaderNodeValToRGB")
     els = ramp.color_ramp.elements
-    els[0].color = (0.25, 0.55, 1.0, 1)
-    els[1].color = (0.75, 0.4, 1.0, 1)
+    els[0].color = (0.02, 0.12, 1.0, 1)
+    els[1].color = (0.3, 0.03, 0.95, 1)
     e = els.new(0.35)
-    e.color = (0.3, 1.0, 0.95, 1)
+    e.color = (0.0, 0.62, 0.75, 1)
     e = els.new(0.7)
-    e.color = (0.95, 0.95, 1.0, 1)
+    e.color = (0.05, 0.3, 1.0, 1)
     nt.links.new(add.outputs[0], ramp.inputs[0])
     nt.links.new(ramp.outputs[0], b.inputs["Base Color"])
     nt.links.new(ramp.outputs[0], b.inputs["Emission Color"])
@@ -256,11 +256,11 @@ def make_mats():
     MATS["gold"] = node_mat("gold", (0.92, 0.7, 0.32), metal=1.0, rough=0.22)
     MATS["cast"] = node_mat("cast", (0.34, 0.32, 0.3), metal=0.4, rough=0.75, noise_k=0.25, noise_scale=18)
     MATS["obsidian"] = node_mat("obsidian", (0.1, 0.1, 0.11), rough=0.12, coat=0.6)
-    MATS["grain_o"] = grain_mat("grain_o", [(0.95, 0.5, 0.1), (0.8, 0.36, 0.06), (1.0, 0.66, 0.22), (0.62, 0.26, 0.05),
-                                            (0.98, 0.58, 0.16)])
-    MATS["powder_m"] = node_mat("powder_m", (0.95, 0.35, 0.78), rough=0.25, emit=(0.95, 0.3, 0.75), emit_k=0.9,
+    MATS["grain_o"] = grain_mat("grain_o", [(0.6, 0.1, 0.01), (0.45, 0.06, 0.005), (0.75, 0.17, 0.02), (0.32, 0.04, 0.004),
+                                            (0.68, 0.13, 0.012)])  # linear: a burnt orange like Ochre
+    MATS["powder_m"] = node_mat("powder_m", (0.55, 0.004, 0.22), rough=0.25, emit=(0.5, 0.003, 0.2), emit_k=0.35,
                                 noise_k=0.1, noise_scale=40)
-    MATS["irid"] = irid_mat("irid", 0.5)
+    MATS["irid"] = irid_mat("irid", 0.3)
     MATS["strata"] = node_mat("strata", (0.5, 0.5, 0.5), rough=0.4, metal=0.3,
                               bands=("X", [(0.7, 0.62, 0.52), (0.82, 0.48, 0.24), (0.55, 0.52, 0.5), (0.86, 0.86, 0.88),
                                            (0.62, 0.36, 0.22), (0.78, 0.72, 0.6)], 3.2))
@@ -467,8 +467,8 @@ def spice():
 
 
 def rose():
-    """The finer grade: a sealed smooth ceramic capsule with dark metal collars, a valve, and a window front and back
-    onto the fine magenta powder."""
+    """The finer grade: a sealed smooth ceramic capsule with dark metal collars, a valve, and a window band all round onto
+    the fine deep magenta powder."""
     bm = new_bm()
     prof = [(0, 0.0, "iron"), (0.27, 0.0, "iron"), (0.28, 0.04, "iron"), (0.25, 0.1, "iron"), (0.25, 0.14, "ceramic")]
     for k in range(1, 10):
@@ -483,37 +483,45 @@ def rose():
         revolve(bm, [(0, z - 0.03, "iron"), (0.262, z - 0.03, "iron"), (0.262, z + 0.03, "iron"), (0, z + 0.03, "iron")], 28)
     revolve(bm, [(0, 0.95, "iron"), (0.06, 0.95, "iron"), (0.06, 1.04, "steel"), (0.035, 1.06, "steel"),
                  (0, 1.06, "steel")], 10)
-    # windows: the powder behind a dark frame, front and back
-    for sy in (-1, 1):
-        r = 0.245
-        box(bm, (0, sy * (r - 0.012), 0.47), (0.12, 0.03, 0.4), "powder_m")
-        for (x, z, w, hh) in ((0, 0.68, 0.16, 0.025), (0, 0.26, 0.16, 0.025), (-0.07, 0.47, 0.022, 0.42),
-                              (0.07, 0.47, 0.022, 0.42)):
-            box(bm, (x, sy * (r - 0.005), z), (w, 0.03, hh), "iron")
+    # the window: a band of glass onto the deep magenta powder all the way round, in four panes between dark mullions
+    # and frame rings, so it shows from every side as the vessel turns
+    revolve(bm, [(0, 0.28, "powder_m"), (0.252, 0.28, "powder_m"), (0.25, 0.66, "powder_m"), (0, 0.66, "powder_m")], 28)
+    for z in (0.28, 0.66):
+        revolve(bm, [(0, z - 0.018, "iron"), (0.264, z - 0.018, "iron"), (0.264, z + 0.018, "iron"), (0, z + 0.018, "iron")], 28)
+    for j in range(4):
+        a = j * math.pi / 2 + math.pi / 4
+        box(bm, (0, 0, 0.47), (0.03, 0.03, 0.4), "iron", Matrix.Rotation(a, 4, "Z") @ Matrix.Translation((0.252, 0, 0)))
     return bm
 
 
 def azure():
-    """The rarest: one tiny glowing iridescent pinch held by fine pins between three black blades on a black stepped
-    base, one thin gold line."""
+    """The rarest: a glowing iridescent pinch (blue running to teal and violet) held by fine pins between three steel
+    blades on a dark stepped base, one thin gold line. Its blue light is baked onto the blades (LIGHTS)."""
     bm = new_bm()
     q = math.pi / 4
     k = 1 / math.cos(q)
     revolve(bm, [(0, 0.0, "obsidian"), (0.3 * k, 0.0, "obsidian"), (0.3 * k, 0.08, "obsidian"), (0.24 * k, 0.1, "obsidian"),
                  (0.24 * k, 0.11, "gold"), (0.23 * k, 0.12, "obsidian"), (0.18 * k, 0.22, "obsidian"), (0, 0.22, "obsidian")],
             4, phase=q)
+    zc = 0.6
     for j in range(3):
         a = math.pi / 2 + j * 2 * math.pi / 3
         rot = Matrix.Rotation(a, 4, "Z")
-        # a tall thin blade, leaning in a little at the top
-        poly = [(0.1, 0.2), (0.2, 0.2), (0.17, 0.62), (0.07, 1.02), (0.085, 0.62)]
+        # a tall thin blade, leaning in a little at the top, standing clear of the pinch
+        poly = [(0.15, 0.2), (0.26, 0.2), (0.24, zc), (0.12, 1.02), (0.19, zc)]
         extrude(bm, poly, -0.022, 0.022, "steel", rot)
         # a fine pin from the blade to the pinch
-        p0 = rot @ Vector((0.095, 0, 0.62))
-        rod(bm, p0, Vector((0, 0, 0.62)) + (p0 - Vector((0, 0, 0.62))) * 0.4, 0.008, 0.004, 5, "gold")
-    revolve(bm, [(0, 0.53, "irid"), (0.065, 0.55, "irid"), (0.09, 0.6, "irid"), (0.082, 0.655, "irid"),
-                 (0.05, 0.69, "irid"), (0, 0.705, "irid")], 14, jitter=0.12, seed=8)
+        p0 = rot @ Vector((0.195, 0, zc))
+        rod(bm, p0, Vector((0, 0, zc)) + (p0 - Vector((0, 0, zc))) * 0.55, 0.008, 0.005, 5, "gold")
+    revolve(bm, [(0, zc - 0.15, "irid"), (0.1, zc - 0.125, "irid"), (0.16, zc - 0.05, "irid"), (0.15, zc + 0.04, "irid"),
+                 (0.1, zc + 0.11, "irid"), (0, zc + 0.15, "irid")], 18, jitter=0.1, seed=8)
     return bm
+
+
+# baked-in light from glowing parts: good -> [(place, colour, watts, radius)]
+LIGHTS = {"azure": [((0.2 * math.cos(math.pi / 2 + (j + 0.5) * 2 * math.pi / 3), 0.2 * math.sin(math.pi / 2 + (j + 0.5) * 2 * math.pi / 3),
+                     0.6 + dz), (0.15, 0.45, 1.0), 2.0, 0.02) for j in range(3) for dz in (-0.12, 0.12)]}  # between the blades, above and below the pinch, so they light the
+# blades' broad faces (inside the pinch they would be shadowed by it)
 
 
 def ore():
@@ -873,7 +881,15 @@ def main():
         built[name] = ob
     for name, ob in built.items():
         print("BAKE", name, flush=True)
+        lamps = []
+        for (p, c, w, r) in LIGHTS.get(name, []):
+            ld = bpy.data.lights.new("bake_" + name, "POINT")
+            ld.color, ld.energy, ld.shadow_soft_size = c, w, r
+            lamps.append(link(bpy.data.objects.new("bake_" + name, ld)))
+            lamps[-1].location = p
         bake(ob, img)
+        for o in lamps:
+            bpy.data.objects.remove(o)
     img.filepath_raw = PALETTE
     img.file_format = "PNG"
     img.save()

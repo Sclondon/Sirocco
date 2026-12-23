@@ -660,8 +660,9 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   game's "jodorosky and villenueve dune aesthetic, a more brutalist, otherworldly vibe", after the surveyor and lane
   satellites): cargo of a spacefaring world, sealed heavy vessels in ceramic and dark metal, gold sparingly. Water a
   ribbed pressure vessel round a clear band; Spice (common) coarse grains in a rough cast open hopper; Rose (finer) a
-  sealed smooth ceramic capsule with a window onto magenta powder; Azure (rarest) one tiny iridescent pinch pinned
-  between three steel blades on a dark base; ore a banded core sample in a magnetic cradle; silk on a machined spool;
+  sealed smooth ceramic capsule with a window band all round onto deep magenta powder; Azure (rarest) a glowing
+  iridescent pinch (blue to teal and violet) pinned between three steel blades on a dark base, its blue light baked
+  onto them (`LIGHTS`: point lights used only while baking that good); spice burnt orange like Ochre; ore a banded core sample in a magnetic cradle; silk on a machined spool;
   parts a gyro core in crossed rings; glass cut hexagonal prisms in a rack; relics a tall stone head on a plinth; the
   crate a sealed ceramic block. ~1 m, standing on the origin, front -Y in Blender, 180-1,420 triangles. Each part has
   its own Blender material; each good is unwrapped (smart project) into its own 256 px cell of ONE 1024 px
@@ -672,7 +673,9 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `art/goods/retired_v1/`, `retired_v2/`, `tools/build_goods_v1.py`, `_v2.py`. Thin shapes went edge-on to a sliver
   while turning, so every good has depth from all sides. The beam material draws after the good (`render_priority`
   1): the shader writes depth, and a beam sorted first hid what stood inside it. Check: `tools/trade_shots.gd` at
-  390x844 (`390x844_shop_end.png` shows Rose and Azure).
+  390x844 (`390x844_shop_end.png` shows Rose and Azure). The hologram shader keeps the models in full colour (the
+  user's "the holograms should be full color"; it had tinted them grey-brown toward the skin's gold): nearly solid
+  (alpha 0.95), lifted by the key light, a touch more saturated, the skin's glow only a thin rim and a faint sweep.
 - **Modular ships** (the user, 2026-12-22): a separate system in `shipyard/` (part kit, joints, builder scene
   `res://shipyard/builder.tscn`), not wired into the game and kept out of the export (`shipyard/*` in the exclude
   filter). Everything is in DESIGN.md "Shipyard: modular ships". Rebuild the parts with

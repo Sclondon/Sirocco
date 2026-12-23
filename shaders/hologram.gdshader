@@ -9,7 +9,7 @@ render_mode unshaded, blend_mix, depth_draw_always, cull_back;
 uniform sampler2D albedo : source_color, filter_linear_mipmap; // painted goods textures (v2): smooth, mipmapped
 uniform vec4 glow_col : source_color = vec4(0.5, 0.9, 1.0, 1.0);
 uniform float bright = 1.0;   // raised while the good is picked
-uniform float alpha = 0.78;
+uniform float alpha = 0.95;  // nearly solid: see-through over a dark card read as grey-brown
 uniform float mode = 0.0;     // 0 model, 1 base disc, 2 beam
 uniform float seed = 0.0;     // so the goods don't flicker together
 
@@ -39,15 +39,18 @@ void fragment() {
 		ALBEDO = glow_col.rgb * (1.2 * bright);
 		ALPHA = clamp(ring, 0.0, 1.0) * flick * glow_col.a;
 	} else {
+		// full colour (the user: "the holograms should be full color"): the baked texture already carries its shading,
+		// so the key light only lifts the lit side, and the skin's glow is a thin rim and a faint sweep, not a tint
 		vec3 c = texture(albedo, UV).rgb;
-		// a simple key light in view space so the form reads
 		float ndl = clamp(dot(NORMAL, normalize(vec3(0.45, 0.75, 0.5))), 0.0, 1.0);
-		c *= 0.6 + 0.6 * ndl;
-		float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.2);
-		float scan = 0.84 + 0.16 * sin(FRAGCOORD.y * 1.7 - TIME * 9.0);
-		float sweep = smoothstep(0.93, 1.0, fract(lpos.y * 0.9 - TIME * 0.45 + seed));
-		c = c * scan * flick * bright + glow_col.rgb * (fres * 0.85 + sweep * 0.35);
+		c *= 1.05 + 0.35 * ndl;
+		float grey = dot(c, vec3(0.299, 0.587, 0.114));
+		c = mix(vec3(grey), c, 1.15); // a touch more saturation, so colours hold on the dark cards
+		float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+		float scan = 0.93 + 0.07 * sin(FRAGCOORD.y * 1.7 - TIME * 9.0);
+		float sweep = smoothstep(0.95, 1.0, fract(lpos.y * 0.9 - TIME * 0.45 + seed));
+		c = c * scan * flick * bright + glow_col.rgb * (fres * 0.3 + sweep * 0.12);
 		ALBEDO = c;
-		ALPHA = alpha * (0.88 + 0.12 * scan) + fres * 0.1;
+		ALPHA = alpha * (0.94 + 0.06 * scan) + fres * 0.05;
 	}
 }
