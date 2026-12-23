@@ -1,0 +1,181 @@
+class_name DeskHook
+extends Node
+## The 3D trade desk (scripts/ui/trade_desk.gd, a8452's TradeDesk) hooked into the port in place of the trade page's
+## tray, lip, strip keys, header and tabs. Behind a switch, OFF by default, while the desk's look is finished
+## (the coordinator, 2026-12-23: "hook it up now behind a switch, off by default, so that the finish can change under
+## it"): `DeskHook.ON`, or `-- --desk` on any run. PortUI makes one in _ready when it is on; nothing else changes then.
+## What it does each frame: lays the desk out (upright as modelled, the tray's arch over the hand's tray; sideways the
+## tray behind the hand and the foot under the side column), stands the hand's feet on the desk's lip
+## (TradeExchange.feet_lift), puts the deal row's keys where the old ones are, lights the open page's key, shows the
+## money and the hold. The old pieces stay built, see-through and deaf, so turning the switch off gives the old page.
+## Touch: the desk takes none of its own; this asks `key_at` on a touch's press and acts on its release over the same
+## key (pages, leave, accept, sets, sort). The spice globe: a spice card dragged onto it dissolves into the tank
+## (TradeExchange.drop_globe), a tap on it opens burning (pick a spice card, confirm).
+
+static var ON := false
+
+var port: PortUI
+var ex: TradeExchange
+var desk: TradeDesk
+var _down := "" # the key held
+var _down_id := -1
+var _skin := "?"
+var _lift_k := 0 # frames the hand's lift has been settling
+
+
+static func wanted() -> bool:
+	return ON or OS.get_cmdline_user_args().has("--desk")
+
+
+func _init(p: PortUI) -> void:
+	name = "DeskHook"
+	port = p
+	ex = p._exchange
+
+
+func _ready() -> void:
+	desk = TradeDesk.new()
+	desk.main = port.main
+	port.add_child.call_deferred(desk)
+	port.move_child.call_deferred(desk, 1) # (over the see-through backdrop, under the pages: the cards stand on it)
+	ex.drop_globe = desk.bubble
+
+
+func _old() -> Array:
+	var out: Array = [port._tabs, port._header, port._leave_b, ex._tray, ex._lip, ex._sets_b, ex._sort_b, ex._clear_b, ex._ok_b]
+	return out.filter(func(c) -> bool: return c != null)
+
+
+func _deaf(c: Node) -> void:
+	if c is Control:
+		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for ch in c.get_children():
+		_deaf(ch)
+
+
+func _process(_delta: float) -> void:
+	if desk == null or not desk.is_inside_tree():
+		return
+	desk.visible = port.visible
+	if not port.visible or port.main == null or port.main.run == null:
+		return
+	for c: CanvasItem in _old():
+		c.modulate.a = 0.0
+		_deaf(c)
+	if port.skin != _skin:
+		_skin = port.skin
+		desk.set_skin(_skin if _skin != "" else "desert")
+	var run := port.main.run
+	desk.set_page(port.tab)
+	desk.set_money(run.gold)
+	desk.set_hold(run.hand.size(), run.capacity())
+	_lay()
+
+
+func _lay() -> void:
+	var inv := desk.get_global_transform().affine_inverse()
+	var vsz := desk.get_viewport().get_visible_rect().size
+	var trading := port.tab == 0 and ex.is_visible_in_tree()
+	if vsz.x > vsz.y: # (the tray behind the hand on the trade page; off the screen on the others)
+		var hold := ex._hold.get_global_rect()
+		var tr := Rect2(inv * hold.position, inv * hold.end - inv * hold.position) if trading else Rect2(-9999.0, -9999.0, 100.0, 100.0)
+		var hr := port._header.get_global_rect()
+		var tb := port._tabs.get_global_rect()
+		var fx0 := (inv * hr.position).x
+		var fx1 := (inv * hr.end).x
+		var fy1 := (inv * tb.end).y
+		desk.lay_wide(tr, Rect2(fx0, fy1 - (fx1 - fx0) * 0.3, fx1 - fx0, (fx1 - fx0) * 0.3))
+	elif trading:
+		desk.lay_portrait(0.0)
+		var tt := (inv * ex._tray.get_global_rect().position).y
+		desk.lay_portrait(maxf(0.0, desk.arch_y(2.0) - tt))
+	else:
+		desk.lay_portrait(0.0)
+	var u: float = 100.0 * port._body.scale.x if vsz.x > vsz.y else 0.0
+	if trading:
+		desk.place(inv * ex._clear_b.get_global_rect().get_center(), inv * ex._ok_b.get_global_rect().get_center(), u)
+		_stand_hand()
+	else:
+		var lv := port._leave_b
+		desk.place(inv * lv.get_global_rect().get_center() if lv != null and lv.is_visible_in_tree() else Vector2.INF,
+			Vector2.INF, u)
+
+
+## The hand's feet onto the desk's lip (upright; the page lays the hand, so it is told the lift and lays again).
+func _stand_hand() -> void:
+	if not ex.flip():
+		return
+	var xf := ex._hold.get_global_transform()
+	var lip := desk.get_global_transform() * Vector2(0.0, desk.lip_y())
+	var feet := xf * Vector2(0.0, ex._feet)
+	var d := (feet.y - lip.y) / maxf(xf.get_scale().y, 0.001)
+	if absf(d) > 0.5 and _lift_k < 8:
+		_lift_k += 1
+		ex.feet_lift = maxf(0.0, ex.feet_lift + d)
+		ex._lay_hand()
+	elif absf(d) <= 0.5:
+		_lift_k = 0
+
+
+func _input(e: InputEvent) -> void:
+	if desk == null or not port.is_visible_in_tree() or not e is InputEventScreenTouch:
+		return # (touches only: the project makes touches from the mouse, so one tap is one press)
+	var t := e as InputEventScreenTouch
+	var at := desk.get_global_transform_with_canvas().affine_inverse() * t.position
+	if t.pressed:
+		var k := desk.key_at(at)
+		if k == "" and port.tab == 0 and _on_globe(at):
+			ex.burn_mode(true)
+			desk.get_viewport().set_input_as_handled()
+			return
+		if k == "" or not _live(k):
+			return
+		_down = k
+		_down_id = t.index
+		desk.press(k)
+		desk.get_viewport().set_input_as_handled()
+	elif t.index == _down_id and _down != "":
+		var k := _down
+		_down = ""
+		_down_id = -1
+		desk.press("")
+		desk.get_viewport().set_input_as_handled()
+		if desk.key_at(at) == k:
+			_act(k)
+
+
+func _on_globe(at: Vector2) -> bool:
+	var b := desk.bubble
+	return b != null and b.visible and at.distance_to(b.centre) <= b.radius * 1.2
+
+
+## Whether a key does anything now (the deal keys only on the trade page, as the old ones).
+func _live(k: String) -> bool:
+	match k:
+		"KeyAccept":
+			return port.tab == 0 and not ex._ok_b.disabled
+		"KeySets", "KeySort":
+			return port.tab == 0
+		"KeyLeave":
+			return true
+	return k in TradeDesk.PAGE_KEYS
+
+
+func _act(k: String) -> void:
+	var page := TradeDesk.PAGE_KEYS.find(k)
+	if page >= 0:
+		if page != port.tab:
+			port.show_tab(page)
+		return
+	match k:
+		"KeyLeave":
+			if port.tab == 0:
+				ex._clear_b.pressed.emit()
+			elif port._leave_b != null:
+				port._leave_b.pressed.emit()
+		"KeyAccept":
+			ex._ok_b.pressed.emit()
+		"KeySets":
+			ex.show_sets(true)
+		"KeySort":
+			ex._sort_b.pressed.emit()

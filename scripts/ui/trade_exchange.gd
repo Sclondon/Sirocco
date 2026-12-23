@@ -122,6 +122,8 @@ var _scrolling := false
 var _scroll_from := 0.0
 var _overlap := false # the hand's cards overlap (only the last shows its model)
 var _feet := 0.0 # the hand's cards' feet (hold units): the lip stands here
+var feet_lift := 0.0 # hold units the hand stands higher upright (DeskHook: its feet on the 3D desk's lip)
+var drop_globe: Control # where a spice card is dropped to burn it, if not PortUI's bubble (DeskHook: the desk's globe)
 var _tray_y := 0.0 # the tray's home top (hold units; the entrance moves it from there)
 var _tray_at := -1e9
 var _row_end := -1.0 # (set_rim) the foot of the rim's readouts, canvas y; < 0: none
@@ -828,7 +830,7 @@ func _lay_hand() -> void:
 	_feet = y_top + (rows - 1) * pitch + ch
 	if flip(): # the feet just over the lip at the hold's foot; a back row stands up behind the front one
 		pitch = BACK_SHOW * ch
-		_feet = h - LIP_H * 0.6 - 4.0
+		_feet = h - LIP_H * 0.6 - 4.0 - feet_lift
 		y_top = _feet - ch - (rows - 1) * pitch
 	var shown := _joins_shown()
 	for k in _hcards.size():
@@ -1505,7 +1507,7 @@ func _burn_confirm() -> void:
 
 ## Whether a drop at `at` (canvas) lands on the tank's bubble (PortUI's rim), with a little slack round it.
 func _on_bubble(at: Vector2) -> bool:
-	var b := port.bubble if port != null else null
+	var b: Control = drop_globe if drop_globe != null else (port.bubble if port != null else null)
 	if b == null or not b.is_visible_in_tree():
 		return false
 	var r := b.get_global_rect()

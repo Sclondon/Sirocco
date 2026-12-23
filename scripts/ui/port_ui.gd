@@ -148,6 +148,9 @@ func _ready() -> void:
 	view.name = "PortView"
 	view.port = self
 	add_child(view)
+	var dh: GDScript = load("res://scripts/ui/desk_hook.gd") # the 3D trade desk, behind its switch (off by default)
+	if dh.wanted():
+		add_child(dh.new(self))
 
 
 # ---------------------------------------------------------------- building
