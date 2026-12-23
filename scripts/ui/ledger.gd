@@ -9,6 +9,12 @@ extends Control
 ## their size: trading needs the exact sum); past that shortened (123.4k, 123k).
 ## A changed number flashes for a moment; a full hold is drawn in the warning colour. Drawn only when a number
 ## changes (and through a flash), never every frame. LINES is the one list of what it shows: [icon, what it reads].
+## Behind the money a large coin turns (the user, 2026-12-23: "The money logo needs to be bigger on the screen and
+## spinning, its okay if its 'behind' the text"): the coin model pre-rendered turning once in COIN_FRAMES pictures
+## (assets/ui/coin/coin_spin.png, tools/bake_coin_spin.gd), one drawn at a time by its own small CanvasItem (_Coin,
+## behind this one), redrawn only when the frame changes (~7 a second), dimmed into the glass; the figures over it are
+## brighter with a thin dark edge. Money in: it spins faster and brightens for a moment; money out: one quick turn the
+## other way. The money line has no small icon any more; the cards line keeps its crate.
 
 const INK := ConsoleScreen.INK
 const WARN := Color(1.0, 0.3, 0.22)
@@ -25,6 +31,14 @@ const MARGIN := 0.45
 const GAP := 0.3
 const ICON := 1.0
 const DIGIT := 1.52
+const COIN_TEX := preload("res://assets/ui/coin/coin_spin.png")
+const COIN_FRAMES := 32
+const COIN_COLS := 8
+const COIN_TURN := 4.5 # s a turn at rest
+## Of the glass's height: the coin's radius; its middle this far in from the glass's left edge (of its radius).
+const COIN_R := 0.33
+const COIN_IN := 1.05
+const COIN_DIM := Color(0.62, 0.52, 0.4, 0.8)
 
 var console: Console
 var _font: Font = preload("res://assets/fonts/Rajdhani-Bold.ttf")
@@ -33,6 +47,8 @@ var _text: Array[String] = []
 var _flash: Array[float] = []
 var _full := false
 var _icons: Array[Icon] = []
+var _coin: _Coin
+var _gold := -1
 ## Tools: show these strings instead of the run's (e.g. ["12/12", "123456"]).
 var force: Array = []
 
@@ -45,6 +61,10 @@ func _init() -> void:
 		_icons.append(i)
 		_text.append("")
 		_flash.append(0.0)
+	_icons[0].visible = false
+	_coin = _Coin.new()
+	_coin.show_behind_parent = true
+	add_child(_coin)
 
 
 ## Each frame from Console: the glass's corners as drawn (canvas units: TL, TR, BR, BL) and the run.
@@ -76,6 +96,13 @@ func step(delta: float, quad: PackedVector2Array, run: RunState) -> void:
 		if _flash[k] > 0.0:
 			_flash[k] = maxf(0.0, _flash[k] - delta)
 			dirty = true
+	_coin.step(delta)
+	if force.is_empty():
+		if _gold >= 0 and run.gold > _gold:
+			_coin.gain()
+		elif _gold >= 0 and run.gold < _gold:
+			_coin.spend()
+		_gold = run.gold
 	if full != _full:
 		_full = full
 		_icons[1].set_kind("crate", WARN if full else INK)
@@ -113,6 +140,10 @@ func _foot(k: int) -> float:
 
 func _lay() -> void:
 	var c := _h() * CAP
+	var r := _h() * COIN_R
+	_coin.position = Vector2(maxf(_quad[0].x, _quad[3].x) + r * COIN_IN - r, _foot(0) - c * 0.5 - r)
+	_coin.size = Vector2(r, r) * 2.0
+	_coin.queue_redraw()
 	for k in _icons.size():
 		_icons[k].position = Vector2(_x0(), _foot(k) - c * (ICON * 0.5 + 0.5))
 		_icons[k].size = Vector2(c * ICON, c * ICON)
@@ -177,5 +208,50 @@ func _draw() -> void:
 		var f := _flash[k] / FLASH
 		col = col.lerp(Color(1.0, 0.97, 0.88), f * 0.8)
 		var at := Vector2(x, _foot(k))
+		if k == 0:
+			draw_string_outline(_font, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, maxi(2, sz / 7), Color(0.05, 0.03, 0.02, 0.85))
 		draw_string_outline(_font, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, maxi(2, sz / 8), Color(col, 0.16 + 0.25 * f))
 		draw_string(_font, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, col)
+
+
+## The turning coin behind the money (see the header). Its own CanvasItem, so a new frame redraws only it.
+class _Coin extends Control:
+	var _turn := 0.0 # turns, any real number
+	var _boost := 0.0 # 1 just after money came in, easing to 0
+	var _back := 0.0 # turns still to go backwards (money out)
+	var _frame := -1
+	var _lit := -1.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
+	func gain() -> void:
+		_boost = 1.0
+
+	func spend() -> void:
+		_back = 1.0
+
+	func step(delta: float) -> void:
+		var rate := 1.0 / COIN_TURN * (1.0 + 4.0 * _boost)
+		_boost = maxf(0.0, _boost - delta * 0.9)
+		if _back > 0.0:
+			var d := minf(_back, delta * 2.2)
+			_back -= d
+			_turn -= d
+		else:
+			_turn += rate * delta
+		var f := posmod(int(floor(_turn * COIN_FRAMES)), COIN_FRAMES)
+		var lit := snappedf(_boost, 0.05)
+		if f != _frame or lit != _lit:
+			_frame = f
+			_lit = lit
+			queue_redraw()
+
+	func _draw() -> void:
+		if _frame < 0:
+			return
+		var px := COIN_TEX.get_width() / COIN_COLS
+		var src := Rect2((_frame % COIN_COLS) * px, (_frame / COIN_COLS) * px, px, px)
+		var col := COIN_DIM.lerp(Color(1.0, 0.92, 0.75, 1.0), _lit * 0.7)
+		draw_texture_rect_region(COIN_TEX, Rect2(Vector2.ZERO, size), src, col)

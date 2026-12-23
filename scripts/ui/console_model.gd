@@ -359,6 +359,19 @@ func solo_pieces() -> Array:
 	return out
 
 
+## Held sideways, the plate's mount: [the foot of its cut stems (strip units), the radar piece's left edge x, the plate's width], or [] —
+## Console draws a short bronze arm between them, so the plate is held by the radar's piece, not standing in the air.
+func plate_mount() -> Array:
+	if not split or not _solo.has("Plate"):
+		return []
+	var sd: Dictionary = _solo["Plate"]
+	var r: Rect2 = sd["rect"]
+	if not r.has_area():
+		return []
+	var at: Vector2 = sd["at"]
+	return [at + Vector2(r.size.x * 0.5, r.size.y), _strip.x * 0.5 - (cut_r - cut_l) * 0.5, r.size.x]
+
+
 # A SOLO part's place drawn as moved (held sideways), or null if it has none.
 func _solo_shift(named: String) -> Vector2:
 	if not split or not _solo.has(named):

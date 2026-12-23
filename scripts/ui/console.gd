@@ -95,6 +95,8 @@ func _ready() -> void:
 	ledger = Ledger.new()
 	ledger.console = self
 	add_child(ledger)
+	band = ShieldBand.new()
+	add_child(band)
 	ShipModules.hook("guns", func() -> bool: return main.state == Main.S.FLY,
 		func() -> void: fire.held = true, func() -> void: fire.held = false)
 	ShipModules.hook("fold", func() -> bool: return main.fold != null and (_engaged() or main.fold.available()),
@@ -314,6 +316,10 @@ var _tank_jolt := {"Shield": 0.0}
 var _tank_flick := {"Shield": 0.0}
 var bubble: FuelBubble # the fuel gauge: FuelBubble, drawn in 2D over the desk's claw
 var ledger: Ledger # money and cards held, on the left panel's glass (Ledger)
+var band: ShieldBand # the shield: the band over the radar (ShieldBand), drawn in 2D between the desk's caps
+## The band's radius and half width in the glass's own units (the builder's BAND_R / RADAR_R and BAND_HALF / RADAR_R).
+const BAND_R := 1.46
+const BAND_HALF := 0.19
 var _crack_flash := 0.0
 var _was_empty := false
 
@@ -331,6 +337,9 @@ func _step_tanks(delta: float) -> void:
 	if ledger != null and model.has_part("LedgerTL") and main != null:
 		ledger.step(delta, PackedVector2Array([point("LedgerTL"), point("LedgerTR"), point("LedgerBR"), point("LedgerBL")]),
 			main.run)
+	if band != null and model.has_part("BandC"):
+		band.step(delta, point("BandC"), point("BandX"), point("BandY"), point("BandEnd0"), point("BandEnd1"), BAND_R,
+			BAND_HALF, want["Shield"])
 	var t := Time.get_ticks_msec() * 0.001
 	var tubes := {}
 	for nm: String in _tank:
@@ -594,6 +603,17 @@ func _draw() -> void:
 	for top: Array in model.top_pieces(): # (the plate and the gauges standing above the strip: their own little picture)
 		var tr: Rect2 = top[2]
 		draw_texture_rect_region(top[0], Rect2(tr.position + s.position, tr.size), top[1])
+	var mount := model.plate_mount() # (held sideways: a short bronze arm from the radar's piece to the plate's stem)
+	if not mount.is_empty() and _plate_t > 0.0:
+		var foot: Vector2 = (mount[0] as Vector2) + s.position
+		var x1: float = float(mount[1]) + s.position.x + 3.0
+		var th := float(mount[2]) * 0.1
+		var up := 1.0 - pow(1.0 - clampf(_plate_t * 3.0, 0.0, 1.0), 2.0)
+		var y := foot.y - th * 0.5
+		draw_rect(Rect2(foot.x - th, y - th * 1.6 * up, th * 2.0, th * 1.6 * up + th), BRONZE.darkened(0.25))
+		draw_rect(Rect2(foot.x - th, y, x1 - foot.x + th, th), BRONZE)
+		draw_rect(Rect2(foot.x - th, y, x1 - foot.x + th, 1.2), BRONZE.lightened(0.35))
+		draw_rect(Rect2(foot.x - th, y + th - 1.2, x1 - foot.x + th, 1.2), BRONZE.darkened(0.45))
 	for so: Array in solos:
 		if so[2]:
 			draw_texture_rect(so[0], Rect2((so[1] as Rect2).position + s.position, (so[1] as Rect2).size), false)
@@ -622,6 +642,7 @@ func _draw() -> void:
 # with a slow shimmer; a press on the glass does nothing meanwhile; back as it was at amount 0. glass_centre() and
 # glass_radius() are the glass as drawn on the screen (canvas units).
 const PROJ_FLICK := 0.1
+const BRONZE := Color(0.62, 0.45, 0.24)
 var _proj := 0.0
 var _proj_col := Color(0.5, 0.8, 1.0)
 var _proj_off := 0.0 # 0 the picture shown .. 1 gone

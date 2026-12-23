@@ -40,6 +40,21 @@ func _shot(name: String) -> void:
 	crop.save_png("%s/%dx%d_bubble_%s.png" % [out, s.x, s.y, name])
 
 
+# The radar with the shield band, three times larger.
+func _band_shot(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	var img := root.get_texture().get_image()
+	var k := root.get_final_transform().get_scale().x
+	var b := c.band
+	var r := Rect2(b.get_global_transform_with_canvas().origin * k, b.size * k).grow(10.0 * k)
+	r.size.y += c.glass_radius() * 2.0 * k
+	r = r.intersection(Rect2(Vector2.ZERO, img.get_size()))
+	var crop := img.get_region(Rect2i(r))
+	crop.resize(int(r.size.x) * 3, int(r.size.y) * 3, Image.INTERPOLATE_NEAREST)
+	var s := DisplayServer.window_get_size()
+	crop.save_png("%s/%dx%d_band_%s.png" % [out, s.x, s.y, name])
+
+
 # The ledger panel, three times larger.
 func _ledger_shot(name: String) -> void:
 	await RenderingServer.frame_post_draw
@@ -85,9 +100,15 @@ func _run() -> void:
 	var run: RunState = main.run
 	for lv in [[1.0, "full"], [0.5, "half"], [0.07, "low"]]:
 		run.fuel = run.fuel_max() * float(lv[0])
+		run.shield = run.shield_max() * float(lv[0])
 		await _frames(240)
 		await _shot(lv[1])
+		await _band_shot(lv[1])
+		var wl := root.get_texture().get_image()
+		var wsz := DisplayServer.window_get_size()
+		wl.save_png("%s/%dx%d_whole_%s.png" % [out, wsz.x, wsz.y, lv[1]])
 		print("BUBBLE %s level %.3f" % [lv[1], c.bubble._level])
+	run.shield = run.shield_max()
 	await _ledger_shot("live")
 	c.ledger.force = ["123456", "12/12"]
 	await _frames(40)
@@ -95,7 +116,27 @@ func _run() -> void:
 	c.ledger.force = ["99999", "12/12"]
 	await _frames(40)
 	await _ledger_shot("five")
+	# the coin behind the money: face on, half turned, edge on, behind a short and the widest sum
+	for sum: String in ["405", "123456"]:
+		c.ledger.force = [sum, "3/7"]
+		for tf: Array in [[0.0, "face"], [0.125, "half"], [0.25, "edge"]]:
+			c.ledger._coin._turn = float(tf[0]) + 0.001
+			await _frames(1)
+			await _ledger_shot("coin_%s_%s" % [sum, tf[1]])
 	c.ledger.force = []
+	if "--coin-clip" in OS.get_cmdline_user_args():
+		# 5 s at 10 frames a second: turning, money in at 1 s, money out at 3 s
+		DirAccess.make_dir_recursive_absolute(out + "/coin_clip")
+		var base := out
+		out = base + "/coin_clip"
+		for f in 50:
+			if f == 10:
+				run.gold += 120
+			if f == 30:
+				run.gold -= 80
+			await _frames(6)
+			await _ledger_shot("%03d" % f)
+		out = base
 	var whole := root.get_texture().get_image()
 	var ws := DisplayServer.window_get_size()
 	whole.save_png("%s/%dx%d_whole.png" % [out, ws.x, ws.y])

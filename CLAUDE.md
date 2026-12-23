@@ -1637,16 +1637,20 @@ regeneration (`git checkout -- <file>`, then `--import`).
   screen"): the scanner and the land ring fill the glass. **Projecting** (a785's hologram boxes): `Console.project(
   amount, colour)` takes the glass's picture off in 0.1 s and glows the dark glass in the colour, brightest at the
   middle; presses on the glass do nothing meanwhile; `glass_centre()`, `glass_radius()` give the glass on screen.
-  **The gauges** (the user, same day: "Shield health and fuel should have dedicated panels gauges above the hyperjump
-  toggle", then "I think you should only have a shield gauge its just about protecting the cards, if you get hit
-  without shields thats it"): a low ceramic panel (`Tanks`) at the back of the right shelf over the fold lever,
-  leaning toward the player. **The shield** is a large upright glass tube that fills from below, in ice blue with a
-  crest; its level is a cut in the console shader (`fill`, `fill_keep` along `TankShieldLo`-`Hi`).
-  `Console._step_tanks` drives it:
-  - its level eases;
-  - a drop jolts past and flickers;
-  - under 25% it pulses red;
-  - going empty, it flashes a crack of light (`GaugeCrackGlow`), and then the crack and the crest pulse red.
+  **Symmetric panels and the shield band** (the user, 2026-12-23: "The panels feel unbalanced, make it more
+  symmetrical like this and instead have the shield gauge wrap above the radar screen"). The right panel (`Tanks`) is
+  the ledger panel mirrored (same outline, slant, rim, foot and struts, running off the right edge) and holds only the
+  fuel globe (now 0.9 m radius, about 1.5x the first ball). **The shield** is a curved glass tube over the radar,
+  concentric with its glass at 1.46 of its radius, between two bronze end caps on stands (model `Band`: markers
+  `BandC`, `BandX`, `BandY` (the glass's own plane), `BandEnd0`/`1`). `ShieldBand` (`scripts/ui/shield_band.gd`,
+  `shaders/shield_band.gdshader`, one quad, the desk never redraws for it) draws the glass and the energy: it fills
+  from the top's middle out toward both caps (Claude's pick: the most seen place always holds what is left, and it
+  stays symmetric), a plasma core, slow waves, faint hex, crawling arcs, a bright front edge; a hit flashes and leaves
+  a pale ghost of what was lost; under 25% it stutters red-orange; broken, a burst then dark glass with a dying flicker
+  and red at the caps; refilling, a pulse runs out; full, one bright ring. Fed by `Console._step_tanks` from
+  `run.shield`. The old shield tube's code paths (`TankShieldLo`/`Hi`, `GaugeShieldGlow`, `GaugeCrackGlow`) find no
+  nodes and do nothing. Sideways the leave plate hangs off the radar's piece on a drawn bronze arm
+  (`ConsoleModel.plate_mount`). The plate stands at SLOT x -1.98 to clear the band.
   **Fuel is a bubble** (the user, same day: "The fuel gauge should be a little bubble filled with your spice
   melange fluid, and you should have to consume spice cards to fill it up"). The desk has a bronze claw with an empty
   socket (markers `Bubble`, `BubbleRim`). `FuelBubble` (`scripts/ui/fuel_bubble.gd`, a child of Console) draws the
@@ -1662,6 +1666,13 @@ regeneration (`git checkout -- <file>`, then `--import`).
     no fluid simulation: the slosh stays the springs). It moves every frame because the bubble is its own canvas
     item; the desk's picture never redraws for it. Cost: within noise at 390x844. `SpiceBubble` could use the same
     shader (same uniforms) later. `tools/bubble_shots.gd` (full, half, low, a turn, the ledger).
+  **The coin behind the money** (the user, 2026-12-23: "The money logo needs to be bigger on the screen and spinning,
+  its okay if its 'behind' the text"): `Ledger._Coin` draws one of 32 pre-rendered frames of the coin model turning
+  (`assets/ui/coin/coin_spin.png`, 768x384, 96 px frames, ~1.6 MB GPU with mipmaps; `tools/bake_coin_spin.gd`, needs
+  a window, then `--import`; rerun when the coin changes), a turn in 4.5 s, its own canvas item redrawn ~7 times a
+  second; money in spins it faster and brighter, money out one quick turn back. Dimmed into the glass; the figures get
+  a thin dark edge. Claude's pick over a live 3D view (another viewport pass every frame). `bubble_shots.gd` takes
+  the coin face on, half and edge on behind 405 and 123456 (`--coin-clip`: 5 s of frames).
   - The surface leans and bobs on a spring from turning, a dash and braking, a small random rumble while moving
     (the user: "The fluid should jostle as you fly about"), and swirls in a fold.
   - Under a fifth it gives a red pulse. Empty, it is dry glass with a stain.
