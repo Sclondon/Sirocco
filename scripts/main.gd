@@ -815,6 +815,7 @@ func _dock(i: int, pass_day: bool) -> void:
 	run.visited[i] = true
 	if pass_day:
 		run.advance(1.0)
+		_take_news()
 	var restock := run.restock() # lost fighters replaced at the port
 	if restock > 0:
 		hud.toast("coin", "-%d" % restock, Icon.GOLD)
@@ -1605,6 +1606,7 @@ func _fly(delta: float) -> void:
 	_orbit(delta)
 	_push_out(ship, orbit_floor() if ship.sphere else ship_pad())
 	run.advance(delta / DAY_SECONDS * fold.day_rate())
+	_take_news()
 
 	ship.cooldown -= delta
 	if firing and ship.cooldown <= 0.0:
@@ -1942,6 +1944,7 @@ func _wrecked() -> void:
 	run.lose_cargo()
 	run.hull = run.max_hull() * 0.3
 	run.advance(5.0)
+	_take_news()
 	var nearest := nearest_port()
 	state = S.POPUP
 	_bot_wait = 0.5
@@ -2093,6 +2096,7 @@ func _offer_tow() -> void:
 func _tow(port: int, cost: int) -> void:
 	run.gold -= cost
 	run.advance(3.0)
+	_take_news()
 	_clear_space()
 	_dock(port, false)
 
@@ -2311,3 +2315,15 @@ func _bot_port(delta: float) -> void:
 		run.repair()
 	course = -1
 	undock()
+
+
+## The territory game's news (RunState.news): one line each, a toast, never a pop-up; and when a system changed hands,
+## its capital station is repainted (Lanes.refresh_factions; fleets re-dress on their own at trip ends).
+func _take_news() -> void:
+	if run.news.is_empty():
+		return
+	for line in run.news:
+		hud.toast("map", line)
+	run.news.clear()
+	if lanes != null:
+		lanes.refresh_factions()

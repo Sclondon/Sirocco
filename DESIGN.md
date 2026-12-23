@@ -552,6 +552,28 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
     3,417/3,928, 7,269/19,792, 22,462/28,478, 32,644/102,822; Mantle day 41 (earliest 23), Barge day 92 (11 of 12).
     It bought 89 parts in 12 runs, every kind but two charters. Hauler 1,498, 1,606, 1,883, 1,732, 2,629, 2,694;
     clumsy goes broke by day 150. Net worth does not count parts, so the late curve flattening is the sink working.
+  - **Demands met far more often** (the coordinator, 2026-12-23: they are the goal a player flies toward; about 3-5 a
+    run for the sensible bot): up to 3 open, one every 6 days, 30 days to meet; taken at any port of a system the
+    poster holds now (`RunState.takes`; the throne at Corith); kinds come in by day (a pair of a good and three of a
+    kind from the start, a flush from day 12, a run of 4 from 20, spices from 35, a full house from 45); 70% are built
+    on the hand (a pair of a good it holds, a flush of its strongest suit). Prizes 700-3,000 x (1 + day / 50).
+    `RunState.toward(d)` says how far the hand is toward one (0..1), for the screens; `meets_open` for bots.
+  - **Tables at most 6 cards** (the user: "6 should just be the max, depends on the development and resources of
+    the planet"): `table_size` = 1 + dev + res, 3 to 6 (was 3 + dev + res, up to 9). Set multipliers raised about 15%
+    to make up for it. The first hand's match is held on its table until the player deals there (at most 15 days).
+- **Territory** (the user, 2026-12-23: "The factions should vye for territory over the map over time as well"; rules
+  the coordinator's reading, numbers Claude's, `RunState` "territory"): the seats, Corith and Sol never change hands.
+  Every other system with a market has a holder (a faction or nobody) and at most one rival, the faction with the most
+  pull there (held systems nearby, a seat counting 1.6, pull halving at 1,400; a faction past three systems pulls
+  less), or nobody's unrest (stronger the more the holder holds). The rival's gain drifts each day by pull against
+  hold plus chance and changes hands at 1; a new holder starts at -0.2. No faction holds more than 6 systems; free
+  systems never fall under a third. Sets sold of the rival's suit there push it on (+0.04), the holder's hold it back;
+  a met demand pushes its poster on round that port (+0.25). Past 0.35 a system is contested and deals the rival's
+  suit too. `RunState.territory` (system -> {f, rival, gain}) is what the chart reads; `Data.held` carries holdings so
+  `Data.system_faction` is live everywhere; `RunState.news` lines are shown as toasts by `Main._take_news`, which also
+  calls `Lanes.refresh_factions`. `tools/territory_sim.gd` (no player, 20 runs, before layers were removed): changes
+  median 10 (7-18), biggest holder 6, free share at least 0.37, fixed systems never moved. With bots (12 runs each):
+  ~11-12 changes a run.
 
 ### Houses (the user's ask; names, traits and looks Claude's picks)
 The user (2026-12-21): "We should make up some of the great houses and have concept art so they can have unique

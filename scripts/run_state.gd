@@ -49,8 +49,10 @@ var wing := 0 # fighters aboard or out (not lost); a lost one is replaced at a p
 var parts: Array[String] = [] # fitted ship parts (Cards.PARTS ids), at most part_slots()
 var demands: Array = [] # open great-house demands: {faction (-1 the throne), port, need, by, prize}
 var met: Array = [] # demands met: {faction, day, prize}
-var _next_demand := 3.0
+var posted := 0 # demands posted this run
+var _next_demand := 2.0
 var first_port := -1 # where the first hand's match waits (_start_hand); the game sets the first course there
+const FIRST_HOLD_DAYS := 15.0 # ... held there this long at most
 var rng := RandomNumberGenerator.new()
 var _whole := 1
 
@@ -79,6 +81,7 @@ func _init(seed_ := 0) -> void:
 		mood.append(1.0)
 	# a real past for the market graphs: the same daily tick run PAST days before day 1, each day recorded
 	history = MarketHistory.new()
+	_init_territory()
 	for k in MarketHistory.PAST:
 		_tick_markets()
 	_deal()
@@ -228,11 +231,22 @@ func approve(p: int, take: Array, give: Array) -> bool:
 	var q := quote(p, take, give)
 	if not q.ok:
 		return false
+	if p == first_port:
+		first_port = -1
 	gold = int(q.gold)
 	if q.wanted:
 		sated_until[p] = day + Cards.SATED_DAYS
+	for m: Dictionary in q.melds:
+		if String(m.kind) != "single":
+			var su := -1
+			for k in m.cards:
+				if not Cards.is_joker(hand[k]):
+					su = Cards.suit(hand[k]) if su == -1 or su == Cards.suit(hand[k]) else -3
+			if su >= 0:
+				_deed(p, su, TERR_DEED)
 	if int(q.demand) >= 0:
 		var d: Dictionary = demands[int(q.demand)]
+		_deed(p, int(d.faction), TERR_DEMAND)
 		met.append({"faction": d.faction, "day": day, "prize": d.prize})
 		demands.remove_at(int(q.demand))
 		_next_demand = minf(_next_demand, day + DEMAND_GAP_MET)
@@ -358,20 +372,23 @@ func mods() -> Dictionary:
 
 
 # ---------------------------------------------------------------- great-house demands
-# The four factions and the throne post demands (the prototype's NEEDS, made likelier to be met: plainer needs and a
-# long time to meet them): a set of a kind sold at the poster's seat before a day, for a prize that grows with the day,
-# so rich players have something to aim at. At most DEMANDS_OPEN at once. Numbers Claude's.
-const DEMANDS_OPEN := 2
-const DEMAND_DAYS := 25 # time to meet one
-const DEMAND_GAP := 9.0 # days between new demands
-const DEMAND_GAP_MET := 4.0 # a new one this soon after one is met
+# The four factions and the throne post demands: a set of a kind sold at any port the poster holds before a day,
+# for a prize that grows with the day: the goal a player flies toward (the coordinator, 2026-12-23: met "far more
+# often"). So: plain kinds early (a need's "from" day), a new one usually built on what the hand already holds (a
+# pair of a good in it, a flush of its strongest suit), taken at any port of the poster's systems (the throne: Corith),
+# a month to meet it. At most DEMANDS_OPEN at once. Numbers Claude's.
+const DEMANDS_OPEN := 3
+const DEMAND_DAYS := 30 # time to meet one
+const DEMAND_GAP := 6.0 # days between new demands
+const DEMAND_GAP_MET := 3.0 # a new one this soon after one is met
+const DEMAND_FIT := 0.7 # chance a new demand is built on the hand
 const NEEDS := {
-	"three": {"say": "Three of a kind", "prize": 1500},
-	"pair_of": {"say": "A pair or more of %s", "prize": 1200},
-	"run": {"say": "A run of 4", "prize": 2500},
-	"flush": {"say": "A flush of %s cards", "prize": 3000},
-	"spices": {"say": "A set of spices", "prize": 3500},
-	"full_house": {"say": "A full house", "prize": 4000},
+	"pair_of": {"say": "A pair or more of %s", "prize": 700, "from": 0},
+	"three": {"say": "Three of a kind", "prize": 1100, "from": 0},
+	"flush": {"say": "A flush of %s cards", "prize": 1600, "from": 12},
+	"run": {"say": "A run of 4", "prize": 1800, "from": 20},
+	"spices": {"say": "A set of spices", "prize": 2500, "from": 35},
+	"full_house": {"say": "A full house", "prize": 3000, "from": 45},
 }
 
 
@@ -383,6 +400,14 @@ static func seat_port(f: int) -> int:
 		if Data.system_name(Data.planet_system(p)) == name_ and (best < 0 or Data.port_dev(p) > Data.port_dev(best)):
 			best = p
 	return best
+
+
+## Does port p take faction f's demands (-1 the throne)? Any port of a system it holds now (the throne: Corith).
+static func takes(f: int, p: int) -> bool:
+	var s := Data.planet_system(p)
+	if f < 0:
+		return Data.system_name(s) == "Corith"
+	return Data.system_faction(s) == f
 
 
 ## What demand d asks, in words ("Karst: A flush of Karst cards").
@@ -406,19 +431,98 @@ func _tick_demands() -> void:
 	var who: Array = [-1, 0, 1, 2, 3]
 	for d in demands:
 		who.erase(int(d.faction))
+	var needs: Array = []
+	for k: String in NEEDS:
+		if day >= float(NEEDS[k].from):
+			needs.append(k)
+	var need: String = needs[rng.randi() % needs.size()]
+	var fit := rng.randf() < DEMAND_FIT
+	var ranks: Array = []
+	var suits := [0, 0, 0, 0]
+	for c in hand:
+		if not Cards.is_joker(c):
+			ranks.append(Cards.rank(c))
+			suits[Cards.suit(c)] += 1
 	var f: int = who[rng.randi() % who.size()]
+	if need == "flush":
+		who.erase(-1) # the throne has no suit
+		if who.is_empty():
+			return
+		f = who[rng.randi() % who.size()]
+		if fit:
+			for g in who:
+				if suits[g] > suits[f]:
+					f = g
 	var port := seat_port(f)
 	if port < 0:
 		return
-	var needs: Array = NEEDS.keys()
-	if f < 0:
-		needs.erase("flush") # the throne has no suit
-	var need: String = needs[rng.randi() % needs.size()]
+	_next_demand = day + DEMAND_GAP
 	var d := {"faction": f, "port": port, "need": need, "by": day + DEMAND_DAYS, "rank": 0}
 	if need == "pair_of":
-		d.rank = rng.randi_range(4, 12)
-	d.prize = roundi(int(NEEDS[need].prize) * (1.0 + day / 40.0) / 50.0) * 50
+		d.rank = ranks[rng.randi() % ranks.size()] if fit and not ranks.is_empty() else rng.randi_range(2, 10)
+	d.prize = roundi(int(NEEDS[need].prize) * (1.0 + day / 50.0) / 50.0) * 50
 	demands.append(d)
+	posted += 1
+
+
+## The open demand (anywhere) that a set of these cards and kind would meet, best prize first, or -1: for hints and bots.
+func meets_open(kind: String, cs: Array) -> int:
+	var best := -1
+	for i in demands.size():
+		if _meets(demands[i], kind, cs) and (best < 0 or int(demands[i].prize) > int(demands[best].prize)):
+			best = i
+	return best
+
+
+## How far the hand is toward open demand d (0..1): the share of the set it already holds. For the chart and bots.
+func toward(d: Dictionary, extra := -1) -> float:
+	var cs: Array = hand.duplicate()
+	if extra >= 0:
+		cs.append(extra)
+	var best := 0
+	var need := 3
+	match String(d.need):
+		"pair_of":
+			need = 2
+			for c in cs:
+				best += 1 if not Cards.is_joker(c) and Cards.rank(c) == int(d.rank) else 0
+		"three", "full_house":
+			var n := {}
+			for c in cs:
+				if not Cards.is_joker(c):
+					n[Cards.rank(c)] = int(n.get(Cards.rank(c), 0)) + 1
+			for r in n:
+				best = maxi(best, int(n[r]))
+			if String(d.need) == "full_house":
+				need = 5
+				var pairs := 0
+				for r in n:
+					pairs += mini(int(n[r]), 3) if int(n[r]) >= 2 else 0
+				best = mini(pairs, 5)
+		"flush":
+			need = 4
+			for c in cs:
+				best += 1 if not Cards.is_joker(c) and Cards.suit(c) == int(d.faction) else 0
+		"run":
+			need = 4
+			var have := {}
+			for c in cs:
+				if not Cards.is_joker(c):
+					have[Cards.rank(c)] = true
+			for lo in range(2, 12):
+				var k := 0
+				for r in range(lo, lo + 4):
+					k += 1 if have.has(r) else 0
+				best = maxi(best, k)
+		"spices":
+			var n := {}
+			for c in cs:
+				if not Cards.is_joker(c) and Cards.rank(c) >= 11 and Cards.rank(c) <= 13:
+					n[Cards.rank(c)] = int(n.get(Cards.rank(c), 0)) + 1
+			need = 2
+			for r in n:
+				best = maxi(best, int(n[r]))
+	return clampf(float(best) / need, 0.0, 1.0)
 
 
 ## The open demand at port p that one of these melds meets (index into demands), or -1. The best prize first.
@@ -426,7 +530,7 @@ func _demand_met(p: int, melds: Array) -> int:
 	var best := -1
 	for i in demands.size():
 		var d: Dictionary = demands[i]
-		if int(d.port) != p or day > float(d.by):
+		if not takes(int(d.faction), p) or day > float(d.by):
 			continue
 		for m: Dictionary in melds:
 			var cs: Array = []
@@ -465,6 +569,154 @@ static func _meets(d: Dictionary, kind: String, cs: Array) -> bool:
 		"full_house":
 			return kind == "full_house"
 	return false
+
+
+# ---------------------------------------------------------------- territory
+# The user, 2026-12-23: "The factions should vye for territory over the map over time as well". The coordinator's
+# reading: seats, Corith and Sol never fall; influence drifts daily (reach, chance, the player's deeds), about 10-15
+# changes in 150 days; contested systems deal both suits; news in one line; no runaway; neutral ports stay a third or
+# more. How: every other system with a market has a holder (a faction or nobody) and at most one rival pressing it,
+# the faction with the most pull there (nearby held systems on its layer, seats counting more); the rival's gain
+# drifts by pull against hold plus chance, and at 1 the system changes hands. Nobody presses too (unrest), so
+# factions lose systems as well as take them. Sold sets of the rival's suit there push it on, the holder's hold it
+# back; a met demand pushes the poster on round that port. Data.held carries the holdings, so every reader
+# (Data.system_faction, cards' suits, fleets, the chart) sees them live. Numbers Claude's, tools/territory_sim.gd.
+const TERR_REACH := 1400.0 # a held system's pull halves at this distance
+const TERR_RATE := 0.07 # gain a day per unit of pull over hold
+const TERR_NOISE := 0.26 # chance's share a day
+const TERR_EASE := 0.985 # gain fades toward 0 by this a day
+const TERR_HOLD := 0.4 # a holder's own hold on a system
+const TERR_OWN := 0.5 # the holder's own nearby systems count this much toward its hold
+const TERR_UNREST := 0.3 # nobody's pull on a held system
+const TERR_FREE := 0.22 # a free system's hold
+const TERR_SEAT := 1.6 # a seat's pull against a sworn system's 1
+const TERR_CONTEST := 0.35 # past this gain a system is contested (deals the rival's suit too)
+const TERR_DEED := 0.04 # gain from one set sold of the rival's (+) or holder's (-) suit there
+const TERR_DEMAND := 0.25 # gain for the poster round a met demand's port
+const NEUTRAL_SHARE := 0.33 # free systems never fall below this share of the contested ones
+const LEAD_MAX := 6 # no faction holds more than this many systems (seats counted)
+var territory := {} # system -> {"f": holder (-1 nobody), "rival": faction pressing (-1 none, or nobody's unrest -2), "gain": -1..1}
+var news: Array[String] = [] # one-line news for the game to show (Main takes them)
+var changes := 0 # times a system changed hands
+
+
+static func fixed_system(s: int) -> bool:
+	var n := Data.system_name(s)
+	if n == "Corith" or n == "Sol":
+		return true
+	for row: Dictionary in Data.FACTIONS:
+		if (row.systems as Array)[0] == n:
+			return true
+	return false
+
+
+static var _pull := {} # [s, t] -> geometry weight, same layer only
+
+
+static func _w(s: int, t: int) -> float:
+	var k := s * 1000 + t
+	if not _pull.has(k):
+		var w := 0.0
+		if Data.system_layer(s) == Data.system_layer(t):
+			var d := Data.system_pos(s).distance_to(Data.system_pos(t))
+			w = 1.0 / (1.0 + pow(d / TERR_REACH, 2.0))
+		_pull[k] = w
+	return float(_pull[k])
+
+
+func _init_territory() -> void:
+	Data.held.clear()
+	territory.clear()
+	var has_port := {}
+	for p in Data.markets():
+		has_port[Data.planet_system(p)] = true
+	for s in Data.SYSTEMS.size():
+		if has_port.has(s) and not fixed_system(s):
+			territory[s] = {"f": Data.start_faction(s), "rival": -1, "gain": 0.0}
+
+
+func _holdings(f: int) -> int:
+	var n := 0
+	for s in Data.SYSTEMS.size():
+		if Data.system_faction(s) == f:
+			n += 1
+	return n
+
+
+func _tick_territory() -> void:
+	var free := 0
+	for s in territory:
+		free += 1 if int(territory[s].f) < 0 else 0
+	for s: int in territory:
+		var t: Dictionary = territory[s]
+		var h := int(t.f)
+		var pull := [0.0, 0.0, 0.0, 0.0]
+		for u in Data.SYSTEMS.size():
+			var f := Data.system_faction(u)
+			if f < 0 or u == s:
+				continue
+			pull[f] += _w(s, u) * (TERR_SEAT if fixed_system(u) else 1.0)
+		for f in 4: # a faction stretched past three systems presses less (no runaway leader)
+			pull[f] = float(pull[f]) * 3.0 / maxf(3.0, _holdings(f))
+		var rival := -2 if h >= 0 else -1 # nobody's unrest, the more the further the holder is stretched
+		var best := TERR_UNREST * maxf(1.0, _holdings(h) / 3.0) if h >= 0 else 0.0
+		for f in 4:
+			if f != h and float(pull[f]) > best and _holdings(f) < LEAD_MAX:
+				best = float(pull[f])
+				rival = f
+		if rival != int(t.rival):
+			t.rival = rival
+			t.gain = minf(float(t.gain), 0.0)
+		if rival == -1:
+			t.gain = float(t.gain) * TERR_EASE
+			continue
+		var hold := (TERR_HOLD + TERR_OWN * float(pull[h])) if h >= 0 else TERR_FREE
+		var g := float(t.gain) * TERR_EASE + TERR_RATE * (best - hold) + rng.randf_range(-1.0, 1.0) * TERR_NOISE
+		t.gain = clampf(g, -1.0, 1.0)
+		if float(t.gain) >= 1.0:
+			var to := -1 if rival == -2 else rival
+			if h < 0 and free - 1 < NEUTRAL_SHARE * territory.size():
+				t.gain = 0.6 # held off: the free systems are too few
+				continue
+			_change(s, to)
+			free += (1 if to < 0 else 0) - (1 if h < 0 else 0)
+
+
+func _change(s: int, to: int) -> void:
+	var t: Dictionary = territory[s]
+	var was := int(t.f)
+	t.f = to
+	t.rival = -1
+	t.gain = -0.2 # a new holder has a grip at first
+	Data.held[s] = to
+	changes += 1
+	var n := Data.system_name(s)
+	if to < 0:
+		news.append("%s breaks from %s" % [n, Data.FACTIONS[was].name])
+	elif was < 0:
+		news.append("%s takes %s" % [Data.FACTIONS[to].name, n])
+	else:
+		news.append("%s takes %s from %s" % [Data.FACTIONS[to].name, n, Data.FACTIONS[was].name])
+
+
+## Is system s contested (its rival far on), and by whom (-1 none)? Contested ports deal the rival's suit too.
+func contested_by(s: int) -> int:
+	if not territory.has(s):
+		return -1
+	var t: Dictionary = territory[s]
+	return int(t.rival) if int(t.rival) >= 0 and float(t.gain) > TERR_CONTEST else -1
+
+
+## The player's deeds: a set sold at port p of suit f.
+func _deed(p: int, f: int, amount: float) -> void:
+	var s := Data.planet_system(p)
+	if not territory.has(s):
+		return
+	var t: Dictionary = territory[s]
+	if f == int(t.rival):
+		t.gain = clampf(float(t.gain) + amount, -1.0, 0.99)
+	elif f == int(t.f):
+		t.gain = clampf(float(t.gain) - amount, -1.0, 0.99)
 
 
 # ---------------------------------------------------------------- the first hand
@@ -554,9 +806,9 @@ func _deal() -> void:
 		_lay(p)
 
 
-## How many cards port p lays out: three plus its development and resources (Data.port_dev, port_res), 3 to 9.
+## How many cards port p lays out: one plus its development and resources (Data.port_dev, port_res), 3 to 6.
 static func table_size(p: int) -> int:
-	return clampi(3 + Data.port_dev(p) + Data.port_res(p), 3, 9)
+	return clampi(1 + Data.port_dev(p) + Data.port_res(p), 3, 6) # at most 6 (the user: "6 should just be the max, depends on the development and resources of the planet")
 
 
 ## A port for card c: one that deals in its good, mostly of its own suit.
@@ -569,6 +821,8 @@ func _home_for(c: int, ports: Array) -> int:
 		if Data.sells(p, g):
 			var s := Cards.suit_of_port(p)
 			x = NOBODY_SUIT if s < 0 else (OWN_SUIT if s == Cards.suit(c) else OTHER_SUIT)
+			if contested_by(Data.planet_system(p)) == Cards.suit(c):
+				x = maxf(x, OWN_SUIT * 0.6) # contested: the rival's suit comes in too
 		w.append(x)
 		tot += x
 	if tot <= 0.0:
@@ -611,7 +865,9 @@ func _lay(p: int) -> void:
 func _restock() -> void:
 	var ports := Data.markets()
 	for p in ports:
-		if day - table_day[p] >= RESTOCK_DAYS:
+		if p == first_port and day < FIRST_HOLD_DAYS:
+			pass # the first hand's match waits until the player deals there (approve)
+		elif day - table_day[p] >= RESTOCK_DAYS:
 			_lay(p)
 		if not stocks[p].is_empty() and rng.randf() < DRIFT:
 			var c: int = stocks[p].pop_at(rng.randi() % stocks[p].size())
@@ -882,6 +1138,7 @@ func advance(days: float) -> void:
 		_tick_markets()
 		_restock()
 		_tick_demands()
+		_tick_territory()
 
 
 func _tick_markets() -> void:

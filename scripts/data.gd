@@ -997,7 +997,19 @@ const FACTIONS := [
 
 
 ## The faction (FACTIONS index) holding system s, or -1 for nobody's.
+## Who holds system s now: the territory game (RunState._tick_territory) writes changes into held; read live, never
+## cache it (the user, 2026-12-23: "The factions should vye for territory over the map over time as well").
+static var held := {}
+
+
 static func system_faction(s: int) -> int:
+	if held.has(s):
+		return int(held[s])
+	return start_faction(s)
+
+
+## Who held system s at the start (Data.FACTIONS), -1 nobody.
+static func start_faction(s: int) -> int:
 	var n := system_name(s)
 	for f in FACTIONS.size():
 		if (FACTIONS[f]["systems"] as Array).has(n):

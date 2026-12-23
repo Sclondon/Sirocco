@@ -26,19 +26,20 @@ const LOT := 2.5 # so a Drifter's 8 cards carry about what its 20 crates did
 const COPIES := [6, 6, 6, 6, 5, 5, 5, 4, 4, 4, 3, 2, 2]
 
 ## Set kinds: multiplier, and the want tag they answer.
+# (raised about 15% on 2026-12-23 when tables were capped at 6 cards: fewer cards on a table make fewer sets)
 const KINDS := {
 	"single": [1.0, ""],
-	"pair": [1.6, "sets"],
-	"two_pair": [2.0, "sets"],
-	"three": [2.4, "sets"],
-	"run3": [2.0, "runs"],
-	"run4": [2.8, "runs"],
-	"flush3": [1.8, "flush"], # only with the Collector part
-	"flush4": [2.4, "flush"],
-	"full_house": [3.4, "sets"],
-	"four": [4.2, "sets"],
-	"run5": [3.8, "runs"],
-	"flush5": [3.2, "flush"],
+	"pair": [1.8, "sets"],
+	"two_pair": [2.3, "sets"],
+	"three": [2.8, "sets"],
+	"run3": [2.3, "runs"],
+	"run4": [3.2, "runs"],
+	"flush3": [2.0, "flush"], # only with the Collector part
+	"flush4": [2.8, "flush"],
+	"full_house": [3.9, "sets"],
+	"four": [4.8, "sets"],
+	"run5": [4.3, "runs"],
+	"flush5": [3.7, "flush"],
 }
 const SUITED_K := 1.3 # a run all of one suit (a run of five in one suit is a straight flush: 3.6)
 const KIND_NAME := {"single": "Single", "pair": "Pair", "two_pair": "Two pair", "three": "Three of a kind",

@@ -136,6 +136,9 @@ func _play(st: String, seed_: int, sets: Dictionary, ev: Dictionary) -> Dictiona
 		if not run.hand.is_empty():
 			sets["~landings"] = [int(sets.get("~landings", [0, 0])[0]) + 1, int(sets.get("~landings", [0, 0])[1]) + (1 if run.hints(p).any(func(h: String) -> bool: return h != "" and h != "pair") else 0)]
 			sets["~any_mark"] = [int(sets.get("~any_mark", [0, 0])[0]) + 1, int(sets.get("~any_mark", [0, 0])[1]) + (1 if run.hints(p).any(func(h: String) -> bool: return h != "") else 0)]
+		for dd: Dictionary in run.demands:
+			if run.toward(dd) >= 1.0:
+				sets["~ready"] = [int(sets.get("~ready", [0, 0])[0]) + 1, int(sets.get("~ready", [0, 0])[1]) + (1 if RunState.takes(int(dd.faction), p) else 0)]
 		_sell(st, run, p, sets, rng)
 		_spend(st, run, p, ev, got)
 		_buy(st, run, p, rng)
@@ -162,6 +165,8 @@ func _play(st: String, seed_: int, sets: Dictionary, ev: Dictionary) -> Dictiona
 	while mark <= days:
 		out[mark] = run.net_worth()
 		mark += 1
+	sets["~posted"] = [int(sets.get("~posted", [0, 0])[0]) + run.posted, 0]
+	sets["~changes"] = [int(sets.get("~changes", [0, 0])[0]) + run.changes, 0]
 	return out
 
 
@@ -219,6 +224,8 @@ func _sell(st: String, run: RunState, p: int, sets: Dictionary, rng: RandomNumbe
 				ok = ok or (float(m.gold) >= paid * 1.1 and float(m.gold) >= near * 0.85) or (run.space() <= 0 and float(m.gold) >= paid) or (run.gold < 300 and float(m.gold) >= paid * 0.75)
 			else:
 				ok = ok or float(m.gold) >= paid * 1.15 or bool(m.wanted)
+				if st == "captain" and not late and run.meets_open(String(m.kind), m.cards.map(func(k): return run.hand[k])) >= 0:
+					ok = false # kept for a demand elsewhere
 			if ok:
 				give.append_array(m.cards)
 	if give.is_empty():
@@ -267,6 +274,10 @@ func _buy(st: String, run: RunState, p: int, rng: RandomNumberGenerator) -> void
 				"captain":
 					var h := Cards.completes(run.hand, c)
 					v = _best_near(run, p, c) * (1.0 + float(HINT_GAIN[h])) - price * 1.15
+					for d: Dictionary in run.demands:
+						var up := run.toward(d, c) - run.toward(d)
+						if up > 0.0:
+							v += float(d.prize) * up * run.toward(d, c) * 0.6
 			if v > best_v:
 				best_v = v
 				best = i
@@ -322,7 +333,25 @@ func _event(ev: Dictionary, got: Dictionary, k: String, day: float) -> void:
 ## Where next: each port in reach by what the hand would fetch there (sets, its want), what its table held when last
 ## seen (or an average table if never), less the spice to get there, per day of the trip.
 func _next(st: String, run: RunState, p: int, seen: Dictionary, rng: RandomNumberGenerator) -> int:
-	var cands := _near_ports(p)
+	var cands := _near_ports(p).duplicate()
+	if st == "captain" and not run.demands.is_empty(): # a demand it holds a set for: its ports on this layer too
+		var l := Data.system_layer(Data.planet_system(p))
+		for d: Dictionary in run.demands:
+			if run.toward(d) < 1.0:
+				continue
+			for q in Data.markets():
+				if q != p and not cands.has(q) and RunState.takes(int(d.faction), q) and Data.system_layer(Data.planet_system(q)) == l:
+					cands.append(q)
+	if st == "captain": # holding a set for a demand: straight to the nearest port that takes it
+		var go := -1
+		for d: Dictionary in run.demands:
+			if run.toward(d) < 1.0:
+				continue
+			for q in cands:
+				if RunState.takes(int(d.faction), q) and (go < 0 or Data.planet_pos(p).distance_to(Data.planet_pos(q)) < Data.planet_pos(p).distance_to(Data.planet_pos(go))):
+					go = q
+		if go >= 0:
+			return go
 	if cands.is_empty():
 		return p
 	if st == "clumsy":
