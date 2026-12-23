@@ -668,6 +668,29 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   toward the goal clear of the systems of the layer flown, since `can_switch_layer` wants open space), then only that
   layer's gates; the switch is drawn as a gold ringed chevron and shown on the card. The player still switches by
   hand. Claude's picks throughout.
+  **Decision: the chart is the real galaxy seen from above** (the user, 2026-12-22: "rather than being a different
+  screen, it should just zoom out and look down on the real galaxy"; and "the maps needs to be cleaned up with better
+  ui graphics anda legend"). `scripts/ui/map_camera.gd` (`MapCamera`) flies `main.cam` from wherever it is (cruise,
+  orbit, a gate, mid-fold, mid layer change) straight up to look down, north up, in `SWOOP_TIME` (1.2 s; height eased
+  in log space, turned to face down over the first two thirds), and back to the exact pose on close. The one hook in
+  Main is the top of `close_map` (`MapUI.swoop_back`, agreed with the planet/map agent). While open the camera's
+  height matches the chart's scale (`MapCamera.height_for`), so drag and pinch keep their sums, and every mark is
+  projected through the camera at its layer's height (`_to_screen(p, layer)`, `_project`). The console slides off,
+  the top readouts and look-at labels hide. The world holds still as before (state S.MAP: no flight, days, traffic
+  or pirates), so the ship can't drift. The baked backdrop (`assets/galaxy/map.png`), grid and scanlines are
+  retired, kept, not drawn. **Symbols**: one set (`MapUI._icon_on`) for chart, legend and card, each kind its own
+  shape (house hexagon with its emblem, gold edge for the throne and Sol; star sparkle; spice flask; world ring;
+  station diamond; gate portal; trade line; route arrow; layer chevron; danger broken ring; ships; other layer; you;
+  black hole; pulsar; nebula; dying star; comet). Fewer marks pulled out: plain stars, sights and gates only from
+  `SPAN_SIGHTS` (5200 across) in, comets and traffic from 2600. Names are placed by rank (pick, throne/Sol/core,
+  houses, the rest) where they overlap no other name, symbol or button, else left out. Lanes 1.4 px and calm; the
+  route is the brightest line. Zoomed into the system you are in, the real sun and planets show inside thin rings;
+  another system's planets are drawn as dots (only the active system exists in 3D). **Legend**: a key under locate
+  (held sideways: under close) opens a list of only the kinds on the chart now; a row hides or shows its kind
+  (`hidden_kinds`). Opens centred between the ship and the core (`_open_view`). `course_to(i)` sets a course the
+  chart's way for other screens. Measured at 390x844 on the desktop (RTX 4080, vsync off): ~9-10 ms a frame in the
+  game view and the same pulled all the way out. Checks: `map_look.gd` / `map_cases.gd` (scratch; taps, layer keys,
+  legend, opening in open space, mid-fold, mid layer change, by a gate). Look and numbers Claude's.
 - **The flight console** (the user, 2026-12-20: "The controls need to be an interactive spaceship controls kinda like
   the gulp mobile controls"; v2, 2026-12-21: "The control ui needs to look more futuristic and needs a screen so
   characters can hail you and other info and things can be shown there like a scanner maybe. You should only move
