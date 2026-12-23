@@ -706,14 +706,17 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   gain Sedge), for its campaigns, the player's fronts and the traders alike. With that the drives come out near 1
   (`CAMP_K` [0.85, 1.1, 1.18, 0.97], against 0.38-1.75) and the player's push needs no weight (`SIDE_PUSH_K` 1).
   A strong captain over all twelve starts (15 runs each) takes the throne 57/55/44/46% by side (Ossuren, Vael,
-  Karst, Nacre), against 64/55/48/33% before; alone 16/32/31/21% (`ALONE_WIN`). A taken system resists its last
+  Karst, Nacre), against 64/55/48/33% before; alone 16/32/31/21% (both before the brake below; `ALONE_WIN` now holds the brake's). A taken system resists its last
   owner for `CAMP_HOLD` 6 days: take-backs within 20 days fell from 7.1 a run to 2.7, changes 20 to 18. Tried and
   dropped: counting only the nearest three, not the distance (the war swung to whoever was ahead: one side 70-100%),
   an unclaimed system (Tamsin) held by Nacre from the start (no gain for a Nacre player), sending a sale's push in an
   unpressed home system to the side's war (`WAR_CHEST_K`, off: every side rose alike). Still: ends are more lopsided
-  (often 7/6/2/1, a side down to its seat: 90 of 120 runs alone). A brake for that is built and off
-  (`STAND_K`, `TIRE_K`): a side short of systems defending harder got that to 3-6 of 120 (ends like 5/4/4/3) but
-  threw the throne shares out (Karst alone 46%, player-side spread 35-66%); a tiring leader did little. Film v3: `art/territory/war_timelapse_v3.mp4` (seed 7, the ship's mark
+  (often 7/6/2/1, a side down to its seat: 90 of 120 runs alone). So a side short
+  of systems defends harder (`STAND_K` 1: its hold x 2 at 3 systems, x 3 at 2, x 4 at its seat alone; `TIRE_K`, a
+  tiring leader, did little and is 0), with `CAMP_K` [0.72, 1.22, 1.06, 1.0] picked in a calm region (a 0.05 step of
+  one side moves the shares about as much as the noise) and checked on fresh seeds: seat-only ends 7 of 160, ends like
+  6/4/3/3, the captain's throne by side 57/47/50/41%, alone 18/20/44/18% (Karst, with the most fronts, wins most
+  wars on its own). Film v3: `art/territory/war_timelapse_v3.mp4` (seed 7, the ship's mark
   parked off the chart).
 - **The Emperor** (the user, 2026-12-23: "Sol should have its own territory as the emperor"; the rest is the
   coordinator's reading): a fifth holder, `Data.EMPEROR` (4), `EMPEROR_ROW`, holding Sol (the seat) and Corith (a

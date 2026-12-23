@@ -61,6 +61,8 @@ func _init() -> void:
 			RunState.CAMP_K = Array(a.substr(9).split(",")).map(func(x): return float(x))
 		elif a.begins_with("--drive="):
 			RunState.CAMP_DRIVE = float(a.substr(8))
+		elif a.begins_with("--seed0="):
+			SEED0 = int(a.substr(8))
 		elif a.begins_with("--stand="):
 			RunState.STAND_K = float(a.substr(8))
 		elif a.begins_with("--tire="):
@@ -146,12 +148,15 @@ func _pump() -> void:
 		ks[-10], ks[ks.size() / 2]])
 
 
+var SEED0 := 1000 # --seed0=N: first seed (fresh seeds for a check)
+
+
 func _style(st: String, sd: int) -> void:
 	var by := {}
 	var ev := {"upgrade": [], "Barge": [], "Regent": [], "parts": []}
 	var sets := {}
 	for i in runs:
-		var r := _play(st, 1000 + i, sets, ev, sd)
+		var r := _play(st, SEED0 + i, sets, ev, sd)
 		for d in AT:
 			if not by.has(d):
 				by[d] = []

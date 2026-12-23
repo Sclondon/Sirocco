@@ -773,7 +773,7 @@ func _pulls_now() -> void:
 # CAMP_GUARD days) and the side rests a few days before the next. Pushes from sets sold (yours, traders') feed the
 # campaign there and, past CAMP_PLAYER, start one. Numbers Claude's, tools/territory_sim.gd.
 static var CAMP_DRIVE := 0.075 # a campaign's own gain a day, on top of pull against hold
-static var CAMP_K := [0.85, 1.1, 1.18, 0.97] # each side's drive, evened so each takes the throne about as often (with REACH_N 3: near 1 each, where the old distance rule needed 0.38-1.75; [0.38, 1.48, 0.39, 1.75] before)
+static var CAMP_K := [0.72, 1.22, 1.06, 1.0] # each side's drive, evened so each takes the throne about as often (since the brake, STAND_K 1; [0.85, 1.1, 1.18, 0.97] before it; with REACH_N 3: near 1 each, where the old distance rule needed 0.38-1.75; [0.38, 1.48, 0.39, 1.75] before)
 static var SIDE_PUSH_K := [1.0, 1.0, 1.0, 1.0] # the player's push for their own side, by side: even since REACH_N 3 ([0.65, 0.55, 1.8, 4.5] before, which moved the lean weakly and noisily)
 const CAMP_NOISE := 0.18 # chance's share a day in a campaign
 const CAMP_STRETCH := 5.0 # a side past this many systems presses less
@@ -814,12 +814,12 @@ func _press(s: int, f: int, held_n: Array) -> float:
 
 # A gentle brake (the coordinator, 2026-12-23: ends like 7/6/2/1, a side down to its seat, are "a dull end for
 # whoever picked it"): the fewer systems a side holds, the harder it defends what is left, and a side past TIRE_AT
-# presses with less drive. Numbers Claude's, tools/territory_sim.gd (its SEAT_ONLY line). OFF (0): STAND_K 1 ended a side on its
-# seat alone in 3-6 of 120 runs (90 without) with ends like 5/4/4/3, but the captain's throne by side went 35-62 or
-# 37-66% (44-57 without) and moved a lot with small CAMP_K changes; 0.5 or a tiring leader alone did little. Kept for
-# a longer retune (the coordinator: "If it costs the balance, leave it and tell me").
+# presses with less drive. Numbers Claude's, tools/territory_sim.gd (its SEAT_ONLY line). ON: STAND_K 1 with CAMP_K
+# retuned in a calm region (single 0.04-0.05 steps of one side move shares about as much as the sampling noise, ~7
+# points), confirmed on fresh seeds: a side ends on its seat alone in 7 of 160 runs (90 of 120 without), ends like
+# 6/4/3/3; the captain's throne by side 57/47/50/41 (180 runs a side). TIRE_K did little, left 0.
 static var STAND_AT := 4 # a side holding fewer than this (its seat counted) defends harder ...
-static var STAND_K := 0.0 # ... its hold x (1 + this for each system under STAND_AT)
+static var STAND_K := 1.0 # ... its hold x (1 + this for each system under STAND_AT)
 static var TIRE_AT := 6 # a side holding more than this ...
 static var TIRE_K := 0.0 # ... has its campaigns' drive / (1 + this for each system over)
 
@@ -1177,7 +1177,7 @@ const HAUL_PER := 0.08 # Ossuren: a card sells for 8% more per 1,000 carried fro
 const HAUL_MAX := 0.4 # up to +40% (5,000 or more)
 const NACRE_WANT_K := 2.5
 const BUILD_PART_K := 0.8
-static var ALONE_WIN := [0.16, 0.32, 0.31, 0.21] # each side's throne share with no player (tools/territory_sim.gd)
+static var ALONE_WIN := [0.18, 0.2, 0.44, 0.18] # each side's throne share with no player (tools/territory_sim.gd)
 static var FAC_K := [0.74, 1.08, 0.75, 1.46] # each faction's pull, evened so each takes the throne about as often alone (tools/territory_sim.gd --tune)
 var side := 0
 var past_sides: Array = [] # [faction, day left]

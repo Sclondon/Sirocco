@@ -5,6 +5,9 @@ extends SceneTree
 ##   "$G" --headless --path . --audio-driver Dummy -s res://tools/territory_sim.gd -- --runs=40 [--days=110]
 
 
+var SEED0 := 1000 # --seed0=N: first seed (fresh seeds for a check)
+
+
 func _init() -> void:
 	var runs := 40
 	var tune := 0
@@ -20,6 +23,8 @@ func _init() -> void:
 			tune = int(a.substr(7))
 		if a.begins_with("--drive="):
 			RunState.CAMP_DRIVE = float(a.substr(8))
+		if a.begins_with("--seed0="):
+			SEED0 = int(a.substr(8))
 		if a.begins_with("--stand="):
 			RunState.STAND_K = float(a.substr(8))
 		if a.begins_with("--stand_at="):
@@ -66,7 +71,7 @@ func _init() -> void:
 	var ends_sz: Array = []
 	var bounces := 0 # a system taken back by the side it fell from within 20 days
 	for k in runs:
-		var run := RunState.new(1000 + k)
+		var run := RunState.new(SEED0 + k)
 		var lo := 1.0
 		var top := 0
 		var e := 0
