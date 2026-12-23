@@ -264,25 +264,8 @@ func _build_routes() -> void:
 				continue
 			done[key] = true
 			_add_route(_detour(Data.planet_pos(caps[s]), Data.planet_pos(caps[o]), Data.system_layer(s)), "lane", s)
-	# out through each Wheel gate: capital -> just off the mouth -> the gate's middle, linked to the partner's way on
-	if main.gates != null:
-		var by_gate := {}
-		for gi in main.gates.gates.size():
-			var g: Dictionary = main.gates.gates[gi]
-			var home: int = g.get("home", _nearest_system(g["pos"]))
-			if home < 0 or caps[home] < 0: # (a gate at the galactic core has no capital: no route)
-				continue
-			var ax: Vector3 = g["axis"]
-			# the mouth facing home
-			var sgn := 1.0 if (Data.system_pos(home) - (g["pos"] as Vector3)).dot(ax) < 0.0 else -1.0
-			var mouth: Vector3 = g["pos"] - ax * sgn * (Gates.HALF + 80.0)
-			var pts := _detour(Data.planet_pos(caps[home]), mouth, Data.system_layer(home))
-			pts.append(g["pos"])
-			by_gate[gi] = _add_route(pts, "gate", home)
-		for gi in by_gate.keys():
-			var partner: int = main.gates.gates[gi]["to"]
-			if by_gate.has(partner):
-				routes[by_gate[gi]]["link_end"] = by_gate[partner] # reaching the middle: on from the partner's middle
+	# (no routes out through the Wheel gates since 2026-12-23: the six highliners move, and lane traffic must not
+	# depend on them; the user: "There should only ever be 6, and they should move around the map")
 
 
 func _nearest_system(p: Vector3) -> int:
@@ -1026,6 +1009,8 @@ func _portal_only(n: Node3D, thru: bool) -> void:
 func _group_view(g: Dictionary) -> void:
 	var sys: int = g["sys"]
 	g["lf"] = clampf(1.0 - absf(float(g["layer"]) - main.layer_f), 0.0, 1.0)
+	if main.gates != null and int(g["layer"]) == main.gates.peek_layer():
+		g["lf"] = 1.0 # (the far side of a live mouth that changes layer: seen through it)
 	g["lift"] = Data.layer_y(int(g["layer"]), main.layer_f)
 	var ke := 1.0
 	var c := Vector3.ZERO
@@ -1391,8 +1376,8 @@ func _build_outposts() -> void:
 			var mid: Vector3 = _at(r, float(r["len"]) * 0.5)[0]
 			if _sys_at(mid, int(r["layer"])) < 0 and _clear_of_planets(mid + Vector3(0, 0, STATION_R + 40.0), 260.0):
 				_add_outpost("waystation", mid + Vector3(0, 0, STATION_R + 40.0), -1, "neutral", int(r["layer"])) # (beside the lane, not in it)
-	# beacons either side of each gate mouth
-	if main.gates != null:
+	# (the beacons by each gate mouth ride with the highliners now: Gates._beacons)
+	if false:
 		for g in main.gates.gates:
 			var ax: Vector3 = g["axis"]
 			var side := Vector3(-ax.z, 0.0, ax.x)

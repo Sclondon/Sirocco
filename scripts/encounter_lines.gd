@@ -103,6 +103,7 @@ const LINES := {
 	"toll_paid": {"keeper": ["Noted. Keep to the axis.", "Account open. Proceed.", "Cleared. Mind the walls."]},
 	"toll_away": {"keeper": ["Noted. The mouth is closed to you.", "No charge. The long way is open.", "Closed. Safe travels."]},
 	"toll_short": {"keeper": ["Toll {toll}. Funds short. Closed.", "{toll} required. Closed.", "Short of {toll}. Closed."]},
+	"tube_gone": {"keeper": ["Highliner departed. Route redrawn.", "That highliner has moved on. New route.", "Departed. Route redrawn."]},
 	"wrecked_ok": {"narrator": ["A salvage tug finds you. {days} days later, {port}. The hull holds, just.",
 		"Towed to {port} after {days} days. What's left of the ship holds."]},
 }

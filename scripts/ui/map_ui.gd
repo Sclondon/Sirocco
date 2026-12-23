@@ -213,9 +213,9 @@ func _outpost_layer(o: Dictionary) -> int:
 	return _sys_layer(Data.planet_system(mk) if mk >= 0 else int(o.get("sys", -1)))
 
 
-## A gate's layer: its home system's (the core's is the plane).
+## A gate's layer (its own end's; a pair may join two layers since the highliners move).
 func _gate_layer(i: int) -> int:
-	return _sys_layer(int(main.gates.gates[i].get("home", -1)))
+	return int(main.gates.gates[i].get("layer", 0))
 
 
 ## The legend: a key (three small symbols) opens a list of every symbol on the chart now, each with its name, drawn
@@ -811,6 +811,11 @@ func _pick(s: Dictionary, _user: bool) -> void:
 	var toll := int(route.get("toll", 0))
 	_toll_box.visible = toll > 0
 	_toll_l.text = str(toll)
+	var soon := INF
+	for v: Dictionary in route.get("via", []):
+		soon = minf(soon, float(v.get("leaves", INF)))
+	if soon <= Gates.NEXT_AHEAD: # (a tube on the way leaves soon: its days left beside the toll)
+		_toll_l.text = "%d  %dd" % [toll, ceili(soon)]
 	var broke := main.run != null and toll > main.run.gold
 	_toll_l.modulate = Color(1.0, 0.45, 0.4) if broke else Color.WHITE
 	_warn.visible = short or broke
@@ -894,13 +899,13 @@ func _is_course(s: Dictionary) -> bool:
 
 ## Sets a course to planet i the way the chart's set-course key would (gates and a layer change planned by plan()),
 ## for other screens such as the market panel: main.hud.map.course_to(i).
-func course_to(i: int) -> void:
+func course_to(i: int, leave_chart := true) -> void:
 	var s := _sel_planet(i)
 	var r := plan(s["goal"], int(s["layer"]))
 	var via: Array[Dictionary] = []
 	for v: Dictionary in r["via"]:
 		via.append(v)
-	main.set_route(i, s["goal"], via)
+	main.set_route(i, s["goal"], via, leave_chart)
 
 
 ## A course set from the market over the chart: set it without leaving the chart, pick it and show the whole route.
@@ -928,37 +933,35 @@ func _set_course() -> void:
 	closed.emit()
 
 
-## The fastest way from the ship to goal: straight, or through one or two gate pairs where that saves days
-## (a gate costs Gates.gate_days) and their spice and tolls are worth it (scored in days, DAY_GOLD gold a day). Legs fold where the ship has the drive, except the last CRUISE_TAIL of each (the
+## The fastest way from the ship to goal: straight, or through one or two highliner pairs where that saves days
+## (a passage costs Gates.gate_days) and their spice and tolls are worth it (scored in days, DAY_GOLD gold a day). Legs fold where the ship has the drive, except the last CRUISE_TAIL of each (the
 ## drive drops out short of worlds and gates). {legs, via, days, fuel, folds, switch, toll}. Tubes
 ## cost their highliner's toll (Gates.toll): a way whose tolls come to more than the gold carried is passed over.
-## A goal on another layer: the switch comes first, as soon as the ship is clear of the system it is in (switching
-## needs open space, Main.can_switch_layer), and only that layer's gates count after it. switch: {pos, dir} or {}.
+## A pair may join two layers (the six highliners move, 2026-12-23): going through one is a layer change, so a goal
+## on another layer is reached through tubes whose far ends are on it where that is quicker, else by switching by
+## hand first (as soon as the ship is clear of the system it is in: switching needs open space,
+## Main.can_switch_layer). switch: {pos, dir} or {}. A tube that will have left before the ship gets to it, or is
+## under way, is no way; each via carries its gate, the stop it was found at (Main replans when it moves on) and the
+## days before it leaves (`leaves`, for the card).
 func plan(goal: Vector3, layer := Data.current_layer) -> Dictionary:
 	var run := main.run
 	var start := main.ship.position
-	var from := start
-	var sw := {}
-	if layer != Data.current_layer:
-		var d := (goal - start)
-		d.y = 0.0
-		d = d.normalized() if d.length() > 1.0 else Vector3.FORWARD
-		from = _clear_point(start, d, Data.current_layer + signi(layer - Data.current_layer))
-		sw = {"pos": from, "dir": signi(layer - Data.current_layer)}
 	var speed := maxf(run.max_speed(), 1.0)
 	var per_day := speed * Main.DAY_SECONDS
 	var gd := main.gates.gate_days if main.gates != null else 2.0
-	var mouths: Array = [] # [entry, mid, exit] per gate and way
+	var mouths: Array = [] # [entry, mid, exit, toll, layer in, layer out, gate, stop, days left]
 	if main.gates != null:
 		for i in main.gates.gates.size():
-			var g: Dictionary = main.gates.gates[i]
-			if _gate_layer(i) != layer or _gate_layer(int(g["to"])) != layer:
+			if not main.gates.still(i, main.gates.stop_of(i)):
 				continue
+			var g: Dictionary = main.gates.gates[i]
 			var ax: Vector3 = g["axis"]
+			var left := main.gates.days_left(i) if main.gates.parked(i) else INF
 			for sgn in [-1.0, 1.0]:
 				var entry: Vector3 = main.gates.entry(i, sgn)
 				var exit: Vector3 = g["pos"] + main.gates.offset(i) + ax * sgn * (Gates.HALF + 60.0)
-				mouths.append([entry, g["pos"], exit, main.gates.toll(i)])
+				mouths.append([entry, g["pos"], exit, main.gates.toll(i), int(g["layer"]),
+					int(main.gates.gates[int(g["to"])]["layer"]), i, main.gates.stop_of(i), left])
 	var folds := ShipViewer.fitted(run).has("fold")
 	var cruise_u := Data.burn(1.0, false, run.kind, 0) / speed
 	var fold_mult := main.fold.speed_mult if main.fold != null else 8.0
@@ -975,43 +978,76 @@ func plan(goal: Vector3, layer := Data.current_layer) -> Dictionary:
 	var leg_cost := func(seg: float) -> float:
 		var t := minf(seg, tail_l)
 		return t * k_cruise + (seg - t) * k_fold
-	var heads: Array[float] = [] # per mouth: the leg from the start to its entry, and from its exit to the goal
-	var tails: Array[float] = []
+	var tails: Array[float] = [] # per mouth: from its exit to the goal (only where the exit is on the goal's layer)
 	for m in mouths:
-		heads.append(leg_cost.call(from.distance_to(m[0])))
-		tails.append(leg_cost.call((m[2] as Vector3).distance_to(goal)))
+		tails.append(leg_cost.call((m[2] as Vector3).distance_to(goal)) if int(m[5]) == layer else INF)
+	# the ways to start: from here on the layer flown, and (goal on another layer) after a switch by hand
+	var starts: Array = [[start, Data.current_layer, {}]]
+	if layer != Data.current_layer:
+		var d := (goal - start)
+		d.y = 0.0
+		d = d.normalized() if d.length() > 1.0 else Vector3.FORWARD
+		var cp := _clear_point(start, d, Data.current_layer + signi(layer - Data.current_layer))
+		if absi(layer - Data.current_layer) == 1:
+			starts.append([cp, layer, {"pos": cp, "dir": signi(layer - Data.current_layer)}])
 	var best: Array = [] # mouths used
-	var best_score: float = leg_cost.call(from.distance_to(goal))
-	for ia in mouths.size():
-		var a: Array = mouths[ia]
-		var t1 := int(a[3])
-		if t1 > gold:
-			continue
-		var c1: float = heads[ia] + tails[ia] + gd + t1 / DAY_GOLD
-		if c1 < best_score - 0.25:
-			best_score = c1
-			best = [a]
-		var ax: Vector3 = a[2]
-		for ib in mouths.size():
-			var b: Array = mouths[ib]
-			if ib == ia or t1 + int(b[3]) > gold:
+	var best_score := INF
+	var best_start: Array = starts[0]
+	for st: Array in starts:
+		var from: Vector3 = st[0]
+		var ls: int = st[1]
+		var pre := from.distance_to(start) / per_day # days already flown to the switch point
+		if ls == layer:
+			var c0: float = leg_cost.call(from.distance_to(goal)) + pre
+			if c0 < best_score - 0.25:
+				best_score = c0
+				best = []
+				best_start = st
+		for ia in mouths.size():
+			var a: Array = mouths[ia]
+			var t1 := int(a[3])
+			if int(a[4]) != ls or t1 > gold:
 				continue
-			var s3 := ax.distance_to(b[0])
-			var t3 := minf(s3, tail_l)
-			var c2: float = heads[ia] + t3 * k_cruise + (s3 - t3) * k_fold + tails[ib] + 2.0 * gd + (t1 + int(b[3])) / DAY_GOLD
-			if c2 < best_score - 0.25:
-				best_score = c2
-				best = [a, b]
+			var ha := from.distance_to(a[0])
+			if pre + ha / per_day >= float(a[8]): # (gone before you get there)
+				continue
+			var head: float = leg_cost.call(ha) + pre
+			if tails[ia] < INF:
+				var c1: float = head + tails[ia] + gd + t1 / DAY_GOLD
+				if c1 < best_score - 0.25:
+					best_score = c1
+					best = [a]
+					best_start = st
+			var ax: Vector3 = a[2]
+			for ib in mouths.size():
+				var b: Array = mouths[ib]
+				if ib == ia or int(b[6]) >> 1 == int(a[6]) >> 1 or int(b[4]) != int(a[5]) or tails[ib] == INF \
+						or t1 + int(b[3]) > gold:
+					continue
+				var s3 := ax.distance_to(b[0])
+				if pre + (ha + s3) / per_day + gd >= float(b[8]):
+					continue
+				var t3 := minf(s3, tail_l)
+				var c2: float = head + t3 * k_cruise + (s3 - t3) * k_fold + tails[ib] + 2.0 * gd + (t1 + int(b[3])) / DAY_GOLD
+				if c2 < best_score - 0.25:
+					best_score = c2
+					best = [a, b]
+					best_start = st
+	var from0: Vector3 = best_start[0]
+	var sw: Dictionary = best_start[2]
 	var legs: Array = []
 	var via: Array = []
-	if not sw.is_empty() and start.distance_to(from) > 1.0:
-		legs.append({"a": start, "b": from})
-	var at := from
+	if not sw.is_empty() and start.distance_to(from0) > 1.0:
+		legs.append({"a": start, "b": from0, "layer": Data.current_layer})
+	var at := from0
+	var lay: int = best_start[1]
 	for m in best:
-		legs.append({"a": at, "b": m[0]})
-		via.append({"entry": m[0], "mid": m[1], "exit": m[2], "toll": m[3]})
+		legs.append({"a": at, "b": m[0], "layer": lay})
+		lay = int(m[5])
+		via.append({"entry": m[0], "mid": m[1], "exit": m[2], "toll": m[3], "gate": m[6], "stop": m[7], "leaves": m[8],
+			"layer_in": m[4], "layer_out": m[5]})
 		at = m[2]
-	legs.append({"a": at, "b": goal})
+	legs.append({"a": at, "b": goal, "layer": lay})
 	var toll := 0
 	for m in best:
 		toll += int(m[3])
@@ -1642,18 +1678,33 @@ func _draw_gates(span: float) -> void:
 	if main.gates == null or not _shown("gate") or span > SPAN_SIGHTS:
 		return
 	var gs: Array = main.gates.gates
+	var sched: Array = main.gates.schedule()
 	for i in gs.size():
-		if _gate_layer(i) != _layer:
+		if _gate_layer(i) != _layer or not main.gates.here(i):
 			continue
 		var g: Dictionary = gs[i]
 		var p := _to_screen(g["pos"])
 		var to := int(g["to"])
-		if i < to and _gate_layer(to) == _layer:
-			_dashed(p, _to_screen(gs[to]["pos"]), Color(FOLD_COL, 0.22), 1.5 * _k, 10.0 * _k)
+		var lt := _gate_layer(to)
+		# the link: to the partner where it is drawn (another layer's at that layer's depth), a chevron where it crosses
+		_dashed(p, _to_screen(gs[to]["pos"], lt), Color(FOLD_COL, 0.22), 1.5 * _k, 10.0 * _k)
 		if not _on_screen(p, 30.0 * _k):
 			continue
 		_present["gate"] = true
 		_icon_on(self, "gate", p, 11.0 * _k, FOLD_COL)
+		if lt != _layer:
+			_present["layer"] = true
+			_icon_on(self, "layer", p + Vector2(15.0, -15.0) * _k, 8.0 * _k, FOLD_COL, {"dir": signi(lt - _layer)})
+		var row: Dictionary = sched[i >> 1]
+		if String(row["phase"]) == "parked":
+			_text(p + Vector2(0.0, 30.0 * _k), "%dd" % ceili(float(row["days_left"])), 22.0, Color(FOLD_COL, 0.9))
+		var nx: Dictionary = row["next"]
+		if not nx.is_empty(): # the last few days: where it goes next, faint
+			var q: Vector3 = nx["pa"] if (i & 1) == 0 else nx["pb"]
+			var ql := int(nx["la"] if (i & 1) == 0 else nx["lb"])
+			var qs := _to_screen(q, ql)
+			_dashed(p, qs, Color(FOLD_COL, 0.4), 1.5 * _k, 5.0 * _k)
+			draw_arc(qs, 9.0 * _k, 0.0, TAU, 20, Color(FOLD_COL, 0.5), 2.0 * _k, true)
 
 
 ## Danger: a broken red ring round the worst systems.
@@ -1738,10 +1789,12 @@ func _draw_route() -> void:
 	var legs: Array = route["legs"]
 	var via: Array = route["via"]
 	var core := Color(1.0, 0.95, 0.8)
+	var pre := 1 if not (route["switch"] as Dictionary).is_empty() and legs.size() > via.size() + 1 else 0 # (a leg to the switch first)
 	for k in legs.size():
 		var l: Dictionary = legs[k]
-		var a := _to_screen(l["a"], Data.current_layer if k == 0 and not (route["switch"] as Dictionary).is_empty() else 99)
-		var b := _to_screen(l["b"])
+		var ll := int(l.get("layer", 99)) # each leg at its own layer's height (a tube may change layer)
+		var a := _to_screen(l["a"], ll)
+		var b := _to_screen(l["b"], ll)
 		var seg := (l["a"] as Vector3).distance_to(l["b"])
 		var m := a.lerp(b, 1.0 - float(l["tail"]) / maxf(seg, 0.01))
 		if bool(l["fold"]):
@@ -1752,9 +1805,10 @@ func _draw_route() -> void:
 			m = a
 		draw_line(m, b, Color(GOLD, 0.3), 10.0 * _k, true)
 		_dashed(m, b, core, 4.0 * _k, 9.0 * _k)
-		if k < via.size():
-			var e := _to_screen(via[k]["entry"])
-			var x := _to_screen(via[k]["exit"])
+		var vk := k - pre
+		if vk >= 0 and vk < via.size():
+			var e := _to_screen(via[vk]["entry"], int(via[vk].get("layer_in", 99)))
+			var x := _to_screen(via[vk]["exit"], int(via[vk].get("layer_out", 99)))
 			var n := (x - e).orthogonal().normalized() * minf(e.distance_to(x) * 0.25, 160.0 * _k)
 			var pts := PackedVector2Array()
 			for j in 25:
@@ -1762,6 +1816,10 @@ func _draw_route() -> void:
 				pts.append(e.lerp(x, t) + n * 4.0 * t * (1.0 - t))
 			for j in range(0, 24, 2):
 				draw_line(pts[j], pts[j + 1], core, 3.0 * _k, true)
+			var dl := int(via[vk].get("layer_out", 0)) - int(via[vk].get("layer_in", 0))
+			if dl != 0: # a passage that changes layer: the layer chevron on the arc
+				_present["layer"] = true
+				_icon_on(self, "layer", pts[12], 14.0 * _k, GOLD, {"dir": signi(dl)})
 	var sw: Dictionary = route["switch"]
 	if not sw.is_empty():
 		_present["layer"] = true
@@ -2007,7 +2065,7 @@ func _gates() -> void:
 		return
 	var gs: Array = main.gates.gates
 	for i in gs.size():
-		if _gate_layer(i) != _layer:
+		if _gate_layer(i) != _layer or not main.gates.here(i):
 			continue
 		var g: Dictionary = gs[i]
 		var p := _to_screen(g["pos"])

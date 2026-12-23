@@ -71,6 +71,17 @@ var deep: MultiMeshInstance3D # the deep stars and clouds (see DEEP_STARS)
 var _deep_mat: ShaderMaterial
 var _bright := 1.0
 var _lf := 0.0 # the layer the galaxy was last placed for (Main.layer_f)
+## A highliner passage that changes layer (Gates._change_layer) flips Main.layer_f in one frame. Going down the
+## galaxy lands where the portal showed it, but the top layer sits only UP_GAP over it (not LAYER_GAP), so there it
+## would jump by the difference: instead it starts where the portal showed it and eases to its place, with its look,
+## over EASE_TIME (Claude's pick, the coordinator's: hidden in the tube as far as it can be).
+const EASE_TIME := 1.5
+var _y_from := 0.0 # the height still to ease out, at the start
+var _look_from := 0.0 # the layer look eased from
+var _ease_t := 1.0 # 0..1 over EASE_TIME, 1 done
+var pre := 0.0 # set by Gates while the ship is inside a tube that crosses layers (set_pre)
+var ease_hold := false # the camera has still to cross after the ship (Gates): held where the mouth showed it until then
+var _depth := 0.0
 var _star_mat: ShaderMaterial
 ## The wake (the user, 2026-12-20: "The wake should be left in like the galaxy soup medium"): places the ship passed,
 ## each [x, z, time, strength]; the star shader parts the top of the cloud round them. Claude's numbers.
@@ -131,6 +142,7 @@ class Wave:
 	var tau := 1.0 # its speed falls by e every this many seconds
 	var fade := -1.0 # cleared quickly (a layer change, an orbit): seconds left of a short fade, or -1
 	var gain := 1.0 # the whole wave's light, lowered by that fade
+	var other := false # made by something other than the ship (a highliner): not counted in the ship's two free waves
 
 	func add(q: Vector3, dd: Vector3, tt: float, vv: float, ww: float) -> void:
 		p.append(q)
@@ -477,9 +489,39 @@ func set_bright(bright: float) -> void:
 ## switch.
 func place(lf: float, depth: float) -> void:
 	_lf = lf
-	position.y = -depth - (lf * Data.LAYER_GAP if lf < 0.0 else lf * UP_GAP)
+	_depth = depth
+	position.y = _layer_y(lf, depth) + _y_from * (1.0 - smoothstep(0.0, 1.0, _ease_t)) + pre
 	set_top()
 	_layer_look()
+
+
+## The galaxy's height for layer lf (its top this far from the flight plane, minus depth).
+func _layer_y(lf: float, depth: float) -> float:
+	return -depth - (lf * Data.LAYER_GAP if lf < 0.0 else lf * UP_GAP)
+
+
+## A passage through a highliner has just moved the world from layer lf_before to the layer now placed: start the
+## galaxy where it was seen through the mouth (its height then, less the drawn height of the far end) and ease.
+func ease_layer(lf_before: float) -> void:
+	var seen := _layer_y(lf_before, _depth) + pre - (_lf - lf_before) * Data.LAYER_GAP
+	pre = 0.0
+	_y_from = seen - _layer_y(_lf, _depth)
+	_look_from = lf_before
+	_ease_t = 0.0 if absf(_y_from) > 0.5 or absf(_lf - lf_before) > 0.01 else 1.0
+	place(_lf, _depth)
+
+
+## The galaxy's height for layer l (its top, as placed when l is flown).
+func layer_height(l: int) -> float:
+	return _layer_y(float(l), _depth)
+
+
+## Gates, each frame: how far to hold the galaxy off its place (inside a tube that crosses layers, so the view through
+## the mouth is right by the plane).
+func set_pre(v: float) -> void:
+	if not is_equal_approx(v, pre):
+		pre = v
+		place(_lf, _depth)
 
 
 ## The look by layer, eased with lf: the deep haze and stars grow from faint (middle layer) to full (lower layer);
@@ -487,8 +529,9 @@ func place(lf: float, depth: float) -> void:
 func _layer_look() -> void:
 	if haze == null:
 		return
-	var down := smoothstep(0.0, 1.0, clampf(-_lf, 0.0, 1.0))
-	var up := smoothstep(0.0, 1.0, clampf(_lf, 0.0, 1.0))
+	var lf := lerpf(_look_from, _lf, smoothstep(0.0, 1.0, _ease_t))
+	var down := smoothstep(0.0, 1.0, clampf(-lf, 0.0, 1.0))
+	var up := smoothstep(0.0, 1.0, clampf(lf, 0.0, 1.0))
 	for k in HAZE_LAYERS.size() + DEEP_HAZE.size():
 		var s: float
 		if k < HAZE_LAYERS.size():
@@ -679,6 +722,11 @@ func _build_ribbons(pos: Vector3, fwd: Vector3) -> void:
 	var own := _wave_arrays(_wave, pos, fwd, _wave.front_w)
 	if not own.is_empty():
 		parts.append(own)
+	for id in _driven:
+		var dw: Wave = _driven[id]
+		var da := _wave_arrays(dw, dw.pos, dw.dir, dw.front_w)
+		if not da.is_empty():
+			parts.append(da)
 	var keep: Array[Wave] = []
 	for f in _free:
 		var a := _wave_arrays(f, f.pos, f.dir, f.front_w)
@@ -730,10 +778,14 @@ func _let_go(pos: Vector3, fwd: Vector3) -> void:
 	f.free = true
 	f.age = 0.0
 	_free.append(f)
-	if _free.size() > 2:
-		_free[0].fade = minf(_free[0].fade, 0.4) if _free[0].fade >= 0.0 else 0.4
-		if _free.size() > 3:
-			_free.remove_at(0)
+	var mine: Array[Wave] = []
+	for o in _free:
+		if not o.other:
+			mine.append(o)
+	if mine.size() > 2:
+		mine[0].fade = minf(mine[0].fade, 0.4) if mine[0].fade >= 0.0 else 0.4
+		if mine.size() > 3:
+			_free.erase(mine[0])
 	_wave = Wave.new()
 	_wave.hull = f.hull
 
@@ -754,11 +806,56 @@ func _step_free(delta: float) -> void:
 		_lay_ribbon(f, f.pos, f.dir, sp, delta, k)
 
 
+## Bow waves of other things (a highliner leaving or arriving, Gates._bow), in the same mesh and lens as the ship's
+## (the user's wake-lens style): the caller drives one by its id each frame while the thing moves (its centre, heading,
+## speed, strength 0..1 and half extents), then lets it go (wake_let_go), and it runs on and settles like the ship's
+## does at the end of a fold. Claude's.
+var _driven := {}
+
+
+func wake_drive(id: int, pos: Vector3, dir: Vector3, speed: float, w: float, half: Vector3, delta: float) -> void:
+	if _ribbon_mesh == null:
+		return
+	var f: Wave = _driven.get(id)
+	if f == null:
+		f = Wave.new()
+		f.other = true
+		_driven[id] = f
+	var d := Vector3(dir.x, 0.0, dir.z).normalized()
+	f.hull = half
+	f.pos = Vector3(pos.x, 0.0, pos.z)
+	f.dir = d
+	f.speed = maxf(speed, f.speed * 0.9)
+	f.front_w = move_toward(f.front_w, w, delta * 3.0)
+	_lay_ribbon(f, f.pos, d, speed, delta, f.front_w)
+
+
+## Lets a driven bow wave go: it runs on at least at run_on (so a wave whose maker stopped still rolls past it) and
+## settles over settle seconds.
+func wake_let_go(id: int, run_on := 0.0, settle := FREE_SETTLE) -> void:
+	var f: Wave = _driven.get(id)
+	if f == null:
+		return
+	_driven.erase(id)
+	if f.p.is_empty():
+		return
+	f.free = true
+	f.speed = maxf(maxf(f.speed, run_on), 1.0)
+	f.w0 = f.front_w
+	f.settle = settle
+	f.tau = FREE_REACH / f.speed
+	f.age = 0.0
+	_free.append(f)
+
+
 ## Docked, over a planet, in a layer switch (no stir): free waves still settle (and fade) on their own. They hold
 ## still while the game holds (an encounter box, the chart), like everything else. (If stir ran last frame it runs
 ## this one too, whichever of the two is processed first.)
 func _process(delta: float) -> void:
-	if _ribbon_mesh == null or _free.is_empty() or _stirred >= Engine.get_process_frames() - 1:
+	if _ease_t < 1.0 and not ease_hold:
+		_ease_t = minf(_ease_t + delta / EASE_TIME, 1.0)
+		place(_lf, _depth)
+	if _ribbon_mesh == null or (_free.is_empty() and _driven.is_empty()) or _stirred >= Engine.get_process_frames() - 1:
 		return
 	var mn := get_parent()
 	if mn != null and "state" in mn and (mn.state == Main.S.POPUP or mn.state == Main.S.MAP):
@@ -946,6 +1043,8 @@ func calm() -> void:
 		f.tau = 1.0
 		f.w0 = f.front_w
 		_free.append(f)
+	for id in _driven.keys():
+		wake_let_go(id)
 	for f in _free:
 		f.fade = minf(f.fade, 0.4) if f.fade >= 0.0 else 0.4
 	var hull := _wave.hull
