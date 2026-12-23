@@ -37,6 +37,7 @@ const DANGER := Color(1.0, 0.18, 0.12)
 const SPAN_MAX := 9000.0 # the furthest out (world units across the short side)
 const SPAN_MIN := 260.0 # the closest in
 const CRUISE_TAIL := 220.0 # the last stretch of each leg flown at cruise (the fold drops out short of worlds and gates)
+const DAY_GOLD := 100.0 # a day of trading in gold, to weigh a tube's toll against the days and spice it saves (a190's estimate)
 
 var main: Main
 var focus := -1 # kept for old tools: the system the view is nearest when zoomed into one, else -1
@@ -826,7 +827,7 @@ func _set_course() -> void:
 
 
 ## The fastest way from the ship to goal: straight, or through one or two gate pairs where that saves days
-## (a gate costs Gates.gate_days). Legs fold where the ship has the drive, except the last CRUISE_TAIL of each (the
+## (a gate costs Gates.gate_days) and their spice and tolls are worth it (scored in days, DAY_GOLD gold a day). Legs fold where the ship has the drive, except the last CRUISE_TAIL of each (the
 ## drive drops out short of worlds and gates). {legs, via, days, fuel, folds, switch, toll}. Tubes
 ## cost their highliner's toll (Gates.toll): a way whose tolls come to more than the gold carried is passed over.
 ## A goal on another layer: the switch comes first, as soon as the ship is clear of the system it is in (switching
@@ -856,25 +857,49 @@ func plan(goal: Vector3, layer := Data.current_layer) -> Dictionary:
 				var entry: Vector3 = main.gates.entry(i, sgn)
 				var exit: Vector3 = g["pos"] + main.gates.offset(i) + ax * sgn * (Gates.HALF + 60.0)
 				mouths.append([entry, g["pos"], exit, main.gates.toll(i)])
-	var gold: int = run.gold if run != null else 0 # a way through tubes you can't pay for is no way (the long way instead)
-	var best: Array = [] # mouths used
-	var best_days := from.distance_to(goal) / per_day
-	for a in mouths:
-		var d1: float = (from.distance_to(a[0]) + (a[2] as Vector3).distance_to(goal)) / per_day + gd
-		if d1 < best_days - 0.25 and int(a[3]) <= gold:
-			best_days = d1
-			best = [a]
-		for b in mouths:
-			if b == a:
-				continue
-			var d2: float = (from.distance_to(a[0]) + (a[2] as Vector3).distance_to(b[0]) + (b[2] as Vector3).distance_to(goal)) / per_day + 2.0 * gd
-			if d2 < best_days - 0.25 and int(a[3]) + int(b[3]) <= gold:
-				best_days = d2
-				best = [a, b]
 	var folds := ShipViewer.fitted(run).has("fold")
 	var cruise_u := Data.burn(1.0, false, run.kind, 0) / speed
 	var fold_mult := main.fold.speed_mult if main.fold != null else 8.0
 	var fold_u := Data.burn(0.0, true, run.kind, 0) / (speed * fold_mult)
+	# Each way is scored days + (tolls - spice saved x its price) / DAY_GOLD, so a tube is taken only when the days it
+	# saves are worth its toll (a190's rule, the coordinator's ask). Spice saved is against the straight way, priced
+	# per tank unit at the common grade's base. A way through tubes you can't pay for is no way (the long way instead).
+	var gold: int = run.gold if run != null else 0
+	var tank_price := float(Data.good_base(Data.SPICES[0])) / maxf(Data.fuel_per(Data.SPICES[0]), 0.01)
+	# a leg's cost in score: its days plus its spice in days' gold (cruise for its last CRUISE_TAIL when folding)
+	var k_cruise := cruise_u * tank_price / DAY_GOLD + 1.0 / per_day
+	var k_fold := (fold_u if folds else cruise_u) * tank_price / DAY_GOLD + 1.0 / per_day
+	var tail_l := CRUISE_TAIL if folds else INF
+	var leg_cost := func(seg: float) -> float:
+		var t := minf(seg, tail_l)
+		return t * k_cruise + (seg - t) * k_fold
+	var heads: Array[float] = [] # per mouth: the leg from the start to its entry, and from its exit to the goal
+	var tails: Array[float] = []
+	for m in mouths:
+		heads.append(leg_cost.call(from.distance_to(m[0])))
+		tails.append(leg_cost.call((m[2] as Vector3).distance_to(goal)))
+	var best: Array = [] # mouths used
+	var best_score: float = leg_cost.call(from.distance_to(goal))
+	for ia in mouths.size():
+		var a: Array = mouths[ia]
+		var t1 := int(a[3])
+		if t1 > gold:
+			continue
+		var c1: float = heads[ia] + tails[ia] + gd + t1 / DAY_GOLD
+		if c1 < best_score - 0.25:
+			best_score = c1
+			best = [a]
+		var ax: Vector3 = a[2]
+		for ib in mouths.size():
+			var b: Array = mouths[ib]
+			if ib == ia or t1 + int(b[3]) > gold:
+				continue
+			var s3 := ax.distance_to(b[0])
+			var t3 := minf(s3, tail_l)
+			var c2: float = heads[ia] + t3 * k_cruise + (s3 - t3) * k_fold + tails[ib] + 2.0 * gd + (t1 + int(b[3])) / DAY_GOLD
+			if c2 < best_score - 0.25:
+				best_score = c2
+				best = [a, b]
 	var legs: Array = []
 	var via: Array = []
 	if not sw.is_empty() and start.distance_to(from) > 1.0:
