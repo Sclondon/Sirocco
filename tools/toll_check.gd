@@ -60,6 +60,33 @@ func _fly(n: int) -> String:
 	return ""
 
 
+## The gate here whose way in (2700 back along its axis) is clearest of everything solid but tubes: the cases line
+## the ship up on that way, and a planet, sun or station on it pushed the ship off the axis (the old flaky fails).
+func _clearest_gate() -> int:
+	var solids := Solids.all(main)
+	var pad: float = main.ship_size() * 3.0 + 20.0
+	var best := -1
+	var best_room := -INF
+	for i in main.gates.gates.size():
+		if not main.gates.here(i):
+			continue
+		var g: Dictionary = main.gates.gates[i]
+		var ax: Vector3 = g["axis"]
+		var room := INF
+		for k in 136:
+			var q: Vector3 = (g["pos"] as Vector3) - ax * (Gates.HALF + 20.0 * k)
+			for sd in solids:
+				if int(sd[3]) == -2:
+					continue # (tubes: the ship meets its own on purpose)
+				room = minf(room, q.distance_to(Solids.on_seg(sd[0], sd[1], q)) - float(sd[2]))
+		if room > best_room:
+			best_room = room
+			best = i
+	print("WAY gate %d clear by %.0f (pad %.0f)" % [best, best_room, pad])
+	_check("a gate with a clear way in", best_room > pad, "%.0f" % best_room)
+	return best
+
+
 func _away() -> void:
 	main.ship.position += Vector3(5000, 0, 5000) # clear of both tubes: passages and refusals are forgotten
 	for i in 3:
@@ -78,10 +105,7 @@ func _run() -> void:
 	main.hud.lever.set_lever(1.0)
 	for i in 3:
 		await process_frame # (the run's own highliner schedule starts on its first frame: Gates._sched_step)
-	for i in main.gates.gates.size():
-		if main.gates.here(i):
-			gi = i
-			break
+	gi = _clearest_gate()
 	main.gates.ships[gi >> 1]["until"] = 9999.0 # (kept parked for the whole check: highliners move, Gates._sched_step)
 	var t: int = main.gates.toll(gi)
 	print("GATE %d to %s, toll %d" % [gi, main.gates.dest_name(gi), t])
@@ -94,6 +118,10 @@ func _run() -> void:
 	await _shot("label")
 	var r := await _fly(600)
 	_check("first approach hails", r == "hail")
+	if r != "hail":
+		print("TOLLCHECK done, %d failed" % fails)
+		quit()
+		return
 	for i in 30:
 		await process_frame
 	await _shot("hail")
@@ -123,11 +151,13 @@ func _run() -> void:
 	# 4) a new run's first hail: turn away (nothing charged, shut, the ship comes about)
 	await _away()
 	main.gates._met_run = null
+	main.run.gold = 1000 # (enough for any toll: two passages may have left less than one)
 	var gold: int = main.run.gold
 	_line_up(400.0)
 	r = await _fly(600)
 	_check("new run hails again", r == "hail")
-	main.talk.choose(1, true)
+	if r == "hail":
+		main.talk.choose(1, true)
 	_check("turned away: mouth shut", main.gates.is_shut(gi))
 	r = await _fly(240)
 	_check("turned away: not through", r != "cross")
@@ -164,10 +194,14 @@ func _run() -> void:
 	for i in 900:
 		var was: Vector3 = main.ship.position
 		await process_frame
+		if i % 60 == 0 and "--debug" in OS.get_cmdline_user_args():
+			var rr: Array = main.gates._rel(gi, main.ship.position)
+			print("FOLD %d along %.0f lat %.1f v %.1f mode %d state %d" % [i, rr[0], (rr[1] as Vector3).length(), main.ship.speed, main.fold.mode, main.state])
 		if main.fold.mode == FoldDrive.F.IDLE and i > 10:
 			dropped = true
 		if main.ship.position.distance_to(was) > 600.0:
 			r = "cross"
+			print("JUMP frame %d from %s to %s fold %d" % [i, was, main.ship.position, main.fold.mode])
 	_check("fold at a shut mouth: dropped out", dropped)
 	_check("fold at a shut mouth: never through", r != "cross")
 	_check("fold at a shut mouth: no charge", main.run.gold == t - 1)

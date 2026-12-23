@@ -40,31 +40,17 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   be accurate"): a row has the real object's `l`, `b`, `ly`, and `system_pos` is `Data.galactic(l, ly x cos b)`, worked
   out once. Never place or nudge one by hand; to change where a system is, give it a different real object (looked
   up, not from memory). Picks, sources and the table: DESIGN.md "The map".
-- **Layers** (the user, 2026-12-21: "lets add layers you can switch between, the current layer being the top",
-  "Obviously other systems and anything can go on the other layers"): `Data.LAYERS` [1, 0, -1], each system's and
-  destination's layer from its real height (`Data.layer_for(b, ly)`: within 1000 ly of the mid-plane is 0).
-  `Data.current_layer` is the one flown; game logic keeps to it (`Data.on_layer(s)`, `planet_on_layer(i)`,
-  `markets_here()`; `system_at`, orbit catching, docking, `_push_out`, the fold's drop-outs, the tow, the bot and the
-  markers already do). The ship stays at y 0; other layers are drawn `Data.layer_y(l, main.layer_f)` above or below
-  (faint points, unnamed). `Main.switch_layer(dir)` / `can_switch_layer` / `switching_layer()`: a swoop with full
-  control; the layer flips halfway. **Decision: a switch is a dive, done by moving the whole world, galaxy included**
-  (the user, 2026-12-22: "when you go between them the layers move instead of you moving down deeper into the
-  galaxy"; the galaxy used to stay put while everything else slid). The ship keeps flying at y 0 (all the game's
-  logic, aiming, traffic, gates, lanes and orbit assume that plane), and everything else moves by the same amount:
-  systems, gates, lanes, outposts, destinations, and since then the galaxy (`galaxy.position.y = -galaxy_depth -
-  layer_f x LAYER_GAP`, then `galaxy.set_top()` for the star shader's top) and the ships, shots and wrecks of the
-  layer being left (`_left_behind`: frozen where they were and receding with their layer, freed at the end; they
-  used to be cleared with a pop halfway). So it cannot be told from the ship moving. Picked over a real ship height
-  because a height would touch every y = 0 assumption at once. The ship noses over by `layer_dive` (0.35 rad at the
-  middle) and the camera tips a third of that. `layer_switch_time` 3 s (was 1.5, dev slider), `Data.LAYER_GAP` 400
-  (was 220). Seen from each layer: on 0 the galaxy's top is 25 under the plane and the bulge rises through the
-  middle as before; on -1 the plane is 375 inside the arms (stars round and above you); on +1 it is 425 above the
-  top (the galaxy far below). The layer above is drawn above you, the one below below. A switch needs open space on
-  both layers (no system's zone, below). Numbers Claude's.
+- **One plane** (the user, 2026-12-23: "I'm not sure layers are adding anything", then "Yes lets remove layers and put
+  everything in"). From 2026-12-21 to 2026-12-23 systems and destinations sat on three layers by their real height,
+  flown one at a time with a dive between them (git tag `layers-v1`: Data.LAYERS, Main.switch_layer, the deep galaxy,
+  cross-layer tubes). Now every system, destination, gate, lane, outpost and ship is on the one plane; there is no
+  layer API left (no `current_layer`, `on_layer`, `layer_y`, `markets_here`: use `Data.markets()`, `Gates.here(i)`).
+  The map is 1.1x larger to fit all 25 systems 1450+ apart (DESIGN.md "One plane"). Systems sit at `galactic(l, ly x
+  cos b)`; the real height is not drawn.
   **One system at a time** (the user, 2026-12-22: "there should only ever be 1 solar system active at 1 time"):
   `Main.active_system` (decided in `_scale_systems` by `system_zone_at`) is the only system drawn as a place (star,
   planets, outposts, satellites, light, maps loaded); every other is its star point and costs no per-planet work.
-  Each system owns a zone (`sys_zone`, `_build_zones`): its share of the gap to each same-layer neighbour, split by
+  Each system owns a zone (`sys_zone`, `_build_zones`): its share of the gap to each neighbour, split by
   their reaches, less `zone_slack` (40), at most `point_far`, so zones never touch and flying between two there is
   a stretch where none is active. Its shrink (`_zone`) is squeezed into the zone, true size past its outer planets
   and a point by the zone's edge. Gate tubes count as their home system's zone (`_by_gate`): coming out of one makes
@@ -74,10 +60,6 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   do too, and the one the ship is in keeps it, else the nearer star. Measured (desktop): a system's maps load in
   30-130 ms when it opens (Sol the most), texture memory peaks at ~125 MB with Sol open. Trade, the chart, the
   scanner, saves and lane traffic read `Data`, not what is drawn, so they work for every system. Numbers Claude's.
-  Gates, lanes, outposts and
-  lane ships each carry a layer (`Gates.on_layer(i)`, a route's, group's or outpost's `"layer"`): only the layer
-  flown is met, flown through, docked at, pushed off or drawn; over a switch the two layers' slide past at
-  `layer_y`, others are hidden.
 - Distant systems are drawn shrunk about their star (the user, 2026-12-20): `Main._scale_systems` moves and scales
   the `planets` nodes, star nodes and light reach each frame. So `planets[i].position` is where a planet is DRAWN;
   game logic (docking, collisions, bot, course, towing) must use `Data.planet_pos(i)`. On-screen marks use the drawn
@@ -98,7 +80,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   (`Galaxy.MW_ARMS`: Scutum-Centaurus and Perseus leaving the ends of a bar 27 degrees off the Sun-centre line,
   Sagittarius-Carina and Norma-Outer between them, pitch 12 degrees, and the Orion Spur through the Sun; rounded from
   Reid et al. 2019) and carried onto the map by **`Data.from_core` / `Data.galactic`, the one real-to-map mapping**
-  (Sagittarius A* at the origin, the Sun at (0, 0, 3200), directions true, distance squeezed by
+  (Sagittarius A* at the origin, the Sun at (0, 0, 3520) since one plane (3200 before), directions true, distance squeezed by
   f(d) = d / 2860 + ln(1 + d / 100) light years; shared with the systems and the destinations, so they land in their
   real arms). The squeeze stretches the Sun's neighbourhood and draws the far side small, so the arms are paths on
   the map and their stars are spread evenly along them as drawn (`arm_fast`): a warm bulge (8k), the bar (6k), arm
@@ -108,7 +90,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   below it, down to `DEPTH_MAX` (2200): arms ~90-470 deep (deeper toward the core), a deep thin field, and 40 nebula clumps of 10 big faint puffs each (220-800 down, never wider than their
   depth). **The bulge rises through the plane** (the user, 2026-12-20: "The galaxy should bulge up into the center
   of the play area past the plane"; since the Milky Way it is at the core, Sagittarius A*, the map's origin; above
-  the plane it keeps `CLEAR_SPOT` (300) clear of the middle layer's system stars; Corith is 587 from the core), and the bulge is a lens `BULGE_UP` (330) above the top at
+  the plane it keeps `CLEAR_SPOT` (300) clear of the system stars; Corith is 587 from the core), and the bulge is a lens `BULGE_UP` (330) above the top at
   the middle, tapering over `BULGE_SPREAD` (650) to the disc, plus 30 big faint warm core puffs. Stars above the top
   skip `squash`. The star shader fades only stars above the top within `near_fade` (30-160) of the camera, so ships,
   labels and planets in the bulge stay clear; the stir's depth factor is capped at 1 above the top. Numbers Claude's.
@@ -117,7 +99,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   MultiMesh of billboard quads with ONE StandardMaterial3D (built-in billboard, keep scale = star size), one baked
   64 px glow (`assets/galaxy/star_glow.png`), colour per instance; plus the baked
   core and bar glow, violet/blue haze along the arms with pink and teal knots and dark dust lanes (`assets/galaxy/haze.png`,
-  1024 px over a square `HAZE_HALF` (5100) each way round `HAZE_MID` (1100 toward the Sun from the core)) drawn at three
+  1024 px over a square `HAZE_HALF` (5610) each way round `HAZE_MID` (1210 toward the Sun from the core); both 1.1x since one plane) drawn at three
   depths (40, 280, 750 under the top, each turned and scaled a little about the core) as a second MultiMesh of flat
   quads: two draw batches in all. Both
   additive, unlit, no depth write, mipmaps on in their .import. Bake: `tools/bake_galaxy.gd` (`-s`, then `--import`);
@@ -131,17 +113,6 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   usual cheap way to draw a star field on phones and WebGL (one draw call, one shader program, colour in data).
   Alternatives: GPU particles (not in Compatibility/WebGL), one picture (what it replaced, flat). Look and numbers
   are Claude's picks, after Spore's galaxy view; no Spore assets.
-- **The galaxy from each layer** (the user, 2026-12-22: "when you go between them the layers move instead of you
-  moving down deeper into the galaxy"). The squashed cloud is only ~240 deep and the lower layer flies 375 under its
-  top, so the haze vanished (one-sided sheets above the camera) and the lower layer was a void. Now: the haze quad
-  carries both windings (seen from below too, same shader and culling); a deep population at true depth
-  (`Galaxy.DEEP_STARS` 16k along and between the arms, 26 glowing clouds, `DEEP_TOP`-`DEEP_BOTTOM` 120-1050 under the
-  top) in a third MultiMesh with its own material of the wake shader (near fade on every star, so nothing blots the
-  lens), and two deep haze sheets (560 and 880 down, wider). `Galaxy.place(layer_f, depth)` (Main calls it each frame
-  of a switch) drops the galaxy `Data.LAYER_GAP` a layer below the middle one but only `UP_GAP` (150) above it, so from
-  the upper layer it is big and close under the ship, and eases the look: deep haze `DEEP_AT_MID` (0.15) and deep
-  stars `DEEP_STARS_AT_MID` (0.35) of full from the middle layer, full on the lower; top haze +`UP_BOOST` (35%) from
-  the upper. Cost: +16k billboards in one draw, two more full-screen additive sheets (five in all). Numbers Claude's.
 - **Decision: destinations between the systems** (the user, 2026-12-21: "add other destinations to the galaxy, such
   as comets, black holes, nebula, plusars, and other astronomical features", made real by the coordinator's brief):
   `scripts/wonders.gd` (`Wonders`, `Main.wonders`), its own list `Wonders.LIST` apart from the systems: Sagittarius
@@ -151,9 +122,8 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   tints the galaxy seen through them, young stars; the Eagle's pillars), the Cat's Eye (a dying star in its shells)
   and Halley's Comet and Hale-Bopp on long ellipses round Sol (Kepler's equation), tails away from the star, longer
   near it. Placed exactly at their real galactic longitude and distance (d x cos b) through `Data.galactic`
-  (`Wonders.layout`; the user: "Their positions should be accurate", so no pushing clear of systems), each on the
-  layer of its real height (`Wonders.layer`, `Data.layer_for`; the Cat's Eye is on the upper layer, comets take
-  their star's); another layer's destination is only a faint point at `Data.layer_y`, not named or ridden. Far off a point, nearer shrunk by the systems' curve,
+  (`Wonders.layout`; the user: "Their positions should be accurate", so no pushing clear of systems), all on the one
+  plane. Far off a point, nearer shrunk by the systems' curve,
   named on look by Markers; destinations only (no trade, no harm). The black hole and the pulsar keep the ship and
   camera outside them and can be orbited: `Wonders.body_pos` / `body_radius` / `body_reach` for Main's bodies
   numbered after the stars. Drawn only with programs already compiled: Fx's flat and billboard additive setups with
@@ -539,7 +509,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `tools/wake_probe.gd` counted hundreds of folded edges in every turn at 60, 30 and 20 fps; now there are 0.
   Columns across each section sit at the shader's lines (`RIBBON_COLS`: edges, crests at 0.74, middle), so fanned
   quads can't kink the crests at their diagonals. It is one indexed ArrayMesh with a single winding, seen from above
-  (the camera always is, and the wake settles on orbit and at a layer switch). `COLOR.r` fades the edge where a side
+  (the camera always is, and the wake settles on orbit). `COLOR.r` fades the edge where a side
   really ends. The foam is the clouds' shared `cloud_detail.png`, read in world place. Cost ~0.5 ms a frame on the
   desktop. `tools/wake_check.gd` takes the phone stills and a clip at ~24 fps with hitches (`--at=x,z` another start,
   e.g. `777,-777` over haze; `--time` frame times cruising against folding; `--twinkle` the stars with the ship still
@@ -563,7 +533,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   laying sections behind it; its strength settles to nothing over `FREE_SETTLE` (3.5 s) on a smoothstep (no step at
   either end), and its point broadens (90 more behind the point by the end), so the crest lowers and widens and the
   shader's swells follow it. Both numbers grow up to 1.5x after a 20 s fold. Folding again starts a new wave; at most
-  two free ones, a third fades the oldest. `calm()` (layer switch, entering an orbit, docking, a new run) no longer
+  two free ones, a third fades the oldest. `calm()` (entering an orbit, docking, a new run) no longer
   cuts: every wave fades over 0.4 s (`gain`). Free waves keep settling where nothing stirs (`Galaxy._process`:
   docked, in orbit, mid-switch) and hold still while the game holds (encounter box, chart). All waves go into the one
   mesh, so the lens stays on until the last has settled. An arriving wave rolls on into the planet ahead and bends it
@@ -656,7 +626,6 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
     so the ones dropped are the farthest and shrink into their specks.
   - A lane ship in a system drawn shrunk is drawn in it, its shrink blended in from the edge of the system's reach
     (no jump at the edge).
-  - A layer switch fades the old layer's ships out and the new one's in.
   - A ship ending its route at a planet lands there, and one starting from a planet lifts off (below).
   - A lane ship sized through a gate mouth is drawn on render layer 19 (`PORTAL_ONLY`, left out of Main's camera),
     so only the portal shows it.
@@ -677,7 +646,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   - `tools/entry_shots.gd` takes frames of one landing and one lift-off.
   - Numbers Claude's.
 - **Ships go round solid things** (the user, 2026-12-22: "ships shouldint just fly straight through planets and
-  stations etc"). `scripts/solids.gd` (`Solids`) lists what is solid on a layer as capsules on the plane:
+  stations etc"). `scripts/solids.gd` (`Solids`) lists what is solid as capsules on the plane:
   - planets and moons to their cloud tops;
   - suns at their biggest drawn size (`Main.star_big`);
   - stations and waystations;
@@ -717,33 +686,26 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   like a portal non euclidean feature"). `scripts/gates.gd` (`Main.gates`): the Wheel's model (`spacing_guild.glb`,
   71 m) at 7x (bore radius ~24.5: the carriers' widest, 17.5-21, pass with room) as linked pairs.
   **Decision: six highliners that move** (the user, 2026-12-23: "There should only ever be 6, and they should move
-  around the map", "And they should do cross layer", "They dont need ti always cross layers, it just should be
-  allowed"; schedule rules and numbers Claude's, DESIGN.md "Moving highliners"). Three pairs (gates 2p and 2p+1,
+  around the map"; schedule rules and numbers Claude's, DESIGN.md "Moving highliners"). Three pairs (gates 2p and 2p+1,
   `Gates.ships[p]`), each parked `PARK_MIN`-`PARK_MAX` (12-20) days on its own clock, then both ends leave (lit up,
   drifting `DRIFT` along the axis, folding away), are under way 1-2 days (`TRAVEL`) and unusable, and arrive at new
-  places (the reverse). Ends are picked by `_pick` from every system on every layer and the core: long unvisited
+  places (the reverse). Ends are picked by `_pick` from every system and the core: long unvisited
   (`visited`), far apart (1800+), hubs (Sol, the core) favoured `HUB_CHANCE`; placed by `_fit` (each end just past its
   furthest planet, up to 50 degrees round, clear of other systems, of stations and waystations
   (`_clear_of_outposts`), 700 from every other tube including the way it runs out leaving (`_free_at`), off the lanes
   if it can). Deterministic from the run's seed (`main.rng`, read once per run) and the day: `hash([seed, p, stop])`.
   It never leaves with the player engaged (`_engaged`: paid or asked, in or lined up at a tube, the camera behind)
   and never arrives on top of the ship (`_in_the_way`); it waits instead. Holds while the encounter box or chart is
-  open. API for the chart and others: `here(i)`, `parked(i)`, `on_layer(i)`, `days_left(i)`, `stop_of(i)`,
-  `still(i, stop)`, `schedule()` (one row a pair: phase, ends, names, layers, days left, toll, next stop),
+  open. API for the chart and others: `here(i)`, `parked(i)`, `days_left(i)`, `stop_of(i)`,
+  `still(i, stop)`, `schedule()` (one row a pair: phase, ends, names, days left, toll, next stop),
   `NEXT_AHEAD` (3: the chart shows the next stop in a pair's last 3 days). Mouth beacons are children of each tube,
-  so they ride with it. **Cross-layer pairs**: the move is still pure in the plane (`offset(i)`), plus a layer step
-  (`layer_step(i)`, `drawn_offset(i)` for the portal camera and ghost). Through a mouth that changes layer the far
-  layer's systems and lanes are drawn (`peek_layer()`, `view_system()`); crossing calls `Main.cross_layer` (the layer
-  flips at once: active system, traffic, scanner, wake, layer keys) and the camera moves with its old world, so
-  nothing jumps; the galaxy, which sits a different height under each layer, is let down inside the tube going down
-  (`_galaxy_pre`, `Galaxy.set_pre`) and eased after the camera is across going up (`Galaxy.ease_layer`,
-  `ease_hold`). No layer switch inside or by a tube (`near_tube`). Lane traffic no longer runs through tubes, so it
-  does not depend on them. The chart: only tubes that are there, each link drawn to its partner's layer with a
-  chevron, days left under each, the next stop faint and dashed near the end; the planner (`MapUI.plan`) takes 0-2
-  tubes, uses a cross-layer tube as the layer change when quicker, and skips tubes that will have gone; a planned
+  so they ride with it. The move through is pure in the plane (`offset(i)`, for the portal camera and ghost too); the far system is
+  drawn through the mouth (`view_system()`). (Cross-layer pairs went with the layers.) Lane traffic no longer runs through tubes, so it
+  does not depend on them. The chart: only tubes that are there, each link drawn to its partner, days left under each, the next stop faint and dashed near the end; the planner (`MapUI.plan`) takes 0-2
+  tubes and skips tubes that will have gone; a planned
   tube that leaves drops the passage, the keeper says so (`tube_gone`) and the route is replanned
-  (`Main._check_via`). Checks: `tools/highliner_check.gd` (`--log` 150 days, `--wait`, `--replan`, `--cross` every
-  layer pair both ways with frames compared across the plane and turning back halfway, `--chart` stills). Both tubes of a pair lie
+  (`Main._check_via`). Checks: `tools/highliner_check.gd` (`--log` 150 days, `--wait`, `--replan`, `--cross` a far pair both
+  ways with frames compared across the plane and turning back halfway, `--chart` stills, `--event` leaving and arriving). Both tubes of a pair lie
   along the same line, so going through is a pure move (no turn; the sky matches). A plane halfway down each tube is
   the portal: a second camera in a SubViewport sits at the partner by the same move as the play camera, near distance
   set each frame to just short of the partner's plane (Godot 4 has no oblique near plane; Donitzo's Simple Portal
@@ -762,15 +724,15 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   (`_paid`, forgotten `TOLL_CLEAR` from both tubes); turned away or too poor, the plane is shut (`is_shut`, the
   portal shader's red `shut` field) and the ship glances off (`_refuse`). Shown on the look-at label, the scanner and
   the chart's card; the chart's planner skips what you can't pay and weighs tolls against days and spice
-  (`MapUI.DAY_GOLD`). `tools/toll_check.gd` flies every case; `tools/toll_table.gd` prints tolls against savings.
-  40% of pirate groups lurk by a parked mouth on their layer. Labelled on look with the
+  (`MapUI.DAY_GOLD`). `tools/toll_check.gd` flies every case, on the gate whose way in is clearest (a planet or station on it pushed
+  the ship off the axis: the old flaky fails); `tools/toll_table.gd` prints tolls against savings.
+  40% of pirate groups lurk by a parked mouth. Labelled on look with the
   system it leads to. The Wheel is out of the shipyard (`"retired"` in its `Data.HULLS` row, kept so hull numbers
   keep their places; `Data.for_sale`). Picture check: `tools/gate_shots.gd`. Numbers and places Claude's picks.
 - **Decision: lane traffic, after Freelancer** (the user, 2026-12-21: "There needs to be traffic along trade routes,
   fleets, satellite starion outposts etc like Freelancer"). `scripts/lanes.gd` (`Main.lanes`), all generated from
   `Data` at start: routes (polylines bent round stars) from each capital to its system's other ports, capital to
-  capital to the two nearest systems (the trade lanes) (no routes through gates since the highliners move), and a patrol loop round each capital; trade lanes join capitals on the same layer only (51 routes on the middle layer,
-  26 above, 24 below). Groups move along them: lone
+  capital to the two nearest systems (the trade lanes) (no routes through gates since the highliners move), and a patrol loop round each capital; trade lanes join each capital to its two nearest. Groups move along them: lone
   traders, freighter convoys (three `monolith_cruiser` with two house escorts), house patrols of three in formation
   (~96 groups, ~260 ships). Far off (past 1300 from the camera) a group is ONE light; nearer, each ship is a light;
   the 12 nearest within 320 are full models with engine glows from a pool (house colours from DESIGN.md's houses).
@@ -1060,7 +1022,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   shelves; refuelling (`RunState.fill`), traders and wrecks are not bound. A good you sell to a port that doesn't stock
   it joins its shop while pending. The galactic market lists only selling ports when you buy (its galaxy means still
   average every port's price). `tools/stock_table.gd` prints every port's dev, res and goods, how many ports sell each
-  good per layer, the best runs (from the start and overall) and checks (2026-12-23: every plain good on every layer,
+  good, the best runs (from the start and overall) and checks (2026-12-23, before one plane: every plain good on every layer,
   Rose and Azure at 2 ports each on the middle; best run 1.5x the fifth; fails 0). Numbers and rules Claude's; prices
   unchanged (low-development worlds paying more for made goods is not done: it would need the coordinator's yes).
   **Goods v3** (the user, 2026-12-22: "the commodity models need to be better too, we need 3 types of spice from teh 3
@@ -1123,7 +1085,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   **Decision: the chart is the real galaxy seen from above** (the user, 2026-12-22: "rather than being a different
   screen, it should just zoom out and look down on the real galaxy"; and "the maps needs to be cleaned up with better
   ui graphics anda legend"). `scripts/ui/map_camera.gd` (`MapCamera`) flies `main.cam` from wherever it is (cruise,
-  orbit, a gate, mid-fold, mid layer change) straight up to look down, north up, in `SWOOP_TIME` (1.2 s; height eased
+  orbit, a gate, mid-fold) straight up to look down, north up, in `SWOOP_TIME` (1.2 s; height eased
   in log space, turned to face down over the first two thirds), and back to the exact pose on close. The one hook in
   Main is the top of `close_map` (`MapUI.swoop_back`, agreed with the planet/map agent). While open the camera's
   height matches the chart's scale (`MapCamera.height_for`), so drag and pinch keep their sums, and every mark is

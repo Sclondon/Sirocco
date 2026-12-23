@@ -1,14 +1,14 @@
 extends SceneTree
 ## The six moving highliners (scripts/gates.gd): checks with CHECK lines (PASS / FAIL).
-##   --log     150 days of the schedule from a run's start: never more than six, never two tubes of a layer within
-##             700, how often each place is stood at, how many pairs cross layers; the same seed twice gives the same
-##             stops (deterministic).
+##   --log     150 days of the schedule from a run's start: never more than six, never two tubes within 700, how
+##             often each place is stood at; the same seed twice gives the same stops (deterministic).
 ##   --wait    a player sitting in a tube when its day comes: it waits, and leaves once the ship is clear.
 ##   --replan  a course planned through a tube that then leaves: Main drops it and plans again.
-##   --cross   every kind of layer crossing a pair can make, both ways, flown: out of the far mouth on the new layer,
-##             same heading and speed, the world on the new layer (layer, active system, layer buttons off inside),
-##             no jump in the ship's place on screen across the plane, and turning back halfway (back on the old
-##             layer, free). Stills at the mouth and just through (--out=<dir>).
+##   --cross   a pair flown through both ways: out of the far mouth with the same heading and speed, the far end's
+##             system active, no jump in the ship's place on screen across the plane, and turning back halfway
+##             (charged once). Stills at the mouth and just through (--out=<dir>).
+##   --chart   the chart pulled out with the tubes, and a route through one. --event a tube leaving and arriving.
+## (Layer crossings went with the layers, 2026-12-23: tag layers-v1 has the old cases.)
 ## "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tools/highliner_check.gd -- --log --wait --replan --cross --out=<dir>
 
 var out := "user://highliner_check"
@@ -80,7 +80,6 @@ func _sim(days: float, seed_v: int) -> Array:
 	var stops: Array = []
 	var worst := INF
 	var most := 0
-	var crossing := 0
 	var visits := {}
 	for p in g.ships.size():
 		for e in [g.ships[p]["a"], g.ships[p]["b"]]:
@@ -95,16 +94,13 @@ func _sim(days: float, seed_v: int) -> Array:
 			if g.here(i):
 				here += 1
 				for j in range(i + 1, g.gates.size()):
-					if g.here(j) and (j >> 1) != (i >> 1) and int(g.gates[i]["layer"]) == int(g.gates[j]["layer"]):
+					if g.here(j) and (j >> 1) != (i >> 1):
 						var dd := (g.gates[i]["pos"] as Vector3).distance_to(g.gates[j]["pos"])
 						if dd < 700.0 and dd < worst:
 							print("LOG close day %.1f gates %d %d %.0f phases %d %d" % [main.run.day, i, j, dd, int(g.ships[i >> 1]["phase"]), int(g.ships[j >> 1]["phase"])])
 						worst = minf(worst, dd)
 		most = maxi(most, here)
-	for k in range(1, stops.size(), 2):
-		if String(stops[k]).ends_with("x"):
-			crossing += 1
-	return [stops, worst, most, visits, crossing]
+	return [stops, worst, most, visits]
 
 
 func _note(g: Gates, stops: Array, visits: Dictionary) -> void:
@@ -115,9 +111,8 @@ func _note(g: Gates, stops: Array, visits: Dictionary) -> void:
 		var key := "%d:%d" % [p, int(sh["n"])]
 		if stops.has(key):
 			continue
-		var cross := int(g.gates[p * 2]["layer"]) != int(g.gates[p * 2 + 1]["layer"])
 		stops.append(key)
-		stops.append("%s %s-%s%s" % [key, g._end_name(int(sh["a"])), g._end_name(int(sh["b"])), " x" if cross else ""])
+		stops.append("%s %s-%s" % [key, g._end_name(int(sh["a"])), g._end_name(int(sh["b"]))])
 		for e in [sh["a"], sh["b"]]:
 			visits[int(e)] = int(visits.get(int(e), 0)) + 1
 
@@ -138,9 +133,8 @@ func _log() -> void:
 	print("LOG visits: ", ", ".join(vl))
 	print("LOG places never visited: ", Data.SYSTEMS.size() + 1 - vis.size(), " of ", Data.SYSTEMS.size() + 1)
 	_check("log: never more than six tubes", int(r[2]) <= 6, "most %d" % int(r[2]))
-	_check("log: no two tubes of a layer within 700", float(r[1]) >= 700.0, "closest %.0f" % float(r[1]))
+	_check("log: no two tubes within 700", float(r[1]) >= 700.0, "closest %.0f" % float(r[1]))
 	_check("log: they move (several stops each)", names.size() >= 15, "%d stops in 150 days" % names.size())
-	_check("log: some pairs cross layers, not all", int(r[4]) > 0 and int(r[4]) < names.size(), "%d of %d" % [int(r[4]), names.size()])
 	print("LOG 150 days simulated in %d ms" % ms)
 	var r2: Array = _sim(150.0, 777)
 	_check("log: same seed, same stops", str(r2[0]) == str(r[0]))
@@ -154,11 +148,11 @@ func _wait() -> void:
 	var g: Gates = main.gates
 	var i := -1
 	for k in g.gates.size():
-		if g.on_layer(k) and g.parked(k):
+		if g.here(k) and g.parked(k):
 			i = k
 			break
 	if i < 0:
-		_check("wait: a parked tube on this layer", false)
+		_check("wait: a parked tube", false)
 		return
 	var p := i >> 1
 	main.ship.position = g.gates[i]["pos"]
@@ -179,10 +173,10 @@ func _wait() -> void:
 ## A course through a tube that then leaves: dropped and planned again (and the new plan does not use it).
 func _replan() -> void:
 	var g: Gates = main.gates
-	# a goal far across the map on the layer flown, from beside a parked tube's mouth, so the plan takes it
+	# a goal far across the map, from beside a parked tube's mouth, so the plan takes it
 	var i := -1
 	for k in g.gates.size():
-		if g.on_layer(k) and g.parked(k):
+		if g.here(k) and g.parked(k):
 			i = k
 			break
 	if i < 0:
@@ -194,7 +188,7 @@ func _replan() -> void:
 	var target := -1
 	var bd := INF
 	for pl in Data.PLANETS.size():
-		if Data.is_market(pl) and Data.system_layer(Data.planet_system(pl)) == int(g.gates[to]["layer"]):
+		if Data.is_market(pl):
 			var d := Data.planet_pos(pl).distance_to(g.gates[to]["pos"])
 			if d < bd:
 				bd = d
@@ -215,7 +209,7 @@ func _replan() -> void:
 	_check("replan: dropped once it leaves", not still and main.course == target, "via %d" % main.course_via.size())
 
 
-## Puts pair 0 at ends a and b (set straight, parked), for the crossing cases.
+## Puts pair 0 at ends a and b (set straight, parked).
 func _place(a: int, b: int) -> bool:
 	var g: Gates = main.gates
 	var f := g._fit(a, b, 0, false)
@@ -231,46 +225,28 @@ func _place(a: int, b: int) -> bool:
 	return true
 
 
-## Every end on layer l, the core first on the middle layer, then the systems furthest out first.
-func _ends_on(l: int) -> Array:
-	var out: Array = [Gates.CORE] if l == 0 else []
-	var ss: Array = []
-	for s in Data.SYSTEMS.size():
-		if Data.system_layer(s) == l:
-			ss.append(s)
+## Every end, the core first, then the systems furthest out first.
+func _ends() -> Array:
+	var ss: Array = range(Data.SYSTEMS.size())
 	ss.sort_custom(func(x, y): return Data.system_pos(x).length() > Data.system_pos(y).length())
-	return out + ss
+	return [Gates.CORE] + ss
 
 
-func _end_on(l: int, avoid := -99) -> int:
-	if l == 0:
-		return Gates.CORE
-	var best := -1
-	for s in Data.SYSTEMS.size():
-		if Data.system_layer(s) == l and s != avoid:
-			if best < 0 or Data.system_pos(s).length() > Data.system_pos(best).length():
-				best = s
-	return best
-
-
+## One pair far apart (the core and the furthest system it fits with), flown both ways, then turned back halfway.
 func _cross() -> void:
 	var g: Gates = main.gates
-	var kinds := [[0, 1], [0, -1], [1, -1], [0, 0]]
-	for kd in kinds:
-		var la: int = kd[0]
-		var lb: int = kd[1]
-		var placed := false
-		for a in _ends_on(la):
-			for b in _ends_on(lb):
-				if a != b and not placed and _place(a, b):
-					placed = true
-					print("PAIR %s - %s" % [g._end_name(a), g._end_name(b)])
-		if not placed:
-			_check("cross %d<->%d: placed" % [la, lb], false)
-			continue
-		for back in [false, true]:
-			await _through(back, "%d->%d" % [la, lb] if not back else "%d->%d" % [lb, la])
-		await _turn_back(la, lb)
+	var placed := false
+	for a in _ends():
+		for b in _ends():
+			if a != b and not placed and _place(a, b):
+				placed = true
+				print("PAIR %s - %s" % [g._end_name(a), g._end_name(b)])
+	if not placed:
+		_check("cross: placed", false)
+		return
+	for back in [false, true]:
+		await _through(back, "back" if back else "out")
+	await _turn_back()
 
 
 ## Through pair 0 from gate 0 (or back from gate 1) at cruise, watching the ship's place on screen across the plane.
@@ -280,7 +256,6 @@ func _through(back: bool, what: String) -> void:
 	var j := 1 - i
 	var gi: Dictionary = g.gates[i]
 	var ax: Vector3 = (gi["axis"] as Vector3) * (-1.0 if back else 1.0)
-	main._set_layer(int(gi["layer"]))
 	main.orbit_planet = -1
 	main.ship.sphere = false
 	main.ship.basis = Basis()
@@ -324,7 +299,7 @@ func _through(back: bool, what: String) -> void:
 		last = sp
 		if k % 30 == 0 and "--debug" in args:
 			var rr: Array = g._rel(i, main.ship.position)
-			print("DBG fly %d along %.0f lat %.1f v %.1f shut %s state %d layer %d on %s" % [k, rr[0], (rr[1] as Vector3).length(), main.ship.speed, g.is_shut(i), main.state, Data.current_layer, g.on_layer(i)])
+			print("DBG fly %d along %.0f lat %.1f v %.1f shut %s state %d" % [k, rr[0], (rr[1] as Vector3).length(), main.ship.speed, g.is_shut(i), main.state])
 		if not shot and g._rel(i, was)[0] * (-1.0 if back else 1.0) > -100.0 and not crossed:
 			await _shot("cross_%s_in" % what.replace(">", "").replace("-", "m"))
 			shot = true
@@ -350,8 +325,6 @@ func _through(back: bool, what: String) -> void:
 	_check("cross %s: through" % what, crossed)
 	if not crossed:
 		return
-	var lj := int(g.gates[j]["layer"])
-	_check("cross %s: on the far layer" % what, Data.current_layer == lj and is_equal_approx(main.layer_f, float(lj)), "layer %d" % Data.current_layer)
 	_check("cross %s: same heading" % what, absf(wrapf(main.ship.heading - head0, -PI, PI)) < 0.15)
 	_check("cross %s: same speed" % what, absf(main.ship.speed - speed0) < 2.0, "%.1f" % main.ship.speed)
 	_check("cross %s: ship steady on screen" % what, jump < 25.0, "biggest step %.1f px" % jump)
@@ -367,23 +340,21 @@ func _through(back: bool, what: String) -> void:
 			at = k - cross_at
 	_check("cross %s: picture steady across the plane" % what, worst < maxf(med * 4.0, 0.03),
 		"biggest change %.3f (frame %d from the crossing), typical %.3f" % [worst, at, med])
-	_check("cross %s: no layer switch at the mouth" % what, not main.can_switch_layer(1) and not main.can_switch_layer(-1))
 	_check("cross %s: active system is the far end's" % what, int(g.gates[j]["home"]) < 0 or main.active_system == int(g.gates[j]["home"]),
 		"active %d home %d" % [main.active_system, int(g.gates[j]["home"])])
 
 
-## The chart, pulled out: each layer's highliners (days left, links across layers, the next stop near the end), and a
-## route to a world on another layer picked so the planner can take a tube that changes layer.
+## The chart, pulled out: the highliners (days left, the next stop near the end), and a route to a far world that
+## the planner takes through a tube.
 func _chart() -> void:
 	var g: Gates = main.gates
 	main.run.gold = 5000
-	# pair 0 from the home system to a far system on another layer (so the planner has a crossing tube to weigh)
+	# pair 0 from the home system to the furthest system it fits with
 	var home := Data.planet_system(0)
 	var far_end := -1
-	for l in [1, -1]:
-		for b in _ends_on(l):
-			if far_end < 0 and b >= 0 and _place(home, b):
-				far_end = b
+	for b in _ends():
+		if far_end < 0 and b >= 0 and b != home and _place(home, b):
+			far_end = b
 	print("CHART pair 0: %s - %s" % [g._end_name(home), g._end_name(far_end)])
 	g.ships[1]["until"] = main.run.day + 2.0 # (one near its end: its next stop shows)
 	main.open_map()
@@ -393,26 +364,15 @@ func _chart() -> void:
 	map._ease_to(Vector2(main.ship.position.x, main.ship.position.z), map._scale_for(5000.0))
 	for k in 60:
 		await process_frame
-	for l in Data.LAYERS:
-		map.show_layer(int(l))
-		for k in 20:
-			await process_frame
-		await _shot("chart_layer_%d" % int(l))
-	# a world on another layer, reached best through a crossing tube if one serves
+	await _shot("chart")
 	var best := MapUI.capital(far_end) if far_end >= 0 else -1
-	var best_x := false
-	for pl in ([best] if best >= 0 else range(Data.PLANETS.size())):
-		if not Data.is_market(pl) or Data.system_layer(Data.planet_system(pl)) == Data.current_layer:
-			continue
-		var r: Dictionary = map.plan(Data.planet_pos(pl), Data.system_layer(Data.planet_system(pl)))
-		var x := false
-		for v: Dictionary in r["via"]:
-			x = x or int(v["layer_in"]) != int(v["layer_out"])
-		if x and not best_x or best < 0:
-			best = pl
-			best_x = x
-	_check("chart: a route uses a tube that changes layer", best_x)
-	map._pick(map._sel_planet(best), true)
+	var used := false
+	if best >= 0:
+		var r: Dictionary = map.plan(Data.planet_pos(best))
+		used = not (r["via"] as Array).is_empty()
+	_check("chart: a route to the far end goes through the tube", used)
+	if best >= 0:
+		map._pick(map._sel_planet(best), true)
 	for k in 40:
 		await process_frame
 	await _shot("chart_route")
@@ -427,8 +387,8 @@ func _event() -> void:
 	var g: Gates = main.gates
 	var i := -1
 	var clear := -1.0
-	for k in g.gates.size(): # (the tube on this layer furthest from any destination: no comet tails or pulsar beams in the clip)
-		if not (g.on_layer(k) and g.parked(k)):
+	for k in g.gates.size(): # (the tube furthest from any destination: no comet tails or pulsar beams in the clip)
+		if not (g.here(k) and g.parked(k)):
 			continue
 		var c := INF
 		for w in main.wonders.count():
@@ -437,7 +397,7 @@ func _event() -> void:
 			clear = c
 			i = k
 	if i < 0:
-		_check("event: a parked tube on this layer", false)
+		_check("event: a parked tube", false)
 		return
 	var p := i >> 1
 	var gi: Dictionary = g.gates[i]
@@ -496,8 +456,7 @@ func _event() -> void:
 	_check("event: and it settles", not main.galaxy._ribbon.visible)
 	# arriving: the next stop is set on this side of the ship (the same places, so it is seen)
 	var sh: Dictionary = g.ships[p]
-	sh["next"] = {"a": sh["a"], "b": sh["b"], "pa": was_at[0], "pb": was_at[1], "axis": was_at[2],
-		"la": int(g.gates[p * 2]["layer"]), "lb": int(g.gates[p * 2 + 1]["layer"])}
+	sh["next"] = {"a": sh["a"], "b": sh["b"], "pa": was_at[0], "pb": was_at[1], "axis": was_at[2]}
 	# off its way in (an arrival waits for a ship where the tube will stand), looking at where it comes in
 	main.ship.position = (was_at[i & 1] as Vector3) + side * 380.0 - out * 200.0
 	var look2: Vector3 = (was_at[i & 1] as Vector3) + out * 300.0 - main.ship.position
@@ -533,8 +492,8 @@ func _diff(a: Image, b: Image) -> float:
 	return sum / (3.0 * a.get_width() * a.get_height())
 
 
-## In through gate 0, then turned round inside the far tube and back through: on the first layer again, charged once.
-func _turn_back(la: int, lb: int) -> void:
+## In through gate 0, then turned round inside the far tube and back through: charged once.
+func _turn_back() -> void:
 	var g: Gates = main.gates
 	g.reset()
 	g._met_run = null
@@ -542,7 +501,6 @@ func _turn_back(la: int, lb: int) -> void:
 	main.run.gold = 5000
 	var gi: Dictionary = g.gates[0]
 	var ax: Vector3 = gi["axis"]
-	main._set_layer(la)
 	main.ship.position = (gi["pos"] as Vector3) - ax * 60.0
 	main.ship.heading = atan2(-ax.x, -ax.z)
 	main.ship.rotation.y = main.ship.heading
@@ -568,6 +526,5 @@ func _turn_back(la: int, lb: int) -> void:
 		if main.ship.position.distance_to(was) > 600.0:
 			back = true
 			break
-	_check("turn back %d<->%d: through and back" % [la, lb], through and back)
-	_check("turn back %d<->%d: on the first layer again" % [la, lb], Data.current_layer == la, "layer %d" % Data.current_layer)
-	_check("turn back %d<->%d: charged once" % [la, lb], main.run.gold == gold_after and gold_after == 5000 - g.toll(0), "gold %d" % main.run.gold)
+	_check("turn back: through and back", through and back)
+	_check("turn back: charged once", main.run.gold == gold_after and gold_after == 5000 - g.toll(0), "gold %d" % main.run.gold)
