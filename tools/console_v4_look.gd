@@ -172,7 +172,6 @@ func _run() -> void:
 	_node("Stick").rotation = Vector3(-0.3, 0.0, -0.35)
 	_node("Fire").translate_object_local(Vector3(0, -0.07, 0)) # pressed in
 	_node("FoldLever").position = _node("FoldHi").position
-	_node("LayerUp").rotation.x = 0.25
 	glass.set("sweep", 2.4)
 	glass.queue_redraw()
 	_glow("FireGlow", Color(1.0, 0.25, 0.06) * 1.3)
@@ -182,9 +181,8 @@ func _run() -> void:
 		for k in g[1]:
 			_glow("Gauge%s%d" % [g[0], k + 1], g[2] * 1.3)
 		_glow("Gauge%sSign" % g[0], g[2] * 0.6)
-	for n in ["LayerDownSign", "ChartGlow", "ViewGlow", "LaunchGlow"]:
+	for n in ["ChartGlow", "ViewGlow", "LaunchGlow"]:
 		_glow(n, Color(0.1, 0.45, 0.42))
-	_glow("LayerUpSign", Color(0.2, 0.9, 0.84))
 	await _frames(6)
 	await _shot("v4_use")
 	# a hail on the glass
@@ -244,7 +242,7 @@ const R_LEVER := 0.5
 func _v4_zones() -> Dictionary:
 	var z := {}
 	var right := Vector3(1, 0, 0)
-	for k in ["Chart", "View", "Launch", "LayerDown", "LayerUp"]:
+	for k in ["Chart", "View", "Launch"]:
 		var p := _node(k).global_position
 		z[k] = ["circle", _proj(p), _proj(p + right * R_KEY).distance_to(_proj(p))]
 	var top := rect.position.y

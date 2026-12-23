@@ -35,8 +35,8 @@ Blender: Z up, the viewer toward -Y. The shelves' tops are H(x, y) (flat planes,
 CAM_FRAME wide at the aspect CAM_ASPECT); a strip of screen wider than that aspect shows more of the desk's ends.
 Parts by name (moving parts are empties on their pivots, meshes under them):
   ShelfHelm, ShelfMid, ShelfRack, DropHelm, DropMid, DropRack, DeskUnder (the body),
-  Stick (pivot: the ball in its bowl; > StickRidge0..2, StickCap), Chart, View, Launch (keys: push in along their
-  normal; > <Key>Glow), LayerDown, LayerUp (rockers hinged along X; > <Key>Sign, one raised caret),
+  Stick (pivot: on its base plate; > StickCollar, StickGrip, StickRidge0..2, StickThumb0, StickThumb2; StickPlate and StickScrew0..3 stay put), Chart, View, Launch (keys: push in along their
+  normal; > <Key>Glow),
   Screen (round glass, own 0..1 UV, material "screen"), GaugeHull1..4, GaugeFuel1..4, GaugeFold1..4 (lit segments,
   left to right) and GaugeHullSign, GaugeFuelSign, GaugeFoldSign,
   BlankFireSocket, BlankLeverSocket, BlankKeySocket1 (covers where nothing is fitted),
@@ -72,16 +72,13 @@ CAM_FRAME = 8.0       # metres across at CAM_AT's distance
 CAM_ASPECT = 390.0 / 219.0  # the strip: 219 px tall on a 390 x 844 phone (26%)
 
 # where things stand on the desk (x, y)
-STICK = (-2.6, 0.45)  # back left, its bowl free; the layer pair in front of it
+STICK = (-2.5, -0.4)  # the helm's own: no layer keys since the user removed layers (2026-12-23)
 CHART = (-0.78, -1.3)  # the map pair under the radar, the layer pair beside the stick (the user, 2026-12-23)
 VIEW = (0.78, -1.3)
 RADAR = (0.0, 1.0)
 RADAR_R = 0.92        # the glass's radius
 RADAR_UP = 0.62       # how high the glass's middle stands over the desk
 RADAR_TILT = 32.0     # degrees the glass leans back from facing the camera square (it faces up-and-toward)
-ROCK_DOWN = (-3.05, -1.1)  # side by side in front of the stick's bowl: down left, up right
-ROCK_UP = (-2.05, -1.1)
-ROCKER = 0.5
 FIRE = (2.4, -1.0)  # large and alone at the front
 FIRE_R = 0.5         # the fire button's radius
 LEVER_X = 3.0        # at the outer edge
@@ -90,7 +87,7 @@ LEVER_HI = 1.45
 LAMP_X = 2.62  # the lamps on the lever's inner side
 LAUNCH = (1.98, 0.75)
 KEY = 0.56
-BOWL = 0.52
+BOWL = 0.64
 
 # the shelves: three cast sections with narrow seams, plan outlines (x, y) rounded by corner cutting
 TOP_SIDE = 0.3        # the side shelves' top at y 0 (they rise 0.1 per metre toward the back)
@@ -226,12 +223,12 @@ def surface(name, base, worn=None, grime=None, streak=None, metal=0.0, rough=0.6
 
 
 M = {
-    "ceramic": surface("ceramic", (0.70, 0.58, 0.42), worn=(0.36, 0.24, 0.13), grime=(0.16, 0.09, 0.04),
-                       streak=(0.56, 0.44, 0.30), rough=0.7, noise=2.5, edge_w=0.09, cavity=1.1, chips=0.6),
+    "ceramic": surface("ceramic", (0.74, 0.59, 0.39), worn=(0.36, 0.23, 0.12), grime=(0.16, 0.09, 0.04),
+                       streak=(0.58, 0.44, 0.28), rough=0.7, noise=2.5, edge_w=0.11, cavity=1.1, chips=0.9),
     "ceramic_d": surface("ceramic_d", (0.13, 0.085, 0.05), grime=(0.03, 0.02, 0.012), rough=0.85, noise=5.0),
     "bronze": surface("bronze", (0.38, 0.22, 0.095), worn=(0.80, 0.55, 0.29), grime=(0.03, 0.02, 0.012), metal=1.0,
                       rough=0.3, noise=8.0, edge_w=0.025, cavity=0.15),
-    "bronze_b": surface("bronze_b", (0.45, 0.28, 0.13), worn=(0.85, 0.62, 0.36), metal=1.0, rough=0.25, noise=10.0),
+    "bronze_b": surface("bronze_b", (0.62, 0.43, 0.22), worn=(0.92, 0.72, 0.45), metal=1.0, rough=0.25, noise=10.0),
     "enamel": surface("enamel", (0.42, 0.03, 0.012), worn=(0.75, 0.22, 0.06), rough=0.25, noise=8.0, edge_w=0.05),
     "lamp": surface("lamp", (0.08, 0.05, 0.1), rough=0.15, noise=12.0),
     "glass_d": surface("glass_d", (0.01, 0.009, 0.008), rough=0.15, noise=12.0),
@@ -581,7 +578,6 @@ under = make("DeskUnder", lambda bm: slab(bm, _ccw(_round([(-13.9, -1.3), (13.9,
 # frames of everything set into the desk
 F_STICK = frame(*STICK)
 F_CHART, F_VIEW, F_LAUNCH = frame(*CHART), frame(*VIEW), frame(*LAUNCH)
-F_RD, F_RU = frame(*ROCK_DOWN), frame(*ROCK_UP)
 F_FIRE = frame(*FIRE)
 lever_mid = (LEVER_X, (LEVER_LO + LEVER_HI) / 2)
 _a = Vector((LEVER_X, LEVER_LO, H(LEVER_X, LEVER_LO)))
@@ -595,14 +591,13 @@ KEYLOOP = blob(0, 0, KEY / 2 + 0.04, KEY / 2 + 0.04, 3.2, 24, 0.0)
 
 
 def bowl_cut(bm):
-    revolve(bm, [(0, -0.36), (0.25, -0.33), (0.42, -0.22), (BOWL, -0.05), (BOWL, 1.5), (0, 1.5)], 32, F_STICK, "ceramic_d")
+    revolve(bm, [(0, -0.1), (BOWL - 0.1, -0.1), (BOWL - 0.02, -0.05), (BOWL, 0.0), (BOWL, 1.5), (0, 1.5)], 40, F_STICK,
+            "ceramic_d")
 
 
 CUTS = [(STICK[0], bowl_cut),
         (CHART[0], well(F_CHART, KEYLOOP, 0.14)), (VIEW[0], well(F_VIEW, KEYLOOP, 0.14)),
         (LAUNCH[0], well(F_LAUNCH, KEYLOOP, 0.14)),
-        (ROCK_DOWN[0], well(F_RD, blob(0, 0, ROCKER / 2 + 0.05, ROCKER / 2 + 0.05, 3.5, 24), 0.22)),
-        (ROCK_UP[0], well(F_RU, blob(0, 0, ROCKER / 2 + 0.05, ROCKER / 2 + 0.05, 3.5, 24), 0.22)),
         (FIRE[0], well(F_FIRE, blob(0, 0, FIRE_R + 0.03, FIRE_R + 0.03, 2.0, 40), 0.25)),
         (LEVER_X, well(F_LEVER, blob(0, 0, 0.13, LLEN / 2 + 0.18, 6.0, 28), 0.5))]
 CUTS += [(LAMP_X, well(frame(LAMP_X, y), blob(0, 0, 0.1, 0.1, 2.0, 14), 0.05)) for y in lamp_ys]
@@ -625,8 +620,6 @@ for cast, drop, x0, x1 in SECTIONS:
 lip("StickLip", F_STICK, blob(0, 0, BOWL, BOWL, 2.0, 32), desk_root, 0.12, 0.07)
 for nm, F in (("ChartLip", F_CHART), ("ViewLip", F_VIEW)):
     lip(nm, F, KEYLOOP, desk_root, 0.07, 0.05, "bronze")
-for nm, F in (("RockDownLip", F_RD), ("RockUpLip", F_RU)):
-    lip(nm, F, blob(0, 0, ROCKER / 2 + 0.05, ROCKER / 2 + 0.05, 3.5, 24), desk_root, 0.08, 0.05, "bronze")
 
 # ---------------------------------------------------------------- the radar: a hill growing out of the desk
 
@@ -712,32 +705,87 @@ for g, (nm, a0) in enumerate((("Hull", 198), ("Fuel", 252), ("Fold", 306))):
 
 # ---------------------------------------------------------------- the helm: stick, keys, hull lamp
 
-stick = empty("Stick", F_STICK @ Matrix.Translation((0, 0, -0.1)), desk_root)
-SP = F_STICK @ Vector((0, 0, -0.1))
+make("StickPlate", lambda bm: revolve(bm, [(0, -0.12), (0.5, -0.12), (0.5, 0.0), (0.46, 0.05), (0.36, 0.07), (0, 0.07)], 36,
+                                      F_STICK, "bronze"), desk_root)
+for k in range(4):
+    a = math.radians(45 + 90 * k)
+    make("StickScrew%d" % k, lambda bm, a=a: revolve(bm, [(0, 0.0), (0.045, 0.0), (0.045, 0.085), (0, 0.09)], 8,
+                                                     F_STICK @ Matrix.Translation((0.42 * math.cos(a), 0.42 * math.sin(a), -0.03)),
+                                                     "ceramic_d"), desk_root)
+stick = empty("Stick", F_STICK @ Matrix.Translation((0, 0, 0.07)), desk_root)
+SP = F_STICK @ Vector((0, 0, 0.07))
 UP = Vector((0, 0, 1))
-make("StickBall", lambda bm: revolve(bm, [(0, -0.26), (0.17, -0.2), (0.26, -0.05), (0.25, 0.08), (0.18, 0.2), (0.08, 0.26),
-                                          (0, 0.27)], 16, aim(SP, UP), "bronze"), stick)
-make("StickBoot", lambda bm: revolve(bm, [(0, 0.1), (0.3, 0.1), (0.28, 0.2), (0.17, 0.3), (0.12, 0.38), (0, 0.38)], 16,
-                                     aim(SP, UP), "bronze"), stick)
-make("StickShaft", lambda bm: rod(bm, SP + UP * 0.3, SP + UP * 1.02, 0.1, 0.08, 12, "bronze"), stick)
-# a sculpted grip, swept a little toward the viewer like a hand would hold it, with a thumb cap
-GRIP_D = Vector((0.0, -0.18, 1.0)).normalized()
-make("StickGrip", lambda bm: revolve(bm, [(0, 0.0), (0.17, 0.0), (0.24, 0.09), (0.2, 0.25), (0.19, 0.38), (0.25, 0.53),
-                                          (0.29, 0.66), (0.27, 0.77), (0.16, 0.84), (0, 0.85)], 14,
-                                     aim(SP + UP * 0.96, GRIP_D), "bronze"), stick)
-make("StickThumb", lambda bm: rod(bm, SP + UP * 0.96 + GRIP_D * 0.76 + Vector((0.07, -0.08, 0)),
-                                  SP + UP * 0.96 + GRIP_D * 0.9 + Vector((0.07, -0.08, 0)), 0.07, 0.06, 10, "bronze_b"), stick)
-# finger ridges down the front of the grip (the concept's sculpted handle) and a cap on top
-for k in range(3):
-    make("StickRidge%d" % k, lambda bm, k=k: revolve(bm, [(0, -0.05), (0.11, -0.03), (0.12, 0.0), (0.11, 0.03), (0, 0.05)], 12,
-                                                     aim(SP + UP * 0.96 + GRIP_D * (0.14 + k * 0.13) + Vector((0, -0.17, 0)),
-                                                         (0, -1, 0.15)), "bronze"), stick)
-make("StickCap", lambda bm: revolve(bm, [(0, 0), (0.2, 0), (0.21, 0.04), (0.15, 0.08), (0, 0.09)], 14,
-                                    aim(SP + UP * 0.96 + GRIP_D * 0.84, GRIP_D), "bronze_b"), stick)
-STICK_K = 1.05
+make("StickCollar", lambda bm: revolve(bm, [(0, 0), (0.32, 0), (0.32, 0.05), (0.25, 0.09), (0.24, 0.14), (0.19, 0.17),
+                                            (0, 0.17)], 20, aim(SP, UP), "bronze"), stick)
+
+
+def loft(bm, rings, key, n=16):
+    """A closed tube through rings of (centre, rx, ry): ellipses across X and Y, capped at both ends."""
+    vs = []
+    for c, rx, ry in rings:
+        vs.append([bm.verts.new(Vector(c) + Vector((rx * math.cos(t), ry * math.sin(t), 0)))
+                   for t in [2 * math.pi * i / n for i in range(n)]])
+    fs = []
+    for a, b in zip(vs, vs[1:]):
+        for i in range(n):
+            fs.append(bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i])))
+    for ring, c, top in ((vs[0], rings[0][0], False), (vs[-1], rings[-1][0], True)):
+        m = bm.verts.new(Vector(c) + Vector((0, 0, 0.02 if top else -0.02)))
+        for i in range(n):
+            fs.append(bm.faces.new((ring[i], ring[(i + 1) % n], m) if top else (ring[(i + 1) % n], ring[i], m)))
+    tag(fs, key)
+    outward(bm, fs)
+
+
+# the grip's spine (x, y toward the back, z up from the pivot) with its half widths across and front to back
+GRIP = [((0, 0.0, 0.15), 0.16, 0.17), ((0, -0.01, 0.26), 0.14, 0.155), ((0, -0.03, 0.42), 0.165, 0.19),
+        ((0, -0.04, 0.6), 0.175, 0.2), ((0, -0.02, 0.78), 0.18, 0.21), ((0, 0.02, 0.94), 0.185, 0.22),
+        ((0, 0.01, 1.06), 0.19, 0.24), ((0, -0.06, 1.16), 0.18, 0.28), ((0, -0.1, 1.24), 0.14, 0.25),
+        ((0, -0.11, 1.28), 0.08, 0.16)]
+make("StickGrip", lambda bm: loft(bm, [(SP + Vector(c), rx, ry) for c, rx, ry in GRIP], "bronze"), stick)
+for k in range(3):  # finger grooves down the front: soft ribs between them
+    make("StickRidge%d" % k, lambda bm, k=k: revolve(bm, [(0, -0.04), (0.1, -0.025), (0.11, 0.0), (0.1, 0.025), (0, 0.04)], 12,
+                                                     aim(SP + Vector((0, -0.2, 0.5 + 0.16 * k)), (0, -1, 0.1)), "bronze"),
+         stick)
+for s in (-1, 1):  # two thumb buttons on the head
+    make("StickThumb%d" % (s + 1), lambda bm, s=s: revolve(bm, [(0, 0), (0.062, 0), (0.062, 0.04), (0.05, 0.065), (0, 0.07)], 12,
+                                                          aim(SP + Vector((s * 0.075, -0.16, 1.22)), (0, -0.35, 1)),
+                                                          "bronze_b"), stick)
+STICK_K = 1.3
 _sm = Matrix.Translation(SP) @ Matrix.Scale(STICK_K, 4) @ Matrix.Translation(-SP)
 for ob in stick.children:
     ob.data.transform(_sm)  # (meshes hold world places: make() parents with the inverse)
+
+# panel work on the desk (plainer than the concept without it): a recessed plate behind the stick with four screws, a
+# carved line across the centre shelf behind the keys and one along the rack's front
+
+
+def desk_frame(h):
+    return Matrix(((1, 0, 0, 0), (0, 1, 0, 0), (0, SLOPE, 1, h), (0, 0, 0, 1)))
+
+
+def rounded_rect(x0, y0, x1, y1, r, n=4):
+    pts = []
+    for cx, cy, a0 in ((x1 - r, y0 + r, -90), (x1 - r, y1 - r, 0), (x0 + r, y1 - r, 90), (x0 + r, y0 + r, 180)):
+        pts += [(cx + r * math.cos(math.radians(a0 + 90 * i / n)), cy + r * math.sin(math.radians(a0 + 90 * i / n)))
+                for i in range(n + 1)]
+    return pts
+
+
+PLATE = (-3.45, 0.6, -2.05, 1.4)
+make("PanelHelm", lambda bm: strokes(bm, desk_frame(TOP_SIDE), [(rounded_rect(*PLATE, 0.12), True)], 0.05, -0.02, 0.004,
+                                     "ceramic_d"), desk_root)
+make("PanelHelmFace", lambda bm: prism(bm, desk_frame(TOP_SIDE), rounded_rect(PLATE[0] + 0.05, PLATE[1] + 0.05,
+                                                                              PLATE[2] - 0.05, PLATE[3] - 0.05, 0.08),
+                                       -0.02, 0.012, "ceramic"), desk_root)
+for k, (sx, sy) in enumerate(((PLATE[0] + 0.14, PLATE[1] + 0.14), (PLATE[2] - 0.14, PLATE[1] + 0.14),
+                              (PLATE[0] + 0.14, PLATE[3] - 0.14), (PLATE[2] - 0.14, PLATE[3] - 0.14))):
+    make("PanelScrew%d" % k, lambda bm, sx=sx, sy=sy: revolve(bm, [(0, -0.02), (0.04, -0.02), (0.04, 0.01), (0, 0.02)], 8,
+                                                              frame(sx, sy), "bronze"), desk_root)
+make("CarveMidKeys", lambda bm: strokes(bm, desk_frame(TOP_MID), [([(-1.12, -0.74), (1.12, -0.74)], False)], 0.045, -0.02,
+                                        0.006, "ceramic_d"), desk_root)
+make("CarveRackFront", lambda bm: strokes(bm, desk_frame(TOP_SIDE), [([(3.15, -1.58), (5.5, -1.58)], False)], 0.045, -0.02,
+                                          0.006, "ceramic_d"), desk_root)
 
 # (the red hull lamp is gone: fire is the only red thing on the desk; the collar's hull lamps warn instead)
 
@@ -808,8 +856,6 @@ def rocker(name, F, up):
     make(name + "Sign", lambda bm: strokes(bm, F, [(ch, False)], 0.085, w - 0.045, w + 0.045, "bronze_b"), pivot)
 
 
-rocker("LayerDown", F_RD, False)
-rocker("LayerUp", F_RU, True)
 
 # ---------------------------------------------------------------- the rack: sockets, fire block, fold lever, launch
 
@@ -832,11 +878,29 @@ fire = empty("Fire", F_FIRE, mod)  # pressed in along its normal
 FR = FIRE_R - 0.03
 make("FireGlow", lambda bm: revolve(bm, [(0, -0.15), (FR, -0.15), (FR, 0.04), (FR * 0.9, 0.12), (FR * 0.6, 0.19),
                                          (FR * 0.3, 0.215), (0, 0.22)], 40, F_FIRE, "enamel"), fire)
-_xr = [(0.17 * math.cos(t), 0.17 * math.sin(t)) for t in [2 * math.pi * i / 24 for i in range(24)]]
-make("FireCross", lambda bm: strokes(bm, F_FIRE, [(_xr, True), ([(0.0, 0.07), (0.0, 0.31)], False),
-                                                  ([(0.0, -0.07), (0.0, -0.31)], False), ([(0.07, 0.0), (0.31, 0.0)], False),
-                                                  ([(-0.07, 0.0), (-0.31, 0.0)], False)], 0.04, 0.17, 0.245, "bronze_b"),
-     fire)
+DOME = [(0.0, 0.22), (FR * 0.3, 0.215), (FR * 0.6, 0.19), (FR * 0.9, 0.12), (FR, 0.04)]
+
+
+def dome_h(r):
+    for (r0, z0), (r1, z1) in zip(DOME, DOME[1:]):
+        if r <= r1:
+            return z0 + (z1 - z0) * (r - r0) / (r1 - r0)
+    return DOME[-1][1]
+
+
+def on_dome(bm):
+    # every stroke cut into short pieces, each sitting on the dome where it lies
+    lines = [([(0.17 * math.cos(t), 0.17 * math.sin(t)) for t in [2 * math.pi * i / 32 for i in range(33)]], False)]
+    for dx, dy in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+        lines.append(([(dx * (0.07 + 0.03 * i), dy * (0.07 + 0.03 * i)) for i in range(9)], False))
+    for pts, _ in lines:
+        for p0, p1 in zip(pts, pts[1:]):
+            r = math.hypot((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2)
+            h = dome_h(r)
+            strokes(bm, F_FIRE, [([p0, p1], False)], 0.045, h - 0.03, h + 0.028, "bronze_b")
+
+
+make("FireCross", on_dome, fire)
 
 # the fold drive: a lever in a deep channel, five lamps in a groove beside it
 mod = empty("ModFold", F_LEVER, desk_root)
@@ -927,7 +991,7 @@ def check(ob):
     return bad, opened
 
 
-MOVING = ["Stick", "Chart", "View", "LayerDown", "LayerUp", "ModFire", "ModFold", "ModLaunch"]
+MOVING = ["Stick", "Chart", "View", "ModFire", "ModFold", "ModLaunch"]
 BLANKS = ["BlankFireSocket", "BlankLeverSocket", "BlankKeySocket1"]
 
 
@@ -1069,7 +1133,7 @@ if BAKE:
         print("no GPU bake:", ex)
     bake_world()
     sun_data = bpy.data.lights.new("sun", "SUN")
-    sun_data.energy = 2.6
+    sun_data.energy = 2.4
     sun_data.angle = math.radians(5)
     sun_data.color = (1.0, 0.95, 0.88)  # near neutral: the planet view must not tint it brown
     sun = bpy.data.objects.new("BakeSun", sun_data)
