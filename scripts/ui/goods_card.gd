@@ -50,7 +50,7 @@ const EMB_SMALL_BED := Rect2(19, 71, 34, 34) # the dark card drawn again under i
 ## (2026-12-23, the final deck: Organics, Xenon and Carmine took the places of the retired Parts, Medicine and Gold;
 ## their scenes stay in the baker, not baked.)
 const SCENES := ["Water", "Ochre", "Ore", "Silk", "Organics", "Glass", "Relics", "Amaranth", "Cerule", "Joker", "Salt",
-		"Grain", "Xenon", "Solferine"]
+		"Labor", "Xenon", "Solferine"]
 ## Playing-card suits (2026-12-23: "The suit should instead be the faction, maybe lets make only 4 factions"): four
 ## houses and the joker. THE ONE TABLE to change them: a suit's name, its frame metal and its jewels' accent here,
 ## its emblem in tools/bake_cards.gd `_emblem` (by the same index), then rebake. Emblems from DESIGN.md's houses.
@@ -76,7 +76,7 @@ const SUITS := [
 ]
 ## The final deck (the user, 2026-12-23: "Replace parts with salt", "Instead of medicine it should be organics, and
 ## instead of gold it should be xenon", the new spice Carmine the Ace; the same order as Cards.RANK_GOOD).
-const RANK_GOODS := {2: "Water", 3: "Salt", 4: "Grain", 5: "Ore", 6: "Glass", 7: "Silk", 8: "Organics", 9: "Xenon",
+const RANK_GOODS := {2: "Water", 3: "Labor", 4: "Salt", 5: "Ore", 6: "Glass", 7: "Silk", 8: "Organics", 9: "Xenon",
 		10: "Relics", 11: "Ochre", 12: "Amaranth", 13: "Cerule", 14: "Solferine"}
 ## Where things sit, as fractions of the card (agreed with the trade screen)
 const WIN := Rect2(0.08, 0.07, 0.84, 0.63) # the picture window (an arch)

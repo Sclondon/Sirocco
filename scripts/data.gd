@@ -2,7 +2,7 @@ class_name Data
 extends RefCounted
 ## Fixed tables: goods, planets, upgrades. All names and numbers are placeholders (Claude's picks).
 
-const GOODS := [ # goods: 0 water, 1 spice, 2 ore, 3 silk, 4 parts (retired), 5 glass, 6 relics, 7 rose, 8 azure, 9 salt, 10 grain, 11 medicine, 12 gold, 13 carmine (1, 7, 8, 13 the spices)
+const GOODS := [ # goods: 0 water, 1 spice, 2 ore, 3 silk, 4 parts (retired), 5 glass, 6 relics, 7 rose, 8 azure, 9 salt, 10 labor (was grain), 11 medicine, 12 gold, 13 carmine (1, 7, 8, 13 the spices)
 	{"name": "Water", "base": 24, "color": Color(0.45, 0.75, 0.95)},
 	{"name": "Ochre", "base": 250, "color": Color(0.95, 0.5, 0.12), "fuel": 1.0, "grade": 1, "from": "Ochre"},
 	{"name": "Ore", "base": 46, "color": Color(0.62, 0.56, 0.5)},
@@ -16,8 +16,10 @@ const GOODS := [ # goods: 0 water, 1 spice, 2 ore, 3 silk, 4 parts (retired), 5 
 	{"name": "Cerule", "base": 430, "color": Color(0.35, 0.7, 1.0), "fuel": 2.5, "grade": 3, "from": "Cerule"},
 	# four more commodities for the card ranks (the coordinator's ladder for the user's "A 2 is a low value common
 	# commodity, higher are rarer", 2026-12-23): Salt, Grain, Organics (was Medicine), Xenon (was Gold) (Cards.RANK_GOOD)
-	{"name": "Salt", "base": 31, "color": Color(0.92, 0.9, 0.84)},
-	{"name": "Grain", "base": 38, "color": Color(0.86, 0.72, 0.36)},
+	# Then "Get rid of grain" (the user, 2026-12-23): row 10 is Labor, the 3, with the 3's old price; Salt is the 4 with the
+	# 4's, so values by rank are as before. Grain's model is retired in art/goods/retired_deck_v1/, its scene stays in the baker.
+	{"name": "Salt", "base": 38, "color": Color(0.92, 0.9, 0.84)},
+	{"name": "Labor", "base": 31, "color": Color(0.78, 0.46, 0.28)},
 	{"name": "Organics", "base": 150, "color": Color(0.55, 0.9, 0.6)},
 	{"name": "Xenon", "base": 195, "color": Color(1.0, 0.78, 0.25)},
 	# the fourth spice (the user, 2026-12-23: "There should be 4 spice producing planets one for each faction at the start",
@@ -1247,9 +1249,9 @@ static func is_market(i: int) -> bool:
 ## - which raw and made goods come first turns with the port's number, so neighbours differ.
 ## Refuelling (RunState.fill) is a service, not the shelves: it works at every port. Traders and wrecks are not bound.
 const STOCK_MAX := 6
-const RAW := [0, 9, 2, 10, 5, 12] # water, salt, ore, grain, glass, xenon
+const RAW := [0, 9, 2, 10, 5, 12] # water, salt, ore, labor, glass, xenon
 const MADE := [3, 11, 6] # silk, organics, relics (parts retired)
-const STOCK_LACKS := {"gas": [2, 5, 10, 11], "ice": [3, 10, 11], "lava": [0, 3, 10, 11, 12], "salt": [0, 10], "desert": [0, 12]} # (Organics from living worlds, Xenon from gas giants, moons and ice: the user's renames 2026-12-23)
+const STOCK_LACKS := {"gas": [2, 5, 10, 11], "ice": [3, 11], "lava": [0, 3, 11, 12], "salt": [0], "desert": [0, 12]} # (Organics from living worlds, Xenon from gas giants, moons and ice: the user's renames 2026-12-23; Labor, crews for hire, from any world with ground)
 static var _stock: Array = []
 
 
