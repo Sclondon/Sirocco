@@ -5,7 +5,9 @@ extends SceneTree
 ## "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tools/hold_shots.gd -- --out=<dir>
 
 var out := "user://hold_shots"
-var hulls: Array = ["Drifter", "Barge"]
+var hulls: Array = ["Drifter", "Barge", "Mantle"]
+var hand := 0
+var cards: Array[GoodsCard] = []
 var timing := false
 var main: Main
 
@@ -16,6 +18,8 @@ func _initialize() -> void:
 			out = a.substr(6)
 		elif a.begins_with("--hulls="):
 			hulls = Array(a.substr(8).split(","))
+		elif a.begins_with("--hand="):
+			hand = int(a.substr(7))
 		elif a == "--time":
 			timing = true
 	DirAccess.make_dir_recursive_absolute(out)
@@ -87,17 +91,51 @@ func _run() -> void:
 		port.refresh()
 		await _wait(0.5)
 		hv.set_hull(main.run.kind)
-		var area := _screen_rect(header).merge(_screen_rect(hold))
+		var hr := _screen_rect(header)
+		var deal := _screen_rect(ex._strip_row)
+		var area := Rect2(hr.position, Vector2(hr.size.x, deal.position.y - hr.position.y))
 		hv.layout(area)
 		var r: RunState = main.run
 		var used := r.capacity() - r.space()
 		hv.set_readouts(r.gold, r.gold - 240, true, used, used + 3, r.capacity(), r.fuel, r.fuel_max())
-		header.self_modulate.a = 0.0
-		for c in header.get_children():
-			(c as CanvasItem).visible = false
-		hold_panel.self_modulate.a = 0.0
+		header.modulate.a = 0.0
+		hold_panel.modulate.a = 0.0
+		# a hand on the rail, as the trade screen will hang it: --hand=N cards (default the cargo's kinds), overlapping
+		for c in cards:
+			c.queue_free()
+		cards.clear()
+		var goods: Array = []
+		for g in Data.GOODS.size():
+			if r.cargo[g] > 0:
+				goods.append(g)
+		while goods.size() < hand:
+			goods.append(goods.size() % Data.GOODS.size())
+		var cs := hv.card_size()
+		var cr := hv.card_rect()
+		var step := minf(cs.x + 10.0, (cr.size.x - cs.x) / maxf(goods.size() - 1, 1))
+		var x0 := cr.get_center().x - (step * (goods.size() - 1) + cs.x) * 0.5
+		var xs := PackedFloat32Array()
+		for i in goods.size():
+			var c := GoodsCard.new()
+			c.good = goods[i]
+			c.count = r.cargo[goods[i]]
+			c.price = 100
+			c.position = Vector2(x0 + step * i, cr.position.y)
+			c.size = cs
+			layer.add_child(c)
+			cards.append(c)
+			xs.append(c.position.x + cs.x * 0.5)
+		hv.set_hangers(xs)
 		await _wait(0.6)
-		print("HOLD %s area %s card %s strip %s hull %s %s" % [hull, area, hv.card_rect(), hv.strip_rect(), hv.hull_rect(), hv._hull.transform])
+		print("HOLD %s area %s card %s size %s rail %s ship %s xf %s" % [hull, area, cr, cs, hv.rail_rect(), hv._ship, hv._hull.transform])
+		var pb := AABB(hv._pts[0], Vector3.ZERO)
+		for p in hv._pts:
+			pb = pb.expand(p)
+		print("PTS %d %s" % [hv._pts.size(), pb])
+		var o3 := main.cam.global_transform * Vector3(0, 0, -150)
+		var ux := main.cam.global_transform.basis.x
+		var uy := main.cam.global_transform.basis.y
+		print("UNP o %s x10 %s y10 %s scale %s" % [main.cam.unproject_position(o3), main.cam.unproject_position(o3 + ux * 10.0), main.cam.unproject_position(o3 + uy * 10.0), main.cam.global_transform.basis.get_scale()])
 		await _shot("hold_%s" % hull.to_lower())
 		port.modulate.a = 0.0 # (the ship and hold alone)
 		await _wait(0.1)

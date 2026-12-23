@@ -177,6 +177,21 @@ def door(bm):
     bevel_box(bm, X0, X1, -0.54, -0.46, 0.0, 0.14, 0.03)
 
 
+def hang_rail(bm):
+    # the rail the cards hang from, under the hull's belly: a bar W long (stretched in game), its top on z 0, toward the
+    # camera of the bay's lips, with a lip along its foot
+    bevel_box(bm, X0, X1, -0.75, -0.45, -0.22, 0.0, 0.05)
+    bevel_box(bm, X0, X1, -0.8, -0.7, -0.3, -0.18, 0.03)
+
+
+def hanger(bm):
+    # one card's clamp, riding the rail: a carriage on it, a slim strap down and a jaw across the card's top edge;
+    # origin at the rail's top, the jaw's foot at z -0.8
+    bevel_box(bm, -0.28, 0.28, -0.9, -0.72, -0.26, 0.06, 0.04)
+    bevel_box(bm, -0.05, 0.05, -0.86, -0.76, -0.66, -0.24, 0.02)
+    bevel_box(bm, -0.42, 0.42, -0.92, -0.74, -0.8, -0.64, 0.03)
+
+
 def berth(bm):
     bevel_box(bm, -0.5, 0.5, -0.04, 0.0, -0.5, 0.5, 0.12)
 
@@ -211,6 +226,8 @@ def main():
     make("JambR", lambda bm: jamb(bm, 1), m_hull)
     make("Berth", berth, m_berth)
     make("Door", door, m_hull)
+    make("HangRail", hang_rail, m_rail)
+    make("Hanger", hanger, m_rail)
     # inside-out check: every closed part's signed volume must be positive
     for ob in bpy.context.scene.objects:
         tris = sum(len(p.vertices) - 2 for p in ob.data.polygons)
