@@ -193,6 +193,9 @@ class Ghost extends Control:
 		set(v):
 			strong = v
 			queue_redraw()
+	## Only the slim part (the trade tray; the coordinator: the dark panels made the row murky): a narrow dashed slot,
+	## `shown` of the width, with the rank and the multiplier, no fill. The faction's emblem only for a flush (no rank).
+	var slim := false
 	var shown := 0.5 # the share of its width the row leaves showing (the multiplier is fitted into it)
 
 	func _init() -> void:
@@ -209,22 +212,33 @@ class Ghost extends Control:
 		var sh: Dictionary = draw_.show
 		var suit_k: int = sh.suit
 		var metal: Color = GoodsCard.GOLD if suit_k < 0 else (GoodsCard.SUITS[suit_k].metal as Color)
-		if tex != null: # (the dark card nearly solid: it lies in the row like a card, over the one before it)
+		if tex != null and not slim: # (the dark card nearly solid: it lies in the row like a card, over the one before it)
 			draw_texture_rect_region(tex, Rect2(Vector2.ZERO, s), GoodsCard.GROUND, Color(0.8, 0.8, 0.85, 0.94))
 		var line := metal
 		line.a = a * pulse
-		_dashed(Rect2(Vector2.ONE * 2.0, s - Vector2.ONE * 4.0), line, maxf(2.0, s.x * 0.018))
+		var edge := Rect2(Vector2.ONE * 2.0, s - Vector2.ONE * 4.0)
+		if slim:
+			edge.size.x = s.x * clampf(shown, 0.2, 1.0) - 6.0
+			line.a = minf(1.0, line.a * 1.3)
+		_dashed(edge, line, maxf(2.0, s.x * 0.018))
 		var ranks: Array = sh.ranks
 		var lc := metal * 1.1
 		lc.a = a
 		var y := GoodsCard.NUM_ON.position.y * k.y
 		var nw := GoodsCard.NUM_ON.size * k
 		var x := GoodsCard.NUM_ON.position.x * k.x
+		if slim: # a small dark plate behind the rank and multiplier only, inside the slot (readable over the card under it)
+			var ph := 8.0 + ranks.size() * nw.y * 1.02 + (GoodsCard.EMB_SMALL_ON.size.y * k.y * 1.6 + 4.0 if ranks.is_empty() and suit_k >= 0 else 0.0) + maxf(34.0, s.x * 0.2) * 1.2
+			var pw := s.x * clampf(shown, 0.2, 1.0) - 12.0
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color(0.02, 0.02, 0.04, 0.88)
+			sb.set_corner_radius_all(int(maxf(4.0, pw * 0.12)))
+			draw_style_box(sb, Rect2(Vector2(6.0, y - 6.0), Vector2(pw, ph)))
 		if tex != null:
 			for r: int in ranks:
 				draw_texture_rect_region(tex, Rect2(Vector2(x, y), nw), GoodsCard.numeral_rect(r - 2), lc)
 				y += nw.y * 1.02
-			if suit_k >= 0:
+			if suit_k >= 0 and (not slim or ranks.is_empty()):
 				var ec := Color(1, 1, 1, a)
 				var es := GoodsCard.EMB_SMALL_ON.size * k * (1.6 if ranks.is_empty() else 1.0)
 				draw_texture_rect_region(tex, Rect2(Vector2(x + (nw.x - es.x) * 0.5, y + 2.0), es), GoodsCard.emblem_small_rect(suit_k), ec)

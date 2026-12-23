@@ -65,7 +65,7 @@ const HAND_MAX_FLIP := 0.37 # (planet on top: the hand near the thumbs; the plan
 const ROW_OVERLAP := 0.07 # (planet on top) the planet's second row may cover this share of the first's foot
 const BOT_BAND := LIP_KEY + 10.0 # (planet on top) the sets and sort keys' band under the lip, over the rim
 const TOP_SAFE := 40.0 # (planet on top) clear over the planet's cards: a phone's status bar or notch
-const GHOST_SHOW := 0.5 # a ghost in the tray keeps this share of its width clear of the next card
+const GHOST_SHOW := 0.4 # a ghost in the tray is a slot this share of a card wide before the next card (NearSets.Ghost.slim)
 const HAND_STEP := 0.36 # the tray is sized so a full hold's cards stand this share of a card apart
 const GAP := 10.0
 const STRIP_H := 112.0
@@ -721,7 +721,7 @@ func _lay_hand() -> void:
 		var y := y_top + rw * pitch
 		if int(e[1]) == 2:
 			_lay_ghost(int(e[2]), Rect2(Vector2(x0 + kk * step + shift, y), Vector2(cw, ch)), 1 + mini(q, 12),
-				1.0 if kk == cnt - 1 else (step + g_extra) / cw)
+				maxf(GHOST_SHOW, minf(1.0, (step + g_extra) / cw)) if kk < cnt - 1 else GHOST_SHOW)
 			shift += g_extra
 			continue
 		var bought := int(e[1]) == 1
@@ -769,6 +769,7 @@ func _lay_ghost(d: int, r: Rect2, z: int, shown: float) -> void:
 	var gh: NearSets.Ghost = _ghosts[d]
 	gh.draw_ = _draws[d]
 	gh.strong = false
+	gh.slim = true
 	gh.shown = shown
 	gh.visible = true
 	gh.position = r.position

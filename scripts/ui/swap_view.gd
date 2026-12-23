@@ -10,7 +10,10 @@ extends Control
 ## Polish (the coordinator, 2026-12-23): the trader's bust, name and faction emblem top left of its row; cards as
 ## large as the width allows, overlapping as in the hand tray past what fits side by side; dimmed cards stay readable
 ## (darkened, not faded), a price you can't pay in red, a dash for a card it won't bid on; darker glass behind the
-## cards; the frame's top never above TOP_MIN of the screen, so it never cuts into the ship.
+## cards.
+## Since the coordinator's call (2026-12-23: "unusable at that size"): as the trade screen, the game held, the world
+## dimmed, the whole screen above the desk the table (the ship may be covered); the tray, deal line and ghosts are the
+## trade screen's parts (TradeExchange's sizes and _Line, Kit's frame and well, NearSets).
 ## Layout and numbers Claude's picks.
 
 const ON := true # false: Main.meet_lane_trader offers its cards as the encounter box's choices, as before
@@ -20,7 +23,10 @@ const DEAL_H := 96.0
 const MAX_W := 720.0
 const CARD_MAX := 200.0 # the widest a card gets
 const HEAD_H := 72.0 # the trader's bust, name and emblem
-const TOP_MIN := 0.3 # the frame's top never higher than this share of the screen (the ship sits above it)
+const TOP_BAR := 92.0 # the flight top bar's foot (Hud.top_bar)
+const GAP := 10.0
+const TRAY_K := 0.5 # the kit's frame drawn at half weight, as the trade screen's tray
+const TRAY_IN := 22.0 # the tray's inside top and foot
 const DIM := Color(0.55, 0.55, 0.6) # a card that can't go into the deal: darker, still readable
 const DEAR := Color(1.0, 0.42, 0.35)
 
@@ -29,7 +35,6 @@ var trader := -1 # LaneTraders index
 var voice := "trader"
 var deals_left := 2
 
-var _panel: PanelContainer
 var _tcards: Array[GoodsCard] = []
 var _hcards: Array[GoodsCard] = []
 var _buy: Array = [] # trader hand indices
@@ -41,9 +46,14 @@ var _deny: Button
 var _ok: Button
 var _k := 1.0
 var _name := ""
-var _shade: ColorRect # darker glass behind the cards
+var _dim: ColorRect # the world dimmed under the table
+var _frame: Panel # the tray's frame and its glass well
+var _well: Panel
+var _line_a: Control # the deal line either side of the value (TradeExchange._Line)
+var _line_b: Control
+var _ghosts: Array = [] # NearSets.Ghost in the tray (slim)
+var _draws: Array = []
 var _head: _Head
-var _floor := -1.0 # local y under the ship as drawn when the view opened (the frame stays below it)
 
 
 static func open_for(m: Main, i: int, v: String, deals: int) -> SwapView:
@@ -65,23 +75,31 @@ static func is_up(m: Main) -> bool:
 ## Where the panel's top is, as a share of the screen's height (for the chase camera, as TalkBox.top_share).
 static func top_of(m: Main) -> float:
 	var s: SwapView = m.get_meta("swap_view") if m.has_meta("swap_view") else null
-	if s == null or not is_instance_valid(s) or not s.visible:
-		return 1.0
-	return s._panel.get_global_rect().position.y / maxf(s.size.y, 1.0)
+	return 1.0 # (the table covers the screen above the desk: the ship may be covered, nothing to lift it over)
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP # (the flight view under it takes no taps while it is open)
 	theme = Skins.theme("desert")
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_panel = PanelContainer.new() # (the kit frame, see-through glass, as the encounter box)
-	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_panel)
-	_shade = ColorRect.new()
-	_shade.color = Color(0.0, 0.0, 0.02, 0.5)
-	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_shade)
+	_dim = ColorRect.new()
+	_dim.color = Color(0.0, 0.0, 0.02, 0.62)
+	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_dim)
+	_frame = Panel.new()
+	_well = Panel.new()
+	for p: Panel in [_frame, _well]:
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		p.scale = Vector2(TRAY_K, TRAY_K)
+		p.z_index = 90
+		add_child(p)
+	_frame.add_theme_stylebox_override("panel", Kit.box("frame"))
+	_well.add_theme_stylebox_override("panel", Kit.box("inset"))
+	_line_a = TradeExchange._Line.new()
+	_line_b = TradeExchange._Line.new()
+	for ln: Control in [_line_a, _line_b]:
+		ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(ln)
 	_head = _Head.new()
 	_head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_head)
@@ -111,6 +129,7 @@ func _ready() -> void:
 	_value.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_value)
 	resized.connect(_lay)
+	get_viewport().size_changed.connect(_lay)
 	hide()
 
 
@@ -125,7 +144,6 @@ func open(i: int, v: String, deals: int) -> void:
 	_sell.clear()
 	_build()
 	show()
-	_floor = -1.0
 	_refresh()
 	_lay()
 
@@ -171,6 +189,15 @@ func _card_input(e: InputEvent, theirs: bool, idx: int) -> void:
 	if not (e is InputEventMouseButton and e.pressed and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT):
 		return
 	accept_event()
+	# the card drawn on top where the finger is (overlapped cards: the GUI picks by tree order, the eye by z)
+	var at: Vector2 = ((_tcards[idx] if theirs else _hcards[idx]) as Control).get_global_transform() * (e as InputEventMouseButton).position
+	var best: GoodsCard = null
+	for g: GoodsCard in _tcards + _hcards:
+		if g.visible and g.get_global_rect().has_point(at) and (best == null or g.z_index > best.z_index):
+			best = g
+	if best != null:
+		theirs = _tcards.has(best)
+		idx = _tcards.find(best) if theirs else _hcards.find(best)
 	tap(theirs, idx)
 
 
@@ -238,108 +265,237 @@ func _refresh() -> void:
 	_lay()
 
 
-# Trader's row, the deal row, your row, bottom up from the console's top; scaled down to fit the room above it.
+# The whole screen above the desk is the table, as on the port's trade screen (the coordinator, 2026-12-23: the
+# frame under the ship left cards ~35 px wide): the world dimmed, the trader's bust, name and emblem at the top, its
+# cards large below (rows as the planet's), the deal row, your hand in a tray sized as the trade screen's. Held
+# sideways: the trader and its cards left, the deal upright in the middle, the tray right.
 func _lay() -> void:
 	if main == null or not visible:
 		return
+	# scaled so a unit is at least half a pixel (Skins.zoom, as the port: held sideways the HUD's units are ~0.3 px)
+	var zk := Skins.zoom(self)
+	var full := get_parent_area_size()
+	scale = Vector2(zk, zk)
+	position = Vector2.ZERO
+	if not size.is_equal_approx(full / zk):
+		size = full / zk
 	var vp := size
-	var bottom: float = main.hud.console.top() - 12.0 if main.hud.console != null and main.hud.console.is_visible_in_tree() else vp.y - 12.0
-	if _floor < 0.0:
-		_floor = _ship_floor()
-	var top_min := maxf(vp.y * TOP_MIN, _floor) # (the chase camera does not reliably lift the ship for a taller frame: measured)
+	var bottom: float = main.hud.console.top() / zk - 10.0 if main.hud.console != null and main.hud.console.is_visible_in_tree() else vp.y - 10.0
+	var top := TOP_BAR / zk + 6.0
 	var d := DEAL_H # (the keys keep their full 96: the smallest tap)
 	var rows := _rows()
-	var most := maxi((rows[0] as Array).size(), (rows[1] as Array).size())
-	var gap := 8.0 # (rows close to the deal line)
+	_dim.position = Vector2.ZERO
+	_dim.size = vp # (the desk too: the game holds)
 	if vp.x > vp.y:
-		# held sideways: its cards left, the deal upright in the middle, your hand right, one band; the trader over
-		# its half
-		var w := minf(vp.x - 24.0, 1280.0)
-		var mid := d + 40.0
-		var half := (w - mid) * 0.5
-		var ch := minf(bottom - top_min - HEAD_H - ROW_PAD * 2.0, _fit_w(half, most) * 5.0 / 3.0)
-		ch = maxf(ch, d * 2.0 + 60.0 - HEAD_H)
-		var cw := ch * 0.6
-		_k = cw / CARD_W
-		var h := HEAD_H + ch + ROW_PAD * 2.0
+		var w := vp.x - 24.0
 		var x0 := (vp.x - w) * 0.5
-		var top := bottom - h
-		_panel.position = Vector2(x0, top)
-		_panel.size = Vector2(w, h)
-		_head.position = Vector2(x0 + ROW_PAD, top + ROW_PAD * 0.6)
-		_head.size = Vector2(half - ROW_PAD, HEAD_H - 8.0)
-		_head.bust = Rect2(Vector2.ZERO, Vector2(HEAD_H - 8.0, HEAD_H - 8.0))
-		_head.name_at = Vector2(HEAD_H + 6.0, (HEAD_H - 8.0) * 0.5)
+		var mid := d + 60.0
+		var half := (w - mid) * 0.5
+		_head.position = Vector2(x0, top)
+		_head.size = Vector2(half, HEAD_H)
+		_head.bust = Rect2(Vector2.ZERO, Vector2(HEAD_H, HEAD_H))
+		_head.name_at = Vector2(HEAD_H + 14.0, HEAD_H * 0.5)
 		_head.fs = 40
 		_head.queue_redraw()
-		var y := top + ROW_PAD + HEAD_H
-		_row(rows[0], true, x0, half, y, cw)
-		_row(rows[1], false, x0 + half + mid, half, y, cw)
+		_grid(rows[0], true, Rect2(x0, top + HEAD_H + 10.0, half, bottom - top - HEAD_H - 10.0), 3)
+		var tray := Rect2(x0 + half + mid, top, half, bottom - top)
+		_lay_tray(tray, rows[1], 3)
 		var cx := x0 + half + mid * 0.5
-		_deny.position = Vector2(cx - d * 0.5, top + ROW_PAD)
-		_ok.position = Vector2(cx - d * 0.5, top + h - ROW_PAD - d)
-		_value.position = Vector2(cx - 90.0, top + h * 0.5 - 30.0)
-		_value.size = Vector2(180.0, 60.0)
-		_shade.position = Vector2(x0 + 10.0, y - 8.0)
-		_shade.size = Vector2(w - 20.0, ch + 16.0)
+		var cy := (top + bottom) * 0.5
+		_deny.position = Vector2(cx - d * 0.5, top + 20.0)
+		_ok.position = Vector2(cx - d * 0.5, bottom - 20.0 - d)
+		_value.position = Vector2(cx - mid * 0.5, cy - 40.0)
+		_value.size = Vector2(mid, 80.0)
+		_line_a.across = false
+		_line_b.across = false
+		_line_a.position = Vector2(cx - 2.0, top + 20.0 + d + 10.0)
+		_line_a.size = Vector2(4.0, maxf(0.0, cy - 50.0 - _line_a.position.y))
+		_line_b.position = Vector2(cx - 2.0, cy + 50.0)
+		_line_b.size = Vector2(4.0, maxf(0.0, bottom - 30.0 - d - cy - 50.0))
 	else:
-		# the keys stand in side columns between the rows, the trader's bust at the top of the left one, its name and
-		# emblem over its cards; the value line alone between the rows (the cards get the height)
-		var w := minf(vp.x - 24.0, MAX_W - 24.0)
-		var side := d + ROW_PAD
-		var wr := w - side * 2.0
-		var name_h := 44.0
-		var val_h := 64.0
-		var by_w := _fit_w(wr + ROW_PAD * 2.0, most)
-		var by_h := (bottom - top_min - name_h - val_h - ROW_PAD * 2.0 - gap * 2.0) * 0.5 * 0.6
-		var cw := maxf(60.0, minf(by_w, by_h))
-		var ch := cw * 5.0 / 3.0
-		_k = cw / CARD_W
-		var h := name_h + ROW_PAD * 2.0 + ch * 2.0 + gap * 2.0 + val_h
+		var w := minf(vp.x - 16.0, MAX_W)
 		var x0 := (vp.x - w) * 0.5
-		var top := bottom - h
-		_panel.position = Vector2(x0, top)
-		_panel.size = Vector2(w, h)
+		# the tray first: its cards as the trade screen's (a full hold's places at HAND_STEP apart)
+		var inner := w - TradeExchange.TRAY_PAD * 2.0
+		var places := maxi((rows[1] as Array).size(), main.run.capacity())
+		var hcw := minf(TradeExchange.CARD_H_MAX * TradeExchange.CARD_W, inner / (1.0 + (places - 1) * TradeExchange.HAND_STEP))
+		var room := bottom - top - HEAD_H - d - 40.0
+		hcw = minf(hcw, room * 0.42 * 0.6) # (the trader's cards keep the larger share)
+		var tray_h := hcw * 5.0 / 3.0 + TRAY_IN * 2.0
+		var tray := Rect2(x0, bottom - tray_h, w, tray_h)
 		_head.position = Vector2(x0, top)
-		_head.size = Vector2(w, h)
-		var bs := minf(d, name_h + ch * 0.5)
-		_head.bust = Rect2(Vector2(ROW_PAD, ROW_PAD), Vector2(bs, bs))
-		_head.name_at = Vector2(side, ROW_PAD + name_h * 0.5)
-		_head.fs = 36
+		_head.size = Vector2(w, HEAD_H)
+		_head.bust = Rect2(Vector2(ROW_PAD, 0.0), Vector2(HEAD_H, HEAD_H))
+		_head.name_at = Vector2(ROW_PAD + HEAD_H + 14.0, HEAD_H * 0.5)
+		_head.fs = 40
 		_head.queue_redraw()
-		var y := top + ROW_PAD + name_h
-		_row(rows[0], true, x0 + side - ROW_PAD, wr + ROW_PAD * 2.0, y, cw)
-		var y_shade := y
-		y += ch + gap
-		var mid_y := y + val_h * 0.5
-		_deny.position = Vector2(x0 + ROW_PAD, maxf(mid_y - d * 0.5, top + ROW_PAD + bs + 8.0))
-		_ok.position = Vector2(x0 + w - ROW_PAD - d, mid_y - d * 0.5)
-		_value.position = Vector2(x0 + side, y)
-		_value.size = Vector2(wr, val_h)
-		y += val_h + gap
-		_row(rows[1], false, x0 + side - ROW_PAD, wr + ROW_PAD * 2.0, y, cw)
-		_shade.position = Vector2(x0 + side - 8.0, y_shade - 8.0)
-		_shade.size = Vector2(wr + 16.0, y + ch + 8.0 - y_shade + 8.0)
+		var deal_y := tray.position.y - d - 16.0
+		_grid(rows[0], true, Rect2(x0, top + HEAD_H + 12.0, w, deal_y - 12.0 - (top + HEAD_H + 12.0)), 3)
+		_lay_tray(tray, rows[1], 1, hcw)
+		_deny.position = Vector2(x0 + ROW_PAD, deal_y)
+		_ok.position = Vector2(x0 + w - ROW_PAD - d, deal_y)
+		_value.position = Vector2(x0 + w * 0.5 - 110.0, deal_y)
+		_value.size = Vector2(220.0, d)
+		var ly := deal_y + d * 0.5 - 2.0
+		_line_a.across = true
+		_line_b.across = true
+		_line_a.position = Vector2(x0 + ROW_PAD + d + 10.0, ly)
+		_line_a.size = Vector2(maxf(0.0, _value.position.x - 10.0 - _line_a.position.x), 4.0)
+		_line_b.position = Vector2(_value.position.x + _value.size.x + 10.0, ly)
+		_line_b.size = Vector2(maxf(0.0, _ok.position.x - 10.0 - _line_b.position.x), 4.0)
 	_deny.size = Vector2(d, d)
 	_ok.size = Vector2(d, d)
 	_value.add_theme_font_size_override("font_size", 56)
+	_line_a.queue_redraw()
+	_line_b.queue_redraw()
 	_glints()
 
 
-## The trader's cards that would complete a strong set your row is one card short of (NearSets) get a small glint.
+## The trader's cards (and yours being sold) in rows across r, as large as fit: up to max_rows rows, side by side
+## while they fit, overlapping past that (each showing at least 0.62 of a card, as before).
+func _grid(list: Array, theirs: bool, r: Rect2, max_rows: int) -> void:
+	var n := list.size()
+	if theirs:
+		# a trader with no cards: one empty card's outline where they would be, so the bare half reads as "none"
+		var ew := minf(CARD_MAX, r.size.x / 3.0 - GAP)
+		_head.empty = Rect2() if n > 0 or not _sell.is_empty() or _tcards.size() > 0 else \
+			Rect2(Vector2(r.position.x + r.size.x * 0.5 - ew * 0.5, r.position.y) - _head.position, Vector2(ew, ew * 5.0 / 3.0))
+		_head.queue_redraw()
+	if n == 0:
+		return
+	var best := [0.0, 1]
+	for rows in range(1, mini(max_rows, n) + 1):
+		var per := ceili(float(n) / rows)
+		var by_w := (r.size.x - 2.0 * ROW_PAD - GAP * (per - 1)) / per
+		if by_w < CARD_MAX * 0.75 and per > 1: # (overlap rather than shrink)
+			by_w = maxf(by_w, (r.size.x - 2.0 * ROW_PAD) / (1.0 + 0.62 * (per - 1)))
+		var by_h := (r.size.y - GAP * (rows - 1)) / rows * 0.6
+		var cw := minf(CARD_MAX, minf(by_w, by_h))
+		if cw > float(best[0]) * 1.02:
+			best = [cw, rows]
+	var cw: float = best[0]
+	var rows: int = best[1]
+	var per := ceili(float(n) / rows)
+	var ch := cw * 5.0 / 3.0
+	_k = cw / CARD_W
+	var y0 := r.position.y + maxf(0.0, (r.size.y - rows * ch - (rows - 1) * GAP) * 0.5)
+	for q in n:
+		var rw := q / per
+		var cnt := mini(per, n - rw * per)
+		var kk := q % per
+		var step := minf(cw + GAP, (r.size.x - 2.0 * ROW_PAD - cw) / maxf(cnt - 1, 1))
+		var x := r.position.x + (r.size.x - (cw + step * (cnt - 1))) * 0.5
+		var pend := bool(list[q][1])
+		_place(list[q][0], Vector2(x + step * kk, y0 + rw * (ch + GAP) + (12.0 * _k if pend else 0.0)), cw, pend, kk,
+			step < cw * 0.9 and kk < cnt - 1, rw * 20 + kk)
+
+
+## Your hand in its tray: the kit's frame at half weight and its glass well (as the trade screen's), the cards in rows
+## (one upright), overlapping as the trade screen's; the slim ghost of a strong set one card short after its fellows.
+func _lay_tray(r: Rect2, list: Array, max_rows: int, cw0 := 0.0) -> void:
+	_frame.position = r.position
+	_frame.size = r.size / TRAY_K
+	_well.position = r.position + Vector2(TradeExchange.TRAY_PAD * 0.5, 10.0)
+	_well.size = (r.size - Vector2(TradeExchange.TRAY_PAD, 20.0)) / TRAY_K
+	var inner := Rect2(r.position + Vector2(TradeExchange.TRAY_PAD, TRAY_IN), r.size - Vector2(TradeExchange.TRAY_PAD * 2.0, TRAY_IN * 2.0))
+	# the row as it lies, with the ghosts after their fellows
+	var cards: Array = list.map(func(e: Array) -> int: return int(e[2]))
+	_draws = NearSets.find(cards, main.run.mods())
+	var seq: Array = [] # [entry or null, ghost draw index or -1]
+	var at := {}
+	for d in _draws.size():
+		var last := -1
+		for q: int in _draws[d].cards:
+			last = maxi(last, q)
+		at[last] = (at.get(last, []) as Array) + [d]
+	for q in list.size():
+		seq.append([list[q], -1])
+		for d: int in at.get(q, []):
+			seq.append([null, d])
+	var n := seq.size()
+	for gh: Control in _ghosts:
+		gh.visible = false
+	if n == 0:
+		return
+	var rows := 1
+	var cw := cw0
+	if max_rows > 1 or cw <= 0.0:
+		var best := [0.0, 1]
+		for rr in range(1, mini(max_rows, n) + 1):
+			var per := ceili(float(n) / rr)
+			var c := minf(inner.size.x / (1.0 + (per - 1) * TradeExchange.MIN_STEP), (inner.size.y - GAP * (rr - 1)) / rr * 0.6)
+			c = minf(c, TradeExchange.CARD_H_MAX * TradeExchange.CARD_W)
+			if c > float(best[0]) * 1.02:
+				best = [c, rr]
+		cw = best[0]
+		rows = best[1]
+	var per := ceili(float(n) / rows)
+	var ch := cw * 5.0 / 3.0
+	var y0 := inner.position.y + maxf(0.0, (inner.size.y - rows * ch - (rows - 1) * GAP) * 0.5)
+	var gw := TradeExchange.GHOST_SHOW * cw # (a ghost's slot)
+	for rw in rows:
+		var qs := range(rw * per, mini(n, (rw + 1) * per))
+		var cnt := qs.size()
+		var ng := 0
+		for q: int in qs:
+			if int(seq[q][1]) >= 0:
+				ng += 1
+		var nc := cnt - ng
+		var step := minf(cw + GAP, (inner.size.x - cw - ng * gw) / maxf(nc - 1, 1))
+		if step < TradeExchange.MIN_STEP * cw:
+			step = TradeExchange.MIN_STEP * cw
+		var span := cw + step * maxi(nc - 1, 0) + ng * gw
+		var x := inner.position.x + (inner.size.x - span) * 0.5
+		var y := y0 + rw * (ch + GAP)
+		var k := 0
+		for j in cnt:
+			var e: Array = seq[qs[j]]
+			if int(e[1]) >= 0:
+				_tray_ghost(int(e[1]), Rect2(Vector2(x + step, y), Vector2(cw, ch)) if k > 0 else Rect2(Vector2(x, y), Vector2(cw, ch)), 100 + rw * 20 + k * 2 + 1)
+				x += gw
+				continue
+			if k > 0:
+				x += step
+			var last := j == cnt - 1
+			var pend := bool(e[0][1])
+			_place(e[0][0], Vector2(x, y - (12.0 * _k if pend else 0.0)), cw, pend, k, step < cw * 0.9 and not last and not (j + 1 < cnt and int(seq[qs[j + 1]][1]) >= 0), 100 + rw * 20 + k * 2)
+			k += 1
+
+
+func _tray_ghost(d: int, r: Rect2, z: int) -> void:
+	while _ghosts.size() <= d:
+		var gh := NearSets.Ghost.new()
+		add_child(gh)
+		_ghosts.append(gh)
+	var gh: NearSets.Ghost = _ghosts[d]
+	gh.draw_ = _draws[d]
+	gh.slim = true
+	gh.strong = false
+	gh.shown = TradeExchange.GHOST_SHOW
+	gh.position = r.position
+	gh.size = r.size
+	gh.z_index = z
+	gh.visible = true
+
+
+func _place(g: GoodsCard, home: Vector2, cw: float, pend: bool, k: int, covered: bool, z: int) -> void:
+	g.size = Vector2(cw, cw * 5.0 / 3.0)
+	g.pivot_offset = g.size * 0.5
+	if not g.has_meta("home"):
+		g.position = home
+	g.set_meta("home", home)
+	g.set_meta("tilt", deg_to_rad(-2.5 if k % 2 == 0 else 2.5) if pend else 0.0)
+	g.covered = covered
+	g.z_index = z
+
+
+## The trader's cards that would complete a strong set your row is one card short of (NearSets, worked out on the
+## tray's row by _lay_tray) get a small glint.
 func _glints() -> void:
 	var t: Dictionary = _lt().list[trader] if trader >= 0 else {"hand": []}
-	var mine: Array = []
-	for k in _hcards.size():
-		if not _sell.has(k) and k < main.run.hand.size():
-			mine.append(main.run.hand[k])
-	for j: int in _buy:
-		if j < (t.hand as Array).size():
-			mine.append(int(t.hand[j]))
-	var draws := NearSets.find(mine, main.run.mods())
 	for j in _tcards.size():
 		var g := _tcards[j]
-		var on := not _buy.has(j) and j < (t.hand as Array).size() and NearSets.completes(draws, int(t.hand[j]))
+		var on := not _buy.has(j) and j < (t.hand as Array).size() and NearSets.completes(_draws, int(t.hand[j]))
 		var gl: Control = g.get_node_or_null("Glint")
 		if on and gl == null:
 			gl = NearSets.Glint.new()
@@ -350,36 +506,10 @@ func _glints() -> void:
 			gl.visible = on
 
 
-## Just under the ship as drawn now (its box's eight corners projected), local; read once a meeting, so the frame
-## and the chase camera (which keeps the ship above the frame, Main._clear_console) never chase each other.
-func _ship_floor() -> float:
-	var cam: Camera3D = main.cam
-	if cam == null or main.ship == null:
-		return 0.0
-	var h: Vector3 = main.ship_half()
-	var t: Transform3D = main.ship.global_transform
-	var low := -INF
-	for k in 8:
-		var c := Vector3(h.x * (1 if k & 1 else -1), h.y * (1 if k & 2 else -1), h.z * (1 if k & 4 else -1))
-		var w := t.origin + t.basis.orthonormalized() * c
-		if cam.is_position_behind(w):
-			continue
-		low = maxf(low, (get_global_transform_with_canvas().affine_inverse() * cam.unproject_position(w)).y)
-	return low + 16.0 if low > -INF else 0.0
-
-
-## The card width that fills a row of n across w: side by side for up to three, overlapping past that (each card
-## after the first showing 62%, as in the hand tray), never wider than CARD_MAX.
-func _fit_w(w: float, n: int) -> float:
-	var avail := w - 2.0 * ROW_PAD
-	if n <= 3:
-		return minf(CARD_MAX, (avail - 8.0 * (n - 1)) / maxf(1.0, n))
-	return minf(CARD_MAX, avail / (1.0 + 0.62 * (n - 1)))
-
-
 ## The two rows as they lie while the deal is pending (the user, of the trade screen: "The cards should move to other
 ## side before you click check"): the trader's row is its cards not bought plus your cards being sold (lit, at its
-## end); your row is your cards not sold plus its cards being bought, in the hand's sorted order. [GoodsCard, pending].
+## end); your row is your cards not sold plus its cards being bought, in the hand's sorted order. [GoodsCard, pending]
+## (and the card, in your row).
 func _rows() -> Array:
 	var t: Dictionary = _lt().list[trader] if trader >= 0 else {"hand": []}
 	var top: Array = []
@@ -406,34 +536,8 @@ func _rows() -> Array:
 		return int(a[2]) < int(b[2]))
 	var bot: Array = []
 	for e: Array in mine:
-		bot.append([_tcards[int(e[2])] if int(e[1]) == 1 else _hcards[int(e[2])], int(e[1]) == 1])
+		bot.append([_tcards[int(e[2])] if int(e[1]) == 1 else _hcards[int(e[2])], int(e[1]) == 1, int(e[0])])
 	return [top, bot]
-
-
-func _row(list: Array, theirs: bool, x0: float, w: float, y: float, cw: float) -> void:
-	var n := list.size()
-	if theirs:
-		# a trader with no cards: one empty card's outline where they would be, so the bare half reads as "none"
-		_head.empty = Rect2() if n > 0 or not _sell.is_empty() or _tcards.size() > 0 else Rect2(Vector2(x0 + w * 0.5 - cw * 0.5, y) - _head.position, Vector2(cw, cw * 5.0 / 3.0))
-		_head.queue_redraw()
-	if n == 0:
-		return
-	var avail := w - 2.0 * ROW_PAD
-	var step := minf(cw + 8.0, (avail - cw) / maxf(n - 1, 1))
-	var span := cw + step * (n - 1)
-	var x := x0 + (w - span) * 0.5
-	for k in n:
-		var g := list[k][0] as GoodsCard
-		var pend := bool(list[k][1])
-		g.size = Vector2(cw, cw * 5.0 / 3.0)
-		g.pivot_offset = g.size * 0.5
-		var home := Vector2(x + step * k, y - (10.0 * _k if pend else 0.0))
-		if not g.has_meta("home"):
-			g.position = home
-		g.set_meta("home", home)
-		g.set_meta("tilt", deg_to_rad(-2.5 if k % 2 == 0 else 2.5) if pend else 0.0)
-		g.covered = step < cw * 0.9 and k < n - 1
-		g.z_index = k # (left to right, so each overlaps the one before)
 
 
 ## Cards ease to where they lie (a tapped card crosses the line, and back).
