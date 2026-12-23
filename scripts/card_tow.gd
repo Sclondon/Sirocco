@@ -2,8 +2,8 @@ class_name CardTow
 extends MultiMeshInstance3D
 ## Hands hauled behind ships (the user, 2026-12-23: "The npc traders should be real traders, and should haul their
 ## hands behind them", then "You should haul your hand behind you as well"). Each trader drawn as a model tows its
-## cards in a line, like barges on a cable; the player's ship tows its hand (run.hand, up to PLAYER_MAX) in two lines
-## streaming back and out to the sides in a shallow V. Every card and the cable between them is ONE MultiMesh of quads
+## cards in a line, like barges on a cable; the player's ship tows its hand (run.hand, up to PLAYER_MAX) in a line
+## behind it, read from the chase camera as a column of cards. Every card and the cable between them is ONE MultiMesh of quads
 ## (tow_card.gdshader: each drawn from the goods cards' atlas, no names or prices), placed each frame on the CPU:
 ## a follow-the-leader chain (each card kept a spacing behind the one before, so the line trails through turns),
 ## faces turned to the camera, a slow sway. Sized with their ship (FarSize, the system shrink, the flight curve), so
@@ -12,15 +12,14 @@ extends MultiMeshInstance3D
 const MAX := 200 # instances (cards and cable pieces)
 const ASPECT := 0.6 # card width / height
 ## Traders: card height against the ship's length, the gap between cards against card height
-const TRADER_CARD := 0.55
-const TRADER_GAP := 1.05
-## The player's two lines: card height against the hull's half length, how far out to the sides and down they ride
+const TRADER_CARD := 0.8
+const TRADER_GAP := 1.2
+## The player's line: at most this many cards; each card's step down the screen against its height (the top strip
+## that shows: rank and emblem); how far the cards lean back
 const PLAYER_MAX := 12
-const PLAYER_CARD := 0.32 # (of the hull's length, or height for the standing Barge)
-const PLAYER_OUT := 0.6 # first card's side offset past the beam, in hull half widths
-const PLAYER_SPREAD := 1.2 # how far out against back the two lines run (a wide V: a portrait phone shows little behind the ship)
-const PLAYER_DOWN := 0.35 # below the hull, in hull half heights... and a little more per card
+const PLAYER_TILT := 0.22
 const SWAY := 0.12
+const LAY := 0.16 # (about 9 degrees)
 
 var lanes: Lanes
 var main: Main
@@ -29,7 +28,9 @@ var _frame := 0
 var _t := 0.0
 var _box := {} # model name -> length (m)
 var _mat: ShaderMaterial
-var fake := true # made-up hands for traders without one (the look, before the trading rules give them)
+var fake := false # made-up hands for traders without one (the look, before the trading rules give them)
+var _tilt := {} # card -> its turn about the view axis now (eased to its place's side: left, right, left...)
+var flyers: Array = [] # loose cards on their way: {c, a, b, t, dur, h, spin, dim}
 var counts := [0, 0] # cards drawn last frame: [traders', player's]
 
 
@@ -109,13 +110,16 @@ func _process(delta: float) -> void:
 		var h := len * TRADER_CARD
 		var back := -n.global_basis.z.normalized() * -1.0 # (the model's nose is -Z: back is +Z)
 		var anchor := n.global_position + n.global_basis.z.normalized() * len * 0.5
-		var pts := _chain(int(g.get("i", 0)), anchor, back, hand.size(), h * TRADER_GAP, delta)
+		var pts := _chain(int(g.get("i", 0)), anchor, back, hand.size(), h * TRADER_GAP, delta).duplicate()
+		for k in pts.size(): # (a little below the hull, so the line reads under it from behind)
+			pts[k] = (pts[k] as Vector3) - Vector3.UP * h * 0.3
 		i = _draw_train(mm, i, pts, hand, h, cam, false, 1.0)
 		counts[0] += hand.size()
 	# the player's hand
 	if flying and main.run != null and main.ship != null and main.ship.visible and main.ship.model != null \
 			and main.ship.model.visible:
 		i = _player(mm, i, cam, delta)
+	i = _draw_flyers(mm, i, cam, delta)
 	mm.visible_instance_count = i
 	if _frame % 120 == 0: # forget trains not drawn for a while
 		for k in _trains.keys():
@@ -153,28 +157,6 @@ func _chain(key, anchor: Vector3, back: Vector3, count: int, gap: float, delta: 
 	return pts
 
 
-## The player's lines: each card eased toward its place on the V (anchor + back x gap x (k + 1)) in the ship's own
-## frame, the farther ones lagging more, so the V holds at any speed and swings out through turns. A jump (a tube's
-## passage, a new run) snaps them.
-func _slots(key, anchor: Vector3, back: Vector3, count: int, gap: float, delta: float) -> Array:
-	var tr: Dictionary = _trains.get(key, {})
-	var pts: Array = tr.get("pts", [])
-	var last: Vector3 = tr.get("anchor", anchor)
-	var snap := pts.size() != count or anchor.distance_to(last) > gap * 6.0 + 60.0
-	for k in count:
-		var want := anchor + back * gap * (k + 1)
-		if snap:
-			if k < pts.size():
-				pts[k] = (pts[k] as Vector3) + (anchor - last)
-			else:
-				pts.append(want)
-		var rate := 7.0 / (1.0 + 0.35 * k)
-		pts[k] = (pts[k] as Vector3).lerp(want, 1.0 - exp(-rate * delta))
-	pts.resize(count)
-	_trains[key] = {"pts": pts, "anchor": anchor, "seen": _frame}
-	return pts
-
-
 ## Writes a train's cards and the cable between them from instance i; returns the next free instance.
 func _draw_train(mm: MultiMesh, i: int, pts: Array, hand: Array, h: float, cam: Camera3D, mine: bool, alpha: float,
 		fades: Array = []) -> int:
@@ -198,7 +180,8 @@ func _draw_train(mm: MultiMesh, i: int, pts: Array, hand: Array, h: float, cam: 
 		if right.length() < 0.1:
 			right = Vector3.RIGHT
 		var up := to_cam.cross(right).normalized()
-		var roll := sin(_t * 0.8 + k * 1.7) * SWAY
+		var roll := _laid(int(hand[k]), k) + sin(_t * 0.8 + k * 1.7) * SWAY * 0.3
+		at += right * signf(roll) * h * ASPECT * 0.16
 		var b := Basis(right, up, to_cam).rotated(to_cam, roll)
 		mm.set_instance_transform(i, Transform3D(b.scaled_local(Vector3.ONE * h), at))
 		var d := card_data(int(hand[k]), mine and Cards.is_joker(int(hand[k])))
@@ -224,51 +207,192 @@ func _cable(mm: MultiMesh, i: int, a: Vector3, b: Vector3, w: float, cp: Vector3
 	return i + 1
 
 
-## The player's hand: two lines back and out in a shallow V, lower than the hull, faces to the camera; stretched at
-## speed, gathered at rest, tucked in tight while folding; faded before they come near the lens or over the console.
+## The player's hand towed in a line behind the ship (the user, 2026-12-23: "Your hand should be towed in a line
+## behind you"). Seen from the chase camera the line runs down the screen from the engines toward the console, each
+## nearer card over the lower part of the one before, so every card's top (rank and emblem) shows, like a column in
+## solitaire: the first card of the hand at the ship, the last nearest you. Room and spacing are worked out on the
+## screen (the band between the stern and the console's top, so the last card always ends above the console at full
+## brightness, on any screen and hull), then carried back into the world as the length of each link; the cards hang
+## on those links follow-the-leader, so a turn swings the tail out like a train, a stop bunches it, a fold pulls it
+## straight. Sizes even out the perspective: about one size on screen, a touch larger toward you. A thin cable of
+## light runs through all. Faded only right at the lens.
 func _player(mm: MultiMesh, i: int, cam: Camera3D, delta: float) -> int:
 	var hand: Array = main.run.hand.slice(0, PLAYER_MAX)
-	if hand.is_empty():
+	var n := hand.size()
+	if n == 0 or main.state == Main.S.MAP:
+		_trains.erase(-1)
 		return i
 	var model: Node3D = main.ship.model
 	var gb := model.global_basis
 	var k := model.scale.x / Data.CARRIER_SCALE # the flight curve's share (orbit, landing)
 	var half: Vector3 = main.ship_half() * k
 	var fwd := -gb.z.normalized()
-	var right := gb.x.normalized()
 	var up := gb.y.normalized()
-	var top := maxf(main.ship.max_speed, 1.0)
-	var speed := clampf(main.ship.speed / top, 0.0, 1.0)
-	var fold := 1.0 if main.fold != null and main.fold.busy() else 0.0
-	var h := maxf(half.z, half.y) * 2.0 * PLAYER_CARD
-	var gap := h * lerpf(lerpf(0.36, 0.6, speed), 0.26, fold)
-	var out := lerpf(1.0, 0.5, fold)
-	var lines := [[], []]
-	var idx := [[], []]
-	for c in hand.size():
-		lines[c % 2].append(hand[c])
-		idx[c % 2].append(c)
+	var vp := get_viewport().get_visible_rect().size
 	var cp := cam.global_position
-	var top_y := main.hud.console.top() if main.hud != null and main.hud.console != null else 1e9
-	for side in 2:
-		var cards: Array = lines[side]
-		if cards.is_empty():
+	var top_y := main.hud.console.top() if main.hud != null and main.hud.console != null else vp.y
+	var speed := clampf(main.ship.speed / maxf(main.ship.max_speed, 1.0), 0.0, 1.0)
+	var fold: float = _trains.get(-3, {"v": 0.0})["v"]
+	fold = move_toward(fold, 1.0 if main.fold != null and main.fold.busy() else 0.0, delta * 2.5)
+	_trains[-3] = {"v": fold, "seen": _frame}
+	# an encounter box or the swap view open over it: the line fades out (it would show through their glass)
+	var boxed := (main.talk != null and main.talk.is_open()) or SwapView.is_up(main)
+	var shown: float = _trains.get(-4, {"v": 1.0})["v"]
+	shown = move_toward(shown, 0.0 if boxed else 1.0, delta * 4.0)
+	_trains[-4] = {"v": shown, "seen": _frame}
+	if shown <= 0.01:
+		return i
+	# the line hangs from under the stern, clear of the engines' flames
+	var stern := model.global_position - fwd * half.z * 1.05 - up * half.y * 0.9
+	if cam.is_position_behind(stern):
+		return i
+	var s_st := cam.unproject_position(stern)
+	var plane := Plane(up, stern)
+	# the band on screen, and the card size and step that fill it
+	var ya := s_st.y + vp.y * 0.012
+	var yb := top_y - 3.0
+	if yb - ya < 80.0:
+		ya = yb - 80.0
+	var band := yb - ya
+	var step_k := lerpf(0.45, 0.22, clampf((n - 2) / 10.0, 0.0, 1.0)) # (roomy for a few, tighter for many)
+	var chh := minf(vp.y * 0.1, band * 0.92 / (1.12 + (n - 1) * step_k))
+	var dy := (band - chh * 1.12) / maxf(n - 1, 1) if n > 1 else 0.0
+	# each card's distance back along the line, read off the screen
+	var dist: Array = []
+	var hs: Array = []
+	var last := 0.0
+	for c in n:
+		var grow := 1.0 + 0.12 * float(c) / maxf(n - 1, 1)
+		var y := ya + chh * grow * 0.5 + dy * c
+		var hit = plane.intersects_ray(cam.project_ray_origin(Vector2(s_st.x, y)), cam.project_ray_normal(Vector2(s_st.x, y)))
+		var p: Vector3 = hit if hit != null else stern - fwd * (last + chh * 0.1)
+		var s := maxf((p - stern).dot(-fwd), last + 0.5)
+		var ppu := (cam.unproject_position(p + cam.global_basis.x) - cam.unproject_position(p)).length()
+		dist.append(s)
+		hs.append(chh * grow / maxf(ppu, 0.01))
+		last = s
+	# hang them on their links: follow-the-leader, the line easing back in line behind the ship
+	var tr: Dictionary = _trains.get(-1, {})
+	var pts: Array = tr.get("pts", [])
+	var was: Vector3 = tr.get("anchor", stern)
+	var jump := stern.distance_to(was) > 80.0
+	var bunch := lerpf(0.8, 1.0, maxf(speed, fold)) # (stopped, the links slacken a little)
+	var stiff := lerpf(1.6, 9.0, fold) # (how fast the line straightens behind the ship)
+	var prev := stern
+	var prev_s := 0.0
+	for c in n:
+		var link: float = (float(dist[c]) - prev_s) * bunch
+		var want_dir := -fwd
+		if c >= pts.size():
+			pts.append(prev + want_dir * link)
+		elif jump:
+			pts[c] = (pts[c] as Vector3) + (stern - was)
+		var p: Vector3 = pts[c]
+		var dir := p - prev
+		dir -= up * dir.dot(up) # (on the line's plane)
+		dir = dir.normalized() if dir.length() > 0.001 else want_dir
+		dir = dir.slerp(want_dir, minf(1.0, delta * stiff * (2.0 if c == 0 else 1.0))).normalized()
+		p = prev + dir * link
+		pts[c] = p
+		prev = p
+		prev_s = float(dist[c])
+	pts.resize(n)
+	_trains[-1] = {"pts": pts, "anchor": stern, "seen": _frame}
+	# the cable through all, then the cards from the ship outward (each nearer one over the one before)
+	var cam_up := cam.global_basis.y.normalized()
+	var at_prev := stern
+	for c in n:
+		var top_pt: Vector3 = (pts[c] as Vector3) + cam_up * float(hs[c]) * 0.42
+		i = _cable(mm, i, at_prev, top_pt, float(hs[c]) * 0.022, cp, 0.8 * shown)
+		at_prev = top_pt
+	for c in n:
+		if i >= MAX - 1:
+			break
+		var h: float = hs[c]
+		var p: Vector3 = pts[c]
+		var a := clampf((p.distance_to(cp) - h * 1.2) / (h * 1.5), 0.0, 1.0) * shown # (only right at the lens)
+		if a <= 0.02:
 			continue
-		var sgn := -1.0 if side == 0 else 1.0
-		var anchor := model.global_position - fwd * half.z * 0.6 + right * sgn * half.x * (1.0 + PLAYER_OUT * out) \
-				- up * half.y * PLAYER_DOWN
-		var back := (-fwd + right * sgn * PLAYER_SPREAD * out - up * 0.08).normalized()
-		var pts := _slots(-1 - side, anchor, back, cards.size(), gap, delta)
-		# fade a card as it comes near the lens or down over the console
-		var fades: Array = []
-		for p: Vector3 in pts:
-			var f := clampf((p.distance_to(cp) - h * 1.2) / (h * 1.5), 0.0, 1.0)
-			if not cam.is_position_behind(p):
-				var sy := cam.unproject_position(p).y
-				f *= clampf((top_y - sy) / 60.0, 0.0, 1.0)
-			else:
-				f = 0.0
-			fades.append(f)
-		i = _draw_train(mm, i, pts, cards, h, cam, true, 1.0, fades)
-		counts[1] += cards.size()
+		var tl := _lay_tilt(int(hand[c]), c, delta) * (1.0 - fold)
+		var at := p + cam_up * sin(_t * 1.1 + c * 0.9) * h * 0.025 + cam.global_basis.x * signf(tl) * h * ASPECT * 0.16 * (1.0 - fold)
+		var to_cam := (cp - at).normalized()
+		var r := cam_up.cross(to_cam).normalized()
+		if r.length() < 0.1:
+			r = cam.global_basis.x
+		var u2 := to_cam.cross(r).normalized()
+		var b := Basis(r, u2, to_cam).rotated(r, -PLAYER_TILT).rotated(to_cam, tl + sin(_t * 0.8 + c * 1.7) * SWAY * 0.2)
+		mm.set_instance_transform(i, Transform3D(b.scaled_local(Vector3.ONE * h), at))
+		var d := card_data(int(hand[c]), false)
+		mm.set_instance_custom_data(i, Color(d.x, d.y, d.z, a))
+		i += 1
+	counts[1] += n
 	return i
+
+
+## Loose cards: each flies from a to b over dur seconds (eased), turning a little, fading over its last third.
+## Used by ports (sold cards sinking into the world), wrecks and thefts.
+func fly(c: int, a: Vector3, b: Vector3, dur: float, h: float, dim := false) -> void:
+	if flyers.size() < 60:
+		flyers.append({"c": c, "a": a, "b": b, "t": 0.0, "dur": maxf(dur, 0.05), "h": h, "spin": randf_range(-1.5, 1.5),
+			"dim": dim})
+
+
+## A trader's sold cards sink into port p's world, when that world is drawn near the player.
+func sink(cards: Array, p: int) -> void:
+	if main == null or main.ship == null or p >= main.planets.size() or not main.planets[p].visible:
+		return
+	var c := main.planets[p].global_position
+	var r := Data.planet_radius(p) * main.planet_scale(p)
+	if c.distance_to(main.ship.position) > r + 700.0:
+		return
+	var out := (main.ship.position - c)
+	out.y = 0.0
+	out = out.normalized() if out.length() > 0.01 else Vector3.FORWARD
+	var side := Vector3(-out.z, 0.0, out.x)
+	for k in cards.size():
+		var a := c + out * r * 1.15 + side * (k - cards.size() * 0.5) * 5.0 + Vector3.UP * 6.0
+		fly(int(cards[k]), a, c + out * r * 0.9, 1.6 + k * 0.12, 4.0)
+
+
+func _draw_flyers(mm: MultiMesh, i: int, cam: Camera3D, delta: float) -> int:
+	var cp := cam.global_position
+	for k in range(flyers.size() - 1, -1, -1):
+		var f: Dictionary = flyers[k]
+		f.t = float(f.t) + delta
+		var u := float(f.t) / float(f.dur)
+		if u >= 1.0:
+			flyers.remove_at(k)
+			continue
+		if i >= MAX - 1:
+			continue
+		var e := u * u * (3.0 - 2.0 * u)
+		var at: Vector3 = (f.a as Vector3).lerp(f.b, e)
+		var h: float = f.h
+		var a := clampf((1.0 - u) * 3.0, 0.0, 1.0) * clampf((at.distance_to(cp) - h * 1.2) / (h * 1.5), 0.0, 1.0)
+		if a <= 0.02:
+			continue
+		var to_cam := (cp - at).normalized()
+		var r := Vector3.UP.cross(to_cam).normalized()
+		if r.length() < 0.1:
+			r = Vector3.RIGHT
+		var b := Basis(r, to_cam.cross(r).normalized(), to_cam).rotated(to_cam, float(f.spin) * float(f.t))
+		mm.set_instance_transform(i, Transform3D(b.scaled_local(Vector3.ONE * h), at))
+		var d := card_data(int(f.c), bool(f.dim))
+		mm.set_instance_custom_data(i, Color(d.x, d.y, d.z, a))
+		i += 1
+	return i
+
+
+## A card's lie in a towed line, as if laid by hand: turned about the view axis left, right, left... by its place
+## (LAY, radians), plus a small fixed turn of its own from its value.
+func _laid(card: int, place: int) -> float:
+	return (LAY if place % 2 == 0 else -LAY) + float(posmod(card * 7919, 7) - 3) * 0.012
+
+
+## The player's card's turn, eased when its place changes side (a card ahead sold or cut away), so it never flips.
+func _lay_tilt(card: int, place: int, delta: float) -> float:
+	var want := _laid(card, place)
+	var now: float = _tilt.get(card, want)
+	now = move_toward(now, want, delta * 0.8)
+	_tilt[card] = now
+	return now

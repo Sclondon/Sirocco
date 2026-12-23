@@ -842,20 +842,32 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   `Traffic.depart`. Out of sight nothing is fought (the territory tick is the war). Check `tools/skirmish_check.gd`
   (fails 0; `--clip`): ~1500 frames a fight, static memory +4 MB while one runs (the house models). Numbers and the design mix Claude's picks.
 - **Decision: towed hands are one MultiMesh of camera-facing cards** (the user, relayed 2026-12-23: "The npc traders
-  should be real traders, and should haul their hands behind them", "You should haul your hand behind you as well").
-  `scripts/card_tow.gd` (`CardTow`, `Lanes.tow`): every lane trader drawn as a model tows its hand (`g.hand` once
-  the traders' data feeds it, else a made-up hand seeded by the group) in a line behind its stern on a thin cable,
-  card height `TRADER_CARD` (0.55) of its length, follow-the-leader so it trails through turns, sized with the
-  model (FarSize). The player tows `run.hand` (up to 12) in a shallow V below and to the sides, in trade-screen
-  order, alternate cards per side (`_slots`: each card eased to its place in the ship's frame, farther ones
-  lagging, so the V swings through turns); it stretches with speed, gathers while folding, fades near the camera
-  and over the console, and is only drawn in flight, the chart and encounters (not the title or faction screen).
-  Convoys and patrols tow nothing. One draw: a QuadMesh MultiMesh with custom data (rank, suit, scene, alpha) and
-  `shaders/tow_card.gdshader`, which composes the card from the cards atlas (`GoodsCard.atlas()`) as the trade
-  screen's cards look, without names or prices; the joker is dimmer except in your own tow. Why: the user's ask;
-  a card per instance in one MultiMesh is the cheap way to draw many (one program, one draw); the shader is new
-  because a card is built from several atlas regions per instance. Stills `tools/tow_shots.gd` (`--clip`). Not yet:
-  ports (drop off, rise), scattering, buying or selling into the tow. Look and numbers Claude's.
+  should be real traders, and should haul their hands behind them", "Your hand should be towed in a line behind
+  you", "The cards following you should beangled slighly left right left etc"). `scripts/card_tow.gd` (`CardTow`,
+  `Lanes.tow`). **The player's hand** (`run.hand`, up to 12) hangs in one line behind the stern, read from the chase
+  camera as a column down the screen from the engines to the console, each nearer card over the lower part of the
+  one before, like a column in solitaire (first card of the hand at the ship). The room is worked out on the screen
+  (the band between the stern and `hud.console.top()`; cards about one size on screen, a touch larger toward you,
+  smaller and tighter for a bigger hand) and carried back into the world as link lengths; the cards hang on those
+  links follow-the-leader, so turns swing the tail out like a train, a dodge whips it, a stop slackens it and a
+  fold pulls it straight. Each card lies turned about the view axis left, right, left (`LAY`, ~9 degrees, plus a
+  small fixed turn by its value) and shifted the same way so its corner peeks out; the turn belongs to the card
+  (`_tilt`), easing to its new side when a card ahead leaves. A thin cable of light runs through all. Faded only at
+  the lens, and while the encounter box or the swap view is open (it showed through their glass). The ship sits
+  higher on screen for it (`Main.cam_below`, the camera's owner's). **Traders** tow their hands the same way, in a
+  line a little below and behind the stern, card height `TRADER_CARD` (0.8) of the ship's length (FarSize sizes it
+  with the model). Convoys and patrols tow nothing. **Loose cards** (`fly`): a trader's sold cards sink into the
+  port's world when it is drawn near you (`sink`); wrecks and thefts use the same. One draw: a QuadMesh MultiMesh
+  with custom data (rank, suit, scene, alpha) and `shaders/tow_card.gdshader` composing the card from the cards
+  atlas, without names or prices. Why: the user's asks; one MultiMesh is the cheap way to draw many cards (one
+  program, one draw); the shader is new because a card is built from several atlas regions per instance. Stills
+  `tools/tow_shots.gd` (`--clip`). Look and numbers Claude's.
+- **Lane traders are the run's traders** (afd3's LaneTraders, `run.traders`): the first 48 plain trader groups
+  (`g.lt`, `Lanes._mark_traders`) fly their trader's legs from its data: between ports `at` and `to`, (day - left) /
+  (eta - left) of the way along their own leg (`_leg_route`: the straight way bent round solids like a lane, so
+  they lift off and land like lane ships), hidden while in port; a new leg may hail again. Their hand is the tow's.
+  The node carries `meta("trader", i)` when it hails (`Main.meet_trader`); other trader groups are plain lights that
+  never hail. `Lanes._rt(g)` is a group's route (its leg or its lane): use it, not `routes[g.route]`.
 - **Spice is fuel** (the user, 2026-12-21; DESIGN.md "Spice is fuel"): `RunState.fuel` / `fuel_max()` / `dry()` /
   `burn()` / `fill(p)` / `fill_cost(p)` / `tow_cost(d)`, `Data.burn`, `Data.SPICE`, `Data.spice_worlds()`,
   `Data.spice_markup(p)`, `Data.system_danger(s)`; Main burns it each flying frame (`_burn_fuel`) and offers the tow

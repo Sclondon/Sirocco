@@ -119,9 +119,15 @@ func _run() -> void:
 	# a trader: near, mid, turning
 	_hull(main, "Drifter")
 	_hand(main, 0)
+	for k in 6: # (the traders set out with real hands)
+		main.run.day += 1.0
+		main.run.traders.tick()
+	main.run.day += 0.5
+	await _frames(main, 2, 0.0, "")
 	var g: Dictionary = {}
 	for gg in main.lanes.groups:
-		if gg["kind"] == "trader" and float(gg["members"][0].get("dock", 1.0)) > 0.0:
+		if gg["kind"] == "trader" and float(gg["members"][0].get("dock", 1.0)) > 0.0 and gg.has("lt") \
+				and not gg.get("away", false) and (gg.get("hand", []) as Array).size() >= 3:
 			g = gg
 			var p: Vector3 = main.lanes._group_frame(gg)[0]
 			var clear := true
@@ -130,7 +136,7 @@ func _run() -> void:
 					clear = false
 			if clear:
 				break
-	for d in [[Vector2(70, 45), "trader_near"], [Vector2(220, 70), "trader_mid"]]:
+	for d in [[Vector2(100, 0), "trader_near"], [Vector2(220, 40), "trader_mid"]]:
 		for f in 60:
 			var fr: Array = main.lanes._group_frame(g)
 			var q: Vector3 = fr[0]

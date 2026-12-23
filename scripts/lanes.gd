@@ -146,6 +146,7 @@ func build() -> void:
 	_build_groups()
 	_build_outposts()
 	_bend_routes()
+	_mark_traders()
 	_place_members()
 	_slot_lights()
 	if main.cam != null:
@@ -337,6 +338,88 @@ func nearest(p: Vector3, in_system := false) -> Array:
 	return best
 
 
+# ---------------------------------------------------------------- the traders' own legs
+
+## The route a group flies: its own leg (a lane trader between two ports) or a lane.
+func _rt(g: Dictionary) -> Dictionary:
+	return g["leg"] if g.has("leg") else routes[g["route"]]
+
+
+## The first LaneTraders.COUNT plain trader groups are the run's traders (run.traders.list, matched by index: afd3's
+## rules); the rest stay plain lights that never hail.
+func _mark_traders() -> void:
+	var n := 0
+	for g in groups:
+		if g["duty"] == "trader" and n < LaneTraders.COUNT:
+			g["lt"] = n
+			n += 1
+
+
+## Places lane trader g from its data: between ports at and to, (day - left) / (eta - left) of the way along its own
+## leg (the straight way bent round solids like a lane, so it lifts off and lands like lane ships), hidden while in
+## port. Its hand is the tow's. False when there is no data (it then flies its lane as before).
+func _lane_trader(g: Dictionary) -> bool:
+	if main.run == null or main.run.traders == null or int(g["lt"]) >= main.run.traders.list.size():
+		return false
+	var t: Dictionary = main.run.traders.list[int(g["lt"])]
+	g["hand"] = t.hand
+	g["side"] = int(t.side)
+	var a := int(t.at)
+	var b := int(t.to)
+	var span := float(t.eta) - float(t.left)
+	var u := clampf((main.run.day - float(t.left)) / span, 0.0, 1.0) if span > 0.001 else 1.0
+	if a == b or u >= 1.0:
+		g["away"] = true
+		return true
+	var key := "%d-%d-%.3f" % [a, b, float(t.left)]
+	if g.get("leg_key", "") != key:
+		g["leg"] = _leg_route(a, b)
+		g["leg_key"] = key
+		g["met"] = false # (a new trip: it may hail again)
+	if g.get("away", false) and g["near"] and float(g["members"][0].get("dock", 1.0)) > 0.0 and u > 0.08:
+		return true # (became due in view: wait for the next leg rather than appear mid-way)
+	g["away"] = false
+	g["dir"] = 1.0
+	g["d"] = u * float(g["leg"]["len"])
+	return true
+
+
+## A leg's route from port a to port b: straight, bent round every solid between (not its two planets) like the lanes.
+func _leg_route(a: int, b: int) -> Dictionary:
+	var pa := Data.planet_pos(a)
+	var pb := Data.planet_pos(b)
+	var pts: Array[Vector3] = [pa, pb]
+	var keep: Array = []
+	for sd in Solids.all(main):
+		var ca := Solids.on_seg(sd[0], sd[1], pa)
+		var cb := Solids.on_seg(sd[0], sd[1], pb)
+		if ca.distance_to(pa) < 1.0 or cb.distance_to(pb) < 1.0:
+			continue
+		var rr: float = minf(float(sd[2]) + LANE_PAD, minf(ca.distance_to(pa), cb.distance_to(pb)) * 0.9)
+		if (_seg_seg(pa, pb, sd[0], sd[1])[3] as float) < rr + 400.0:
+			keep.append([sd[0], sd[1], rr])
+	if not keep.is_empty():
+		pts = _round(_bend(pts, keep, false), keep, false)
+	var cum := PackedFloat32Array([0.0])
+	for k in range(1, pts.size()):
+		cum.append(cum[k - 1] + pts[k - 1].distance_to(pts[k]))
+	return {"pts": pts, "cum": cum, "len": cum[cum.size() - 1], "kind": "leg", "sys": -1, "loop": false,
+		"link_end": -1, "link_start": -1}
+
+
+## The traders' day: cards sold sink into the port (seen only near it), a lost trader's group is hidden till its
+## replacement sets out. Buys need nothing here: the new cards are in the hand it lifts off with.
+func _trader_events() -> void:
+	if main.run == null or main.run.traders == null:
+		return
+	for e: Dictionary in main.run.traders.take_events():
+		var p := int(e.get("port", -1))
+		var cards: Array = e.get("cards", [])
+		if p < 0 or cards.is_empty() or tow == null:
+			continue
+		if String(e.kind) == "sell":
+			tow.sink(cards, p)
+
 # ---------------------------------------------------------------- groups
 
 func _build_groups() -> void:
@@ -502,7 +585,10 @@ func _palette(s: int) -> String:
 
 ## Called by Main._fly (and on the title, so the sky is busy there too).
 func step(delta: float) -> void:
+	_trader_events()
 	for g in groups:
+		if g.has("lt") and g["chase"] == null and _lane_trader(g):
+			continue
 		if g["chase"] != null or g["free"] != Vector3.INF:
 			_step_free(g, delta)
 			continue
@@ -558,7 +644,7 @@ func _group_frame(g: Dictionary) -> Array:
 	if g["free"] != Vector3.INF:
 		var f: Vector3 = g.get("free_dir", Vector3.FORWARD)
 		return [g["free"], f]
-	var at := _at(routes[g["route"]], g["d"])
+	var at := _at(_rt(g), g["d"])
 	return [at[0], (at[1] as Vector3) * float(g["dir"])]
 
 
@@ -584,7 +670,7 @@ func member_at(g: Dictionary, m: Dictionary, p: Vector3, f: Vector3) -> Vector3:
 	var sl: Vector2 = m["slot"]
 	var sq := 1.0
 	if g["free"] == Vector3.INF:
-		var r: Dictionary = routes[g["route"]]
+		var r: Dictionary = _rt(g)
 		if r["kind"] == "gate": # (its end is the gate's middle)
 			sq = smoothstep(Gates.HALF + 30.0, Gates.HALF + 260.0, float(r["len"]) - float(g["d"]))
 	var right := (float(g.get("kr", KEEP_RIGHT)) + float(g.get("pass", 0.0))) * sq
@@ -601,7 +687,7 @@ func _overtake(delta: float) -> void:
 			continue
 		var want := 0.0
 		for o in groups:
-			if o == g or not o["near"] or o["free"] != Vector3.INF or o["route"] != g["route"] or float(o["dir"]) != float(g["dir"]):
+			if o == g or not o["near"] or o["free"] != Vector3.INF or o["route"] != g["route"] or o.has("leg") or g.has("leg") or float(o["dir"]) != float(g["dir"]):
 				continue
 			var ahead := (float(o["d"]) - float(g["d"])) * float(g["dir"])
 			if ahead > -70.0 and ahead < 160.0 and float(g["speed"]) > float(o["speed"]):
@@ -873,6 +959,8 @@ func _patrols(delta: float) -> void:
 		if target == null:
 			g["chase"] = null
 			target = _pirates_near(p, 650.0)
+			if target != null and target.has_meta("kill"):
+				target = null # (a side's warship fighting you is no pirate: patrols leave it to you)
 			if target != null and mood != "help" and main.pirates.has(target):
 				target = null # (your fight: only a side that likes you joins it)
 			if target != null:
@@ -951,6 +1039,8 @@ func turn_hostile(g: Dictionary) -> Array:
 		if not (model == NAVY_MODEL or model.begins_with("house:")):
 			continue
 		var pr := warship(model, m["col"])
+		pr.set_meta("kill", true) # (fights to kill: its shots burn towed cards; Piracy)
+		pr.set_meta("fac", int(g.get("fac", -1)))
 		var at: Vector3 = m["dp"] if m.has("dp") else m["pos"]
 		at.y = 0.0
 		pr.position = at
@@ -1104,9 +1194,14 @@ func _process(delta: float) -> void:
 		# hails: never from a ship landing or lifting off (efwd set), never the same group twice (met), and only by
 		# Traffic.may_hail's shared rules (a pause after any encounter, flown up to on purpose, clear of planets)
 		if g["kind"] == "trader" and not g.get("met", false) and m["efwd"] == null \
+				and (g.has("lt") or main.run == null or main.run.traders == null) \
 				and main.traffic != null and main.traffic.may_hail(m["pos"]):
 			g["hailed"] = true
 			g["met"] = true
+			if g.has("lt"):
+				n.set_meta("trader", int(g["lt"]))
+			elif n.has_meta("trader"):
+				n.remove_meta("trader")
 			main.meet_trader(n)
 	_draw_lights(cam_p, me)
 	_draw_outposts(delta)
@@ -1175,7 +1270,7 @@ func _entry(g: Dictionary, m: Dictionary) -> void:
 	m["dock"] = 1.0
 	m["efwd"] = null
 	m["heat"] = 0.0
-	var r: Dictionary = routes[g["route"]]
+	var r: Dictionary = _rt(g)
 	if g["free"] != Vector3.INF or r["loop"]:
 		return
 	if not r.has("ends"):
