@@ -146,8 +146,8 @@ func _masks(c: Camera3D, sz: Vector2) -> void:
 ## Some renderers write the 3D picture as sRGB (it would warp the stored shift); read a pixel holding 0.5 once and
 ## tell the shader to undo it if so. (Before any ribbon is drawn the picture is empty; the probe waits for one.)
 func _check_srgb() -> void:
-	if not galaxy._ribbon.is_visible_in_tree():
-		return
+	if not galaxy._ribbon.is_visible_in_tree() or DisplayServer.get_name() == "headless":
+		return # (headless: there is no picture to read, and asking printed an engine error every frame)
 	_probe += 1
 	if _probe < PROBE_AT:
 		return
