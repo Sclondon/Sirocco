@@ -65,4 +65,12 @@ func _run() -> void:
 	pj.show_at([["icon", "coin", Icon.GOLD], ["text", "+65", Icon.GOLD]], Icon.GOLD, 1.2)
 	await _frames(3)
 	await _shot("open_gold")
+	# the distress notice: a signal ahead and to starboard of the ship
+	var sh: Node3D = main.ship
+	var fw: Vector3 = main.ship.forward()
+	var at := sh.global_position + fw * 1500.0 + Vector3(-fw.z, 0.0, fw.x) * 900.0
+	var dc := MapUI.DISTRESS
+	pj.show_at([["beacon"], ["text", "Distress signal", dc], ["toward", at, dc]], dc, 1.2)
+	await _frames(3)
+	await _shot("open_distress")
 	quit()
