@@ -54,6 +54,9 @@ const FX := {
 	"confirm": {"max": 1},
 	"refused": {"gap": 0.2, "max": 1},
 	"card_pick": {"gap": 0.05, "max": 2, "pitch": 0.04},
+	"spark": {"gap": 0.05, "max": 2, "pitch": 0.03}, # (a derelict; a trap's even 1.5 s beat comes from its sparks, kept as is)
+	"trap_sprung": {"gap": 1.0, "max": 1},
+	"page": {"alt": "key", "alt_pitch": 1.35, "gap": 0.05, "max": 1}, # (the radar glass turning a page: the key's tick, higher)
 	"card_deal": {"gap": 0.04, "max": 3, "pitch": 0.04},
 	"card": {"gap": 0.04, "max": 3, "pitch": 0.05},
 	"card_land": {"gap": 0.05, "max": 2, "pitch": 0.04},
@@ -72,7 +75,9 @@ const FX := {
 	"fold_drop": {"max": 1},
 	"coin_tick": {"gap": 0.03, "max": 2},
 }
-const LOOPS := ["engine_low", "engine_high", "fold_loop"]
+const LOOPS := ["engine_low", "engine_high", "fold_loop", "derelict_loop"]
+const WRECK_NEAR := 60.0 # derelict creak at full within this of a wreck's centre ...
+const WRECK_FAR := 420.0 # ... and gone by this (their sparks and smoke stop there too)
 const MUSIC := ["flying", "battle", "shop_ossuren", "shop_vael", "shop_karst", "shop_nacre"]
 const SHOP_OF := ["shop_ossuren", "shop_vael", "shop_karst", "shop_nacre"] # by Data.FACTIONS index
 
@@ -116,6 +121,12 @@ var _notice := false
 var _approve_at := -1.0
 var _dip_until := -1.0
 var _np: Node # the notice projector (flight_overlay.gd makes it)
+## Web memory checks only (the page's ?snd=off|nomusic|nofx): parts of the sound left out, to see what they cost.
+var _diag := ""
+var _wrecks: Node # the derelicts (main.lanes.piracy.wrecks), found by their signals
+var _sprung_at := -10.0
+var _page := -1
+var _mem_at := 0.0
 
 
 static func off() -> bool:
@@ -188,9 +199,18 @@ func _ready() -> void:
 		muted = bool(cfg.get_value("sound", "muted", false))
 		for k: String in levels:
 			levels[k] = float(cfg.get_value("sound", k, levels[k]))
-	for n: String in FX:
+	if OS.has_feature("web"):
+		var q := str(JavaScriptBridge.eval("location.search", true))
+		for d in ["off", "nomusic", "nofx"]:
+			if ("snd=" + d) in q:
+				_diag = d
+	if _diag == "off":
+		muted = true
+		set_process(false)
+		return
+	for n: String in (FX if _diag != "nofx" else {}):
 		_fx[n] = _load_set("sfx/" + n)
-	for n: String in LOOPS:
+	for n: String in (LOOPS if _diag != "nofx" else []):
 		var set := _load_set("sfx/" + n)
 		if set.is_empty():
 			continue
@@ -404,6 +424,13 @@ func _on_node(n: Node) -> void:
 			play("coins_gain" if b >= a else "coins_pay"))
 	elif n is NoticeProjector:
 		_np = n
+	elif n.has_signal("sprung") and n.has_signal("spark") and n.has_method("nearby"): # Derelicts (acd1e's)
+		_wrecks = n
+		n.connect("spark", func(at: Vector3) -> void: play("spark", _far_db(at)))
+		n.connect("taken", func(_at: Vector3) -> void: play("card_pick"))
+		n.connect("sprung", func(_at: Vector3) -> void:
+			_sprung_at = clock
+			play("trap_sprung"))
 	elif n is CardTow:
 		(n as CardTow).card_arrived.connect(func(_c: int, _at: Vector2) -> void: play("spice_burn"))
 
@@ -433,6 +460,9 @@ func _on_cue(what: String) -> void:
 
 func _process(delta: float) -> void:
 	clock += delta
+	if OS.has_feature("web") and clock - _mem_at > 1.0: # (Godot's own count and peak, for the page's memory checks)
+		_mem_at = clock
+		JavaScriptBridge.eval("window.__gmem=[%d,%d]" % [OS.get_static_memory_usage(), OS.get_static_memory_peak_usage()])
 	if _approve_at > 0.0 and clock - _approve_at > 0.15:
 		_approve_at = -1.0
 		play("refused")
@@ -474,6 +504,14 @@ func _read_game() -> void:
 	_read_shots(m)
 	_read_desk(m)
 	_engine(m)
+
+
+## Fainter with distance from your ship, as the blasts are.
+func _far_db(at: Vector3) -> float:
+	if _main == null or not is_instance_valid(_main) or (_main as Main).ship == null:
+		return 0.0
+	var d := at.distance_to((_main as Main).ship.global_position)
+	return -20.0 * log(maxf(d, 80.0) / 80.0) / log(10.0)
 
 
 func _read_shots(m: Main) -> void:
@@ -520,6 +558,12 @@ func _read_desk(m: Main) -> void:
 		if k > _kick + 0.15:
 			play("refused")
 		_kick = k
+	var scr = c.get("screen")
+	if scr != null and scr.get("page") != null: # (the page tapped to, not the radar a fight brings up)
+		var pg := int(scr.get("page"))
+		if _page >= 0 and pg != _page:
+			play("page", -6.0)
+		_page = pg
 	if _np != null and is_instance_valid(_np):
 		var cur = _np.get("_cur")
 		var on: bool = cur is Dictionary and not (cur as Dictionary).is_empty()
@@ -556,6 +600,13 @@ func _engine(m: Main) -> void:
 	_loop("engine_low", (1.0 - s1) if flying else 0.0, lerpf(0.9, 1.5, s1) * hk, dt, 2.0)
 	_loop("engine_high", s1 if flying else 0.0, lerpf(0.75, 1.1, s1) * hk, dt, 2.0)
 	_loop("fold_loop", fold_k if flying else 0.0, 1.0, dt, 2.0 if fold_k > 0.0 else 10.0)
+	# a derelict's far fire and creaks, by the nearest one
+	var wk := 0.0
+	if flying and _wrecks != null and is_instance_valid(_wrecks):
+		for w: Dictionary in _wrecks.call("nearby"):
+			var dw := (w["pos"] as Vector3).distance_to(m.ship.global_position)
+			wk = maxf(wk, 1.0 - smoothstep(WRECK_NEAR, WRECK_FAR, dw))
+	_loop("derelict_loop", wk, 1.0, dt, 1.0)
 
 
 func _loop(name: String, v: float, pitch: float, dt: float, rate: float) -> void:
@@ -579,6 +630,8 @@ func _loop(name: String, v: float, pitch: float, dt: float, rate: float) -> void
 ## How each change of track goes (the sound agent's notes, LIST.md): `out` seconds for the old one to fade, `wait`
 ## before the new one starts, `in` its fade in (0: at full strength), `sting` a one-shot played at the change.
 func _change(from: String, to: String) -> Dictionary:
+	if to == "battle" and clock - _sprung_at < 3.0: # a trap: its own sting, the battle in from 0.6 s (LIST.md)
+		return {"out": 0.5, "wait": maxf(0.0, 0.6 - (clock - _sprung_at)), "in": 0.0, "sting": ""}
 	if to == "battle":
 		return {"out": 0.8, "wait": 1.667, "in": 0.0, "sting": "battle_start"} # (battle.ogg 1.667 s into the sting)
 	if from == "battle":
@@ -589,7 +642,7 @@ func _change(from: String, to: String) -> Dictionary:
 
 
 func _want_music(name: String) -> void:
-	if not _music_ok:
+	if not _music_ok or _diag == "nomusic":
 		return
 	if name != "" and not _tracks.has(name):
 		var path := DIR + "music/%s.ogg" % name
