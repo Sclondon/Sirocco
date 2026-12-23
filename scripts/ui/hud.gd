@@ -25,6 +25,7 @@ var toasts: VBoxContainer
 var port: PortUI
 var popup: PopupUI
 var map: MapUI
+var overlay: FlightOverlay # trade routes and territory in the world while flying (the console's overlay key, O)
 var title: Control
 var best_label: Label
 var dev: DevPanel
@@ -120,6 +121,9 @@ func setup(m: Main) -> void:
 	root.add_child(map)
 	map.picked.connect(func(i: int) -> void: main.set_course(i))
 	map.closed.connect(func() -> void: main.close_map())
+	overlay = FlightOverlay.new()
+	overlay.main = m
+	m.add_child.call_deferred(overlay)
 	popup = PopupUI.new()
 	root.add_child(popup)
 	viewer = ShipViewer.new()

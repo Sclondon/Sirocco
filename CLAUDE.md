@@ -1153,6 +1153,18 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   asks (Corith for the throne), clear of the flask and the name, glowing while your hand holds the set; a tap opens
   the `DemandCard`, whose key sets course to the port that takes it nearest the ship (legend "Order").
   Spice flasks follow `Data.spice_worlds()`. Look Claude's.
+  **The flight overlay** (the user, 2026-12-23: "There should be a way to toggle on a trade route and territory
+  overlay while you fly around"): `scripts/fx/flight_overlay.gd` (`FlightOverlay`, `Hud.overlay`). The console's
+  View key (under the radar) and O step it: off, trade routes, territory, both; kept in `user://settings.cfg`. The
+  top bar's ship button keeps the viewer. The key's symbol (two crossing routes over a dashed border, lit by mode) is
+  drawn over the model's old relief (`Console._draw_overlay_key`) until the console model carries one. Flat just under
+  the plane: the lanes (`Lanes.routes` as bent, no patrol loops) as soft lines with dots running along them (one mesh,
+  the texture scrolled), fading out with distance; spice routes orange, gate links violet; your course a gold line to
+  the next point of it. Territory: the chart's provinces (`MapUI._prov`, so the same places) as a double line in the
+  faction's metal, skipped between one side's provinces, gaps round a contested system, with a faint band of its
+  colour inside, none close to the camera. Fades out in orbit, landing, by a tube, docked, on the chart and in
+  encounters. Crossing into a side's ground gives a passing note (emblem and name), overlay on or off (Claude's pick).
+  Cost: three meshes on StandardMaterial3D, unshaded, added, no depth write, no new shader. Look and numbers Claude's.
   **The reputation screen** (the user, 2026-12-23: "We need a reputation screen for the factions then probably"):
   `scripts/ui/reputation_panel.gd` (`ReputationPanel`, `Hud.open_rep(f)`), from the chart's reputation key or a
   faction's legend row, over the chart (dimmed, the chart faded to 12%). First view: the days left; the race, a

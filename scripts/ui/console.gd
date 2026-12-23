@@ -315,9 +315,10 @@ func _touch(index: int, at: Vector2, px: float) -> bool:
 			match k:
 				"Chart":
 					main.open_map()
-				"View":
-					if main.state == Main.S.FLY and main.hud.has_method("open_viewer"):
-						main.hud.call("open_viewer")
+				"View": # (the overlay key since 2026-12-23; the top bar's ship button keeps the viewer)
+					if main.hud.overlay != null:
+						main.hud.overlay.cycle()
+						queue_redraw()
 				"Launch":
 					if _can_launch():
 						main.wing.toggle()
@@ -387,3 +388,16 @@ func _draw() -> void:
 		cols.fill(Color.WHITE)
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _glass["index"], pts, cols, _glass["uvs"],
 			PackedInt32Array(), PackedFloat32Array(), screen.get_texture().get_rid())
+	_draw_overlay_key()
+
+
+## The overlay key's symbol over the model's old viewer relief (until the model carries its own): two routes
+## crossing over a border line, the lit parts by the overlay's mode.
+func _draw_overlay_key() -> void:
+	if main == null or main.hud == null or main.hud.overlay == null:
+		return
+	var c := point("View")
+	var r := 0.27 * model.px_per_metre()
+	draw_circle(c, r, Color(0.07, 0.055, 0.04), true, -1.0, true)
+	draw_arc(c, r, 0.0, TAU, 32, Color(0.55, 0.4, 0.22), maxf(1.0, r * 0.08), true)
+	FlightOverlay.draw_symbol(self, c, r * 0.6, FlightOverlay.mode, Color(1.0, 0.78, 0.36), Color(0.42, 0.33, 0.22))
