@@ -26,6 +26,9 @@ var recalled := false
 var _calm := 0.0
 var _fought := false
 var _last := Vector3.INF
+var _going: Array[Dictionary] = [] # fighters going aboard: {node, t} (stowed: they fly into the bay, shrinking)
+const STOW_TIME := 0.45
+const GROW_TIME := 0.35 # out of the bay: grows from nothing over this
 
 
 ## Fighters the carrier could put out now (aboard, not lost).
@@ -77,11 +80,16 @@ func recall() -> void:
 		f["target"] = null
 
 
-## Everything back aboard at once (a fold, a dock, a tow, the end of a run); nothing lost.
-func stow() -> void:
+## Everything back aboard (a fold, a dock, a tow, the end of a run); nothing lost. Each flies into the bay and shrinks
+## to nothing over STOW_TIME (no pop; the user, 2026-12-22: ships "should instead just shrink"); now: freed at once.
+func stow(now := false) -> void:
 	_last = Vector3.INF
 	for f in out:
-		(f["node"] as Node).queue_free()
+		var n: Node3D = f["node"]
+		if now or not n.visible:
+			n.queue_free()
+		else:
+			_going.append({"node": n, "t": 0.0, "s0": n.scale.x})
 	out.clear()
 	recalled = false
 	_fought = false
@@ -162,6 +170,15 @@ func step(delta: float) -> void:
 			f["vel"] = cv + main.ship.right() * side * 22.0 - _up() * 6.0 + main.ship.forward() * 10.0
 			node.show()
 		var pos := node.position
+		# drawn size: grows out of the bay, shrinks with distance like every other ship (FarSize), and into the bay
+		# coming home
+		var s := FarSize.model_k(pos.distance_to(cpos))
+		if f["mode"] == M.LAUNCH:
+			s *= smoothstep(0.0, GROW_TIME, float(f["t"]))
+		elif f["mode"] == M.HOME:
+			var r := maxf(3.0, _len() * 0.12)
+			s *= smoothstep(r, r * 4.0, pos.distance_to(_bay()))
+		node.scale = Vector3.ONE * maxf(s * float(Data.FIGHTER["scale"]), 0.001)
 		if pos.distance_to(cpos) > LOST:
 			node.queue_free()
 			out.remove_at(i)
@@ -204,6 +221,22 @@ func step(delta: float) -> void:
 	if out.is_empty():
 		recalled = false
 		_fought = false
+
+
+## Stowed fighters: into the bay, shrinking to nothing, then freed (every frame, in flight or not).
+func _process(delta: float) -> void:
+	if _going.is_empty() or main == null or main.ship == null:
+		return
+	for i in range(_going.size() - 1, -1, -1):
+		var o: Dictionary = _going[i]
+		var n: Node3D = o["node"]
+		o["t"] = float(o["t"]) + delta
+		var u := clampf(float(o["t"]) / STOW_TIME, 0.0, 1.0)
+		n.position = n.position.lerp(_bay(), 1.0 - exp(-delta * 8.0))
+		n.scale = Vector3.ONE * maxf(float(o["s0"]) * (1.0 - u * u), 0.001)
+		if u >= 1.0:
+			n.queue_free()
+			_going.remove_at(i)
 
 
 ## A velocity that brings a fighter to a place moving with velocity v, slowing as it gets there.

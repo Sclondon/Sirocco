@@ -11,13 +11,17 @@ extends Node
 ##   - Traders take a Wheel gate when it makes their trip shorter; some pirate groups lurk by the gates' mouths
 ##     (scripts/gates.gd; Claude's picks, 2026-12-21).
 ##   - Wrecks drift where they were lost; fly into one to salvage it (as before).
-##   - Ships live in a ring round the player: made 520-820 away, gone past 1150, a cap per kind.
+##   - Ships live in a ring round the player: made 840-1100 away, gone past 1250, a cap per kind: both past
+##     FarSize.GONE, where a ship is drawn at nothing, so none appears or vanishes in view (the user, 2026-12-22:
+##     "ships often pop in an out of existence, they should instead just shrink when they get too far away").
 ##   - Nothing starts during a fold (you fold past them), in orbit round a planet (pirates hold off outside it), or
-##     while another card or fight is on. Seen from afar by a glow in their engine colour that keeps a few pixels.
+##     while another card or fight is on. Far off a ship shrinks to a speck, a glow in its engine colour, which fades
+##     out by FarSize.GONE (_draw_far). A pirate leaving a fight flies off and shrinks away (depart); a wreck picked
+##     up shrinks to nothing over a moment (vanish).
 
-const SPAWN_MIN := 520.0
-const SPAWN_MAX := 820.0
-const DESPAWN := 1150.0
+const SPAWN_MIN := 840.0
+const SPAWN_MAX := 1100.0
+const DESPAWN := 1250.0
 const MAX_GROUPS := 2
 const MAX_TRADERS := 0 # the hailing traders are the lane traffic's now (scripts/lanes.gd); was 4
 const MAX_WRECKS := 2
@@ -38,6 +42,7 @@ var rng := RandomNumberGenerator.new()
 var _t_pirate := 4.0
 var _t_trader := 0.5
 var _t_wreck := 8.0
+var _going: Array[Dictionary] = [] # ships and wrecks on their way out of sight: {node, vel, layer} or {node, t, life}
 
 
 func _ready() -> void:
@@ -50,6 +55,8 @@ func step(delta: float) -> void:
 		return
 	_step_groups(delta)
 	_step_traders(delta)
+	_step_going(delta)
+	_draw_far()
 	if not enabled:
 		return
 	_t_pirate -= delta
@@ -66,7 +73,7 @@ func step(delta: float) -> void:
 	if _t_wreck <= 0.0:
 		_t_wreck = rng.randf_range(18.0, 30.0)
 		if main.derelicts.size() < MAX_WRECKS and rng.randf() < 0.5:
-			var p := _spot(400.0, 700.0, 1.0)
+			var p := _spot(FarSize.SPECK + FarSize.MODEL_FADE + 40.0, 860.0, 1.0)
 			if p != Vector3.INF:
 				_wreck(p)
 
@@ -78,6 +85,10 @@ func _free() -> bool:
 
 
 func clear() -> void:
+	for o in _going:
+		if is_instance_valid(o["node"]):
+			(o["node"] as Node).queue_free()
+	_going.clear()
 	for g in groups:
 		for p in g["ships"]:
 			p.queue_free()
@@ -147,7 +158,10 @@ func danger(p: Vector3) -> float:
 		d = 0.4 * pow(Data.system_danger(sys), 2.0) # (Sable, round the blue spice world, is pirate country: 1.3)
 	elif float(_lane(p)[0]) < 220.0:
 		d = 1.4
-	return d * (1.0 + minf((main.run.cargo_value() + main.run.cargo[Data.SPICE] * Data.good_base(Data.SPICE)) / 3000.0, 0.6)) # (pirates like a hold of spice)
+	var spice := 0.0
+	for g: int in Data.SPICES: # (every grade)
+		spice += main.run.cargo[g] * Data.good_base(g)
+	return d * (1.0 + minf((main.run.cargo_value() + spice) / 3000.0, 0.6)) # (pirates like a hold of spice)
 
 
 # ---------------------------------------------------------------- pirates
@@ -172,7 +186,7 @@ func _try_pirates() -> void:
 			var q: Vector3 = (sp[1] as Vector3) + Vector3(-f.z, 0.0, f.x) * rng.randf_range(170.0, 240.0) \
 				* (1.0 if rng.randf() < 0.5 else -1.0)
 			var dq := q.distance_to(main.ship.position)
-			if dq > SPAWN_MIN * 0.8 and dq < SPAWN_MAX * 1.3 and _clear(q, 60.0):
+			if dq > SPAWN_MIN and dq < SPAWN_MAX * 1.3 and _clear(q, 60.0):
 				p = q
 				prey = sp[0]
 				prey_at = [q]
@@ -200,7 +214,7 @@ func _try_pirates() -> void:
 			var along: Vector3 = ln[1]
 			var side := Vector3(-along.z, 0.0, along.x) * (1.0 if rng.randf() < 0.5 else -1.0)
 			var q: Vector3 = (ln[2] as Vector3) + side * rng.randf_range(170.0, 260.0)
-			if _clear(q, 60.0):
+			if _clear(q, 60.0) and q.distance_to(main.ship.position) > SPAWN_MIN: # (made out of sight only)
 				p = q
 				posts = [p]
 	elif not lurk and float(lane[0]) < 260.0 and rng.randf() < 0.6:
@@ -226,6 +240,7 @@ func _add_group(p: Vector3, n: int, posts: Array[Vector3], hunting: bool) -> voi
 		pr.slot = Vector3(j * 16.0, 0.0, j * 9.0)
 		main.add_child(pr)
 		_beacon(pr, PIRATE_GLOW)
+		pr.model.scale = Vector3.ONE * 0.001 # (made out of sight: _draw_far sizes it)
 		ships.append(pr)
 	groups.append({"ships": ships, "posts": posts, "post": 0, "hunting": hunting, "calm": 0.0, "aim": posts[0]})
 
@@ -298,7 +313,6 @@ func _step_groups(delta: float) -> void:
 		for p in ships:
 			p.cruise(delta, aim + p.slot, 0.45)
 			main._push_out(p, 5.0)
-	_beacons()
 
 
 # ---------------------------------------------------------------- traders
@@ -316,7 +330,7 @@ func _try_trader() -> void:
 		for j in 41:
 			var q := pa.lerp(pb, j / 40.0)
 			var d := q.distance_to(me)
-			if d > SPAWN_MIN * 0.8 and d < SPAWN_MAX and _clear(q, 30.0):
+			if d > SPAWN_MIN and d < SPAWN_MAX and _clear(q, 30.0):
 				picks.append(q)
 		if picks.is_empty():
 			continue
@@ -336,6 +350,7 @@ func _add_trader(p: Vector3, to: int) -> Node3D:
 	t.rotation.y = atan2(-to_v.x, -to_v.z)
 	main.add_child(t)
 	_beacon(t, TRADER_GLOW)
+	t.get_child(0).scale = Vector3.ONE * 0.001
 	traders.append({"node": t, "to": to, "wait": 0.0, "hailed": false, "via": _via(p, to), "in": false})
 	return t
 
@@ -419,6 +434,7 @@ func _via(p: Vector3, to: int) -> Dictionary:
 func _wreck(p: Vector3) -> void:
 	var d := Models.derelict()
 	d.position = p
+	d.visible = false # (made out of sight: _draw_far sizes it)
 	main.add_child(d)
 	main.derelicts.append(d)
 
@@ -460,27 +476,100 @@ func dev_spawn(k: int) -> void:
 
 # ---------------------------------------------------------------- seen from afar
 
-## A soft glow in the ship's engine colour that keeps a few pixels on screen however far away it is.
+## A soft glow in the ship's engine colour: its speck when far off (FarSize.light_k).
 func _beacon(n: Node3D, c: Color) -> void:
 	var b := Fx.sprite("glow", c * 1.6, 1.0)
 	b.name = "Beacon"
+	b.visible = false
 	n.add_child(b)
 
 
-func _beacons() -> void:
+## Where the ship stands for sizes: the player's ship, or the camera when the ship is hidden (the title).
+func _from() -> Vector3:
+	if main.ship != null and main.ship.visible:
+		return main.ship.position
+	return Vector3(main.cam.global_position.x, 0.0, main.cam.global_position.z)
+
+
+func _dist(from: Vector3, p: Vector3) -> float:
+	return main.gates.seen(from, p) if main.gates != null else from.distance_to(p)
+
+
+## Every frame: each ship's model scaled by FarSize.model_k and its speck by light_k (pirates met or not, traders,
+## ships on their way out), and wrecks shrunk the same (they have no speck). Cheap: a few sums per ship, a handful
+## of ships.
+func _draw_far() -> void:
+	var from := _from()
 	var cam_p := main.cam.global_position
 	for g in groups:
 		for p in g["ships"]:
-			_size_beacon(p, cam_p)
+			_size_ship(p, p.model, from, cam_p, 1.0)
+	for p in main.pirates:
+		_size_ship(p, p.model, from, cam_p, 1.0)
 	for t in traders:
-		_size_beacon(t["node"], cam_p)
+		var n: Node3D = t["node"]
+		_size_ship(n, n.get_child(0) as Node3D, from, cam_p, 1.0)
+	for d in main.derelicts:
+		var k := FarSize.model_k(_dist(from, d.position))
+		d.visible = k > 0.0
+		d.scale = Vector3.ONE * maxf(k, 0.001)
+	for o in _going:
+		if o.has("vel"):
+			var n: Node3D = o["node"]
+			var fade := clampf(1.0 - absf(float(o["layer"]) - main.layer_f), 0.0, 1.0) # (left on another layer)
+			_size_ship(n, (n as Pirate).model, from, cam_p, fade)
 
 
-func _size_beacon(n: Node3D, cam_p: Vector3) -> void:
+## Sizes one ship's model (m) and speck by its distance; fade: a share on top (0 hides it).
+func _size_ship(n: Node3D, m: Node3D, from: Vector3, cam_p: Vector3, fade: float) -> void:
+	var d := _dist(from, n.position)
+	if m != null:
+		var k := FarSize.model_k(d) * fade
+		m.visible = k > 0.0
+		m.scale = Vector3.ONE * maxf(k, 0.001)
 	var b := n.get_node_or_null("Beacon") as Node3D
-	if b == null:
-		return
-	var d := n.global_position.distance_to(cam_p)
-	var k := smoothstep(90.0, 220.0, d)
-	b.visible = k > 0.01
-	b.scale = Vector3.ONE * maxf(d * 0.045 * k, 0.01)
+	if b != null:
+		var l := FarSize.light_k(d) * fade
+		b.visible = l > 0.0
+		b.scale = Vector3.ONE * maxf(n.global_position.distance_to(cam_p) * FarSize.PX * l, 0.001)
+
+
+## A pirate that has left the fight (or got away): it flies on away from the ship, shrinking to a speck and to
+## nothing, and is freed there; nothing shoots it or is shot by it any more.
+func depart(p: Pirate) -> void:
+	var away := p.position - main.ship.position
+	away.y = 0.0
+	var f := p.forward()
+	if away.length() > 1.0 and f.dot(away.normalized()) < 0.3:
+		f = away.normalized() # (turned to fly off, not back through)
+	p.heading = atan2(-f.x, -f.z)
+	p.rotation.y = p.heading
+	_going.append({"node": p, "vel": f * maxf(p.max_speed, 30.0), "layer": Data.current_layer})
+
+
+## Something that must go while near (a wreck picked up): shrinks to nothing over t seconds where it is, then freed.
+func vanish(n: Node3D, t: float) -> void:
+	_going.append({"node": n, "t": t, "life": t, "s0": n.scale})
+
+
+func _step_going(delta: float) -> void:
+	var from := _from()
+	for i in range(_going.size() - 1, -1, -1):
+		var o: Dictionary = _going[i]
+		var n: Node3D = o["node"]
+		if not is_instance_valid(n):
+			_going.remove_at(i)
+			continue
+		if o.has("vel"):
+			n.position += (o["vel"] as Vector3) * delta
+			n.position.y = Data.layer_y(int(o["layer"]), main.layer_f)
+			if _dist(from, n.position) > FarSize.GONE + 20.0 or absf(float(o["layer"]) - main.layer_f) >= 1.0:
+				n.queue_free()
+				_going.remove_at(i)
+			continue
+		o["life"] = float(o["life"]) - delta
+		var k := clampf(float(o["life"]) / maxf(float(o["t"]), 0.001), 0.0, 1.0)
+		n.scale = (o["s0"] as Vector3) * maxf(k * k, 0.001)
+		if k <= 0.0:
+			n.queue_free()
+			_going.remove_at(i)

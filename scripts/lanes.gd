@@ -19,8 +19,10 @@ extends Node3D
 ##     assets/models/outposts/<kind>.glb replaces the placeholder of that kind by name.
 ## Numbers, kinds, colours and placement are Claude's picks (2026-12-21); house engine colours from DESIGN.md's houses.
 
-const NEAR := 320.0 # ships within this of the player are full models
-const MAX_NEAR := 12
+const MAX_NEAR := 16 # at most this many full models (the nearest; FarSize says how big each is drawn)
+const CAP_EASE := 60.0 # past the cap's cut a model shrinks out over this many metres, its speck standing in
+const DOCK_EASE := 30.0 # a ship going into its route's end planet shrinks to nothing over this, to the drawn surface
+const PORTAL_ONLY := 1 << 18 # render layer 19: seen by the gate portal's camera only (Main's camera leaves it out)
 const SPLIT := 1300.0 # beyond this from the camera a group is drawn as one light (a convoy as one bigger one)
 const TRADER_COL := Color(1.0, 0.75, 0.35)
 const FREIGHT_COL := Color(1.0, 0.9, 0.72)
@@ -79,6 +81,8 @@ var _buckets := {} # colour key -> {mm, mi}
 var _pool := {} # model|colour -> Array[Node3D]
 var _house_mats := {} # house -> its outposts' one material
 var _near_count := 0
+var _reach := 1.0 # how far specks show, times FarSize's (longer at fold speed)
+var _cut := 0.0 # the cap's cut, eased
 var _fire_t := 0.0
 var _frame := 0
 
@@ -91,6 +95,8 @@ func build() -> void:
 	_build_outposts()
 	_place_members()
 	_slot_lights()
+	if main.cam != null:
+		main.cam.set_cull_mask_value(19, false) # (PORTAL_ONLY)
 
 
 # ---------------------------------------------------------------- routes
@@ -497,7 +503,7 @@ func _patrols(delta: float) -> void:
 			continue
 		if g["kind"] == "convoy" or g["kind"] == "spice":
 			# escorts keep station and shoot pirates that come within reach of the convoy
-			if fire and (g["p"] as Vector3).distance_to(main.ship.position) < 1400.0:
+			if fire and (g["p"] as Vector3).distance_to(main.ship.position) < FarSize.GONE: # (only where they can be seen)
 				var pr := _pirates_near(g["p"], 160.0)
 				if pr != null:
 					_shoot(g, pr)
@@ -506,7 +512,7 @@ func _patrols(delta: float) -> void:
 			continue
 		var fr := _group_frame(g)
 		var p: Vector3 = fr[0]
-		if p.distance_to(main.ship.position) > 1400.0:
+		if p.distance_to(main.ship.position) > FarSize.GONE: # (only fights that can be seen)
 			continue
 		var target: Pirate = g["chase"] if g["chase"] != null and is_instance_valid(g["chase"]) else null
 		if target == null:
@@ -573,23 +579,47 @@ func _process(delta: float) -> void:
 		step(delta) # the title and menus: keep it moving (Main._fly steps it in flight)
 	_patrols(delta)
 	var cam_p := main.cam.global_position
-	var me := main.ship.position if main.ship.visible else cam_p
+	var me := main.ship.position if main.ship.visible else Vector3(cam_p.x, 0.0, cam_p.z)
 	if main.gates != null:
 		me -= main.gates.cam_shift
-	# who is near enough to be a full model
+	_frame += 1
+	# at fold speed specks show from further off, so ships grow out of nothing instead of bursting up ahead
+	var flying := main.state == Main.S.FLY and main.ship.visible
+	_reach = move_toward(_reach, FarSize.reach_for(main.ship.speed) if flying else 1.0, delta * 1.5)
+	# each group's frame of drawing: its layer's share and height, and its system's shrink where it is
+	for gi in groups.size():
+		var g: Dictionary = groups[gi]
+		if (gi + _frame) % 15 == 0 or not g.has("sys"):
+			g["sys"] = _sys_at(g["p"], int(g["layer"])) # (re-checked every 15 frames, a few at a time)
+		_group_view(g)
+	# every ship of a near group: its drawn place, distance, and shares as a model and as a speck
 	var near: Array = []
+	var pick := FarSize.SPECK + FarSize.MODEL_FADE # (no model past this: it has shrunk to nothing)
 	for g in groups:
-		if main.state != Main.S.FLY or int(g["layer"]) != Data.current_layer or (g["p"] as Vector3).distance_to(me) > NEAR + 90.0:
+		if not g["near"] or float(g["lf"]) <= 0.0:
 			continue
+		var live := main.state == Main.S.FLY and float(g["lf"]) > 0.0
 		for m in g["members"]:
-			var d: float = (m["pos"] as Vector3).distance_to(me)
-			if d < NEAR and main.state == Main.S.FLY:
+			var dp := _drawn_at(g, m["pos"])
+			m["dp"] = dp
+			var d := main.gates.seen(me, dp) if main.gates != null else me.distance_to(dp)
+			m["d"] = d
+			m["dock"] = _dock_k(g, m["pos"])
+			if live and d < pick and float(m["dock"]) > 0.0:
 				near.append([d, m, g])
 	near.sort_custom(func(x, y): return x[0] < y[0])
-	near.resize(mini(near.size(), MAX_NEAR))
+	# a cap on full models: past the MAX_NEAR-th nearest they shrink out over CAP_EASE (a cut that moves smoothly),
+	# so the ones dropped are the farthest, already small, and they stay as specks
+	var want_cut := pick
+	if near.size() > MAX_NEAR:
+		want_cut = maxf(float(near[MAX_NEAR - 1][0]) + CAP_EASE * 0.5, FarSize.NEAR)
+	_cut = want_cut if _cut <= 0.0 else move_toward(_cut, want_cut, delta * 400.0)
 	var keep := {}
 	for e in near:
-		keep[e[1]] = true
+		var cf := 1.0 - smoothstep(_cut - CAP_EASE, _cut, float(e[0]))
+		(e[1] as Dictionary)["cap"] = cf
+		if cf > 0.0 and keep.size() < MAX_NEAR + 4:
+			keep[e[1]] = true
 	for g in groups:
 		if not g.get("had", false):
 			continue
@@ -600,25 +630,98 @@ func _process(delta: float) -> void:
 					g["had"] = true
 				else:
 					_release(m)
-	_near_count = near.size()
+	_near_count = keep.size()
 	for e in near:
 		var m: Dictionary = e[1]
 		var g: Dictionary = e[2]
+		if not keep.has(m):
+			continue
 		g["had"] = true
 		if m["node"] == null:
 			m["node"] = _take(m["model"], m["col"])
 		var n: Node3D = m["node"]
-		n.position = m["pos"]
+		n.position = m["dp"]
 		var f: Vector3 = m["fwd"]
 		n.rotation.y = atan2(-f.x, -f.z)
-		if (_frame + int(n.get_instance_id())) % 10 == 0:
-			n.visible = not _inside_planet(n.position) # (docking into a planet; checked every 10 frames)
-		if g["kind"] == "trader" and not g["hailed"] and main.traffic != null and main.traffic.enabled \
-				and float(e[0]) < main.traffic.hail * _reach_k() and main.traffic._free():
+		var s := FarSize.model_k(float(e[0])) * float(m["cap"]) * float(g["lf"]) * float(g["ke"]) * float(m["dock"])
+		n.scale = Vector3.ONE * maxf(s, 0.001)
+		# sized by the distance through a live gate mouth when that is shorter: then it is drawn for the portal's view
+		# only, so the main view doesn't show it full size far off beyond the mouth
+		_portal_only(n, float(e[0]) < (m["dp"] as Vector3).distance_to(me) - 1.0)
+		if g["kind"] == "trader" and not g["hailed"] and int(g["layer"]) == Data.current_layer and main.traffic != null \
+				and main.traffic.enabled and (m["pos"] as Vector3).distance_to(me) < main.traffic.hail * _reach_k() \
+				and main.traffic._free():
 			g["hailed"] = true
 			main.meet_trader(n)
-	_draw_lights(cam_p)
+	_draw_lights(cam_p, me)
 	_draw_outposts(delta)
+
+
+## Puts a model on the portal camera's layer only (thru), or back on the ordinary one; only when it changes.
+func _portal_only(n: Node3D, thru: bool) -> void:
+	if bool(n.get_meta("thru", false)) == thru:
+		return
+	n.set_meta("thru", thru)
+	for v in n.find_children("*", "VisualInstance3D", true, false):
+		(v as VisualInstance3D).layers = PORTAL_ONLY if thru else 1
+
+
+## Group g's view this frame: "lf" its layer's share (1 on the layer flown, fading over a switch), "lift" its layer's
+## height, "ke" its system's shrink where it is (blended in from the edge of the system's reach, so a ship flying
+## into a system that is drawn small shrinks into it smoothly instead of jumping), "c" that system's star.
+func _group_view(g: Dictionary) -> void:
+	var sys: int = g["sys"]
+	g["lf"] = clampf(1.0 - absf(float(g["layer"]) - main.layer_f), 0.0, 1.0)
+	g["lift"] = Data.layer_y(int(g["layer"]), main.layer_f)
+	var ke := 1.0
+	var c := Vector3.ZERO
+	if sys >= 0:
+		c = Data.system_pos(sys)
+		var r := Data.system_reach(sys)
+		var q: Vector3 = g["p"]
+		var dc := Vector2(q.x - c.x, q.z - c.z).length()
+		ke = lerpf(1.0, main.sys_scale[sys], smoothstep(r, r * 0.8, dc))
+	g["ke"] = ke
+	g["c"] = c
+
+
+## Where a ship of group g at true place p is drawn (its system's shrink and its layer's height).
+func _drawn_at(g: Dictionary, p: Vector3) -> Vector3:
+	var c: Vector3 = g["c"]
+	var dp := c + (p - c) * float(g["ke"]) if int(g["sys"]) >= 0 else p
+	dp.y += float(g["lift"])
+	return dp
+
+
+## A ship at a route's end planet goes into it: drawn shrinking to nothing as it reaches the planet's drawn surface
+## (and growing out of it setting off), 1 elsewhere. Only the two ends of its route are checked.
+func _dock_k(g: Dictionary, p: Vector3) -> float:
+	var r: Dictionary = routes[g["route"]]
+	if g["free"] != Vector3.INF or r["loop"]:
+		return 1.0
+	if not r.has("ends"):
+		var pts: Array[Vector3] = r["pts"]
+		r["ends"] = [_planet_at(pts[0]), _planet_at(pts[pts.size() - 1])]
+	var k := 1.0
+	for i: int in r["ends"]:
+		if i < 0:
+			continue
+		var c := Data.planet_pos(i)
+		var dd := p.distance_to(c)
+		if dd > Data.planet_radius(i) + DOCK_EASE * 2.0:
+			continue
+		# in the planet's drawn size: true place to its centre over drawn radius (both shrink with the system alike)
+		var rd := Data.planet_radius(i) * main.planet_k[i] / maxf(float(g["ke"]), 0.001)
+		k = minf(k, smoothstep(rd, rd + DOCK_EASE, dd))
+	return k
+
+
+## The planet whose centre is at p (a route's end), or -1.
+func _planet_at(p: Vector3) -> int:
+	for i in Data.PLANETS.size():
+		if Data.planet_pos(i).distance_to(p) < 0.5:
+			return i
+	return -1
 
 
 ## The system whose reach p is in on layer l, or -1 (Data.system_at only knows the layer flown).
@@ -633,15 +736,6 @@ func _sys_at(p: Vector3, l: int) -> int:
 func _reach_k() -> float:
 	return float(main.call("reach_k")) if main.has_method("reach_k") else main.ship_size()
 
-
-func _inside_planet(p: Vector3) -> bool:
-	var s := Data.system_at(p)
-	if s < 0:
-		return false
-	for i in Data.PLANETS.size():
-		if Data.planet_system(i) == s and p.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + 6.0:
-			return true
-	return false
 
 
 ## Where p is drawn: pulled in toward its star as that system is drawn shrunk; INF where the system is only a point.
@@ -697,18 +791,7 @@ func _slot_lights() -> void:
 		b["buf"] = buf
 
 
-func _draw_lights(cam_p: Vector3) -> void:
-	_frame += 1
-	for gi in groups.size():
-		var g: Dictionary = groups[gi]
-		if (gi + _frame) % 15 == 0 or not g.has("sys"):
-			g["sys"] = _sys_at(g["p"], int(g["layer"])) # (re-checked every 15 frames, a few at a time)
-		var sys: int = g["sys"]
-		# another layer's ships are not there; over a switch the two layers' slide past at their drawn heights
-		g["vis"] = absf(float(g["layer"]) - main.layer_f) < 1.0 and (sys < 0 or main.stars[sys].visible)
-		g["lift"] = Data.layer_y(int(g["layer"]), main.layer_f)
-		g["k"] = main.sys_scale[sys] if sys >= 0 else 1.0
-		g["c"] = Data.system_pos(sys) if sys >= 0 else Vector3.ZERO
+func _draw_lights(cam_p: Vector3, me: Vector3) -> void:
 	for b in _buckets.values():
 		var buf: PackedFloat32Array = b["buf"]
 		var list: Array = b["list"]
@@ -722,16 +805,26 @@ func _draw_lights(cam_p: Vector3) -> void:
 				continue # (already hidden in the group's one light)
 			var sz := 0.0
 			var p := Vector3.ZERO
-			if g["vis"] and m["node"] == null:
-				var k: float = g["k"]
-				var c: Vector3 = g["c"]
-				if g["near"]:
-					p = c + ((m["pos"] as Vector3) - c) * k
-					sz = maxf(cam_p.distance_to(p) * 0.012, 2.0)
+			var share := float(g["lf"]) * float(g["ke"])
+			if share > 0.0:
+				if near:
+					# its speck: growing in as its model shrinks out (and standing in for a model the cap dropped)
+					var d: float = m["d"]
+					var l := FarSize.light_k(d, _reach)
+					if d < FarSize.SPECK + FarSize.MODEL_FADE:
+						var cf: float = m.get("cap", 1.0) if m["node"] != null else 0.0
+						l = maxf(l, 1.0 - cf)
+					l *= share * float(m["dock"])
+					if l > 0.001:
+						p = m["dp"]
+						sz = cam_p.distance_to(p) * FarSize.PX * l
 				elif m["lead"]:
-					p = c + ((g["p"] as Vector3) - c) * k
-					sz = maxf(cam_p.distance_to(p) * 0.012, 2.0) * (1.0 + 0.25 * ((g["members"] as Array).size() - 1))
-				p.y += float(g["lift"])
+					# far off: the group as one light, a convoy's bigger
+					p = _drawn_at(g, g["p"])
+					var d := main.gates.seen(me, p) if main.gates != null else me.distance_to(p)
+					var l := FarSize.light_k(d, _reach) * share
+					if l > 0.001:
+						sz = cam_p.distance_to(p) * FarSize.PX * l * (1.0 + 0.25 * ((g["members"] as Array).size() - 1))
 			m["zero"] = sz == 0.0
 			var o := j * 12
 			buf[o] = sz

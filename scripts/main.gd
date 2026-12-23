@@ -1885,7 +1885,8 @@ func _step_pirates(delta: float) -> void:
 			continue
 		var dist := p.position.distance_to(ship.position)
 		if dist > 450.0 or (p.leaving and dist > 260.0):
-			p.queue_free()
+			# out of the fight: it flies on and shrinks away out of sight (Traffic.depart), no longer shooting or shot
+			traffic.depart(p)
 			pirates.remove_at(i)
 			if pirates.is_empty() and not p.leaving:
 				hud.toast("check", "")

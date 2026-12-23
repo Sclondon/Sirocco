@@ -573,6 +573,35 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   encounter, takes every choice and takes the phone stills. Words and layout Claude's.
   No timer (`Main.next_encounter` is unused, kept for old tools).
   `traffic.enabled = false` (tools) stops meetings and new ships. Numbers in DESIGN.md, Claude's picks.
+- **Other ships shrink with distance, never pop** (the user, 2026-12-22: "ships often pop in an out of existence,
+  they should instead just shrink when they get too far away"). One curve, `scripts/far_size.gd` (`FarSize`), for
+  every ship the player doesn't fly, by its distance from the player's ship (through a live gate mouth too,
+  `Gates.seen`, like the outposts):
+  - True size within `NEAR` (300), where fights, hails and fighters happen.
+  - The model then shrinks by the same ratio per metre to 0.25 at `SPECK` (520), then to nothing 60 m further.
+  - A speck grows in over the same stretch: a glow in its engine colour, a steady few pixels. It holds to
+    `LIGHT_FULL` (640) and fades to nothing by `GONE` (820). Lane traffic's specks reach up to 3x further at fold
+    speed (`FarSize.reach_for`, eased), so ships grow out of nothing ahead instead of bursting up.
+  Ships are only made or removed out of sight:
+  - Traffic makes ships 840-1100 away and removes them past 1250. A lane ambush that would land nearer is not moved
+    there.
+  - Wrecks are made past 620 and are hidden until sized.
+  - A pirate leaving a fight (past 450, or 260 paid off) goes to `Traffic.depart`: it flies on, shrinking, and is
+    freed past GONE, no longer shooting or shot.
+  - A wreck taken aboard shrinks to nothing over 0.35 s (`Traffic.vanish`).
+  - Fighters grow out of the bay over 0.35 s, shrink into it coming home, and on a fold or dock fly into it and
+    shrink over 0.45 s (`Wing.stow`).
+  - Lane ships (`Lanes._process`): up to `MAX_NEAR` (16) full models. Past the 16th nearest, the cap's cut eases,
+    so the ones dropped are the farthest and shrink into their specks.
+  - A lane ship in a system drawn shrunk is drawn in it, its shrink blended in from the edge of the system's reach
+    (no jump at the edge).
+  - A layer switch fades the old layer's ships out and the new one's in.
+  - A ship going into its route's end planet shrinks to nothing at the planet's drawn surface (`_dock_k`).
+  - A lane ship sized through a gate mouth is drawn on render layer 19 (`PORTAL_ONLY`, left out of Main's camera),
+    so only the portal shows it.
+  Patrol and escort fights happen only within GONE (their flashes are seen). Measured by `tools/pop_check.gd` (lane
+  at cruise with fighters out, a fold, a fight, pirates paid off, a fold with fighters out, a wreck): 0 ships going
+  between nothing and more than 3 px in a frame. Numbers Claude's.
 - **Decision: Wheel gates are seamless portals** (the user, 2026-12-21: "The wheel ship needs to be a much longer
   tube", "They should act as shortcuts between systems", "Rather than docking its a tube you fly through", "It needs
   like a portal non euclidean feature"). `scripts/gates.gd` (`Main.gates`): the Wheel's model (`spacing_guild.glb`,
@@ -636,7 +665,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   GOODS row's `grade`, `fuel` (tank units a crate) and `from`; `Data.spice_source(g)`, `spice_markup(p, g)` by
   `SPICE_CURVE`, `fuel_per(g)`, `is_spice(g)`. `RunState.fill` / `fill_cost` / `can_fill` / `fuel_grade(p)` share one
   walk (`_fill`): hold spice lowest grade first, then the grade cheapest per tank unit at that port. Numbers and sums
-  in DESIGN.md "Three grades" (`tools/spice_sums.gd`). Traffic's pirate loot still reads only `cargo[Data.SPICE]`.
+  in DESIGN.md "Three grades" (`tools/spice_sums.gd`). Pirates weigh every grade in the hold (`Traffic`, danger).
 - **The economy and the galactic market** (the user, 2026-12-22: "there needs to be some kind of galactic market
   place panel, where you can see market place graphs of the economy"). How prices work (`RunState.price`): a good's
   base (`Data.GOODS`) x the port's lean (cheap 0.55, dear 1.75, spice by `spice_markup`) x the port's own factor
