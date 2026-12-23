@@ -374,6 +374,10 @@ func _hook_tree(n: Node) -> void:
 
 
 func _on_node(n: Node) -> void:
+	# a node can reach here twice (node_added and the first walk of the tree): hook it once, or its sounds play double
+	if n.has_meta("_sound_hooked"):
+		return
+	n.set_meta("_sound_hooked", true)
 	if n is BaseButton:
 		var b := n as BaseButton
 		if not b.pressed.is_connected(_on_button):
