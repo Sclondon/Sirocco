@@ -6,7 +6,7 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_always, cull_back;
 
-uniform sampler2D albedo : source_color, filter_nearest;
+uniform sampler2D albedo : source_color, filter_linear_mipmap; // painted goods textures (v2): smooth, mipmapped
 uniform vec4 glow_col : source_color = vec4(0.5, 0.9, 1.0, 1.0);
 uniform float bright = 1.0;   // raised while the good is picked
 uniform float alpha = 0.78;
