@@ -910,6 +910,17 @@ func _step_tray() -> void:
 		_header_dy = 0.0
 	_set_slim(on)
 	_header_under(on and _exchange.flip())
+	# under the hand its frame is the tray's: no padding of its own (the planet's cards get the height)
+	if on and _exchange.flip():
+		if not _header.has_theme_stylebox_override("panel"):
+			var sb := StyleBoxEmpty.new()
+			sb.content_margin_left = 20.0
+			sb.content_margin_right = 20.0
+			sb.content_margin_top = 2.0
+			sb.content_margin_bottom = 10.0
+			_header.add_theme_stylebox_override("panel", sb)
+	elif _header.has_theme_stylebox_override("panel"):
+		_header.remove_theme_stylebox_override("panel")
 	if on:
 		var k := _exchange.tray_k()
 		_header_dy = (1.0 - k) * _exchange.tray_from()

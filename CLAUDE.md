@@ -1089,13 +1089,17 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   top, which feels more natural for a card game"; it replaced their "your cargo is on top, and the planets items
   below"). `TradeExchange.HOLD_TOP` false, `flip()` while upright: top to bottom the planet's cards (from `TOP_SAFE`
   40 down, taken ones come down toward the line), its name, the deal row, your hand standing in its tray on the lip
-  (`HAND_MAX_FLIP` 0.46 of the room), the sets and sort keys with your emblem and parts just over the readouts, PortUI's
-  header as the tray's lower rim (`PortUI._header_under` moves it under the page on that page only), the tabs. Cards
+  (`HAND_MAX_FLIP` 0.37 of the room, so six of the planet's cards stay ~100 px wide; its two rows may overlap
+  `ROW_OVERLAP` 7%), the sets and sort keys with your emblem and parts just over the readouts, PortUI's header as the
+  tray's lower rim with no padding of its own (`PortUI._header_under` moves it under the page on that page only), the tabs. Cards
   going out rise toward the line (set names over them); pulls up sell, down buy; the tray comes up from under the
   screen in the entrance (`tray_from`), the planet's cards come down out of the planet face down and turn over.
   Sideways stays hand left, planet right (Claude's pick: top and bottom leaves too little height at 844x390).
   **The view rolls half round** (`PortView.FLIP`): over the last `ROLL_TIME` (1.4 s) of the landing's drop (it reads
-  Main's `_land`, `_land_dir`, `_land_t`), finished by the ease in if a tap skipped it, rolled back over the ease out
+  Main's `_land`, `_land_dir`, `_land_t`; the landing is this screen's owner's since 2026-12-23), carrying the camera
+  all the way to the docked view, so the planet is overhead before the cards deal and nothing swings after (the
+  coordinator's "Best if the roll itself brings it there"); the tow fades out over the drop (card_tow); finished by
+  the ease in if a tap skipped it, rolled back over the ease out
   with the lift-off; the pose is solved for the mirrored crest and rolled, so the planet hangs from the top with its
   lower edge just over the deal row (`split_y` is the row's top); other pages `CREST_FLIP` 0.45. Stars and haze are
   upside down there. Stills `card_trade_shots.gd --hands=2,7,10 --tables=3,6`. Layout numbers Claude's.

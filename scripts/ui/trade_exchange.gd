@@ -58,7 +58,8 @@ const LIP_KEY := 96.0 # the sort and sets keys at the lip's ends
 const LIP_H := 30.0 # the tray's front lip
 const TRAY_PAD := 26.0 # the tray's sides (clear of the frame's posts)
 const HAND_MAX := 0.4 # the tray never takes more than this share of the page's free height (the planet's cards keep the rest)
-const HAND_MAX_FLIP := 0.46 # (planet on top: the hand near the thumbs, larger)
+const HAND_MAX_FLIP := 0.37 # (planet on top: the hand near the thumbs; the planet's six cards keep ~100 px wide)
+const ROW_OVERLAP := 0.07 # (planet on top) the planet's second row may cover this share of the first's foot
 const BOT_BAND := LIP_KEY + 10.0 # (planet on top) the sets and sort keys' band under the lip, over the rim
 const TOP_SAFE := 40.0 # (planet on top) clear over the planet's cards: a phone's status bar or notch
 const HAND_STEP := 0.36 # the tray is sized so a full hold's cards stand this share of a card apart
@@ -714,10 +715,15 @@ func _lay_table() -> void:
 	var rows := maxi(1, ceili(float(n) / per))
 	var top := TOP_SAFE if flip() else 0.0
 	var ch := minf((h - top - GAP * (rows - 1)) / (rows + TAKE), CARD_H_MAX)
+	var pitch_k := 1.0 # a row's pitch, a share of (ch + GAP)
+	if flip() and rows > 1: # a little overlap between the rows buys a bigger card
+		ch = minf((h - top) / (rows + TAKE - ROW_OVERLAP * (rows - 1)), CARD_H_MAX)
+		pitch_k = (1.0 - ROW_OVERLAP) * ch / (ch + GAP)
 	var cw := ch * CARD_W
 	if per * cw + (per - 1) * GAP > w:
 		cw = (w - (per - 1) * GAP) / per
 		ch = cw / CARD_W
+		pitch_k = 1.0
 	_table_ch = ch
 	for i in _tcards.size():
 		var t := _tcards[i]
@@ -729,7 +735,7 @@ func _lay_table() -> void:
 		var x0 := (w - (in_row * (cw + GAP) - GAP)) * 0.5
 		var y := TAKE * ch + r * (ch + GAP) - (TAKE * ch if take.has(i) else 0.0)
 		if flip(): # (hanging from the planet: taken ones come down toward the line)
-			y = top + r * (ch + GAP) + (TAKE * ch if take.has(i) else 0.0)
+			y = top + r * (ch + GAP) * pitch_k + (TAKE * ch if take.has(i) else 0.0)
 		t.size = Vector2(cw, ch)
 		t.pivot_offset = t.size * 0.5
 		t.set_meta("home", Vector2(x0 + (i % per) * (cw + GAP), y))

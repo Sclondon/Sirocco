@@ -49,6 +49,7 @@ var _key := Vector4.ZERO # the last solve's inputs and answer (it only changes w
 var _ab := Vector2.ZERO
 var _roll := 0.0 # the roll on the camera now (0 .. PI)
 var _roll_from := 0.0 # the roll when the docked view started (a skipped landing's part roll)
+var _line := 0.383 # the deal row's last place (share of height), for the pose solved while landing
 
 
 func _init() -> void:
@@ -87,7 +88,9 @@ func _process(delta: float) -> void:
 			_in = 0.0
 			_i = m.docked_at
 			_roll_from = _roll
-			_from = _rolled(m.cam.global_transform, -_roll) # (unrolled; the roll is eased on its own)
+			# (unrolled; the roll is eased on its own. After a landing's roll, from where that left the camera: Main's
+			# chase camera has moved it again this frame)
+			_from = _rolled(_last if _roll > 0.0 else m.cam.global_transform, -_roll)
 		_in += delta
 		_t += delta
 		_out = -1.0
@@ -137,9 +140,14 @@ func _land_roll(m: Main) -> void:
 		return
 	var left: float = (1.0 - m._land_t) * m.land_time # seconds of the drop to go
 	var u := clampf(1.0 - left / ROLL_TIME, 0.0, 1.0)
-	_roll = PI * _smoother(u)
+	var e := _smoother(u)
+	_roll = PI * e
 	if _roll > 0.0:
-		m.cam.global_transform = _rolled(m.cam.global_transform, _roll)
+		# the roll carries the camera all the way to the docked view, so the planet is overhead when the port opens
+		# and nothing swings after it (the coordinator: "Best if the roll itself brings it there")
+		_i = m._land
+		_last = _rolled(_blend(m, m.cam.global_transform, pose(m, m._land), e), _roll)
+		m.cam.global_transform = _last
 
 
 ## A camera turned by a about its own view axis.
@@ -215,7 +223,10 @@ func pose(m: Main, i: int) -> Transform3D:
 	var line := -1.0
 	if port != null and port.visible and port._exchange != null:
 		line = port._exchange.split_y()
+	if line <= 0.0 and FLIP and m._land >= 0 and portrait:
+		line = _line * vp.y # (landing: the row isn't up yet; where it last was)
 	if line > 0.0:
+		_line = line / maxf(vp.y, 1.0)
 		_crest = clampf(line / maxf(vp.y, 1.0) + BELOW_LINE, 0.3, 0.8)
 		if FLIP: # (rolled after: solved for the mirrored place, the lower edge just over the line)
 			_crest = clampf(1.0 - (line / maxf(vp.y, 1.0) - BELOW_LINE), 0.2, 0.8)
