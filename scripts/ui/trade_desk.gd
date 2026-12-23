@@ -8,7 +8,7 @@ extends Control
 ## shader through orthographic cameras in a few little views that share one world and are redrawn only on a change:
 ## - "foot": the desk under the lip (the three keys' housings, the money and hold glasses, the globe's collar);
 ## - the spice globe: FuelBubble's quad (the flight desk's), over the collar, its liquid's range fitted to the part that
-##   shows over the trade key (GLOBE_EMPTY);
+##   shows over the trade key (_globe_level: empty a thin layer just over the key, the tank's share by height above);
 ## - "front": the trade key, its trim and the globe's claws, over the globe;
 ## - "tray": the lip with its card lamps, and the tray behind the hand (felt bed, posts, the arched rim);
 ## - the round keys, each in its own small view: the deal row's leave and accept, the lip's sets and sort.
@@ -27,7 +27,7 @@ const FRONT := ["KeyTrade", "TradeTrim", "Claws"]
 const ROUND := {"KeyLeave": 3, "KeyAccept": 4, "KeySets": 5, "KeySort": 6} # own views (render layers)
 const PAGE_KEYS := ["KeyTrade", "KeyYard", "KeyShips"] # by PortUI's tab number
 const SYMBOLS := {"KeyYard": "wrench", "KeyTrade": "market", "KeyShips": "ship", "KeyLeave": "leave", "KeyAccept": "check"}
-const SYMBOL_K := {"KeyTrade": 0.5, "KeyYard": 0.66, "KeyShips": 0.66, "KeyLeave": 0.4, "KeyAccept": 0.48} # m across
+const SYMBOL_K := {"KeyTrade": 0.74, "KeyYard": 0.66, "KeyShips": 0.66, "KeyLeave": 0.4, "KeyAccept": 0.48} # m across
 const TEAL := Color(0.45, 0.97, 0.87)
 const LAMP_ON := Color(1.0, 0.62, 0.25)
 const LAMP_FREE := Color(0.12, 0.28, 0.25)
@@ -38,7 +38,7 @@ const CERAMIC_WARM := Color(1.2, 1.1, 0.95)
 const ACCEPT_LIT := Color(0.05, 0.22, 0.18) # the accept key's glass when a deal can be made (accept_lit)
 const SINK := 0.06 # m a pressed key goes down
 const SPLIT := 2.02 # m: the foot's view ends here, the tray's begins (just under the lip)
-const GLOBE_EMPTY := 0.55 # the share of the ball the liquid fills with the tank empty: its surface just over the key
+const GLOBE_EMPTY_OVER := 0.12 # m over the trade key's top (with its bezel) where the liquid stands with the tank empty
 ## A world's look on the ceramic (Skins: desert, glass, iron), as a tint
 const TINTS := {"desert": Color(1, 1, 1), "glass": Color(0.86, 0.93, 1.06), "iron": Color(0.74, 0.76, 0.8)}
 
@@ -500,10 +500,20 @@ func _process(delta: float) -> void:
 	var g: Array = layout["globe"]
 	bubble.step(delta, to_canvas(Vector2(g[0], g[1])), float(g[2]) * foot_u(), main)
 	# the liquid's range fitted to what shows over the trade key: empty a thin layer at its top, full the whole ball
-	bubble.mat.set_shader_parameter(&"level", GLOBE_EMPTY + (1.0 - GLOBE_EMPTY) * bubble._level if bubble._level > 0.003 else 0.0)
+	bubble.mat.set_shader_parameter(&"level", _globe_level(bubble._level) if bubble._level > 0.003 else 0.0)
 	if main.run != null:
 		set_money(main.run.gold)
 		set_hold(main.run.hand.size(), main.run.capacity())
+
+
+## The tank's share (0..1) as the ball's volume share, so that the liquid's surface moves evenly in height over the part
+## of the globe that shows above the trade key (FuelBubble's level is a share of the ball's volume).
+func _globe_level(tank: float) -> float:
+	var g: Array = layout["globe"]
+	var d: Array = layout["dome"]
+	var y0 := clampf((float(d[1]) + float(d[3]) + GLOBE_EMPTY_OVER - float(g[1])) / float(g[2]), -1.0, 0.9)
+	var y := y0 + (1.0 - y0) * clampf(tank, 0.0, 1.0)
+	return (y + 1.0) * (y + 1.0) * (2.0 - y) / 4.0
 
 
 ## A soft teal glow under the lit key's inlay.

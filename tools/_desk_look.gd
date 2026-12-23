@@ -113,5 +113,5 @@ func _run() -> void:
 	await RenderingServer.frame_post_draw
 	var s := DisplayServer.window_get_size()
 	root.get_texture().get_image().save_png("%s/desk_%dx%d.png" % [out, s.x, s.y])
-	print("SHOT ", s)
+	print("SHOT ", s, " level ", desk.bubble._level, " fuel ", main.run.fuel / main.run.fuel_max())
 	quit()

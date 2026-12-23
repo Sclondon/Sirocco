@@ -287,9 +287,9 @@ ARCH_SIDE, ARCH_TOP = 4.40, 5.20  # the tray's top edge (its arch's underside) a
 RIM = 0.09       # the arch: one bronze rail (the coordinator: "a clean single bronze rim with the felt behind")
 POST = 0.2       # the tray's side posts
 # the spice globe (FuelBubble, drawn in 2D over the picture): as large as the user drew it (~125 px of 390), its top
-# just under the lip, its upper ~57% over the trade key's hump
-GLOBE_C, GLOBE_R = (MID, 0.86), 1.1
-DOME_RX, DOME_RY, DOME_V = 1.45, 0.36, 0.33  # the trade key: a stadium's top half over a block, base at BASE
+# just under the lip, its upper ~40% over the trade key (the user drew the key as the big hump: it comes first)
+GLOBE_C, GLOBE_R = (MID, 0.97), 1.0
+DOME_RX, DOME_RY, DOME_V = 1.65, 0.5, 0.6  # the trade key: a full domed hump (top ~1.1 m, ~y 578 of 638), base at the foot
 BASE = 0.1
 GAP = 0.12       # between keys
 PANEL_W = 0.3    # the desk's face stands this far toward the viewer
@@ -344,11 +344,11 @@ def dome_v(x, g=0.0):
 
 
 def trade_outline(g=0.0):
-    pts = [(MID - DOME_RX - g, BASE - g)]
+    pts = [(MID - DOME_RX - g, -0.12 - g)]  # (down past the screen's foot: the globe never shows under it)
     for i in range(33):
         a = math.pi * (1 - i / 32)
         pts.append((MID + (DOME_RX + g) * math.cos(a), DOME_V + (DOME_RY + g) * math.sin(a)))
-    pts.append((MID + DOME_RX + g, BASE - g))
+    pts.append((MID + DOME_RX + g, -0.12 - g))
     return ccw(chaikin(pts, 2))
 
 
