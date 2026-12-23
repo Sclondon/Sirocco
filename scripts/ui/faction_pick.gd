@@ -17,6 +17,7 @@ const SIDE_CFG := "user://side.cfg" # last run's side
 const SAY := ["Cards carried far sell for more", "Fuel costs 15% less", "Cheaper ships and parts, a tougher hull",
 	"Planets' wants pay far more"]
 const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
+const LOGO := preload("res://assets/ui/title/mark.png") # the game's mark (Gust), small at the top (tools/bake_title.gd)
 const SETTLE := 9.0 # how fast the row eases onto a card (per second)
 const FADE := 0.22 # s, the backdrop dimming out and in while it moves to another world
 
@@ -218,6 +219,10 @@ func _drift_ship() -> void:
 func _draw() -> void:
 	if _fade > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, _fade * 0.85))
+	var ls := clampf(minf(size.x, size.y) / 720.0, 0.55, 1.2) * 118.0 # the mark, top middle, level with the back key
+	ls = minf(ls, _card_box().position.y * 0.86) # (held sideways the card stands higher: the mark shrinks to fit over it)
+	if ls > 40.0:
+		draw_texture_rect(LOGO, Rect2(Vector2(size.x * 0.5 - ls * 0.5, ls * 0.08), Vector2(ls, ls)), false)
 	if _tex == null:
 		return
 	var box := _card_box()
