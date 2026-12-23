@@ -79,8 +79,10 @@ func _run() -> void:
 		var was_popup := false
 		for t in 60 * 8:
 			var q: Vector3 = g["members"][0]["pos"]
-			if t == 0:
-				main.ship.position = q + Vector3(60, 0, 60)
+			# kept 25 m behind it, nose on it: flown up to on purpose
+			var way: Vector3 = g["members"][0].get("fwd", Vector3.FORWARD)
+			main.ship.position = q - way.normalized() * 25.0
+			main.ship.position.y = 0.0
 			var to: Vector3 = q - main.ship.position
 			main.ship.heading = atan2(-to.x, -to.z)
 			main.ship.rotation.y = main.ship.heading
