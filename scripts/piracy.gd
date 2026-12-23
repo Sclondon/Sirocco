@@ -81,6 +81,7 @@ var stolen := {} # the band with your hand: {book, from, to, port, day, until, s
 var _dodge := {} # Pirate -> {tell, t, dir, done}
 var _answers: Array = [] # patrols on their way: {f, at, t}
 var fight: Fight
+var wrecks: Derelicts # the derelicts and their distress signals (scripts/derelicts.gd)
 var _cine: _Cine
 var _run: RunState
 var _eye: _Eye
@@ -101,6 +102,10 @@ func _ready() -> void:
 	_cine.piracy = self
 	_cine.process_priority = 1000 # (after Main's chase camera: it holds the camera while you are robbed)
 	add_child(_cine)
+	wrecks = Derelicts.new()
+	wrecks.main = main
+	wrecks.piracy = self
+	add_child(wrecks)
 
 
 ## Is your shield refilling now?

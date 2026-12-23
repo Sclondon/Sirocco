@@ -24,7 +24,7 @@ const SPAWN_MAX := 1100.0
 const DESPAWN := 1250.0
 const MAX_GROUPS := 2
 const MAX_TRADERS := 0 # the hailing traders are the lane traffic's now (scripts/lanes.gd); was 4
-const MAX_WRECKS := 2
+const MAX_WRECKS := 0 # (the old wrecks: replaced by Derelicts, Piracy.wrecks)
 const TRADER_SPEED := 34.0
 const PIRATE_GLOW := Color(1.0, 0.3, 0.15)
 const TRADER_GLOW := Color(1.0, 0.75, 0.35)
@@ -533,9 +533,12 @@ func dev_spawn(k: int) -> void:
 				pr.rotation.y = pr.heading
 			main.meet_pirates(g["ships"])
 		1:
-			var p := s.position + s.forward() * 130.0
-			p.y = 0.0
-			_wreck(p)
+			if main.lanes != null and main.lanes.piracy != null and main.lanes.piracy.wrecks != null:
+				main.lanes.piracy.wrecks.dev_spawn()
+			else:
+				var p := s.position + s.forward() * 130.0
+				p.y = 0.0
+				_wreck(p)
 		2:
 			var p := s.position + s.forward() * 40.0 * _reach_k() + s.right() * 14.0 * _reach_k()
 			p.y = 0.0

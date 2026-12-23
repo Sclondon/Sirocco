@@ -1133,6 +1133,29 @@ regeneration (`git checkout -- <file>`, then `--import`).
     robbed (two raiders, your thumb steering gently, never firing; the shield set to 35% at the first hit so the film
     is short): attack, break, last hit, the line of light, the hand taken, the box. Clips of play are made only this way (the coordinator, 2026-12-23).
   Numbers Claude's.
+- **Derelicts and distress signals** (the user, 2026-12-23: "We should add derelicts, sparking smoking ships in space
+  with a random card to pick up", "Some pirates set them as traps", "And they show up on the map as distress signals"):
+  `scripts/derelicts.gd` (`Derelicts`, `main.lanes.piracy.wrecks`). They replace Traffic's old wrecks (`MAX_WRECKS` 0;
+  Main's board-or-leave box is unused). The run keeps `AT_ONCE` (4) slots, each one derelict after another, rolled
+  from the run's seed: a place in open space between two systems (`OPEN` 450 past every system's reach, `LANE_CLEAR`
+  320 off the lanes), 10-20 days of signal, a card, trap or not. Heard within `HEAR` (3600) of the ship; the first
+  hearing in 45 s puts "Distress signal" on the projector. `signals()` ({id, pos, left, life}, heard and live, never
+  a trap flag) feeds the star chart (a03f647's beacons, a course is a point course); `nearby()` the radar. Built
+  within `BUILD` (1050), sized by FarSize: a dead ship of the fleet or the houses' designs, `SIZE` 46 m, every
+  material copied with its colour scorched and emission 0 (same programs), listing and tumbling, plates drifting;
+  smoke as additive `neb_puff` sprites trailing off behind its drift, sparks in bursts with a flicker on the hull, a
+  small flash inside now and then, all only within `FX_NEAR` (420); far off a dim glint. One card turns beside it in
+  a glow (a "drift" book drawn by CardTow's loose cards; a fresh card, not from the ports' stocks: afd3's yes); flown
+  into it swings onto your line; a full hold leaves it there and shows "Hold full". Solid: the player is pushed off,
+  free ships steer round it (appended to `Solids.near`).
+  **Traps** (`TRAP_SHARE` 0.25, none near home before `Traffic.SAFE_DAYS`): a band of two (three after day 40) lies
+  dark beyond the wreck as seen from where you came; taking the card or coming within `SPRING` (140) lights them and
+  they attack at once, no hail and no box (a box never opens in a fight; an ambush doesn't talk). Tells, always true:
+  thin smoke in an even beat, sparks in a 1.5 s beat, a clean hull (dimmed grey, no scorch), a faint red glint at
+  each pirate's stern. The prize is rolled twice, the better kept. Card odds `RANK_W` (low common, spices ~13%, the
+  Ace ~0.6%). Cost: two wrecks near, ~+0.7-1.5 ms a frame at 390x844 on the desktop. Signals for sound: `spark`,
+  `flash`, `taken`, `sprung`. `tools/derelict_shots.gd` (stills near, middling, far, a trap beside a real one;
+  `--clip=take|trap`; `--time`). Look, rules and numbers Claude's.
 - **Spice is fuel** (the user, 2026-12-21; DESIGN.md "Spice is fuel"): `RunState.fuel` / `fuel_max()` / `dry()` /
   `burn()` / `fill(p)` / `fill_cost(p)` / `tow_cost(d)`, `Data.burn`, `Data.SPICE`, `Data.spice_worlds()`,
   `Data.spice_markup(p)`, `Data.system_danger(s)`; Main burns it each flying frame (`_burn_fuel`) and offers the tow
