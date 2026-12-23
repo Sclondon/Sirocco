@@ -93,6 +93,14 @@ func _run() -> void:
 	main.start_run()
 	main.traffic.enabled = false
 	await _frames(20)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--look="): # GoodsCard.look, with a hand of seven mixed cards (card colour variants)
+			GoodsCard.look = int(a.substr(7))
+			main.run.hand.clear()
+			main.run.hand_from.clear()
+			for sr in [[1, 2], [2, 5], [0, 7], [3, 9], [1, 10], [2, 12], [0, 14]]:
+				main.run.hand.append(Cards.make(sr[0], sr[1]))
+				main.run.hand_from.append([-1, 0, 0])
 	var p := -1
 	for i in Data.PLANETS.size():
 		if not Data.is_market(i):

@@ -72,7 +72,12 @@ func _build() -> void:
 	root.add_child(layer)
 	var cards: Array = []
 	var names: Array = []
-	if "--tarot" in OS.get_cmdline_user_args():
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--look="):
+			GoodsCard.look = int(a.substr(7))
+	if "--looks" in OS.get_cmdline_user_args():
+		_looks(layer, cards)
+	elif "--tarot" in OS.get_cmdline_user_args():
 		_tarot(layer, cards)
 	elif "--big" in OS.get_cmdline_user_args():
 		for i in 3:
@@ -186,6 +191,24 @@ func _tarot(layer: CanvasLayer, cards: Array) -> void:
 	var step := SMALL.x * 0.3
 	_fan(layer, cards, [[1, 2], [2, 5], [0, 7], [3, 9], [1, 10], [2, 11], [3, 12], [0, 14]], Vector2(880, 220), step)
 	_fan(layer, cards, [[3, 4], [3, 8], [3, 10], [3, 13], [3, 14]], Vector2(880, 420), step)
+
+
+## --looks (with --look=0..3, GoodsCard.look; run at 1300x520): the six cards 2 5 7 10 J A over the four houses
+## large and at true phone size, a mixed hand of seven fanned and a flush fanned (phone size).
+func _looks(layer: CanvasLayer, cards: Array) -> void:
+	var six := [[0, 2], [1, 5], [2, 7], [3, 10], [0, 11], [1, 14]]
+	for i in 6:
+		cards.append(_dealt(layer, six[i][0], six[i][1], Vector2(12 + i * 188, 10), BIG))
+	for i in 6:
+		cards.append(_dealt(layer, six[i][0], six[i][1], Vector2(12 + i * 110, 330), SMALL))
+	var step := SMALL.x * 0.3
+	_fan(layer, cards, [[1, 2], [2, 5], [0, 7], [3, 9], [1, 10], [2, 12], [0, 14]], Vector2(700, 330), step)
+	_fan(layer, cards, [[2, 3], [2, 6], [2, 8], [2, 12], [2, 14]], Vector2(1010, 330), step)
+	var l := Label.new()
+	l.text = "look %d" % GoodsCard.look
+	l.add_theme_font_size_override("font_size", 28)
+	l.position = Vector2(1150, 20)
+	layer.add_child(l)
 
 
 func _fan(layer: CanvasLayer, cards: Array, hand: Array, at: Vector2, step: float) -> void:
