@@ -1,8 +1,9 @@
 extends SceneTree
-## Faction patrols by reputation (Lanes._patrols, run.patrol_mood, Main.meet_patrol): for "stop" and "attack", a
-## patrol of a faction set to that step flies near the player and must meet them once; the inspection's two choices
-## (with contraband in the hold, and clean) and the attack's fight are taken; reputation must move as rep_event says.
-## Prints PATROL_CHECK fails N, and saves a still of each box.
+## Faction patrols by reputation (Lanes._patrols, run.patrol_mood, Main.meet_patrol). For a side set to "stop": a
+## patrol signals, closes in and inspects (contraband aboard: taken, reputation down); another of that side within
+## the inspection gap leaves you alone; after it, one signals again and outrunning it counts as a refusal. For a side
+## set to "attack": its warships turn on you, and fighting costs reputation. Prints PATROL_CHECK fails N and saves a
+## still of each box.
 ## "$G" --path . --audio-driver Dummy --fixed-fps 60 --position 400,1500 --resolution 390x844 -s res://tools/patrol_check.gd -- --out=<dir>
 
 var out := "user://patrol_check"
@@ -22,34 +23,53 @@ func _shot(name: String) -> void:
 	root.get_texture().get_image().save_png("%s/%s.png" % [out, name])
 
 
-## Puts the ship 150 m beside the nearest patrol of faction f in open space and waits up to 6 s for a meeting.
-func _meet(main, f: int, mood: String) -> Dictionary:
-	var lanes: Lanes = main.lanes
-	for g in lanes.groups:
-		if g["kind"] != "patrol" or int(g.get("fac", -1)) != f or g.get("stopped", false) or g.get("away", false):
-			continue
-		var p: Vector3 = g["p"]
-		var clear := true
-		for i in Data.PLANETS.size():
-			if p.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + 400.0:
-				clear = false
-		if not clear:
-			continue
-		main.traffic._flown = 1000.0
-		main.traffic._met_day = -1000.0
-		for t in 360:
-			var q: Vector3 = g["p"]
-			main.ship.position = q + Vector3(150, 0, 0)
-			main.ship.speed = 0.0
-			await process_frame
-			if main.state == Main.S.POPUP:
-				return g
-		print("FAIL no meeting with a %s patrol of %s" % [mood, Data.FACTIONS[f].name])
-		fails += 1
-		return {}
-	print("FAIL no patrol of %s in open space" % Data.FACTIONS[f].name)
+func _fail(t: String) -> void:
 	fails += 1
+	print("FAIL " + t)
+
+
+## A fresh patrol of faction f, or {}.
+func _patrol(main, f: int) -> Dictionary:
+	for g in main.lanes.groups:
+		if g["kind"] == "patrol" and int(g.get("fac", -1)) == f and not g.get("stopped", false) \
+				and not g.get("away", false) and not g.get("calling", false):
+			return g
 	return {}
+
+
+## Away from the planet nearest q (patrols loop round their capitals; meetings keep clear of planets).
+func _out(q: Vector3) -> Vector3:
+	var best := 0
+	for i in Data.PLANETS.size():
+		if q.distance_to(Data.planet_pos(i)) - Data.planet_radius(i) < q.distance_to(Data.planet_pos(best)) - Data.planet_radius(best):
+			best = i
+	var o := q - Data.planet_pos(best)
+	o.y = 0.0
+	return o.normalized()
+
+
+## Holds the ship 300 m off patrol g (inside the call, outside the box) for up to `secs`; "run" then takes it 1500 m
+## away. Returns what happened: "box", "called", "ran" or "none".
+func _near(main, g: Dictionary, secs: float, run_off := false) -> String:
+	if g.is_empty():
+		return "no patrol"
+	main.traffic._flown = 1000.0
+	var called := false
+	for t in int(secs * 60.0):
+		var q: Vector3 = main.lanes._group_frame(g)[0]
+		if not called:
+			main.ship.position = q + _out(q) * 300.0
+		main.ship.speed = 0.0
+		await process_frame
+		if main.state == Main.S.POPUP:
+			return "box"
+		if g.get("calling", false) and not called:
+			called = true
+			if run_off:
+				main.ship.position = q + _out(q) * 1500.0
+		if called and run_off and not g.get("calling", false):
+			return "ran"
+	return "called" if called else "none"
 
 
 func _run() -> void:
@@ -65,19 +85,27 @@ func _run() -> void:
 	var run = main.run
 	var stop_f: int = (int(run.side) + 1) % 4
 	var att_f: int = (int(run.side) + 2) % 4
-	# reputation steps: Cold (stop) and Hostile (attack), found by walking the value down
 	for want in [["stop", stop_f], ["attack", att_f]]:
 		var f: int = want[1]
-		var v := 0.0
+		var v := float(run.rep[f])
 		while run.patrol_mood(f) != want[0] and v > -500.0:
 			v -= 1.0
 			run.rep[f] = v
+		if run.patrol_mood(f) != want[0]:
+			v = 0.0
+			while run.patrol_mood(f) != want[0] and v < 500.0:
+				v += 1.0
+				run.rep[f] = v
 		print("MOOD %s at rep %.0f: %s" % [Data.FACTIONS[f].name, v, run.patrol_mood(f)])
-	# the inspection, with contraband
+	# 1. contraband aboard: signalled, closed in, inspected
 	run.hand.append(Cards.JOKER)
 	run.hand_from.append([-1, run.day, 0])
-	var g := await _meet(main, stop_f, "stop")
-	if not g.is_empty():
+	var g: Dictionary = _patrol(main, stop_f)
+	print("GAP with contraband %.0f days (seat 3, else 7)" % main.lanes.inspection_gap(g))
+	var r: String = await _near(main, g, 8.0)
+	if r != "box":
+		_fail("no inspection (%s)" % r)
+	else:
 		await _shot("stop")
 		var before: float = run.rep[stop_f]
 		main.talk.choose(0, true)
@@ -86,39 +114,52 @@ func _run() -> void:
 		var jokers := 0
 		for c in run.hand:
 			jokers += 1 if Cards.is_joker(c) else 0
-		print("STOP submit: jokers left %d, rep %.1f -> %.1f, state %d" % [jokers, before, run.rep[stop_f], main.state])
+		print("STOP submit: jokers left %d, rep %.1f -> %.1f" % [jokers, before, run.rep[stop_f]])
 		if jokers > 0 or run.rep[stop_f] >= before:
-			fails += 1
-			print("FAIL contraband not taken or rep not lowered")
+			_fail("contraband not taken or rep not lowered")
 		if main.state == Main.S.POPUP:
 			main.talk.choose(0, true)
-	# the same group never stops you twice
-	var g2 := await _meet(main, stop_f, "stop")
-	if not g2.is_empty() and g2 == g:
-		fails += 1
-		print("FAIL the same patrol stopped twice")
-	if not g2.is_empty():
-		var before2: float = run.rep[stop_f]
-		main.talk.choose(1, true)
-		for i in 60:
-			await process_frame
-		print("STOP refuse: rep %.1f -> %.1f" % [before2, run.rep[stop_f]])
+	# 2. within the gap no other patrol of that side calls
+	var g2: Dictionary = _patrol(main, stop_f)
+	r = await _near(main, g2, 4.0)
+	print("SAME DAY: %s (want none)" % r)
+	if r != "none":
+		_fail("inspected again within the gap")
+	# 3. a week on: called again; outrunning it is a refusal
+	run.day += main.lanes.inspection_gap(g2) + 0.5
+	var before2: float = run.rep[stop_f]
+	r = await _near(main, g2, 10.0, true)
+	print("RAN: %s, rep %.1f -> %.1f" % [r, before2, run.rep[stop_f]])
+	if r != "ran" or run.rep[stop_f] >= before2:
+		_fail("outrunning an inspection was not a refusal")
+	# 4. the attack (reputation eases back by the day: set it again, well past the step)
+	run.rep[att_f] = float(run.rep[att_f]) - 15.0
+	var ga: Dictionary = _patrol(main, att_f)
+	if ga.is_empty():
+		_fail("no attack patrol")
+		print("PATROL_CHECK fails %d" % fails)
+		quit()
+		return
+	main.traffic._flown = 1000.0
+	for t in 360:
+		var qa: Vector3 = main.lanes._group_frame(ga)[0]
+		main.ship.position = qa + _out(qa) * 150.0
+		main.ship.speed = 0.0
+		await process_frame
 		if main.state == Main.S.POPUP:
-			main.talk.choose(0, true)
-	# the attack
-	var ga := await _meet(main, att_f, "attack")
-	if not ga.is_empty():
-		var hostile: int = main.pirates.size()
-		print("ATTACK: %d hostile ships, group away %s" % [hostile, ga.get("away", false)])
-		if hostile < 2 or not ga.get("away", false):
-			fails += 1
-			print("FAIL the patrol did not turn on the player")
+			break
+	var hostile: int = main.pirates.size()
+	print("ATTACK: %d hostile ships, group away %s" % [hostile, ga.get("away", false)])
+	if hostile < 2 or not ga.get("away", false):
+		_fail("the patrol did not turn on the player")
+	else:
 		await _shot("attack")
 		var before3: float = run.rep[att_f]
 		main.talk.choose(0, true)
 		for i in 90:
 			await process_frame
 		print("ATTACK fight: rep %.1f -> %.1f" % [before3, run.rep[att_f]])
-		await _shot("attack_fight")
+		if run.rep[att_f] >= before3:
+			_fail("fighting a patrol cost no reputation")
 	print("PATROL_CHECK fails %d" % fails)
 	quit()

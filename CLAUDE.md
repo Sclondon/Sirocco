@@ -820,9 +820,13 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   (one patrol of each side in a row, every group's side, all 13 designs in use, station palettes, a forced re-dress;
   fails 0), pop_check 0 pops, solid_check 0 entries flying and 1 in the 400 s sweep (was 0-2).
   **Patrols by your standing** (`run.patrol_mood(f)`, the reputation rules' owner's): "help" and "ignore" fly on
-  (only helping patrols go after pirates near you); "stop" pulls you over within `Lanes.STOP_REACH` (220) and
-  "attack" within `ATTACK_REACH` (320), each group once (`g["stopped"]`), through `Traffic.may_stop()` (the hails'
-  pause and planet clearance, not their aim rule: they come to you). `Main.meet_patrol`: an inspection (open the
+  (only helping patrols go after pirates near you); "stop" signals from `Lanes.CALL_REACH` (420, a toast), leaves
+  its route and closes in at `PURSUE_SPEED` (62, over cruise: only a fold or fast engines get away) and inspects
+  within `STOP_REACH` (220); outrun past GONE it is a refusal; held 40 s (orbit, a fight) it gives up. At most one
+  inspection every `INSPECT_DAYS` (7) game days, 3 from the side's seat, 2 with contraband aboard (`inspection_gap`;
+  the coordinator: rivals start Cold, so no nagging). "attack" meets you within `ATTACK_REACH` (320). Each group
+  once (`g["stopped"]`), through `Traffic.may_stop()` (free, planet clearance and the pirates' 20 s pause, not the
+  hails' 90 s or aim rule: they come to you). No part spares you yet (there is no smuggler part). `Main.meet_patrol`: an inspection (open the
   hold: every joker taken, `rep_event(f, "contraband")` if any; refuse: `"refused_inspection"`) or an attack: the
   group's warships turn into `Pirate` nodes at once (`Lanes.turn_hostile`: same house models, hull tint and engine
   colour, `PATROL_HP` 45; the group hides, `g["away"]`, until you are GONE + 200 off), fight (`"fight_patrol"`) or

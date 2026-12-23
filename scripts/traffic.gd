@@ -96,10 +96,17 @@ func _may_meet() -> bool:
 	return true
 
 
-## Can a faction patrol stop or attack the player now (Lanes, by run.patrol_mood)? The hails' shared pause and planet
-## clearance; the patrol comes to you, so no "on purpose".
+## Can a faction patrol stop or attack the player now (Lanes, by run.patrol_mood)? Free, clear of planets and the
+## pirates' short pause after another encounter; how often is Lanes' (inspection_gap, in days). The patrol comes to
+## you, so no "on purpose".
 func may_stop() -> bool:
-	return _may_meet()
+	if not enabled or not _pirates_free():
+		return false
+	var s: Ship = main.ship
+	for i in Data.PLANETS.size():
+		if s.position.distance_to(Data.planet_pos(i)) < Data.planet_radius(i) + hail_planet_clear:
+			return false
+	return true
 
 
 ## A meeting with pirates: their own rule, after the shared short pause.

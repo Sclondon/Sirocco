@@ -70,8 +70,20 @@ const FLEET_LIGHT := {"Karst": Color(0.7, 0.06, 0.08)}
 ## fighting you (as before), "ignore" leave your fights alone, "stop" close in and inspect you (Main.meet_patrol),
 ## "attack" turn on you: their warships become hostile ships for the fight (turn_hostile) and the group is hidden
 ## until it is out of sight. Each group stops or attacks you once a run; meetings share Traffic's pause (may_stop).
+## An inspection is signalled from CALL_REACH: the patrol leaves its route and closes in at PURSUE_SPEED (over the
+## carriers' cruise, so only a fold or fast engines get away); within STOP_REACH the box opens. Outrun past GONE it
+## counts as a refusal. At most one inspection every INSPECT_DAYS in a side's space, INSPECT_SEAT near its seat (the
+## group is from it), INSPECT_CONTRA with contraband aboard (the coordinator, 2026-12-23: rivals start "Cold", so
+## this must not nag). A call held CALL_GIVE_UP seconds (you sat in orbit or in a fight) is dropped without blame.
+const CALL_REACH := 420.0
 const STOP_REACH := 220.0
+const PURSUE_SPEED := 62.0
+const INSPECT_DAYS := 7.0
+const INSPECT_SEAT := 3.0
+const INSPECT_CONTRA := 2.0
+const CALL_GIVE_UP := 40.0
 const ATTACK_REACH := 320.0
+var _inspected := -1000.0 # the day of the last inspection call
 const PATROL_HP := 45.0 # a warship turned on you (a pirate has 30)
 const BANNER_K := 0.45 # a banner light's size against the warship's widest (was 0.3; "half as big again")
 
@@ -825,13 +837,27 @@ func _patrols(delta: float) -> void:
 			if to_me > FarSize.GONE + 200.0:
 				g["away"] = false
 			continue
+		if g.get("calling", false):
+			_calling(g, to_me, delta)
+			continue
 		if to_me > FarSize.GONE: # (only fights that can be seen)
 			continue
 		var mood := patrol_mood(g)
-		if mood in ["stop", "attack"] and not g.get("stopped", false) \
-				and to_me < (STOP_REACH if mood == "stop" else ATTACK_REACH) and main.traffic != null and main.traffic.may_stop():
+		var may: bool = not g.get("stopped", false) and main.traffic != null and main.traffic.may_stop()
+		if mood == "attack" and may and to_me < ATTACK_REACH:
 			g["stopped"] = true
 			main.meet_patrol(g, mood)
+			continue
+		if mood == "stop" and may and to_me < CALL_REACH and inspection_due(g):
+			# signal: leave the route and close in (_step_free pursues while "calling")
+			g["calling"] = true
+			g["call_t"] = 0.0
+			g["chase"] = null
+			g["free"] = p
+			g["free_dir"] = fr[1]
+			_inspected = main.run.day
+			var v := String(Data.FACTIONS[int(g["fac"])].name)
+			main.hud.toast("warn", EncounterLines.line("patrol_call", v, rng), Data.FACTIONS[int(g["fac"])].col)
 			continue
 		var target: Pirate = g["chase"] if g["chase"] != null and is_instance_valid(g["chase"]) else null
 		if target == null:
@@ -852,6 +878,43 @@ func patrol_mood(g: Dictionary) -> String:
 	if main.run == null or not main.run.has_method("patrol_mood"):
 		return "help"
 	return String(main.run.patrol_mood(int(g.get("fac", -1))))
+
+
+## Days between inspection calls for group g's side: shorter from its seat and with contraband aboard.
+func inspection_gap(g: Dictionary) -> float:
+	var gap := INSPECT_DAYS
+	var f := int(g.get("fac", -1))
+	if f >= 0 and int(g.get("home", -1)) >= 0 \
+			and Data.system_name(int(g["home"])) == String((Data.FACTIONS[f].systems as Array)[0]):
+		gap = INSPECT_SEAT
+	for c in main.run.hand:
+		if Cards.is_joker(c):
+			return minf(gap, INSPECT_CONTRA)
+	return gap
+
+
+func inspection_due(g: Dictionary) -> bool:
+	return float(main.run.day) - _inspected >= inspection_gap(g)
+
+
+## A patrol that signalled you: close enough (and nothing else on: no orbit, fold or fight) the inspection opens;
+## outrun past GONE it is a refusal; held too long it gives up.
+func _calling(g: Dictionary, to_me: float, delta: float) -> void:
+	g["call_t"] = float(g.get("call_t", 0.0)) + delta
+	var f := int(g.get("fac", -1))
+	if to_me < STOP_REACH and main.traffic != null and main.traffic._free():
+		g["calling"] = false
+		g["stopped"] = true
+		main.meet_patrol(g, "stop")
+	elif to_me > FarSize.GONE:
+		g["calling"] = false
+		g["stopped"] = true
+		if f >= 0:
+			main.run.rep_event(f, "refused_inspection")
+			var v := String(Data.FACTIONS[f].name)
+			main.hud.toast("cross", EncounterLines.line("patrol_ran", v, rng), Color(1.0, 0.45, 0.35))
+	elif float(g["call_t"]) > CALL_GIVE_UP:
+		g["calling"] = false
 
 
 ## Group g turns on the player: each warship becomes a hostile ship (Pirate) where it is drawn, in its own design and
@@ -912,8 +975,12 @@ func _shoot(g: Dictionary, target: Pirate) -> void:
 func _step_free(g: Dictionary, delta: float) -> void:
 	var p: Vector3 = g["free"]
 	var goal: Vector3
+	var speed := 58.0
 	var target: Pirate = g["chase"] if g["chase"] != null and is_instance_valid(g["chase"]) else null
-	if target != null:
+	if g.get("calling", false):
+		goal = main.ship.position + (p - main.ship.position).normalized() * 100.0 # (an inspection: draw up beside the player)
+		speed = PURSUE_SPEED
+	elif target != null:
 		goal = target.position + (p - target.position).normalized() * 110.0 # stand off and shoot
 	else:
 		g["chase"] = null
@@ -924,10 +991,10 @@ func _step_free(g: Dictionary, delta: float) -> void:
 	var to := goal - p
 	to.y = 0.0
 	if to.length() > 1.0:
-		var want := Solids.steer(p, to.normalized(), 58.0, 55.0) # (round anything solid in the way)
+		var want := Solids.steer(p, to.normalized(), speed, 55.0) # (round anything solid in the way)
 		var f: Vector3 = (g.get("free_dir", to.normalized()) as Vector3).slerp(want, minf(1.0, delta * 2.0)).normalized()
 		g["free_dir"] = f
-		g["free"] = p + f * minf(58.0 * delta, to.length())
+		g["free"] = p + f * minf(speed * delta, to.length())
 
 
 # ---------------------------------------------------------------- drawing

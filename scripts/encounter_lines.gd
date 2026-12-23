@@ -62,7 +62,15 @@ const LINES := {
 		"Karst": ["Target confirmed. Fire.", "Karst patrol. Engage."],
 		"Nacre": ["We did warn you, darling. Fire.", "Nacre patrol. Make it pretty."],
 	},
-	"patrol_fight": {"narrator": ["Their guns come round.", "They break formation to attack."]},
+	"patrol_call": {
+		"Ossuren": ["Ossuren patrol: hold for inspection"], "Vael": ["Vael patrol: drift and wait"],
+		"Karst": ["Karst patrol: stop"], "Nacre": ["Nacre patrol: a moment, darling"],
+	},
+	"patrol_ran": {
+		"Ossuren": ["Ossuren will remember that"], "Vael": ["Vael noted your run"],
+		"Karst": ["Karst logged your run"], "Nacre": ["Nacre saw you run"],
+	},
+	"patrol_fight": {"narrator":["Their guns come round.", "They break formation to attack."]},
 	# ---- the start: a word from your side (Main.start_run)
 	"oath": {
 		"Ossuren": ["Kin carries kin. Fly far.", "The road is yours. Bring it home."],
