@@ -22,16 +22,20 @@ const MODEL := "res://assets/models/trade_desk.glb"
 const ATLAS := "res://assets/console/trade_desk_atlas.png"
 const LAYOUT := "res://assets/models/trade_desk.json"
 const CONSOLE_SHADER := "res://shaders/console.gdshader"
-const SHINE := {"ceramic": 0.15, "bronze": 0.6, "glass": 0.8, "felt": 0.0}
+const SHINE := {"ceramic": 0.12, "bronze": 0.6, "glass": 0.8, "felt": 0.0}
 const FRONT := ["KeyTrade", "TradeTrim", "Claws"]
 const ROUND := {"KeyLeave": 3, "KeyAccept": 4, "KeySets": 5, "KeySort": 6} # own views (render layers)
 const PAGE_KEYS := ["KeyTrade", "KeyYard", "KeyShips"] # by PortUI's tab number
 const SYMBOLS := {"KeyYard": "wrench", "KeyTrade": "market", "KeyShips": "ship", "KeyLeave": "leave", "KeyAccept": "check"}
-const SYMBOL_K := {"KeyTrade": 0.84, "KeyYard": 0.66, "KeyShips": 0.66, "KeyLeave": 0.4, "KeyAccept": 0.48} # m across
+const SYMBOL_K := {"KeyTrade": 0.5, "KeyYard": 0.66, "KeyShips": 0.66, "KeyLeave": 0.4, "KeyAccept": 0.48} # m across
 const TEAL := Color(0.45, 0.97, 0.87)
 const LAMP_ON := Color(1.0, 0.62, 0.25)
 const LAMP_FREE := Color(0.12, 0.28, 0.25)
-const KEY_LIT := Color(0.03, 0.1, 0.085)
+const KEY_LIT := Color(0.012, 0.045, 0.038)
+## The upright face bakes greyer than the flight desk's ceramic (lit from above there): lifted to match it (measured
+## on the two pictures, 2026-12-23: ~157,148,134 against ~193,168,132)
+const CERAMIC_WARM := Color(1.2, 1.1, 0.95)
+const ACCEPT_LIT := Color(0.05, 0.22, 0.18) # the accept key's glass when a deal can be made (accept_lit)
 const SINK := 0.06 # m a pressed key goes down
 const SPLIT := 2.02 # m: the foot's view ends here, the tray's begins (just under the lip)
 const GLOBE_EMPTY := 0.55 # the share of the ball the liquid fills with the tank empty: its surface just over the key
@@ -61,6 +65,7 @@ var _glow: Control # the lit page key's soft glow under its symbol
 var _labels := {} # glass name -> [Label, Icon]
 var _money := -1
 var _hold := Vector2i(-1, -1)
+var _accept_on := false
 
 
 func _init() -> void:
@@ -173,7 +178,10 @@ func set_skin(skin: String) -> void:
 	for nm in _mats:
 		for m: ShaderMaterial in _mats[nm]:
 			var kind := String(m.get_meta("kind", ""))
-			m.set_shader_parameter(&"tint", c if kind in ["ceramic", "felt"] else c.lerp(Color.WHITE, 0.6))
+			var t := c if kind in ["ceramic", "felt"] else c.lerp(Color.WHITE, 0.6)
+			if kind == "ceramic":
+				t = t * CERAMIC_WARM
+			m.set_shader_parameter(&"tint", t)
 	_redraw()
 
 
@@ -252,7 +260,8 @@ func set_hold(n: int, cap: int) -> void:
 	if h == _hold:
 		return
 	_hold = h
-	(_labels["GlassHold"][0] as Label).text = "%d/%d" % [n, cap]
+	if _labels.has("GlassHold"):
+		(_labels["GlassHold"][0] as Label).text = "%d/%d" % [n, cap]
 	var lamps: Array = layout["lamps"]
 	for i in lamps.size():
 		var c := Color.BLACK
@@ -262,6 +271,19 @@ func set_hold(n: int, cap: int) -> void:
 			c = LAMP_FREE
 		for m: ShaderMaterial in _mats.get("Lamp%02d" % i, []):
 			m.set_shader_parameter(&"glow", Vector3(c.r, c.g, c.b))
+	_redraw()
+
+
+## Lights the accept key's glass and symbol: a deal can be made.
+func accept_lit(on: bool) -> void:
+	if on == _accept_on:
+		return
+	_accept_on = on
+	var c := ACCEPT_LIT if on else Color.BLACK
+	for m: ShaderMaterial in _mats.get("KeyAccept", []):
+		m.set_shader_parameter(&"glow", Vector3(c.r, c.g, c.b))
+	if _icons.has("KeyAccept"):
+		_icons["KeyAccept"].modulate = Color(1, 1, 1, 1.0 if on else 0.6)
 	_redraw()
 
 
@@ -306,7 +328,7 @@ func symbol_at(k: String) -> Vector2:
 	if _round_at.has(k):
 		return _round_at[k]
 	if k == "KeyTrade":
-		return to_canvas(Vector2(float(layout["dome"][0]), 0.5))
+		return to_canvas(Vector2(float(layout["dome"][0]), (0.1 + float(layout["dome"][1]) + float(layout["dome"][3])) * 0.5))
 	var o := outline(k)
 	var lo := Vector2(INF, INF)
 	var hi := -lo
@@ -458,7 +480,7 @@ func _light_keys() -> void:
 		for m: ShaderMaterial in _mats.get(k, []):
 			m.set_shader_parameter(&"glow", Vector3(c.r, c.g, c.b))
 		if _icons.has(k):
-			_icons[k].modulate = Color(1, 1, 1, 1.0 if k == lit else 0.55)
+			_icons[k].modulate = Color(1, 1, 1, 1.0 if k == lit else 0.72)
 	if _icons.has(lit):
 		var ic: Icon = _icons[lit]
 		var s := ic.size.x * 1.5

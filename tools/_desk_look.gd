@@ -55,6 +55,7 @@ func _run() -> void:
 	port.move_child(desk, 1)
 	desk.set_skin(port.skin)
 	desk.set_page(0)
+	desk.accept_lit(true)
 	# the old pieces, see-through
 	for c in [port._tabs, port._header, ex._tray, ex._lip, ex._sets_b, ex._sort_b, ex._clear_b, ex._ok_b]:
 		if c != null:

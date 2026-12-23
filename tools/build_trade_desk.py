@@ -133,13 +133,16 @@ def surface(name, base, worn=None, grime=None, metal=0.0, rough=0.6, noise=6.0, 
 # the console's own numbers (build_console_v4.py M), edge wear scaled to this smaller piece
 M = {
     "ceramic": surface("ceramic", (0.74, 0.59, 0.39), worn=(0.36, 0.23, 0.12), grime=(0.16, 0.09, 0.04),
-                       rough=0.7, noise=2.5, edge_w=0.04, cavity=0.3),
+                       rough=0.7, noise=2.5, edge_w=0.04, cavity=0.45),
     "ceramic_d": surface("ceramic_d", (0.13, 0.085, 0.05), grime=(0.03, 0.02, 0.012), rough=0.85, noise=5.0),
     "bronze": surface("bronze", (0.38, 0.22, 0.095), worn=(0.80, 0.55, 0.29), grime=(0.03, 0.02, 0.012), metal=1.0,
                       rough=0.3, noise=8.0, edge_w=0.015, cavity=0.08),
     "glass_d": surface("glass_d", (0.01, 0.009, 0.008), rough=0.15, noise=12.0),
     # the tray's bed: a deep dark felt, so the cards read on it
     "felt": surface("felt", (0.045, 0.03, 0.03), grime=(0.015, 0.01, 0.01), rough=0.95, noise=40.0, cavity=0.2),
+    # polished bezels round the keys (the flight desk's key rims)
+    "bronze_p": surface("bronze_p", (0.6, 0.4, 0.18), worn=(0.92, 0.7, 0.42), grime=(0.05, 0.03, 0.015), metal=1.0,
+                        rough=0.2, noise=8.0, edge_w=0.012, cavity=0.05),
 }
 BRONZE_KEYS = {"bronze", "glass_d"}
 _mi = {}
@@ -281,10 +284,12 @@ W = 7.2          # metres across = 720 UI units (a portrait screen's width): 1 m
 MID = W / 2
 LIP_LO, LIP_HI = 2.05, 2.4    # the tray's front lip (the card lamps); the hand's feet stand on LIP_HI
 ARCH_SIDE, ARCH_TOP = 4.40, 5.20  # the tray's top edge (its arch's underside) at the sides and the middle
-RIM = 0.2        # the arch band's height
+RIM = 0.09       # the arch: one bronze rail (the coordinator: "a clean single bronze rim with the felt behind")
 POST = 0.2       # the tray's side posts
-GLOBE_C, GLOBE_R = (MID, 1.0), 1.0  # the spice globe (FuelBubble, drawn in 2D over the picture)
-DOME_RX, DOME_RY, DOME_V = 1.45, 0.65, 0.6  # the trade key: a stadium's top half over a block, base at BASE
+# the spice globe (FuelBubble, drawn in 2D over the picture): as large as the user drew it (~125 px of 390), its top
+# just under the lip, its upper ~57% over the trade key's hump
+GLOBE_C, GLOBE_R = (MID, 0.86), 1.1
+DOME_RX, DOME_RY, DOME_V = 1.45, 0.36, 0.33  # the trade key: a stadium's top half over a block, base at BASE
 BASE = 0.1
 GAP = 0.12       # between keys
 PANEL_W = 0.3    # the desk's face stands this far toward the viewer
@@ -472,18 +477,17 @@ def _rim(bm):
         x = W * i / 60
         lo.append((x, arch_v(x)))
         hi.append((x, arch_v(x) + RIM))
-    prism(bm, F, ccw(lo + list(reversed(hi))), 0.0, PANEL_W, "ceramic")
-    # a bronze trim along the arch's top, and a carved line under it
-    sweep_open(bm, [(x, v + RIM - 0.02) for x, v in lo[1:-1]], [(-0.03, 0.0), (0.03, 0.0), (0.025, 0.035), (0.0, 0.05),
-                                                                  (-0.025, 0.035)], "bronze", PANEL_W)
-    sweep_open(bm, [(x, v + 0.07) for x, v in lo[2:-2]], [(-0.008, 0.0), (0.008, 0.0), (0.0, 0.006)], "ceramic_d", PANEL_W)
+    # one rounded bronze rail along the arch, nothing else on it (the felt shows right up to it)
+    sweep_open(bm, [(x, v + RIM * 0.5) for x, v in lo], [(-RIM * 0.5, 0.0), (RIM * 0.5, 0.0), (RIM * 0.45, 0.06),
+                                                         (RIM * 0.2, 0.1), (-RIM * 0.2, 0.1), (-RIM * 0.45, 0.06)],
+               "bronze_p", PANEL_W - 0.06)
 
 
 rim = make("Rim", _rim, root)
-bevel(rim, 0.025, 2, 35)
 
 
-# ---- the keys: each in a dark well with a bronze trim round it
+# ---- the keys, as the flight desk's under the radar: a dark recess, a polished bronze bezel, a domed bronze key whose
+# face reads dark (the teal symbol is drawn over it in 2D)
 def _wells(bm):
     for o in (trade_outline(GAP * 0.5), side_outline(-1, GAP * 0.4), side_outline(1, GAP * 0.4)):
         prism(bm, F, o, PANEL_W - 0.01, PANEL_W + 0.012, "ceramic_d")
@@ -493,86 +497,99 @@ def _wells(bm):
 
 make("Wells", _wells, root)
 
+BEZEL = [(-0.03, 0.0), (0.05, 0.0), (0.05, 0.05), (0.025, 0.085), (-0.01, 0.075), (-0.03, 0.04)]
+
 
 def _trims(bm):
-    prof = [(-0.02, 0.0), (0.035, 0.0), (0.03, 0.04), (0.0, 0.05), (-0.02, 0.03)]
     for o in (side_outline(-1, GAP * 0.4 + 0.03), side_outline(1, GAP * 0.4 + 0.03)):
-        ring_sweep(bm, F @ Matrix.Translation((0, 0, PANEL_W)), o[::2], prof, "bronze")
+        ring_sweep(bm, F @ Matrix.Translation((0, 0, PANEL_W)), o[::2], BEZEL, "bronze_p")
 
 
 trims = make("Trims", _trims, root)
 
 
-def keycap(name, outline, w0, layer_key="ceramic"):
-    def b(bm):
-        prism(bm, F, outline, w0, w0 + KEY_W, layer_key)
-    ob = make(name, b, root)
-    bevel(ob, 0.05, 3, 30)
+def loft(bm, outline, prof, key):
+    """A closed outline lofted through [(d out, w)] rings (offset), bottom and top capped: a domed key cap."""
+    rings = [[bm.verts.new(F @ Vector((u, v, w))) for u, v in offset(outline, d)] for d, w in prof]
+    n = len(outline)
+    fs = []
+    for a, b in zip(rings, rings[1:]):
+        fs += [bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i])) for i in range(n)]
+    caps = [bm.faces.new(list(reversed(rings[0]))), bm.faces.new(rings[-1])]
+    res = bmesh.ops.triangulate(bm, faces=caps, quad_method="BEAUTY", ngon_method="EAR_CLIP")
+    fs += list(res["faces"])
+    tag(fs, key)
+    outward(bm, fs)
+    return fs
+
+
+CAP = [(-0.03, 0.0), (-0.03, 0.08), (-0.05, 0.12), (-0.085, 0.15), (-0.12, 0.165)]
+
+
+def keycap(name, outline, w0):
+    ob = make(name, lambda bm: loft(bm, outline, [(d, w0 + w) for d, w in CAP], "bronze"), root)
+    bevel(ob, 0.012, 1, 40)
     return ob
 
 
-keycap("KeyYard", side_outline(-1), PANEL_W + 0.012)
-keycap("KeyShips", side_outline(1), PANEL_W + 0.012)
-keycap("KeyTrade", trade_outline(), PANEL_W + 0.012)
-# the trade key's bronze trim (in front of the globe: drawn in the front view with the key)
+keycap("KeyYard", side_outline(-1), PANEL_W)
+keycap("KeyShips", side_outline(1), PANEL_W)
+keycap("KeyTrade", trade_outline(), PANEL_W)
+# the trade key's bezel (in front of the globe: drawn in the front view with the key)
 make("TradeTrim", lambda bm: ring_sweep(bm, F @ Matrix.Translation((0, 0, PANEL_W)), trade_outline(GAP * 0.5 + 0.03)[::2],
-                                        [(-0.02, 0.0), (0.035, 0.0), (0.03, 0.04), (0.0, 0.05), (-0.02, 0.03)], "bronze"), root)
+                                        BEZEL, "bronze_p"), root)
 
 
-def round_key(name, c, r, w0, face_key="ceramic"):
-    prof = [(0, w0), (r, w0), (r, w0 + 0.1), (r - 0.04, w0 + 0.15), (r * 0.6, w0 + 0.17), (0, w0 + 0.175)]
-    rim_p = [(r + 0.0, w0 - 0.01), (r + 0.07, w0 - 0.01), (r + 0.07, w0 + 0.08), (r + 0.03, w0 + 0.11), (r, w0 + 0.11)]
-
-    def b(bm):
-        revolve(bm, prof, 40, at(c[0], c[1]), face_key)
-    make(name, b, root)
+def round_key(name, c, r, w0):
+    """Dark glass domed in a polished bronze ring (sets, sort, leave and accept alike)."""
+    prof = [(0, w0), (r, w0), (r, w0 + 0.08), (r * 0.85, w0 + 0.13), (r * 0.5, w0 + 0.16), (0, w0 + 0.17)]
+    make(name, lambda bm: revolve(bm, prof, 40, at(c[0], c[1]), "glass_d"), root)
 
     def br(bm):
-        ring = [(r + 0.035) * math.cos(2 * math.pi * i / 40) for i in range(40)]
-        loop = [((r + 0.035) * math.cos(2 * math.pi * i / 40), (r + 0.035) * math.sin(2 * math.pi * i / 40)) for i in range(40)]
-        ring_sweep(bm, at(c[0], c[1], w0 - 0.01), loop, [(-0.035, 0.0), (0.035, 0.0), (0.03, 0.09), (0.0, 0.11), (-0.03, 0.09)],
-                   "bronze")
+        loop = [((r + 0.04) * math.cos(2 * math.pi * i / 40), (r + 0.04) * math.sin(2 * math.pi * i / 40)) for i in range(40)]
+        ring_sweep(bm, at(c[0], c[1], w0 - 0.01), loop, [(-0.045, 0.0), (0.045, 0.0), (0.045, 0.08), (0.015, 0.12),
+                                                         (-0.025, 0.11), (-0.045, 0.07)], "bronze_p")
     make(name + "Ring", br, root)
 
 
 round_key("KeySets", SETS_C, KEY_R, PANEL_W + 0.152)
 round_key("KeySort", (W - SETS_C[0], SETS_C[1]), KEY_R, PANEL_W + 0.152)
 for nm, (x, v, r) in DEAL_C.items():
-    round_key(nm, (x, v), r, 0.0, "ceramic" if nm == "KeyLeave" else "glass_d")
+    round_key(nm, (x, v), r, 0.0)
 
 
-# ---- the globe's seat: a bronze collar round it behind the trade key, claws over its shoulders (front view)
+# ---- the globe's seat: a bronze collar round it behind the trade key, two claws gripping its sides (front view)
 def _collar(bm):
     loop = [(GLOBE_R * math.cos(2 * math.pi * i / 64), GLOBE_R * math.sin(2 * math.pi * i / 64)) for i in range(64)]
-    ring_sweep(bm, at(*GLOBE_C, PANEL_W), loop, [(0.0, 0.0), (0.1, 0.0), (0.1, 0.06), (0.06, 0.12), (0.0, 0.1)], "bronze")
+    ring_sweep(bm, at(*GLOBE_C, PANEL_W), loop, [(0.0, 0.0), (0.1, 0.0), (0.1, 0.06), (0.06, 0.12), (0.0, 0.1)], "bronze_p")
     loop2 = [((GLOBE_R + 0.13) * math.cos(2 * math.pi * i / 64), (GLOBE_R + 0.13) * math.sin(2 * math.pi * i / 64)) for i in range(64)]
-    ring_sweep(bm, at(*GLOBE_C, PANEL_W), loop2, [(0.0, 0.0), (0.08, 0.0), (0.07, 0.05), (0.01, 0.06)], "ceramic")
+    ring_sweep(bm, at(*GLOBE_C, PANEL_W), loop2, [(0.0, 0.0), (0.08, 0.0), (0.07, 0.05), (0.01, 0.06)], "ceramic_d")
 
 
 collar = make("Collar", _collar, root)
 
 
 def _claws(bm):
-    for deg in (40, 140):
+    for deg in (14, 166):
         a = math.radians(deg)
-        base = Vector((GLOBE_C[0] + (GLOBE_R + 0.08) * math.cos(a), GLOBE_C[1] + (GLOBE_R + 0.08) * math.sin(a)))
-        tip = Vector((GLOBE_C[0] + (GLOBE_R - 0.16) * math.cos(a), GLOBE_C[1] + (GLOBE_R - 0.16) * math.sin(a)))
+        base = Vector((GLOBE_C[0] + (GLOBE_R + 0.16) * math.cos(a), GLOBE_C[1] + (GLOBE_R + 0.16) * math.sin(a)))
+        tip = Vector((GLOBE_C[0] + (GLOBE_R - 0.05) * math.cos(a), GLOBE_C[1] + (GLOBE_R - 0.05) * math.sin(a)))
         pts = [tuple(base.lerp(tip, t)) for t in (0.0, 0.35, 0.7, 1.0)]
-        sweep_open(bm, pts, [(-0.06, 0.0), (0.06, 0.0), (0.04, 0.12), (0.0, 0.15), (-0.04, 0.12)], "bronze", PANEL_W + 0.05)
+        sweep_open(bm, pts, [(-0.06, 0.0), (0.06, 0.0), (0.04, 0.12), (0.0, 0.15), (-0.04, 0.12)], "bronze_p", PANEL_W + 0.05)
 
 
 claws = make("Claws", _claws, root)
 bevel(claws, 0.015, 1, 40)
 
 
-# ---- the readout glasses: money (left of the globe) and the hold (right), dark glass in a bronze bezel
-GLASS = {"GlassMoney": (0.95, 1.6, 2.35, 1.98), "GlassHold": (W - 2.35, 1.6, W - 0.95, 1.98)}
+# ---- the money glass, left of the globe: dark glass in a bronze bezel (the hold is the lip's lamps)
+GLASS = {"GlassMoney": (0.95, 1.6, 2.35, 1.98)}
 for nm, (x0, y0, x1, y1) in GLASS.items():
     blob_pts = [(c[0] + (x0 + x1) / 2, c[1] + (y0 + y1) / 2) for c in blob((x1 - x0) / 2, (y1 - y0) / 2, 6.0, 40)]
     make(nm, lambda bm, p=blob_pts: prism(bm, F, p, PANEL_W - 0.02, PANEL_W + 0.02, "glass_d"), root)
     make(nm + "Bezel", lambda bm, p=blob_pts: ring_sweep(bm, F @ Matrix.Translation((0, 0, PANEL_W)), p,
                                                          [(-0.01, 0.0), (0.05, 0.0), (0.045, 0.05), (0.0, 0.06), (-0.01, 0.04)],
-                                                         "bronze"), root)
+                                                         "bronze_p"), root)
 
 # carved lines on the face: one following each side key's top, a little above it
 for s in (-1, 1):
@@ -719,14 +736,14 @@ if BAKE:
     e.color = (0.2, 0.15, 0.1, 1)
     nt.links.new(mp.outputs[0], ramp.inputs[0])
     nt.links.new(ramp.outputs[0], bg.inputs["Color"])
-    bg.inputs["Strength"].default_value = 0.5
+    bg.inputs["Strength"].default_value = 0.38
     sun_data = bpy.data.lights.new("sun", "SUN")
     sun_data.energy = 2.4
     sun_data.angle = math.radians(5)
     sun_data.color = (1.0, 0.95, 0.88)
     sun = bpy.data.objects.new("BakeSun", sun_data)
     coll.objects.link(sun)
-    L = Vector((-0.6, -0.62, 0.55)).normalized()  # from the upper left, in front (the viewer at -Y)
+    L = Vector((-0.5, -0.78, 0.42)).normalized()  # from the upper left, mostly in front: the face is upright (the viewer at -Y)
     sun.rotation_euler = L.to_track_quat("Z", "Y").to_euler()
     for o in every:
         o.cycles.shadow_terminator_geometry_offset = 0.6
@@ -746,7 +763,7 @@ if BAKE:
     print("baked", ATLAS)
 
 # ---------------------------------------------------------------- the glb: four materials on one atlas (the game sets shine by name)
-GROUP = {"ceramic": "ceramic", "ceramic_d": "ceramic", "bronze": "bronze", "glass_d": "glass", "felt": "felt"}
+GROUP = {"ceramic": "ceramic", "ceramic_d": "ceramic", "bronze": "bronze", "bronze_p": "bronze", "glass_d": "glass", "felt": "felt"}
 final = {}
 for name in ("ceramic", "bronze", "glass", "felt"):
     fm = bpy.data.materials.new(name + "_out")
