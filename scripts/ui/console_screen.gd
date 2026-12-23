@@ -309,6 +309,8 @@ func _scanner(c: Vector2, rad: float) -> void:
 			if v.length() < rad and main.gates.on_layer(gi): # (a gate's own layer, not its nearest system's)
 				var q := c + v
 				face.draw_polyline(PackedVector2Array([q + Vector2(0, -8), q + Vector2(8, 0), q + Vector2(0, 8), q + Vector2(-8, 0), q + Vector2(0, -8)]), GATE, 2.5)
+				# its toll beside it (red while shut to you: turned away, or more than you carry)
+				_text(q + Vector2(12, 9), "%d" % main.gates.toll(gi), 26, Color(1.0, 0.4, 0.32) if main.gates.is_shut(gi) else Icon.GOLD)
 	# ships
 	if main.lanes:
 		for g: Dictionary in main.lanes.groups:

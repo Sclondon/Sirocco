@@ -421,6 +421,45 @@ these notes, the game shows just the symbol.
   the galaxy's depth is squashed (`Galaxy.squash`): the bulk of the stars and the brightest haze now lie within about
   150 of the flight plane, with a faint tail to about 270. Speed, charge time and wake strength are on the dev panel.
 
+### Highliner tolls (the user's ask; the rules and numbers Claude's picks)
+The user (2026-12-22): "The high liners should charge a toll to pass through" (the highliners are the Wheel gates'
+long tubes). What we picked, from the coordinator's brief:
+- **The toll** is per pair, the same from either end: 40 + 0.04 x the gap the pair jumps, rounded to tens
+  (`Gates.toll`): 90-370 for the nine pairs. A passage now takes 1 day (`gate_days`, was 2; at 2 the short pairs
+  took longer than folding the same gap). Against folding the gap (320 a second at 0.35 spice a second), each pair
+  saves 0-5.5 days and 1.5-9 spice (~200-1,270 gold at the common grade's base), so a toll is about a third of the
+  spice it saves; against cruising it saves 7-51 days. `tools/toll_table.gd` prints the table:
+
+  | Pair | Toll | Days saved vs folding | Spice saved | Days saved vs cruising |
+  | --- | --- | --- | --- | --- |
+  | Verdane - Sol | 90 | 0.0 | 1.5 | 7.4 |
+  | Rhime - Solenne | 100 | 0.1 | 1.6 | 8.2 |
+  | Core - Sable | 120 | 0.5 | 2.1 | 10.8 |
+  | Aurelline - Rusk | 170 | 1.6 | 3.6 | 19.8 |
+  | Core - Nacre | 180 | 1.8 | 4.0 | 21.6 |
+  | Lirr - Sol | 210 | 2.3 | 4.6 | 25.5 |
+  | Thessa - Fenn | 220 | 2.5 | 4.9 | 26.7 |
+  | Sedge - Tamsin | 250 | 3.0 | 5.6 | 31.1 |
+  | Ilis - Orrin | 370 | 5.5 | 9.0 | 50.7 |
+
+  A starting ship (600 gold) can pay any of them; a good cargo (~1,000-2,500 a trip) pays one easily, an empty hold
+  rarely should.
+- **The chart** (map agent): the route card shows the total toll (red over the gold carried); the planner skips routes
+  whose tolls are more than the gold carried and scores the rest as days + (tolls + spice burned x its price) / 100
+  (`DAY_GOLD`: a day's trade earnings, our estimate), so a tube is taken only when it pays for itself.
+- **Seen before you commit**: the toll under the tube's look-at label (a coin, red while the mouth is shut to you)
+  and beside its mark on the console scanner.
+- **Paying**: the first time in a run, the keeper hails as you line up for a mouth (within 260): "Pay N" or "Turn
+  away" in the encounter box. After that, flying through pays by itself at the crossing (the plane halfway down) with
+  a "-N" note. Once a passage: turning round inside, or back through before leaving both tubes, is free; backing out
+  before the plane costs nothing. No sound (the game has none yet).
+- **Can't pay, or turned away**: the plane is a dim red field (the portal shader's `shut`), solid like the walls;
+  the keeper says so in a short note and the ship glances off it. Turning away also brings the ship about. The fold
+  drive drops out short of a tube as before, so nobody is trapped; the long way is always open. Other ships pass
+  free. Words in `encounter_lines.gd` (voice "keeper", "Highliner Authority"; names are placeholders).
+- `tools/toll_check.gd` flies all of it: pay, turn round inside, the second passage, turn away, too poor, folding at
+  a shut mouth.
+
 ### Ship effects (the user's ask; looks Claude's picks)
 Every hull has its own engine glow, set in its row of `Data.HULLS` and placed on that model's nozzles: Drifter four
 wide amber flares, Mantle two green jets, Lancer four violet pulses, Barge a deep orange flare from its rear slot,

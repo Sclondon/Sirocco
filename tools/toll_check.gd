@@ -1,0 +1,172 @@
+extends SceneTree
+## The highliner tolls, flown (scripts/gates.gd): the keeper's first hail and paying, turning round inside (free),
+## the next passage paying by itself, turning away, too poor (the shut red field, sliding off), and folding straight
+## at a shut mouth. Prints CHECK lines (PASS / FAIL) and takes phone stills: the label, the hail, the shut mouth.
+## "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tools/toll_check.gd -- --out=<dir>
+
+var out := "user://toll_check"
+var main
+var gi := -1
+var fails := 0
+
+
+func _initialize() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--out="):
+			out = a.substr(6)
+	DirAccess.make_dir_recursive_absolute(out)
+	_run.call_deferred()
+
+
+func _check(what: String, ok: bool, more := "") -> void:
+	print("CHECK %s %s %s" % ["PASS" if ok else "FAIL", what, more])
+	if not ok:
+		fails += 1
+
+
+func _shot(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("%s/%s.png" % [out, name])
+
+
+## The ship lined up dist before gate gi's mouth, heading in along +axis (or back along -axis), at cruise.
+func _line_up(dist: float, back := false) -> void:
+	var g: Dictionary = main.gates.gates[gi]
+	var ax: Vector3 = g["axis"] * (-1.0 if back else 1.0)
+	main.orbit_planet = -1 # (out of any orbit or leaving swoop the undock started)
+	main.ship.sphere = false
+	main.ship.basis = Basis()
+	main.ship.position = (g["pos"] as Vector3) - ax * (Gates.HALF + dist)
+	main.ship.heading = atan2(-ax.x, -ax.z)
+	main.ship.rotation.y = main.ship.heading
+	main.ship.speed = main.ship.max_speed
+	main.gates.cam_shift = Vector3.ZERO
+	main.gates._cam_last = Vector3.INF
+	main._follow_cam(1.0, true)
+
+
+## Fly up to n frames; returns "hail" (the box opened), "cross" (moved through), or "" (neither).
+func _fly(n: int) -> String:
+	for i in n:
+		var was: Vector3 = main.ship.position
+		await process_frame
+		if main.state == Main.S.POPUP:
+			return "hail"
+		if main.ship.position.distance_to(was) > 600.0:
+			return "cross"
+		if i % 120 == 0 and "--debug" in OS.get_cmdline_user_args():
+			var rr: Array = main.gates._rel(gi, main.ship.position)
+			print("FLY along %.0f lat %.1f v %.1f state %d granted %d paid %d shut %s" % [rr[0], (rr[1] as Vector3).length(), main.ship.speed, main.state, main.gates._granted, main.gates._paid, main.gates._shut])
+	return ""
+
+
+func _away() -> void:
+	main.ship.position += Vector3(5000, 0, 5000) # clear of both tubes: passages and refusals are forgotten
+	for i in 3:
+		await process_frame
+
+
+func _run() -> void:
+	main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	for i in 5:
+		await process_frame
+	main.start_run()
+	main.undock()
+	main.traffic.enabled = false
+	main.traffic.clear()
+	main.hud.lever.set_lever(1.0)
+	for i in main.gates.gates.size():
+		if main.gates.on_layer(i):
+			gi = i
+			break
+	var t: int = main.gates.toll(gi)
+	print("GATE %d to %s, toll %d" % [gi, main.gates.dest_name(gi), t])
+	main.run.gold = 1000
+
+	# 1) the first time: the keeper hails; pay; the crossing charges once
+	_line_up(500.0)
+	for i in 20:
+		await process_frame
+	await _shot("label")
+	var r := await _fly(600)
+	_check("first approach hails", r == "hail")
+	for i in 30:
+		await process_frame
+	await _shot("hail")
+	main.talk.choose(0, true)
+	_check("no charge before the crossing", main.run.gold == 1000)
+	r = await _fly(1500)
+	_check("paid passage goes through", r == "cross", "gold %d" % main.run.gold)
+	_check("charged the toll once", main.run.gold == 1000 - t)
+
+	# 2) turning round inside, back through: free
+	for i in 20:
+		await process_frame
+	var f: Vector3 = -main.ship.forward()
+	main.ship.heading = atan2(-f.x, -f.z)
+	main.ship.rotation.y = main.ship.heading
+	r = await _fly(1500)
+	_check("turning round inside goes back through", r == "cross")
+	_check("turning round inside is free", main.run.gold == 1000 - t, "gold %d" % main.run.gold)
+
+	# 3) the next passage pays by itself, no box
+	await _away()
+	_line_up(400.0)
+	r = await _fly(1500)
+	_check("second passage: no hail, goes through", r == "cross")
+	_check("second passage charged", main.run.gold == 1000 - 2 * t, "gold %d" % main.run.gold)
+
+	# 4) a new run's first hail: turn away (nothing charged, shut, the ship comes about)
+	await _away()
+	main.gates._met_run = null
+	var gold: int = main.run.gold
+	_line_up(400.0)
+	r = await _fly(600)
+	_check("new run hails again", r == "hail")
+	main.talk.choose(1, true)
+	_check("turned away: mouth shut", main.gates.is_shut(gi))
+	r = await _fly(240)
+	_check("turned away: not through", r != "cross")
+	_check("turned away: no charge", main.run.gold == gold)
+	var fw: Vector3 = main.ship.forward()
+	_check("turned away: ship came about", fw.dot(main.gates.gates[gi]["axis"]) < 0.0, "dot %.2f" % fw.dot(main.gates.gates[gi]["axis"]))
+
+	# 5) too poor: shut red field, the keeper's line, the ship glances off and never crosses
+	await _away()
+	main.gates._met_run = main.run
+	main.run.gold = t - 1
+	_line_up(400.0)
+	main.gates.assist = 0.0 # (straight at the plane, the hardest case)
+	r = await _fly(500)
+	_check("too poor: no hail", r != "hail")
+	_check("too poor: never through", r != "cross")
+	_check("too poor: no charge", main.run.gold == t - 1)
+	_check("too poor: shut", main.gates.is_shut(gi))
+	main.gates.assist = 1.0
+	_line_up(150.0)
+	main.ship.speed = 0.0
+	main.hud.lever.set_lever(0.0)
+	for i in 50:
+		await process_frame
+	await _shot("shut")
+	main.hud.lever.set_lever(1.0)
+
+	# 6) folding straight at a shut mouth: the drive drops out short, then the field holds
+	await _away()
+	_line_up(2600.0)
+	main.fold.toggle()
+	var dropped := false
+	r = ""
+	for i in 900:
+		var was: Vector3 = main.ship.position
+		await process_frame
+		if main.fold.mode == FoldDrive.F.IDLE and i > 10:
+			dropped = true
+		if main.ship.position.distance_to(was) > 600.0:
+			r = "cross"
+	_check("fold at a shut mouth: dropped out", dropped)
+	_check("fold at a shut mouth: never through", r != "cross")
+	_check("fold at a shut mouth: no charge", main.run.gold == t - 1)
+	print("TOLLCHECK done, %d failed" % fails)
+	quit()

@@ -26,7 +26,9 @@ func _run() -> void:
 		var gap := g.offset(i).length()
 		var t := gap / fold_v
 		var spice := Data.burn(1.0, true, main.run.kind, 0) * t
-		print("TOLL %-9s - %-9s layer %2d  saves %6.0f  toll %4d  folding %.1f spice (~%d gold) %.1f days  cruising %.1f days" % [
-			g.dest_name(j), g.dest_name(i), int(g.gates[i]["layer"]), gap, g.toll(i), spice, int(spice * spice_price),
-			t / Main.DAY_SECONDS, gap / cruise_v / Main.DAY_SECONDS])
+		var fold_days := t / Main.DAY_SECONDS
+		var cruise_days := gap / cruise_v / Main.DAY_SECONDS
+		print("TOLL %-9s - %-9s layer %2d  gap %5.0f  toll %3d | vs folding: %+.1f days, %.1f spice (~%d gold) saved | vs cruising: %.1f days saved" % [
+			g.dest_name(j), g.dest_name(i), int(g.gates[i]["layer"]), gap, g.toll(i), fold_days - g.gate_days, spice,
+			int(spice * spice_price), cruise_days - g.gate_days])
 	quit()

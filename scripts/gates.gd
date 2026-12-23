@@ -34,15 +34,15 @@ const DISC_LAYER := 1 << 19 # the discs are on render layer 20, which the portal
 const COL := Color(0.6, 0.45, 1.0)
 # The toll (the user, 2026-12-22: "The high liners should charge a toll to pass through"): TOLL_BASE + TOLL_PER x the
 # way a pair saves (the gap between its tubes). Claude's numbers, set against trade (DESIGN.md "Highliner tolls").
-const TOLL_BASE := 60.0
-const TOLL_PER := 0.05
+const TOLL_BASE := 40.0
+const TOLL_PER := 0.04
 
 var main: Main
 var gates: Array[Dictionary] = [] # {pos, axis, to (partner gate), sys (where it leads), node, spin, disc, mat, point, k}
 var pairs := 7 # at most this many pairs (fewer where the spacing rules leave no room)
 var out_from_star := 660.0 # each gate's middle at least this far from its star; further when the system's planets
 # reach out further, so the whole tube lies outside them (_out)
-var gate_days := 2.0 # days that pass going through, as for a short fold
+var gate_days := 1.0 # days that pass going through (was 2: then a short pair took longer than folding the gap)
 var portal_range := 700.0 # drawn through within this of the camera (beyond: a glow)
 var portal_scale := 0.5 # the portal picture's size, times the screen's
 # The tubes shrink far off like the stations (the user, 2026-12-22: "the tuber ship highliners also need to srhink when

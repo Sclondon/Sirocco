@@ -62,7 +62,9 @@ func _draw() -> void:
 			best_text = "%s  %dd" % [Data.system_name(s), ceili(dist / speed / Main.DAY_SECONDS)]
 			best_pos = pos + Vector3(0, Data.star_radius(s) * main.star_scale(s) * 1.2, 0)
 			best_col = Data.SYSTEMS[s]["col"]
-	# the Wheel gates, named by the system each leads to (scripts/gates.gd)
+	# the Wheel gates, named by the system each leads to, and their toll under the name (scripts/gates.gd)
+	var toll := 0
+	var toll_ok := true
 	if main.gates != null:
 		for i in main.gates.gates.size():
 			if not main.gates.on_layer(i):
@@ -76,6 +78,8 @@ func _draw() -> void:
 				best_text = "» %s  %dd" % [main.gates.dest_name(i), ceili(dist / speed / Main.DAY_SECONDS)]
 				best_pos = gp + Vector3(0, Gates.OUTER * float(g["k"]) * 1.3, 0)
 				best_col = Gates.COL.lightened(0.35)
+				toll = main.gates.toll(i)
+				toll_ok = not main.gates.is_shut(i)
 
 	# the destinations between the systems: Sgr A*, nebulae, the pulsar, comets (scripts/wonders.gd)
 	if main.wonders != null:
@@ -90,6 +94,7 @@ func _draw() -> void:
 				best_text = "%s  %dd" % [main.wonders.wonder_name(k), ceili(dist / speed / Main.DAY_SECONDS)]
 				best_pos = wp + Vector3(0, 60.0 * main.wonders.scales[k] + 10.0, 0)
 				best_col = main.wonders.color(k).lightened(0.3)
+				toll = 0
 
 	if main.has_course() and (main.course < 0 or not main.course_via.is_empty()):
 		# a gate mouth on the way, or a place that is not a planet (a destination, a station)
@@ -105,6 +110,15 @@ func _draw() -> void:
 		var sp := cam.unproject_position(best_pos)
 		draw_string_outline(font, sp + Vector2(-200, -14), best_text, HORIZONTAL_ALIGNMENT_CENTER, 400, 28, 6, Color(0, 0, 0, 0.7))
 		draw_string(font, sp + Vector2(-200, -14), best_text, HORIZONTAL_ALIGNMENT_CENTER, 400, 28, best_col)
+		if toll > 0: # a coin and the toll; red while the mouth is shut to you
+			var tc := Icon.GOLD if toll_ok else Color(1.0, 0.4, 0.32)
+			var ts := "%d" % toll
+			var tw := font.get_string_size(ts, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
+			var at := sp + Vector2(-(tw + 24.0) * 0.5, 12.0)
+			draw_circle(at + Vector2(9, 0), 10.0, Color(0, 0, 0, 0.7))
+			draw_circle(at + Vector2(9, 0), 8.0, tc)
+			draw_string_outline(font, at + Vector2(24, 9), ts, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 6, Color(0, 0, 0, 0.7))
+			draw_string(font, at + Vector2(24, 9), ts, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, tc)
 
 
 ## Angle between the ship's heading and the way to pos, on the plane.

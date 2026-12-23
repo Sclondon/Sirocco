@@ -724,7 +724,14 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   half the screen's size, every frame within 300 and every third further; others are a violet glow. Systems, planets
   and tubes are sized by distance through the live mouth too (`seen`), so the far side looks as it will. Near a gate
   the chase camera rides low enough to pass through the bore; a ship lined up with a mouth is drawn onto the axis; the
-  hull bumps ships off (speed x0.6, no damage); 2 days pass going through; the fold drive drops out short of one.
+  hull bumps ships off (speed x0.6, no damage); 1 day passes going through (`gate_days`, was 2); the fold drive drops
+  out short of one. **Tolls** (the user, 2026-12-22: "The high liners should charge a toll to pass through"; rules
+  and numbers Claude's, DESIGN.md "Highliner tolls"): `Gates.toll(i)` per pair; the keeper hails the first time in a
+  run (`_hail`, encounter box), later crossings pay by themselves at the plane (`_may_pass`), once a passage
+  (`_paid`, forgotten `TOLL_CLEAR` from both tubes); turned away or too poor, the plane is shut (`is_shut`, the
+  portal shader's red `shut` field) and the ship glances off (`_refuse`). Shown on the look-at label, the scanner and
+  the chart's card; the chart's planner skips what you can't pay and weighs tolls against days and spice
+  (`MapUI.DAY_GOLD`). `tools/toll_check.gd` flies every case; `tools/toll_table.gd` prints tolls against savings.
   Lane traffic runs through gates (below); 40% of pirate groups lurk by a mouth. Labelled on look with the
   system it leads to. The Wheel is out of the shipyard (`"retired"` in its `Data.HULLS` row, kept so hull numbers
   keep their places; `Data.for_sale`). Picture check: `tools/gate_shots.gd`. Numbers and places Claude's picks.
