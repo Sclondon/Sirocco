@@ -90,8 +90,8 @@ const RELEASE_OFF := 0.35 # and one that falls under this from folding is let go
 ## The small wake (the user, 2026-12-23: "You should always leave a small wake"): the same ribbon at any speed, a share
 ## of the fold's size, from nothing at rest; the fold's wave swells out of it and sinks back into it. Claude's numbers.
 const CRUISE_W := 0.125 # the strength at cruise (40 / FOLD_SPEED)
-const SMALL_W := 0.22 # its width, a share of the fold's
-const SMALL_AMP := 0.45 # its light at cruise
+const SMALL_W := 0.085 # its width, a share of the fold's (about three to four ship widths across at the foot of the screen)
+const SMALL_AMP := 0.4 # its light at cruise (faint: the towed cards stand alone in it)
 const LENS_FROM := 0.25 # the lens pass is on only while a wave this strong (a fold's) is drawn: lens_on()
 const TURN_W := 0.06 # the small wake stronger in a hard turn (at TURN_FULL radians a second)
 const TURN_FULL := 1.2

@@ -64,8 +64,8 @@ uniform vec2 near_fade = vec2(30.0, 160.0); // bulge stars above the galaxy top 
 #include "res://scripts/fx/wake_field.gdshaderinc"
 
 varying float v_stir;
-const float SMALL_DUST = 2.0; // the small wake's dust and edge, times the fold's (it has no lens to show it)
-const float SMALL_GLINT = 1.5;
+const float SMALL_DUST = -0.7; // the small wake's dust and edge against the fold's: hardly any dust, a faint edge
+const float SMALL_GLINT = 1.0;
 varying vec2 v_shape; // the ribbon (mode 2): UV2, its size as a share of the fold's (the small wake, Galaxy._shape) and the lens's share
 varying vec3 v_world;
 varying float v_tw; // stars: this frame's twinkle (a brightness factor near 1)
