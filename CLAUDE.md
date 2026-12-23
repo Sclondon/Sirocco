@@ -413,9 +413,24 @@ regeneration (`git checkout -- <file>`, then `--import`).
 - **Known, not fixed: the hourly TIME rollover.** `clouds.gdshader` and the planet's cloud shadows drift by Godot's
   `TIME`, which wraps every 3600 s (`rendering/limits/time/time_rollover_secs`), so cloud cover and storms jump once
   an hour. Left as is (the coordinator's call, 2026-12-22). The fix would be a drift uniform fed from script.
-- Ennedi's surface map imports **lossless**, the one exception to lossy planet maps: its thin teal glass edges
-  against orange rock are a colour change, and lossy WebP keeps colour at half resolution, so they came out in 2x2
-  blocks (~0.7 MB more in the pck). If Nefta or Siwa coasts look blocky up close, do the same.
+- Ennedi's surface map is the one exception to lossy WebP planet maps: its thin teal glass edges against orange rock
+  are a colour change, and lossy WebP keeps colour at half resolution, so they came out in 2x2 blocks. It was
+  lossless (0.77 MB in the pck); since 2026-12-23 it is Basis Universal (UASTC, RDO 3: 0.46 MB, edges kept, 0.7 MB of
+  GPU memory instead of 2.8). If Nefta or Siwa coasts look blocky up close, do the same.
+- **Decision: planet maps by drawn size** (the coordinator, 2026-12-23: "a small version for the far bodies of the
+  active system, the full map only for the one or two you're near, eased in before it's noticeable", no lower
+  resolution up close). Every surface and cloud map has copies at 256x128 (`assets/planets/small/`) and 512x256
+  (`mid/`), made by `tools/bake_small_maps.gd` (run it after any planet bake, then `--import`). A body draws the
+  smallest that gives at least a texel a pixel across its disc (a map W wide gives W / pi texels across: small to
+  81 px, mid to 163); `Main._map_detail` asks for the next size in the background from 0.8 of that (`detail_up`) and
+  puts it on when loaded (`Models.set_detail`), and steps down under 0.55 (`detail_down`). At the switch the bigger
+  map's mip level is the smaller map's size, so nothing changes on screen. Scenery moons stay small. Near Earth at
+  390x844: Earth and Saturn full, Jupiter and the Moon mid, the rest small: planet maps 26 MB -> 6 MB of GPU memory.
+  Best practice: mipmaps plus loading only the levels in use (texture streaming); Godot 4 has none built in.
+  Alternatives: Basis on the full maps (tested on Earth, Nefta, Jupiter, Ennedi: no blocks, colour edges sharper
+  than WebP, the sea mask off by up to 100/255 at a few coast pixels; but ~440 KB a map against ~100-200 KB WebP, so
+  ~+35 MB in the pck, which the page keeps in its JS heap, to save ~5 MB of GPU memory with the sizes above: not
+  done, except Ennedi), one 512 cut for all (lower up close: refused). Numbers Claude's.
 - **The ships in play are the fleet** (2026-12-20; the user: "The 9 are much better looking, lets add them, the player
   ship should be the top left", then "Actually we dont need the ornithopter though"). The player starts in
   `dune_ship` (00, top left of the sheet grid); every hull is a row of `Data.HULLS` (name, model, size, base stats,
