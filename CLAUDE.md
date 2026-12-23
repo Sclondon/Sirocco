@@ -1126,7 +1126,10 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   is split holder / rival with an arrow in the gainer's colour, top left clear of the spice flask, (`_contest_on`). `-- --territory-test` shifts a
   few systems to see it. Legend rows: the four factions (each opens its reputation page) and Neutral. The place card
   shows the port's faction and, once visited, its want as symbols (`_want_on`, dim while sated). Your side's best chances, at most `FRONTS` (3; `RunState.best_fronts(n)` if the rules rank
-  them, else `front_open` systems by your pull) get an arrow in your colour pointing in (legend "Front").
+  them, else `front_open` systems by your pull) get an arrow in your colour pointing in (legend "Front"). The great houses' open orders (`run.demands`, up to
+  three) are small sealed letters in the house's colour (`DemandLetter.draw_letter`) above and left of the seat that
+  asks (Corith for the throne), clear of the flask and the name, glowing while your hand holds the set; a tap opens
+  the `DemandCard`, whose key sets course to the port that takes it nearest the ship (legend "Order").
   Spice flasks follow `Data.spice_worlds()`. Look Claude's.
   **The reputation screen** (the user, 2026-12-23: "We need a reputation screen for the factions then probably"):
   `scripts/ui/reputation_panel.gd` (`ReputationPanel`, `Hud.open_rep(f)`), from the chart's reputation key or a

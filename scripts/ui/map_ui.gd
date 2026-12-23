@@ -87,6 +87,8 @@ var _legend_key: Button
 var _legend: PanelContainer
 var _legend_rows: Array[Button] = []
 var _fronts: Array = [] # this frame's best chances (_best_fronts)
+var _letters: Array = [] # this frame's order letters: [tap rect, demand index]
+var _dcard: DemandCard # an opened order (made on first use)
 var _rep: Button # the reputation key, beside the market's
 
 const SPAN_SIGHTS := 5200.0 # plain stars as symbols, sights and gates only from this close in (world units across)
@@ -94,7 +96,7 @@ const SPAN_COMETS := 2600.0
 const SPAN_TRAFFIC := 2600.0
 ## The legend's rows, in order: kind and its one or two words.
 const LEGEND := [["you", "You"], ["route", "Route"], ["f0", "Ossuren"], ["f1", "Vael"], ["f2", "Karst"], ["f3", "Nacre"], ["neutral", "Neutral"],
-	["star", "Unclaimed"], ["front", "Front"], ["spice", "Spice"],
+	["star", "Unclaimed"], ["front", "Front"], ["order", "Order"], ["spice", "Spice"],
 	["world", "World"], ["station", "Station"], ["gate", "Gate"], ["lane", "Trade"],
 	["danger", "Danger"], ["ships", "Ships"], ["black_hole", "Black hole"],
 	["pulsar", "Pulsar"], ["nebula", "Nebula"], ["dying_star", "Dying star"], ["comet", "Comet"]]
@@ -120,7 +122,9 @@ func _ready() -> void:
 	add_child(_terr_layer)
 	visibility_changed.connect(func() -> void:
 		if not visible and main != null:
-			_mute_galaxy(0.0))
+			_mute_galaxy(0.0)
+		if not visible and _dcard != null:
+			_dcard.visible = false)
 	theme = _theme
 	_body = Control.new()
 	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -219,6 +223,8 @@ func _build_legend() -> void:
 					c = _faction_col(int(kind.substr(1)))
 				"neutral":
 					c = Color(0.85, 0.9, 1.0)
+				"order":
+					c = GOLD
 				"front":
 					c = _faction_col(int(main.run.side)) if main != null and main.run != null else GOLD
 				"star":
@@ -597,8 +603,8 @@ func _fit_all(war := false) -> Array:
 		r = r.expand(Vector2(p.x, p.z) + Vector2.ONE * e)
 	# portrait: under the two columns of keys; sideways: between them
 	var wide := size.x > size.y * 1.05
-	var top := 0.0 if wide or war else 380.0 * _k # (the war is centred on the screen, between the key columns)
-	var room := size - (Vector2(300, 30) if wide else Vector2(30, 400 if war else 30)) * _k - Vector2(0, top)
+	var top := 0.0 if wide else 380.0 * _k # (centred in the free height under the key columns)
+	var room := size - (Vector2(300, 30) if wide else Vector2(30, 30)) * _k - Vector2(0, top)
 	var sc := minf(room.x / r.size.x, room.y / r.size.y)
 	return [r.get_center() - Vector2(0, top * 0.5 / sc), sc]
 
@@ -736,6 +742,10 @@ func _zoom_at(at: Vector2, f: float) -> void:
 
 
 func _tap(at: Vector2) -> void:
+	for l: Array in _letters: # an order letter first: it opens
+		if (l[0] as Rect2).has_point(at):
+			_open_order(int(l[1]))
+			return
 	var best = null
 	var best_d := INF
 	for h in _hits:
@@ -1379,6 +1389,7 @@ func _draw() -> void:
 	_draw_route()
 	_draw_ships(span)
 	_draw_pick()
+	_draw_orders(marks)
 	_draw_labels(marks)
 
 
@@ -1853,6 +1864,8 @@ func _icon_on(ci: CanvasItem, kind: String, at: Vector2, r: float, c: Color, m :
 		"ships":
 			for q: Vector2 in [Vector2(0, -0.45), Vector2(-0.5, 0.35), Vector2(0.5, 0.35)]:
 				ci.draw_circle(at + q * r, r * 0.2, Color(0.85, 0.95, 1.0), true, -1.0, true)
+		"order": # a great house's open order: its sealed letter
+			DemandLetter.draw_letter(ci, at, r, int(m.get("faction", 0)))
 		"front": # an arrow pointing down-left into the system it marks
 			var d := Vector2(-1, 1).normalized()
 			var sd := Vector2(-d.y, d.x)
@@ -2343,3 +2356,64 @@ func _crest_on(ci: CanvasItem, house: String, at: Vector2, r: float, c: Color) -
 			ci.draw_circle(at, r * 0.2, c, true, -1.0, true)
 		_:
 			ci.draw_circle(at, r * 0.4, c, true, -1.0, true)
+
+
+# ---------------------------------------------------------------- the great houses' open orders
+
+## Each open order (RunState.demands, up to three) as a small sealed letter in its house's colour at the seat that
+## asks (Corith for the throne), up and left of the symbol, clear of the flask (up right), the front arrow and the
+## name (the letters are added to _blocked first); glowing while your hand holds the whole set. A tap opens the
+## DemandCard, whose key sets course to the nearest port that takes it.
+func _draw_orders(marks: Array) -> void:
+	_letters.clear()
+	var run := main.run
+	if run == null or not _shown("order") or not ("demands" in run):
+		return
+	for i in run.demands.size():
+		var d: Dictionary = run.demands[i]
+		var f := int(d.faction)
+		var seat := _seat_system(f)
+		for m: Dictionary in marks:
+			if not m.has("sel") or String(m["sel"]["kind"]) != "system" or int(m["sel"]["i"]) != seat:
+				continue
+			var r: float = m["r"]
+			var s := maxf(r * 0.62, 13.0 * _k)
+			var at: Vector2 = m["p"] + Vector2(-r * 0.8, -r - s * 1.6) # (above, left of the flask: the name keeps its places)
+			var near := run.toward(d) >= 1.0
+			if near:
+				draw_circle(at, s * 1.35, Color(DemandLetter.colours(f)[1], 0.18 + 0.12 * sin(_t * 4.0)), true, -1.0, true)
+			DemandLetter.draw_letter(self, at, s, f, 0.0, (0.5 + 0.5 * sin(_t * 4.0)) if near else 0.0)
+			var box := Rect2(at - Vector2(s, s * 0.7), Vector2(s, s * 0.7) * 2.0)
+			_blocked.append(box)
+			_letters.append([box.grow(10.0 * _k), i])
+			_present["order"] = true
+
+
+## The system whose seat takes faction f's orders (-1: the throne, Corith).
+func _seat_system(f: int) -> int:
+	for s in Data.SYSTEMS.size():
+		if f < 0 and _is_throne(s) and Data.system_name(s) == "Corith":
+			return s
+		if f >= 0 and _is_seat(s) and Data.system_faction(s) == f:
+			return s
+	return -1
+
+
+func _open_order(i: int) -> void:
+	if _dcard == null:
+		_dcard = DemandCard.new()
+		_dcard.course = func(p: int) -> void: course_on_chart(p)
+		_body.add_child(_dcard)
+	_dcard.open(main.run, i, "desert", -1)
+	# the key: the port that takes it nearest the ship (DemandCard measures from a docked port; here there is none)
+	var f := int(main.run.demands[i].faction)
+	var best := -1
+	var bd := INF
+	for p in Data.markets():
+		if RunState.takes(f, p):
+			var dd := main.ship.position.distance_to(Data.planet_pos(p))
+			if dd < bd:
+				bd = dd
+				best = p
+	_dcard._to = best
+	_dcard._go.disabled = best < 0
