@@ -12,6 +12,12 @@ const LIGHT := Vector2(-0.6, -0.8) # toward the light, up and left
 const OUTLINE := Color(0.13, 0.1, 0.075)
 const AMBER := Color(1.0, 0.7, 0.3)
 const TEAL := Color(0.45, 0.97, 0.87)
+# the glass is see-through (the user, 2026-12-22: "It should be semi transparent to show the planet beneath"): how
+# dark each glass is over what is behind it. Wells lightest, so the planet shows; slots darker, so names, prices and
+# models stay readable over a bright world (a slot in a well is ~0.86 dark); the panel frame's glass between.
+const GLASS_FRAME := 0.62
+const GLASS_INSET := 0.5
+const GLASS_SLOT := 0.7
 
 var nm := FastNoiseLite.new() # mottling
 var nc := FastNoiseLite.new() # cracks
@@ -20,6 +26,7 @@ var ns := FastNoiseLite.new() # specks and wear
 var img: Image
 var ox := 0.0 # the current piece's place in the atlas (units), so the noise differs piece to piece
 var oy := 0.0
+var glass_a := 1.0 # the alpha _glass gives (set per piece; 1 for pieces that stay solid)
 
 
 func _initialize() -> void:
@@ -53,6 +60,7 @@ func _initialize() -> void:
 func _paint(name: String, x0: int, y0: int, w: int, h: int) -> void:
 	ox = x0
 	oy = y0
+	glass_a = {"frame": GLASS_FRAME, "inset": GLASS_INSET, "slot": GLASS_SLOT, "slot_on": GLASS_SLOT}.get(name, 1.0)
 	var f := Callable(self, "_p_" + name)
 	for py in h * D:
 		for px in w * D:
@@ -133,7 +141,7 @@ func _glass(u: float, v: float, h: float, k := 1.0) -> Color:
 	var t := clampf(v / maxf(h, 1.0), 0.0, 1.0)
 	var c := Color(0.085, 0.075, 0.06).lerp(Color(0.05, 0.045, 0.04), t)
 	c = _sh(c, nm.get_noise_2d((u + ox) * 2.0, (v + oy) * 2.0) * 0.04)
-	return Color(c.r * k, c.g * k, c.b * k, 1.0)
+	return Color(c.r * k, c.g * k, c.b * k, glass_a)
 
 
 func _teal_glass(u: float, v: float, h: float) -> Color:
@@ -156,7 +164,7 @@ func _band(c: Color, d: float, a: float, b: float, g: Vector2, w: float, k := 0.
 
 func _over(dst: Color, src: Color, a: float) -> Color:
 	var o := dst.lerp(src, clampf(a, 0.0, 1.0))
-	o.a = dst.a
+	o.a = lerpf(dst.a, 1.0, clampf(a, 0.0, 1.0)) # (a line painted over see-through glass is solid)
 	return o
 
 
@@ -198,7 +206,7 @@ func _p_frame(u: float, v: float, w: float, h: float) -> Color:
 		elif d < 40.4:
 			c = _over(c, AMBER, 0.85)
 	c = _bracket(c, u, v, w, h, p, sd, 58.0, 34.0)
-	c.a = _alpha(sd)
+	c.a = _alpha(sd) * c.a
 	return c
 
 
@@ -263,7 +271,7 @@ func _p_inset(u: float, v: float, w: float, h: float) -> Color:
 		c = _band(_bronze(u, v, Color(0.42, 0.32, 0.21)), 22.0 - f.x - f.y, 0.0, 99.0, -Vector2(signf(p.x), signf(p.y)).normalized(), 2.5, 0.5)
 		if f.x + f.y > 21.0:
 			c = OUTLINE
-	c.a = _alpha(sd)
+	c.a = _alpha(sd) * c.a
 	return c
 
 
@@ -288,7 +296,7 @@ func _slot(u: float, v: float, w: float, h: float, lit: bool) -> Color:
 			c = _over(c, AMBER, 1.0 if lit else 0.4)
 		elif lit and d < 20.0:
 			c = _over(c, AMBER, 0.2 * (1.0 - (d - 8.0) / 12.0))
-	c.a = _alpha(sd)
+	c.a = _alpha(sd) * c.a
 	return c
 
 

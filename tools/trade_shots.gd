@@ -1,6 +1,7 @@
 extends SceneTree
 ## The exchange (TradeExchange) driven by fake touches, with stills: plain, mid drag, a pending exchange ready to
-## approve; then buy, sell, mixed, drag back, scroll and not enough money, each checked against the run's numbers.
+## approve, a full hold; then buy, sell, mixed, drag back (toward the other half), scroll (along a half) and not enough
+## money, each checked against the run's numbers.
 ## "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tools/trade_shots.gd -- --out=<dir> [--at=<planet name>]
 
 var out := "user://trade_shots"
@@ -170,19 +171,33 @@ func _run() -> void:
 		ex.approve()
 	_check("split costs the same as whole (%d vs %d)" % [whole, split], whole == split)
 	run.factors[port.planet] = saved
-	# scroll: an up-down pull over the shop list scrolls it and moves nothing
-	var sc := ex._cols[1]["scroll"] as ScrollContainer
-	var s0 := sc.scroll_vertical
+	# a full hold: one or more of every good, so the hold runs off its edge
+	var keep_cargo := run.cargo.duplicate()
+	for g in Data.GOODS.size():
+		run.cargo[g] = 0
+	var left := run.capacity()
+	for g in Data.GOODS.size():
+		run.cargo[g] = mini(left, 2 + g % 3)
+		left -= run.cargo[g]
+	port.refresh()
+	await _frames(6)
+	await _shot("full_hold")
+	# scroll: a pull along the hold (sideways stacked, up-down side by side) scrolls it and moves nothing
+	var sc := ex._cols[0]["scroll"] as ScrollContainer
 	var before := ex.pending.duplicate()
-	sc.scroll_vertical = 0 # (from the top: the first row is then in view)
+	sc.scroll_horizontal = 0
+	sc.scroll_vertical = 0
 	await _frames(3)
-	s0 = sc.scroll_vertical
-	var top := _mid(_row(1, 0))
-	await _pull(top, top - Vector2(0, 300), 12)
+	var s0 := sc.scroll_horizontal + sc.scroll_vertical
+	var first := _mid(_row(0, 0))
+	await _pull(first, first - (Vector2(260, 0) if ex.stacked else Vector2(0, 260)), 12)
 	await _frames(20)
-	_check("scroll moves the list (%d -> %d) and nothing pends" % [s0, sc.scroll_vertical], sc.scroll_vertical > s0 and ex.pending == before)
+	var s1 := sc.scroll_horizontal + sc.scroll_vertical
+	_check("scroll moves the hold (%d -> %d) and nothing pends" % [s0, s1], s1 > s0 and ex.pending == before)
 	await _shot("scrolled")
-	sc.scroll_vertical = 100000 # to the end of the shop, where Rose and Azure are
+	for g in Data.GOODS.size():
+		run.cargo[g] = keep_cargo[g]
+	port.refresh()
 	await _frames(6)
 	await _shot("shop_end")
 	# spice grades: buy, sell and refuel with each

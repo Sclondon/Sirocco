@@ -116,6 +116,10 @@ func _ready() -> void:
 	_side.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resized.connect(_fit)
 	_arrange(false, true)
+	var view := PortView.new() # the planet behind the see-through port (scripts/port_view.gd)
+	view.name = "PortView"
+	view.port = self
+	add_child(view)
 
 
 # ---------------------------------------------------------------- building
@@ -610,7 +614,9 @@ func open(p: int) -> void:
 func set_skin(s: String) -> void:
 	skin = s
 	theme = Skins.theme(s)
-	_bg.texture = Skins.tex(s, "pattern")
+	# no backdrop: the planet you landed on shows through the glass (the user, 2026-12-22: "It should be semi
+	# transparent to show the planet beneath"; PortView places the camera). The empty rect still takes the taps.
+	_bg.texture = Skins.tex(s, "pattern") if Skins.use_v1 else null
 	_valance.visible = false # (the bazaar awning is retired with the wood: the kit has none)
 	var pal := Skins.pal(s)
 	_bg.modulate = pal["back"]

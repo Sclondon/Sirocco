@@ -80,7 +80,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0, 0, 0, 0.7)
+	# light enough that the world behind shows through the see-through glass, as at the port (was 0.7)
+	dim.color = Color(0, 0, 0, 0.7 if Skins.use_v1 else 0.3)
 	add_child(dim)
 	_body = Control.new()
 	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -438,6 +439,7 @@ func open(g: int, s: String) -> void:
 	_days.clear()
 	show()
 	_fit()
+	_port_under(true)
 	if main.state != Main.S.PORT and not get_tree().paused:
 		get_tree().paused = true
 		_paused_game = true
@@ -449,9 +451,23 @@ func open(g: int, s: String) -> void:
 
 func close() -> void:
 	hide()
+	_port_under(false)
 	if _paused_game:
 		get_tree().paused = false
 		_paused_game = false
+
+
+## At a port the port's own panels are faded out under this one, so only the world shows through its glass (both
+## sets of see-through glass over each other read as a jumble); the port keeps its layout, so the view stays put.
+func _port_under(open_now: bool) -> void:
+	if main == null or main.hud == null or main.hud.port == null or Skins.use_v1:
+		return
+	main.hud.port.modulate.a = 0.0 if open_now and main.state == Main.S.PORT else 1.0
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and not visible:
+		_port_under(false)
 
 
 func _fit() -> void:

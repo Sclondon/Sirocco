@@ -824,8 +824,29 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   confirming thing. The wood, glass and iron pictures and `tools/bake_ui.gd` are retired (`Skins.theme_v1`, not
   called; the port's valance is hidden). `-- --ui-v1` on any run builds the old theme, for before-and-after
   pictures. `tools/kit_sheet.gd` draws every piece stretched (`--skin=`). The trade screen: hold and shop are
-  `Inset` wells, rows `BayPanel` slots (`SlotLit` while pending), clear a `RoundButton`, approve the `Seal` below
-  (below, not between, keeps the two columns wide enough for the goods on a phone). Look and numbers Claude's.
+  `Inset` wells, tiles `BayPanel` slots (`SlotLit` while pending), clear a `RoundButton`, approve the `Seal` below.
+  **The glass is see-through** (the user, 2026-12-22, drawing a horizon across the ports: "It should be semi
+  transparent to show the planet beneath"): the baker gives the glass of `frame`, `inset` and the slots an alpha
+  (`GLASS_FRAME` 0.62, `GLASS_INSET` 0.5, `GLASS_SLOT` 0.7: a slot in a well is ~0.86 dark, so names and prices
+  read over the brightest world, Glacis); the lines painted on it, the ceramic, bronze, brackets, buttons and the seal
+  stay solid. So every panel on the kit shows what is behind it (flight's end card, the chart's card, the encounter
+  box too). The galactic market's dim is 0.3 (was 0.7) and at a port it fades the port's own panels out under it
+  (`MarketPanel._port_under`: two layers of see-through glass read as a jumble). Look and numbers Claude's.
+- **Decision: the port shows the world it is on** (same ask): the port's opaque backdrop tile is gone (`PortUI._bg`
+  keeps taking the taps, drawn only with `--ui-v1`) and `scripts/port_view.gd` (`PortView`, a child of PortUI) sets
+  the camera while docked: over the docked spot moved round to within `SUN_NEAR` (35 degrees) of the sun-facing
+  point, looking along the horizon with the sun to one side. The pose is solved from the screen's shape and field of
+  view (`PortView.solve`), not tuned per world: the planet's angular size is chosen so its edge drops `EDGE_DROP`
+  (0.15 of the height; 0.2 held sideways) from the crest to the screen's sides, as the user drew, and the tilt so the
+  crest sits just under the trade screen's dividing line (`TradeExchange.split_y`; 0.57 on other pages), so every
+  planet size, moons, gas giants and stations come out alike. Eased in from wherever docking left the camera (the
+  landing's end) over 1.6 s and, after undocking, out over 1.2 s into what the chase camera wants each frame while the
+  lift-off plays; skipped while the title glides into the port. It runs after Main (`process_priority` 1000) and only
+  writes the camera (and hides the docked ship, which stood over the page, until undocking): the hook agreed with the
+  landing's owner, no change to main.gd. Measured (390x844, desktop, vsync off): docked 3.4-3.7 ms a frame, GPU
+  0.72-0.76 ms, against 3.1 ms / GPU 0.76 with the old opaque port (the 3D scene drew under it before too; no traffic
+  runs while docked). `tools/port_view_shots.gd` (`--at=Zahra,Kesh --tab=2 --land --bare --time --list`) takes the
+  stills. Numbers Claude's.
 - UI is built in code in `scripts/ui/`. Use `set_anchors_and_offsets_preset`, not `set_anchors_preset`, on fresh
   controls (the latter keeps their zero size: the port list came out empty).
 - **Decision: the trade screens are a local bazaar with goods holograms** (the user, 2026-12-21: "The trading ui needs
@@ -859,17 +880,26 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   Layout, skins, art, numbers and the mapping are Claude's picks.
   **The market page is an exchange** (the user, 2026-12-22: "one side shows the items in your cargo hold and the other
   shows the shops items and you can drag back and forth and then approve the exchange"): `scripts/ui/trade_exchange.gd`
-  (`TradeExchange`, `PortUI._exchange`). Hold left, shop right, a row per good with its hologram (one HoloStage
-  floated over `_pages`), price, count and spice grade pips. A tap or a sideways pull moves one across; `pending[g]`
-  (+ buying, - selling) shows as a lit stack on the other side with - / + / all (all you hold, or as many as money
-  and space allow). An up-down pull scrolls: the rows scroll their list themselves (`SCROLL_START`; the
-  ScrollContainer's own drag is off), so one rule decides drag or scroll for touch and mouse, and a diagonal pull
-  picks up. The carried good rides above the finger and the side it would land on lights. Below: what you pay or get,
+  (`TradeExchange`, `PortUI._exchange`). **Hold above, shop below** (the user, 2026-12-22: "Can we have the divide of
+  cargo / shop be horizontal instead", then "your cargo is on top, and the planets items below, as they should be on
+  top of the planet begind th ui"; `HOLD_TOP` swaps them): the line between them sits on the planet's horizon
+  (PortView), so the shop's goods stand on the world and your cargo floats in the sky. Each half is full width, its
+  goods tiles (hologram on top, name, grade pips, price; the hold's count on the model's corner, what is moved there
+  lit on the other corner) in rows, a half with more than fit scrolling sideways (`_lay`); the page's height is
+  shared out in rows of tiles (`_share`: the hold one row, two on tall screens, the shop the rest, so all nine goods
+  show at 390x844). A tap moves one across; an up or down pull carries it (down sells, up buys), a sideways pull
+  scrolls (`DRAG_START` / `SCROLL_START`; the ScrollContainer's own drag is off, so one rule decides for touch and
+  mouse); a drop counts anywhere past the line. The good last moved gets - / + / all (all you hold, or as many as
+  money and space allow) in one strip on the dividing line (`_strip`, always `STRIP_H` tall, so nothing jumps).
+  Held sideways (the page wider than tall) the halves stand side by side, hold left, and the axes swap. The carried
+  good rides above the finger and the half it would land in lights. The row layout before is retired in
+  `scripts/ui/retired/trade_exchange_rows_v1.gd.txt`. Below: what you pay or get,
   money after, hold after, clear and approve (off, with a red coin or crate, when short). `quote()` and `approve()`
   walk sales then buys in RunState's own order, so the sum shown is the trade and splitting changes nothing; approve
   checks the totals first, so it never half finishes. Opening the port (`open`) drops what is pending. The old stall
   (bays and the buy/sell dock) is retired: still built, never shown. `tools/trade_shots.gd`: stills plus a fake-touch
-  run (buy, sell, mixed, drag back, scroll, short of money, split vs whole, each spice grade bought, sold and burned).
+  run (buy, sell, mixed, drag back, a full hold, scroll, short of money, split vs whole, each spice grade bought, sold
+  and burned).
   The amount control, rules and look are Claude's picks.
   **Goods v3** (the user, 2026-12-22: "the commodity models need to be better too, we need 3 types of spice from teh 3
   spice planets as well, of different grades"; v2 read as storybook, and the coordinator's second pass asked for the

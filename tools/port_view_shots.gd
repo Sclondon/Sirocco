@@ -1,0 +1,133 @@
+extends SceneTree
+## Stills of the port over its planet (PortView: the world behind the see-through glass), docked properly at each
+## planet named, after the view has eased in. --tab=0 the market (default), 2 the ships page. --list prints the
+## market worlds with their kind and look brightness (to pick the brightest).
+## "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tools/port_view_shots.gd -- --out=<dir> --at=Zahra,Kesh [--tab=2] [--land]
+## --land: drop from orbit to the city first (the landing's end eases into the view); --time: frame times docked
+## against in flight.
+
+var out := "user://port_view_shots"
+var names: Array = []
+var tab := 0
+var land := false
+var timing := false
+var bare := false # (--bare: a second still with the port see-through to nothing, to check the horizon)
+var main: Main
+
+
+func _initialize() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--out="):
+			out = a.substr(6)
+		elif a.begins_with("--at="):
+			names = Array(a.substr(5).split(","))
+		elif a.begins_with("--tab="):
+			tab = int(a.substr(6))
+		elif a == "--land":
+			land = true
+		elif a == "--bare":
+			bare = true
+		elif a == "--time":
+			timing = true
+		elif a == "--list":
+			for p in Data.markets():
+				var look: Dictionary = Data.PLANETS[p]["look"]
+				var kind := String((look.get("gen", {}) as Dictionary).get("type", look.get("kind", "")))
+				var col: Color = look.get("dot", look.get("chart", Color.GRAY))
+				print("WORLD %s kind=%s skin=%s lum=%.2f r=%.0f here=%s" % [Data.planet_name(p), kind, Skins.for_planet(p), col.get_luminance(), Data.planet_radius(p), Data.planet_on_layer(p)])
+			quit()
+			return
+	DirAccess.make_dir_recursive_absolute(out)
+	if timing:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	_run()
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+func _shot(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	var img := root.get_texture().get_image()
+	var s := DisplayServer.window_get_size()
+	var path := "%s/%dx%d_%s.png" % [out, s.x, s.y, name]
+	img.save_png(path)
+	print("SHOT ", path)
+
+
+func _wait(sec: float) -> void:
+	var t := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t < sec * 1000.0:
+		await process_frame
+
+
+## Average frame time over `sec` seconds with vsync off, ms, and the GPU's share: "frame / gpu".
+func _ms(sec: float) -> String:
+	var vp := root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	var t := Time.get_ticks_usec()
+	var n := 0
+	var gpu := 0.0
+	while Time.get_ticks_usec() - t < sec * 1e6:
+		await process_frame
+		n += 1
+		gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+	return "%.2f / gpu %.2f" % [(Time.get_ticks_usec() - t) / 1000.0 / maxi(n, 1), gpu / maxi(n, 1)]
+
+
+func _run() -> void:
+	main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	await _frames(30)
+	main.start_run()
+	main.traffic.enabled = false
+	main.run.cargo[2] = 6
+	main.run.cargo[Data.SPICE] = 3
+	main.run.paid[2] = 180
+	await _wait(3.0) # (the title's glide into the first port)
+	for nm: String in names:
+		var p := -1
+		for i in Data.PLANETS.size():
+			if Data.planet_name(i) == nm:
+				p = i
+		if p < 0:
+			print("NO WORLD ", nm)
+			continue
+		if main.state == Main.S.PORT:
+			main.undock()
+			await _wait(0.3)
+		var c := Data.planet_pos(p)
+		var r := Data.planet_radius(p)
+		if land:
+			# over the planet, riding its orbit, then the drop
+			main.ship.position = c + Vector3(0, 0, 1).normalized() * (r + 30.0)
+			main.near_planet = p
+			main.state = Main.S.FLY
+			main._into_orbit(p)
+			await _wait(2.5)
+			main._start_land(p, 1)
+			await _wait(main.land_time + 0.2)
+		else:
+			main.ship.position = c + Vector3(1, 0, 0.3).normalized() * (r + 30.0)
+			main._dock(p, false)
+		main.hud.port.show_tab(tab)
+		await _wait(0.4)
+		if timing:
+			print("TIME %s docked-in ms/frame %s" % [nm, await _ms(1.0)])
+		await _wait(2.0)
+		await _shot("pv_%s%s" % [nm.to_lower(), "_ships" if tab == 2 else ""])
+		if bare:
+			main.hud.port.modulate.a = 0.0
+			await _frames(2)
+			await _shot("pv_%s_bare" % nm.to_lower())
+			main.hud.port.modulate.a = 1.0
+		if timing:
+			print("TIME %s docked ms/frame %s" % [nm, await _ms(2.0)])
+	if timing:
+		main.undock()
+		await _wait(3.0)
+		print("TIME flight ms/frame %s" % await _ms(2.0))
+	print("DONE")
+	quit()
