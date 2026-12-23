@@ -53,7 +53,7 @@ const HULL_GLOW := Color(1.0, 0.12, 0.05)
 const KEY_GLOW := Color(0.1, 0.45, 0.42)
 const FIRE_GLOW := Color(0.6, 0.18, 0.04)
 ## Keys that are always usable (never dimmed).
-const ALWAYS := ["Chart", "View"]
+const ALWAYS := ["Dock", "Leave"] # (the chart and viewer keys since the swap: always lit)
 
 var helm: Node3D
 var rack: Node3D

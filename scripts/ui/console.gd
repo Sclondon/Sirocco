@@ -9,12 +9,14 @@ extends Control
 ##
 ## - The helm (left), always there: the stick. Push it and the ship flies that way (Main._fly: how far pushed is the
 ##   thrust, which way is the turn); let go and it coasts to a stop. A touch anywhere on the helm takes it. Over it the
-##   red hull lamp, the chart key and the ship-viewer key.
+##   red hull lamp and the layer keys (the user, 2026-12-23: "the current land and take off buttons change to the layer
+##   switching buttons", then "The layer switch buttons should go where the map buttons are and the map buttons where the
+##   layer switch are"): the model's "Chart" key (left) goes down a layer, its "View" key (right) up one, each lit when
+##   that switch can be made, its symbol the chart's stack of plates with the one flown filled (FlightGlyphs.layers,
+##   drawn over the key; the model's own symbols are hidden and painted over).
 ## - The centre, always there: the screen (scanner, course, readouts, hails: ConsoleScreen; its touches go there), and
-##   under it the layer keys (the user, 2026-12-23: "the current land and take off buttons change to the layer
-##   switching buttons"): the model's "Dock" key (left) goes down a layer, its "Leave" key (right) up one, each lit
-##   when that switch can be made, its symbol the chart's stack of plates with the one flown filled
-##   (FlightGlyphs.layers, drawn over the key; the model's arrow symbols are hidden). Landing and leaving orbit are
+##   under it the chart key (the model's "Dock", left) and the ship-viewer key ("Leave", right), their symbols Icons
+##   drawn over the keys (TOOL_KEYS). Landing and leaving orbit are
 ##   FlightPops: buttons that pop up over the screen and the stick only when they can be used.
 ## - The rack (right): one socket per kind of module (ShipModules.SOCKETS); what the ship has fitted fills them
 ##   (ShipModules.fit), blank covers the rest, and what doesn't fit becomes a button on the screen. Today: the fire
@@ -41,9 +43,14 @@ var _screen_touches := {}
 var _lever_from := Vector2.ZERO
 var _stick_from := Vector2.ZERO
 var _press := {"Dock": 0.0, "Leave": 0.0, "Chart": 0.0, "View": 0.0, "Launch": 0.0}
-## The model's two keys under the screen and the layer each switch goes (their node names are from when they docked
-## and left orbit; a new console model is being designed).
-const LAYER_KEYS := {"Dock": -1, "Leave": 1}
+## The layer keys and the layer each switch goes: the two keys over the stick (the user, 2026-12-23: "The layer switch
+## buttons should go where the map buttons are and the map buttons where the layer switch are"). The model's node names
+## are from before (its "Chart" and "View" keys over the stick, "Dock" and "Leave" under the screen); a new console
+## model is being designed, so the swap is only in what each key does and the symbol drawn over it.
+const LAYER_KEYS := {"Chart": -1, "View": 1}
+## The chart and ship-viewer keys, now under the screen: model key -> Icon kind drawn over it.
+const TOOL_KEYS := {"Dock": "map", "Leave": "ship"}
+var _tool_icons := {}
 var pops: FlightPops
 
 
@@ -56,8 +63,12 @@ func _ready() -> void:
 	screen.main = main
 	add_child(screen)
 	model.set_screen(screen.get_texture())
-	for k: String in LAYER_KEYS:
+	for k: String in ["Chart", "View", "Dock", "Leave"]:
 		model.hide_signs(k)
+	for k: String in TOOL_KEYS:
+		var ic := Icon.make(TOOL_KEYS[k], 8.0)
+		add_child(ic)
+		_tool_icons[k] = ic
 	pops = FlightPops.new()
 	add_child(pops)
 	ShipModules.hook("guns", func() -> bool: return main.state == Main.S.FLY,
@@ -200,10 +211,10 @@ func _process(delta: float) -> void:
 		hull_low = main.run.hull < main.run.max_hull() * 0.3
 	model.show_state(stick.value, fold_pos, fire.held, charging, charge,
 		fold != null and fold.mode == FoldDrive.F.FOLD, hull_low, {
-		"Dock": [_can_layer(-1), _press["Dock"]],
-		"Leave": [_can_layer(1), _press["Leave"]],
-		"Chart": [true, _press["Chart"]],
-		"View": [true, _press["View"]],
+		"Chart": [_can_layer(-1), _press["Chart"]],
+		"View": [_can_layer(1), _press["View"]],
+		"Dock": [true, _press["Dock"]],
+		"Leave": [true, _press["Leave"]],
 		"Launch": [_can_launch(), _press["Launch"]],
 	}, delta)
 	var u := unit()
@@ -283,12 +294,12 @@ func _touch(index: int, at: Vector2, px: float) -> bool:
 		if at.distance_to(point(k)) < 0.36 * px:
 			_press[k] = 1.0
 			match k:
-				"Chart":
+				"Dock": # (now the chart key)
 					main.open_map()
-				"View":
+				"Leave": # (now the ship-viewer key)
 					if main.state == Main.S.FLY and main.hud.has_method("open_viewer"):
 						main.hud.call("open_viewer")
-				"Dock", "Leave":
+				"Chart", "View": # (now the layer keys)
 					if _can_layer(LAYER_KEYS[k]):
 						main.switch_layer(LAYER_KEYS[k])
 				"Launch":
@@ -348,3 +359,12 @@ func _draw() -> void:
 		draw_rect(Rect2(at - Vector2(0.185, 0.185) * px, Vector2(0.37, 0.37) * px), Color(0.3, 0.32, 0.35))
 		var col := Color(0.35, 1.0, 0.9) if lit else Color(0.5, 0.55, 0.58)
 		FlightGlyphs.layers(self, Rect2(at - Vector2(half, half), Vector2(half, half) * 2.0), LAYER_KEYS[k], Data.current_layer, col)
+	# the chart and ship-viewer keys' symbols the same way (Icons, children, so drawn over the plate)
+	for k: String in TOOL_KEYS:
+		var at := point(k) + Vector2(0.0, 0.03 * px * float(_press[k]))
+		draw_rect(Rect2(at - Vector2(0.185, 0.185) * px, Vector2(0.37, 0.37) * px), Color(0.3, 0.32, 0.35))
+		var ic: Icon = _tool_icons[k]
+		ic.tint = Color(0.35, 1.0, 0.9)
+		ic.size = Vector2(0.3, 0.3) * px
+		ic.position = at - ic.size * 0.5
+		ic.queue_redraw()

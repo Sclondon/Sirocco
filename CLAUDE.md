@@ -874,7 +874,7 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   models stand lower and the scene's crown (eye, sun, star) stays seen. Each scene keeps its emblem in the top
   third for that reason. Bake: `tools/bake_cards.gd` (needs a window), then `--import`; sheet: `tools/card_sheet.gd`
   (all nine, true phone size, states, metals; `art/cards/card_sheet_v2.png`). Hook-up into the trade screen is
-  the trade screen's owner's (`TradeExchange._build_tile` / `_lit`). Art, scenes and numbers are Claude's picks. **As a playing deck** (the user, 2026-12-23: "the spice should be like, a fave card you know? A 2 is a low value common commodity, higher are rarer like gold or relics", then "The suit should instead be the faction, maybe lets make only 4 factions", the four approved): `deal(suit, rank)`; each rank is a good (`RANK_GOODS`: 2 Water, 3 Salt, 4 Ore, 5 Grain, 6 Glass, 7 Parts, 8 Silk, 9 Medicine, 10 Gold, J Spice, Q Rose, K Azure, A Relics; the joker is Contraband), the suit a house (`GoodsCard.SUITS`: Ossuren, Vael, Karst, Nacre; THE one table of name, frame metal and jewel accent, with the emblems in `bake_cards.gd` `_emblem` by the same index), so a flush is one colour. Rank and emblem sit in the left 30% (what a fanned hand shows). Frames step up: plain 2-9, inner border and beads at 10, courts with a pointed canopy, pillars and a crown over the top edge (J spire, Q crescent, K five points, A halo), the Ace rays and fans. Salt, Grain, Medicine and Gold have scenes and goods v3 models (cells 10-13 of the palette) but no `Data.GOODS` rows yet. Atlas now 1024x1176. Sheet `tools/card_sheet.gd --deck` (`art/cards/deck_sheet_v2.png`). Mapping, looks and numbers Claude's.
+  the trade screen's owner's (`TradeExchange._build_tile` / `_lit`). Art, scenes and numbers are Claude's picks. **As a playing deck** (the user, 2026-12-23: "the spice should be like, a fave card you know? A 2 is a low value common commodity, higher are rarer like gold or relics", then "The suit should instead be the faction, maybe lets make only 4 factions", the four approved): `deal(suit, rank)`; each rank is a good (`RANK_GOODS`: 2 Water, 3 Salt, 4 Ore, 5 Grain, 6 Glass, 7 Parts, 8 Silk, 9 Medicine, 10 Gold, J Spice, Q Rose, K Azure, A Relics; the joker is Contraband), the suit a house (`GoodsCard.SUITS`: Ossuren, Vael, Karst, Nacre; THE one table of name, frame metal and jewel accent, with the emblems in `bake_cards.gd` `_emblem` by the same index), so a flush is one colour. Rank and emblem sit in the left 30% (what a fanned hand shows). Frames step up: plain 2-9, inner border and beads at 10, courts with a pointed canopy, pillars and a crown over the top edge (J spire, Q crescent, K five points, A halo), the Ace rays and fans. Salt, Grain, Medicine and Gold have scenes and goods v3 models (cells 10-13 of the palette) but no `Data.GOODS` rows yet. Atlas now 1024x1176. Sheet `tools/card_sheet.gd --deck` (`art/cards/deck_sheet_v2.png`). Mapping, looks and numbers Claude's. **Corner niches** (the user, 2026-12-23: "The suit needs to be in the top right and fit the tarot aesthetic", "the card design needs to integrate the number and suit seemlessly not just placed on top"): two tall niches are built into the frame's top corners (`NICHE_L` / `NICHE_R`; the frame's lines are erased inside them, `_erase`, the arch springs from their inner sides, the window's posts stand on their pointed feet, courts' crowns are tied to them by a beaded line). Left: an engraved numeral (Cinzel, OFL, `art/fonts/`, used only by the baker; `numeral_rect`) over a small bold emblem (`emblem_small_rect`), so an overlapped hand shows rank and faction on every card. Right: the engraved faction emblem (`emblem_rect`, in colour) in a roundel over a pendant. The scene never shows behind them (the dark card is drawn again over them). Faction colours stronger (2026-12-23, the coordinator): `SUITS[i].tint` washes the ground and plate; checked in greyscale and simulated deutan/protan (`art/cards/tarot_hand_cvd_v1.png`): gold and orange part by lightness, teal and pink less well under protan, so the niche emblems carry it. Trade cards show the count in the left niche and the deal's +n in the right. Sheets `card_sheet.gd --tarot`, `--big`, `--flush`.
 - UI is built in code in `scripts/ui/`. Use `set_anchors_and_offsets_preset`, not `set_anchors_preset`, on fresh
   controls (the latter keeps their zero size: the port list came out empty).
 - **Decision: the trade screens are a local bazaar with goods holograms** (the user, 2026-12-21: "The trading ui needs
@@ -969,6 +969,13 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   (`TradeExchange.set_bay`; past the row's width they scroll as before), and each frame
   `set_hangers(TradeExchange.hanger_xs())` puts a clamp over each card shown. Its doors open with the entrance
   (`set_open`), and the money on its strip counts after a deal.
+  **Retired (the user, 2026-12-23, crossing out the ship and strip on the stills: "Havjng your ship up here doesn't
+  make sense after you land")**: you have landed, so your ship can't hang in the sky over the port. Kept on disk,
+  not to be shown: `scripts/ui/hold_view.gd` (v2 plus an unfinished polish pass: the ship lit as on the ships page
+  with the scene's ambient skipped, a bay fitted into the flank with doors folding out, crates, a light cone, a
+  bronze rail on two arms spanning the hand, a smaller idle engine glow, a slow drift), `tools/build_hold.py`,
+  `assets/models/hold/hold.glb`, `art/hold/hold.blend`, `tools/hold_shots.gd`. `PortUI.HOLD_SCENE = false` turns
+  it off (the port's owner's switch). v1 (a bay box over a hidden hull) was rejected before it.
   **Decision: a port sells one to six kinds** (the user, 2026-12-23: "each planet should only be able to sell 6
   different item types max", then "Some should have less than 6, 6 should just be the max, depends on the
   development and resources of the planet"). `Data.stock(p)` / `Data.sells(p, g)`, from two numbers in each port's
@@ -1074,8 +1081,8 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   when you move your joystick rather than the lever that controls speed, which should instead control the fold jump",
   and it "needs to be modular for the components you have installed on your ship (or otherwise on the ship's screen
   HUD)"): a 3D cockpit console along the bottom of the screen, after Gulp's panel (`Gulp/docs/notes/panel-title-ui.md`).
-  Three housings: the helm (left: the stick, which leans; a red hull lamp that flashes under 30% hull; the chart and
-  ship-viewer keys), the centre (the screen, and under it the two layer keys), the rack (right: one socket per module kind). Look v2 (Claude's picks): dark glossy shells,
+  Three housings: the helm (left: the stick, which leans; a red hull lamp that flashes under 30% hull; the two layer
+  keys), the centre (the screen, and under it the chart and ship-viewer keys), the rack (right: one socket per module kind). Look v2 (Claude's picks): dark glossy shells,
   near-black face plates, bevels catching a gunmetal rim, amber strips along the tops and teal along the feet, glowing
   teal symbols on dark keys, sand inlays on the cheeks. v1 (sand paint and brass) is retired in `art/console/retired_v1/`.
   **Flight by the stick** (`Main._fly`): thrust = how far it is pushed (past a 0.12 dead zone), turn = its angle from
@@ -1093,11 +1100,15 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   over pirates, traders, wrecks and the tow; the end-of-run card stays on `PopupUI`.
   **Layer keys and pop-ups** (the user, 2026-12-23: "The land button should be context only button that pops up above
   the radar ... And the leave button should pop up over the joystick", then "the current land and take off buttons
-  change to the layer switching buttons"). The two keys under the screen switch layers: left (the model's `Dock`)
-  down, right (`Leave`) up (`Console.LAYER_KEYS`), each lit when `Main.can_switch_layer` allows it, dim otherwise.
+  change to the layer switching buttons"). Since "The layer switch buttons should go where the map buttons are and the map buttons where the layer switch
+  are" (the user, same day) the two keys over the stick switch layers: left (the model's `Chart`) down, right
+  (`View`) up (`Console.LAYER_KEYS`), and the chart and ship-viewer keys are under the screen (`Dock` left, `Leave`
+  right; `Console.TOOL_KEYS`, Icon `map` and `ship` drawn over them, always lit: `ConsoleModel.ALWAYS`). The new
+  console model (v4) has the same swap built in under its own names, each lit when `Main.can_switch_layer` allows it, dim otherwise.
   Their symbol is the chart's stack of three plates with the layer flown filled and a chevron, drawn in 2D over the
   key (`FlightGlyphs.layers`); the model's own arrows are hidden (`ConsoleModel.hide_signs`) and painted over, and
-  the node names stay until the new console model. The screen's up/down pair is gone. `FlightPops`
+  the node names stay until the new console model; all four keys' baked
+  symbols are hidden and painted over. The screen's up/down pair is gone. `FlightPops`
   (`scripts/ui/flight_pops.gd`, a child of Console, drawn in 2D, not part of the model): Land, a teal main-action
   plate centred just over the screen housing, only while `_can_dock` (in orbit over a port or at a station: two
   chevrons coming down onto a pad, a stall's awning in the corner), pulses once when it comes up;
