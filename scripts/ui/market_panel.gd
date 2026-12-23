@@ -16,6 +16,9 @@ extends Control
 ## Prices are seen live everywhere (Claude's pick, the coordinator's default: the panel is there to show the economy).
 ## The frame is the panel kit's (Kit "frame", tinted by the market's skin), the graph sits in a glass well. Layout,
 ## spans and the picks above are Claude's.
+##
+## Built when first opened and freed when closed (Hud.market_panel; 2026-12-23, for memory: its controls held about
+## 9 MB from the start). Only the span picked is kept between openings.
 
 const SPANS := [30, 90, 0] # days shown; 0 = everything kept
 const OVERVIEW_DAYS := 14 # the change the overview ranks by
@@ -33,7 +36,7 @@ const DASHES := [0, 1, 2] # solid, dashed, dotted
 
 var main: Main
 var good := -1 # -1 the overview
-var span := 30
+static var span := 30 # (kept between openings: the panel itself is freed on close)
 var lines: Array[int] = [] # ports added to the graph
 var sell_first := false
 var skin := "desert"
@@ -392,8 +395,7 @@ func _build_detail() -> VBoxContainer:
 	_port_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_port_list.add_theme_constant_override("separation", 6)
 	scroll.add_child(_port_list)
-	for p in Data.markets():
-		_port_rows[p] = _make_port_row(p)
+	# (the port rows, about half the panel, are made when a good is first shown: _refresh_good)
 	return v
 
 
@@ -456,6 +458,15 @@ func close() -> void:
 	if _paused_game:
 		get_tree().paused = false
 		_paused_game = false
+	queue_free() # built again on the next opening (Hud.market_panel)
+
+
+## The layout not in use (the column upright, or the two sides sideways) is out of the tree: free it with the panel.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for n: Node in [_col, _wide, _dl, _dr, _detail]:
+			if is_instance_valid(n) and n.get_parent() == null:
+				n.free()
 
 
 func _fit() -> void:
@@ -602,6 +613,9 @@ func _refresh_good(run: RunState, h: MarketHistory) -> void:
 	# the ports, best first
 	(_sort_btn.get_meta("icon") as Icon).set_kind("tri_up" if sell_first else "tri_down", Icon.AMBER)
 	_sort_l.text = "Sell" if sell_first else "Buy"
+	if _port_rows.is_empty():
+		for p in Data.markets():
+			_port_rows[p] = _make_port_row(p)
 	var ports: Array[int] = []
 	for p: int in _port_rows:
 		ports.append(p)

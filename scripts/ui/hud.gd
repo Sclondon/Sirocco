@@ -137,9 +137,7 @@ func setup(m: Main) -> void:
 	viewer = ShipViewer.new()
 	viewer.main = m
 	root.add_child(viewer)
-	market = MarketPanel.new()
-	market.main = m
-	root.add_child(market)
+	# (the galactic market is built when opened and freed when closed: market_panel)
 	rep = ReputationPanel.new()
 	rep.main = m
 	rep.show_territory.connect(func(f: int) -> void: map.show_faction(f))
@@ -153,6 +151,19 @@ func setup(m: Main) -> void:
 	dev = DevPanel.new()
 	dev.main = m
 	root.add_child(dev)
+
+
+## The galactic market, built if it isn't open (it frees itself when closed), where it always stood among the screens:
+## just under the factions' panel.
+func market_panel(skin := "desert") -> MarketPanel:
+	if market == null:
+		market = MarketPanel.new()
+		market.main = main
+		market.theme = Skins.theme(skin) # (before it enters the tree: theming every control again on open was ~20 ms)
+		root.add_child(market)
+		root.move_child(market, rep.get_index())
+		market.tree_exiting.connect(func() -> void: market = null)
+	return market
 
 
 ## RETIRED (2026-12-23), not called: the top strip (day, money, hold, the ship viewer key). See setup.
@@ -417,7 +428,8 @@ func open_viewer() -> void:
 ## Opens the galactic market on good g (-1: the overview), in the last market's skin; in flight it pauses the game.
 ## Over the star chart too (its key is there): the chart stays as it was under it.
 func open_market(g := -1) -> void:
-	market.open(g, port.skin if port.skin != "" else "desert")
+	var s := port.skin if port.skin != "" else "desert"
+	market_panel(s).open(g, s)
 
 
 ## Opens the factions' reputation screen (f a side's page, -1 the race), over the star chart like the market.
