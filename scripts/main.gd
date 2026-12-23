@@ -1422,6 +1422,7 @@ func end_run() -> void:
 		return
 	_clear_space()
 	state = S.END
+	_close_boxes()
 	var nw := run.net_worth()
 	if nw > best:
 		best = nw
@@ -2139,7 +2140,23 @@ func _tow(port: int, cost: int) -> void:
 	_dock(port, false)
 
 
+## The run's end wins over any open box: the encounter box is shut without taking its choice (its Done would
+## resume flight over the end card), the swap view, the trade screen's letters and sets, the chart's order; the
+## hand view sweeps itself back when the state leaves POPUP.
+func _close_boxes() -> void:
+	if talk != null and talk.visible:
+		talk.hide()
+	if has_meta("swap_view"):
+		(get_meta("swap_view") as SwapView).close()
+	if hud != null and hud.port != null and hud.port._exchange != null:
+		hud.port._exchange.close_boxes()
+	if hud != null and hud.map != null and hud.map._dcard != null:
+		hud.map._dcard.hide()
+
+
 func _resume() -> void:
+	if state == S.END: # (a box closing after the run ended: the end card stays)
+		return
 	state = S.FLY
 	hud.show_flight()
 

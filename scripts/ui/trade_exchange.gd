@@ -519,6 +519,17 @@ func _sets_row(name_: String, ranks: Array, one_suit: bool, mult: String) -> HBo
 	return row
 
 
+## The run's end (Main._close_boxes): shut the open letter, the sets list and the burn pick.
+func close_boxes() -> void:
+	if _demand_card != null:
+		_demand_card.hide()
+	if _sets_panel != null:
+		show_sets(false)
+	if _burn_panel != null:
+		_burn_panel.visible = false
+	_end_finger()
+
+
 func show_sets(on: bool) -> void:
 	if on and port != null:
 		_sets_panel.theme = Skins.theme(port.skin if port.skin != "" else "desert")
