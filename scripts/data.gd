@@ -7,7 +7,7 @@ const GOODS := [ # goods: 0 water, 1 spice, 2 ore, 3 silk, 4 parts (retired), 5 
 	{"name": "Spice", "base": 250, "color": Color(0.95, 0.5, 0.12), "fuel": 1.0, "grade": 1, "from": "Ochre"},
 	{"name": "Ore", "base": 46, "color": Color(0.62, 0.56, 0.5)},
 	{"name": "Silk", "base": 115, "color": Color(0.88, 0.42, 0.72)},
-	{"name": "Parts", "base": 88, "color": Color(0.5, 0.78, 0.55), "retired": true, "instead": 11} # retired (the user, 2026-12-23: "Replace parts with salt"): no card; its places go to Medicine,
+	{"name": "Parts", "base": 88, "color": Color(0.5, 0.78, 0.55), "retired": true, "instead": 11}, # retired (the user, 2026-12-23: "Replace parts with salt"): no card; its places go to Organics
 	{"name": "Glass", "base": 68, "color": Color(0.55, 0.95, 0.92)},
 	{"name": "Relics", "base": 225, "color": Color(0.98, 0.85, 0.3)},
 	# the finer spices (the user, 2026-12-22: "we need 3 types of spice from teh 3 spice planets as well, of different
@@ -15,11 +15,11 @@ const GOODS := [ # goods: 0 water, 1 spice, 2 ore, 3 silk, 4 parts (retired), 5 
 	{"name": "Rose", "base": 330, "color": Color(0.92, 0.3, 0.72), "fuel": 1.6, "grade": 2, "from": "Ember"},
 	{"name": "Azure", "base": 430, "color": Color(0.35, 0.7, 1.0), "fuel": 2.5, "grade": 3, "from": "Cerule"},
 	# four more commodities for the card ranks (the coordinator's ladder for the user's "A 2 is a low value common
-	# commodity, higher are rarer", 2026-12-23): 3 Salt, 5 Grain, 9 Medicine, 10 Gold (Cards.RANK_GOOD)
+	# commodity, higher are rarer", 2026-12-23): Salt, Grain, Organics (was Medicine), Xenon (was Gold) (Cards.RANK_GOOD)
 	{"name": "Salt", "base": 31, "color": Color(0.92, 0.9, 0.84)},
 	{"name": "Grain", "base": 38, "color": Color(0.86, 0.72, 0.36)},
-	{"name": "Medicine", "base": 150, "color": Color(0.55, 0.9, 0.6)},
-	{"name": "Gold", "base": 195, "color": Color(1.0, 0.78, 0.25)},
+	{"name": "Organics", "base": 150, "color": Color(0.55, 0.9, 0.6)},
+	{"name": "Xenon", "base": 195, "color": Color(1.0, 0.78, 0.25)},
 	# the fourth spice (the user, 2026-12-23: "There should be 4 spice producing planets one for each faction at the start",
 	# "The new space should replace relic as a face card"): Karst's, from Carmine, the Ace; placeholder name
 	{"name": "Carmine", "base": 560, "color": Color(0.72, 0.08, 0.16), "fuel": 3.5, "grade": 4, "from": "Carmine"},
@@ -1108,9 +1108,9 @@ static func is_market(i: int) -> bool:
 ## - which raw and made goods come first turns with the port's number, so neighbours differ.
 ## Refuelling (RunState.fill) is a service, not the shelves: it works at every port. Traders and wrecks are not bound.
 const STOCK_MAX := 6
-const RAW := [0, 9, 2, 10, 5, 12] # water, salt, ore, grain, glass, gold
-const MADE := [3, 11, 6] # silk, medicine, relics (parts retired)
-const STOCK_LACKS := {"gas": [2, 5, 10, 12], "ice": [3, 10], "lava": [0, 3, 10], "salt": [0, 10], "desert": [0]}
+const RAW := [0, 9, 2, 10, 5, 12] # water, salt, ore, grain, glass, xenon
+const MADE := [3, 11, 6] # silk, organics, relics (parts retired)
+const STOCK_LACKS := {"gas": [2, 5, 10, 11], "ice": [3, 10, 11], "lava": [0, 3, 10, 11, 12], "salt": [0, 10], "desert": [0, 12]} # (Organics from living worlds, Xenon from gas giants, moons and ice: the user's renames 2026-12-23)
 static var _stock: Array = []
 
 

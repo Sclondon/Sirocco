@@ -23,7 +23,14 @@ const FUEL_BASE := 60.0 # a tank unit at the common spice's base price (was 140,
 const LEAN_POW := 0.5 # cards feel a port's cheap or dear lean to this power (cheap 0.55 -> 0.74, dear 1.75 -> 1.32), so the
 # best neighbour route is about 3x with sets, not 5.5x
 ## The hold in cards per hull (the coordinator's "about 8 for the Drifter up to 16 to 20 for the Barge").
-const HOLD_CARDS := {"Drifter": 8, "Mantle": 12, "Lancer": 10, "Barge": 18, "Wheel": 20, "Veil": 8, "Regent": 14}
+## Cards a hull holds (the user, 2026-12-23: "Definitely cut it to 12 or ever lower"; the coordinator: 7 on the Drifter,
+## about 10 on the biggest with every upgrade, 12 the hard ceiling). Bigger hulls pay back in part slots, tank,
+## speed, hull and fighters instead. A var so tools/card_sim.gd can try other tables.
+static var HOLD_CARDS := {"Drifter": 7, "Veil": 7, "Lancer": 8, "Mantle": 8, "Regent": 9, "Barge": 9, "Wheel": 9}
+const HOLD_LEVELS := 1 # hold upgrades on offer (each +HOLD_STEP)
+const HAND_MAX := 12 # never more cards than this, upgrades, parts and traits included
+const SPICE_HOME_K := 6.0 # a spice world deals face cards of its holder's suit this much more often
+static var days_total := DAYS # the run's length (a var so tools can try 110)
 
 var gold := START_GOLD
 var day := 1.0
@@ -57,7 +64,8 @@ var rng := RandomNumberGenerator.new()
 var _whole := 1
 
 
-func _init(seed_ := 0) -> void:
+func _init(seed_ := 0, side_ := 0) -> void:
+	side = side_
 	if seed_ == 0:
 		rng.randomize()
 	else:
@@ -85,7 +93,9 @@ func _init(seed_ := 0) -> void:
 	for k in MarketHistory.PAST:
 		_tick_markets()
 	_deal()
-	_start_hand(0)
+	home = home_port(side)
+	_init_rep()
+	_start_hand(home)
 
 
 func capacity() -> int:
@@ -94,7 +104,10 @@ func capacity() -> int:
 
 ## Hold size in cards hull h would have with the upgrades you own.
 func hull_capacity(h: int) -> int:
-	return int(HOLD_CARDS.get(String(Data.HULLS[h]["name"]), 8)) + HOLD_STEP * int(levels["hold"])
+	var n := int(HOLD_CARDS.get(String(Data.HULLS[h]["name"]), 7)) + HOLD_STEP * mini(int(levels["hold"]), HOLD_LEVELS)
+	if trait_of(side) == "berth":
+		n += 1
+	return mini(n, HAND_MAX)
 
 
 func cargo_count() -> int:
@@ -106,7 +119,7 @@ func space() -> int:
 
 
 func max_hull() -> float:
-	return Data.hull_stat(kind, "hull") + 40.0 * int(levels["hull"])
+	return (Data.hull_stat(kind, "hull") + 40.0 * int(levels["hull"])) * (1.2 if trait_of(side) == "build" else 1.0)
 
 
 func max_speed() -> float:
@@ -154,7 +167,7 @@ func card_sell(p: int, c: int) -> int:
 
 ## What card c costs off port p's table.
 func card_price(p: int, c: int) -> int:
-	return maxi(1, roundi(card_sell(p, c) * BUY_K * (Cards.HAGGLE_K if parts.has("haggler") else 1.0)))
+	return maxi(1, roundi(card_sell(p, c) * BUY_K * (Cards.HAGGLE_K if parts.has("haggler") else 1.0) * rep_price(p)))
 
 
 ## The cards laid out at port p now.
@@ -211,6 +224,7 @@ func quote(p: int, take: Array, give: Array) -> Dictionary:
 		cost += card_price(p, tables[p][i])
 	var sale := int(part.gold)
 	var dem := _demand_met(p, part.melds)
+	var sw := _sway_of(p, part.melds)
 	var prize := int(demands[dem].prize) if dem >= 0 else 0
 	var gold_after := gold + sale + prize - cost
 	var space_after := space() + give.size() - take.size()
@@ -222,7 +236,7 @@ func quote(p: int, take: Array, give: Array) -> Dictionary:
 		elif gold_after < 0:
 			why = "gold"
 	return {"net": sale + prize - cost, "sale": sale, "cost": cost, "melds": part.melds, "wanted": wanted,
-		"demand": dem, "prize": prize,
+		"demand": dem, "prize": prize, "sway": sw,
 		"gold": gold_after, "space": space_after, "ok": why == "", "why": why}
 
 
@@ -236,17 +250,10 @@ func approve(p: int, take: Array, give: Array) -> bool:
 	gold = int(q.gold)
 	if q.wanted:
 		sated_until[p] = day + Cards.SATED_DAYS
-	for m: Dictionary in q.melds:
-		if String(m.kind) != "single":
-			var su := -1
-			for k in m.cards:
-				if not Cards.is_joker(hand[k]):
-					su = Cards.suit(hand[k]) if su == -1 or su == Cards.suit(hand[k]) else -3
-			if su >= 0:
-				_deed(p, su, TERR_DEED)
+	_sway(p, q)
 	if int(q.demand) >= 0:
 		var d: Dictionary = demands[int(q.demand)]
-		_deed(p, int(d.faction), TERR_DEMAND)
+		_order_met(p, int(d.faction))
 		met.append({"faction": d.faction, "day": day, "prize": d.prize})
 		demands.remove_at(int(q.demand))
 		_next_demand = minf(_next_demand, day + DEMAND_GAP_MET)
@@ -294,7 +301,7 @@ func burn_card(i: int) -> float:
 # ---------------------------------------------------------------- ship parts (Cards.PARTS)
 
 ## Part slots by hull (Claude's picks).
-const PART_SLOTS := {"Drifter": 2, "Veil": 3, "Lancer": 3, "Mantle": 3, "Barge": 4, "Wheel": 4, "Regent": 5}
+const PART_SLOTS := {"Drifter": 2, "Veil": 3, "Lancer": 3, "Mantle": 4, "Regent": 5, "Barge": 6, "Wheel": 4}
 const OFFER_DAYS := 12 # a port's parts on offer change this often
 const PART_BACK := 0.5 # a part sells back for this share of its price
 
@@ -308,7 +315,7 @@ func part_slots() -> int:
 func offers(p: int) -> Array[String]:
 	var out: Array[String] = []
 	var dev := Data.port_dev(p)
-	if dev <= 0:
+	if dev <= 0 or not rep_open(Data.planet_faction(p), "parts"):
 		return out
 	var pool: Array[String] = []
 	for id: String in Cards.PARTS:
@@ -326,13 +333,13 @@ func offers(p: int) -> Array[String]:
 
 
 func can_buy_part(p: int, id: String) -> bool:
-	return offers(p).has(id) and not parts.has(id) and parts.size() < part_slots() and gold >= int(Cards.PARTS[id].price)
+	return offers(p).has(id) and not parts.has(id) and parts.size() < part_slots() and gold >= part_price(id)
 
 
 func buy_part(p: int, id: String) -> bool:
 	if not can_buy_part(p, id):
 		return false
-	gold -= int(Cards.PARTS[id].price)
+	gold -= part_price(id)
 	parts.append(id)
 	return true
 
@@ -368,6 +375,10 @@ func mods() -> Dictionary:
 					charters.append(int(id.substr(8)))
 	if not charters.is_empty():
 		m.charters = charters
+	if trait_of(side) == "haul":
+		m.haul = HAUL_K
+	if trait_of(side) == "patron" and not m.has("patron"):
+		m.patron = NACRE_WANT_K
 	return m
 
 
@@ -517,7 +528,7 @@ func toward(d: Dictionary, extra := -1) -> float:
 		"spices":
 			var n := {}
 			for c in cs:
-				if not Cards.is_joker(c) and Cards.rank(c) >= 11 and Cards.rank(c) <= 13:
+				if not Cards.is_joker(c) and Cards.rank(c) >= 11:
 					n[Cards.rank(c)] = int(n.get(Cards.rank(c), 0)) + 1
 			need = 2
 			for r in n:
@@ -530,7 +541,7 @@ func _demand_met(p: int, melds: Array) -> int:
 	var best := -1
 	for i in demands.size():
 		var d: Dictionary = demands[i]
-		if not takes(int(d.faction), p) or day > float(d.by):
+		if not takes(int(d.faction), p) or day > float(d.by) or not rep_open(int(d.faction), "orders"):
 			continue
 		for m: Dictionary in melds:
 			var cs: Array = []
@@ -563,7 +574,7 @@ static func _meets(d: Dictionary, kind: String, cs: Array) -> bool:
 			if kind == "single":
 				return false
 			for c in cs:
-				if not Cards.is_joker(c) and (Cards.rank(c) < 11 or Cards.rank(c) > 13):
+				if not Cards.is_joker(c) and Cards.rank(c) < 11:
 					return false
 			return true
 		"full_house":
@@ -573,31 +584,36 @@ static func _meets(d: Dictionary, kind: String, cs: Array) -> bool:
 
 # ---------------------------------------------------------------- territory
 # The user, 2026-12-23: "The factions should vye for territory over the map over time as well". The coordinator's
-# reading: seats, Corith and Sol never fall; influence drifts daily (reach, chance, the player's deeds), about 10-15
-# changes in 150 days; contested systems deal both suits; news in one line; no runaway; neutral ports stay a third or
-# more. How: every other system with a market has a holder (a faction or nobody) and at most one rival pressing it,
-# the faction with the most pull there (nearby held systems on its layer, seats counting more); the rival's gain
-# drifts by pull against hold plus chance, and at 1 the system changes hands. Nobody presses too (unrest), so
-# factions lose systems as well as take them. Sold sets of the rival's suit there push it on, the holder's hold it
-# back; a met demand pushes the poster on round that port. Data.held carries the holdings, so every reader
-# (Data.system_faction, cards' suits, fleets, the chart) sees them live. Numbers Claude's, tools/territory_sim.gd.
-const TERR_REACH := 1400.0 # a held system's pull halves at this distance
-const TERR_RATE := 0.07 # gain a day per unit of pull over hold
-const TERR_NOISE := 0.26 # chance's share a day
+# reading: seats, Corith and Sol never fall; influence drifts daily (reach, chance, the player's deeds); contested
+# systems deal both suits; news in one line; no runaway; neutral ports stay a third or more. How: every other system
+# with a market has a holder (a faction or nobody) and at most one rival pressing it, the faction with the most pull
+# there (nearby held systems, seats counting more, plus its push: influence from sets sold and orders met, fading
+# by PUSH_EASE a day), or nobody's unrest. The rival's gain drifts by pull against hold plus chance, and at 1 the
+# system changes hands. Data.held carries the holdings, so every reader (Data.system_faction, cards' suits, fleets,
+# the chart) sees them live. Numbers Claude's, tools/territory_sim.gd and tools/card_sim.gd.
+static var TERR_REACH := 1540.0 # a held system's pull halves at this distance
+static var TERR_RATE := 0.07 # gain a day per unit of pull over hold
+static var TERR_NOISE := 0.26 # chance's share a day
 const TERR_EASE := 0.985 # gain fades toward 0 by this a day
 const TERR_HOLD := 0.4 # a holder's own hold on a system
 const TERR_OWN := 0.5 # the holder's own nearby systems count this much toward its hold
 const TERR_UNREST := 0.3 # nobody's pull on a held system
 const TERR_FREE := 0.22 # a free system's hold
 const TERR_SEAT := 1.6 # a seat's pull against a sworn system's 1
+const TERR_SPICE := 1.4 # rivals press a spice world this much harder
 const TERR_CONTEST := 0.35 # past this gain a system is contested (deals the rival's suit too)
-const TERR_DEED := 0.04 # gain from one set sold of the rival's (+) or holder's (-) suit there
-const TERR_DEMAND := 0.25 # gain for the poster round a met demand's port
 const NEUTRAL_SHARE := 0.33 # free systems never fall below this share of the contested ones
-const LEAD_MAX := 6 # no faction holds more than this many systems (seats counted)
-var territory := {} # system -> {"f": holder (-1 nobody), "rival": faction pressing (-1 none, or nobody's unrest -2), "gain": -1..1}
+const LEAD_MAX := 9 # no faction holds more than this many systems (seats counted)
+const PUSH_EASE := 0.96 # pushed influence fades by this a day
+static var INF_K := 0.05 # push per unit of a set's strength (its multiplier over a single)
+const INF_SIDE := 1.5 # your own side's sets count this much more
+const INF_CONTESTED := 2.0 # ... and a contested system's this much
+const INF_ORDER := 0.3 # push for the poster round a met order's port
+const FRONT_DIST := 2200.0 # a system this near one your side holds is a front: good hands sold there count for your side
+var territory := {} # system -> {"f": holder (-1 nobody), "rival": faction pressing (-1 none), "unrest": bool, "gain": -1..1, "push": [4], "pull": [4]}
 var news: Array[String] = [] # one-line news for the game to show (Main takes them)
 var changes := 0 # times a system changed hands
+var _player_push := {} # system -> push the player gave there lately, for "took it from them"
 
 
 static func fixed_system(s: int) -> bool:
@@ -610,63 +626,89 @@ static func fixed_system(s: int) -> bool:
 	return false
 
 
-static var _pull := {} # [s, t] -> geometry weight, same layer only
+static var _pull := {} # [s, t] -> geometry weight
 
 
 static func _w(s: int, t: int) -> float:
 	var k := s * 1000 + t
 	if not _pull.has(k):
-		var w := 0.0
-		if Data.system_layer(s) == Data.system_layer(t):
-			var d := Data.system_pos(s).distance_to(Data.system_pos(t))
-			w = 1.0 / (1.0 + pow(d / TERR_REACH, 2.0))
-		_pull[k] = w
+		var d := Data.system_pos(s).distance_to(Data.system_pos(t))
+		_pull[k] = 1.0 / (1.0 + pow(d / TERR_REACH, 2.0))
 	return float(_pull[k])
+
+
+static func _has_spice(s: int) -> bool:
+	for i in Data.spice_worlds():
+		if Data.planet_system(i) == s:
+			return true
+	return false
 
 
 func _init_territory() -> void:
 	Data.held.clear()
+	_pull.clear()
 	territory.clear()
 	var has_port := {}
 	for p in Data.markets():
 		has_port[Data.planet_system(p)] = true
 	for s in Data.SYSTEMS.size():
 		if has_port.has(s) and not fixed_system(s):
-			territory[s] = {"f": Data.start_faction(s), "rival": -1, "gain": 0.0}
+			territory[s] = {"f": Data.start_faction(s), "rival": -1, "unrest": false, "gain": 0.0,
+				"push": [0.0, 0.0, 0.0, 0.0], "pull": [0.0, 0.0, 0.0, 0.0]}
+	_pulls_now()
 
 
 func _holdings(f: int) -> int:
-	var n := 0
+	return int(standing()[f]) if f >= 0 else 0
+
+
+## Systems held per faction now (seats included): the throne race.
+func standing() -> Array:
+	var out := [0, 0, 0, 0]
 	for s in Data.SYSTEMS.size():
-		if Data.system_faction(s) == f:
-			n += 1
-	return n
+		var f := Data.system_faction(s)
+		if f >= 0:
+			out[f] += 1
+	return out
 
 
-func _tick_territory() -> void:
-	var free := 0
-	for s in territory:
-		free += 1 if int(territory[s].f) < 0 else 0
+func _pulls_now() -> void:
 	for s: int in territory:
 		var t: Dictionary = territory[s]
-		var h := int(t.f)
 		var pull := [0.0, 0.0, 0.0, 0.0]
 		for u in Data.SYSTEMS.size():
 			var f := Data.system_faction(u)
 			if f < 0 or u == s:
 				continue
 			pull[f] += _w(s, u) * (TERR_SEAT if fixed_system(u) else 1.0)
+		t.pull = pull
+
+
+func _tick_territory() -> void:
+	_pulls_now()
+	var free := 0
+	for s in territory:
+		free += 1 if int(territory[s].f) < 0 else 0
+	var held_n := standing()
+	for s: int in territory:
+		var t: Dictionary = territory[s]
+		var h := int(t.f)
+		var push: Array = t.push
+		var pull := []
 		for f in 4: # a faction stretched past three systems presses less (no runaway leader)
-			pull[f] = float(pull[f]) * 3.0 / maxf(3.0, _holdings(f))
+			push[f] = float(push[f]) * PUSH_EASE
+			pull.append((float(FAC_K[f]) * float(t.pull[f]) * 3.0 / maxf(3.0, held_n[f])) * (TERR_SPICE if _has_spice(s) and f != h else 1.0) + float(push[f]))
 		var rival := -2 if h >= 0 else -1 # nobody's unrest, the more the further the holder is stretched
-		var best := TERR_UNREST * maxf(1.0, _holdings(h) / 3.0) if h >= 0 else 0.0
+		var best := TERR_UNREST * maxf(1.0, held_n[h] / 3.0) if h >= 0 else 0.0
 		for f in 4:
-			if f != h and float(pull[f]) > best and _holdings(f) < LEAD_MAX:
+			if f != h and float(pull[f]) > best and int(held_n[f]) < LEAD_MAX:
 				best = float(pull[f])
 				rival = f
-		if rival != int(t.rival):
-			t.rival = rival
+		var was_r := -2 if bool(t.unrest) else int(t.rival)
+		if rival != was_r:
 			t.gain = minf(float(t.gain), 0.0)
+		t.rival = maxi(rival, -1)
+		t.unrest = rival == -2
 		if rival == -1:
 			t.gain = float(t.gain) * TERR_EASE
 			continue
@@ -680,6 +722,9 @@ func _tick_territory() -> void:
 				continue
 			_change(s, to)
 			free += (1 if to < 0 else 0) - (1 if h < 0 else 0)
+			held_n = standing()
+	for s in _player_push.keys():
+		_player_push[s] = float(_player_push[s]) * PUSH_EASE
 
 
 func _change(s: int, to: int) -> void:
@@ -687,6 +732,7 @@ func _change(s: int, to: int) -> void:
 	var was := int(t.f)
 	t.f = to
 	t.rival = -1
+	t.unrest = false
 	t.gain = -0.2 # a new holder has a grip at first
 	Data.held[s] = to
 	changes += 1
@@ -697,6 +743,14 @@ func _change(s: int, to: int) -> void:
 		news.append("%s takes %s" % [Data.FACTIONS[to].name, n])
 	else:
 		news.append("%s takes %s from %s" % [Data.FACTIONS[to].name, n, Data.FACTIONS[was].name])
+	var mine := float(_player_push.get(s, 0.0)) # the player's part in it
+	if mine > 0.15:
+		if was >= 0:
+			rep_event(was, -15.0, "Took %s from them" % n)
+			_hurt[was] = day
+		if to >= 0:
+			rep_event(to, 8.0, "Helped take %s" % n)
+	_player_push.erase(s)
 
 
 ## Is system s contested (its rival far on), and by whom (-1 none)? Contested ports deal the rival's suit too.
@@ -707,16 +761,473 @@ func contested_by(s: int) -> int:
 	return int(t.rival) if int(t.rival) >= 0 and float(t.gain) > TERR_CONTEST else -1
 
 
-## The player's deeds: a set sold at port p of suit f.
-func _deed(p: int, f: int, amount: float) -> void:
+## Would good hands sold in system s count for your side? In its own systems, and in a neutral or enemy system it
+## borders (within FRONT_DIST of a system it holds): opening a front. Elsewhere a sale strengthens the holder.
+func front_open(s: int) -> bool:
+	if side < 0 or not territory.has(s):
+		return false
+	if int(territory[s].f) == side:
+		return false
+	for u in Data.SYSTEMS.size():
+		if u != s and Data.system_faction(u) == side and Data.system_pos(s).distance_to(Data.system_pos(u)) <= FRONT_DIST:
+			return true
+	return false
+
+
+## Who a sale at port p of these melds helps, and how much: {"f": faction (-1 nobody), "amount": push}. Shown on the
+## deal (quote().sway) as a symbol.
+func _sway_of(p: int, melds: Array) -> Dictionary:
 	var s := Data.planet_system(p)
-	if not territory.has(s):
-		return
+	var k := 0.0
+	for m: Dictionary in melds:
+		if String(m.kind) != "single":
+			k += maxf(0.0, float(m.mult) - 1.0)
+	if k <= 0.0 or not territory.has(s):
+		return {"f": -1, "amount": 0.0}
 	var t: Dictionary = territory[s]
-	if f == int(t.rival):
-		t.gain = clampf(float(t.gain) + amount, -1.0, 0.99)
-	elif f == int(t.f):
-		t.gain = clampf(float(t.gain) - amount, -1.0, 0.99)
+	var f := int(t.f)
+	if side >= 0 and (f == side or front_open(s)):
+		f = side
+	if f < 0:
+		return {"f": -1, "amount": 0.0}
+	var a := INF_K * k * (INF_SIDE if f == side else 1.0) * (INF_CONTESTED if contested_by(s) >= 0 or (f == side and int(t.rival) >= 0) else 1.0)
+	return {"f": f, "amount": a}
+
+
+func _sway(p: int, q: Dictionary) -> void:
+	var sw: Dictionary = q.sway
+	var s := Data.planet_system(p)
+	if int(sw.f) >= 0 and territory.has(s):
+		var t: Dictionary = territory[s]
+		if int(sw.f) == int(t.f):
+			t.gain = float(t.gain) - float(sw.amount) # the holder's hold
+		else:
+			t.push[int(sw.f)] = float(t.push[int(sw.f)]) + float(sw.amount)
+		if int(sw.f) == side:
+			_player_push[s] = float(_player_push.get(s, 0.0)) + float(sw.amount)
+	var holder := Data.system_faction(s) # reputation: sets sold at a faction's port please it
+	if holder >= 0:
+		var k := 0.0
+		for m: Dictionary in q.melds:
+			k += maxf(0.0, float(m.mult) - 1.0) if String(m.kind) != "single" else 0.0
+		if k > 0.0:
+			rep_event(holder, REP_SET * k, "")
+		if q.wanted:
+			rep_event(holder, REP_WANT, "")
+	if _along_f >= 0 and day <= _along_until and Data.system_faction(s) == _along_f and int(sw.f) >= 0:
+		_along_f = -1 # the hand sold in the briber's space: played along
+		_along_done()
+
+
+func _order_met(p: int, f: int) -> void:
+	var s := Data.planet_system(p)
+	_big_order = day
+	if f >= 0:
+		rep_event(f, REP_ORDER, "Met their order")
+		if territory.has(s):
+			territory[s].push[f] = float(territory[s].push[f]) + INF_ORDER
+		if f == side:
+			_player_push[s] = float(_player_push.get(s, 0.0)) + INF_ORDER
+
+
+# ---------------------------------------------------------------- your side and the throne
+# The user (2026-12-23): backing a faction ("Yes backing a faction sounds fun"), then "I think you should just pick a
+# faction at the beginning". You pick one of the four before the run, start docked at its seat, and on the last day
+# the faction holding the most systems takes the throne (ties by pushed influence). Each has one trait (Claude's
+# picks, evened by the bots). Score: your fortune, x2 to x3 if your side takes the throne (more for a side that does
+# worse alone), less for a turncoat the later they switched.
+const HOMES := ["Zahra", "Nefta", "Siwa", "Corvel"] # each faction's start: a port of its seat
+const TRAITS := ["haul", "fuel", "build", "patron"] # Ossuren, Vael, Karst, Nacre
+static var OSSUREN_TRAIT := "haul" # "haul" (singles and pairs pay more) or "berth" (+1 card of hold): tools try both
+const HAUL_K := 1.15
+const NACRE_WANT_K := 2.5
+const BUILD_PART_K := 0.8
+static var ALONE_WIN := [0.25, 0.25, 0.25, 0.25] # each side's throne share with no player (tools/territory_sim.gd)
+static var FAC_K := [0.68, 1.06, 0.8, 1.46] # each faction's pull, evened so each takes the throne about as often alone (tools/territory_sim.gd --tune)
+var side := 0
+var past_sides: Array = [] # [faction, day left]
+var switch_day := -1.0
+var home := 0
+
+
+static func trait_of(f: int) -> String:
+	if f < 0 or f >= TRAITS.size():
+		return ""
+	return OSSUREN_TRAIT if f == 0 else String(TRAITS[f])
+
+
+static func trait_text(f: int) -> String:
+	match trait_of(f):
+		"haul":
+			return "Singles and pairs x%.2f" % HAUL_K
+		"berth":
+			return "+1 card of hold"
+		"fuel":
+			return "Fuel -25%"
+		"build":
+			return "Parts -20%, hull +20%"
+		"patron":
+			return "Wants x%.1f" % NACRE_WANT_K
+	return ""
+
+
+static func home_port(f: int) -> int:
+	var name_ := String(HOMES[clampi(f, 0, 3)])
+	for p in Data.markets():
+		if Data.planet_name(p) == name_:
+			return p
+	return seat_port(clampi(f, 0, 3))
+
+
+func part_price(id: String) -> int:
+	var pr := float(Cards.PARTS[id].price)
+	if trait_of(side) == "build":
+		pr *= BUILD_PART_K
+	if id == "charter_%d" % side and rep_step(side) >= 4:
+		pr *= 0.5
+	return roundi(pr)
+
+
+## Who takes the throne now (most systems; ties by pushed influence).
+func throne() -> int:
+	var st := standing()
+	var best := 0
+	var best_v := -1.0
+	for f in 4:
+		var inf := 0.0
+		for s in territory:
+			inf += float(territory[s].push[f])
+		var v := float(st[f]) * 1000.0 + inf
+		if v > best_v:
+			best_v = v
+			best = f
+	return best
+
+
+## The score: your fortune, multiplied when your side takes the throne (x2, up to x3 for a side that wins less alone);
+## a turncoat keeps 0.75 x (1 - switch day / run length) of the extra. In gold, so best scores stay comparable.
+func final_score() -> Dictionary:
+	var worth := net_worth()
+	var won := throne() == side
+	var k := clampf(1.0 + 0.25 / maxf(0.05, float(ALONE_WIN[side])), 2.0, 3.0) if won else 1.0
+	if won and switch_day >= 0.0:
+		k = 1.0 + (k - 1.0) * 0.75 * maxf(0.0, 1.0 - switch_day / days_total)
+	var score := roundi(worth * k)
+	return {"score": score, "worth": worth, "won": won, "mult": k, "throne": throne(), "standing": standing(),
+		"title": _title(won, score)}
+
+
+static func _title(won: bool, score: int) -> String:
+	if won:
+		return "Regent" if score >= 150000 else ("High Lord" if score >= 60000 else "Lord")
+	return "Magnate" if score >= 40000 else ("Merchant" if score >= 8000 else "Trader")
+
+
+# ---------------------------------------------------------------- reputation
+# The user (2026-12-23): "We need a reputation screen for the factions then probably". One value per faction, -100 to
+# 100, in five steps; it moves by what you do, and each step does one or two plain things. Your side starts Friendly,
+# the others Cold. Numbers Claude's.
+const REP_STEPS := ["Hostile", "Cold", "Neutral", "Friendly", "Sworn"]
+const REP_EDGES := [-100.0, -50.0, -15.0, 15.0, 50.0, 100.01]
+const REP_PRICE := [1.2, 1.08, 1.0, 0.96, 0.92] # cards at their ports cost this much
+const REP_CUT := [2, 1, 0, 0, 0] # cards fewer on their tables
+const REP_PATROL := ["attack", "stop", "ignore", "help", "help"]
+const REP_START_SIDE := 40.0
+const REP_START_OTHER := -20.0
+const REP_SET := 1.5 # per unit of a set's strength sold at their port
+const REP_WANT := 2.0
+const REP_ORDER := 12.0
+const REP_EVENTS := {"fight_patrol": -15.0, "contraband": -10.0, "refused_inspection": -8.0, "broke_order": -6.0}
+const REP_REST := 0.995 # a day, toward 0 (your side toward its start)
+var rep := [0.0, 0.0, 0.0, 0.0]
+var rep_log := [[], [], [], []] # per faction: [{"day", "text", "delta"}], the last 6
+var _rep_tally := [0.0, 0.0, 0.0, 0.0] # small moves gathered into one log line a week
+var _held_start := [0, 0, 0, 0]
+var _trend_hist: Array = [] # per day: total push per faction
+var step_changes: Array = [] # [faction, old step, new step] for the screens to take (and clear)
+const LINES := ["Old haulers of the bone deserts.", "Fliers of water and ice.", "Steel foundries at the core.", "Pearl houses and patrons."]
+
+
+func _init_rep() -> void:
+	for f in 4:
+		rep[f] = REP_START_SIDE if f == side else REP_START_OTHER
+		rep_log[f] = []
+	_held_start = standing()
+
+
+static func step_of(v: float) -> int:
+	for i in range(4, -1, -1):
+		if v >= float(REP_EDGES[i]):
+			return i
+	return 0
+
+
+func rep_step(f: int) -> int:
+	if f < 0:
+		return 2
+	var st := step_of(float(rep[f]))
+	if f == side and day < _shamed_until:
+		st = mini(st, 2) # caught playing along: its perks are off for a while
+	return st
+
+
+## Changes faction f's view of you: d is an amount, or a REP_EVENTS key for other systems (patrol fights, contraband,
+## a refused inspection, a broken order). text (if any) goes in its log; small moves are gathered weekly.
+func rep_event(f: int, d, text := "") -> void:
+	if f < 0 or f > 3:
+		return
+	var dv := float(REP_EVENTS.get(d, 0.0)) if d is String else float(d)
+	if d is String and text == "":
+		text = String({"fight_patrol": "Fought their patrol", "contraband": "Contraband found",
+			"refused_inspection": "Refused an inspection", "broke_order": "Broke an order"}.get(d, d))
+	var before := rep_step(f)
+	rep[f] = clampf(float(rep[f]) + dv, -100.0, 100.0)
+	if text == "":
+		_rep_tally[f] = float(_rep_tally[f]) + dv
+	else:
+		_log(f, text, dv)
+	if rep_step(f) != before:
+		step_changes.append([f, before, rep_step(f)])
+		news.append("%s: %s" % [Data.FACTIONS[f].name, REP_STEPS[rep_step(f)]])
+
+
+func _log(f: int, text: String, dv: float) -> void:
+	var l: Array = rep_log[f]
+	l.push_front({"day": int(day), "text": text, "delta": roundi(dv)})
+	if l.size() > 6:
+		l.pop_back()
+
+
+func _tick_rep() -> void:
+	var tot := [0.0, 0.0, 0.0, 0.0]
+	for s in territory:
+		for f in 4:
+			tot[f] += float(territory[s].push[f])
+	_trend_hist.append(tot)
+	if _trend_hist.size() > 11:
+		_trend_hist.pop_front()
+	for f in 4:
+		var rest := REP_START_SIDE if f == side else 0.0
+		rep[f] = rest + (float(rep[f]) - rest) * REP_REST
+		if int(day) % 7 == 0 and absf(float(_rep_tally[f])) >= 1.0:
+			_log(f, "Sold to them" if float(_rep_tally[f]) > 0.0 else "Dealt against them", float(_rep_tally[f]))
+			_rep_tally[f] = 0.0
+
+
+## The cut a port's table gets from its holder's view of you.
+func rep_table_cut(p: int) -> int:
+	var f := Data.planet_faction(p)
+	return int(REP_CUT[rep_step(f)]) if f >= 0 else 0
+
+
+func rep_price(p: int) -> float:
+	var f := Data.planet_faction(p)
+	return float(REP_PRICE[rep_step(f)]) if f >= 0 else 1.0
+
+
+## What faction f's patrols do about you: "help", "ignore", "stop" (an inspection) or "attack".
+func patrol_mood(f: int) -> String:
+	return String(REP_PATROL[rep_step(f)]) if f >= 0 else "ignore"
+
+
+## Are faction f's parts ("parts") or orders ("orders") open to you? Hostile: neither. Cold: orders only.
+func rep_open(f: int, what: String) -> bool:
+	if f < 0:
+		return true
+	var st := rep_step(f)
+	return st >= 2 if what == "parts" else st >= 1
+
+
+static func step_gives(st: int) -> Array:
+	var out: Array = []
+	var pr := float(REP_PRICE[st])
+	if pr != 1.0:
+		out.append(("Cards cost %d%% more" if pr > 1.0 else "Cards cost %d%% less") % roundi(absf(pr - 1.0) * 100.0))
+	if int(REP_CUT[st]) > 0:
+		out.append("%d fewer cards" % int(REP_CUT[st]))
+	out.append(String({"attack": "Patrols attack", "stop": "Patrols stop you", "ignore": "Patrols ignore you", "help": "Patrols help"}[REP_PATROL[st]]))
+	if st == 0:
+		out.append("No parts or orders")
+	elif st == 1:
+		out.append("Won't sell you parts")
+	if st == 4:
+		out.append("Charter half price")
+	return out
+
+
+## Everything the reputation screen shows for faction f.
+func rep_view(f: int) -> Dictionary:
+	var st := rep_step(f)
+	var lo := float(REP_EDGES[st])
+	var hi := float(REP_EDGES[st + 1])
+	var trend := 0.0
+	if _trend_hist.size() >= 2:
+		trend = clampf((float(_trend_hist[-1][f]) - float(_trend_hist[0][f])) * 2.0, -1.0, 1.0)
+	var orders: Array = []
+	for d in demands:
+		if int(d.faction) == f:
+			orders.append(d)
+	return {"step": st, "step_name": REP_STEPS[st], "within": clampf((float(rep[f]) - lo) / (hi - lo), 0.0, 1.0),
+		"gives": step_gives(st), "next_gives": step_gives(st + 1) if st < 4 else [], "log": rep_log[f],
+		"held": standing()[f], "held_start": _held_start[f], "trend": trend, "orders": orders, "is_side": f == side,
+		"trait": trait_text(f), "line": LINES[f]}
+
+
+# ---------------------------------------------------------------- bribes
+# The user (2026-12-23): "Maybe they can try to bribe you to switch sides mid game via event". A rival's envoy hails
+# (Main.meet_envoy) when it makes sense: your sales just cost it a system, it has fallen behind your side to last, or
+# you met a big order. At most BRIBES a run (one more if you keep refusing), never before day 20 or in the last 15,
+# never the same faction twice running, BRIBE_GAP days apart. Rules the coordinator's, approved; numbers Claude's.
+const BRIBES := 2
+const BRIBE_GAP := 12.0
+const ALONG_RISK := 0.4 # chance your side finds out you played along
+var bribes_made := 0
+var bribes_refused := 0
+var _last_briber := -1
+var _last_bribe := -99.0
+var _hurt := {} # faction -> day your sales cost it a system
+var _big_order := -99.0
+var _along_f := -1
+var _along_until := -1.0
+var _shamed_until := -1.0
+var offer: Dictionary = {} # the open offer, or {}
+
+
+## An envoy's offer if one is due now, else {}: {faction, gift: {kind, gold/cards/id/system}, say_gift, say_lose}.
+## Main asks at a quiet moment; it shows the offer and calls take_bribe / refuse_bribe / play_along.
+func bribe_offer() -> Dictionary:
+	if not offer.is_empty():
+		return offer
+	var cap := BRIBES + (1 if bribes_refused >= BRIBES else 0)
+	if bribes_made >= cap or day < 20.0 or day > days_total - 15 or day - _last_bribe < BRIBE_GAP:
+		return {}
+	var st := standing()
+	var low := 0
+	for f in 4:
+		if int(st[f]) < int(st[low]):
+			low = f
+	var who := -1
+	for f in 4:
+		if f == side or f == _last_briber:
+			continue
+		var why := (_hurt.has(f) and day - float(_hurt[f]) < 6.0) or (f == low and int(st[f]) < int(st[side])) or day - _big_order < 3.0
+		if why and (who < 0 or int(st[f]) < int(st[who])):
+			who = f
+	if who < 0:
+		return {}
+	var k := 1.0 + 0.25 * rep_step(who)
+	var kinds: Array = ["gold", "cards"]
+	var part := ""
+	for id: String in Cards.PARTS:
+		if int(Cards.PARTS[id].tier) == 3 and not parts.has(id):
+			part = id
+	if part != "":
+		kinds.append("part")
+	var ts: Array = []
+	for s in territory:
+		if int(territory[s].rival) == who:
+			ts.append(s)
+	if not ts.is_empty():
+		kinds.append("system")
+	var gift := {"kind": kinds[rng.randi() % kinds.size()]}
+	match String(gift.kind):
+		"gold":
+			gift.gold = roundi((600.0 + 70.0 * day) * k / 50.0) * 50
+		"cards":
+			gift.cards = [Cards.make(who, 11 + rng.randi() % 4), Cards.make(who, 11 + rng.randi() % 4)]
+		"part":
+			gift.id = part
+		"system":
+			gift.system = ts[rng.randi() % ts.size()]
+	offer = {"faction": who, "gift": gift, "say_gift": _gift_text(gift), "say_lose": "%s turns on you" % Data.FACTIONS[side].name}
+	bribes_made += 1
+	_last_briber = who
+	_last_bribe = day
+	return offer
+
+
+static func _gift_text(g: Dictionary) -> String:
+	match String(g.kind):
+		"gold":
+			return "%d gold" % int(g.gold)
+		"cards":
+			return "%s, %s" % [Cards.name_of(int(g.cards[0])), Cards.name_of(int(g.cards[1]))]
+		"part":
+			return Cards.part_name(String(g.id))
+		"system":
+			return Data.system_name(int(g.system))
+	return ""
+
+
+## Take the offer and switch sides: their trait and perks are yours, your old side turns hostile. Returns the old
+## side's one line.
+func take_bribe() -> String:
+	if offer.is_empty():
+		return ""
+	var f := int(offer.faction)
+	var g: Dictionary = offer.gift
+	match String(g.kind):
+		"gold":
+			gold += int(g.gold)
+		"cards":
+			for c in g.cards:
+				if space() > 0:
+					hand.append(int(c))
+					hand_from.append([-1, day, 0])
+				else:
+					gold += card_sell(home, int(c))
+			_sync()
+		"part":
+			if parts.size() < part_slots():
+				parts.append(String(g.id))
+			else:
+				gold += int(Cards.PARTS[String(g.id)].price) / 2
+		"system":
+			territory[int(g.system)].gain = 0.95
+	var old := side
+	past_sides.append([old, int(day)])
+	side = f
+	switch_day = day
+	rep[old] = -60.0
+	_log(old, "Went over to %s" % Data.FACTIONS[f].name, -100.0)
+	rep[f] = maxf(float(rep[f]), REP_START_SIDE)
+	_log(f, "Joined them", 60.0)
+	offer = {}
+	news.append("You fly for %s" % Data.FACTIONS[f].name)
+	return "%s: Traitor." % Data.FACTIONS[old].name
+
+
+## Refuse: your side hears of it and thanks you (300 gold). Returns its line.
+func refuse_bribe() -> String:
+	if offer.is_empty():
+		return ""
+	var f := int(offer.faction)
+	bribes_refused += 1
+	rep_event(side, 8.0, "Refused %s" % Data.FACTIONS[f].name)
+	rep_event(f, -5.0, "Refused them")
+	gold += 300
+	offer = {}
+	return "%s: +300" % Data.FACTIONS[side].name
+
+
+## Play along: a smaller sum now to sell your next set in their space; risky (your side may find out).
+func play_along() -> String:
+	if offer.is_empty():
+		return ""
+	_along_f = int(offer.faction)
+	_along_until = day + 15.0
+	var g := roundi((300.0 + 30.0 * day) / 50.0) * 50
+	gold += g
+	offer = {}
+	return "+%d" % g
+
+
+func _along_done() -> void:
+	rep_event(_last_briber, 6.0, "Sold a hand for them")
+	if rng.randf() < ALONG_RISK:
+		_shamed_until = day + 20.0
+		rep_event(side, -20.0, "Caught dealing with %s" % Data.FACTIONS[_last_briber].name)
+		news.append("%s: We know what you did." % Data.FACTIONS[side].name)
 
 
 # ---------------------------------------------------------------- the first hand
@@ -821,6 +1332,8 @@ func _home_for(c: int, ports: Array) -> int:
 		if Data.sells(p, g):
 			var s := Cards.suit_of_port(p)
 			x = NOBODY_SUIT if s < 0 else (OWN_SUIT if s == Cards.suit(c) else OTHER_SUIT)
+			if Data.is_spice(g) and Data.PLANETS[p].get("spice", false) and s == Cards.suit(c):
+				x *= SPICE_HOME_K # spice worlds are where its faces of their holder's suit come from
 			if contested_by(Data.planet_system(p)) == Cards.suit(c):
 				x = maxf(x, OWN_SUIT * 0.6) # contested: the rival's suit comes in too
 		w.append(x)
@@ -846,7 +1359,7 @@ func _lay(p: int) -> void:
 		var t = st[i]
 		st[i] = st[j]
 		st[j] = t
-	var n := mini(table_size(p), st.size())
+	var n := mini(maxi(1, table_size(p) - rep_table_cut(p)), st.size())
 	var t: Array = []
 	for pass_ in 2:
 		var i := 0
@@ -1064,7 +1577,7 @@ func fuel_grade(_p: int) -> int:
 
 ## Gold for one tank unit at port p.
 func fuel_unit(p: int) -> int:
-	return maxi(1, roundi(price(p, Data.SPICE) * FUEL_BASE / Data.good_base(Data.SPICE)))
+	return maxi(1, roundi(price(p, Data.SPICE) * FUEL_BASE / Data.good_base(Data.SPICE) * (0.75 if trait_of(side) == "fuel" else 1.0)))
 
 
 ## What filling the tank at port p would cost.
@@ -1139,6 +1652,7 @@ func advance(days: float) -> void:
 		_restock()
 		_tick_demands()
 		_tick_territory()
+		_tick_rep()
 
 
 func _tick_markets() -> void:
@@ -1154,4 +1668,4 @@ func _tick_markets() -> void:
 
 
 func over() -> bool:
-	return day >= DAYS + 1
+	return day >= days_total + 1

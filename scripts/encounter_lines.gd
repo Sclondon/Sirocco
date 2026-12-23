@@ -10,6 +10,37 @@ class_name EncounterLines
 ## sentences a box. Words and names are Claude's.
 
 const LINES := {
+	# ---- a rival's envoy offers a bribe to switch sides (Main.meet_envoy; the user, 2026-12-23: "Maybe they can try to
+	# bribe you to switch sides mid game via event"). {gift} what they give, {side} the side you fly for now.
+	"envoy_offer": {
+		"Ossuren": ["The road is long and {side} won't walk it with you. Ride with us: {gift}, and kin for life.",
+			"We remember who carries for us. Carry for Ossuren and {gift} is yours."],
+		"Vael": ["Still water, clear terms: {gift}, and you fly under Vael from today.",
+			"{side} will drown in its own wake. Come to Vael. {gift}."],
+		"Karst": ["Karst pays for results. {gift}. Fly for us.", "{side} is losing. Switch. {gift}. Decide."],
+		"Nacre": ["Darling, {side} can't afford you. We can: {gift}.", "Nacre collects the best. {gift}, if you'll wear our pearl."],
+	},
+	"envoy_taken": {
+		"Ossuren": ["Welcome, kin.", "Ride on."], "Vael": ["Welcome to the water.", "Calm seas."],
+		"Karst": ["Good. Report to Siwa.", "Done."], "Nacre": ["Lovely. Wear it well.", "A fine choice."],
+	},
+	"envoy_refused": {
+		"Ossuren": ["The road remembers.", "Your loss."], "Vael": ["The current turns. We'll see.", "As you like."],
+		"Karst": ["Noted.", "Mistake."], "Nacre": ["How dreary.", "Pity."],
+	},
+	"envoy_along": {
+		"Ossuren": ["Sell one hand in our space. Quietly.", "One hand for us. Nobody needs to know."],
+		"Vael": ["One set in Vael's space, and we never spoke.", "A single hand for us. Keep it quiet."],
+		"Karst": ["One hand in our space. Then we're square.", "Sell a set for us. Then forget us."],
+		"Nacre": ["Just one little set for Nacre. Our secret.", "Sell one hand our way, darling. Hush."],
+	},
+	# ---- the start: a word from your side (Main.start_run)
+	"oath": {
+		"Ossuren": ["Kin carries kin. Fly far.", "The road is yours. Bring it home."],
+		"Vael": ["Calm hands, clear water. Go.", "Vael flies with you."],
+		"Karst": ["Work hard. Win.", "Karst expects results."],
+		"Nacre": ["Make us proud, darling.", "Shine for Nacre."],
+	},
 	# ---- pirates meet you (Main.meet_pirates)
 	"pirate_meet": {"pirate": [
 		"Cut your engines. {demand} and you go on your way. We don't need the hull.",
@@ -127,6 +158,7 @@ const CHOICES := {
 	"board": "Board the wreck", "leave": "Leave it",
 	"tow": "Tow to {port}", "crawl": "Crawl on", "go_on": "Go on",
 	"toll_pay": "Pay {toll}", "turn_away": "Turn away",
+	"switch": "Join {f}", "refuse": "Refuse", "along": "One hand for them",
 }
 ## Why a choice can't be taken (shown beside it, dimmed).
 const REASONS := {

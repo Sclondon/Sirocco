@@ -7,8 +7,8 @@ extends RefCounted
 ## what it is worth, how cards sold together score. RunState holds the hand, the ports' tables and the deals. Every
 ## number is here (Claude's picks, tuned with tools/card_sim.gd).
 ##
-## The RANK is the commodity, common to rare (RANK_GOOD: 2 Water ... 10 Gold, the three spices the face cards, Relics
-## the Ace). The SUIT is the faction whose worlds made the crate (the user, 2026-12-23: "The suit should instead be the
+## The RANK is the commodity, common to rare (RANK_GOOD: 2 Water ... 10 Relics, the four spices the face cards,
+## Carmine the Ace). The SUIT is the faction whose worlds made the crate (the user, 2026-12-23: "The suit should instead be the
 ## faction, maybe lets make only 4 factions"; Data.FACTIONS, suit_of_port). So a flush is cargo from one faction's space,
 ## pairs and up the same good from several factions (unclaimed ports trade in all four), runs climb from common to
 ## rare. A card id is suit x 13 + (rank - 2); JOKER (52) is contraband. The galaxy holds several copies of each
@@ -18,12 +18,16 @@ const JOKER := 52
 const SUITS := ["Ossuren", "Vael", "Karst", "Nacre"] # Data.FACTIONS order; names follow that table
 const RANKS := ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"]
 ## The good each rank is (Data.GOODS index), 2 to A.
-const RANK_GOOD := [0, 9, 2, 10, 5, 4, 3, 11, 12, 1, 7, 8, 6]
+## The user, 2026-12-23: "The new space should replace relic as a face card" (the fourth spice, Carmine, from Karst's
+## spice world, takes the Ace; Relics drop to 10) and "Replace parts with salt" (Parts the good retired, unused).
+## 2 Water, 3 Salt, 4 Grain, 5 Ore, 6 Glass, 7 Silk, 8 Organics, 9 Xenon, 10 Relics, J Spice, Q Rose, K Azure, A Carmine
+## ("Instead of medicine it should be organics, and instead of gold it should be xenon", the user, same day).
+const RANK_GOOD := [0, 9, 10, 2, 5, 3, 11, 12, 6, 1, 7, 8, 13]
 ## A card is a lot of its good: worth this many of its crates at the market price (Data.GOODS "base", set steep by
 ## rank: Water in the tens, Relics in the hundreds). Suits are equal.
 const LOT := 2.5 # so a Drifter's 8 cards carry about what its 20 crates did
 ## Copies of each rank per suit, 2 to A, before RunState scales the pool to the ports' tables: rarer up the ranks.
-const COPIES := [6, 6, 6, 6, 5, 5, 5, 4, 4, 4, 3, 2, 2]
+const COPIES := [6, 6, 6, 6, 5, 5, 5, 4, 4, 3, 3, 2, 1] # the Ace (Carmine) the rarest
 
 ## Set kinds: multiplier, and the want tag they answer.
 # (raised about 15% on 2026-12-23 when tables were capped at 6 cards: fewer cards on a table make fewer sets)
@@ -40,10 +44,11 @@ const KINDS := {
 	"four": [4.8, "sets"],
 	"run5": [4.3, "runs"],
 	"flush5": [3.7, "flush"],
+	"court": [6.0, "faces"], # Spice, Rose, Azure and Carmine together (the coordinator's idea: a grand hand)
 }
 const SUITED_K := 1.3 # a run all of one suit (a run of five in one suit is a straight flush: 3.6)
 const KIND_NAME := {"single": "Single", "pair": "Pair", "two_pair": "Two pair", "three": "Three of a kind",
-	"run3": "Run of 3", "run4": "Run of 4", "run5": "Run of 5", "flush3": "Flush of 3", "flush4": "Flush", "flush5": "Flush of 5",
+	"run3": "Run of 3", "run4": "Run of 4", "run5": "Run of 5", "flush3": "Flush of 3", "flush4": "Flush", "flush5": "Flush of 5", "court": "Four spices",
 	"full_house": "Full house", "four": "Four of a kind"}
 const WANT_K := 2.0 # a port's want: x this, once, then it is sated for SATED_DAYS
 const SATED_DAYS := 3.0
@@ -58,7 +63,7 @@ const EXACT_UP_TO := 8 # more cards than this are grouped by a quicker search (g
 ## Names, effects and prices Claude's picks, tuned with tools/card_sim.gd.
 const PARTS := {
 	"feeder": {"name": "Spice Feeder", "say": "Spice cards burn for half again as much fuel", "price": 1200, "tier": 1},
-	"wheel": {"name": "Ace Wheel", "say": "Relics also count as 1 in runs", "price": 1500, "tier": 1},
+	"wheel": {"name": "Ace Wheel", "say": "Aces also count as 1 in runs", "price": 1500, "tier": 1},
 	"fence": {"name": "Fence", "say": "Single cards x1.25", "price": 4000, "tier": 2},
 	"haggler": {"name": "Haggler", "say": "Cards cost 15% less", "price": 3000, "tier": 1},
 	"collector": {"name": "Collector", "say": "Flushes from 3 cards", "price": 4000, "tier": 2},
@@ -66,16 +71,16 @@ const PARTS := {
 	"charter_1": {"name": "Vael Charter", "say": "Vael sets and singles x1.3", "price": 4500, "tier": 2, "faction": 1},
 	"charter_2": {"name": "Karst Charter", "say": "Karst sets and singles x1.3", "price": 4500, "tier": 2, "faction": 2},
 	"charter_3": {"name": "Nacre Charter", "say": "Nacre sets and singles x1.3", "price": 4500, "tier": 2, "faction": 3},
-	"berths": {"name": "Open Berths", "say": "+0.1 on every set for each empty berth", "price": 8000, "tier": 2},
+	"berths": {"name": "Open Berths", "say": "+0.25 on every set for each empty berth", "price": 8000, "tier": 2},
 	"broker": {"name": "Broker", "say": "+0.5 on every set", "price": 9000, "tier": 2},
 	"mill": {"name": "Spice Mill", "say": "Sets of spices x1.5", "price": 12000, "tier": 3},
-	"reliquary": {"name": "Reliquary", "say": "+0.5 on a set for each Relic in it", "price": 14000, "tier": 3},
+	"reliquary": {"name": "Reliquary", "say": "+0.5 on a set for each 10 in it", "price": 14000, "tier": 3},
 	"mirror": {"name": "Twin Mirror", "say": "Pairs pay as three of a kind", "price": 18000, "tier": 3},
 	"patron": {"name": "Patron's Ear", "say": "Wants pay x3", "price": 25000, "tier": 3},
 }
 const FENCE_K := 1.25
 const BROKER_ADD := 0.5
-const BERTH_ADD := 0.1
+const BERTH_ADD := 0.25 # (hands of 7 to 10: empty berths are scarce)
 const HAGGLE_K := 0.85
 const FEEDER_K := 1.5
 const PATRON_K := 3.0
@@ -198,9 +203,9 @@ static func meld(cs: Array, vals: Array, want_: Dictionary, mods := {}) -> Dicti
 	var counts := {}
 	for c in nat:
 		one_suit = one_suit and suit(c) == suit(nat[0])
-		faces = faces and rank(c) >= FACE_RANK and rank(c) <= 13
+		faces = faces and rank(c) >= FACE_RANK
 		counts[rank(c)] = int(counts.get(rank(c), 0)) + 1
-	var relics := int(counts.get(14, 0))
+	var relics := int(counts.get(10, 0)) # (Relics are the 10s now)
 	var cands: Array = []
 	if n == 1:
 		cands.append("single")
@@ -220,6 +225,8 @@ static func meld(cs: Array, vals: Array, want_: Dictionary, mods := {}) -> Dicti
 			cands.append("run%d" % n)
 	if (n >= 4 or (n == 3 and mods.has("collector"))) and one_suit:
 		cands.append("flush%d" % n)
+	if n == 4 and counts.size() == 4 and counts.has(11) and counts.has(12) and counts.has(13) and counts.has(14):
+		cands.append("court") # all four spices
 	var best := {}
 	for kind in cands:
 		var row: Array = KINDS[kind]
@@ -232,6 +239,9 @@ static func meld(cs: Array, vals: Array, want_: Dictionary, mods := {}) -> Dicti
 		if kind == "single" and mods.has("fence"):
 			steps.append([part_name("fence"), "x", float(mods.fence)])
 			m *= float(mods.fence)
+		if mods.has("haul") and (kind == "single" or kind == "pair"):
+			steps.append(["Ossuren", "x", float(mods.haul)])
+			m *= float(mods.haul)
 		if kind == "pair" and mods.has("mirror"):
 			steps.append([part_name("mirror"), "=", KINDS.three[0]])
 			m = KINDS.three[0]

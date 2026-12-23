@@ -683,7 +683,7 @@ func show_title() -> void:
 
 func start_run() -> void:
 	_clear_space()
-	run = RunState.new()
+	run = RunState.new(0, FactionPick.last_side()) # the side picked on the title (FactionPick)
 	course = -1
 	course_via.clear()
 	course_goal = Vector3.INF
@@ -693,10 +693,11 @@ func start_run() -> void:
 	ship.show()
 	ship.speed = 0.0
 	# start beside the home planet, facing along its orbit rather than into its star
-	var home := Data.planet_pos(0) - Data.system_pos(Data.planet_system(0))
-	ship.position = Data.planet_pos(0) + Vector3(-home.z, 0.0, home.x).normalized() * 100.0
+	var h0 := run.home # the side's seat (RunState.HOMES)
+	var home := Data.planet_pos(h0) - Data.system_pos(Data.planet_system(h0))
+	ship.position = Data.planet_pos(h0) + Vector3(-home.z, 0.0, home.x).normalized() * 100.0
 	hud.lever.set_lever(0.0) # (no held cruise: the ship moves while the stick is pushed)
-	_dock(0, false)
+	_dock(h0, false)
 	if run.first_port >= 0: # the first hand's match waits there (RunState._start_hand): its course is set, the chart shows it
 		set_route(run.first_port, Vector3.INF, [] as Array[Dictionary], false)
 
@@ -2023,7 +2024,7 @@ func meet_trader(t: Node3D) -> void:
 		]
 	else:
 		# sells a good cheap
-		var g := rng.randi_range(0, Data.GOODS.size() - 1)
+		var g: int = Cards.RANK_GOOD[rng.randi_range(0, Cards.RANK_GOOD.size() - 1)] # (goods that are cards)
 		var q := mini(rng.randi_range(1, 3), run.space()) # cards
 		var each := roundi(Data.good_base(g) * Cards.LOT * rng.randf_range(0.45, 0.7))
 		var shown := maxi(q, 1) # (with a full hold it still names a lot, dimmed)
@@ -2191,6 +2192,8 @@ func _bot_port(delta: float) -> void:
 ## The territory game's news (RunState.news): one line each, a toast, never a pop-up; and when a system changed hands,
 ## its capital station is repainted (Lanes.refresh_factions; fleets re-dress on their own at trip ends).
 func _take_news() -> void:
+	if state == S.FLY and not run.bribe_offer().is_empty():
+		meet_envoy(run.offer)
 	if run.news.is_empty():
 		return
 	for line in run.news:
@@ -2198,3 +2201,33 @@ func _take_news() -> void:
 	run.news.clear()
 	if lanes != null:
 		lanes.refresh_factions()
+
+
+## A rival's envoy offers a bribe to switch sides (RunState.bribe_offer; the user, 2026-12-23: "Maybe they can try to
+## bribe you to switch sides mid game via event"). Take it and switch, refuse (your side thanks you), or play along
+## (a smaller sum to sell one hand in their space; risky). Lines in EncounterLines "envoy_*".
+func meet_envoy(offer: Dictionary) -> void:
+	var f := int(offer.faction)
+	var v := String(Data.FACTIONS[f].name)
+	state = S.POPUP
+	_bot_wait = 0.5
+	var vars := {"gift": offer.say_gift, "side": Data.FACTIONS[run.side].name, "f": v}
+	_talk().open({"bust": "trader", "color": _voice_color(v), "name": EncounterLines.name_for(v, rng), "who": "%s envoy" % v,
+		"text": _say("envoy_offer", v, vars), "choices": [
+		{"text": EncounterLines.choice("switch", vars), "note": String(offer.say_gift), "note_color": Icon.GOLD,
+			"reply": _say("envoy_taken", v), "do": func() -> void:
+				var line := run.take_bribe()
+				hud.toast("map", line)
+				refit_ship()
+				if lanes != null:
+					lanes.refresh_factions()
+				_resume()},
+		{"text": EncounterLines.choice("refuse"), "note": "+300", "note_color": Icon.GOLD,
+			"reply": _say("envoy_refused", v), "do": func() -> void:
+				hud.toast("map", run.refuse_bribe())
+				_resume()},
+		{"text": EncounterLines.choice("along"), "note": "Risky", "note_color": Color(1.0, 0.6, 0.2),
+			"reply": _say("envoy_along", v), "do": func() -> void:
+				hud.toast("coin", run.play_along(), Icon.GOLD)
+				_resume()},
+	]})

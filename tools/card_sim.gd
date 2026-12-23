@@ -8,7 +8,11 @@ extends SceneTree
 ## more nearby, sells singles), "captain" (the sensible player the numbers are tuned for: keeps what it saw on each
 ## table, buys toward sets, weighs each port's want, what its hand fetches there, its table and the spice to get there).
 
-const STYLES := ["clumsy", "hauler", "captain"]
+var STYLES := ["clumsy", "hauler", "captain"]
+const SIDE_GOLD := 2500.0 # the captain values a unit of push for its side at this much gold
+var sides := [0]
+var bribe := "never" # never / always / late (only to join the leader after 70% of the run)
+var side_bias := 1.0
 const AT := [5, 10, 20, 40, 80, 150]
 const REACH := 2600.0 # how far a bot looks for its next port
 var runs := 12
@@ -22,10 +26,28 @@ func _init() -> void:
 			runs = int(a.substr(7))
 		elif a.begins_with("--days="):
 			days = int(a.substr(7))
+			RunState.days_total = days
+		elif a.begins_with("--side="):
+			sides = [0, 1, 2, 3] if a.substr(7) == "all" else [int(a.substr(7))]
+		elif a.begins_with("--styles="):
+			STYLES = Array(a.substr(9).split(","))
+		elif a.begins_with("--oss="):
+			RunState.OSSUREN_TRAIT = a.substr(6)
+		elif a.begins_with("--bribe="):
+			bribe = a.substr(8)
+		elif a.begins_with("--bias="):
+			side_bias = float(a.substr(7))
+		elif a.begins_with("--holds="):
+			match a.substr(8):
+				"small":
+					RunState.HOLD_CARDS = {"Drifter": 6, "Veil": 6, "Lancer": 7, "Mantle": 7, "Regent": 8, "Barge": 8, "Wheel": 8}
+				"big":
+					RunState.HOLD_CARDS = {"Drifter": 8, "Veil": 8, "Lancer": 9, "Mantle": 10, "Regent": 11, "Barge": 11, "Wheel": 11}
 	_values()
 	_pump()
-	for st in STYLES:
-		_style(st)
+	for sd in sides:
+		for st in STYLES:
+			_style(st, sd)
 	quit()
 
 
@@ -81,17 +103,17 @@ func _pump() -> void:
 		ks[-10], ks[ks.size() / 2]])
 
 
-func _style(st: String) -> void:
+func _style(st: String, sd: int) -> void:
 	var by := {}
 	var ev := {"upgrade": [], "Mantle": [], "Barge": [], "parts": []}
 	var sets := {}
 	for i in runs:
-		var r := _play(st, 1000 + i, sets, ev)
+		var r := _play(st, 1000 + i, sets, ev, sd)
 		for d in AT:
 			if not by.has(d):
 				by[d] = []
 			by[d].append(int(r.get(d, 0)))
-	var s := "STYLE %-8s worth by day (median / best):" % st
+	var s := "STYLE %-8s side %s worth by day (median / best):" % [st, Cards.SUITS[sd]]
 	for d in AT:
 		var a: Array = by[d]
 		a.sort()
@@ -103,6 +125,9 @@ func _style(st: String) -> void:
 		a.sort()
 		e += "  %s: %d of %d runs%s" % [k, a.size(), runs, (", median day %d, earliest %d" % [a[a.size() / 2], a[0]]) if not a.is_empty() else ""]
 	print(e)
+	var sc: Array = ev.get("score", [])
+	sc.sort()
+	print("  THRONE side won %d of %d; score median %d best %d; switched %d" % [int(ev.get("won", 0)), runs, sc[sc.size() / 2] if not sc.is_empty() else 0, sc[-1] if not sc.is_empty() else 0, int(ev.get("switched", 0))])
 	var pc := {}
 	for id in ev.parts:
 		pc[id] = int(pc.get(id, 0)) + 1
@@ -116,23 +141,28 @@ func _style(st: String) -> void:
 
 
 ## One run; returns {day: net worth} at each day.
-func _play(st: String, seed_: int, sets: Dictionary, ev: Dictionary) -> Dictionary:
-	var run := RunState.new(seed_)
+func _play(st: String, seed_: int, sets: Dictionary, ev: Dictionary, sd := 0) -> Dictionary:
+	var run := RunState.new(seed_, sd)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_
 	var seen := {} # port -> the cards on its table when last there
 	if run.first_port >= 0: # (the game points the player there at the start)
 		seen[run.first_port] = run.table(run.first_port).duplicate()
-	var p := Data.markets()[0]
-	for q in Data.markets():
-		if Data.planet_name(q) == "Zahra":
-			p = q
+	var p := run.home
 	var out := {}
 	var mark := 1
 	var got := {}
 	var log := st == "captain" and ("--log=%d" % seed_) in OS.get_cmdline_user_args()
 	while not run.over():
 		var g0 := run.gold
+		var of := run.bribe_offer()
+		if not of.is_empty():
+			var take := bribe == "always" or (bribe == "late" and run.day > RunState.days_total * 0.7 and run.throne() == int(of.faction))
+			if take:
+				run.take_bribe()
+				ev["switched"] = int(ev.get("switched", 0)) + 1
+			else:
+				run.refuse_bribe()
 		if not run.hand.is_empty():
 			sets["~landings"] = [int(sets.get("~landings", [0, 0])[0]) + 1, int(sets.get("~landings", [0, 0])[1]) + (1 if run.hints(p).any(func(h: String) -> bool: return h != "" and h != "pair") else 0)]
 			sets["~any_mark"] = [int(sets.get("~any_mark", [0, 0])[0]) + 1, int(sets.get("~any_mark", [0, 0])[1]) + (1 if run.hints(p).any(func(h: String) -> bool: return h != "") else 0)]
@@ -165,6 +195,11 @@ func _play(st: String, seed_: int, sets: Dictionary, ev: Dictionary) -> Dictiona
 	while mark <= days:
 		out[mark] = run.net_worth()
 		mark += 1
+	var fs := run.final_score()
+	ev["won"] = int(ev.get("won", 0)) + (1 if fs.won else 0)
+	if not ev.has("score"):
+		ev["score"] = []
+	ev["score"].append(int(fs.score))
 	sets["~posted"] = [int(sets.get("~posted", [0, 0])[0]) + run.posted, 0]
 	sets["~changes"] = [int(sets.get("~changes", [0, 0])[0]) + run.changes, 0]
 	return out
@@ -197,7 +232,7 @@ func _sell(st: String, run: RunState, p: int, sets: Dictionary, rng: RandomNumbe
 			can.append(i)
 	if can.is_empty():
 		return
-	var late := run.day > RunState.DAYS - 5
+	var late := run.day > RunState.days_total - 5
 	var give: Array = []
 	if st == "clumsy":
 		for i in can:
@@ -253,7 +288,7 @@ const HINT_GAIN := {"three": 1.0, "run": 0.8, "flush": 0.5, "pair": 0.45, "any":
 
 
 func _buy(st: String, run: RunState, p: int, rng: RandomNumberGenerator) -> void:
-	if run.day > RunState.DAYS - 6:
+	if run.day > RunState.days_total - 6:
 		return
 	var reserve := mini(120 + roundi(_fuel_for(run, 2000.0) * run.fuel_unit(p)), roundi(run.gold * 0.25))
 	while run.space() > 0:
@@ -335,12 +370,12 @@ func _event(ev: Dictionary, got: Dictionary, k: String, day: float) -> void:
 func _next(st: String, run: RunState, p: int, seen: Dictionary, rng: RandomNumberGenerator) -> int:
 	var cands := _near_ports(p).duplicate()
 	if st == "captain" and not run.demands.is_empty(): # a demand it holds a set for: its ports on this layer too
-		var l := Data.system_layer(Data.planet_system(p))
+		var l := 0
 		for d: Dictionary in run.demands:
 			if run.toward(d) < 1.0:
 				continue
 			for q in Data.markets():
-				if q != p and not cands.has(q) and RunState.takes(int(d.faction), q) and Data.system_layer(Data.planet_system(q)) == l:
+				if q != p and not cands.has(q) and RunState.takes(int(d.faction), q):
 					cands.append(q)
 	if st == "captain": # holding a set for a demand: straight to the nearest port that takes it
 		var go := -1
@@ -370,6 +405,8 @@ func _next(st: String, run: RunState, p: int, seen: Dictionary, rng: RandomNumbe
 		if st == "captain":
 			var qq := run.quote(q, [], range(run.hand.size()))
 			sale = float(qq.sale) + float(qq.prize)
+			if int(qq.sway.f) == run.side:
+				sale += float(qq.sway.amount) * SIDE_GOLD * side_bias
 		var v := sale - paid
 		if st == "captain":
 			var tab := 0.0
@@ -389,10 +426,10 @@ func _next(st: String, run: RunState, p: int, seen: Dictionary, rng: RandomNumbe
 
 func _near_ports(p: int) -> Array:
 	if not _near.has(p):
-		var l := Data.system_layer(Data.planet_system(p))
+		var l := 0
 		var out: Array = []
 		for q in Data.markets():
-			if q != p and Data.system_layer(Data.planet_system(q)) == l and Data.planet_pos(p).distance_to(Data.planet_pos(q)) < REACH:
+			if q != p and Data.planet_pos(p).distance_to(Data.planet_pos(q)) < REACH:
 				out.append(q)
 		_near[p] = out
 	return _near[p]
