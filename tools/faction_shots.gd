@@ -22,6 +22,7 @@ func _process(_d: float) -> bool:
 	var pick: FactionPick = main.hud.title.pick
 	if f == 60:
 		main.hud.title._open_pick()
+		pick._t = 14.0
 	var t := f - 60
 	if t > 0 and t % 120 == 0 and side < 4:
 		pick._t = 14.0 # (the ship mid-way across)

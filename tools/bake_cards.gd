@@ -1844,34 +1844,35 @@ func _arc_scene(p: Painter, f: int) -> void:
 					p.draw_line(chart[i], chart[i + 1], Color(L, 0.6), 0.9, true)
 			for q in chart:
 				_star4(p, q, 4.0, L)
-			var sc := Vector2(150, 220)
+			var sc := Vector2(138, 208)
 			var spiral := PackedVector2Array()
-			var outer := PackedVector2Array()
 			var n := 140
 			for i in n + 1:
 				var th := 3.5 * PI * i / n
-				var r := 6.5 * exp(0.218 * th)
+				var r := 9.2 * exp(0.218 * th)
 				var q := sc + Vector2.from_angle(th + 2.2) * r
 				spiral.append(q)
-				if th >= 1.5 * PI:
-					outer.append(q)
-			for i in range(n, -1, -1): # back along the turn inside, so the fill is the last whorl only
-				var th := 3.5 * PI * i / n - TAU
-				if th < -0.5 * PI:
-					break
-				outer.append(sc + Vector2.from_angle(th + TAU + 2.2) * 6.5 * exp(0.218 * maxf(th, 0.0)))
-			p.draw_colored_polygon(outer, Color(d, 0.85))
+			for i in n: # the shell filled between each turn and the one inside it, a quad a step
+				var q4 := PackedVector2Array()
+				for k in [i, i + 1, i + 1, i]:
+					var th: float = 3.5 * PI * k / n
+					var in_turn: bool = q4.size() >= 2
+					var rr: float = 9.2 * exp(0.218 * (th - TAU)) if th >= TAU else 9.2 * th / TAU
+					q4.append(sc + Vector2.from_angle(th + 2.2) * (rr if in_turn else 9.2 * exp(0.218 * th)))
+				p.draw_colored_polygon(q4, Color(d, 0.85))
 			for i in range(40, n, 7):
 				var th := 3.5 * PI * i / n
-				var r := 6.5 * exp(0.218 * th)
+				var r := 9.2 * exp(0.218 * th)
 				var dir := Vector2.from_angle(th + 2.2)
 				p.draw_line(sc + dir * r * 0.3, sc + dir * r * 0.97, Color(L, 0.55), 1.1, true)
 			p.draw_polyline(spiral, L, 3.2, true)
+			var lip := Vector2.from_angle(3.5 * PI + 2.2) # the shell's open lip, outer turn to the one inside
+			p.draw_line(sc + lip * 9.2 * exp(0.218 * 3.5 * PI), sc + lip * 9.2 * exp(0.218 * 1.5 * PI), L, 2.4, true)
 			p.draw_circle(sc + Vector2(2, 1), 4.5, a, true, -1.0, true)
 			for s in [-1.0, 1.0]: # fronds rising from the floor
 				for j in 3:
-					var x0: float = 144.0 + s * (40.0 + j * 34.0)
-					var stem := _qb(Vector2(x0, 340), Vector2(x0 - s * 6, 310), Vector2(x0 + s * 10, 276 + j * 8))
+					var x0: float = 144.0 + s * (58.0 + j * 30.0)
+					var stem := _qb(Vector2(x0, 340), Vector2(x0 - s * 6, 310), Vector2(x0 + s * 10, 306 + j * 6))
 					p.draw_polyline(stem, L, 1.6, true)
 					for t in range(2, stem.size() - 1, 2):
 						var q: Vector2 = stem[t]
