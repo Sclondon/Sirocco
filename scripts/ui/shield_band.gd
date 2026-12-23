@@ -23,6 +23,7 @@ var _burst := 0.0
 var _full := 0.0
 var _was := 1.0
 var _rising := 0.0
+var _last_want := -1.0
 ## Tools: show this share instead of the run's shield (-1: the run's).
 var force := -1.0
 
@@ -69,11 +70,12 @@ func step(delta: float, c: Vector2, ux: Vector2, uy: Vector2, e0: Vector2, e1: V
 		if want <= 0.001 and _was > 0.001:
 			_burst = 1.0
 	else:
-		_rising = 1.0 if want > _level + 0.0005 else maxf(0.0, _rising - delta * 2.0)
+		_rising = 1.0 if (want > _last_want + 0.00001 and _last_want >= 0.0) else maxf(0.0, _rising - delta * 1.5)
 		_level = move_toward(_level, want, delta * (0.5 + 2.0 * absf(want - _level)))
 		if _level >= 0.999 and _was < 0.999:
 			_full = 1.0
 	_was = _level
+	_last_want = want
 	_ghost = move_toward(_ghost, _level, delta * 0.35)
 	_hit = maxf(0.0, _hit - delta * 2.2)
 	_burst = maxf(0.0, _burst - delta * 1.1)
@@ -81,7 +83,7 @@ func step(delta: float, c: Vector2, ux: Vector2, uy: Vector2, e0: Vector2, e1: V
 	var t := Time.get_ticks_msec() * 0.001
 	var low := 0.0
 	if _level > 0.001 and _level < LOW:
-		low = 1.0 - _level / LOW
+		low = 0.55 + 0.45 * (1.0 - _level / LOW)
 	# this quad's pixels (from its corner) -> glass units, for the shader
 	var to_local := inv * Transform2D(0.0, position)
 	mat.set_shader_parameter(&"to_glass_x", Vector3(to_local.x.x, to_local.y.x, to_local.origin.x))
@@ -97,5 +99,5 @@ func step(delta: float, c: Vector2, ux: Vector2, uy: Vector2, e0: Vector2, e1: V
 	mat.set_shader_parameter(&"burst", _burst)
 	mat.set_shader_parameter(&"full_k", _full)
 	mat.set_shader_parameter(&"rising", _rising)
-	mat.set_shader_parameter(&"low", low * (0.6 + 0.4 * sin(t * 9.0)))
+	mat.set_shader_parameter(&"low", low * (0.8 + 0.2 * sin(t * 9.0)))
 	mat.set_shader_parameter(&"dead", 1.0 if _level <= 0.001 else 0.0)

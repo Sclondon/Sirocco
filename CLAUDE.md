@@ -1730,7 +1730,7 @@ regeneration (`git checkout -- <file>`, then `--import`).
   from the top's middle out toward both caps (Claude's pick: the most seen place always holds what is left, and it
   stays symmetric), a plasma core, slow waves, faint hex, crawling arcs, a bright front edge; a hit flashes and leaves
   a pale ghost of what was lost; under 25% it stutters red-orange; broken, a burst then dark glass with a dying flicker
-  and red at the caps; refilling, a pulse runs out; full, one bright ring. Fed by `Console._step_tanks` from
+  and red at the caps; refilling, a pulse runs out; full, one bright ring. `tools/band_shots.gd` (stills of each; `--clip`). Fed by `Console._step_tanks` from
   `run.shield`. The old shield tube's code paths (`TankShieldLo`/`Hi`, `GaugeShieldGlow`, `GaugeCrackGlow`) find no
   nodes and do nothing. Sideways the leave plate hangs off the radar's piece on a drawn bronze arm
   (`ConsoleModel.plate_mount`). The plate stands at SLOT x -1.98 to clear the band.

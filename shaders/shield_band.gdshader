@@ -84,20 +84,20 @@ void fragment() {
 	energy += FIELD * rising * exp(-pow((as - pulse * lv) * 8.0, 2.0)) * 0.8;
 	// low: red-orange and a stutter
 	float stut = step(0.5, hash(floor(t * 14.0))) * low;
-	energy = mix(energy, WARN * (0.6 + 0.8 * core), low * 0.75) * (1.0 - 0.5 * stut);
+	energy = mix(energy, WARN * (0.55 + 0.9 * core), clamp(low * 1.4, 0.0, 1.0)) * (1.0 - 0.5 * stut);
 	c = mix(c, energy, on * (0.85 + 0.15 * round_k));
 	// a hit: a flash, a ripple running back from each front, and the ghost of what was lost
 	float lost = step(lv, as) * (1.0 - step(ghost, as));
 	c += vec3(0.6, 0.75, 0.9) * lost * 0.28 * round_k;
 	float rip = exp(-pow((as - (lv - (1.0 - hit) * 0.5)) * 10.0, 2.0)) * hit;
-	c += CORE * (hit * 0.5 * on + rip * 0.9 * on);
+	c += vec3(0.5, 0.75, 1.0) * (hit * 0.1 * on + rip * 0.5 * on);
 	// full: one bright ring along all of it
 	c += CORE * full_k * 0.9 * round_k;
 	// broken: a burst of light, then dark glass, a dying flicker and red glowing at the caps
 	c += CORE * burst * burst * 1.5 * round_k;
 	float flick = step(0.82, hash(floor(t * 11.0))) * 0.35 * (1.0 - burst);
 	c += FIELD * dead * flick * core * exp(-as * 2.0);
-	c += vec3(1.0, 0.12, 0.04) * dead * smoothstep(0.6, 1.0, as) * (0.35 + 0.25 * sin(t * 5.0)) * round_k;
+	c += vec3(1.0, 0.12, 0.04) * dead * smoothstep(0.55, 1.0, as) * (0.6 + 0.3 * sin(t * 5.0)) * round_k;
 	// the front glass: a highlight along the upper side, pale rims
 	c += vec3(0.75, 0.85, 1.0) * exp(-pow((w - 0.5) / 0.12, 2.0)) * 0.22;
 	c = mix(c, vec3(0.75, 0.82, 0.9), smoothstep(0.78, 0.97, aw) * 0.45);
