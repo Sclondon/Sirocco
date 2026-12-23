@@ -138,7 +138,13 @@ func step(delta: float) -> void:
 	# the engines show the charge: dimmed with none left, coming back as it refills
 	if s.glow != null and _charges == 0:
 		s.glow.power *= lerpf(0.3, 0.9, _refill / COOLDOWN)
-	_step_hint()
+
+
+# The hint is checked every frame, whatever the state: step() runs only in flight, so a hint shown when flight
+# stopped (robbed, a box, docking) was never hidden and stayed frozen over the port's planet.
+func _process(_delta: float) -> void:
+	if main != null and main.hud != null:
+		_step_hint()
 
 
 ## How far the chase camera leans (radians, about its view axis) during a dash.
