@@ -49,8 +49,8 @@ const EMB_SMALL_BED := Rect2(19, 71, 34, 34) # the dark card drawn again under i
 ## Scenes by good name; a good not listed shows the window's plain night.
 ## (2026-12-23, the final deck: Organics, Xenon and Carmine took the places of the retired Parts, Medicine and Gold;
 ## their scenes stay in the baker, not baked.)
-const SCENES := ["Water", "Spice", "Ore", "Silk", "Organics", "Glass", "Relics", "Rose", "Azure", "Joker", "Salt",
-		"Grain", "Xenon", "Carmine"]
+const SCENES := ["Water", "Ochre", "Ore", "Silk", "Organics", "Glass", "Relics", "Amaranth", "Cerule", "Joker", "Salt",
+		"Grain", "Xenon", "Solferine"]
 ## Playing-card suits (2026-12-23: "The suit should instead be the faction, maybe lets make only 4 factions"): four
 ## houses and the joker. THE ONE TABLE to change them: a suit's name, its frame metal and its jewels' accent here,
 ## its emblem in tools/bake_cards.gd `_emblem` (by the same index), then rebake. Emblems from DESIGN.md's houses.
@@ -77,7 +77,7 @@ const SUITS := [
 ## The final deck (the user, 2026-12-23: "Replace parts with salt", "Instead of medicine it should be organics, and
 ## instead of gold it should be xenon", the new spice Carmine the Ace; the same order as Cards.RANK_GOOD).
 const RANK_GOODS := {2: "Water", 3: "Salt", 4: "Grain", 5: "Ore", 6: "Glass", 7: "Silk", 8: "Organics", 9: "Xenon",
-		10: "Relics", 11: "Spice", 12: "Rose", 13: "Azure", 14: "Carmine"}
+		10: "Relics", 11: "Ochre", 12: "Amaranth", 13: "Cerule", 14: "Solferine"}
 ## Where things sit, as fractions of the card (agreed with the trade screen)
 const WIN := Rect2(0.08, 0.07, 0.84, 0.63) # the picture window (an arch)
 const PLATE := Rect2(0.09, 0.72, 0.82, 0.14) # the name plate
@@ -219,6 +219,11 @@ const MODEL_FOOT := 0.9 # foot, down the window
 const MODEL_TALL := 0.5
 const MODEL_WIDE := 0.8
 const MODEL_MAX := 0.62 # HoloStage size, in window heights, never larger than this
+## The four spices are glass marbles (tools/build_goods.py MARBLES, shaders/marble.gdshader), the picture itself:
+## they stand bigger than the other goods.
+const MARBLES := ["ochre", "amaranth", "cerule", "solferine"]
+const MARBLE_TALL := 0.66
+const MARBLE_MAX := 0.9
 static var _model_box := {}
 
 
@@ -229,9 +234,10 @@ func model_spot(g := -1) -> Array:
 		n = String(Data.GOODS[g].name).to_lower()
 	var b := model_box_named(n)
 	var drawn := 0.85 # HoloStage draws a model `size` x 0.85 world units per unit
-	var s := w.size.y * MODEL_MAX
-	s = minf(s, w.size.y * MODEL_TALL / (drawn * maxf(b.y, 0.1)))
-	s = minf(s, w.size.x * MODEL_WIDE / (drawn * maxf(Vector2(b.x, b.z).length(), 0.1)))
+	var ball := MARBLES.has(n) # a spice marble: bigger, and round, so its width is its width from every side
+	var s := w.size.y * (MARBLE_MAX if ball else MODEL_MAX)
+	s = minf(s, w.size.y * (MARBLE_TALL if ball else MODEL_TALL) / (drawn * maxf(b.y, 0.1)))
+	s = minf(s, w.size.x * MODEL_WIDE / (drawn * maxf(b.x if ball else Vector2(b.x, b.z).length(), 0.1)))
 	var foot := w.position.y + w.size.y * MODEL_FOOT
 	return [Vector2(w.get_center().x, foot - s * 0.42), s] # HoloStage stands the foot 0.42 x size under the centre
 

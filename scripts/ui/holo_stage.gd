@@ -67,6 +67,8 @@ func set_goods(names: Array, glow: Color) -> void:
 		spin.add_child(model)
 		var mats: Array = []
 		for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			if mi.name.begins_with("Marble"): # a spice marble keeps its own glass and swirl (marble.gdshader): no scanlines
+				continue
 			var m := ShaderMaterial.new()
 			m.shader = HOLO
 			m.set_shader_parameter("seed", i * 0.37)

@@ -11,6 +11,10 @@ const BIG := Vector2(180, 300)
 var main: Node
 var f := 0
 var out := "user://card_sheet.png"
+var _last := 0
+var _stage: HoloStage
+var _gpu: Array = []
+var _frame: Array = []
 
 
 func _initialize() -> void:
@@ -25,6 +29,29 @@ func _process(_d: float) -> bool:
 	f += 1
 	if f == 40:
 		_build()
+	var args := OS.get_cmdline_user_args()
+	if "--clip" in args and f >= 100: # --marbles --clip: 6 s of frames (run with --fixed-fps 30) of the large row
+		var img := root.get_texture().get_image()
+		img = img.get_region(Rect2i(0, 0, 1300, 540))
+		img.save_png("%s/f_%03d.png" % [out, f - 100])
+		return f - 100 >= 179
+	if "--perf" in args and f >= 100: # six spice cards at phone size: frame times (CPU and GPU, ms)
+		var vp := _stage.vp.get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(vp, true)
+		var now := Time.get_ticks_usec()
+		if f > 160:
+			_gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+			_frame.append((now - _last) / 1000.0)
+		_last = now
+		if f == 460:
+			_frame.sort()
+			_gpu.sort()
+			print("PERF %s frame median %.2f ms (worst %.2f), the models' view on the GPU median %.2f ms (worst %.2f), frames %d" % [
+				"marbles" if "--marbles" in args else "other goods", _frame[_frame.size() / 2], _frame[-1],
+				_gpu[_gpu.size() / 2], _gpu[-1], _gpu.size()])
+			root.get_texture().get_image().save_png(out)
+			return true
+		return false
 	if f == 160:
 		root.get_texture().get_image().save_png(out)
 		print("SHEET ", out)
@@ -60,6 +87,10 @@ func _build() -> void:
 			if a.begins_with("--backs="):
 				bk = int(a.substr(8))
 		_backs(layer, cards, bk)
+	elif "--perf" in OS.get_cmdline_user_args():
+		_perf(layer, cards)
+	elif "--marbles" in OS.get_cmdline_user_args():
+		_marbles(layer, cards)
 	elif "--final" in OS.get_cmdline_user_args():
 		_final(layer, cards)
 	elif "--deck" in OS.get_cmdline_user_args():
@@ -67,6 +98,7 @@ func _build() -> void:
 	else:
 		_goods(layer, cards)
 	var stage := HoloStage.new()
+	_stage = stage
 	layer.add_child(stage)
 	stage.position = Vector2.ZERO
 	stage.size = Vector2(root.size)
@@ -296,3 +328,23 @@ func _rect(layer: CanvasLayer, r: Rect2, c: Color) -> void:
 	cr.position = r.position
 	cr.size = r.size
 	layer.add_child(cr)
+
+
+## --marbles: the four spices (J Ochre, Q Amaranth, K Cerule, A Solferine) large, each in another house, then each at
+## true phone size in two houses. --clip films the large row (frames to the --out folder).
+func _marbles(layer: CanvasLayer, cards: Array) -> void:
+	for i in 4:
+		cards.append(_dealt(layer, [0, 3, 1, 2][i], 11 + i, Vector2(20 + i * 320, 20), Vector2(300, 500)))
+	for i in 4:
+		for j in 2:
+			cards.append(_dealt(layer, [[2, 1], [0, 2], [3, 0], [1, 3]][i][j], 11 + i,
+					Vector2(1310 + (i % 2) * 240 + j * 116, 20 + (i / 2) * 190), SMALL))
+
+
+## --perf (at 390x844): six cards at phone size in two rows of three, as a planet's table shows them; with --marbles
+## spices (two of them twice), else six plain goods.
+func _perf(layer: CanvasLayer, cards: Array) -> void:
+	var marbles := "--marbles" in OS.get_cmdline_user_args()
+	var ranks := [11, 12, 13, 14, 11, 12] if marbles else [2, 3, 4, 5, 6, 7]
+	for i in 6:
+		cards.append(_dealt(layer, i % 4, ranks[i], Vector2(20 + (i % 3) * 120, 430 + (i / 3) * 190), SMALL))

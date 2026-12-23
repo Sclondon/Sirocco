@@ -643,14 +643,14 @@ func _ground(p: Painter) -> void:
 func _scene(p: Painter, name: String) -> void:
 	match name:
 		"Water": _water(p)
-		"Spice": _spice(p, 1)
+		"Ochre": _spice(p, 1)
 		"Ore": _ore(p)
 		"Silk": _silk(p)
 		"Parts": _parts(p)
 		"Glass": _glass(p)
 		"Relics": _relics(p)
-		"Rose": _spice(p, 2)
-		"Azure": _spice(p, 3)
+		"Amaranth": _spice(p, 2)
+		"Cerule": _spice(p, 3)
 		"Joker": _joker(p)
 		"Salt": _salt(p)
 		"Grain": _grain_field(p)
@@ -658,7 +658,7 @@ func _scene(p: Painter, name: String) -> void:
 		"Gold": _gold(p)
 		"Organics": _organics(p)
 		"Xenon": _xenon(p)
-		"Carmine": _carmine(p)
+		"Solferine": _carmine(p)
 		_: _crate(p)
 
 

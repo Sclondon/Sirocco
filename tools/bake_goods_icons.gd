@@ -14,6 +14,7 @@ const ICON := 160
 const OUT := "res://assets/ui/goods"
 const TILT := -14.0 # degrees, as the trade screen's camera
 const TURN := 20.0 # degrees round the upright axis, so the pictures have depth
+const MARBLE_AT := 3.0 # seconds: the spice marbles are pictured at this moment of their loops
 
 
 var only: Array = []
@@ -62,6 +63,11 @@ func _run() -> void:
 		var box := AABB()
 		var first := true
 		for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+			if mi.name.begins_with("Marble"): # a spice marble keeps its own material, held at a good moment
+				var mm := (mi.get_active_material(0) as ShaderMaterial).duplicate() as ShaderMaterial
+				mm.set_shader_parameter("still", MARBLE_AT)
+				mi.material_override = mm
+				continue
 			mi.material_override = mat
 		await process_frame
 		for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):

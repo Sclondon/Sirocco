@@ -41,8 +41,8 @@ ART = os.path.join(ROOT, "art", "goods")
 PALETTE = os.path.join(OUT, "goods_palette.png")
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 LOOK = ARGS[ARGS.index("--look") + 1] if "--look" in ARGS else None
-ORDER = ["water", "spice", "rose", "azure", "ore", "silk", "organics", "glass", "relics", "crate",
-         "salt", "grain", "xenon", "carmine"]  # (the deck, 2026-12-23: organics, xenon and carmine took the cells of the
+ORDER = ["water", "ochre", "amaranth", "cerule", "ore", "silk", "organics", "glass", "relics", "crate",
+         "salt", "grain", "xenon", "solferine"]  # (the deck, 2026-12-23: organics, xenon and carmine took the cells of the
 # retired parts, medicine and gold, kept with the palette as it was in art/goods/retired_deck_v1/; their builders stay below)
 ONLY = ARGS[ARGS.index("--only") + 1].split(",") if "--only" in ARGS else ORDER
 SAMPLES = int(ARGS[ARGS.index("--samples") + 1]) if "--samples" in ARGS else 96
@@ -1002,6 +1002,46 @@ LIGHTS["organics"] = [((0.0, 0.0, 0.95), (0.7, 1.0, 0.6), 1.5, 0.04)]
 GOODS.update({"organics": organics, "xenon": xenon, "carmine": carmine})
 
 
+# ---------------------------------------------------------------- the spice marbles (2026-12-23)
+# The user: "The 4 spices models should be marbles filled with cool particles and fluid vfx to represent each"; then
+# the four named after their worlds: Ochre (J), Amaranth (Q), Cerule (K), Solferine (A). Each is a perfect glass ball
+# ("Marble", drawn by shaders/marble.gdshader through its own material, assets/models/goods/marble_<good>.tres, set as
+# the glb's external material) over a very slim dark ring with a gold line (baked into the good's palette cell like
+# any other part, so it takes the hologram's look). They took the cells of the retired vessels (spice, rose, azure,
+# carmine: kept in art/goods/retired_spice_v3/ with the palette as it was; their builders stay above).
+MARBLES = ["ochre", "amaranth", "cerule", "solferine"]
+MARBLE_C = 0.5   # the ball's centre over the floor (Blender z)
+MARBLE_R = 0.42  # its radius
+
+
+def marble_ring():
+    bm = new_bm()
+    rr = 0.2
+    z = MARBLE_C - math.sqrt(MARBLE_R ** 2 - rr ** 2) - 0.018  # cradling the ball, just under its curve
+    torus(bm, rr, 0.022, 40, 8, "iron", Matrix.Translation((0, 0, z)), squash=0.7)
+    torus(bm, rr - 0.012, 0.005, 40, 5, "gold", Matrix.Translation((0, 0, z + 0.014)))
+    return bm
+
+
+def marble_ball(name):
+    """The glass ball: a UV sphere (shaded smooth; the shader works the true sphere out from `centre`)."""
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=48, v_segments=24, radius=MARBLE_R)
+    bmesh.ops.translate(bm, verts=bm.verts, vec=(0, 0, MARBLE_C))
+    me = bpy.data.meshes.new("Marble")
+    bm.to_mesh(me)
+    bm.free()
+    ob = link(bpy.data.objects.new("Marble", me))
+    for p in me.polygons:
+        p.use_smooth = True
+    m = bpy.data.materials.get("marble_" + name) or bpy.data.materials.new("marble_" + name)
+    me.materials.append(m)
+    return ob
+
+
+GOODS.update({k: marble_ring for k in MARBLES})
+
+
 # ---------------------------------------------------------------- build, unwrap, bake, export
 def link(ob, coll=None):
     (coll or bpy.context.scene.collection).objects.link(ob)
@@ -1201,8 +1241,14 @@ def main():
         bpy.ops.object.select_all(action="DESELECT")
         ob.select_set(True)
         bpy.context.view_layer.objects.active = ob
+        if name in MARBLES:
+            ball = marble_ball(name)
+            ball.select_set(True)
+            bad += check(ball)
         bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + ".glb"), use_selection=True, export_apply=True,
                                   export_yup=True, export_image_format="NONE")
+        if name in MARBLES:
+            ball.name = "Marble_" + name  # (so the next good's ball is "Marble" again)
     for m in MATS.values():
         m.use_fake_user = True
     img.pack()
