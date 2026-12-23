@@ -2,14 +2,14 @@ class_name Data
 extends RefCounted
 ## Fixed tables: goods, planets, upgrades. All names and numbers are placeholders (Claude's picks).
 
-const GOODS := [ # goods: 0 water, 1 spice, 2 ore, 3 silk, 4 parts, 5 glass, 6 relics, 7 rose, 8 azure (7-8 are spice too)
+const GOODS := [ # goods: 0 water, 1 spice, 2 ore, 3 silk, 4 parts (retired), 5 glass, 6 relics, 7 rose, 8 azure, 9 salt, 10 grain, 11 medicine, 12 gold, 13 carmine (1, 7, 8, 13 the spices)
 	{"name": "Water", "base": 24, "color": Color(0.45, 0.75, 0.95)},
 	{"name": "Spice", "base": 250, "color": Color(0.95, 0.5, 0.12), "fuel": 1.0, "grade": 1, "from": "Ochre"},
-	{"name": "Ore", "base": 40, "color": Color(0.62, 0.56, 0.5)},
+	{"name": "Ore", "base": 46, "color": Color(0.62, 0.56, 0.5)},
 	{"name": "Silk", "base": 115, "color": Color(0.88, 0.42, 0.72)},
-	{"name": "Parts", "base": 88, "color": Color(0.5, 0.78, 0.55)},
+	{"name": "Parts", "base": 88, "color": Color(0.5, 0.78, 0.55), "retired": true, "instead": 11} # retired (the user, 2026-12-23: "Replace parts with salt"): no card; its places go to Medicine,
 	{"name": "Glass", "base": 68, "color": Color(0.55, 0.95, 0.92)},
-	{"name": "Relics", "base": 560, "color": Color(0.98, 0.85, 0.3)},
+	{"name": "Relics", "base": 225, "color": Color(0.98, 0.85, 0.3)},
 	# the finer spices (the user, 2026-12-22: "we need 3 types of spice from teh 3 spice planets as well, of different
 	# grades"): one grade per spice world, after the common Spice above (see SPICES below)
 	{"name": "Rose", "base": 330, "color": Color(0.92, 0.3, 0.72), "fuel": 1.6, "grade": 2, "from": "Ember"},
@@ -17,9 +17,12 @@ const GOODS := [ # goods: 0 water, 1 spice, 2 ore, 3 silk, 4 parts, 5 glass, 6 r
 	# four more commodities for the card ranks (the coordinator's ladder for the user's "A 2 is a low value common
 	# commodity, higher are rarer", 2026-12-23): 3 Salt, 5 Grain, 9 Medicine, 10 Gold (Cards.RANK_GOOD)
 	{"name": "Salt", "base": 31, "color": Color(0.92, 0.9, 0.84)},
-	{"name": "Grain", "base": 52, "color": Color(0.86, 0.72, 0.36)},
+	{"name": "Grain", "base": 38, "color": Color(0.86, 0.72, 0.36)},
 	{"name": "Medicine", "base": 150, "color": Color(0.55, 0.9, 0.6)},
 	{"name": "Gold", "base": 195, "color": Color(1.0, 0.78, 0.25)},
+	# the fourth spice (the user, 2026-12-23: "There should be 4 spice producing planets one for each faction at the start",
+	# "The new space should replace relic as a face card"): Karst's, from Carmine, the Ace; placeholder name
+	{"name": "Carmine", "base": 560, "color": Color(0.72, 0.08, 0.16), "fuel": 3.5, "grade": 4, "from": "Carmine"},
 ]
 
 # The map: twelve great houses, the imperial world and our own Solar System (the user, 2026-12-21: "Lets have 12
@@ -43,6 +46,11 @@ const GOODS := [ # goods: 0 water, 1 spice, 2 ore, 3 silk, 4 parts, 5 glass, 6 r
 # of the disc to the dim edge and the dark cells; flow: how fast its surface churns; pair: a companion star, scenery
 # only (no catching, no collision): its radius, colours and place off the main star, out of the plane (it swells and
 # shrinks with it). For a cluster or a nebula the star drawn is one of its stars, its look Claude's pick.
+# One plane (2026-12-23): names were traded between places so each faction's houses lie near its seat (the
+# coordinator's call, the user's factions kept): a name keeps its planets, moons, stations, house look, stock and spice
+# world; the place keeps its real object, position and star. Each name now stands where the second one stood before:
+# Rusk - Aurelline, Solenne - Verdane, Rhime - Sable, Lirr - Rusk, Sable - Solenne, Verdane - Fenn, Aurelline - Orrin,
+# Fenn - Rhime, Orrin - Lirr.
 const SYSTEMS := [
 	{"name": "Ossuren", "real": "Rho Cassiopeiae", "type": "yellow hypergiant", "house": true, "l": 115.301, "b": -4.525, "ly": 9200.0,
 		"star": 115.0, "reach": 500.0, "col": Color(1.0, 0.86, 0.58),
@@ -53,46 +61,42 @@ const SYSTEMS := [
 	{"name": "Karst", "real": "Westerlund 1", "type": "young massive cluster: red supergiant W26", "house": true, "l": 339.546, "b": -0.401, "ly": 13500.0,
 		"star": 150.0, "reach": 600.0, "col": Color(1.0, 0.45, 0.24),
 		"hot": Color(1.0, 0.66, 0.36), "cool": Color(0.55, 0.08, 0.03), "flow": 0.4},
-	{"name": "Aurelline", "real": "G097.53+03.18", "type": "star-forming region, Outer arm", "house": true, "l": 97.53, "b": 3.18, "ly": 24526.0,
-		"star": 100.0, "reach": 520.0, "col": Color(1.0, 0.96, 0.88),
-		"hot": Color(1.0, 1.0, 0.96), "cool": Color(0.94, 0.72, 0.46), "flow": 0.8},
+	{"name": "Aurelline", "real": "NGC 2298", "type": "globular cluster", "house": true, "l": 245.630, "b": -16.000, "ly": 35225.0,
+		"star": 88.0, "reach": 520.0, "col": Color(1.0, 0.88, 0.64),
+		"hot": Color(1.0, 0.95, 0.8), "cool": Color(0.9, 0.5, 0.16), "flow": 0.9},
 	{"name": "Nacre", "real": "Sh2-269", "type": "HII region, Perseus arm", "house": true, "l": 196.455, "b": -1.672, "ly": 13500.0,
 		"star": 70.0, "reach": 480.0, "col": Color(0.84, 0.9, 1.0),
 		"hot": Color(0.96, 0.98, 1.0), "cool": Color(0.5, 0.62, 1.0), "flow": 1.3,
 		"pair": {"r": 11.0, "at": Vector3(170.0, 95.0, 110.0), "col": Color(0.9, 0.94, 1.0),
 			"hot": Color(1.0, 1.0, 1.0), "cool": Color(0.72, 0.8, 1.0)}},
-	{"name": "Rusk", "real": "NGC 5286", "type": "globular cluster: old red giants", "house": true, "l": 311.610, "b": 10.570, "ly": 38160.0,
-		"star": 120.0, "reach": 560.0, "col": Color(1.0, 0.6, 0.32),
-		"hot": Color(1.0, 0.8, 0.5), "cool": Color(0.72, 0.22, 0.05), "flow": 0.6},
+	{"name": "Rusk", "real": "G097.53+03.18", "type": "star-forming region, Outer arm", "house": true, "l": 97.53, "b": 3.18, "ly": 24526.0,
+		"star": 100.0, "reach": 560.0, "col": Color(1.0, 0.96, 0.88),
+		"hot": Color(1.0, 1.0, 0.96), "cool": Color(0.94, 0.72, 0.46), "flow": 0.8},
 	{"name": "Astrel", "real": "W51", "type": "massive star-forming region", "house": true, "l": 49.49, "b": -0.38, "ly": 17600.0,
 		"star": 70.0, "reach": 480.0, "col": Color(0.76, 0.85, 1.0),
 		"hot": Color(0.94, 0.97, 1.0), "cool": Color(0.42, 0.56, 1.0), "flow": 1.3,
 		"pair": {"r": 52.0, "at": Vector3(-150.0, 60.0, 140.0), "col": Color(1.0, 0.72, 0.42),
 			"hot": Color(1.0, 0.86, 0.6), "cool": Color(0.82, 0.36, 0.1)}},
-	{"name": "Verdane", "real": "G075.29+01.32", "type": "star-forming region, Outer arm", "house": true, "l": 75.29, "b": 1.32, "ly": 30204.0,
-		"star": 76.0, "reach": 490.0, "col": Color(0.66, 0.78, 1.0),
-		"hot": Color(0.9, 0.95, 1.0), "cool": Color(0.3, 0.45, 1.0), "flow": 1.8},
+	{"name": "Verdane", "real": "G240.31+00.07", "type": "star-forming region, Perseus arm", "house": true, "l": 240.310, "b": 0.070, "ly": 17441.0,
+		"star": 60.0, "reach": 490.0, "col": Color(0.8, 0.88, 1.0),
+		"hot": Color(0.96, 0.98, 1.0), "cool": Color(0.5, 0.62, 1.0), "flow": 1.2},
 	{"name": "Corith", "real": "LBV 1806-20", "type": "luminous blue variable", "house": false, "imperial": true, "l": 9.997, "b": -0.245, "ly": 28400.0,
 		"star": 95.0, "reach": 540.0, "col": Color(0.84, 0.9, 1.0),
 		"hot": Color(0.97, 0.98, 1.0), "cool": Color(0.52, 0.62, 1.0), "flow": 1.1},
-	{"name": "Lirr", "real": "G007.47+00.05", "type": "star-forming region beyond the core", "house": true, "l": 7.47, "b": 0.05, "ly": 66571.0,
-		"star": 86.0, "reach": 500.0, "col": Color(0.62, 0.74, 1.0),
-		"hot": Color(0.88, 0.94, 1.0), "cool": Color(0.26, 0.4, 1.0), "flow": 1.7,
-		"pair": {"r": 54.0, "at": Vector3(130.0, 70.0, -150.0), "col": Color(0.7, 0.8, 1.0),
-			"hot": Color(0.92, 0.96, 1.0), "cool": Color(0.36, 0.5, 1.0)}},
-	{"name": "Rhime", "real": "G048.60+00.02", "type": "star-forming region, Perseus arm", "house": true, "l": 48.60, "b": 0.02, "ly": 35075.0,
-		"star": 110.0, "reach": 540.0, "col": Color(1.0, 0.94, 0.8),
-		"hot": Color(1.0, 0.98, 0.9), "cool": Color(0.92, 0.6, 0.3), "flow": 0.8,
-		"pair": {"r": 26.0, "at": Vector3(-210.0, 120.0, -90.0), "col": Color(1.0, 0.97, 0.9),
-			"hot": Color(1.0, 1.0, 0.95), "cool": Color(0.95, 0.75, 0.5)}},
-	{"name": "Solenne", "real": "G031.24-00.11", "type": "star-forming region, Perseus arm", "house": true, "l": 31.24, "b": -0.11, "ly": 42921.0,
-		"star": 140.0, "reach": 600.0, "col": Color(0.92, 0.95, 1.0),
-		"hot": Color(1.0, 1.0, 1.0), "cool": Color(0.6, 0.7, 1.0), "flow": 0.7},
-	{"danger": 1.8, "name": "Sable", "real": "Eta Carinae", "type": "LBV hypergiant + O/WR", "house": true, "l": 287.597, "b": -0.630, "ly": 7500.0,
-		"star": 140.0, "reach": 620.0, "col": Color(0.86, 0.9, 1.0),
+	{"name": "Lirr", "real": "NGC 5286", "type": "globular cluster: old red giants", "house": true, "l": 311.610, "b": 10.570, "ly": 38160.0,
+		"star": 120.0, "reach": 500.0, "col": Color(1.0, 0.6, 0.32),
+		"hot": Color(1.0, 0.8, 0.5), "cool": Color(0.72, 0.22, 0.05), "flow": 0.6},
+	{"name": "Rhime", "real": "Eta Carinae", "type": "LBV hypergiant + O/WR", "house": true, "l": 287.597, "b": -0.630, "ly": 7500.0,
+		"star": 140.0, "reach": 540.0, "col": Color(0.86, 0.9, 1.0),
 		"hot": Color(0.96, 0.97, 1.0), "cool": Color(0.75, 0.42, 0.5), "flow": 2.2,
 		"pair": {"r": 60.0, "at": Vector3(200.0, 110.0, 170.0), "col": Color(0.7, 0.82, 1.0),
 			"hot": Color(0.94, 0.97, 1.0), "cool": Color(0.4, 0.55, 1.0)}},
+	{"name": "Solenne", "real": "G075.29+01.32", "type": "star-forming region, Outer arm", "house": true, "l": 75.29, "b": 1.32, "ly": 30204.0,
+		"star": 76.0, "reach": 600.0, "col": Color(0.66, 0.78, 1.0),
+		"hot": Color(0.9, 0.95, 1.0), "cool": Color(0.3, 0.45, 1.0), "flow": 1.8},
+	{"danger": 1.8, "name": "Sable", "real": "G031.24-00.11", "type": "star-forming region, Perseus arm", "house": true, "l": 31.24, "b": -0.11, "ly": 42921.0,
+		"star": 140.0, "reach": 620.0, "col": Color(0.92, 0.95, 1.0),
+		"hot": Color(1.0, 1.0, 1.0), "cool": Color(0.6, 0.7, 1.0), "flow": 0.7},
 	{"name": "Sol", "real": "the Sun", "type": "G2 V", "house": false, "sol": true, "l": 0.0, "b": 0.0, "ly": 0.0,
 		"star": 70.0, "reach": 820.0, "col": Color(1.0, 0.92, 0.78),
 		"hot": Color(1.0, 0.97, 0.82), "cool": Color(0.97, 0.52, 0.16), "flow": 1.0},
@@ -109,9 +113,11 @@ const SYSTEMS := [
 	{"name": "Ombral", "real": "NGC 6356", "type": "globular cluster", "house": false, "l": 6.720, "b": 10.220, "ly": 49250.0,
 		"star": 80.0, "reach": 460.0, "col": Color(1.0, 0.9, 0.7),
 		"hot": Color(1.0, 0.97, 0.84), "cool": Color(0.9, 0.55, 0.2), "flow": 0.9},
-	{"name": "Fenn", "real": "G240.31+00.07", "type": "star-forming region, Perseus arm", "house": false, "l": 240.310, "b": 0.070, "ly": 17441.0,
-		"star": 60.0, "reach": 420.0, "col": Color(0.8, 0.88, 1.0),
-		"hot": Color(0.96, 0.98, 1.0), "cool": Color(0.5, 0.62, 1.0), "flow": 1.2},
+	{"name": "Fenn", "real": "G048.60+00.02", "type": "star-forming region, Perseus arm", "house": false, "l": 48.60, "b": 0.02, "ly": 35075.0,
+		"star": 110.0, "reach": 420.0, "col": Color(1.0, 0.94, 0.8),
+		"hot": Color(1.0, 0.98, 0.9), "cool": Color(0.92, 0.6, 0.3), "flow": 0.8,
+		"pair": {"r": 26.0, "at": Vector3(-210.0, 120.0, -90.0), "col": Color(1.0, 0.97, 0.9),
+			"hot": Color(1.0, 1.0, 0.95), "cool": Color(0.95, 0.75, 0.5)}},
 	# the layer below the plane: globular clusters (no house; made-up names, Claude's picks)
 	{"name": "Yarrow", "real": "BH 176", "type": "globular cluster", "house": false, "l": 328.410, "b": 4.340, "ly": 61643.0,
 		"star": 110.0, "reach": 480.0, "col": Color(1.0, 0.7, 0.4),
@@ -128,9 +134,11 @@ const SYSTEMS := [
 	{"name": "Tamsin", "real": "NGC 1261", "type": "globular cluster", "house": false, "l": 270.540, "b": -52.120, "ly": 53163.0,
 		"star": 72.0, "reach": 450.0, "col": Color(0.78, 0.86, 1.0),
 		"hot": Color(0.95, 0.98, 1.0), "cool": Color(0.46, 0.6, 1.0), "flow": 1.3},
-	{"name": "Orrin", "real": "NGC 2298", "type": "globular cluster", "house": false, "l": 245.630, "b": -16.000, "ly": 35225.0,
-		"star": 88.0, "reach": 460.0, "col": Color(1.0, 0.88, 0.64),
-		"hot": Color(1.0, 0.95, 0.8), "cool": Color(0.9, 0.5, 0.16), "flow": 0.9},
+	{"name": "Orrin", "real": "G007.47+00.05", "type": "star-forming region beyond the core", "house": false, "l": 7.47, "b": 0.05, "ly": 66571.0,
+		"star": 86.0, "reach": 460.0, "col": Color(0.62, 0.74, 1.0),
+		"hot": Color(0.88, 0.94, 1.0), "cool": Color(0.26, 0.4, 1.0), "flow": 1.7,
+		"pair": {"r": 54.0, "at": Vector3(130.0, 70.0, -150.0), "col": Color(0.7, 0.8, 1.0),
+			"hot": Color(0.92, 0.96, 1.0), "cool": Color(0.36, 0.5, 1.0)}},
 ]
 
 # system: which star it circles; angle (degrees) and orbit place it round that star. A moon has parent: its planet's
@@ -213,7 +221,7 @@ const PLANETS := [
 			"caps": 0.0, "craters": 0,
 			"clouds": 0.2, "cloud_col": Color(0.3, 0.24, 0.22), "storms": [[10.0, 60.0, 33.0], [-24.0, 220.0, 27.0]],
 			"atmo": Color(1.0, 0.3, 0.12), "atmo_k": 0.9, "atmo_thick": 0.08}},
-	# 7-8 Aurelline (G097.53+03.18, Outer arm; the layer above): relics
+	# 7-8 Aurelline (NGC 2298): relics, and Ember, a spice world (its row is under Solenne's)
 	{"name": "Hadra", "dev": 2, "res": 1, "system": 3, "angle": 150.0, "orbit": 340.0, "radius": 50.0, "cheap": [6], "dear": [4, 3],
 		"look": {"gen": {"type": "desert", "plates": 14, "cont": 0.5, "mountains": 0.3, "hills": 0.2, "relief": 0.1, "crags": 0.04, "erg": -0.6, "massif_at": 0.88, "pans": 0.45, "reg": 0.3, "tone": 0.5, "tone_k": 0.1, "crescents": 0.0, "rock": Color(0.3, 0.25, 0.2), "salt": Color(1, 0.98, 0.94)},
 			"kind": "salt", "seed": 83, "dot": Color(0.95, 0.92, 0.84),
@@ -246,7 +254,7 @@ const PLANETS := [
 			"land": [Color(0.18, 0.18, 0.2), Color(0.34, 0.34, 0.38), Color(0.5, 0.5, 0.54), Color(0.7, 0.7, 0.74)],
 			"sea": 0.0, "caps": 0.0, "craters": 55, "clouds": 0.0,
 			"atmo": Color(0, 0, 0), "atmo_k": 0.0, "atmo_thick": 0.0}},
-	# 11-13 Rusk (Omega Centauri, round one of its red giants; the layer above): spice and ore
+	# 11-13 Rusk (G097.53+03.18): spice and ore
 	{"name": "Ochre", "dev": 3, "res": 3, "system": 5, "angle": 120.0, "orbit": 400.0, "radius": 62.0, "capital": true, "spice": true, "cheap": [1, 2], "dear": [0, 3],
 		"look": {"gen": {"type": "desert", "plates": 12, "cont": 0.45, "mountains": 0.25, "hills": 0.2, "relief": 0.08, "crags": 0.03, "dune_k": 0.4, "slip_k": 0.25, "reg": 0.56, "tone": 0.62, "tone_k": 0.2, "crescents": 0.0, "rock": Color(0.46, 0.19, 0.08), "salt": Color(0.98, 0.85, 0.66)},
 			"kind": "desert", "seed": 113, "dot": Color(1.0, 0.5, 0.1), "dunes": 1.0,
@@ -288,7 +296,7 @@ const PLANETS := [
 			"land": [Color(0.4, 0.36, 0.44), Color(0.68, 0.64, 0.74), Color(0.88, 0.86, 0.92), Color(0.98, 0.97, 1.0)],
 			"sea": 0.0, "caps": 0.0, "craters": 45, "clouds": 0.0,
 			"atmo": Color(0.7, 0.66, 1.0), "atmo_k": 0.3, "atmo_thick": 0.04}},
-	# 16-18 Verdane (G075.29+01.32, Outer arm): water and silk
+	# 16-18 Verdane (G240.31+00.07): water and silk
 	{"name": "Lumen", "dev": 3, "res": 3, "system": 7, "angle": 160.0, "orbit": 320.0, "radius": 60.0, "capital": true, "cheap": [0, 3], "dear": [2, 4],
 		"look": {"gen": {"sea_deep": Color(0.01, 0.12, 0.16), "sea_shallow": Color(0.05, 0.42, 0.45), "type": "terra", "plates": 34, "cont": 0.35, "mountains": 0.3, "hills": 0.2, "continents": 0.12, "wet": 0.25, "belts": 0.2, "warm": 0.3, "relief": 0.05, "crags": 0.02, "fine": 0.02, "veg": Color(0.12, 0.38, 0.14), "sand": Color(0.88, 0.82, 0.6), "rock": Color(0.45, 0.42, 0.36), "shelf": Color(0.3, 0.78, 0.72)},
 			"kind": "ocean", "seed": 151, "dot": Color(0.3, 0.75, 0.4), "freq": 1.4,
@@ -346,7 +354,7 @@ const PLANETS := [
 			"land": [Color(0.12, 0.12, 0.13), Color(0.3, 0.3, 0.3), Color(0.6, 0.57, 0.52), Color(0.9, 0.88, 0.84)],
 			"sea": 0.0, "caps": 0.06, "craters": 30, "clouds": 0.1, "cloud_col": Color(0.9, 0.9, 0.92), "storms": [],
 			"atmo": Color(0.7, 0.75, 0.85), "atmo_k": 0.35, "atmo_thick": 0.04}},
-	# 23-24 Lirr (G007.47+00.05, beyond the core): glass and ore
+	# 23-24 Lirr (NGC 5286): glass and ore, and Cerule, a spice world (its row is under Sable's)
 	{"name": "Cinder", "dev": 3, "res": 2, "system": 9, "angle": 20.0, "orbit": 330.0, "radius": 56.0, "capital": true, "cheap": [5, 2], "dear": [0, 3],
 		"look": {"gen": {"type": "lava", "plates": 17, "crust_lift": 1.1, "relief": 0.07, "crags": 0.025, "fine": 0.008, "cont": 0.45, "mountains": 0.3, "hills": 0.09, "volcanoes": 16},
 			"kind": "lava", "seed": 191, "dot": Color(0.9, 0.55, 0.3),
@@ -363,7 +371,7 @@ const PLANETS := [
 			"caps": 0.0, "craters": 10,
 			"clouds": 0.4, "cloud_col": Color(0.78, 0.84, 0.5), "storms": [[10.0, 30.0, 30.0]],
 			"atmo": Color(0.75, 0.9, 0.3), "atmo_k": 0.8, "atmo_thick": 0.08}},
-	# 25-27 Rhime (G048.60+00.02, Perseus arm): water and relics
+	# 25-27 Rhime (Eta Carinae): water and relics
 	{"name": "Glacis", "dev": 3, "res": 2, "system": 10, "angle": 280.0, "orbit": 360.0, "radius": 58.0, "capital": true, "cheap": [0, 6], "dear": [4],
 		"look": {"gen": {"type": "ice", "plates": 14, "cont": 0.5, "mountains": 0.35, "hills": 0.2, "relief": 0.05, "crags": 0.02, "leads_n": 5, "lead_w": 0.006, "leads_open": 0.4, "plains": 0.8, "open_at": 0.65, "snow_blue": 0.15, "blue_ice": Color(0.45, 0.66, 0.86), "rock": Color(0.3, 0.32, 0.36)},
 			"kind": "ice", "seed": 197, "dot": Color(0.86, 0.94, 1.0),
@@ -388,7 +396,7 @@ const PLANETS := [
 			"land": [Color(0.6, 0.66, 0.72), Color(0.78, 0.84, 0.9), Color(0.92, 0.95, 0.98), Color(1.0, 1.0, 1.0)],
 			"sea": 0.0, "caps": 0.0, "craters": 25, "crack": Color(0.42, 0.5, 0.62), "clouds": 0.0,
 			"atmo": Color(0, 0, 0), "atmo_k": 0.0, "atmo_thick": 0.0}},
-	# 28-29 Solenne (G031.24-00.11, Perseus arm): glass, silk and spice
+	# 28-29 Solenne (G075.29+01.32): glass and silk
 	{"name": "Mirage", "dev": 3, "res": 2, "system": 11, "angle": 60.0, "orbit": 420.0, "radius": 64.0, "capital": true, "cheap": [5, 3], "dear": [2, 6],
 		"look": {"gen": {"type": "terra", "plates": 26, "cont": 0.4, "mountains": 0.3, "hills": 0.2, "continents": 0.15, "wet": -0.6, "belts": 0.1, "warm": 0.35, "relief": 0.06, "crags": 0.02, "fine": 0.02, "veg": Color(0.8, 0.6, 0.3), "sand": Color(0.98, 0.88, 0.6), "rock": Color(0.6, 0.42, 0.24), "shelf": Color(0.75, 0.95, 0.9)},
 			"kind": "glass", "seed": 223, "dot": Color(1.0, 0.8, 0.4),
@@ -405,7 +413,7 @@ const PLANETS := [
 			"sea": 0.0, "caps": 0.0, "craters": 0,
 			"clouds": 0.16, "cloud_col": Color(1.0, 0.72, 0.9), "storms": [[-12.0, 140.0, 28.0]],
 			"atmo": Color(1.0, 0.4, 0.8), "atmo_k": 0.85, "atmo_thick": 0.07}},
-	# 30-31 Sable (Eta Carinae, a hypergiant): relics and ore, and Cerule, a spice world (pirate country: "danger")
+	# 30-31 Sable (G031.24-00.11): relics and ore, and Carmine, a spice world (the last row) (pirate country: "danger")
 	{"name": "Shroud", "dev": 3, "res": 2, "system": 12, "angle": 150.0, "orbit": 440.0, "radius": 60.0, "capital": true, "cheap": [6, 2], "dear": [0, 4],
 		"look": {"gen": {"type": "terra", "plates": 14, "cont": 0.55, "mountains": 0.45, "hills": 0.25, "continents": 0.4, "wet": 0.1, "belts": 0.25, "warm": 0.15, "relief": 0.08, "crags": 0.04, "fine": 0.02, "veg": Color(0.32, 0.24, 0.44), "sand": Color(0.6, 0.55, 0.7), "rock": Color(0.2, 0.16, 0.26), "shelf": Color(0.35, 0.4, 0.62)},
 			"kind": "rock", "seed": 229, "dot": Color(0.6, 0.45, 0.85),
@@ -523,7 +531,7 @@ const PLANETS := [
 			"sea": 0.0, "caps": 0.0, "craters": 0,
 			"clouds": 0.85, "cloud_col": Color(0.92, 0.6, 0.26), "storms": [],
 			"atmo": Color(1.0, 0.62, 0.25), "atmo_k": 1.3, "atmo_thick": 0.12}},
-	# 46-47 Ivren (M13), the layer above the plane
+	# 46-47 Ivren (IC 1257)
 	{"name": "Halde", "dev": 1, "res": 2, "system": 14, "angle": 40.0, "orbit": 280.0, "radius": 56.0, "cheap": [2, 3], "dear": [0, 4],
 		"look": {"gen": {"type": "desert", "plates": 16, "cont": 0.55, "mountains": 0.3, "hills": 0.3, "relief": 0.12, "crags": 0.05, "erg": -0.3, "massif_at": 0.5, "canyon_at": 0.86, "terraces": 14.0, "erode": 0.9, "draa_n": 20, "dune_k": 0.3, "slip_k": 0.2, "reg": 0.55, "tone": 0.6, "tone_k": 0.15, "crescents": 0.0, "frost": 0.6, "rock": Color(0.5, 0.24, 0.12), "salt": Color(0.98, 0.9, 0.78)},
 			"kind": "desert", "seed": 401, "dot": Color(0.88, 0.66, 0.44),
@@ -540,7 +548,7 @@ const PLANETS := [
 			"sea": 0.0, "caps": 0.0, "craters": 0, "spot": Color(0.96, 0.9, 0.96), "spot_k": 0.7,
 			"clouds": 0.0, "cloud_col": Color(0.96, 0.9, 0.96), "storms": [[-18.0, 120.0, 26.0]],
 			"atmo": Color(0.8, 0.6, 1), "atmo_k": 1.1, "atmo_thick": 0.11}},
-	# 48-49 Calder (M5), the layer above the plane
+	# 48-49 Calder (NGC 5634)
 	{"name": "Brae", "dev": 1, "res": 2, "system": 15, "angle": 120.0, "orbit": 260.0, "radius": 46.0, "cheap": [0, 5], "dear": [2],
 		"look": {"gen": {"type": "ice", "plates": 12, "cont": 0.45, "mountains": 0.3, "hills": 0.2, "relief": 0.04, "crags": 0.02, "leads_n": 12, "lead_w": 0.005, "leads_open": 0.2, "plains": 1.0, "open_at": 0.6, "snow_blue": 0.1, "blue_ice": Color(0.5, 0.68, 0.86), "rock": Color(0.34, 0.34, 0.36)},
 			"kind": "ice", "seed": 413, "dot": Color(0.88, 0.93, 0.98),
@@ -556,7 +564,7 @@ const PLANETS := [
 			"land": [Color(0.2, 0.19, 0.2), Color(0.38, 0.36, 0.36), Color(0.56, 0.54, 0.52), Color(0.76, 0.74, 0.72)],
 			"sea": 0.0, "caps": 0.0, "craters": 50, "clouds": 0.0,
 			"atmo": Color(0, 0, 0), "atmo_k": 0.0, "atmo_thick": 0.0}},
-	# 50-51 Thessa (M56), the layer above the plane
+	# 50-51 Thessa (NGC 6426)
 	{"name": "Cairn", "dev": 1, "res": 2, "system": 16, "angle": 200.0, "orbit": 270.0, "radius": 50.0, "cheap": [2, 4], "dear": [0, 6],
 		"look": {"gen": {"type": "lava", "plates": 9, "crust_lift": 1.3, "relief": 0.09, "crags": 0.04, "fine": 0.01, "cont": 0.5, "mountains": 0.45, "hills": 0.15, "volcanoes": 24},
 			"kind": "lava", "seed": 425, "dot": Color(0.95, 0.4, 0.15),
@@ -573,7 +581,7 @@ const PLANETS := [
 			"caps": 0.05, "craters": 0,
 			"clouds": 0.45, "cloud_col": Color(1.0, 1.0, 1.0), "storms": [[18.0, 40.0, 32.0], [-22.0, 210.0, 26.0]],
 			"atmo": Color(0.4, 0.8, 0.95), "atmo_k": 1.0, "atmo_thick": 0.09}},
-	# 52-53 Ombral (M14), the layer above the plane
+	# 52-53 Ombral (NGC 6356)
 	{"name": "Sorrel", "dev": 1, "res": 1, "system": 17, "angle": 80.0, "orbit": 270.0, "radius": 52.0, "cheap": [5, 6], "dear": [0, 2],
 		"look": {"gen": {"type": "terra", "plates": 16, "cont": 0.5, "mountains": 0.3, "hills": 0.2, "continents": 0.3, "wet": -0.4, "belts": 0.2, "warm": 0.2, "relief": 0.06, "crags": 0.02, "fine": 0.02, "veg": Color(0.78, 0.7, 0.62), "sand": Color(0.96, 0.93, 0.88), "rock": Color(0.6, 0.52, 0.46), "shelf": Color(0.85, 0.8, 0.45)},
 			"kind": "salt", "seed": 437, "dot": Color(0.94, 0.9, 0.86),
@@ -591,7 +599,7 @@ const PLANETS := [
 			"sea": 0.0, "caps": 0.0, "craters": 0, "spot": Color(0.98, 0.92, 0.8), "spot_k": 0.7,
 			"clouds": 0.0, "cloud_col": Color(0.98, 0.92, 0.8), "storms": [[-18.0, 120.0, 26.0]],
 			"atmo": Color(1, 0.82, 0.5), "atmo_k": 1.1, "atmo_thick": 0.11}},
-	# 54-55 Fenn (NGC 4147), the layer above the plane
+	# 54-55 Fenn (G048.60+00.02)
 	{"name": "Ashby", "dev": 1, "res": 2, "system": 18, "angle": 160.0, "orbit": 250.0, "radius": 48.0, "cheap": [5], "dear": [0, 2],
 		"look": {"gen": {"type": "terra", "plates": 14, "cont": 0.55, "mountains": 0.5, "hills": 0.3, "continents": 0.3, "wet": -0.6, "belts": 0.1, "warm": 0.2, "relief": 0.1, "crags": 0.05, "fine": 0.02, "veg": Color(0.3, 0.24, 0.32), "sand": Color(0.55, 0.46, 0.6), "rock": Color(0.12, 0.1, 0.14), "shelf": Color(0.7, 0.55, 0.9)},
 			"kind": "glass", "seed": 449, "dot": Color(0.34, 0.46, 0.8),
@@ -606,7 +614,7 @@ const PLANETS := [
 			"sea": 0.0, "caps": 0.04, "craters": 0,
 			"clouds": 0.22, "cloud_col": Color(0.94, 0.9, 0.82), "storms": [[20.0, 60.0, 28.0]],
 			"atmo": Color(0.9, 0.8, 0.66), "atmo_k": 0.75, "atmo_thick": 0.07}},
-	# 56-57 Yarrow (47 Tucanae), the layer below the plane
+	# 56-57 Yarrow (BH 176)
 	{"name": "Tarn", "dev": 1, "res": 3, "system": 19, "angle": 10.0, "orbit": 290.0, "radius": 58.0, "cheap": [0, 4], "dear": [6, 5],
 		"look": {"gen": {"sea_deep": Color(0.02, 0.12, 0.12), "sea_shallow": Color(0.1, 0.36, 0.32), "type": "terra", "plates": 40, "cont": 0.3, "mountains": 0.25, "hills": 0.25, "continents": 0.08, "wet": 0.15, "belts": 0.25, "warm": 0.25, "relief": 0.05, "crags": 0.02, "fine": 0.025, "veg": Color(0.3, 0.34, 0.18), "sand": Color(0.78, 0.66, 0.48), "rock": Color(0.42, 0.34, 0.26), "shelf": Color(0.35, 0.62, 0.6)},
 			"kind": "ocean", "seed": 461, "dot": Color(0.1, 0.46, 0.56),
@@ -622,7 +630,7 @@ const PLANETS := [
 			"land": [Color(0.3, 0.22, 0.18), Color(0.5, 0.38, 0.3), Color(0.68, 0.56, 0.46), Color(0.84, 0.76, 0.68)],
 			"sea": 0.0, "caps": 0.0, "craters": 50, "clouds": 0.0,
 			"atmo": Color(0, 0, 0), "atmo_k": 0.0, "atmo_thick": 0.0}},
-	# 58-59 Sedge (M15), the layer below the plane
+	# 58-59 Sedge (Pal 1)
 	{"name": "Quill", "dev": 1, "res": 2, "system": 20, "angle": 260.0, "orbit": 280.0, "radius": 50.0, "cheap": [0, 3], "dear": [2, 4],
 		"look": {"gen": {"type": "ice", "plates": 16, "cont": 0.55, "mountains": 0.55, "hills": 0.3, "relief": 0.08, "crags": 0.04, "plains": 0.3, "open_at": 0.5, "snow_blue": 0.45, "blue_ice": Color(0.3, 0.56, 0.86), "rock": Color(0.22, 0.24, 0.3)},
 			"kind": "ice", "seed": 473, "dot": Color(0.86, 0.9, 0.96),
@@ -639,7 +647,7 @@ const PLANETS := [
 			"glow": Color(1.0, 0.42, 0.1), "caps": 0.0, "craters": 0,
 			"clouds": 0.2, "cloud_col": Color(0.4, 0.36, 0.34), "storms": [],
 			"atmo": Color(1.0, 0.45, 0.2), "atmo_k": 0.6, "atmo_thick": 0.06}},
-	# 60-61 Varn (M22), the layer below the plane
+	# 60-61 Varn (NGC 5986)
 	{"name": "Lusk", "dev": 1, "res": 1, "system": 21, "angle": 140.0, "orbit": 300.0, "radius": 72.0, "cheap": [5, 3], "dear": [6],
 		"look": {"gen": {"type": "giant", "bands": 8, "contrast": 0.55, "turb": 0.6, "festoons": 0.0, "curls": 0.5, "edge": 0.18, "streak": 0.15, "polar": 64.0, "polar_col": Color(0.2, 0.3, 0.55), "pearls": 5,
 				"ovals": [[-22.0, 150.0, 7.0, Color(0.12, 0.18, 0.42)], [-30.0, 190.0, 2.0, Color(0.95, 0.97, 1)]]},
@@ -655,7 +663,7 @@ const PLANETS := [
 			"land": [Color(0.22, 0.2, 0.22), Color(0.42, 0.4, 0.42), Color(0.6, 0.58, 0.6), Color(0.8, 0.78, 0.8)],
 			"sea": 0.0, "caps": 0.0, "craters": 50, "clouds": 0.0,
 			"atmo": Color(0, 0, 0), "atmo_k": 0.0, "atmo_thick": 0.0}},
-	# 62-63 Ilis (M54), the layer below the plane
+	# 62-63 Ilis (M54)
 	{"name": "Rook", "dev": 1, "res": 2, "system": 22, "angle": 300.0, "orbit": 270.0, "radius": 54.0, "cheap": [6, 2], "dear": [0, 4],
 		"look": {"gen": {"type": "desert", "plates": 14, "cont": 0.55, "mountains": 0.35, "hills": 0.25, "relief": 0.1, "crags": 0.04, "erg": -0.25,
 				"massif_at": 0.6, "canyon_at": 0.92, "frost": 0.85, "rift": [80.0, 40.0, 0.06], "terraces": 9.0, "draa_n": 18, "bend": 0.14, "rock": Color(0.42, 0.16, 0.08), "salt": Color(0.95, 0.88, 0.8),
@@ -673,7 +681,7 @@ const PLANETS := [
 			"caps": 0.0, "craters": 0,
 			"clouds": 0.12, "cloud_col": Color(1.0, 1.0, 1.0), "storms": [],
 			"atmo": Color(0.9, 0.88, 0.95), "atmo_k": 0.6, "atmo_thick": 0.06}},
-	# 64-65 Tamsin (NGC 2808), the layer below the plane
+	# 64-65 Tamsin (NGC 1261)
 	{"name": "Fable", "dev": 1, "res": 3, "system": 23, "angle": 60.0, "orbit": 280.0, "radius": 60.0, "cheap": [0, 3], "dear": [2, 6],
 		"look": {"gen": {"warm": 0.2, "sea_deep": Color(0.02, 0.08, 0.26), "sea_shallow": Color(0.08, 0.36, 0.62), "type": "terra", "plates": 22, "cont": 0.5, "mountains": 0.35, "hills": 0.22, "continents": 0.25, "wet": 0.05, "belts": 0.35, "relief": 0.05, "crags": 0.02, "fine": 0.02, "veg": Color(0.28, 0.42, 0.2), "sand": Color(0.86, 0.76, 0.56), "rock": Color(0.5, 0.44, 0.36), "shelf": Color(0.32, 0.64, 0.7)},
 			"kind": "ocean", "seed": 509, "dot": Color(0.16, 0.52, 0.62),
@@ -689,7 +697,7 @@ const PLANETS := [
 			"sea": 0.3, "sea_deep": Color(0.06, 0.12, 0.12), "sea_shallow": Color(0.24, 0.54, 0.5), "liquid": "glass",
 			"caps": 0.0, "craters": 0, "clouds": 0.0,
 			"atmo": Color(0.7, 0.5, 1), "atmo_k": 0.45, "atmo_thick": 0.05}},
-	# 66-67 Orrin (NGC 1851), the layer below the plane
+	# 66-67 Orrin (G007.47+00.05)
 	{"name": "Wold", "dev": 1, "res": 2, "system": 24, "angle": 180.0, "orbit": 290.0, "radius": 58.0, "cheap": [2, 6], "dear": [0, 5],
 		"look": {"gen": {"type": "desert", "plates": 10, "cont": 0.45, "mountains": 0.3, "hills": 0.15, "relief": 0.08, "crags": 0.03, "erg": 0.5, "massif_at": 0.92, "draa_n": 12, "bend": 0.05, "dune_k": 0.5, "slip_k": 0.35, "reg": 0.5, "tone": 0.6, "tone_k": 0.12, "crescents": 0.0, "frost": 0.8, "rock": Color(0.3, 0.18, 0.1), "salt": Color(0.98, 0.94, 0.82)},
 			"kind": "desert", "seed": 521, "dot": Color(0.86, 0.72, 0.5),
@@ -828,11 +836,11 @@ const SPICE := 1 # the common grade (Ochre's), the good that stands for fuel (it
 ## planets as well, of different grades"). Each row of GOODS says its "grade" (1-3, pips on the stall), "fuel" (tank
 ## units a crate gives: better grades burn longer) and "from" (the planet it is made on, the one place it is cheap).
 ## One tank, one fuel number: any grade fills it by its strength. Numbers Claude's picks.
-const SPICES: Array[int] = [1, 7, 8]
+const SPICES: Array[int] = [1, 7, 8, 13]
 ## Each grade's price away from its source: [share next door, rise per 1000 units from the source, most]. The better
 ## grades start dearer (their base) but sell for less next door and stop lower, so a long haul of Azure pays most per crate but
 ## costs the most gold up front, and no one run beats the rest (DESIGN.md "Three grades").
-const SPICE_CURVE := {1: [1.3, 0.35, 2.6], 7: [1.0, 0.3, 2.1], 8: [0.8, 0.3, 1.75]}
+const SPICE_CURVE := {1: [1.3, 0.35, 2.6], 7: [1.0, 0.3, 2.1], 8: [0.8, 0.3, 1.75], 13: [0.75, 0.3, 1.6]}
 const TANK_STEP := 6 # spice per tank upgrade
 const BURN_CRUISE := 0.025 # spice a second at full speed (times speed share; drifting or stopped burns nothing)
 const BURN_FOLD := 0.35 # spice a second while the fold drive runs (the big cost)
@@ -1102,7 +1110,7 @@ static func is_market(i: int) -> bool:
 ## Refuelling (RunState.fill) is a service, not the shelves: it works at every port. Traders and wrecks are not bound.
 const STOCK_MAX := 6
 const RAW := [0, 9, 2, 10, 5, 12] # water, salt, ore, grain, glass, gold
-const MADE := [4, 3, 11, 6] # parts, silk, medicine, relics
+const MADE := [3, 11, 6] # silk, medicine, relics (parts retired)
 const STOCK_LACKS := {"gas": [2, 5, 10, 12], "ice": [3, 10], "lava": [0, 3, 10], "salt": [0, 10], "desert": [0]}
 static var _stock: Array = []
 
@@ -1150,6 +1158,8 @@ static func _build_stock() -> void:
 		var n := clampi(port_dev(p) + port_res(p), 1, STOCK_MAX)
 		var out: Array[int] = []
 		for g in row.get("cheap", []):
+			if GOODS[int(g)].get("retired", false):
+				g = int(GOODS[int(g)].get("instead", g))
 			if not int(g) in out:
 				out.append(int(g))
 		for g in SPICES:
