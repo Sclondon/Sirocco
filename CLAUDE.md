@@ -1614,7 +1614,20 @@ regeneration (`git checkout -- <file>`, then `--import`).
   It is up while `main.can_leave()`. It rises in 0.4 s with an overshoot and its face flickers on, and folds in
   0.3 s, face off first. Pressed, it gives and the ship leaves. Its touch area is the disc as drawn (`Console.on_plate`, the ellipse in `plate_rect()`); the glass
   takes no tap within `PLATE_GAP` (20 units, ~11 px on a 390 phone) of it. The picture above the strip (`_top`) spans
-  the strip's whole width. Sideways it stands 1.82x and `PLATE_WIDE_SHIFT` (0.6 m) out over the helm's piece, clear of the seam and wholly on screen. Measured (round): 66x61 px at 390x844, 61x56 at 360x640, 62x54 at 844x390 (x from 4 px). It is kept general: another symbol is one more `<X>Glow` under `Plate`.
+  the strip's whole width. Sideways it stands 1.82x and is drawn by a small picture of its own just left of the radar's piece (`ConsoleModel.SOLO`: its meshes on their own render layer, which the desk's cameras leave out sideways; the disc and a little of its stem only), so it no longer covers the helm. Measured (round): 66x61 px at 390x844, 61x56 at 360x640. It is kept general: another symbol is one more `<X>Glow` under `Plate`.
+  **The ledger** (the user, 2026-12-23: "money and cargo space should go on a screen panel right here", then "a little
+  too cramped, needs some margins"): the left panel (`Ledger`), the gauge panel's mirror running off the left edge, its
+  inner side slanted; dark glass filling its face (markers `LedgerTL/TR/BR/BL`); `Ledger` (`scripts/ui/ledger.gd`, a
+  child of Console) draws money and cards held as amber light on it (symbols in one column, numbers in the next, half
+  a digit of margin), flashes a changed line, warns a full hold, redraws only on change. Money is exact to 99,999
+  (the digits shrink to at most 0.72 for the widest), shortened past that (123k). Sideways it is drawn 2x in its own
+  picture (`SOLO`) under the desk, digits ~13 px. **The ship key** (the user: "This should become the ship component
+  button") is the right desk's old blank socket (`Ship`): always there, opens the ship viewer. **The launch key**
+  (`ModLaunch`, bay hulls only) stands raised on the helm right of the stick; baked apart (with the blanks), so hulls
+  without a bay show bare desk there. **The radar has no text** (the user: "Remove the text label on the radar
+  screen"): the scanner and the land ring fill the glass. **Projecting** (a785's hologram boxes): `Console.project(
+  amount, colour)` takes the glass's picture off in 0.1 s and glows the dark glass in the colour, brightest at the
+  middle; presses on the glass do nothing meanwhile; `glass_centre()`, `glass_radius()` give the glass on screen.
   **The gauges** (the user, same day: "Shield health and fuel should have dedicated panels gauges above the hyperjump
   toggle", then "I think you should only have a shield gauge its just about protecting the cards, if you get hit
   without shields thats it"): a low ceramic panel (`Tanks`) at the back of the right shelf over the fold lever,
@@ -1629,10 +1642,17 @@ regeneration (`git checkout -- <file>`, then `--import`).
   melange fluid, and you should have to consume spice cards to fill it up"). The desk has a bronze claw with an empty
   socket (markers `Bubble`, `BubbleRim`). `FuelBubble` (`scripts/ui/fuel_bubble.gd`, a child of Console) draws the
   glass and fluid in 2D over it with one quad and `shaders/fuel_bubble.gdshader`, so the desk never redraws for it.
-  - The level is the tank, drawn at most 0.84 of the glass, so a full tank keeps air and its surface always shows.
-  - The fluid is marbled from `run.fuel_mix` (Ochre, Amaranth, Cerule, Solferine shares) with two reads of the marble
-    noise, always slowly turning (a fold spins it hard), with darker and lighter bands, a few sparks, lit just
-    under the surface. The glass has a bright rim, the fluid's light caught round its lower edge and a window highlight.
+  - **Decision: the liquid is a volume worked out per pixel** (the user: "fuel gauge liquid needs to be a real volume
+    in the guage not an overlay"; then "The fuel gauge should be larger than the containeing panel": a globe 0.82 m
+    across, rising past its panel, in a heavy bronze collar with three claws). The shader traces each view ray
+    through the ball and the liquid's flat, leaning plane (seen a little from above, so the surface is an ellipse),
+    the level the spherical cap holding the tank's share (closed form: exact at empty and full). Through the surface:
+    the top, brighter, slow ripples in its sheen, a bright line at the glass; through the front glass: the body,
+    darker through the deep middle, lighter at the glass; above: the dark back wall. Swirls are the marble noise read
+    at a coarse mip at two depths. Why: the user's ask, in the one quad and the one program it had (no new shader,
+    no fluid simulation: the slosh stays the springs). It moves every frame because the bubble is its own canvas
+    item; the desk's picture never redraws for it. Cost: within noise at 390x844. `SpiceBubble` could use the same
+    shader (same uniforms) later. `tools/bubble_shots.gd` (full, half, low, a turn, the ledger).
   - The surface leans and bobs on a spring from turning, a dash and braking, a small random rumble while moving
     (the user: "The fluid should jostle as you fly about"), and swirls in a fold.
   - Under a fifth it gives a red pulse. Empty, it is dry glass with a stain.

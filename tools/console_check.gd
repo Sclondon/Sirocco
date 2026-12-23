@@ -217,6 +217,19 @@ func _run() -> void:
 	if main.state == Main.S.MAP:
 		main.close_map()
 		await _frames(80)
+	# the ship key (right desk, left of the lamps) opens the ship viewer
+	await _tap(4, c.point("Ship"))
+	await _frames(20)
+	var vw: ShipViewer = main.hud.viewer
+	_check("ship key", vw != null and vw.visible, str(c.point("Ship")))
+	if vw != null and vw.visible:
+		vw.close()
+		await _frames(40)
+	await _tap(4, c.point("Chart"))
+	await _frames(20)
+	if main.state == Main.S.MAP:
+		main.close_map()
+		await _frames(80)
 	# the overlay key (under the radar, since 2026-12-23): each tap steps off, routes, territory, both; its carved
 	# symbol's routes and border light by the mode
 	var m0 := FlightOverlay.mode

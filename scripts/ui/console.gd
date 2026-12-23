@@ -47,7 +47,7 @@ var _fire_touch := -1
 var _screen_touches := {}
 var _lever_from := Vector2.ZERO
 var _stick_from := Vector2.ZERO
-var _press := {"Chart": 0.0, "View": 0.0, "Launch": 0.0}
+var _press := {"Chart": 0.0, "View": 0.0, "Ship": 0.0, "Launch": 0.0}
 var pops: FlightPops
 ## The glass as the dock key: on while docking can be done (held DOCK_HOLD after it can't), _dock_k its 0..1 change.
 const DOCK_TIME := 0.25
@@ -92,6 +92,9 @@ func _ready() -> void:
 	bubble = FuelBubble.new()
 	bubble.console = self
 	add_child(bubble)
+	ledger = Ledger.new()
+	ledger.console = self
+	add_child(ledger)
 	ShipModules.hook("guns", func() -> bool: return main.state == Main.S.FLY,
 		func() -> void: fire.held = true, func() -> void: fire.held = false)
 	ShipModules.hook("fold", func() -> bool: return main.fold != null and (_engaged() or main.fold.available()),
@@ -149,7 +152,7 @@ func _fit() -> void:
 
 
 ## A part's place on the screen: "Stick", "StickTop", "Fire", "FoldLo", "FoldHi", "FoldGrip", "Chart", "View",
-## "Launch", "Screen" (old names "Dock" and "Leave" are the chart and viewer keys).
+## "Ship", "Launch", "Screen" (old names "Dock" and "Leave" are the chart and viewer keys).
 func point(named: String) -> Vector2:
 	_fit()
 	return model.point(OLD_NAMES.get(named, named)) + strip().position
@@ -251,6 +254,7 @@ func _process(delta: float) -> void:
 		main.hud.popup.screen = screen # (hails open on this screen: PopupUI.hail)
 	for k: String in _press:
 		_press[k] = move_toward(_press[k], 0.0, delta * 4.0)
+	_step_proj(delta)
 	var fold: FoldDrive = main.fold if main != null else null
 	# (FoldDrive still builds its flat spiral button into the flight view: retired, the fold lever replaces it)
 	if fold != null and fold.button != null and fold.button.visible:
@@ -270,6 +274,7 @@ func _process(delta: float) -> void:
 		fold != null and fold.mode == FoldDrive.F.FOLD, hull, fuel, {
 		"Chart": [true, _press["Chart"]],
 		"View": [true, _press["View"], _overlay_glow()],
+		"Ship": [true, _press["Ship"]],
 		"Launch": [_can_launch(), _press["Launch"]],
 	}, delta)
 	var flying := main != null and main.state == Main.S.FLY
@@ -308,6 +313,7 @@ var _tank := {"Shield": 1.0}
 var _tank_jolt := {"Shield": 0.0}
 var _tank_flick := {"Shield": 0.0}
 var bubble: FuelBubble # the fuel gauge: FuelBubble, drawn in 2D over the desk's claw
+var ledger: Ledger # money and cards held, on the left panel's glass (Ledger)
 var _crack_flash := 0.0
 var _was_empty := false
 
@@ -322,6 +328,9 @@ func _step_tanks(delta: float) -> void:
 	if bubble != null and model.has_part("Bubble"):
 		var bc := point("Bubble")
 		bubble.step(delta, bc, point("BubbleRim").distance_to(bc), main)
+	if ledger != null and model.has_part("LedgerTL") and main != null:
+		ledger.step(delta, PackedVector2Array([point("LedgerTL"), point("LedgerTR"), point("LedgerBR"), point("LedgerBL")]),
+			main.run)
 	var t := Time.get_ticks_msec() * 0.001
 	var tubes := {}
 	for nm: String in _tank:
@@ -495,7 +504,7 @@ func on_glass(at: Vector2) -> Vector2:
 # A finger came down on the console: which part does it take? True if it took one.
 func _touch(index: int, at: Vector2, px: float) -> bool:
 	var s := strip()
-	for k: String in ["Chart", "View", "Launch"]:
+	for k: String in ["Chart", "View", "Ship", "Launch"]:
 		if k == "Launch" and not fitted("launch"):
 			continue
 		if at.distance_to(point(k)) < R_KEY * px:
@@ -507,6 +516,8 @@ func _touch(index: int, at: Vector2, px: float) -> bool:
 					if main.hud.overlay != null:
 						main.hud.overlay.cycle()
 						queue_redraw()
+				"Ship": # (the ship viewer: your components, as the top bar's ship key)
+					main.hud.open_viewer()
 				"Launch":
 					if _can_launch():
 						main.wing.toggle()
@@ -514,6 +525,8 @@ func _touch(index: int, at: Vector2, px: float) -> bool:
 	# the glass and its collar (a tap on the collar counts at the glass's edge)
 	var g := on_glass(at)
 	if g.length() < 1.5:
+		if projecting() and not on_plate(at, PLATE_GAP):
+			return true # (the glass is a projector's lens just now: a press does nothing)
 		if on_plate(at, PLATE_GAP):
 			return true # (the gap between the plate and the glass: neither)
 		g = g.limit_length(1.0)
@@ -571,12 +584,19 @@ func _pull(at: Vector2) -> void:
 func _draw() -> void:
 	var s := strip()
 	var tex := model.get_texture()
+	var solos := model.solo_pieces() # (held sideways: the ledger under the desk, the plate over it)
+	for so: Array in solos:
+		if not so[2]:
+			draw_texture_rect(so[0], Rect2((so[1] as Rect2).position + s.position, (so[1] as Rect2).size), false)
 	for p in model.pieces():
 		var r: Rect2 = p[1]
 		draw_texture_rect_region(tex, Rect2(r.position + s.position, r.size), p[0])
 	for top: Array in model.top_pieces(): # (the plate and the gauges standing above the strip: their own little picture)
 		var tr: Rect2 = top[2]
 		draw_texture_rect_region(top[0], Rect2(tr.position + s.position, tr.size), top[1])
+	for so: Array in solos:
+		if so[2]:
+			draw_texture_rect(so[0], Rect2((so[1] as Rect2).position + s.position, (so[1] as Rect2).size), false)
 	# the glass: the screen's picture laid on the glass's own triangles as drawn
 	if not _glass.is_empty():
 		var pts := PackedVector2Array()
@@ -586,11 +606,73 @@ func _draw() -> void:
 			pts.append(gc + (q + s.position - gc) * sink)
 		var cols := PackedColorArray()
 		cols.resize(pts.size())
-		cols.fill(Color.WHITE)
+		var shown := 1.0 - _proj_off # (projecting: the picture goes, the dark glass is a lens)
+		cols.fill(Color(shown, shown, shown))
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _glass["index"], pts, cols, _glass["uvs"],
 			PackedInt32Array(), PackedFloat32Array(), screen.get_texture().get_rid())
-		if _dock_k > 0.0:
+		if _proj > 0.0:
+			_draw_lens(pts)
+		if _dock_k > 0.0 and shown > 0.0:
 			_draw_collar(gc, sink)
+
+
+# ---------------------------------------------------------------- the projector (a785's hologram event boxes)
+# The user, 2026-12-23: "The radar screen should go away while its projecting too". project(amount, colour): the
+# glass's picture flicks off (PROJ_FLICK s) and the dark glass glows in the speaker's colour, brightest at the middle,
+# with a slow shimmer; a press on the glass does nothing meanwhile; back as it was at amount 0. glass_centre() and
+# glass_radius() are the glass as drawn on the screen (canvas units).
+const PROJ_FLICK := 0.1
+var _proj := 0.0
+var _proj_col := Color(0.5, 0.8, 1.0)
+var _proj_off := 0.0 # 0 the picture shown .. 1 gone
+
+
+func project(amount: float, colour: Color) -> void:
+	_proj = clampf(amount, 0.0, 1.0)
+	_proj_col = colour
+	queue_redraw()
+
+
+func projecting() -> bool:
+	return _proj > 0.0 or _proj_off > 0.0
+
+
+func glass_centre() -> Vector2:
+	_fit()
+	return (_glass.get("c", Vector2.ZERO) as Vector2) + strip().position
+
+
+## The glass's radius as drawn (its widest, across; seen at a slant it is an ellipse a little shorter up and down).
+func glass_radius() -> float:
+	_fit()
+	var r := 0.0
+	var c: Vector2 = _glass.get("c", Vector2.ZERO)
+	for q: Vector2 in _glass.get("points", PackedVector2Array()):
+		r = maxf(r, q.distance_to(c))
+	return r
+
+
+func _step_proj(delta: float) -> void:
+	var want := 1.0 if _proj > 0.0 else 0.0
+	if _proj_off != want:
+		_proj_off = move_toward(_proj_off, want, delta / PROJ_FLICK)
+		queue_redraw()
+	elif _proj > 0.0:
+		queue_redraw() # (the shimmer)
+
+
+# The lens glow: the glass's own triangles again, coloured by how near the middle each point is.
+func _draw_lens(pts: PackedVector2Array) -> void:
+	var t := Time.get_ticks_msec() * 0.001
+	var cols := PackedColorArray()
+	var uvs: PackedVector2Array = _glass["uvs"]
+	for i in pts.size():
+		var d := (uvs[i] - Vector2(0.5, 0.5)).length() * 2.0
+		var sh := 0.85 + 0.15 * sin(t * 2.3 + d * 5.0 + uvs[i].x * 3.0)
+		var k := _proj * (1.0 - d * d * 0.85) * sh
+		cols.append(Color(_proj_col.r, _proj_col.g, _proj_col.b, clampf(k, 0.0, 1.0)))
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _glass["index"], pts, cols, PackedVector2Array(),
+		PackedInt32Array(), PackedFloat32Array())
 
 
 # The collar catching teal while the glass is the dock key (an ellipse round the glass as drawn, a slow breath, and a

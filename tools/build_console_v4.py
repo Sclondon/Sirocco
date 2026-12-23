@@ -35,11 +35,12 @@ Blender: Z up, the viewer toward -Y. The shelves' tops are H(x, y) (flat planes,
 CAM_FRAME wide at the aspect CAM_ASPECT); a strip of screen wider than that aspect shows more of the desk's ends.
 Parts by name (moving parts are empties on their pivots, meshes under them):
   ShelfHelm, ShelfMid, ShelfRack, DropHelm, DropMid, DropRack, DeskUnder (the body),
-  Stick (pivot: on its base plate; > StickCollar, StickGrip, StickRidge0..2, StickThumb0, StickThumb2; StickPlate and StickScrew0..3 stay put), Chart, View, Launch (keys: push in along their
+  Stick (pivot: on its base plate; > StickCollar, StickGrip, StickRidge0..2, StickThumb0, StickThumb2; StickPlate and StickScrew0..3 stay put), Chart, View, Ship, Launch (keys: push in along their
   normal; > <Key>Glow),
   Screen (round glass, own 0..1 UV, material "screen"), Tanks (the shield tube and the fuel bubble's claw: GaugeShieldGlow,
   GaugeShieldSign, GaugeCrackGlow), Plate (the leave plate: PlateGlow, PlateDimGlow; PlateHi, PlateLo, PlateShutter),
-  BlankFireSocket, BlankLeverSocket, BlankKeySocket1 (covers where nothing is fitted),
+  Ledger (the money and cards panel: LedgerTL, LedgerTR, LedgerBR, LedgerBL the glass's corners), BlankFireSocket, BlankLeverSocket (covers
+  where nothing is fitted; the launch key has none),
   ModFire > Fire (the button: pressed in along its normal; > FireGlow, the red dome, FireCross),
   ModFold > FoldLamp1..5 (> FoldLamp<n>Glow), FoldLo, FoldHi (markers; the lever rests at FoldLo, flips UP = back to
   FoldHi), FoldLever (> FoldCollar, FoldGrip), ModLaunch > Launch.
@@ -96,7 +97,9 @@ LEVER_X = 3.36       # at the outer side
 LEVER_LO = 0.3
 LEVER_HI = 1.38
 LAMP_X = 2.95  # the lamps on the lever's inner side
-LAUNCH = (2.28, 0.8)
+SHIPKEY = (2.28, 0.8)  # the ship key (the viewer: your components), in the socket left of the lamps
+# the fighters' launch key, on hulls with a bay only: raised on the helm right of the stick, clear of its grip at rest
+LAUNCH = (-2.08, 0.72)
 SLOT_HALF = 0.1   # the lever's channel, half its width
 STEM_H = 0.55     # the lever's stem, carriage to grip
 GRIP_HALF = 0.12  # half the T-grip's bar (its knobs reach ~0.1 past)
@@ -603,7 +606,7 @@ under = make("DeskUnder", lambda bm: slab(bm, _ccw(_round([(-13.9, -1.3), (13.9,
 
 # frames of everything set into the desk
 F_STICK = frame(*STICK)
-F_CHART, F_VIEW, F_LAUNCH = frame(*CHART), frame(*VIEW), frame(*LAUNCH)
+F_CHART, F_VIEW, F_LAUNCH, F_SHIPKEY = frame(*CHART), frame(*VIEW), frame(*LAUNCH), frame(*SHIPKEY)
 F_FIRE = frame(*FIRE)
 lever_mid = (LEVER_X, (LEVER_LO + LEVER_HI) / 2)
 _a = Vector((LEVER_X, LEVER_LO, H(LEVER_X, LEVER_LO)))
@@ -623,7 +626,7 @@ def bowl_cut(bm):
 
 CUTS = [(STICK[0], bowl_cut),
         (CHART[0], well(F_CHART, KEYLOOP, 0.14)), (VIEW[0], well(F_VIEW, KEYLOOP, 0.14)),
-        (LAUNCH[0], well(F_LAUNCH, KEYLOOP, 0.14)),
+        (SHIPKEY[0], well(F_SHIPKEY, KEYLOOP, 0.14)),
         (FIRE[0], well(F_FIRE, blob(0, 0, FIRE_R + 0.03, FIRE_R + 0.03, 2.0, 40), 0.25)),
         # (the channel only as deep as the camera sees its far wall through it: the tops are mapped as the camera sees
         # them, so a deeper wall's hidden foot took the same texels as the desk beside the lip, a black smudge there)
@@ -849,7 +852,7 @@ make("ViewBorderGlow", lambda bm: strokes(bm, F_VIEW, [([(-0.19 * _kk, -0.13 * _
 # curve and the near chevron, PlateDimGlow the far one at 0.55). The plate is built standing up (PlateHi) and exported
 # folded away under the desk (PlateLo); ConsoleModel moves "Plate" between the two.
 # General: another symbol on the same plate later is one more <X>Glow under "Plate".
-SLOT = (-1.9, 1.72)
+SLOT = (-1.82, 1.72)  # (0.08 right of where it was, for the ledger's room, 2026-12-23)
 SLOT_W = 0.3           # the slot's half width
 PLATE_ARM = 0.36       # along the plate's up from the slot to its foot
 PLATE_R = 0.62         # the round plate's radius (its middle PLATE_H / 2 up the plate)
@@ -918,10 +921,16 @@ make("PlateBar", lambda bm: rod(bm, F_PLATE @ Vector((-0.3, 0.12, -0.08)), F_PLA
 # GaugeCrackGlow is the crack over its glass, lit only while it is down. Fuel (the user, same day: "The fuel gauge
 # should be a little bubble filled with your spice melange fluid, and you should have to consume spice cards to fill
 # it up") is a bronze claw holding an empty dark socket: the glass bubble and its fluid are drawn in 2D over it
-# (Console's FuelBubble), at the marker Bubble, its radius to BubbleRim. The whole stands on the pivot "Tanks" (scaled up held
-# sideways, like the plate). Static otherwise: baked with the desk.
+# (Console's FuelBubble), at the marker Bubble, its radius to BubbleRim. The whole stands on the pivot "Tanks". Static
+# otherwise: baked with the desk.
+# The panel runs on past the screen's right edge (the user, 2026-12-23: "The fuel and shield panel should be bigger and
+# extend to the edge of the screen"): its left edge where it was, its right TANK_X1 past the frame's edge (which is at
+# ~2.1-2.25 across the face, by height), the tube and the bubble filling the part on screen with even gaps, the same
+# drawn size held sideways (no longer scaled up there: it would push the bubble off the screen).
 TANK_AT = (2.3, 2.02)
-TANK_W, TANK_H = 2.1, 1.32  # (the gauges a quarter larger, 2026-12-23)
+TANK_X0, TANK_X1 = -1.05, 3.2  # the panel across its face, from TANK_AT
+TANK_EDGE = 2.12               # where the screen's right edge crosses the face (the gaps are laid to it)
+TANK_H = 1.7
 _T0 = Vector((TANK_AT[0], TANK_AT[1], H(*TANK_AT)))
 _tn = (Vector((0.0, -6.69, 6.14)) - (_T0 + Vector((0, 0.4, 0.8)))).normalized()
 _tn = Vector((0, _tn.y, _tn.z)).normalized()
@@ -929,41 +938,47 @@ _tv = Vector((0, _tn.z, -_tn.y))
 F_TANK = Matrix((Vector((1, 0, 0)), _tv, _tn)).transposed().to_4x4()
 F_TANK.translation = _T0 + _tv * 0.22
 tanks = empty("Tanks", Matrix.Translation(_T0), desk_root)
-make("TankPlinth", lambda bm: prism(bm, desk_frame(TOP_SIDE), rounded_rect(TANK_AT[0] - 1.1, TANK_AT[1] - 0.2,
-                                                                          TANK_AT[0] + 1.1, TANK_AT[1] + 0.3, 0.12),
+make("TankPlinth", lambda bm: prism(bm, desk_frame(TOP_SIDE), rounded_rect(TANK_AT[0] + TANK_X0 - 0.05, TANK_AT[1] - 0.2,
+                                                                          TANK_AT[0] + TANK_X1, TANK_AT[1] + 0.3, 0.12),
                                     -0.02, 0.1, "ceramic", 0.94), tanks)
-make("TankBody", lambda bm: prism(bm, F_TANK, rounded_rect(-TANK_W / 2, 0.0, TANK_W / 2, TANK_H, 0.13), -0.09, 0.05,
+make("TankBody", lambda bm: prism(bm, F_TANK, rounded_rect(TANK_X0, 0.0, TANK_X1, TANK_H, 0.13), -0.09, 0.05,
                                   "ceramic"), tanks)
-make("TankFrame", lambda bm: strokes(bm, F_TANK, [(rounded_rect(-TANK_W / 2 + 0.07, 0.07, TANK_W / 2 - 0.07, TANK_H - 0.07,
+make("TankFrame", lambda bm: strokes(bm, F_TANK, [(rounded_rect(TANK_X0 + 0.07, 0.07, TANK_X1 - 0.07, TANK_H - 0.07,
                                                                 0.09), True)], 0.06, 0.03, 0.08, "bronze"), tanks)
-make("TankStrut", lambda bm: rod(bm, F_TANK @ Vector((0.0, 0.4, -0.09)), _T0 + Vector((0, 0.3, 0.05)), 0.09, 0.1, 10,
-                                 "bronze"), tanks)
-TANKS_ = {"Shield": (-0.45, 0.31, 0.22)}  # x, tube half width, fluid half width
-BUBBLE = (0.5, 0.74)  # the fuel bubble's middle on the panel
-BUBBLE_R = 0.42
-TUBE_Y0, TUBE_Y1 = 0.38, 1.16
+for _k, _ux in enumerate((-0.25, 1.2)):
+    make("TankStrut%d" % _k, lambda bm, _ux=_ux: rod(bm, F_TANK @ Vector((_ux, 0.4, -0.09)), _T0 + Vector((_ux, 0.3, 0.05)),
+                                                     0.09, 0.1, 10, "bronze"), tanks)
+BUBBLE_R = 0.82  # (the user, 2026-12-23: "The fuel gauge should be larger than the containeing panel")
+TUBE_HALF = 0.4
+_gap = 0.263  # (the tube's place as it was: its left gap)
+TANKS_ = {"Shield": (TANK_X0 + 0.1 + _gap + TUBE_HALF + 0.045, TUBE_HALF, TUBE_HALF * 0.71)}  # x, tube half width, fluid
+# the globe stands out of the panel and rises past its top: its foot just inside the lower rim, its right side a
+# margin short of the screen's edge, its left clear of the shield tube
+BUBBLE = (TANK_EDGE - 0.07 - BUBBLE_R, 1.12)
+TUBE_Y0, TUBE_Y1 = 0.42, TANK_H - 0.2
 TANK_SIGNS = {  # (x across, y up), about the sign's middle, half size ~0.1
     "Shield": [([(-0.09, 0.1), (0.09, 0.1), (0.09, 0.0), (0.0, -0.11), (-0.09, 0.0)], True)],
 }
 _bx, _by = BUBBLE
-make("TankBubbleSocket", lambda bm: prism(bm, F_TANK, [(_bx + BUBBLE_R * 1.02 * math.cos(a), _by + BUBBLE_R * 1.02 * math.sin(a))
-                                                        for a in [2 * math.pi * i / 28 for i in range(28)]], 0.0, 0.035,
-                                          "glass_d"), tanks)
-make("TankBubbleRing", lambda bm: strokes(bm, F_TANK, [([(_bx + BUBBLE_R * 1.08 * math.cos(a), _by + BUBBLE_R * 1.08 * math.sin(a))
-                                                         for a in [2 * math.pi * i / 28 for i in range(28)]], True)],
-                                          0.05, 0.03, 0.09, "bronze"), tanks)
-for _ck, _cang in enumerate((-90, 30, 150)):  # three claws gripping the bubble's rim
+# the panel is shaped round it: a ceramic boss behind the globe (rising over the panel's top), a heavy bronze collar
+# where it meets the panel, and three claws reaching out of the collar onto the boss
+_circ = lambda r, n=40: [(_bx + r * math.cos(a), _by + r * math.sin(a)) for a in [2 * math.pi * i / n for i in range(n)]]
+make("TankBubbleBoss", lambda bm: prism(bm, F_TANK, _circ(BUBBLE_R * 1.2), -0.09, 0.06, "ceramic"), tanks)
+make("TankBubbleSocket", lambda bm: prism(bm, F_TANK, _circ(BUBBLE_R * 1.02), 0.0, 0.07, "glass_d"), tanks)
+make("TankBubbleRing", lambda bm: strokes(bm, F_TANK, [(_circ(BUBBLE_R * 1.08), True)], 0.12, 0.06, 0.16, "bronze"), tanks)
+make("TankBubbleLip", lambda bm: strokes(bm, F_TANK, [(_circ(BUBBLE_R * 1.17), True)], 0.035, 0.05, 0.09, "bronze_b"), tanks)
+for _ck, _cang in enumerate((-90, 40, 140)):  # three claws out of the collar
     _ca = math.radians(_cang)
     _cc = Vector((math.cos(_ca), math.sin(_ca)))
     _ct = Vector((-_cc.y, _cc.x))
     make("TankClaw%d" % _ck, lambda bm, c=_cc, t=_ct: prism(bm, F_TANK, [
-        (_bx + c.x * BUBBLE_R * 1.34 + t.x * 0.07, _by + c.y * BUBBLE_R * 1.34 + t.y * 0.07),
-        (_bx + c.x * BUBBLE_R * 0.86, _by + c.y * BUBBLE_R * 0.86),
-        (_bx + c.x * BUBBLE_R * 1.34 - t.x * 0.07, _by + c.y * BUBBLE_R * 1.34 - t.y * 0.07)], 0.03, 0.13, "bronze_b"), tanks)
+        (_bx + c.x * BUBBLE_R * 1.3 + t.x * 0.05, _by + c.y * BUBBLE_R * 1.3 + t.y * 0.05),
+        (_bx + c.x * BUBBLE_R * 1.02 + t.x * 0.13, _by + c.y * BUBBLE_R * 1.02 + t.y * 0.13),
+        (_bx + c.x * BUBBLE_R * 0.92, _by + c.y * BUBBLE_R * 0.92),
+        (_bx + c.x * BUBBLE_R * 1.02 - t.x * 0.13, _by + c.y * BUBBLE_R * 1.02 - t.y * 0.13),
+        (_bx + c.x * BUBBLE_R * 1.3 - t.x * 0.05, _by + c.y * BUBBLE_R * 1.3 - t.y * 0.05)], 0.05, 0.2, "bronze_b"), tanks)
 empty("Bubble", F_TANK @ Vector((_bx, _by, 0.1)), tanks)
 empty("BubbleRim", F_TANK @ Vector((_bx + BUBBLE_R, _by, 0.1)), tanks)
-make("TankDivider", lambda bm: strokes(bm, F_TANK, [([(0.03, 0.18), (0.03, TANK_H - 0.18)], False)], 0.035, 0.03, 0.07,
-                                       "bronze_b"), tanks)
 for nm, (x, tr, fr) in TANKS_.items():
     make("Tank%sGlass" % nm, lambda bm, x=x, tr=tr: prism(bm, F_TANK, rounded_rect(x - tr, TUBE_Y0 - 0.05, x + tr,
                                                                                    TUBE_Y1 + 0.05, tr * 0.9),
@@ -973,18 +988,82 @@ for nm, (x, tr, fr) in TANKS_.items():
     make("Tank%sRim" % nm, lambda bm, x=x, tr=tr: strokes(bm, F_TANK, [(rounded_rect(x - tr, TUBE_Y0 - 0.05, x + tr,
                                                                                      TUBE_Y1 + 0.05, tr * 0.9), True)],
                                                           0.045, 0.04, 0.1, "bronze_b"), tanks)
-    sk = 1.25 if nm == "Shield" else 0.8
-    make("Gauge%sSign" % nm, lambda bm, x=x, nm=nm, sk=sk: strokes(bm, F_TANK, [([(x + u * sk, 0.19 + v * sk) for u, v in pts], c)
+    sk = 1.5 if nm == "Shield" else 0.8
+    make("Gauge%sSign" % nm, lambda bm, x=x, nm=nm, sk=sk: strokes(bm, F_TANK, [([(x + u * sk, 0.21 + v * sk) for u, v in pts], c)
                                                                                 for pts, c in TANK_SIGNS[nm]],
                                                                    0.04, 0.04, 0.085, "bronze_b"), tanks)
     empty("Tank%sLo" % nm, F_TANK @ Vector((TANKS_[nm][0], TUBE_Y0, 0.08)), tanks)
     empty("Tank%sHi" % nm, F_TANK @ Vector((TANKS_[nm][0], TUBE_Y1, 0.08)), tanks)
 _sx = TANKS_["Shield"][0]
-make("GaugeCrackGlow", lambda bm: strokes(bm, F_TANK, [([(_sx - 0.2, 0.86), (_sx - 0.05, 0.74), (_sx - 0.09, 0.6),
-                                                        (_sx + 0.06, 0.5), (_sx + 0.02, 0.4)], False),
-                                                       ([(_sx - 0.05, 0.74), (_sx + 0.18, 0.8)], False),
-                                                       ([(_sx - 0.09, 0.6), (_sx - 0.2, 0.52)], False)],
+# (the crack drawn on the first tube's sizes, carried to the tube's: 0.31 wide, 0.38..1.16 high)
+def _ck(u, y):
+    return (_sx + u * TUBE_HALF / 0.31, TUBE_Y0 + (y - 0.38) * (TUBE_Y1 - TUBE_Y0) / 0.78)
+
+
+make("GaugeCrackGlow", lambda bm: strokes(bm, F_TANK, [([_ck(-0.2, 0.86), _ck(-0.05, 0.74), _ck(-0.09, 0.6),
+                                                        _ck(0.06, 0.5), _ck(0.02, 0.4)], False),
+                                                       ([_ck(-0.05, 0.74), _ck(0.18, 0.8)], False),
+                                                       ([_ck(-0.09, 0.6), _ck(-0.2, 0.52)], False)],
                                           0.035, 0.09, 0.11, "glass_d"), tanks)
+
+# ---------------------------------------------------------------- the ledger (money, cards held) on the left
+# The user, 2026-12-23, drawing at the back of the helm: "money and cargo space should go on a screen panel right
+# here". The gauge panel's partner: the same ceramic, bronze and foot, running off the screen's left edge, its inner
+# side slanting down toward the Leave plate as drawn; dark glass in a bronze rim in its upper part, above the stick's
+# grip. The readouts are drawn in 2D on the glass by Console (Ledger), between the markers LedgerTL/TR/BR/BL. The glass
+# fills the face (the user, 2026-12-23: "a little too cramped, needs some margins"), its right side slanted with the
+# panel's, an even strip of ceramic round it (LEDGER_STRIP), running to a margin short of the screen's left edge.
+LEDGER_AT = (-2.3, 2.02)
+LEDGER_H = TANK_H
+LEDGER_IN = (-0.2, -0.44)  # the inner side's x across the face at the foot and at the top, from LEDGER_AT (the slant
+# less than first drawn: the glass needs ~70 px across at 390 wide for "12/12" and six figures with margins)
+LEDGER_GLASS = (-2.07, 0.14, 1.56)  # its left side (a margin short of the screen's edge), foot and top on the face
+LEDGER_STRIP = 0.12
+_L0 = Vector((LEDGER_AT[0], LEDGER_AT[1], H(*LEDGER_AT)))
+F_LEDGER = F_TANK.copy()
+F_LEDGER.translation = _L0 + _tv * 0.22
+
+
+def _fillet(poly, r, n=4):
+    """Each corner of a convex outline rounded with radius r."""
+    out = []
+    m = len(poly)
+    for i in range(m):
+        p0, p1, p2 = Vector(poly[i - 1]), Vector(poly[i]), Vector(poly[(i + 1) % m])
+        a, b = (p0 - p1).normalized(), (p2 - p1).normalized()
+        half = math.acos(max(-1.0, min(1.0, a.dot(b)))) / 2
+        d = r / math.tan(half)
+        s0, s1 = p1 + a * d, p1 + b * d
+        c = p1 + (a + b).normalized() * (r / math.sin(half))
+        a0 = math.atan2(s0.y - c.y, s0.x - c.x)
+        a1 = math.atan2(s1.y - c.y, s1.x - c.x)
+        da = (a1 - a0 + math.pi) % (2 * math.pi) - math.pi
+        out += [(c.x + r * math.cos(a0 + da * k / n), c.y + r * math.sin(a0 + da * k / n)) for k in range(n + 1)]
+    return out
+
+
+_lp = _ccw(_fillet([(-3.2, 0.0), (LEDGER_IN[0], 0.0), (LEDGER_IN[1], LEDGER_H), (-3.2, LEDGER_H)], 0.13))
+ledger = empty("Ledger", Matrix.Translation(_L0), desk_root)
+make("LedgerPlinth", lambda bm: prism(bm, desk_frame(TOP_SIDE), rounded_rect(LEDGER_AT[0] - 3.25, LEDGER_AT[1] - 0.2,
+                                                                           LEDGER_AT[0] + LEDGER_IN[0] + 0.05,
+                                                                           LEDGER_AT[1] + 0.3, 0.12),
+                                      -0.02, 0.1, "ceramic", 0.94), ledger)
+make("LedgerBody", lambda bm: prism(bm, F_LEDGER, _lp, -0.09, 0.05, "ceramic"), ledger)
+make("LedgerFrame", lambda bm: strokes(bm, F_LEDGER, [(_inset(_lp, 0.07), True)], 0.06, 0.03, 0.08, "bronze"), ledger)
+for _k, _ux in enumerate((-0.9, -2.3)):
+    make("LedgerStrut%d" % _k, lambda bm, _ux=_ux: rod(bm, F_LEDGER @ Vector((_ux, 0.4, -0.09)),
+                                                       _L0 + Vector((_ux, 0.3, 0.05)), 0.09, 0.1, 10, "bronze"), ledger)
+_gx0, _gy0, _gy1 = LEDGER_GLASS
+_slope = (LEDGER_IN[1] - LEDGER_IN[0]) / LEDGER_H
+_in = LEDGER_STRIP * math.sqrt(1 + _slope * _slope)  # (across, for a strip LEDGER_STRIP wide square to the slant)
+_gr = lambda y: LEDGER_IN[0] + _slope * y - _in   # the glass's right side at a height
+_gq = [(_gx0, _gy0), (_gr(_gy0), _gy0), (_gr(_gy1), _gy1), (_gx0, _gy1)]
+make("LedgerGlass", lambda bm: prism(bm, F_LEDGER, _ccw(_fillet(_gq, 0.1)), 0.0, 0.06, "glass_d"), ledger)
+make("LedgerRim", lambda bm: strokes(bm, F_LEDGER, [(_ccw(_fillet([(_gx0 - 0.03, _gy0 - 0.03), (_gr(_gy0 - 0.03) + 0.035, _gy0 - 0.03),
+                                                                  (_gr(_gy1 + 0.03) + 0.035, _gy1 + 0.03), (_gx0 - 0.03, _gy1 + 0.03)],
+                                                                 0.12)), True)], 0.05, 0.04, 0.1, "bronze_b"), ledger)
+for _nm, (_qx, _qy) in zip(("LedgerBL", "LedgerBR", "LedgerTR", "LedgerTL"), _gq):
+    empty(_nm, F_LEDGER @ Vector((_qx, _qy, 0.07)), ledger)
 
 # ---------------------------------------------------------------- the rockers (layer down, layer up)
 
@@ -1042,8 +1121,6 @@ _bl0, _bl1 = min(LAMP_X - 0.18, LEVER_X - SLOT_HALF - 0.08) - LEVER_X, max(LAMP_
 b = make("BlankLeverSlab", lambda bm: prism(bm, F_LEVER, blob((_bl0 + _bl1) / 2, 0, (_bl1 - _bl0) / 2, LLEN / 2 + 0.22, 5.0, 24),
                                             -0.1, 0.05, "ceramic", 0.95), blank)
 bevel(b, 0.03, 1)
-blank = empty("BlankKeySocket1", F_LAUNCH, desk_root)
-b = make("BlankKeyPlug", lambda bm: prism(bm, F_LAUNCH, KEYLOOP, -0.14, 0.04, "ceramic", 0.92), blank)
 bevel(b, 0.03, 1)
 
 # guns: what everyone reads as fire (the user, 2026-12-23: "the shoot button doesnt look like a shoot button now"):
@@ -1128,7 +1205,18 @@ for s in (-1, 1):
                                                          14, aim(STEM_TOP + Vector((s * (GRIP_HALF - 0.02), 0, 0)), (s, 0, 0)),
                                                          "bronze"), lever)
 
-# the fighter bay: the launch key
+# the ship key (the user, 2026-12-23, circling the blank socket: "This should become the ship component button"): always
+# there, the top bar's ship symbol (Icon "ship": a long hull between two engine pods) filled, opening the ship viewer
+def _icon_poly(pts):  # Icon's 0..1, y down -> key units about the middle
+    return _ccw([((x - 0.5) * 0.44, (0.5 - y) * 0.44) for x, y in pts])
+
+
+lip("ShipLip", F_SHIPKEY, KEYLOOP, desk_root, 0.07, 0.05, "bronze")
+key("Ship", F_SHIPKEY, desk_root, [], [_icon_poly([(0.5, 0.06), (0.64, 0.4), (0.6, 0.9), (0.4, 0.9), (0.36, 0.4)]),
+                                       _icon_poly([(0.13, 0.46), (0.3, 0.46), (0.3, 0.86), (0.13, 0.86)]),
+                                       _icon_poly([(0.7, 0.46), (0.87, 0.46), (0.87, 0.86), (0.7, 0.86)])])
+
+# the fighter bay: the launch key, raised on the helm (no well: hulls without a bay show the bare desk there)
 mod = empty("ModLaunch", F_LAUNCH, desk_root)
 lip("LaunchLip", F_LAUNCH, KEYLOOP, mod, 0.07, 0.05, "bronze")
 key("Launch", F_LAUNCH, mod, [([(-0.15, -0.13), (0.0, 0.17), (0.15, -0.13), (0.0, -0.05)], True),
@@ -1192,8 +1280,9 @@ def check(ob):
     return bad, opened
 
 
-MOVING = ["Stick", "Chart", "View", "ModFire", "ModFold", "ModLaunch"]
-BLANKS = ["BlankFireSocket", "BlankLeverSocket", "BlankKeySocket1", "PlateShutter"]
+MOVING = ["Stick", "Chart", "View", "Ship", "ModFire", "ModFold"]
+# (baked alone over the desk, casting nothing on it; the launch key with them, so hulls without a bay show bare desk)
+BLANKS = ["BlankFireSocket", "BlankLeverSocket", "PlateShutter", "ModLaunch"]
 PLATES = ["Plate"]  # (baked standing up, alone over the desk: it casts nothing on the desk's own bake)
 
 

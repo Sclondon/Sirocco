@@ -30,8 +30,10 @@ const GATE := Color(0.75, 0.5, 1.0)
 ## How far the scanner reaches (m).
 const RANGE := 700.0
 ## The scanner's middle and radius, the module buttons' radius (picture units).
-const SCAN_C := Vector2(256, 300)
-const SCAN_R := 166.0
+## The scanner fills the glass, centred (the user, 2026-12-23: "Remove the text label on the radar screen": the
+## name and days over it are gone; the land symbol's ring is SCAN_R + 10, an even margin to the glass's rim).
+const SCAN_C := Vector2(256, 256)
+const SCAN_R := 190.0
 const MOD_R := 36.0
 const TOP_SIZE := 69 # (the place name and days over the scanner: half again the 46 it was, for phones)
 const TOP_W := 330.0
@@ -227,26 +229,6 @@ func _text(at: Vector2, s: String, sz: int, col: Color, align := HORIZONTAL_ALIG
 
 func _draw_scan() -> void:
 	var run := main.run
-	# the top line: the world to dock at, else the course and days to go (a name and a number, no more)
-	var top := ""
-	var top_c := INK
-	if main.near_planet >= 0 and main.state == Main.S.FLY:
-		top = Data.planet_name(main.near_planet)
-		top_c = STATION
-	elif _goal() != Vector3.INF:
-		var d := main.ship.position.distance_to(_goal())
-		if main.course >= 0:
-			d = maxf(0.0, d - Data.planet_radius(main.course))
-		var named := Data.planet_name(main.course) if main.course >= 0 else ""
-		var days := "%dd" % ceili(d / maxf(run.max_speed(), 1.0) / Main.DAY_SECONDS)
-		top = ("%s  %s" % [named, days]) if named != "" else days
-		if _font.get_string_size(top, HORIZONTAL_ALIGNMENT_LEFT, -1, TOP_SIZE).x > TOP_W:
-			top = named # (too long with the days: the name alone; the chart has the days)
-	if top != "":
-		var sz := TOP_SIZE
-		while sz > 44 and _font.get_string_size(top, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x > TOP_W:
-			sz -= 4
-		_text(Vector2(256.0 - TOP_W * 0.5, 112), top, sz, top_c, HORIZONTAL_ALIGNMENT_CENTER, TOP_W)
 	# speed: an arc up the left rim
 	var share := clampf(main.ship.speed / maxf(run.max_speed() * 1.15, 1.0), 0.0, 1.0)
 	var a0 := PI * 1.18
