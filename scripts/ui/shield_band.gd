@@ -70,16 +70,16 @@ func step(delta: float, c: Vector2, ux: Vector2, uy: Vector2, e0: Vector2, e1: V
 		if want <= 0.001 and _was > 0.001:
 			_burst = 1.0
 	else:
-		_rising = 1.0 if (want > _last_want + 0.00001 and _last_want >= 0.0) else maxf(0.0, _rising - delta * 1.5)
+		_rising = 1.0 if (want > _last_want + 0.00001 and _last_want >= 0.0) else maxf(0.0, _rising - delta * 2.5)
 		_level = move_toward(_level, want, delta * (0.5 + 2.0 * absf(want - _level)))
 		if _level >= 0.999 and _was < 0.999:
 			_full = 1.0
 	_was = _level
 	_last_want = want
-	_ghost = move_toward(_ghost, _level, delta * 0.35)
-	_hit = maxf(0.0, _hit - delta * 2.2)
-	_burst = maxf(0.0, _burst - delta * 1.1)
-	_full = maxf(0.0, _full - delta * 0.85)
+	_ghost = move_toward(_ghost, _level, delta * 0.6)
+	_hit = maxf(0.0, _hit - delta * 4.0)
+	_burst = maxf(0.0, _burst - delta * 1.8)
+	_full = maxf(0.0, _full - delta * 1.5)
 	var t := Time.get_ticks_msec() * 0.001
 	var low := 0.0
 	if _level > 0.001 and _level < LOW:
