@@ -224,6 +224,8 @@ func _throw(on: bool) -> void:
 			f.toggle()
 		else:
 			model.nudge()
+			if bubble != null and main.run != null and main.run.dry(): # (dry: no fold; the empty bubble shakes)
+				bubble.shake()
 	elif not on and _engaged():
 		f.toggle()
 
@@ -262,6 +264,7 @@ func _process(delta: float) -> void:
 	if main != null and main.run != null:
 		hull = main.run.hull / maxf(main.run.max_hull(), 1.0)
 		fuel = main.run.fuel / maxf(main.run.fuel_max(), 0.01)
+	model.fold_dead = main != null and main.run != null and main.run.dry() # (dry: the lever's lamps go out)
 	model.show_state(stick.value, fold_pos, fire.held, charging, charge,
 		fold != null and fold.mode == FoldDrive.F.FOLD, hull, fuel, {
 		"Chart": [true, _press["Chart"]],

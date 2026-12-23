@@ -9,6 +9,7 @@ var out := "user://console_check"
 var main
 var c: Console
 var clip := false
+var timing := false # --time: the fuel bubble's frame cost (shown against hidden)
 var fails := 0
 
 
@@ -18,6 +19,8 @@ func _initialize() -> void:
 			out = a.substr(6)
 		if a == "--clip":
 			clip = true
+		if a == "--time":
+			timing = true
 	DirAccess.make_dir_recursive_absolute(out)
 	_run()
 
@@ -277,8 +280,30 @@ func _run() -> void:
 	await _tap(8, c.point("Screen"))
 	await _frames(20)
 	_check("dock tap", main.state != Main.S.FLY or main._land >= 0, "state %d" % main.state)
+	if timing:
+		await _time_bubble(c)
 	print("FAILS %d" % fails)
 	quit()
+
+
+# The bubble's cost: frame and GPU time over 300 frames with it shown, then hidden, then shown (vsync off).
+func _time_bubble(c: Console) -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	var vp := root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	for shown in [true, false, true, false]:
+		c.bubble.visible = shown
+		await _frames(30)
+		var cpu := 0.0
+		var gpu := 0.0
+		var t0 := Time.get_ticks_usec()
+		for i in 300:
+			await process_frame
+			gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+			cpu += RenderingServer.viewport_get_measured_render_time_cpu(vp)
+		print("BUBBLE TIME shown %s: frame %.2f ms, render cpu %.3f ms, gpu %.3f ms" % [shown,
+			(Time.get_ticks_usec() - t0) / 300000.0, cpu / 300.0, gpu / 300.0])
+	c.bubble.visible = true
 
 
 # No envoy or other box over what is being checked: an offer pending is dropped, an open box refused.

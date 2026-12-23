@@ -1456,11 +1456,17 @@ regeneration (`git checkout -- <file>`, then `--import`).
   melange fluid, and you should have to consume spice cards to fill it up"). The desk has a bronze claw with an empty
   socket (markers `Bubble`, `BubbleRim`). `FuelBubble` (`scripts/ui/fuel_bubble.gd`, a child of Console) draws the
   glass and fluid in 2D over it with one quad and `shaders/fuel_bubble.gdshader`, so the desk never redraws for it.
-  - The level is the tank.
+  - The level is the tank, drawn at most 0.84 of the glass, so a full tank keeps air and its surface always shows.
   - The fluid is marbled from `run.fuel_mix` (Ochre, Amaranth, Cerule, Solferine shares) with two reads of the marble
-    noise.
-  - The surface leans and bobs on a spring from turning, a dash and braking, and swirls in a fold.
+    noise, always slowly turning (a fold spins it hard), with darker and lighter bands, a few sparks, lit just
+    under the surface. The glass has a bright rim, the fluid's light caught round its lower edge and a window highlight.
+  - The surface leans and bobs on a spring from turning, a dash and braking, a small random rumble while moving
+    (the user: "The fluid should jostle as you fly about"), and swirls in a fold.
   - Under a fifth it gives a red pulse. Empty, it is dry glass with a stain.
+  - Dry (`run.dry()`: no fold, afd3's rule) the fold lever's lamps go out (`ConsoleModel.fold_dead`; otherwise they
+    keep a faint idle glow), and pulling it nudges the lever and shakes the bubble.
+  - Cost: `console_check.gd --time` (shown against hidden, 300 frames each, 390x844, vsync off): within noise, frame
+    ~9.4 ms both ways, GPU 1.9-2.2 ms either way (2026-12-23).
   - It is the refuelling control too. A tap opens the pick: spice cards in the towed line light (`CardTow.lit`), a tap
     on one burns it (`CardTow.card_at`, `run.burn_card`, `CardTow.burn_into`; on `card_arrived` a flash and its
     colour washes through), and a tap elsewhere closes the pick. Holding 0.6 s burns the lowest-ranked spice card.

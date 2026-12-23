@@ -311,6 +311,8 @@ func show_tanks(tubes: Dictionary, crack: float) -> void:
 
 
 var _tank_glow := {}
+## The tank is dry (no fold): the fold lever's lamps stay out; otherwise they keep a faint idle glow.
+var fold_dead := false
 var _fills: Array = [] # [material, mesh, lo, hi] waiting for the tree
 
 
@@ -468,6 +470,8 @@ func show_state(stick: Vector2, lever: float, fire: bool, charging: bool, charge
 			on = 0.75 + 0.25 * sin(t * 9.0 - k * 0.9)
 		elif charging:
 			on = clampf(charge * 5.0 - k, 0.0, 1.0)
+		elif not fold_dead:
+			on = 0.12 # (ready: a faint glow; dry: dark)
 		glow["FoldLamp%dGlow" % (k + 1)] = FOLD_GLOW * on * 1.4
 	# the collar's fold gauge: four segments lit by the charge (hull and fuel are the gauge tubes now)
 	var fold_share := 1.0 if folding else (charge if charging else 0.0)

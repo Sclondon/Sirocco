@@ -881,8 +881,8 @@ make("PlateBar", lambda bm: rod(bm, F_PLATE @ Vector((-0.56, 0.1, -0.08)), F_PLA
 # it up") is a bronze claw holding an empty dark socket: the glass bubble and its fluid are drawn in 2D over it
 # (Console's FuelBubble), at the marker Bubble, its radius to BubbleRim. The whole stands on the pivot "Tanks" (scaled up held
 # sideways, like the plate). Static otherwise: baked with the desk.
-TANK_AT = (2.36, 2.02)
-TANK_W, TANK_H = 1.7, 1.14
+TANK_AT = (2.3, 2.02)
+TANK_W, TANK_H = 2.1, 1.32  # (the gauges a quarter larger, 2026-12-23)
 _T0 = Vector((TANK_AT[0], TANK_AT[1], H(*TANK_AT)))
 _tn = (Vector((0.0, -6.69, 6.14)) - (_T0 + Vector((0, 0.4, 0.8)))).normalized()
 _tn = Vector((0, _tn.y, _tn.z)).normalized()
@@ -890,8 +890,8 @@ _tv = Vector((0, _tn.z, -_tn.y))
 F_TANK = Matrix((Vector((1, 0, 0)), _tv, _tn)).transposed().to_4x4()
 F_TANK.translation = _T0 + _tv * 0.22
 tanks = empty("Tanks", Matrix.Translation(_T0), desk_root)
-make("TankPlinth", lambda bm: prism(bm, desk_frame(TOP_SIDE), rounded_rect(TANK_AT[0] - 0.9, TANK_AT[1] - 0.2,
-                                                                          TANK_AT[0] + 0.9, TANK_AT[1] + 0.3, 0.12),
+make("TankPlinth", lambda bm: prism(bm, desk_frame(TOP_SIDE), rounded_rect(TANK_AT[0] - 1.1, TANK_AT[1] - 0.2,
+                                                                          TANK_AT[0] + 1.1, TANK_AT[1] + 0.3, 0.12),
                                     -0.02, 0.1, "ceramic", 0.94), tanks)
 make("TankBody", lambda bm: prism(bm, F_TANK, rounded_rect(-TANK_W / 2, 0.0, TANK_W / 2, TANK_H, 0.13), -0.09, 0.05,
                                   "ceramic"), tanks)
@@ -899,10 +899,10 @@ make("TankFrame", lambda bm: strokes(bm, F_TANK, [(rounded_rect(-TANK_W / 2 + 0.
                                                                 0.09), True)], 0.06, 0.03, 0.08, "bronze"), tanks)
 make("TankStrut", lambda bm: rod(bm, F_TANK @ Vector((0.0, 0.4, -0.09)), _T0 + Vector((0, 0.3, 0.05)), 0.09, 0.1, 10,
                                  "bronze"), tanks)
-TANKS_ = {"Shield": (-0.3, 0.25, 0.175)}  # x, tube half width, fluid half width
-BUBBLE = (0.45, 0.68)  # the fuel bubble's middle on the panel
-BUBBLE_R = 0.34
-TUBE_Y0, TUBE_Y1 = 0.36, 1.0
+TANKS_ = {"Shield": (-0.45, 0.31, 0.22)}  # x, tube half width, fluid half width
+BUBBLE = (0.5, 0.74)  # the fuel bubble's middle on the panel
+BUBBLE_R = 0.42
+TUBE_Y0, TUBE_Y1 = 0.38, 1.16
 TANK_SIGNS = {  # (x across, y up), about the sign's middle, half size ~0.1
     "Shield": [([(-0.09, 0.1), (0.09, 0.1), (0.09, 0.0), (0.0, -0.11), (-0.09, 0.0)], True)],
 }
@@ -923,7 +923,7 @@ for _ck, _cang in enumerate((-90, 30, 150)):  # three claws gripping the bubble'
         (_bx + c.x * BUBBLE_R * 1.34 - t.x * 0.07, _by + c.y * BUBBLE_R * 1.34 - t.y * 0.07)], 0.03, 0.13, "bronze_b"), tanks)
 empty("Bubble", F_TANK @ Vector((_bx, _by, 0.1)), tanks)
 empty("BubbleRim", F_TANK @ Vector((_bx + BUBBLE_R, _by, 0.1)), tanks)
-make("TankDivider", lambda bm: strokes(bm, F_TANK, [([(0.17, 0.18), (0.17, TANK_H - 0.18)], False)], 0.035, 0.03, 0.07,
+make("TankDivider", lambda bm: strokes(bm, F_TANK, [([(0.03, 0.18), (0.03, TANK_H - 0.18)], False)], 0.035, 0.03, 0.07,
                                        "bronze_b"), tanks)
 for nm, (x, tr, fr) in TANKS_.items():
     make("Tank%sGlass" % nm, lambda bm, x=x, tr=tr: prism(bm, F_TANK, rounded_rect(x - tr, TUBE_Y0 - 0.05, x + tr,
@@ -934,7 +934,7 @@ for nm, (x, tr, fr) in TANKS_.items():
     make("Tank%sRim" % nm, lambda bm, x=x, tr=tr: strokes(bm, F_TANK, [(rounded_rect(x - tr, TUBE_Y0 - 0.05, x + tr,
                                                                                      TUBE_Y1 + 0.05, tr * 0.9), True)],
                                                           0.045, 0.04, 0.1, "bronze_b"), tanks)
-    sk = 1.0 if nm == "Shield" else 0.8
+    sk = 1.25 if nm == "Shield" else 0.8
     make("Gauge%sSign" % nm, lambda bm, x=x, nm=nm, sk=sk: strokes(bm, F_TANK, [([(x + u * sk, 0.19 + v * sk) for u, v in pts], c)
                                                                                 for pts, c in TANK_SIGNS[nm]],
                                                                    0.04, 0.04, 0.085, "bronze_b"), tanks)
