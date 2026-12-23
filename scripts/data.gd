@@ -1023,7 +1023,33 @@ const FACTIONS := [
 ]
 
 
-## The faction (FACTIONS index) holding system s, or -1 for nobody's.
+## The Emperor (the user, 2026-12-23: "Sol should have its own territory as the emperor"): a fifth holder on the map,
+## seated at Sol, holding Corith by the core as a distant holding. Not a card suit, not a side you can pick, not in the
+## race for the throne, so it is NOT in FACTIONS and system_faction stays -1 there (every loop over the four is safe);
+## readers that draw holders (the chart, curtains, fleets, stations) use system_holder / holder_row. Its systems never
+## fall and nobody campaigns against them (RunState.fixed_system). Colours Claude's: imperial silver and gold.
+const EMPEROR := 4
+const EMPEROR_ROW := {"name": "the Emperor", "short": "Imperial", "systems": ["Sol", "Corith"], "seat": "Sol",
+	"look": "silver and gold", "col": Color(0.93, 0.89, 0.74), "dark": Color(0.42, 0.38, 0.28)}
+
+
+static func imperial_system(s: int) -> bool:
+	return (EMPEROR_ROW.systems as Array).has(system_name(s))
+
+
+## Who holds system s for drawing: a faction 0-3, EMPEROR (4) for the Emperor's, -1 nobody.
+static func system_holder(s: int) -> int:
+	return EMPEROR if imperial_system(s) else system_faction(s)
+
+
+## A holder's row (name, col, dark): FACTIONS[h], EMPEROR_ROW for 4, {} for nobody.
+static func holder_row(h: int) -> Dictionary:
+	if h == EMPEROR:
+		return EMPEROR_ROW
+	return FACTIONS[h] if h >= 0 and h < FACTIONS.size() else {}
+
+
+## The faction (FACTIONS index) holding system s, or -1 for nobody's (and for the Emperor's: system_holder).
 ## Who holds system s now: the territory game (RunState._tick_territory) writes changes into held; read live, never
 ## cache it (the user, 2026-12-23: "The factions should vye for territory over the map over time as well").
 static var held := {}

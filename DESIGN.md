@@ -605,6 +605,29 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   left alone the throne goes Ossuren 56, Vael 39, Karst 51, Nacre 54 of 200 (2026-12-23), so `ALONE_WIN` is [0.28,
   0.195, 0.255, 0.27]. A set sold pushes at `INF_K` 0.45 (was 0.05). Fronts: any system within `FRONT_DIST` (2,200) of one your side holds (2-5 at the start);
   `best_fronts(n)` ranks them for the chart.
+- **Campaigns** (the coordinator, 2026-12-23, after the first time-lapse: "the war doesn't look like a war"; nearly
+  every sworn system was contested all the time and the map hardly changed). `RunState` "campaigns", numbers
+  Claude's, `tools/territory_sim.gd`. Each side presses one aim at a time: a system it borders (within `FRONT_DIST`),
+  scored by its reach there, free systems x3, spice worlds x1.5, the leader's systems x1.3, one it lost in the last 30
+  days x2.5 (the counter-push), and pushes from sets sold there. A campaign runs 10-16 days. Its gain grows each day
+  by the side's pull against the holder's hold, plus a drive (`CAMP_DRIVE` x the side's `CAMP_K`, evened so each
+  side takes the throne about as often alone) and chance. Past 0.35 the system is contested (`contested_by`) and
+  stays so until the campaign ends: taken at 1, or thrown back (at -0.5 or when time runs out). A side thrown back
+  leaves that system alone for 25 days and rests 3-8 days before its next aim. A loser drops a weak campaign
+  elsewhere to win its system back. Pushes from sets sold (yours, traders') feed the campaign, and a strong hand sold
+  for the campaigning side moves its gain at once (`HAND_GAIN` 0.15 of its push), so a pushed system falls within a
+  couple of strong hands. Push of 1.5 in a system no side is pressing starts a campaign there (a second one at most).
+  Only campaign targets are ever contested. Systems not under campaign settle. A side past 5 systems presses less.
+  The war goes out as `RunState.war_events` ({kind move / taken / held / broke, s, to, from, day}); the overlay and
+  chart show them as symbols (the map agent's). `tools/territory_timelapse.gd` films the chart a day a frame, with no
+  player marks and the news beside it.
+- **The Emperor** (the user, 2026-12-23: "Sol should have its own territory as the emperor"; the rest is the
+  coordinator's reading): a fifth holder, `Data.EMPEROR` (4), `EMPEROR_ROW`, holding Sol (the seat) and Corith (a
+  distant holding by the core, its art kept). Not a card suit, not a side, not in the race for the throne, so
+  `system_faction` stays -1 there and only `Data.system_holder(s)` / `holder_row(h)` report it (the chart, curtains,
+  fleets). Its systems never fall and are never campaigned against; trade there pushes no side. The throne's orders
+  are taken at Sol (`seat_port(-1)`, `takes(-1, p)`). No standing with the Emperor; a crime seen in its space adds
+  0.5 to your bounty. Pirates don't sell there (`lawless_port`).
 - **Your side** (the user: "Yes backing a faction sounds fun", then "I think you should just pick a faction at the
   beginning"; traits and numbers Claude's): you start docked at the side's seat (Ossuren Zahra, Vael Nefta, Karst
   Siwa, Nacre Corvel) with the gentle two-card hand (its match at the nearest port of the seat's system, else the

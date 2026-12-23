@@ -405,7 +405,7 @@ func mods() -> Dictionary:
 # The four factions and the throne post demands: a set of a kind sold at any port the poster holds before a day,
 # for a prize that grows with the day: the goal a player flies toward (the coordinator, 2026-12-23: met "far more
 # often"). So: plain kinds early (a need's "from" day), a new one usually built on what the hand already holds (a
-# pair of a good in it, a flush of its strongest suit), taken at any port of the poster's systems (the throne: Corith),
+# pair of a good in it, a flush of its strongest suit), taken at any port of the poster's systems (the throne: Sol, the Emperor's seat),
 # a month to meet it. At most DEMANDS_OPEN at once. Numbers Claude's.
 const DEMANDS_OPEN := 3
 const DEMAND_DAYS := 30 # time to meet one
@@ -424,7 +424,7 @@ const NEEDS := {
 
 ## Where faction f (-1 the throne) takes its demands: its seat's best-developed port.
 static func seat_port(f: int) -> int:
-	var name_ := "Corith" if f < 0 else String(Data.FACTIONS[f]["name"])
+	var name_ := String(Data.EMPEROR_ROW.seat) if f < 0 else String(Data.FACTIONS[f]["name"])
 	var best := -1
 	for p in Data.markets():
 		if Data.system_name(Data.planet_system(p)) == name_ and (best < 0 or Data.port_dev(p) > Data.port_dev(best)):
@@ -432,11 +432,11 @@ static func seat_port(f: int) -> int:
 	return best
 
 
-## Does port p take faction f's demands (-1 the throne)? Any port of a system it holds now (the throne: Corith).
+## Does port p take faction f's demands (-1 the throne)? Any port of a system it holds now (the throne: Sol, the Emperor's seat).
 static func takes(f: int, p: int) -> bool:
 	var s := Data.planet_system(p)
 	if f < 0:
-		return Data.system_name(s) == "Corith"
+		return Data.system_name(s) == String(Data.EMPEROR_ROW.seat)
 	return Data.system_faction(s) == f
 
 
@@ -631,13 +631,14 @@ const INF_ORDER := 0.3 # push for the poster round a met order's port
 const FRONT_DIST := 2200.0 # a system this near one your side holds is a front: good hands sold there count for your side
 var territory := {} # system -> {"f": holder (-1 nobody), "rival": faction pressing (-1 none), "unrest": bool, "gain": -1..1, "push": [4], "pull": [4]}
 var news: Array[String] = [] # one-line news for the game to show (Main takes them)
+var war_events: Array[Dictionary] = [] # the war, as events for the overlay and chart (FlightOverlay takes and clears them): {"kind": "move" (a side starts a campaign) | "taken" | "held" (a push thrown back) | "broke", "s": system, "to": new or kept holder (-1 nobody), "from": loser or attacker (-1 none), "day"}
 var changes := 0 # times a system changed hands
 var _player_push := {} # system -> push the player gave there lately, for "took it from them"
 
 
 static func fixed_system(s: int) -> bool:
 	var n := Data.system_name(s)
-	if n == "Corith" or n == "Sol":
+	if Data.imperial_system(s): # (the Emperor's: Sol and Corith)
 		return true
 	for row: Dictionary in Data.FACTIONS:
 		if (row.systems as Array)[0] == n:
@@ -703,45 +704,150 @@ func _pulls_now() -> void:
 		t.pull = pull
 
 
-func _tick_territory() -> void:
-	_pulls_now()
-	var free := 0
+# Campaigns (the coordinator, 2026-12-23, after the first time-lapse: "the war doesn't look like a war"; nearly every
+# sworn system was contested all the time and little changed). Each side presses one aim at a time (a neighbour, a
+# free system, a spice world, the leader's flank, or one it just lost: the counter-push), for 10-16 days; it is
+# contested only while the push is far on, and it ends taken or thrown back (then that side leaves it alone for
+# CAMP_GUARD days) and the side rests a few days before the next. Pushes from sets sold (yours, traders') feed the
+# campaign there and, past CAMP_PLAYER, start one. Numbers Claude's, tools/territory_sim.gd.
+static var CAMP_DRIVE := 0.075 # a campaign's own gain a day, on top of pull against hold
+static var CAMP_K := [0.26, 1.58, 0.36, 1.8] # each side's drive, evened so each takes the throne about as often alone (tools/territory_sim.gd --tune)
+const CAMP_NOISE := 0.18 # chance's share a day in a campaign
+const CAMP_STRETCH := 5.0 # a side past this many systems presses less
+const CAMP_DAYS := [10, 16] # how long a side presses before giving up
+const CAMP_REST := [3, 8] # days between a side's campaigns
+const CAMP_GUARD := 25.0 # after a push is thrown back, that side leaves the system alone this long
+const CAMP_LOST := 30.0 # a system lost this recently is the loser's first aim (the counter-push)
+const CAMP_SHOW := 0.1 # the campaign shows (rival set, dashed on the chart) past this gain
+const CAMP_PLAYER := 1.5 # pushed influence this high in a system starts a campaign there (a second one at most)
+const HAND_GAIN := 0.15 # a set sold for the campaigning side moves the gain at once by this share of its push
+var campaigns := [[], [], [], []] # per faction: [{"s", "until"}] (one, or two when pushed into a second)
+var _rest := [0.0, 0.0, 0.0, 0.0]
+var _guard := {} # s * 10 + f -> day f may aim at s again
+var _lost := {} # f * 1000 + s -> day f lost s
+
+
+func _aimed(s: int) -> int:
+	for f in 4:
+		for c: Dictionary in campaigns[f]:
+			if int(c.s) == s:
+				return f
+	return -1
+
+
+func _free_count() -> int:
+	var n := 0
 	for s in territory:
-		free += 1 if int(territory[s].f) < 0 else 0
-	var held_n := standing()
+		n += 1 if int(territory[s].f) < 0 else 0
+	return n
+
+
+## f's pull on s as the campaigns weigh it (its reach, stretched thin past three systems, spice pressed harder).
+func _press(s: int, f: int, held_n: Array) -> float:
+	var t: Dictionary = territory[s]
+	return float(FAC_K[f]) * float(t.pull[f]) * CAMP_STRETCH / maxf(CAMP_STRETCH, held_n[f]) * (TERR_SPICE if _has_spice(s) else 1.0)
+
+
+func _start_campaign(f: int, s: int) -> void:
+	campaigns[f].append({"s": s, "until": day + rng.randi_range(CAMP_DAYS[0], CAMP_DAYS[1])})
+	war_events.append({"kind": "move", "s": s, "to": int(territory[s].f), "from": f, "day": day})
+	territory[s].gain = maxf(0.0, float(territory[s].gain))
+
+
+func _pick_aim(f: int, held_n: Array) -> int:
+	if int(held_n[f]) >= LEAD_MAX:
+		return -1
+	var free_ok := _free_count() - 1 >= NEUTRAL_SHARE * territory.size()
+	var leader := 0
+	for g in 4:
+		leader = g if int(held_n[g]) > int(held_n[leader]) else leader
+	var best := -1
+	var bv := 0.0
 	for s: int in territory:
 		var t: Dictionary = territory[s]
 		var h := int(t.f)
-		var push: Array = t.push
-		var pull := []
-		for f in 4: # a faction stretched past three systems presses less (no runaway leader)
-			push[f] = float(push[f]) * PUSH_EASE
-			pull.append((float(FAC_K[f]) * float(t.pull[f]) * 3.0 / maxf(3.0, held_n[f])) * (TERR_SPICE if _has_spice(s) and f != h else 1.0) + float(push[f]))
-		var rival := -2 if h >= 0 else -1 # nobody's unrest, the more the further the holder is stretched
-		var best := TERR_UNREST * maxf(1.0, held_n[h] / 3.0) if h >= 0 else 0.0
-		for f in 4:
-			if f != h and float(pull[f]) > best and int(held_n[f]) < LEAD_MAX:
-				best = float(pull[f])
-				rival = f
-		var was_r := -2 if bool(t.unrest) else int(t.rival)
-		if rival != was_r:
-			t.gain = minf(float(t.gain), 0.0)
-		t.rival = maxi(rival, -1)
-		t.unrest = rival == -2
-		if rival == -1:
-			t.gain = float(t.gain) * TERR_EASE
+		if h == f or _aimed(s) >= 0 or day < float(_guard.get(s * 10 + f, -1.0)) or not _borders(s, f):
 			continue
-		var hold := (TERR_HOLD + TERR_OWN * float(pull[h])) if h >= 0 else TERR_FREE
-		var g := float(t.gain) * TERR_EASE + TERR_RATE * (best - hold) + rng.randf_range(-1.0, 1.0) * TERR_NOISE
-		t.gain = clampf(g, -1.0, 1.0)
-		if float(t.gain) >= 1.0:
-			var to := -1 if rival == -2 else rival
-			if h < 0 and free - 1 < NEUTRAL_SHARE * territory.size():
-				t.gain = 0.6 # held off: the free systems are too few
-				continue
-			_change(s, to)
-			free += (1 if to < 0 else 0) - (1 if h < 0 else 0)
-			held_n = standing()
+		if h < 0 and not free_ok:
+			continue
+		var v := _press(s, f, held_n) + float(t.push[f]) * 2.0
+		v *= 3.0 if h < 0 else 1.0
+		v *= 1.5 if _has_spice(s) else 1.0
+		v *= 1.3 if h >= 0 and h == leader and leader != f else 1.0
+		v *= 2.5 if day - float(_lost.get(f * 1000 + s, -999.0)) < CAMP_LOST else 1.0
+		v *= rng.randf_range(0.6, 1.4)
+		if v > bv:
+			bv = v
+			best = s
+	return best
+
+
+func _tick_territory() -> void:
+	if war_events.size() > 200: # (nobody took them: keep the last ones)
+		war_events = war_events.slice(-100)
+	_pulls_now()
+	var held_n := standing()
+	for s: int in territory:
+		var t: Dictionary = territory[s]
+		for f in 4:
+			t.push[f] = float(t.push[f]) * PUSH_EASE
+	# pushed hard enough, a system becomes an aim (the player's strong hands, a busy trade)
+	for s: int in territory:
+		var t: Dictionary = territory[s]
+		if _aimed(s) >= 0:
+			continue
+		for f in 4:
+			if f != int(t.f) and float(t.push[f]) >= CAMP_PLAYER and campaigns[f].size() < 2 and int(held_n[f]) < LEAD_MAX \
+					and (int(t.f) >= 0 or _free_count() - 1 >= NEUTRAL_SHARE * territory.size()):
+				_start_campaign(f, s)
+				break
+	for f in 4:
+		if campaigns[f].is_empty() and day >= float(_rest[f]):
+			var s := _pick_aim(f, held_n)
+			if s >= 0:
+				_start_campaign(f, s)
+	var aimed := {}
+	for f in 4:
+		for c: Dictionary in campaigns[f].duplicate():
+			var s := int(c.s)
+			var t: Dictionary = territory[s]
+			aimed[s] = true
+			var h := int(t.f)
+			var hold := (TERR_HOLD + TERR_OWN * (float(FAC_K[h]) * float(t.pull[h]) + float(t.push[h]))) if h >= 0 else TERR_FREE
+			var g := float(t.gain) * TERR_EASE + TERR_RATE * (_press(s, f, held_n) + float(t.push[f]) - hold) + CAMP_DRIVE * float(CAMP_K[f]) \
+				+ rng.randf_range(-1.0, 1.0) * CAMP_NOISE
+			t.gain = clampf(g, -1.0, 1.0)
+			if float(t.gain) > TERR_CONTEST:
+				c.hot = true # (contested from here until the campaign ends: no flicker)
+			t.rival = f if bool(c.get("hot", false)) or float(t.gain) > CAMP_SHOW else -1
+			if float(t.gain) >= 1.0 and h < 0 and _free_count() - 1 < NEUTRAL_SHARE * territory.size():
+				t.gain = 0.9 # (held off: the free systems are too few; the campaign runs out)
+			if float(t.gain) >= 1.0:
+				campaigns[f].erase(c)
+				_rest[f] = day + rng.randi_range(CAMP_REST[0], CAMP_REST[1])
+				if h >= 0:
+					_lost[h * 1000 + s] = day
+					for c2: Dictionary in campaigns[h].duplicate(): # the loser turns to win it back
+						if float(territory[int(c2.s)].gain) < 0.3:
+							campaigns[h].erase(c2)
+							territory[int(c2.s)].rival = -1
+					_rest[h] = minf(float(_rest[h]), day)
+				_change(s, f)
+				held_n = standing()
+			elif float(t.gain) <= -0.5 or day >= float(c.until):
+				campaigns[f].erase(c)
+				_rest[f] = day + rng.randi_range(CAMP_REST[0], CAMP_REST[1])
+				_guard[s * 10 + f] = day + CAMP_GUARD
+				if bool(c.get("hot", false)):
+					war_events.append({"kind": "held", "s": s, "to": h, "from": f, "day": day})
+				t.gain = 0.0
+				t.rival = -1
+	for s: int in territory:
+		if not aimed.has(s):
+			var t: Dictionary = territory[s]
+			t.rival = -1
+			t.unrest = false
+			t.gain = float(t.gain) * TERR_EASE
 	for s in _player_push.keys():
 		_player_push[s] = float(_player_push[s]) * PUSH_EASE
 
@@ -756,12 +862,7 @@ func _change(s: int, to: int) -> void:
 	Data.held[s] = to
 	changes += 1
 	var n := Data.system_name(s)
-	if to < 0:
-		news.append("%s breaks from %s" % [n, Data.FACTIONS[was].name])
-	elif was < 0:
-		news.append("%s takes %s" % [Data.FACTIONS[to].name, n])
-	else:
-		news.append("%s takes %s from %s" % [Data.FACTIONS[to].name, n, Data.FACTIONS[was].name])
+	war_events.append({"kind": "broke" if to < 0 else "taken", "s": s, "to": to, "from": was, "day": day})
 	var mine := float(_player_push.get(s, 0.0)) # the player's part in it
 	if mine > 0.15:
 		if was >= 0:
@@ -783,7 +884,12 @@ func contested_by(s: int) -> int:
 	if not territory.has(s):
 		return -1
 	var t: Dictionary = territory[s]
-	return int(t.rival) if int(t.rival) >= 0 and float(t.gain) > TERR_CONTEST else -1
+	var f := _aimed(s)
+	if f >= 0:
+		for c: Dictionary in campaigns[f]:
+			if int(c.s) == s and bool(c.get("hot", false)):
+				return f
+	return -1
 
 
 ## Would good hands sold in system s count for your side? In its own systems, and in a neutral or enemy system it
@@ -845,6 +951,8 @@ func _sway(p: int, q: Dictionary) -> void:
 			t.gain = float(t.gain) - float(sw.amount) # the holder's hold
 		else:
 			t.push[int(sw.f)] = float(t.push[int(sw.f)]) + float(sw.amount)
+			if _aimed(s) == int(sw.f): # (a campaign there: a strong hand moves it at once)
+				t.gain = minf(0.999, float(t.gain) + float(sw.amount) * HAND_GAIN)
 		if int(sw.f) == side:
 			_player_push[s] = float(_player_push.get(s, 0.0)) + float(sw.amount)
 	var holder := Data.system_faction(s) # reputation: sets sold at a faction's port please it
@@ -1811,6 +1919,8 @@ func act(f: int, what: String, seen: bool, s := -1) -> bool:
 				t.gain = float(t.gain) + CONVOY_PUSH
 			else:
 				t.push[f] = maxf(0.0, float(t.push[f]) - CONVOY_PUSH)
+	if seen and s >= 0 and Data.imperial_system(s):
+		bounty += 0.5 # (seen in the Emperor's space: imperial law puts a price on you too)
 	if not seen:
 		return false
 	if f < 0:
@@ -1976,11 +2086,11 @@ func pirate_hand(n: int) -> int:
 	return book_new("pirate", cards)
 
 
-## A port where pirates sell: nobody's (unclaimed, Sol, the throne's own count as lawful).
+## A port where pirates sell: nobody's (the Emperor's Sol and Corith count as lawful).
 static func lawless_port(near: Vector3) -> int:
 	var best := -1
 	for p in Data.markets():
-		if Data.planet_faction(p) >= 0 or Data.system_name(Data.planet_system(p)) == "Corith":
+		if Data.planet_faction(p) >= 0 or Data.imperial_system(Data.planet_system(p)):
 			continue
 		if best < 0 or Data.planet_pos(p).distance_to(near) < Data.planet_pos(best).distance_to(near):
 			best = p
