@@ -78,6 +78,43 @@ func _run() -> void:
 	await _frames(60)
 	var drawn := c.model.draws - d0
 	print("DRAWS %d of 60 frames at rest" % drawn)
+	# the glass as the dock key and the plate (leave) standing over it: both up in orbit after undocking
+	_check("dock glass", c.dock_on == (main.near_planet >= 0), "near %d" % main.near_planet)
+	_check("plate up", c.plate_on == main.can_leave() and c.plate_on, "can leave %s" % main.can_leave())
+	var pr: Rect2 = c.plate_rect()
+	var gtop := INF
+	for i in 48:
+		var a := TAU * i / 48.0
+		gtop = minf(gtop, (c.strip().position + c._glass["c"] + (c._glass["u"] * cos(a) + c._glass["v"] * sin(a)) * 1.5).y)
+	var sc: float = root.get_final_transform().get_scale().x
+	print("PLATE %.0fx%.0f px, its foot %.0f, the glass's touch from %.0f (cut at %.0f), the ship at %.0f%% down" % [
+		pr.size.x * sc, pr.size.y * sc, pr.end.y * sc, gtop * sc, (pr.end.y + Console.PLATE_GAP) * sc,
+		100.0 * main.cam.unproject_position(main.ship.global_position).y / c.size.y])
+	_check("plate size", pr.size.x * sc >= 52.0 and pr.size.y * sc >= 52.0)
+	# the fuel bubble: its touch at least 48 px across, clear of the lever's band
+	var bb: FuelBubble = c.bubble
+	var grip: Vector2 = c.point("FoldGrip") if c.model.has_part("FoldGrip") else c.point("FoldLever")
+	print("BUBBLE r %.0f px, touch %.0f px across, centre %.0f above the strip, %.0f px from the lever's grip" % [
+		bb.radius * sc, bb.reach() * 2.0 * sc, (c.strip().position.y - bb.centre.y) * sc, bb.centre.distance_to(grip) * sc])
+	_check("bubble touch", bb.reach() * 2.0 * sc >= 48.0)
+	_check("bubble clear of lever", bb.centre.distance_to(grip) > bb.reach() + Console.R_LEVER * c.model.px_per_metre() * 0.5,
+		"%.0f" % bb.centre.distance_to(grip))
+	await _tap(3, bb.centre)
+	_check("bubble pick", bb.picking or main.run.burnable().is_empty())
+	await _tap(3, bb.centre)
+	_check("bubble pick closes", not bb.picking)
+	await _shot("dock_plate")
+	# a tap in the gap between them does nothing; the plate leaves (and folds away); the glass turns back
+	await _tap(2, Vector2(pr.get_center().x, pr.end.y + Console.PLATE_GAP * 0.5))
+	_check("gap", main.state == Main.S.FLY and main._leaving < 0)
+	_touch(2, pr.get_center(), true)
+	await _frames(2)
+	_touch(2, pr.get_center(), false)
+	if clip:
+		await _rec("plate_fold", 60)
+	await _frames(300)
+	_check("plate leaves", main._leaving >= 0 or not main.ship.sphere, "sphere %s" % main.ship.sphere)
+	_check("both down", not c.dock_on and not c.plate_on, "dock %s plate %s" % [c.dock_on, c.plate_on])
 	var px := c.model.px_per_metre()
 	# the stick: push up and right
 	var home := c.point("Stick")
@@ -182,11 +219,36 @@ func _run() -> void:
 	var at: Vector2 = c.strip().position + c._glass["c"] + c._glass["u"] * g.x + c._glass["v"] * g.y
 	await _tap(7, at)
 	_check("hail reply", not c.screen.hailing)
-	# orbit: put the ship by the nearest market world
+	# flying in to a world: the glass turns into the dock key (a tap in its first moment docks nothing), the plate
+	# rises as the orbit catches the ship, and a tap on the glass docks
 	var ps: Array = Data.markets()
 	var p: int = ps[0] if ps.size() > 0 else 0
-	main.ship.position = Data.planet_pos(p) + Vector3(Data.planet_radius(p) + 15.0, 0, 0)
+	var pc: Vector3 = Data.planet_pos(p)
+	var dir: Vector3 = main.ship.position - pc
+	dir.y = 0.0
+	dir = dir.normalized() if dir.length() > 1.0 else Vector3.RIGHT
+	main.ship.position = pc + dir * (Data.planet_radius(p) + main.orbit_reach + 60.0)
+	main.ship.heading = atan2(dir.x, dir.z)
+	main.ship.speed = 0.0
+	c.stick.value = Vector2(0, 1)
+	var n := 0
+	while not c.dock_on and n < 600:
+		n += 1
+		if clip and n > 0:
+			await _rec("dock_in", 1, n)
+		else:
+			await process_frame
+	_touch(8, c.point("Screen"), true)
+	await _frames(2)
+	_touch(8, c.point("Screen"), false)
+	await _frames(2)
+	_check("dock grace", main.state == Main.S.FLY and c.dock_on, "after %d frames" % n)
+	c.stick.value = Vector2.ZERO
+	if clip:
+		for i in 90:
+			await _rec("dock_in", 1, n + 4 + i)
 	await _frames(200)
+	_check("plate in orbit", c.plate_on and c.dock_on)
 	await _shot("orbit")
 	print("POPS top %.0f strip top %.0f (in orbit: %s)" % [c.top(), c.strip().position.y, main.ship.sphere])
 	# memory: the console's own textures and targets
@@ -200,10 +262,24 @@ func _run() -> void:
 		c.model.lay_out(s.size, k, c.wide())
 		var t := Vector2(c.model.size)
 		var target := t.x * t.y * 8.0 / 1048576.0 # colour RGBA8 + depth 24/8, no MSAA
-		print("MEM at %.2f px a unit: target %dx%d %.2f MB, atlas %.2f MB, screen %.2f MB, total %.2f MB" % [
-			k, t.x, t.y, target, atlas_mb, scr, target + atlas_mb + scr])
+		var tp := Vector2(c.model._top.size)
+		var top_mb := tp.x * tp.y * 8.0 / 1048576.0 # (the plate's picture above the strip: only while it is out)
+		print("MEM at %.2f px a unit: target %dx%d %.2f MB, atlas %.2f MB, screen %.2f MB, plate %dx%d %.2f MB, total %.2f MB" % [
+			k, t.x, t.y, target, atlas_mb, scr, tp.x, tp.y, top_mb, target + atlas_mb + scr + top_mb])
+	await _tap(8, c.point("Screen"))
+	await _frames(20)
+	_check("dock tap", main.state != Main.S.FLY or main._land >= 0, "state %d" % main.state)
 	print("FAILS %d" % fails)
 	quit()
+
+
+# Saves frames to a clip folder: n frames from now (every frame), named from `at`.
+func _rec(name: String, n: int, at := -1) -> void:
+	var dir := "%s/clip_%s" % [out, name]
+	DirAccess.make_dir_recursive_absolute(dir)
+	for i in n:
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("%s/f%04d.png" % [dir, (at if at >= 0 else 0) + i])
 
 
 func _clip(name: String, finger: int, home: Vector2, px: float) -> void:

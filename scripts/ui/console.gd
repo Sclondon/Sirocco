@@ -13,8 +13,13 @@ extends Control
 ##   thrust, which way is the turn); let go and it coasts to a stop. A touch anywhere left of the centre shelf takes it.
 ## - The centre, always there: the round glass (scanner, course, hails: ConsoleScreen; its touches go there), the
 ##   collar's lamps round it (hull, fuel, fold), and under it the chart key (the model's "Chart") and the ship-viewer
-##   key ("View"), always lit. Landing and leaving orbit are FlightPops: buttons that pop up over the glass and the
-##   stick only when they can be used.
+##   key ("View"), always lit. **The glass is the dock key** (the user, 2026-12-23: "Your radar screen should just turn
+##   into the dock button on screen"): while you can dock, the scanner closes into the dock symbol in teal, the collar
+##   catches teal, and a tap anywhere on glass or collar docks (`dock_on`; held `DOCK_HOLD` past the edge of reach, taps
+##   in the first `DOCK_GRACE` ignored, a hail on the glass first). **Leave is a plate of the desk** (the user, same
+##   day: "The leave button then instead should pop up above the radar, and not just a disembodied button but like a
+##   digetic panel pops up out of rhe controls"): out of a slot behind the collar, standing over the glass while you
+##   can leave (`ConsoleModel.show_plate`). FlightPops' land and leave buttons are retired (kept, never asked for).
 ## - The rack (right): one socket per kind of module (ShipModules.SOCKETS); what the ship has fitted fills them
 ##   (ShipModules.fit), blank covers the rest, and what doesn't fit becomes a button on the glass. Today: the fire
 ##   button (guns; the rest of the rack is its touch), the fold lever (flip it up to charge and engage, bring it back
@@ -43,6 +48,25 @@ var _lever_from := Vector2.ZERO
 var _stick_from := Vector2.ZERO
 var _press := {"Chart": 0.0, "View": 0.0, "Launch": 0.0}
 var pops: FlightPops
+## The glass as the dock key: on while docking can be done (held DOCK_HOLD after it can't), _dock_k its 0..1 change.
+const DOCK_TIME := 0.25
+const DOCK_HOLD := 0.5
+const DOCK_GRACE := 0.2
+var dock_on := false
+var _dock_k := 0.0
+var _dock_lost := 0.0
+var _dock_since := 9.0
+var _dock_press := 0.0
+var _dock_pulse := -1.0
+## The plate behind the radar (leave): up in PLATE_UP s with a small overshoot, its face flickering on; down in
+## PLATE_DOWN s, face off first. plate_on while it applies; _plate_t 0..1 its travel.
+const PLATE_UP := 0.4
+const PLATE_DOWN := 0.3
+const PLATE_GAP := 20.0 # canvas units (~11 px on a 390 phone) kept between the plate's touch area and the glass's
+var plate_on := false
+var _plate_t := 0.0
+var _plate_full := 0.0
+var _plate_press := 0.0
 var _laid := ""
 var _glass := {}
 
@@ -64,6 +88,9 @@ func _ready() -> void:
 	add_child(screen)
 	pops = FlightPops.new()
 	add_child(pops)
+	bubble = FuelBubble.new()
+	bubble.console = self
+	add_child(bubble)
 	ShipModules.hook("guns", func() -> bool: return main.state == Main.S.FLY,
 		func() -> void: fire.held = true, func() -> void: fire.held = false)
 	ShipModules.hook("fold", func() -> bool: return main.fold != null and (_engaged() or main.fold.available()),
@@ -244,8 +271,134 @@ func _process(delta: float) -> void:
 	var flying := main != null and main.state == Main.S.FLY
 	# the pop-ups stand on the glass's top rim and the stick's head
 	var g_top: Vector2 = strip().position + _glass["c"] - _glass["v"]
-	pops.step(delta, flying and _can_dock(), g_top, flying and _can_leave(), point("StickTop"), unit())
+	pops.step(delta, false, g_top, false, point("StickTop"), unit()) # (retired: the glass docks, the plate leaves)
+	_step_plate(delta, flying)
+	_step_dock(delta, flying)
+	_step_tanks(delta)
 	screen.step(delta)
+
+
+# The plate rising out of the desk behind the radar while leaving applies, and folding away.
+func _step_plate(delta: float, flying: bool) -> void:
+	plate_on = flying and _can_leave()
+	var t0 := _plate_t
+	_plate_t = move_toward(_plate_t, 1.0 if plate_on else 0.0, delta / (PLATE_UP if plate_on else PLATE_DOWN))
+	_plate_full = _plate_full + delta if plate_on and _plate_t >= 1.0 else 0.0
+	_plate_press = move_toward(_plate_press, 0.0, delta * 4.0)
+	var pos := _back(_plate_t) if plate_on else smoothstep(0.0, 1.0, _plate_t)
+	var face := 0.0
+	if plate_on and _plate_t > 0.75: # (its face flickers on as it settles)
+		face = 1.0 if _plate_full > 0.18 else (1.0 if fmod(Time.get_ticks_msec() * 0.001, 0.09) < 0.05 else 0.25)
+	model.show_plate(pos, clampf(_plate_t * 3.0, 0.0, 1.0), face, _plate_press)
+	if _plate_t > 0.0 or t0 > 0.0:
+		queue_redraw()
+
+
+# The gauge tubes over the fold lever (the user, 2026-12-23: "Shield health and fuel should have dedicated panels
+# gauges above the hyperjump toggle", then "I think you should only have a shield gauge its just about protecting the
+# cards, if you get hit without shields thats it"). Levels move smoothly; a drop (a hit) flickers the glass and jolts
+# the level past where it lands; under LOW it pulses red; the shield empty goes dark with a crack of light, then its
+# crack pulses red (the next hit is the last). Fuel shows dimmer the part a fold to the set course would burn.
+const LOW := 0.25
+var _tank := {"Shield": 1.0}
+var _tank_jolt := {"Shield": 0.0}
+var _tank_flick := {"Shield": 0.0}
+var bubble: FuelBubble # the fuel gauge: FuelBubble, drawn in 2D over the desk's claw
+var _crack_flash := 0.0
+var _was_empty := false
+
+
+func _step_tanks(delta: float) -> void:
+	var want := {"Shield": 1.0}
+	var keep := 2.0
+	if main != null and main.run != null:
+		var r: RunState = main.run
+		if r.has_method("shield_max"):
+			want["Shield"] = clampf(float(r.get("shield")) / maxf(float(r.call("shield_max")), 0.01), 0.0, 1.0)
+	if bubble != null and model.has_part("Bubble"):
+		var bc := point("Bubble")
+		bubble.step(delta, bc, point("BubbleRim").distance_to(bc), main)
+	var t := Time.get_ticks_msec() * 0.001
+	var tubes := {}
+	for nm: String in _tank:
+		var w: float = want[nm]
+		if w < _tank[nm] - 0.03: # (a hit, or a gulp: jolt past and flicker)
+			_tank_jolt[nm] = minf(0.08, (_tank[nm] - w) * 0.5)
+			_tank_flick[nm] = 0.35
+			_tank[nm] = w
+		else:
+			_tank[nm] = move_toward(_tank[nm], w, delta * (0.6 + 2.0 * absf(w - _tank[nm])))
+		_tank_jolt[nm] = move_toward(_tank_jolt[nm], 0.0, delta * 0.4)
+		_tank_flick[nm] = maxf(0.0, _tank_flick[nm] - delta)
+		var lv := maxf(0.0, _tank[nm] - _tank_jolt[nm])
+		var col: Color = ConsoleModel.TANK_COL[nm]
+		var b := 1.3
+		if lv < LOW:
+			var pulse := 0.5 + 0.5 * sin(t * 7.0)
+			col = col.lerp(ConsoleModel.TANK_LOW, 0.4 + 0.6 * pulse)
+			b = 1.0 + 0.6 * pulse
+		if _tank_flick[nm] > 0.0:
+			b *= 0.35 if fmod(t, 0.08) < 0.04 else 1.6
+		tubes[nm] = [lv, keep if nm == "Fuel" else 2.0, col, b]
+	var empty: bool = _tank["Shield"] <= 0.001
+	if empty and not _was_empty:
+		_crack_flash = 0.3
+	_was_empty = empty
+	_crack_flash = maxf(0.0, _crack_flash - delta)
+	var crack := 0.0
+	if empty:
+		crack = 0.55 + 0.45 * sin(t * 6.0)
+		tubes["Shield"][2] = ConsoleModel.TANK_LOW # (dark glass, its crest red and pulsing)
+		tubes["Shield"][3] = 0.4 + 0.5 * (0.5 + 0.5 * sin(t * 6.0))
+	if _crack_flash > 0.0:
+		crack = 3.0 * _crack_flash / 0.3 + crack
+	model.show_tanks(tubes, crack)
+
+
+# Rises past its stand a little and settles (easeOutBack).
+func _back(t: float) -> float:
+	var c := 1.4
+	var u := t - 1.0
+	return 1.0 + (c + 1.0) * u * u * u + c * u * u
+
+
+## The plate's touch area on the screen (empty while it is down or folding).
+func plate_rect() -> Rect2:
+	if not plate_on or _plate_t < 0.7:
+		return Rect2()
+	var r := model.plate_rect()
+	return Rect2(r.position + strip().position, r.size)
+
+
+# The glass turning into the dock key and back.
+func _step_dock(delta: float, flying: bool) -> void:
+	var want := flying and _can_dock() and not screen.hailing
+	var was := dock_on
+	if want:
+		_dock_lost = 0.0
+		dock_on = true
+	elif not flying or screen.hailing:
+		dock_on = false
+	elif dock_on:
+		_dock_lost += delta
+		if _dock_lost >= DOCK_HOLD:
+			dock_on = false
+	if dock_on != was:
+		_dock_since = 0.0
+		_dock_pulse = 0.0 if dock_on else -1.0
+	_dock_since += delta
+	var k0 := _dock_k
+	_dock_k = move_toward(_dock_k, 1.0 if dock_on else 0.0, delta / DOCK_TIME)
+	if _dock_pulse >= 0.0:
+		_dock_pulse += delta
+		if _dock_pulse > 1.2:
+			_dock_pulse = -1.0
+	var p0 := _dock_press
+	_dock_press = move_toward(_dock_press, 0.0, delta * 5.0)
+	screen.dock_k = _dock_k
+	screen.dock_pulse = _dock_pulse
+	if _dock_k > 0.0 or k0 > 0.0 or p0 > 0.0:
+		queue_redraw()
 
 
 func _can_dock() -> bool:
@@ -270,7 +423,18 @@ func _input(event: InputEvent) -> void:
 	var px := model.px_per_metre()
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
+		if bubble != null and bubble.touch(t.index, t.position, t.pressed, main,
+				point("FoldGrip") if model.has_part("FoldGrip") else Vector2.INF):
+			get_viewport().set_input_as_handled()
+			return
 		if t.pressed:
+			var pr := plate_rect()
+			if pr.has_area() and pr.grow(4.0).has_point(t.position):
+				_plate_press = 1.0
+				if _can_leave():
+					main.leave_orbit()
+				get_viewport().set_input_as_handled()
+				return
 			var pop := pops.hit(t.position)
 			if pop != "":
 				if pop == "land" and _can_dock():
@@ -338,7 +502,16 @@ func _touch(index: int, at: Vector2, px: float) -> bool:
 	# the glass and its collar (a tap on the collar counts at the glass's edge)
 	var g := on_glass(at)
 	if g.length() < 1.5:
+		var pr := plate_rect()
+		if pr.has_area() and at.y < pr.end.y + PLATE_GAP:
+			return true # (the gap between the plate and the glass: neither)
 		g = g.limit_length(1.0)
+		var on_screen := (g * 0.5 + Vector2(0.5, 0.5)) * Vector2(ConsoleScreen.SIZE)
+		if dock_on and _dock_k > 0.5 and not screen.hailing and not screen.on_module(on_screen):
+			if _dock_since >= DOCK_GRACE and _can_dock(): # (a tap meant for the radar as it turned docks nothing)
+				_dock_press = 1.0
+				main.dock_near()
+			return true
 		if screen.press(index, (g * 0.5 + Vector2(0.5, 0.5)) * Vector2(ConsoleScreen.SIZE)):
 			_screen_touches[index] = true
 		return true
@@ -390,16 +563,46 @@ func _draw() -> void:
 	for p in model.pieces():
 		var r: Rect2 = p[1]
 		draw_texture_rect_region(tex, Rect2(r.position + s.position, r.size), p[0])
+	for top: Array in model.top_pieces(): # (the plate and the gauges standing above the strip: their own little picture)
+		var tr: Rect2 = top[2]
+		draw_texture_rect_region(top[0], Rect2(tr.position + s.position, tr.size), top[1])
 	# the glass: the screen's picture laid on the glass's own triangles as drawn
 	if not _glass.is_empty():
 		var pts := PackedVector2Array()
+		var gc: Vector2 = _glass["c"] + s.position
+		var sink := 1.0 - 0.05 * _dock_press # (pressed, the glass sinks a little)
 		for q: Vector2 in _glass["points"]:
-			pts.append(q + s.position)
+			pts.append(gc + (q + s.position - gc) * sink)
 		var cols := PackedColorArray()
 		cols.resize(pts.size())
 		cols.fill(Color.WHITE)
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _glass["index"], pts, cols, _glass["uvs"],
 			PackedInt32Array(), PackedFloat32Array(), screen.get_texture().get_rid())
+		if _dock_k > 0.0:
+			_draw_collar(gc, sink)
+
+
+# The collar catching teal while the glass is the dock key (an ellipse round the glass as drawn, a slow breath, and a
+# ring going out once when it turns).
+func _draw_collar(gc: Vector2, sink: float) -> void:
+	var u: Vector2 = _glass["u"] * sink
+	var v: Vector2 = _glass["v"] * sink
+	var e := smoothstep(0.0, 1.0, _dock_k)
+	var breath := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.004)
+	var w := maxf(2.0, u.length() * 0.07)
+	for ring in [[1.09, Color(ConsoleScreen.STATION, 0.75 * e * breath), w], [1.16, Color(ConsoleScreen.STATION, 0.25 * e * breath), w * 1.6]]:
+		var pts := PackedVector2Array()
+		for i in 49:
+			var a := TAU * i / 48.0
+			pts.append(gc + (u * cos(a) + v * sin(a)) * float(ring[0]))
+		draw_polyline(pts, ring[1], ring[2], true)
+	if _dock_pulse >= 0.0:
+		var p := _dock_pulse / 1.2
+		var pts := PackedVector2Array()
+		for i in 49:
+			var a := TAU * i / 48.0
+			pts.append(gc + (u * cos(a) + v * sin(a)) * (1.1 + 0.35 * p))
+		draw_polyline(pts, Color(ConsoleScreen.STATION, 0.6 * (1.0 - p)), w * (1.0 - 0.6 * p), true)
 
 
 ## The overlay key's symbol, carved in the model (agreed with the overlay's owner, 2026-12-23): its routes

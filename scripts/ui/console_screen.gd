@@ -49,6 +49,10 @@ var _mod_icons: Array[Control] = [] # their symbols, dimmed each frame while the
 var _held := {} # touch index -> module id (held buttons)
 var _pressed := {} # module id -> 0..1 (a flash when pressed)
 var _built := ""
+## The glass as the dock key (Console._step_dock): 0..1 how far the scanner has closed into the dock symbol, and
+## the seconds into its one pulse (-1 none).
+var dock_k := 0.0
+var dock_pulse := -1.0
 
 
 func _init() -> void:
@@ -260,6 +264,41 @@ func _draw_scan() -> void:
 		if k < _mod_icons.size() and is_instance_valid(_mod_icons[k]):
 			_mod_icons[k].modulate.a = 1.0 if live else 0.22
 	_scanner(SCAN_C, SCAN_R)
+	_draw_dock()
+
+
+## Is this place on the glass (screen units) one of the overflow module buttons?
+func on_module(at: Vector2) -> bool:
+	for p in _mod_at:
+		if p.distance_to(at) < MOD_R * 1.8:
+			return true
+	return false
+
+
+# The scanner closing into the dock symbol: a sweep round from the top covering it, then the symbol large in teal on
+# a teal glow, a soft breath, one pulse going out as it turns.
+func _draw_dock() -> void:
+	if dock_k <= 0.0:
+		return
+	var c := SCAN_C
+	var r := SCAN_R + 10.0
+	var e := smoothstep(0.0, 1.0, dock_k)
+	if e >= 0.999:
+		face.draw_circle(c, r, BG)
+	else:
+		var pts := PackedVector2Array([c])
+		for i in 49:
+			var a := -PI * 0.5 + TAU * e * i / 48.0
+			pts.append(c + Vector2(cos(a), sin(a)) * r)
+		face.draw_colored_polygon(pts, BG)
+	var breath := 0.8 + 0.2 * sin(Time.get_ticks_msec() * 0.004)
+	face.draw_circle(c, r, Color(STATION, 0.13 * e * breath))
+	face.draw_arc(c, r, 0.0, TAU, 64, Color(STATION, 0.85 * e), 6.0, true)
+	if dock_pulse >= 0.0:
+		var p := dock_pulse / 1.2
+		face.draw_arc(c, r * (1.0 + 0.3 * p), 0.0, TAU, 64, Color(STATION, 0.6 * (1.0 - p)), 8.0 * (1.0 - p) + 1.0, true)
+	var s := r * 1.35 * (0.55 + 0.45 * e)
+	FlightGlyphs.draw(face, FlightGlyphs.LAND, Rect2(c - Vector2(s, s) * 0.5, Vector2(s, s)), Color(STATION, e))
 
 
 func _scanner(c: Vector2, rad: float) -> void:

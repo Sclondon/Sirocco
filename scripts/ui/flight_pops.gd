@@ -5,6 +5,9 @@ extends Control
 ## which places them each frame and hands them its touches first. Not part of the console's model (a new console is
 ## being designed), so they keep their own look: the panel kit's main teal plate for land, a bronze one for leave.
 ##
+## RETIRED 2026-12-23, kept, never asked for (Console passes false for both): the user, "Your radar screen should just
+## turn into the dock button on screen", then "The leave button then instead should pop up above the radar, and not
+## just a disembodied button but like a digetic panel pops up out of rhe controls" (Console._step_dock, the desk's plate).
 ## - Land, centred over the radar screen, only while you can land or dock (Console._can_dock), the same symbol over a
 ##   world's port and at a station. It pulses once when it comes up.
 ## - Leave, over the stick, only in orbit (Main.can_leave).

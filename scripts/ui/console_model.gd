@@ -40,7 +40,14 @@ const FIRE_REST := Color(0.55, 0.07, 0.02)
 const FIRE_HELD := Color(1.3, 0.33, 0.08)
 const FOLD_GLOW := Color(0.55, 0.35, 1.0)
 const KEY_GLOW := Color(0.1, 0.45, 0.42)
-const GAUGES := {"Hull": Color(1.0, 0.55, 0.15), "Fuel": Color(1.0, 0.9, 0.6), "Fold": Color(0.55, 0.35, 1.0)}
+const GAUGES := {"Fold": Color(0.55, 0.35, 1.0)} # (the collar keeps the fold's charge; hull and fuel moved to the tubes)
+## The gauge tubes over the fold lever (tools/build_console_v4.py "Tanks"): the shield, large, and fuel (the spice).
+const TANK_COL := {"Shield": Color(0.42, 0.78, 1.0)} # (fuel is the bubble: FuelBubble, drawn in 2D)
+const TANK_LOW := Color(1.0, 0.12, 0.06)
+const TANKS_WIDE := 1.35 # held sideways the desk is drawn small: the gauges stand this much larger
+const TANKS_SHIFT := 0.5 # m to the right held sideways
+var _tanks: Node3D
+var _tanks_rest := Transform3D()
 const HULL_LOW := Color(1.0, 0.15, 0.06)
 ## Keys that are always usable (never dimmed): the chart and the ship viewer.
 const ALWAYS := ["Chart", "View"]
@@ -66,6 +73,25 @@ var _last := {} # what was drawn last: a key per part, so a frame is drawn only 
 var _dirty := true
 ## Frames asked for so far (for checks: the desk is drawn only when something on it changed).
 var draws := 0
+## The plate behind the radar (tools/build_console_v4.py "Plate"): moved between PlateLo (folded under the desk) and
+## PlateHi (standing over the glass); the shutter over its slot opens first. While it stands, the part above the strip is
+## drawn by a second small picture (_top: the same world, a camera with the desk camera's lens shifted up over just the
+## centre shelf), updated only when the desk draws and only while the plate is out.
+const SHUTTER_OPEN := -1.83 # radians about the hinge
+const PLATE_SINK := 0.07    # m it gives when pressed
+const PLATE_LIT := Color(1.0, 0.62, 0.2) * 1.5
+const TOP_K := 0.36         # the picture above the strip: this share of the strip's height (held sideways TOP_K_WIDE)
+const TOP_K_WIDE := 0.56
+const PLATE_WIDE := 1.4     # held sideways the desk is drawn small: the plate stands this much larger (52 px or more)
+var _plate: Node3D
+var _plate_lo := Transform3D()
+var _plate_hi := Transform3D()
+var _shutter: Node3D
+var _shutter_rest := Transform3D()
+var _plate_pos := 0.0
+var _top: SubViewport
+var _top_cam: Camera3D
+var _top_rect := Rect2() # in the upright view (canvas units): above the strip, over the centre shelf
 
 
 func _init() -> void:
@@ -94,6 +120,27 @@ func _init() -> void:
 	for named in ["Chart", "View", "Launch"]:
 		var k := _node(named)
 		_keys[named] = [k, k.transform]
+	_plate = _node("Plate")
+	if _plate != null:
+		_plate_hi = _node("PlateHi").transform
+		_plate_lo = _node("PlateLo").transform
+		_plate.transform = _plate_lo
+		_shutter = _node("PlateShutter")
+		_shutter_rest = _shutter.transform
+	_tanks = _node("Tanks")
+	if _tanks != null:
+		_tanks_rest = _tanks.transform
+	_top = SubViewport.new() # (no world of its own: it shares this one)
+	_top.transparent_bg = true
+	_top.msaa_3d = Viewport.MSAA_DISABLED
+	_top.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_top.size = Vector2i(2, 2)
+	_top_cam = Camera3D.new()
+	_top_cam.projection = Camera3D.PROJECTION_FRUSTUM
+	_top_cam.keep_aspect = Camera3D.KEEP_WIDTH
+	_top.add_child(_top_cam)
+	add_child(_top)
+	_top_cam.current = true
 	_paint()
 
 
@@ -110,6 +157,7 @@ func _paint() -> void:
 		if mesh == _screen:
 			continue
 		var own := mesh.name.ends_with("Glow") or mesh.name.ends_with("Sign") or mesh.name.begins_with("Gauge")
+		var tank := String(mesh.name).trim_prefix("Gauge").trim_suffix("Glow")
 		for s in mesh.mesh.get_surface_count():
 			var named := mesh.mesh.surface_get_material(s).resource_name
 			var m: ShaderMaterial = shared.get(named)
@@ -123,6 +171,8 @@ func _paint() -> void:
 			mesh.set_surface_override_material(s, m)
 			if own:
 				(_glows.get_or_add(String(mesh.name), []) as Array).append(m)
+			if TANK_COL.has(tank) and _node("Tank%sLo" % tank) != null: # (its level: the shader's cut, set once in the tree)
+				_fills.append([m, mesh, _node("Tank%sLo" % tank), _node("Tank%sHi" % tank)])
 
 
 ## Is there a part of this name (a module ShipModules can fit)?
@@ -165,6 +215,115 @@ func lay_out(strip: Vector2, px_per_unit: float, wide: bool) -> void:
 	_dirty = true
 	cut_l = _flat(SEAM_L).x
 	cut_r = _flat(SEAM_R).x
+	if _tanks != null:
+		_tanks.transform = _tanks_rest.scaled_local(Vector3.ONE * (TANKS_WIDE if split else 1.0))
+		if split: # (and moved out over the rack's piece, clear of the seam)
+			_tanks.position.x += TANKS_SHIFT
+	_lay_top()
+
+
+# The picture above the strip: from the centre shelf's left seam to the right end (the plate and the gauges), TOP_K
+# of the strip high, through a camera with the desk camera's own lens shifted, so its foot meets the strip's top
+# exactly. Drawn only when the desk is.
+func _lay_top() -> void:
+	if _plate == null:
+		return
+	var k := Vector2(size) / _view
+	var e := ceilf(_view.y * (TOP_K_WIDE if split else TOP_K))
+	_top_rect = Rect2(cut_l, -e, _view.x - cut_l, e)
+	var want := Vector2i(maxi(int(_top_rect.size.x * k.x), 8), maxi(int(e * k.y), 8))
+	_top.size = want
+	var near := _camera.near
+	var p := 2.0 * near * tan(deg_to_rad(_camera.fov) * 0.5) / float(size.y) # (near-plane metres a pixel)
+	_top_cam.global_transform = _camera.global_transform
+	_top_cam.near = near
+	_top_cam.far = _camera.far
+	_top_cam.size = want.x * p
+	_top_cam.frustum_offset = Vector2((cut_l * k.x + want.x * 0.5 - size.x * 0.5) * p, (size.y * 0.5 + want.y * 0.5) * p)
+
+
+## The plate: pos 0 folded .. 1 standing (a little past while it overshoots), the shutter 0 shut .. 1 open, its face
+## 0 dark .. 1 lit, pressed 0..1. Draws a frame only when it changed.
+func show_plate(pos: float, shutter: float, face: float, pressed: float) -> void:
+	if _plate == null:
+		return
+	var o := _plate_lo.origin.lerp(_plate_hi.origin, pos)
+	var b := _plate_lo.basis.get_rotation_quaternion().slerp(_plate_hi.basis.get_rotation_quaternion(), clampf(pos, 0.0, 1.0))
+	var n := Vector3(0.0, 0.46, 0.89) # (its face's normal, toward the camera)
+	var t := Transform3D(Basis(b).scaled(Vector3.ONE * (PLATE_WIDE if split else 1.0)), o - n * PLATE_SINK * pressed)
+	var sh := _shutter_rest * Transform3D(Basis(Vector3.RIGHT, SHUTTER_OPEN * shutter), Vector3.ZERO)
+	var was_up := _plate_pos > 0.0
+	if t.is_equal_approx(_plate.transform) and sh.is_equal_approx(_shutter.transform) and _last.get("plate_face", -1.0) == snappedf(face, 0.01):
+		return
+	_plate.transform = t
+	_shutter.transform = sh
+	_plate_pos = pos
+	_last["plate_face"] = snappedf(face, 0.01)
+	for m: ShaderMaterial in _glows.get("PlateGlow", []):
+		m.set_shader_parameter(&"glow", PLATE_LIT * face)
+	if (pos > 0.0) != was_up:
+		_lay_top()
+	_dirty = true
+	render_target_update_mode = SubViewport.UPDATE_ONCE
+	draws += 1
+	_dirty = false
+	_top.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+## The picture above the strip (the plate, the gauges): [[texture, region (its pixels), rect in the strip (canvas
+## units)]], held sideways one for the centre piece and one for the right.
+func top_pieces() -> Array:
+	if _plate == null and _tanks == null:
+		return []
+	var r := _top_rect
+	var tex := _top.get_texture()
+	var k := float(_top.size.x) / maxf(r.size.x, 1.0)
+	var ph := float(_top.size.y)
+	if not split:
+		return [[tex, Rect2(0.0, 0.0, _top.size.x, ph), r]]
+	var w := cut_r - cut_l
+	return [[tex, Rect2(0.0, 0.0, w * k, ph), Rect2(_strip.x * 0.5 - w * 0.5, r.position.y, w, r.size.y)],
+		[tex, Rect2(w * k, 0.0, (r.size.x - w) * k, ph), Rect2(_strip.x - (_view.x - cut_r), r.position.y, r.size.x - w, r.size.y)]]
+
+
+## The gauge tubes: per tube ("Shield", "Fuel") [level 0..1, kept 0..1 (fuel: what stays after the set course's fold),
+## colour, brightness]; crack 0..1 the shield's glass crack lit. Sets the shader only; show_state draws.
+func show_tanks(tubes: Dictionary, crack: float) -> void:
+	for f: Array in _fills: # (the tubes' axes in their meshes' own space: now that the model is in the tree)
+		var inv := (f[1] as Node3D).global_transform.affine_inverse()
+		var a: Vector3 = inv * (f[2] as Node3D).global_position
+		(f[0] as ShaderMaterial).set_shader_parameter(&"fill_a", a)
+		(f[0] as ShaderMaterial).set_shader_parameter(&"fill_d", inv * (f[3] as Node3D).global_position - a)
+	_fills.clear()
+	for nm: String in tubes:
+		var row: Array = tubes[nm]
+		for m: ShaderMaterial in _glows.get("Gauge%sGlow" % nm, []):
+			m.set_shader_parameter(&"fill", float(row[0]))
+			m.set_shader_parameter(&"fill_keep", float(row[1]))
+		_tank_glow["Gauge%sGlow" % nm] = (row[2] as Color) * float(row[3])
+		_tank_glow["Gauge%sSign" % nm] = (row[2] as Color) * 0.7 * clampf(float(row[3]), 0.3, 1.5)
+		_tank_glow["k" + nm] = Vector2(snappedf(row[0], 0.004), snappedf(row[1], 0.004))
+	_tank_glow["GaugeCrackGlow"] = TANK_LOW * 1.6 * crack
+	var ck := _node("GaugeCrackGlow")
+	if ck != null and ck.visible != (crack > 0.0): # (the crack is there only while the shield is down)
+		ck.visible = crack > 0.0
+		_dirty = true
+
+
+var _tank_glow := {}
+var _fills: Array = [] # [material, mesh, lo, hi] waiting for the tree
+
+
+## The plate's face as drawn (strip canvas units; above the strip it is negative): its touch area.
+func plate_rect() -> Rect2:
+	var mi := _node("PlateBody") as MeshInstance3D
+	if mi == null:
+		return Rect2()
+	var box := mi.global_transform * mi.get_aabb()
+	var r := Rect2(to_strip(box.position), Vector2.ZERO)
+	for i in 8:
+		r = r.expand(to_strip(box.get_endpoint(i)))
+	return r
 
 
 # A place in the little world as drawn in the upright view (canvas units).
@@ -236,6 +395,9 @@ func point(named: String) -> Vector2:
 			if _keys.has(named):
 				var k: Node3D = _keys[named][0]
 				return to_strip(k.get_parent_node_3d().global_transform * (_keys[named][1] as Transform3D).origin)
+			var n := _node(named) # (any other part or marker: "Bubble", "BubbleRim")
+			if n != null:
+				return to_strip(n.global_position)
 	return Vector2.ZERO
 
 
@@ -297,6 +459,9 @@ func show_state(stick: Vector2, lever: float, fire: bool, charging: bool, charge
 	var sink := FIRE_SINK if fire else 0.0
 	_fire.transform = _fire_rest.translated_local(Vector3(0, -sink, 0))
 	var glow := {"FireGlow": FIRE_HELD * (1.0 + 0.25 * sin(t * 30.0)) if fire else FIRE_REST}
+	for named: String in _tank_glow:
+		if _tank_glow[named] is Color:
+			glow[named] = _tank_glow[named]
 	for k in 5:
 		var on := 0.0
 		if folding:
@@ -304,19 +469,14 @@ func show_state(stick: Vector2, lever: float, fire: bool, charging: bool, charge
 		elif charging:
 			on = clampf(charge * 5.0 - k, 0.0, 1.0)
 		glow["FoldLamp%dGlow" % (k + 1)] = FOLD_GLOW * on * 1.4
-	# the collar's gauges: four segments each, lit by share; the hull's flash red under 30%
-	var low := hull < 0.3
-	var flash := smoothstep(0.3, 0.7, 0.5 + 0.5 * sin(t * 8.0)) if low else 1.0
+	# the collar's fold gauge: four segments lit by the charge (hull and fuel are the gauge tubes now)
 	var fold_share := 1.0 if folding else (charge if charging else 0.0)
 	for g: String in GAUGES:
-		var share: float = {"Hull": hull, "Fuel": fuel, "Fold": fold_share}[g]
-		var col: Color = HULL_LOW if g == "Hull" and low else GAUGES[g]
+		var col: Color = GAUGES[g]
 		for k in 4:
-			var lit := clampf(roundf((share * 4.0 - k) * 4.0) / 4.0, 0.0, 1.0) # (in quarter steps: a frame drawn only when it shows)
-			if g == "Hull" and low:
-				lit = maxf(lit, 0.25) * flash
+			var lit := clampf(roundf((fold_share * 4.0 - k) * 4.0) / 4.0, 0.0, 1.0) # (in quarter steps)
 			glow["Gauge%s%d" % [g, k + 1]] = col * 1.3 * lit
-		glow["Gauge%sSign" % g] = col * 0.6 * (flash if g == "Hull" and low else 1.0)
+		glow["Gauge%sSign" % g] = col * 0.6
 	for named: String in keys:
 		if not _keys.has(named):
 			continue
@@ -338,10 +498,14 @@ func show_state(stick: Vector2, lever: float, fire: bool, charging: bool, charge
 				m.set_shader_parameter(&"glow", glow[named])
 	for named: String in keys:
 		now["k" + named] = snappedf(float(keys[named][1]), 0.01)
+	for nm: String in TANK_COL:
+		now["t" + nm] = _tank_glow.get("k" + nm, Vector2.ZERO)
+	now["plate_face"] = _last.get("plate_face", -1.0)
 	if _dirty or now != _last:
 		_dirty = false
 		draws += 1
 		render_target_update_mode = SubViewport.UPDATE_ONCE
+		_top.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_last = now
 
 
