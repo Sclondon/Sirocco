@@ -123,7 +123,7 @@ func _build_keys() -> Control:
 	_over_key.pressed.connect(func() -> void: pick(-1))
 	grid.add_child(_over_key)
 	for g in Data.GOODS.size():
-		var b := _key("good", String(Data.GOODS[g]["name"]), Data.good_color(g))
+		var b := _key("good", String(Data.GOODS[g]["name"]), Data.good_color(g), g)
 		b.pressed.connect(func() -> void: pick(g))
 		grid.add_child(b)
 		_keys.append(b)
@@ -135,7 +135,21 @@ func _build_keys() -> Control:
 	return row
 
 
-func _key(icon: String, name_: String, c: Color) -> Button:
+## The good's baked picture (tools/bake_goods_icons.gd: its trade-screen model, front-on), else its coloured diamond.
+func _good_pic(g: int, px: float) -> Control:
+	var path := "res://assets/ui/goods/%s.png" % String(Data.GOODS[g]["name"]).to_lower()
+	if not ResourceLoader.exists(path):
+		return Icon.make("good", px, Data.good_color(g))
+	var t := TextureRect.new()
+	t.texture = load(path)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = Vector2(px, px)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
+
+
+func _key(icon: String, name_: String, c: Color, g := -1) -> Button:
 	var b := Button.new()
 	b.toggle_mode = true
 	b.focus_mode = Control.FOCUS_NONE
@@ -147,7 +161,7 @@ func _key(icon: String, name_: String, c: Color) -> Button:
 	v.add_theme_constant_override("separation", 0)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(v)
-	var ic := Icon.make(icon, 56 if name_ != "" else 72, c)
+	var ic: Control = _good_pic(g, 60) if g >= 0 else Icon.make(icon, 56 if name_ != "" else 72, c)
 	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(ic)
 	if name_ != "":
@@ -201,9 +215,9 @@ func _build_overview() -> VBoxContainer:
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_theme_constant_override("separation", 8)
 		b.add_child(row)
-		var ic := Icon.make("good", 56, Data.good_color(g))
+		var ic := _good_pic(g, 64)
 		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(_fixed(ic, 56))
+		row.add_child(_fixed(ic, 64))
 		var name_l := _label(34)
 		name_l.text = String(Data.GOODS[g]["name"])
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
