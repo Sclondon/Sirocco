@@ -139,7 +139,8 @@ regeneration (`git checkout -- <file>`, then `--import`).
   numbered after the stars. Drawn only with programs already compiled: Fx's flat and billboard additive setups with
   textures baked by `tools/bake_wonders.gd` into `assets/fx/` (bh_disc, bh_lens, beam, neb_puff, comet_tail,
   cats_eye), the star shader (the shadow is a star with no light), and the galaxy's star shader for nebula puffs (so
-  they fade near the camera). Why: the user's ask; no new shader program on phones. Alternatives: a lensing shader
+  they fade near the camera; each billboard is turned by a hash of its place, so the shared puff picture does not
+  repeat the same way up: the Eagle's pillars read as a chain of identical rings). Why: the user's ask; no new shader program on phones. Alternatives: a lensing shader
   (screen distortion: another program and a screen read), particles (not in Compatibility). Looks, places and
   numbers Claude's picks.
 - Retired, unused, kept on disk: `assets/galaxy/galaxy.png` and
@@ -762,9 +763,15 @@ regeneration (`git checkout -- <file>`, then `--import`).
   `_along` and `_on_way` give place and heading by the day); `_pose` sets everything each frame from the day (mouths
   dark `open`, hull lights `lit`/`chase`, engines `burn`, `look` the way the node faces; `_rig`/`_rig_step` draw lights
   and engines with Fx setups); the pair opens at `open_at`, when the later is turned in. `here(i)` means at a stop,
-  `moving(i)` on its way (drawn, solid, met, not crossable; `nudge` eases ships aside, lane ships through `push`).
+  `moving(i)` on its way (drawn, solid, met, not crossable; `nudge` eases the player and free ships aside; lane groups through `g.dodge` in `Lanes.member_at`).
   `_pick` takes stops whose journey is at most `TRAVEL_SHARE` of their life (`journey_days`) and matches ends the
-  shorter way (`_match`). The fold-away (`_move`, `DRIFT`, `_in_the_way`) is gone. Ends are picked by `_pick` from every system and the core: long unvisited
+  shorter way (`_match`). The fold-away (`_move`, `DRIFT`, `_in_the_way`) is gone. Its bow wave is the biggest in the game (the
+  coordinator, after a clip where it was a thin line): `BOW_SIZE` (3) times a fold's V across (`Galaxy.wake_drive`'s
+  `size`, `Wave.scale` multiplying each section's size share in UV2.x), bending 3x as far in the lens
+  (`wake_lens.gdshader`, by UV2.x past 1) with its own dust and edge thinned (`wake.gdshader`); the lens keeps the
+  towed hand unbent like the hulls (`WakeLens._masks` from `CardTow.screen_cards`: a crest tore the cards). Where its
+  crests pass the ship, `_swell` carries it outward (`ROCK_PUSH` 9 u/s) and rolls the model (`ROCK_ROLL` 0.14 rad),
+  and the hand sways on its links after it. Same ribbon mesh, so no new draw cost. Ends are picked by `_pick` from every system and the core: long unvisited
   (`visited`), far apart (1800+), hubs (Sol, the core) favoured `HUB_CHANCE`; placed by `_fit` (each end just past its
   furthest planet, up to 50 degrees round, clear of other systems, of stations and waystations
   (`_clear_of_outposts`), 700 from every other tube including the way it runs out leaving (`_free_at`), off the lanes

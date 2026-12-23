@@ -45,6 +45,7 @@ void fragment() {
 		ridge, amp, hw, ax, crest, rw);
 	// a pixel shows what lies where the wave pushed it from: against the slope, and from ahead along the ridges
 	vec2 sh = -(side * slope * lens + along * ridge * drag) * amp * v_shape.y; // (only the fold's part bends: the small wake does not)
+	sh *= max(v_shape.x, 1.0); // a wave wider than a fold's (a highliner's) bends more, so its broad slope reads
 	mat4 vp = PROJECTION_MATRIX * VIEW_MATRIX;
 	vec4 a = vp * vec4(v_world, 1.0);
 	vec4 b = vp * vec4(v_world + vec3(sh.x, 0.0, sh.y), 1.0);

@@ -125,6 +125,7 @@ class Wave:
 	var fade := -1.0 # cleared quickly (an orbit, docking): seconds left of a short fade, or -1
 	var gain := 1.0 # the whole wave's light, lowered by that fade
 	var other := false # made by something other than the ship (a highliner): not counted in the ship's two free waves
+	var scale := 1.0 # its size against a fold's (a highliner's is several times wider: wake_drive's size)
 
 	func add(q: Vector3, dd: Vector3, tt: float, vv: float, ww: float) -> void:
 		p.append(q)
@@ -714,7 +715,7 @@ func _step_free(delta: float) -> void:
 var _driven := {}
 
 
-func wake_drive(id: int, pos: Vector3, dir: Vector3, speed: float, w: float, half: Vector3, delta: float) -> void:
+func wake_drive(id: int, pos: Vector3, dir: Vector3, speed: float, w: float, half: Vector3, delta: float, size := 1.0) -> void:
 	if _ribbon_mesh == null:
 		return
 	var f: Wave = _driven.get(id)
@@ -724,6 +725,7 @@ func wake_drive(id: int, pos: Vector3, dir: Vector3, speed: float, w: float, hal
 		_driven[id] = f
 	var d := Vector3(dir.x, 0.0, dir.z).normalized()
 	f.hull = half
+	f.scale = size
 	f.pos = Vector3(pos.x, 0.0, pos.z)
 	f.dir = d
 	f.speed = maxf(speed, f.speed * 0.9)
@@ -772,7 +774,7 @@ func _wave_arrays(wk: Wave, pos: Vector3, fwd: Vector3, now_w: float) -> Array:
 	# the bow wave: the live front, carried with the ship, from its point a little ahead of the nose back to the stern
 	# (sections closer together at the point, where it curves most), then the laid sections
 	var stern := Vector3(pos.x, 0.0, pos.z) - d0 * wk.hull.z
-	var ws0 := _shape(now_w) # (the bow wave's size now: the small wake's, or swelling to the fold's)
+	var ws0 := _shape(now_w) * wk.scale # (the bow wave's size now: the small wake's, or swelling to the fold's)
 	var bow := _bow_reach(wk.hull, ws0)
 	# a let-go wave broadens as it settles: its point rounds out and its whole V opens a little
 	var grow := 90.0 * smoothstep(0.0, 1.0, wk.age / wk.settle) if wk.free else 0.0
@@ -803,7 +805,7 @@ func _wave_arrays(wk: Wave, pos: Vector3, fwd: Vector3, now_w: float) -> Array:
 		dirs.append(wk.d[k])
 		back.append(maxf(bow + grow + maxf(age * wk.v[k], total), back[back.size() - 1])) # never less than the way behind (speeding up)
 		alpha.append(wk.gain * _ribbon_alpha(wk.w[k], age))
-		shp.append(_shape(wk.w[k]))
+		shp.append(_shape(wk.w[k]) * wk.scale)
 		lns.append(_lens_share(wk.w[k]))
 	var n := pts.size()
 	if n < fr + 2 or total < RIBBON_STEP:

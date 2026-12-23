@@ -137,6 +137,13 @@ void vertex() {
 		vec3 off = vec3(0.0);
 		vec3 br = INV_VIEW_MATRIX[0].xyz;
 		vec3 bu = INV_VIEW_MATRIX[1].xyz;
+		// each one turned by a hash of its place (not mirrored: that would flip the quad's winding and cull it): the
+		// destinations' nebula puffs and the galaxy's clumps share one puff picture, and drawn all the same way up a
+		// column of them read as a chain of identical rings (the Eagle's pillars); round stars look the same either way
+		float ang = hash1(wp.xz * 0.71 + wp.y * 0.29) * 6.2832;
+		vec3 r0 = br * cos(ang) + bu * sin(ang);
+		bu = -br * sin(ang) + bu * cos(ang);
+		br = r0;
 		if (in_box(wp)) {
 			vec2 shove;
 			float tr;
@@ -208,13 +215,14 @@ void fragment() {
 		float outer = 1.0 - smoothstep(crest - rw, mix(crest, hw, 0.8), ax);
 		// the small wake (no lens behind it: v_shape.y, the lens's share, is 0) carries its dust and edge brighter
 		float small = 1.0 - v_shape.y;
-		vec3 medium = dust_col * min(dst * strain, 1.0) * 0.16 * outer * amp * dust_gain * (1.0 + SMALL_DUST * small);
+		vec3 medium = dust_col * min(dst * strain, 1.0) * 0.16 * outer * amp * dust_gain * (1.0 + SMALL_DUST * small)
+			/ pow(max(v_shape.x, 1.0), 1.5); // (a wave wider than a fold's, a highliner's, is a swell that bends, hardly any dust)
 		// the lens edge: a thin broken line on each crest, blue on its inner side and warm on its outer
 		float th = max(0.8 + back * 0.02, px * 2.0); // (never under 2 px: thinner lines shimmer)
 		float gb = exp(-pow((ax - (crest - th * 0.9)) / th, 2.0));
 		float gw = exp(-pow((ax - (crest + th * 0.9)) / th, 2.0));
 		float brk = smoothstep(0.25, 0.7, texture(tex, w * 0.035).r);
-		float gl = 0.3 * amp * glint_gain * (0.4 + 0.6 * brk) / (1.0 + back * 0.004) * (1.0 + SMALL_GLINT * small);
+		float gl = 0.3 * amp * glint_gain * (0.4 + 0.6 * brk) / (1.0 + back * 0.004) * (1.0 + SMALL_GLINT * small) / sqrt(max(v_shape.x, 1.0));
 		ALBEDO = medium + (vec3(0.3, 0.5, 1.0) * gb + vec3(1.0, 0.62, 0.32) * gw) * gl;
 	} else {
 		vec2 uv = UV;
