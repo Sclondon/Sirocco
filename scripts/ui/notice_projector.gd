@@ -7,11 +7,17 @@ extends Control
 ## lens light changes). A notice lights the lens, a short beam opens downward and a small hologram card unfolds from
 ## it (shaders/holo_screen.gdshader, the event box's program, drawn with its UVs turned over so it unfolds from the
 ## top): an icon or emblem and a short line in the subject's colour. It holds, folds back up, and the next comes.
-## Notices queue one at a time: urgent first, the same one never twice in a row. Never takes a touch, never pauses.
-## Waits while an encounter box (Main's POPUP state) is open.
+## Never takes a touch, never pauses the game. FlightOverlay feeds it (every passing note in flight).
 ##
-## push(parts, c, urgent): parts as FlightOverlay's notes, [["emblem", f, alpha], ["icon", key], ["arrow", c],
-## ["shield", c], ["text", words, c]].
+## The rules (the coordinator, 2026-12-23):
+##   one card at a time, never a stack; urgent ones first, an urgent `cut` one (Shield down) folds whatever is open
+##   at once; the same notice never twice in a row; at most MAX_WAIT waiting (the least important dropped); one out
+##   of date when its turn comes (its `stale`) is dropped; money and goods are summed (`push_sum`): several within a
+##   moment are one card, and while it is open a new one of its kind counts its number up; everything waits while an
+##   encounter box is open or flight is not shown (docked, the chart).
+##
+## push(parts, c, {urgent, key, hold, stale, rank, cut}): parts as FlightOverlay's notes, [["emblem", f, alpha],
+## ["icon", key, c], ["arrow", c], ["shield", c], ["caret", up, c], ["text", words, c]].
 
 const MODEL := "res://assets/models/projector.glb"
 const ATLAS := "res://assets/console/projector_atlas.png"
@@ -19,16 +25,20 @@ const CONSOLE_SHADER := "res://shaders/console.gdshader"
 const HOLO := preload("res://shaders/holo_screen.gdshader")
 const SHINE := {"ceramic": 0.12, "bronze": 0.6}
 
-const DEVICE_PX := 66.0  # the device's drawn width on screen, in pixels, whatever the screen
+const DEVICE_PX := 66.0  # the device's picture width on screen, in pixels, whatever the screen (the device ~55 of it)
 const RENDER_K := 2.0    # its picture is drawn at this many texels a pixel
 const LENS_AT := 0.86    # the lens's foot, as a share of the picture's height
 const BEAM_PX := 20.0    # the beam's length on screen in pixels
-const CARD_H := 84.0     # the card's height in UI units (its row: icon 52, words 36)
+const CARD_H := 84.0     # the card's height in UI units (one row: icon 52, words 36); two rows of words 128
+const CARD_H2 := 128.0
 const CARD_PAD := 22.0
 const FS := 36
 const EMB := 52.0
 const GAP := 12.0
 const MIN_PPU := 0.5 # the card is scaled up so a UI unit is at least this many pixels (held sideways ~0.3)
+const MAX_WAIT := 3
+const SUM_WINDOW := 2.0 # a sum may still join the open card this long after it opened (s)
+const COUNT_TIME := 0.45 # a summed number counts up to its new value over this
 
 # a notice's beats, in seconds
 const T_LENS := 0.12
@@ -51,14 +61,19 @@ var _row: Control
 var _queue: Array = []
 var _cur: Dictionary = {}
 var _t := 0.0
+var _hold := T_HOLD
 var _last_key := ""
 var _lens_k := -1.0 # what the device was last drawn with
 var _lens_col := Color()
 var _col := Icon.AMBER
-var held := false # set from outside (tools); also held while an encounter box is open
+var _shown := 0.0 # a summed card's number as drawn (counts toward _cur.n)
+var _count_from := 0.0
+var _count_t := 1.0
+var held := false # set from outside (tools); also held while an encounter box is open or flight is hidden
 
 
 func _init() -> void:
+	name = "NoticeProjector"
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_vp = SubViewport.new()
@@ -123,77 +138,163 @@ func _paint() -> void:
 				_lens = m
 
 
-## A notice. `key` tells repeats apart (the words by default): the same notice is never shown twice in a row.
-func push(parts: Array, c: Color, urgent := false, key := "") -> void:
-	if key == "":
-		key = str(parts)
-	if (not _cur.is_empty() and String(_cur["key"]) == key):
+static func _now() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
+## A notice. opts: urgent (to the front), cut (also folds what is open at once), key (repeats: the words by
+## default), hold (s on show), stale (s after which it is dropped unshown), rank (which goes when too many wait:
+## lowest first; urgent ones count 10).
+func push(parts: Array, c: Color, opts := {}) -> void:
+	var key := String(opts.get("key", str(parts)))
+	if not _cur.is_empty() and String(_cur["key"]) == key and _t < _fold_at():
 		return
 	for q: Dictionary in _queue:
 		if String(q["key"]) == key:
 			return
-	var item := {"parts": parts, "c": c, "urgent": urgent, "key": key}
-	if urgent:
+	var urgent := bool(opts.get("urgent", false))
+	var item := {"parts": parts, "c": c, "urgent": urgent, "key": key, "hold": float(opts.get("hold", T_HOLD)),
+		"stale": float(opts.get("stale", 30.0)), "rank": 10 if urgent else int(opts.get("rank", 1)), "t": _now()}
+	_enqueue(item)
+	if bool(opts.get("cut", false)) and not _cur.is_empty() and not bool(_cur["urgent"]):
+		_t = maxf(_t, _fold_at()) # (the open card folds now)
+
+
+## Money or goods: icon, a signed number and the words after it ("+40", "+3 Salt"). Summed with one of the same
+## icon and words waiting, or counted into the open card if it opened within SUM_WINDOW and is not folding.
+func push_sum(icon: String, n: int, rest: String, c: Color) -> void:
+	var sk := icon + "|" + rest
+	if not _cur.is_empty() and String(_cur.get("sum", "")) == sk and _t < _open_at() + T_OPEN + SUM_WINDOW:
+		_cur["n"] = int(_cur["n"]) + n
+		_count_from = _shown
+		_count_t = 0.0
+		_hold = maxf(_hold, _t - _open_at() - T_OPEN + 1.4) # (holds on long enough to read the new sum)
+		return
+	for q: Dictionary in _queue:
+		if String(q.get("sum", "")) == sk:
+			q["n"] = int(q["n"]) + n
+			q["t"] = _now()
+			return
+	_enqueue({"sum": sk, "icon": icon, "n": n, "rest": rest, "c": c, "urgent": false, "key": "sum|" + sk + str(_now()),
+		"hold": T_HOLD, "stale": 20.0, "rank": 0, "t": _now()})
+
+
+func _enqueue(item: Dictionary) -> void:
+	if bool(item["urgent"]):
 		var i := 0
 		while i < _queue.size() and bool(_queue[i]["urgent"]):
 			i += 1
 		_queue.insert(i, item)
 	else:
 		_queue.append(item)
+	while _queue.size() > MAX_WAIT: # (no backlog: the least important, the oldest of those, goes)
+		var drop := 0
+		for i in _queue.size():
+			if int(_queue[i]["rank"]) < int(_queue[drop]["rank"]):
+				drop = i
+		_queue.remove_at(drop)
 
 
 ## The simple form: an Icon key and a line of words.
-func push_line(icon: String, text: String, c: Color, urgent := false) -> void:
+func push_line(icon: String, text: String, c: Color, opts := {}) -> void:
 	var parts: Array = [["icon", icon, c]]
 	if text != "":
 		parts.append(["text", text, c])
-	push(parts, c, urgent, icon + "|" + text)
+	var o := opts.duplicate()
+	o["key"] = icon + "|" + text
+	push(parts, c, o)
+
+
+## Waiting notices (not the one on show).
+func waiting() -> int:
+	return _queue.size()
 
 
 func busy() -> bool:
 	return not _cur.is_empty() or not _queue.is_empty()
 
 
+## The card's rect on the canvas while one is out (Markers moves a label off it), else an empty rect.
+func card_rect() -> Rect2:
+	if not _card.visible:
+		return Rect2()
+	return _card.get_global_rect()
+
+
 ## The whole beat of one notice at time t (tools: frames of the opening).
 func show_at(parts: Array, c: Color, t: float) -> void:
 	_queue.clear()
-	_cur = {"parts": parts, "c": c, "urgent": false, "key": "show"}
+	_cur = {"parts": parts, "c": c, "urgent": false, "key": "show", "hold": T_HOLD}
 	_start(_cur)
 	_t = t
 	_step(0.0)
 
 
+func _sum_parts(q: Dictionary, v: float) -> Array:
+	var n := int(round(v))
+	var t := ("+%d" % n if n > 0 else "%d" % n) + String(q["rest"])
+	return [["icon", String(q["icon"]), q["c"]], ["text", t, q["c"]]]
+
+
 func _start(q: Dictionary) -> void:
 	_col = q["c"]
+	_hold = float(q.get("hold", T_HOLD))
+	if q.has("sum"):
+		_shown = float(q["n"])
+		_count_t = 1.0
+		q["parts"] = _sum_parts(q, _shown)
 	(_row as _Row).set_parts(q["parts"])
-	_row.queue_redraw()
 	_layout()
+
+
+func _open_at() -> float:
+	return T_LENS + T_BEAM
+
+
+func _fold_at() -> float:
+	return _open_at() + T_OPEN + _hold
 
 
 func _process(delta: float) -> void:
 	_layout()
-	var waiting := held or (main != null and main.state == Main.S.POPUP)
+	var waiting_now := held or not is_visible_in_tree() or (main != null and main.state == Main.S.POPUP)
 	if _cur.is_empty():
-		if waiting or _queue.is_empty():
+		if waiting_now or _queue.is_empty():
 			_lens_to(0.0)
 			return
-		_cur = _queue.pop_front()
+		var now := _now()
+		while not _queue.is_empty():
+			var q: Dictionary = _queue.pop_front()
+			if now - float(q["t"]) > float(q["stale"]):
+				continue # (out of date)
+			if String(q["key"]) == _last_key:
+				continue
+			_cur = q
+			break
+		if _cur.is_empty():
+			return
 		_last_key = String(_cur["key"])
 		_t = 0.0
 		_start(_cur)
-	if waiting and _t < T_LENS + T_BEAM: # (not yet open: put back and wait)
+	if waiting_now and _t < _open_at(): # (not yet open: put back and wait)
 		_queue.push_front(_cur)
 		_cur = {}
 		_set_open(0.0, 0.0)
 		_lens_to(0.0)
 		return
+	if waiting_now and _t < _fold_at(): # (open when a box came up: fold it now; the box is what matters)
+		_t = _fold_at()
+	if _cur.has("sum") and _count_t < 1.0:
+		_count_t = minf(1.0, _count_t + delta / COUNT_TIME)
+		_shown = lerpf(_count_from, float(_cur["n"]), _ease(_count_t))
+		(_row as _Row).set_parts(_sum_parts(_cur, _shown))
 	_step(delta)
 
 
 func _step(delta: float) -> void:
 	_t += delta
-	var open_at := T_LENS + T_BEAM
-	var fold_at := open_at + T_OPEN + T_HOLD
+	var open_at := _open_at()
+	var fold_at := _fold_at()
 	var end := fold_at + T_FOLD + T_REST
 	var lens := 0.0
 	var beam := 0.0
@@ -206,8 +307,8 @@ func _step(delta: float) -> void:
 		card = clampf((_t - open_at) / T_OPEN, 0.0, 1.0)
 		if _t > fold_at:
 			var f := (_t - fold_at) / T_FOLD
-			card = 1.0 - f
-			beam = 1.0 - f
+			card = minf(card, 1.0 - f)
+			beam = minf(beam, 1.0 - f)
 	else:
 		lens = clampf(1.0 - (_t - fold_at - T_FOLD) / T_REST, 0.0, 1.0)
 	_set_open(_ease(beam), _ease(card))
@@ -249,8 +350,8 @@ func _set_open(beam: float, card: float) -> void:
 
 ## Pixels per UI unit, and the device's place: top centre, below any notch.
 func _layout() -> void:
-	var ppu := maxf(float(DisplayServer.window_get_size().x) / maxf(get_viewport_rect().size.x, 1.0), 0.01)
 	var vw := get_viewport_rect().size.x
+	var ppu := maxf(float(DisplayServer.window_get_size().x) / maxf(vw, 1.0), 0.01)
 	var safe := 0.0
 	var win := DisplayServer.window_get_size()
 	var sa := DisplayServer.get_display_safe_area()
@@ -267,22 +368,28 @@ func _layout() -> void:
 	var z := maxf(1.0, MIN_PPU / ppu)
 	_holo.position = Vector2(vw * 0.5, safe + h * LENS_AT)
 	_holo.scale = Vector2(z, z)
-	var cw := minf((_row as _Row).width() + CARD_PAD * 2.0, (vw - 40.0) / z)
+	var room := (vw - 40.0) / z - CARD_PAD * 2.0
+	var row := _row as _Row
+	row.room = room
+	var cw := minf(row.width() + CARD_PAD * 2.0, room + CARD_PAD * 2.0)
+	var ch := CARD_H2 if row.two_rows() else CARD_H
 	var top := BEAM_PX / ppu / z
 	_beam.position = Vector2(-cw * 0.5, -2.0)
 	_beam.size = Vector2(cw, top + 6.0)
 	(_beam as _Beam).src_w = w * 0.18 / z
 	_card.position = Vector2(-cw * 0.5, top)
-	_card.size = Vector2(cw, CARD_H)
+	_card.size = Vector2(cw, ch)
 	_clip.position = _card.position
 	_clip.size.x = cw
-	_row.position = Vector2.ZERO
-	_row.size = _card.size
-	(_row as _Row).room = cw - CARD_PAD * 2.0
+	_row.position = Vector2(CARD_PAD, 0)
+	_row.size = Vector2(cw - CARD_PAD * 2.0, ch)
 
 
-## The beam: a fan from the lens (narrow, at the top) down to the card's upper edge.
+## The beam: a fan from the lens (narrow, at the top) down to the card's upper edge. Drawn as thin slices, each a
+## near-rectangle, so UV.x runs 0..1 straight across at every height and both edges fade alike (one quad of a
+## trapezoid is two triangles that each bend UV.x their own way: one side came out stepped, the other hard).
 class _Beam extends Control:
+	const SLICES := 10
 	var k := 0.0
 	var col := Icon.AMBER
 	var src_w := 10.0
@@ -296,13 +403,20 @@ class _Beam extends Control:
 
 	func _draw() -> void:
 		_m.set_shader_parameter(&"open", k)
-		_m.set_shader_parameter(&"col", Color(col, 0.85))
+		_m.set_shader_parameter(&"col", Color(col, 0.9))
 		var cx := size.x * 0.5
-		var pts := PackedVector2Array([Vector2(cx - src_w * 0.5, 0), Vector2(cx + src_w * 0.5, 0),
-			Vector2(size.x - 4.0, size.y), Vector2(4.0, size.y)])
-		# the holo beam grows from UV.y 1 (its source) toward 0: the lens is at 1 here
-		var uvs := PackedVector2Array([Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)])
-		draw_polygon(pts, PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE]), uvs)
+		var white := PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE])
+		for i in SLICES:
+			var a := float(i) / SLICES
+			var b := float(i + 1) / SLICES
+			var wa := lerpf(src_w, size.x - 8.0, a) * 0.5
+			var wb := lerpf(src_w, size.x - 8.0, b) * 0.5
+			var ya := size.y * a
+			var yb := size.y * b
+			# the holo beam's source is UV.y 1: the lens, at the top here
+			draw_polygon(PackedVector2Array([Vector2(cx - wa, ya), Vector2(cx + wa, ya), Vector2(cx + wb, yb),
+				Vector2(cx - wb, yb)]), white, PackedVector2Array([Vector2(0, 1.0 - a), Vector2(1, 1.0 - a),
+				Vector2(1, 1.0 - b), Vector2(0, 1.0 - b)]))
 
 
 ## The card's glass, unfolding downward from its top edge (the shader unfolds from UV.y 1, so its UVs are turned over).
@@ -327,23 +441,30 @@ class _Card extends Control:
 		draw_polygon(pts, PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE]), uvs)
 
 
-## The card's contents in a row, centred: emblems, icons, an arrow or shield, words.
+## The card's contents in a row, centred: emblems, icons, an arrow, a caret or shield, words. A row too wide for the
+## card breaks its last words onto a second line (never smaller than 0.85 of its size).
 class _Row extends Control:
 	var parts: Array = []
 	var room := 600.0
 	var _icons: Array = []
 
 	func set_parts(p: Array) -> void:
+		var same := p.size() == parts.size()
+		if same:
+			for i in p.size():
+				if String(p[i][0]) != String(parts[i][0]) or (String(p[i][0]) == "icon" and String(p[i][1]) != String(parts[i][1])):
+					same = false
 		parts = p
-		for ic in _icons:
-			ic.queue_free()
-		_icons.clear()
-		for q: Array in parts:
-			if String(q[0]) == "icon":
-				var ic := Icon.make(String(q[1]), EMB, q[2] if q.size() > 2 else Icon.AMBER)
-				ic.mouse_filter = MOUSE_FILTER_IGNORE
-				add_child(ic)
-				_icons.append(ic)
+		if not same:
+			for ic in _icons:
+				ic.queue_free()
+			_icons.clear()
+			for q: Array in parts:
+				if String(q[0]) == "icon":
+					var ic := Icon.make(String(q[1]), EMB, q[2] if q.size() > 2 else Icon.AMBER)
+					ic.mouse_filter = MOUSE_FILTER_IGNORE
+					add_child(ic)
+					_icons.append(ic)
 		queue_redraw()
 
 	func _part_w(p: Array) -> float:
@@ -354,19 +475,45 @@ class _Row extends Control:
 				return Skins.font().get_string_size(String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x
 		return 34.0
 
-	func width() -> float:
+	func _one_w() -> float:
 		var w := 0.0
 		for p: Array in parts:
 			w += _part_w(p) + GAP
 		return maxf(w - GAP, 40.0)
 
+	## Too wide for one row even at 0.85: the last words wrap.
+	func two_rows() -> bool:
+		return _one_w() * 0.85 > room and not parts.is_empty() and String(parts[-1][0]) == "text"
+
+	func width() -> float:
+		if not two_rows():
+			return _one_w()
+		var lines := _split()
+		var lead := _one_w() - _part_w(parts[-1])
+		var font := Skins.font()
+		return lead + maxf(font.get_string_size(lines[0], HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x,
+			font.get_string_size(lines[1], HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x)
+
+	## The last words in two lines, broken at the space nearest the middle.
+	func _split() -> Array:
+		var t := String(parts[-1][1])
+		var mid := t.length() / 2
+		var best := -1
+		for i in t.length():
+			if t[i] == " " and (best < 0 or absi(i - mid) < absi(best - mid)):
+				best = i
+		if best < 0:
+			return [t, ""]
+		return [t.substr(0, best), t.substr(best + 1)]
+
 	func _draw() -> void:
+		var two := two_rows()
 		var w := width()
-		var n := 0
 		var k := minf(1.0, room / w)
 		var font := Skins.font()
 		var x := (size.x - w * k) * 0.5
 		var cy := size.y * 0.5
+		var n := 0
 		for p: Array in parts:
 			match String(p[0]):
 				"emblem":
@@ -388,14 +535,24 @@ class _Row extends Control:
 					var b := Vector2(x + 30.0 * k, cy)
 					draw_line(a, b - Vector2(6.0 * k, 0), c, 4.0 * k, true)
 					draw_colored_polygon(PackedVector2Array([b, b + Vector2(-11, -8) * k, b + Vector2(-11, 8) * k]), c)
+				"caret": # standing up (green) or down (red)
+					var up := bool(p[1])
+					var c: Color = p[2]
+					var u := Vector2(0, -10.0 if up else 10.0) * k
+					var o := Vector2(x + 17.0 * k, cy)
+					draw_polyline(PackedVector2Array([o - u + Vector2(-12, 0) * k, o + u, o - u + Vector2(12, 0) * k]), c, 5.0 * k, true)
 				"shield":
 					var c: Color = p[1]
 					var o := Vector2(x + 17.0 * k, cy)
 					draw_colored_polygon(PackedVector2Array([o + Vector2(-12, -14) * k, o + Vector2(12, -14) * k,
 						o + Vector2(12, 0) * k, o + Vector2(0, 15) * k, o + Vector2(-12, 0) * k]), Color(c, 0.85))
 				"text":
-					var t := String(p[1])
 					var c: Color = p[2]
-					var at := Vector2(x, cy + FS * k * 0.36)
-					draw_string(font, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, int(FS * k), c.lightened(0.25))
+					var col := c.lightened(0.25)
+					if two and p == parts[-1]:
+						var lines := _split()
+						draw_string(font, Vector2(x, cy - 4.0 * k), lines[0], HORIZONTAL_ALIGNMENT_LEFT, -1, int(FS * k), col)
+						draw_string(font, Vector2(x, cy + FS * k * 0.95), lines[1], HORIZONTAL_ALIGNMENT_LEFT, -1, int(FS * k), col)
+					else:
+						draw_string(font, Vector2(x, cy + FS * k * 0.36), String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(FS * k), col)
 			x += (_part_w(p) + GAP) * k

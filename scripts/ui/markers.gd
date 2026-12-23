@@ -116,6 +116,12 @@ func _draw() -> void:
 			_mark(cam, at, Color(1.0, 0.25, 0.2), 22.0, true)
 	if best_text != "" and not cam.is_position_behind(best_pos):
 		var sp := cam.unproject_position(best_pos)
+		# not behind or against an open notice card (the projector's): moved just under it
+		var pj = main.hud.overlay.projector if main.hud.overlay != null else null
+		if pj != null and is_instance_valid(pj):
+			var cr: Rect2 = pj.card_rect()
+			if cr.size.x > 0.0 and Rect2(sp + Vector2(-170, -50), Vector2(340, 56)).intersects(cr.grow(12.0)):
+				sp.y = cr.end.y + 56.0
 		draw_string_outline(font, sp + Vector2(-200, -14), best_text, HORIZONTAL_ALIGNMENT_CENTER, 400, 28, 6, Color(0, 0, 0, 0.7))
 		draw_string(font, sp + Vector2(-200, -14), best_text, HORIZONTAL_ALIGNMENT_CENTER, 400, 28, best_col)
 		if toll > 0: # a coin and the toll; red while the mouth is shut to you

@@ -47,15 +47,12 @@ func _run() -> void:
 	main.ship.speed = main.ship.max_speed * 0.6
 	main._follow_cam(1.0, true)
 	main.hud.top_bar.visible = false
-	pj = NoticeProjector.new()
-	pj.main = main
-	main.hud.flight.add_child(pj)
+	pj = main.hud.overlay._pj() # (the game's own, so the look-at label moves off an open card)
 	await _frames(60)
 	await _shot("idle")
 	pj.set_process(false)
 	var f := 1 # a side taking a system: emblem, arrow, name, the loser dimmed
-	var parts: Array = [["emblem", f, 1.0], ["arrow", FlightOverlay._metal(f)], ["text", "Sennet", Color(0.95, 0.9, 0.8)],
-		["emblem", 2, 0.35]]
+	var parts: Array = main.hud.overlay._projector_parts({"kind": "taken", "s": 3, "to": f, "from": 2})[0]
 	var c := FlightOverlay._metal(f)
 	var times := {"open_1_lens": 0.08, "open_2_beam": 0.24, "open_3_unfold": 0.46, "open_4_open": 0.75}
 	for n: String in times:
