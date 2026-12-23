@@ -601,16 +601,22 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   calls `Lanes.refresh_factions`. `tools/territory_sim.gd` (no player, 20 runs, before layers were removed): changes
   median 10 (7-18), biggest holder 6, free share at least 0.37, fixed systems never moved. With bots (12 runs each):
   ~11-12 changes a run. On the one-plane map (2026-12-23, 40 runs): median 12 changes (6-21), 3 by day 20. Each
-  faction's pull is scaled by `FAC_K` [0.68, 1.06, 0.8, 1.46] (tuned with `territory_sim.gd --tune`, damped steps):
-  left alone the throne goes Ossuren 7, Vael 13, Karst 14, Nacre 6 of 40 (aim 10 each; close enough to play, not tuned
-  further). Fronts: any system within `FRONT_DIST` (2,200) of one your side holds (2-5 at the start);
+  faction's pull is scaled by `FAC_K` [0.74, 1.08, 0.75, 1.46] (tuned with `territory_sim.gd`, lane traders on):
+  left alone the throne goes Ossuren 56, Vael 39, Karst 51, Nacre 54 of 200 (2026-12-23), so `ALONE_WIN` is [0.28,
+  0.195, 0.255, 0.27]. A set sold pushes at `INF_K` 0.45 (was 0.05). Fronts: any system within `FRONT_DIST` (2,200) of one your side holds (2-5 at the start);
   `best_fronts(n)` ranks them for the chart.
 - **Your side** (the user: "Yes backing a faction sounds fun", then "I think you should just pick a faction at the
   beginning"; traits and numbers Claude's): you start docked at the side's seat (Ossuren Zahra, Vael Nefta, Karst
   Siwa, Nacre Corvel) with the gentle two-card hand (its match at the nearest port of the seat's system, else the
-  nearest port: Corvel has no second port). Traits: Ossuren "haul" (singles and pairs x1.15; tried against +1 hold:
-  same money, more thrones, so haul), Vael spice burns 25% slower, Karst hull x1.2 and parts 20% cheaper, Nacre wants
-  x2.5. Sets sold push territory for the port's holder, more for your own side, double where contested, and on a
+  nearest port; Corvel's system has Brisk as a small second port since 2026-12-23). The first hand's match is now
+  picked by value: a middle card (4-10) whose sale at home is nearest 200 gold and whose match is on that port's
+  table. Starts are evened with a little gold by side (`SIDE_GOLD` 200 / 0 / 100 / 100: Vael's first hand sells best).
+  Traits, as the game words them (`RunState.trait_text`, agreed with the faction screen):
+  - Ossuren: "Cards carried far sell for more (+8% per 1,000 flown, up to +40%)": `haul_k`, from where the card was
+    bought to where it is sold, shown in `sell_value(p, i)`. It replaced "singles and pairs x1.15", which wasn't hauling.
+  - Vael: "Fuel costs 15% less" (`VAEL_FUEL_K` 0.85).
+  - Karst: "Ships and parts 20% cheaper, hull 20% tougher".
+  - Nacre: "Planets' wants pay x2.5". Sets sold push territory for the port's holder, more for your own side, double where contested, and on a
   front for your side. On the last day the faction holding most systems takes the throne. Score: gold x1 if your side
   lost; if it won, x(1 + 0.25 / its share of thrones when left alone), 2 to 3 (`ALONE_WIN`, measured without the
   player, so hanging back can't steer it).
@@ -628,6 +634,56 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   Vael 8, Karst 3, Nacre 9 of 12; Karst lags. Holds 7-9 (base) beat smaller and larger tables on money for three sides
   of four, so kept. Bribes always taken: score medians within ~5% of never (money up, win bonus down). 110 days: thrones
   5-7 of 12 a side (closer but the captain matters less); 150 kept.
+- **The spices** (the user, 2026-12-23: "Spice needs renamed as together they are known as 'Spice'", "They should be
+  named after their planets", "Amaranth and Solferine"): J Ochre, Q Amaranth (was Rose/Ember, Nacre's world), K Cerule
+  (was Azure), A Solferine (was Carmine, Karst's world); "Spice" means all four. Planets carry the same names; map
+  files keep their old keys (`Data.planet_key`). Each spice world deals all four spices, mostly its own (x6) and in
+  its holder's suit only (re-suited when the world changes hands); other spices turn up elsewhere at 0.4.
+- **Envoys come spread out**: the n-th no sooner than day 20 + 45n (`BRIBE_SPREAD`), so a late offer exists to take.
+- **Lane traders are real traders** (the user, 2026-12-23: "The npc traders should be real traders, and should haul
+  their hands behind them"; rules and numbers Claude's, `scripts/lane_traders.gd`, `RunState.traders`): 48 traders as
+  data, seeded. Each holds a real hand (3-7 cards by ship) bought off port tables and sold into back rooms, so no card
+  is made or lost; is loyal to a side (65%) or free; and has one goal: a suit, a rank, a run, or hauling cheap to
+  dear. Daily, a trader that has arrived sells (a set meeting its goal, singles that pay 1.2x what it paid, anything
+  when full), buys (at most 2, leaving at least 3 on the table, never at the player's first port) and picks its next
+  port by its hand's value there, wanted cards on tables, loyalty and distance. A set it sells pushes territory like
+  the player's at 0.15 of the strength (`INF_SHARE`), for its side where that side holds or borders the system.
+  Meeting one in flight shows its real hand (`Main.meet_lane_trader`): buy a card (it asks 1.15x, 1.6x for one its
+  goal needs) or sell one (it bids 0.8x, 1.35x for one it needs), up to two deals. The old made-up trader offers are
+  unused. Back rooms drift slower (`DRIFT` 0.2, was 0.35) now that traders carry cards. Checks: `tools/trader_check.gd`
+  (cards conserved, tables under 2 cards on 0-0.6% of port-days, the first hand's match kept),
+  `tools/lane_trader_meet.gd` (a buy, a sale and Done; cards counted).
+- **Piracy** (the user, 2026-12-23: "You should be able to shoot other ships such as traders, if you kill them you can
+  steal the cards, but shooting the cards destroys them as well (if you get their shields down)", then "It should
+  effect reputation (if detected eg in controlled space or seen by nearby ships) and yes pirates and patrols should
+  attack this way was well, but the pirates shouldn't try to destroy your cargo just steal it"). The fighting and
+  what is seen are the flight's; the rules (`RunState` "piracy", numbers Claude's):
+  - Every card is always somewhere: a table, a back room, a hand (yours or a trader's), a book (a pirate's hold, a
+    wreck, cards drifting: `book_new`, `book_take`, `book_burn`, `book_close`) or destroyed for good (`destroyed`).
+    `card_total()` counts them all. Pirates carry small hands taken from lawless back rooms (`pirate_hand`); they cut
+    your cards loose and tow them (`lose_hand_card(k, "cut")`), never burn them; patrols' stray shots burn
+    (`"burn"`). What a pirate gets away with is sold at a lawless port (`lawless_port`).
+  - `act(f, what, seen, s)`: only a seen deed counts. Standing -6 for firing on a side's ship, -18 for killing its
+    trader, -25 for a convoy ship; twice that against your own side, whose perks then stop for 20 days. The victim's
+    chief rival is pleased (+3). A wanted level with the victim's side (+0.5 / 1.5 / 2, falling 0.04 a day): from 0.5
+    its patrols stop you, from 1 its tables are shut to you, from 2 its patrols attack. Free traders raise a bounty
+    instead (bounty hunters from 1). Paid off at 350 a level at one of that side's ports (a bounty at any port).
+    Seen loot is marked: contraband with that side's patrols until sold. Unseen kills leave clean cards.
+  - A convoy killed in a contested system pushes against its side there (0.06), seen or not.
+  - Shields: 20 + 25 a level (`shield_max`, `levels.shield`, 700 / 1,500 / 3,000 / 5,500), recharging, before the hull.
+  - Four or more kills and the end title is a pirate's: Raider, Corsair, Dread Corsair, Pirate King (with the throne).
+  - The pirate bot (`card_sim.gd --styles=pirate`): trades as the captain and kills a lane trader about every second
+    leg (seen 70% in a side's space, 35% outside), half the loot burnt in the fight, 350 in repairs, patrols and
+    hunters cost it cards and gold while wanted, and it pays fines when it can spare twice the sum.
+    Results (24 runs a side): 6.5-7.2 kills and 9-11 cards
+    destroyed a run; worth at day 150 6,800-8,500 against the captain's 6,300-7,700, score medians 8,200-14,300
+    against 7,300-12,200. About a good trader's money, with the fights' risk the sim can't count.
+- **Bot checks with traders in** (`card_sim.gd`, captain, `--bias=2.5`, 60 runs a side, 2026-12-23; Mantle 4,800,
+  Barge 11,500): day-20 median worth Ossuren 2,013, Vael 2,220, Karst 2,057, Nacre 2,242 (within 11%). Mantle median
+  day 45 / 34 / 52 / 52, Barge in 27-31 of 60 runs (was 19-27 at 13,000). The captain's side takes the throne
+  Ossuren 31, Vael 36, Karst 33, Nacre 35 of 60 (52-60%; Karst was 25%; aimed for 60-75%, short by a few). Envoys
+  taken late (`--bribe=late`, 24 runs a side): 6-9 switches a side, score medians within the never-taken spread. The
+  clumsy bot (30 runs a side) is broke (gold and hand under 150) at median day 68-91, earliest 37-53.
 
 ### Houses (the user's ask; names, traits and looks Claude's picks)
 The user (2026-12-21): "We should make up some of the great houses and have concept art so they can have unique

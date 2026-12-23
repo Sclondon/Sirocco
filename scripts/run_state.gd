@@ -5,6 +5,7 @@ extends RefCounted
 
 const DAYS := 150
 const START_GOLD := 650
+const SIDE_GOLD := [200, 0, 100, 100] # added to START_GOLD by side (Vael's start hand sells best)
 const STEP := 1.025 # each card bought raises its good's price there by this much; each sold lowers it
 const CARD_STEP := 1.06 # a card is a lot of crates, so each one bought or sold moves its good's price there this much
 const MOOD_STEP := 0.035 # a good's galaxy-wide drift: up to this share a day ...
@@ -42,7 +43,7 @@ var hand_from: Array = [] # per hand card: [port bought at (-1 none), day, gold 
 var cargo: Array[int] = [] # per good: cards of it in the hand (kept in step by _sync, for readers by good)
 var paid: Array[int] = [] # per good: total paid for those cards
 var kind := 0 # which hull (Data.HULLS)
-var levels := {"hold": 0, "hull": 0, "engine": 0, "guns": 0, "tank": 0}
+var levels := {"hold": 0, "hull": 0, "engine": 0, "guns": 0, "tank": 0, "shield": 0}
 var fuel := 0.0 # the tank (refilled with gold at any port, or a spice card burnt)
 var factors: Array = [] # per planet, per good: supply and demand drift round 1.0
 var visited: Array[bool] = []
@@ -69,6 +70,7 @@ var _whole := 1
 
 func _init(seed_ := 0, side_ := 0) -> void:
 	side = side_
+	gold = START_GOLD + int(SIDE_GOLD[side]) # (evens the four starts: day-20 medians, tools/card_sim.gd)
 	if seed_ == 0:
 		rng.randomize()
 	else:
@@ -109,7 +111,7 @@ func capacity() -> int:
 ## Hold size in cards hull h would have with the upgrades you own.
 func hull_capacity(h: int) -> int:
 	var n := int(HOLD_CARDS.get(String(Data.HULLS[h]["name"]), 7)) + HOLD_STEP * mini(int(levels["hold"]), HOLD_LEVELS)
-	if trait_of(side) == "berth":
+	if my_trait() == "berth":
 		n += 1
 	return mini(n, HAND_MAX)
 
@@ -123,7 +125,7 @@ func space() -> int:
 
 
 func max_hull() -> float:
-	return (Data.hull_stat(kind, "hull") + 40.0 * int(levels["hull"])) * (1.2 if trait_of(side) == "build" else 1.0)
+	return (Data.hull_stat(kind, "hull") + 40.0 * int(levels["hull"])) * (1.2 if my_trait() == "build" else 1.0)
 
 
 func max_speed() -> float:
@@ -177,7 +179,7 @@ func sell_value(p: int, i: int) -> int:
 
 
 func haul_k(p: int, i: int) -> float:
-	if trait_of(side) != "haul" or i < 0 or i >= hand_from.size() or int(hand_from[i][0]) < 0:
+	if my_trait() != "haul" or i < 0 or i >= hand_from.size() or int(hand_from[i][0]) < 0:
 		return 1.0
 	var d := Data.planet_pos(p).distance_to(Data.planet_pos(int(hand_from[i][0])))
 	return 1.0 + minf(HAUL_MAX, HAUL_PER * d / 1000.0)
@@ -246,7 +248,9 @@ func quote(p: int, take: Array, give: Array) -> Dictionary:
 	var gold_after := gold + sale + prize - cost
 	var space_after := space() + give.size() - take.size()
 	if why == "":
-		if take.is_empty() and give.is_empty():
+		if Data.planet_faction(p) >= 0 and float(wanted_by[Data.planet_faction(p)]) >= 1.0:
+			why = "wanted" # (its tables are shut to you until the wanted level falls or is paid off: pay_fine)
+		elif take.is_empty() and give.is_empty():
 			why = "empty"
 		elif space_after < 0:
 			why = "space"
@@ -392,7 +396,7 @@ func mods() -> Dictionary:
 					charters.append(int(id.substr(8)))
 	if not charters.is_empty():
 		m.charters = charters
-	if trait_of(side) == "patron" and not m.has("patron"):
+	if my_trait() == "patron" and not m.has("patron"):
 		m.patron = NACRE_WANT_K
 	return m
 
@@ -620,7 +624,7 @@ const TERR_CONTEST := 0.35 # past this gain a system is contested (deals the riv
 const NEUTRAL_SHARE := 0.33 # free systems never fall below this share of the contested ones
 const LEAD_MAX := 9 # no faction holds more than this many systems (seats counted)
 const PUSH_EASE := 0.96 # pushed influence fades by this a day
-static var INF_K := 0.09 # push per unit of a set's strength (its multiplier over a single)
+static var INF_K := 0.45 # push per unit of a set's strength (its multiplier over a single)
 const INF_SIDE := 1.5 # your own side's sets count this much more
 const INF_CONTESTED := 2.0 # ... and a contested system's this much
 const INF_ORDER := 0.3 # push for the poster round a met order's port
@@ -907,8 +911,8 @@ const HAUL_PER := 0.08 # Ossuren: a card sells for 8% more per 1,000 carried fro
 const HAUL_MAX := 0.4 # up to +40% (5,000 or more)
 const NACRE_WANT_K := 2.5
 const BUILD_PART_K := 0.8
-static var ALONE_WIN := [0.25, 0.25, 0.25, 0.25] # each side's throne share with no player (tools/territory_sim.gd)
-static var FAC_K := [0.71, 1.08, 0.8, 1.42] # each faction's pull, evened so each takes the throne about as often alone (tools/territory_sim.gd --tune)
+static var ALONE_WIN := [0.28, 0.195, 0.255, 0.27] # each side's throne share with no player (tools/territory_sim.gd)
+static var FAC_K := [0.74, 1.08, 0.75, 1.46] # each faction's pull, evened so each takes the throne about as often alone (tools/territory_sim.gd --tune)
 var side := 0
 var past_sides: Array = [] # [faction, day left]
 var switch_day := -1.0
@@ -946,7 +950,7 @@ static func home_port(f: int) -> int:
 
 func part_price(id: String) -> int:
 	var pr := float(Cards.PARTS[id].price)
-	if trait_of(side) == "build":
+	if my_trait() == "build":
 		pr *= BUILD_PART_K
 	if id == "charter_%d" % side and rep_step(side) >= 4:
 		pr *= 0.5
@@ -979,10 +983,12 @@ func final_score() -> Dictionary:
 		k = 1.0 + (k - 1.0) * 0.75 * maxf(0.0, 1.0 - switch_day / days_total)
 	var score := roundi(worth * k)
 	return {"score": score, "worth": worth, "won": won, "mult": k, "throne": throne(), "standing": standing(),
-		"title": _title(won, score)}
+		"title": _title(won, score, kills >= 4), "kills": kills}
 
 
-static func _title(won: bool, score: int) -> String:
+static func _title(won: bool, score: int, pirate := false) -> String:
+	if pirate: # (four or more kills: the end knows a pirate)
+		return "Pirate King" if won else ("Dread Corsair" if score >= 40000 else ("Corsair" if score >= 8000 else "Raider"))
 	if won:
 		return "Regent" if score >= 150000 else ("High Lord" if score >= 60000 else "Lord")
 	return "Magnate" if score >= 40000 else ("Merchant" if score >= 8000 else "Trader")
@@ -1092,6 +1098,10 @@ func rep_price(p: int) -> float:
 
 ## What faction f's patrols do about you: "help", "ignore", "stop" (an inspection) or "attack".
 func patrol_mood(f: int) -> String:
+	if f >= 0 and float(wanted_by[f]) >= 2.0:
+		return "attack" # (wanted: piracy)
+	if f >= 0 and float(wanted_by[f]) >= 0.5 and String(REP_PATROL[rep_step(f)]) != "attack":
+		return "stop"
 	return String(REP_PATROL[rep_step(f)]) if f >= 0 else "ignore"
 
 
@@ -1593,7 +1603,7 @@ func upgrade(k: String) -> bool:
 ## What changing to hull h costs: its price less the trade-in of the hull you fly now.
 func hull_cost(h: int) -> int:
 	var back := roundi(Data.hull_stat(kind, "price") * Data.TRADE_IN)
-	return maxi(0, roundi(Data.hull_stat(h, "price") * (BUILD_PART_K if trait_of(side) == "build" else 1.0)) - back) # (Karst: ships as cheap as parts)
+	return maxi(0, roundi(Data.hull_stat(h, "price") * (BUILD_PART_K if my_trait() == "build" else 1.0)) - back) # (Karst: ships as cheap as parts)
 
 
 func can_change_hull(h: int) -> bool:
@@ -1653,7 +1663,7 @@ func fuel_grade(_p: int) -> int:
 
 ## Gold for one tank unit at port p.
 func fuel_unit(p: int) -> int:
-	return maxi(1, roundi(price(p, Data.SPICE) * FUEL_BASE / Data.good_base(Data.SPICE) * (VAEL_FUEL_K if trait_of(side) == "fuel" else 1.0)))
+	return maxi(1, roundi(price(p, Data.SPICE) * FUEL_BASE / Data.good_base(Data.SPICE) * (VAEL_FUEL_K if my_trait() == "fuel" else 1.0)))
 
 
 ## What filling the tank at port p would cost.
@@ -1731,6 +1741,7 @@ func advance(days: float) -> void:
 		_tick_demands()
 		_tick_territory()
 		_tick_rep()
+		_tick_wanted()
 
 
 func _tick_markets() -> void:
@@ -1747,3 +1758,243 @@ func _tick_markets() -> void:
 
 func over() -> bool:
 	return day >= days_total + 1
+
+
+# ---------------------------------------------------------------- piracy and the books of loose cards
+# The user (2026-12-23): "You should be able to shoot other ships such as traders, if you kill them you can steal the
+# cards, but shooting the cards destroys them as well (if you get their shields down)", then "It should effect
+# reputation (if detected eg in controlled space or seen by nearby ships) and yes pirates and patrols should attack
+# this way was well, but the pirates shouldn't try to destroy your cargo just steal it". The fighting and what is seen
+# are the flight's (Lanes, Traffic); these are the books and what a deed means. Every card is always somewhere: a
+# table, a back room, a hand (yours, a trader's), a book (a pirate's hold, a wreck, cards drifting), or destroyed for
+# good (`destroyed`). Numbers Claude's.
+const SHIELD_BASE := 20.0 # the player's shield (recharging, before the hull) with no upgrade
+const SHIELD_STEP := 25.0 # per shield level (Data.UPGRADE_COSTS "shield")
+const WANTED_FALL := 0.04 # wanted level a day, toward 0
+const WANTED_ACT := {"fire": 0.5, "kill": 1.5, "convoy": 2.0} # wanted level a seen deed adds with the victim's side
+const REP_ACT := {"fire": -6.0, "kill": -18.0, "convoy": -25.0} # standing a seen deed costs with the victim's side
+const OWN_SIDE_K := 2.0 # ... twice that against your own side, and its perks stop for PERKS_OFF days
+const PERKS_OFF := 20.0
+const RIVAL_GLAD := 3.0 # the victim's chief rival is this much pleased by a seen kill
+const FINE_PER := 350 # gold to pay off a wanted level at one of that side's ports (or a bounty at any port)
+const CONVOY_PUSH := 0.06 # a convoy of a side killed in a contested system pushes against that side there
+var shield := SHIELD_BASE # (the flight runs it; kept here so a dock or a save sees it)
+var wanted_by := [0.0, 0.0, 0.0, 0.0] # per faction: 0 none; at 1 its tables are shut to you, at 2 its patrols attack
+var bounty := 0.0 # for free traders' deaths: bounty hunters (Traffic) come for you from 1
+var kills := 0 # traders and convoy ships you killed (for the end title)
+var destroyed := 0 # cards destroyed for good (shot, burned)
+var books := {} # id -> {"kind": "pirate" / "wreck" / "drift", "cards": [...], "from": faction marked stolen (-1 clean)}
+var _book_next := 1
+var _perks_off_until := -1.0
+
+
+## Your side's trait, unless robbing your own side stopped its perks for a while.
+func my_trait() -> String:
+	return "" if day < _perks_off_until else trait_of(side)
+
+
+func shield_max() -> float:
+	return SHIELD_BASE + SHIELD_STEP * int(levels.get("shield", 0))
+
+
+## A deed against a ship of faction f (-1 a free trader): "fire" (shot at it), "kill" (destroyed a trader), "convoy"
+## (destroyed a convoy or patrol ship), at system s (-1 open space). Only a seen deed costs standing, raises the wanted
+## level or bounty and marks the loot; the flight decides what was seen (faction space, a ship in sight, the
+## victim's call getting out). Returns whether loot from it is marked stolen.
+func act(f: int, what: String, seen: bool, s := -1) -> bool:
+	if what in ["kill", "convoy"]:
+		kills += 1
+	if what == "convoy" and f >= 0 and s >= 0 and territory.has(s):
+		var t: Dictionary = territory[s]
+		if contested_by(s) >= 0 or int(t.rival) >= 0:
+			if int(t.f) == f:
+				t.gain = float(t.gain) + CONVOY_PUSH
+			else:
+				t.push[f] = maxf(0.0, float(t.push[f]) - CONVOY_PUSH)
+	if not seen:
+		return false
+	if f < 0:
+		bounty += float(WANTED_ACT.get(what, 0.5))
+		return false
+	var k := OWN_SIDE_K if f == side else 1.0
+	rep_event(f, float(REP_ACT.get(what, -6.0)) * k, {"fire": "Fired on our ships", "kill": "Killed one of our traders",
+		"convoy": "Destroyed our convoy"}.get(what, "Attacked us"))
+	wanted_by[f] = minf(5.0, float(wanted_by[f]) + float(WANTED_ACT.get(what, 0.5)) * k)
+	if f == side and what != "fire":
+		_perks_off_until = day + PERKS_OFF
+	if what != "fire":
+		var r := _chief_rival(f)
+		if r >= 0 and r != f:
+			rep_event(r, RIVAL_GLAD, "")
+	return true
+
+
+## The faction pressing f hardest (most systems where it is f's rival), else -1.
+func _chief_rival(f: int) -> int:
+	var n := [0, 0, 0, 0]
+	for s in territory:
+		var t: Dictionary = territory[s]
+		if int(t.f) == f and int(t.rival) >= 0:
+			n[int(t.rival)] += 1
+	var best := -1
+	for g in 4:
+		if g != f and int(n[g]) > 0 and (best < 0 or int(n[g]) > int(n[best])):
+			best = g
+	return best
+
+
+func wanted_step(f: int) -> int:
+	return floori(float(wanted_by[f])) if f >= 0 else floori(bounty)
+
+
+func fine(f: int) -> int:
+	return ceili(float(wanted_by[f]) if f >= 0 else bounty) * FINE_PER
+
+
+## Pay off a wanted level at port p (one of f's ports; a bounty, f = -1, at any port).
+func pay_fine(f: int, p: int) -> bool:
+	var c := fine(f)
+	if c <= 0 or gold < c or (f >= 0 and Data.planet_faction(p) != f):
+		return false
+	gold -= c
+	if f >= 0:
+		wanted_by[f] = 0.0
+	else:
+		bounty = 0.0
+	return true
+
+
+func _tick_wanted() -> void:
+	for f in 4:
+		wanted_by[f] = maxf(0.0, float(wanted_by[f]) - WANTED_FALL)
+	bounty = maxf(0.0, bounty - WANTED_FALL)
+
+
+## Hand indices faction f's patrols take: jokers, and cards marked stolen from f.
+func contraband_for(f: int) -> Array:
+	var out: Array = []
+	for i in hand.size():
+		if Cards.is_joker(hand[i]) or (hand_from[i].size() > 3 and int(hand_from[i][3]) == f):
+			out.append(i)
+	return out
+
+
+# -- books: cards out of every hand and port for a while
+
+## Opens a book of loose cards ("pirate" a pirate ship's hold, "wreck", "drift"); from = the side they are marked
+## stolen from (-1 clean). Returns its id.
+func book_new(kind: String, cards: Array, from := -1) -> int:
+	var id := _book_next
+	_book_next += 1
+	books[id] = {"kind": kind, "cards": cards.duplicate(), "from": from}
+	return id
+
+
+func book_cards(id: int) -> Array:
+	return books[id].cards if books.has(id) else []
+
+
+## The player scoops or takes card j of book id (all with j = -1) into the hand, as far as the hold allows.
+## Marked loot keeps its mark (contraband with that side's patrols until sold). Returns the cards taken.
+func book_take(id: int, j := -1) -> Array:
+	if not books.has(id):
+		return []
+	var b: Dictionary = books[id]
+	var got: Array = []
+	var idx: Array = range(b.cards.size()) if j < 0 else [j]
+	idx.reverse()
+	for k: int in idx:
+		if space() <= 0 or k >= b.cards.size():
+			continue
+		var c: int = b.cards[k]
+		b.cards.remove_at(k)
+		hand.append(c)
+		hand_from.append([-1, day, 0, int(b.from)])
+		got.append(c)
+	if b.cards.is_empty():
+		books.erase(id)
+	_sync()
+	return got
+
+
+func book_add(id: int, cards: Array) -> void:
+	if books.has(id):
+		books[id].cards.append_array(cards)
+
+
+## Cards destroyed for good: shot off a towed hand, burned in a book (j = -1: all of it).
+func book_burn(id: int, j := -1) -> int:
+	if not books.has(id):
+		return 0
+	var b: Dictionary = books[id]
+	var n: int = b.cards.size() if j < 0 else 1
+	if j < 0:
+		b.cards.clear()
+	elif j < b.cards.size():
+		b.cards.remove_at(j)
+	else:
+		n = 0
+	destroyed += n
+	if b.cards.is_empty():
+		books.erase(id)
+	return n
+
+
+## A book ends: what is left goes to port p's back room (a wreck drifting in, a pirate selling at a lawless port).
+func book_close(id: int, p: int) -> void:
+	if not books.has(id):
+		return
+	stocks[p].append_array(books[id].cards)
+	books.erase(id)
+
+
+## Your hand card k leaves in flight: "burn" (a stray shot: destroyed for good) or "cut" (cut loose and towed off by
+## pirates: put it in their book with book_add). Returns the card (-1 none).
+func lose_hand_card(k: int, how: String) -> int:
+	if k < 0 or k >= hand.size():
+		return -1
+	var c := hand[k]
+	hand.remove_at(k)
+	hand_from.remove_at(k)
+	if how == "burn":
+		destroyed += 1
+	_sync()
+	return c
+
+
+## A pirate band's own small hand, taken from lawless ports' back rooms (nobody's systems), so no card is made.
+## Returns its book id.
+func pirate_hand(n: int) -> int:
+	var cards: Array = []
+	var ports := Data.markets()
+	for tries in n * 6:
+		if cards.size() >= n:
+			break
+		var p: int = ports[rng.randi() % ports.size()]
+		if Data.planet_faction(p) < 0 and not stocks[p].is_empty():
+			cards.append(stocks[p].pop_at(rng.randi() % stocks[p].size()))
+	return book_new("pirate", cards)
+
+
+## A port where pirates sell: nobody's (unclaimed, Sol, the throne's own count as lawful).
+static func lawless_port(near: Vector3) -> int:
+	var best := -1
+	for p in Data.markets():
+		if Data.planet_faction(p) >= 0 or Data.system_name(Data.planet_system(p)) == "Corith":
+			continue
+		if best < 0 or Data.planet_pos(p).distance_to(near) < Data.planet_pos(best).distance_to(near):
+			best = p
+	return best
+
+
+## Every card in the galaxy now (for checks): tables, back rooms, your hand, traders', books, and destroyed.
+func card_total() -> int:
+	var n := hand.size() + destroyed
+	for p in tables.size():
+		n += tables[p].size() + stocks[p].size()
+	if traders != null:
+		for t: Dictionary in traders.list:
+			n += t.hand.size()
+	for id in books:
+		n += books[id].cards.size()
+	return n

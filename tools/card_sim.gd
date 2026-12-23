@@ -127,6 +127,11 @@ func _style(st: String, sd: int) -> void:
 	print(e)
 	var sc: Array = ev.get("score", [])
 	sc.sort()
+	var bk: Array = ev.get("broke", [])
+	bk.sort()
+	print("  BROKE (gold and hand under 150) in %d of %d runs, median day %d, earliest %d" % [bk.size(), runs, bk[bk.size() / 2] if not bk.is_empty() else 0, bk[0] if not bk.is_empty() else 0])
+	if int(ev.get("kills", 0)) > 0:
+		print("  PIRATE kills %.1f a run, cards destroyed %.1f a run" % [float(ev.kills) / runs, float(ev.get("burnt", 0)) / runs])
 	print("  THRONE side won %d of %d; score median %d best %d; switched %d" % [int(ev.get("won", 0)), runs, sc[sc.size() / 2] if not sc.is_empty() else 0, sc[-1] if not sc.is_empty() else 0, int(ev.get("switched", 0))])
 	var pc := {}
 	for id in ev.parts:
@@ -142,6 +147,9 @@ func _style(st: String, sd: int) -> void:
 
 ## One run; returns {day: net worth} at each day.
 func _play(st: String, seed_: int, sets: Dictionary, ev: Dictionary, sd := 0) -> Dictionary:
+	var pirate := st == "pirate" # (a pirate captain: trades like the captain and robs lane traders on the way, _rob)
+	if pirate:
+		st = "captain"
 	var run := RunState.new(seed_, sd)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_
@@ -189,12 +197,19 @@ func _play(st: String, seed_: int, sets: Dictionary, ev: Dictionary, sd := 0) ->
 				run.gold - g0, run.gold, run.hand.size(), run.capacity(), _hand_text(run), Data.planet_name(q), d, used])
 		run.advance(_days_for(run, d))
 		p = q
+		if pirate:
+			_rob(run, p, rng, ev)
 		while mark <= int(run.day) and mark <= days:
 			out[mark] = run.net_worth()
 			mark += 1
+		if not ev.has("~broke_this") and run.gold + run.hand.reduce(func(a: int, c: int) -> int: return a + run.card_sell(p, c), 0) < 150:
+			ev["~broke_this"] = true
+			ev["broke"] = ev.get("broke", []) + [int(run.day)]
 	while mark <= days:
 		out[mark] = run.net_worth()
 		mark += 1
+	ev.erase("~broke_this")
+	ev["burnt"] = int(ev.get("burnt", 0)) + run.destroyed
 	var fs := run.final_score()
 	ev["won"] = int(ev.get("won", 0)) + (1 if fs.won else 0)
 	if not ev.has("score"):
@@ -211,6 +226,43 @@ func _hand_text(run: RunState) -> String:
 		s += "%s%s " % [Cards.label(c), "?" if Cards.is_joker(c) else Cards.SUITS[Cards.suit(c)].substr(0, 1)]
 	return s
 
+
+
+## The pirate bot's leg: about one in two legs it meets a lane trader and kills it (seen more often in a side's
+## space), keeps what it can of the cards (a third burn in the fight), pays repairs; wanted levels bring patrols and
+## bounty hunters (a card burnt, more repairs), and it pays its fines when it can spare twice the sum.
+func _rob(run: RunState, p: int, rng: RandomNumberGenerator, ev: Dictionary) -> void:
+	var f_here := Data.planet_faction(p)
+	if rng.randf() < 0.5:
+		var cands: Array = []
+		for i in run.traders.list.size():
+			var t: Dictionary = run.traders.list[i]
+			if t.hand.size() >= 2 and (int(t.to) == p or int(t.at) == p or rng.randf() < 0.05):
+				cands.append(i)
+		if not cands.is_empty():
+			var i: int = cands[rng.randi() % cands.size()]
+			var side_: int = run.traders.list[i].side
+			var seen := rng.randf() < (0.7 if f_here >= 0 else 0.35)
+			var mark := run.act(side_, "kill", seen, Data.planet_system(p))
+			var cards := run.traders.lose(i)
+			var id := run.book_new("wreck", cards, side_ if mark else -1)
+			for j in range(run.book_cards(id).size() - 1, -1, -1):
+				if rng.randf() < 0.5:
+					run.book_burn(id, j)
+			run.book_take(id)
+			run.book_close(id, p)
+			run.gold = maxi(0, run.gold - 350) # (repairs after the fight)
+			ev["kills"] = int(ev.get("kills", 0)) + 1
+	if f_here >= 0 and run.wanted_step(f_here) >= 2 and rng.randf() < 0.5 and not run.hand.is_empty():
+		run.lose_hand_card(rng.randi() % run.hand.size(), "burn")
+		run.gold = maxi(0, run.gold - 200)
+	if run.bounty >= 1.0 and rng.randf() < 0.3:
+		run.gold = maxi(0, run.gold - 250)
+	for f in 4:
+		if f == f_here and run.wanted_step(f) >= 1 and run.gold > run.fine(f) * 2:
+			run.pay_fine(f, p)
+	if run.bounty >= 1.0 and run.gold > run.fine(-1) * 2:
+		run.pay_fine(-1, p)
 
 ## Spice for a trip of d: between systems (past 900) the bots fold, inside one they cruise.
 func _fuel_for(run: RunState, d: float) -> float:

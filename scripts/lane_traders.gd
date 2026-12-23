@@ -22,7 +22,7 @@ const CAP_MAX := 7
 const BUY_MAX := 2 # cards it takes off one table
 const LEAVE_MIN := 3 # it never leaves a table with fewer
 const FREE_SHARE := 0.35 # traders loyal to nobody
-const INF_SHARE := 0.4 # a trader's set pushes territory this much of what the player's would
+const INF_SHARE := 0.15 # a trader's set pushes territory this much of what the player's would
 const HAUL_MARGIN := 1.2 # a hauler sells a single for this much over what it paid
 const ASK_K := 1.15 # what it asks the player for a card, over its sale value at its next port
 const ASK_NEED := 1.6 # ... for a card its own set needs
@@ -318,3 +318,14 @@ func lose(i: int) -> Array:
 func return_cards(cards: Array, p: int) -> void:
 	run.stocks[p].append_array(cards)
 	events.append({"i": -1, "kind": "back", "port": p, "cards": cards})
+
+
+## Card j of trader i's hand shot to pieces (its towed cards burn when hit): destroyed for good.
+func burn_card(i: int, j: int) -> void:
+	var t: Dictionary = list[i]
+	if j < 0 or j >= t.hand.size():
+		return
+	t.hand.remove_at(j)
+	t.paid.remove_at(j)
+	run.destroyed += 1
+	events.append({"i": i, "kind": "burn", "port": -1, "cards": []})

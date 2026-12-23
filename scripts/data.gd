@@ -738,6 +738,7 @@ const UPGRADE_COSTS := {
 	"engine": [600, 1300, 2600, 4800],
 	"guns": [450, 1000, 2100, 3900],
 	"tank": [400, 900, 1800, 3400], # +TANK_STEP spice each
+	"shield": [700, 1500, 3000, 5500], # +RunState.SHIELD_STEP each (not yet in UPGRADE_KEYS: the shipyard row waits for the flight shield)
 }
 
 # Hulls you can fly, bought at any port's shipyard (Trade Winds style). Base values; the four upgrades stack on
@@ -764,7 +765,7 @@ const HULLS := [
 	{"name": "Lancer", "model": "twin_hull_gunship", "size": 7.0, "hold": 26, "tank": 12, "hull": 160, "speed": 44, "guns": 18, "price": 4500,
 		"engine": {"style": "pulse", "col": Color(0.85, 0.3, 1.0), "core": Color(1.0, 0.85, 1.0), "size": 0.3, "len": 4.2,
 			"nozzles": [Vector3(-1.05, 0.38, 3.35), Vector3(1.05, 0.38, 3.35), Vector3(-1.05, -0.43, 3.35), Vector3(1.05, -0.43, 3.35)]}},
-	{"name": "Barge", "model": "monolith_cruiser", "size": 14.0, "bay": 6, "hold": 75, "tank": 24, "hull": 200, "speed": 30, "guns": 8, "price": 13000,
+	{"name": "Barge", "model": "monolith_cruiser", "size": 14.0, "bay": 6, "hold": 75, "tank": 24, "hull": 200, "speed": 30, "guns": 8, "price": 11500,
 		# it flies standing (fin up, 14 m tall, 5.1 m long): the three big nozzles down the rear face's lower half
 		"engine": {"style": "flare", "col": Color(1.0, 0.36, 0.08), "core": Color(1.0, 0.8, 0.45), "size": 0.5, "len": 6.5,
 			"nozzles": [Vector3(0.0, -1.0, 2.6), Vector3(0.0, -2.5, 2.6), Vector3(0.0, -4.2, 2.6)]}},
