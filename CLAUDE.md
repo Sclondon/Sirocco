@@ -1075,8 +1075,13 @@ regeneration (`git checkout -- <file>`, then `--import`).
   book or the burn, the tow, the run's end if `RunState.END_ON_DOWN`) and the box. Enemy bullets carry `by`
   ("pirate", "patrol"). **The thieves can be hunted**: the new book is `Piracy.stolen`, the band flying on at
   `STOLEN_SPEED` (120) a game day toward `lawless_port` (a toast names it; `stolen_at()` where it is now) for
-  `STOLEN_DAYS` (4); come within `STOLEN_MEET` (900) and it is back 400 off, one skilled pirate towing your cards:
-  kill it and they drift free. Past the days it is sold there (`book_close`). **Skilled pirates dodge**
+  `STOLEN_DAYS` (4); come within `STOLEN_MEET` (900) **while hunting them** (flying, nose within `HUNT_AIM`, 40 degrees, of where they are) and it
+  is back 400 off, one skilled pirate towing your cards: kill it and they drift free. **After a tow, a calm** (the
+  coordinator, 2026-12-23: a pirate waited by the port and robbed you again): the band that downed you is gone (it
+  sets off on the robbery's day, so the tow's days carry it on, and it comes back only when hunted), and no band,
+  bounty hunters or ambush comes for `Traffic.tow_days` (3) AND `tow_wait` (90 s) of flight (`after_tow`,
+  `after_tow_calm`). `tools/rob_after_check.gd`: a band met the natural way downs you by a port, the tow, flying away
+  (the thieves 400-680 m off stay away), hunting them (met), 100 s on (fails 0). Past the days it is sold there (`book_close`). **Skilled pirates dodge**
   (`_dodges`): a share of pirate ships (`SKILL_FROM` 15% on day 0 to `SKILL_TO` 60% by day 150; the stolen band
   always), when you are lined up within 200, now and then slip `DODGE_WIDE` (22) sideways over `DODGE_TIME` (0.35 s)
   on a smoothstep like the dash, always after a tell `DODGE_TELL` (0.35 s) before: an orange glow on the side it

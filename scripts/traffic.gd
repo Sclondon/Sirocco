@@ -49,6 +49,10 @@ var hail_planet_clear := 250.0
 var hail_aim := deg_to_rad(25.0)
 var hail_slow := 0.5
 var pirate_pause := 20.0
+var tow_days := 3.0 # after being downed and towed, no band comes for this many days AND tow_wait seconds of flight
+var tow_wait := 90.0 # (the coordinator, 2026-12-23: a pirate waited by the port and robbed you again)
+var _tow_day := -1000.0
+var _tow_flown := 1000.0
 var takeoff_clear := 6.0 # seconds of flight after leaving a port before any meeting but pirates (an envoy came on the first frame)
 var _since_port := 0.0
 var _met_day := -1000.0 # the game day of the last encounter of any kind
@@ -112,9 +116,20 @@ func may_stop() -> bool:
 	return _may_meet()
 
 
-## A meeting with pirates: their own rule, after the shared short pause.
+## A meeting with pirates: their own rule, after the shared short pause, and never in the calm after a tow.
 func _pirates_free() -> bool:
-	return _free() and _flown >= pirate_pause
+	return _free() and _flown >= pirate_pause and not after_tow_calm()
+
+
+## Downed and towed (Piracy, after Main._wrecked): the calm starts now.
+func after_tow() -> void:
+	_tow_day = main.run.day
+	_tow_flown = 0.0
+
+
+## The calm after a tow: no pirate band, bounty hunters or ambush (the thieves only if you hunt them).
+func after_tow_calm() -> bool:
+	return main.run != null and (main.run.day - _tow_day < tow_days or _tow_flown < tow_wait)
 
 
 ## Called by Main._fly each frame.
@@ -123,6 +138,7 @@ func step(delta: float) -> void:
 		return
 	_flown += delta
 	_since_port += delta
+	_tow_flown += delta
 	_step_groups(delta)
 	_step_traders(delta)
 	_step_going(delta)
@@ -244,6 +260,8 @@ func danger(p: Vector3) -> float:
 # ---------------------------------------------------------------- pirates
 
 func _try_pirates() -> void:
+	if after_tow_calm():
+		return
 	# no pirates near home in the first days (the coordinator's call: a start to learn in)
 	if main.run != null and main.run.day < SAFE_DAYS \
 			and main.ship.position.distance_to(Data.planet_pos(main.run.home)) < SAFE_REACH:

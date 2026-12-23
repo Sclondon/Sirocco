@@ -249,11 +249,14 @@ func _downing(delta: float) -> void:
 	_broken = false
 	main.state = Main.S.FLY # (Main._wrecked opens the box from flight)
 	var books0: Array = main.run.books.keys()
+	var day0 := main.run.day
 	main._wrecked(by)
+	if main.traffic != null and not main.run.over():
+		main.traffic.after_tow() # (no band comes for a while: Traffic.after_tow_calm)
 	if by == "pirate" and not main.run.over():
 		for id in main.run.books.keys():
 			if not books0.has(id):
-				_stolen_begin(int(id), from)
+				_stolen_begin(int(id), from, day0)
 
 
 ## Holds the camera while you are robbed (after Main's chase camera, process_priority 1000): drawn back from where
@@ -896,7 +899,7 @@ func _port_near(p: Vector3) -> int:
 # ---------------------------------------------------------------- bounty hunters
 
 func _hunters(delta: float) -> void:
-	if main.run.bounty < 1.0 or main.traffic == null or not main.traffic._free():
+	if main.run.bounty < 1.0 or main.traffic == null or not main.traffic._free() or main.traffic.after_tow_calm():
 		return
 	_hunt_t -= delta
 	if _hunt_t > 0.0:
@@ -1035,12 +1038,30 @@ func _dodges(delta: float) -> void:
 ## The band that downed you flies on with your cards toward a lawless port, at STOLEN_SPEED a game day, for
 ## STOLEN_DAYS; come within STOLEN_MEET of where it is and it is back in the world (one skilled pirate towing them,
 ## met 400 off and turning to fight): kill it and they drift free. Otherwise the book is sold there when the days run out (book_close).
-func _stolen_begin(id: int, at: Vector3) -> void:
+## It sets off on the day of the robbery (day0), so the days of the tow carry it on its way: it never waits where you
+## were robbed, by the port you are towed to.
+func _stolen_begin(id: int, at: Vector3, day0 := -1.0) -> void:
 	var port := RunState.lawless_port(at)
 	var to: Vector3 = Data.planet_pos(port) if port >= 0 else at + Vector3.FORWARD * 1000.0
-	stolen = {"book": id, "from": Vector3(at.x, 0.0, at.z), "to": to, "port": port, "day": main.run.day,
+	stolen = {"book": id, "from": Vector3(at.x, 0.0, at.z), "to": to, "port": port, "day": day0 if day0 >= 0.0 else main.run.day,
 		"until": main.run.day + STOLEN_DAYS, "ship": null}
 	main.hud.toast("warn", Data.planet_name(port) if port >= 0 else "", Color(1.0, 0.4, 0.3))
+
+
+## You are after the thieves: flying (not in an orbit or a box) with the nose within HUNT_AIM of where they are. Only
+## then is the band put back in the world (the coordinator, 2026-12-23: after a robbery it leaves for good, unless
+## the player hunts it).
+const HUNT_AIM := deg_to_rad(40.0)
+
+
+func _hunting(at: Vector3) -> bool:
+	if main.state != Main.S.FLY or main.orbit_body >= 0:
+		return false
+	var to := at - main.ship.position
+	to.y = 0.0
+	var f := main.ship.forward()
+	f.y = 0.0
+	return to.length() < 1.0 or f.normalized().dot(to.normalized()) > cos(HUNT_AIM)
 
 
 ## Where the band with your hand is now (Vector3.INF when there is none); the port it makes for is stolen.port.
@@ -1071,7 +1092,7 @@ func _stolen_step() -> void:
 			run.book_close(id, int(stolen.port))
 		stolen = {}
 		return
-	if ship == null and stolen_at().distance_to(main.ship.position) < STOLEN_MEET:
+	if ship == null and stolen_at().distance_to(main.ship.position) < STOLEN_MEET and _hunting(stolen_at()):
 		var at := stolen_at()
 		var me := main.ship.position
 		if at.distance_to(me) > 400.0: # (met inside Main's fight reach, 450, or it would break off at once)
