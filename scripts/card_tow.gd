@@ -20,6 +20,20 @@ const PLAYER_MAX := 12
 const PLAYER_TILT := 0.22
 const SWAY := 0.12
 const LAY := 0.16 # (about 9 degrees)
+# The turn (the user, 2026-12-23: "The hauled cards need to rotate/ spin a little so we can see the backs too"): each
+# card turns about its own long axis now and then, as if hung on the cable in a light wind: at rest on its face for
+# SPIN_REST of a cycle, then one eased turn through the back and round. A cycle is SPIN_CYCLE s, a little different
+# per place, and each place starts SPIN_WAVE s after the one before it, so the turn runs down the line from the ship
+# and most faces read at any moment. Hard turns, a dash and a fold set the player's spinning faster for a moment
+# (_excite), then each settles onto its face. Edge on, a card is a thin lit line (the shader, from the custom data).
+const SPIN_CYCLE := 7.5
+const SPIN_REST := 0.7
+const SPIN_WAVE := 0.45
+const SPIN_TRADER := 1.3 # (traders' and pirates' lines: slower, and no stirring)
+var _excite := 0.0 # 0..1: how hard the player's line is being stirred
+var _xspin: Array = [] # the player's cards' extra turn (radians) from stirring, by place; settles to a whole turn
+var _calm := 0.0 # 0..1: the player's cards turned face on to be read (the fuel bubble, the opened hand)
+var _yaw_was := INF
 
 var lanes: Lanes
 var main: Main
@@ -58,6 +72,7 @@ func setup() -> void:
 	_mat = ShaderMaterial.new()
 	_mat.shader = load("res://shaders/tow_card.gdshader")
 	_mat.set_shader_parameter("atlas", GoodsCard.atlas())
+	_mat.set_shader_parameter("back_tex", GoodsCard.back_tex()) # (the card back, shared with the trade screen's)
 	material_override = _mat
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	custom_aabb = AABB(Vector3(-1e6, -1e5, -1e6), Vector3(2e6, 2e5, 2e6)) # (placed in world space)
@@ -219,9 +234,10 @@ func _draw_train(mm: MultiMesh, i: int, pts: Array, hand: Array, h: float, cam: 
 		var roll := _laid(int(hand[k]), k) + sin(_t * 0.8 + k * 1.7) * SWAY * 0.3
 		at += right * signf(roll) * h * ASPECT * 0.16
 		var b := Basis(right, up, to_cam).rotated(to_cam, roll)
-		mm.set_instance_transform(i, Transform3D(b.scaled_local(Vector3.ONE * h), at))
+		var cx := cos(_spin(k, SPIN_TRADER))
+		mm.set_instance_transform(i, Transform3D(b.scaled_local(Vector3(h * signf(cx if cx != 0.0 else 1.0) * maxf(absf(cx), 0.04), h, h)), at))
 		var d := card_data(int(hand[k]), mine and Cards.is_joker(int(hand[k])))
-		mm.set_instance_custom_data(i, Color(d.x, d.y, d.z, a))
+		mm.set_instance_custom_data(i, Color(d.x, d.y, d.z + _edge(cx), a))
 		i += 1
 	return i
 
@@ -306,6 +322,7 @@ func _player(mm: MultiMesh, i: int, cam: Camera3D, delta: float) -> int:
 	var fit: float = _trains.get(-5, {"v": 0.0})["v"]
 	fit = move_toward(fit, 1.0 if not lit.is_empty() else 0.0, delta * 3.0)
 	_trains[-5] = {"v": fit, "seen": _frame}
+	_stir(n, delta, fold)
 	if n > SIZE_OF and fit > 0.0:
 		dy = lerpf(dy, minf(dy, (band - chh * 1.12) / float(n - 1)), fit)
 	# each card's distance back along the line, read off the screen
@@ -376,9 +393,11 @@ func _player(mm: MultiMesh, i: int, cam: Camera3D, delta: float) -> int:
 			r = cam.global_basis.x
 		var u2 := to_cam.cross(r).normalized()
 		var b := Basis(r, u2, to_cam).rotated(r, -PLAYER_TILT).rotated(to_cam, tl + sin(_t * 0.8 + c * 1.7) * SWAY * 0.2)
-		mm.set_instance_transform(i, Transform3D(b.scaled_local(Vector3.ONE * h), at))
+		var turn := wrapf(_spin(c, 1.0) + float(_xspin[c]), -PI, PI) * (1.0 - _calm)
+		var cx := cos(turn)
+		mm.set_instance_transform(i, Transform3D(b.scaled_local(Vector3(h * signf(cx if cx != 0.0 else 1.0) * maxf(absf(cx), 0.04), h, h)), at))
 		var d := card_data(int(hand[c]), false)
-		mm.set_instance_custom_data(i, Color(d.x, d.y, d.z, a))
+		mm.set_instance_custom_data(i, Color(d.x, d.y, d.z + _edge(cx), a))
 		i += 1
 		if not cam.is_position_behind(at):
 			var sc := cam.unproject_position(at)
@@ -442,6 +461,54 @@ func _draw_flyers(mm: MultiMesh, i: int, cam: Camera3D, delta: float) -> int:
 		mm.set_instance_custom_data(i, Color(d.x, d.y, d.z, a))
 		i += 1
 	return i
+
+
+## The turn of the card at place p in a line now (radians, 0 face on): at rest, then one eased turn (see SPIN_CYCLE).
+## slow stretches the cycle (traders).
+func _spin(p: int, slow: float) -> float:
+	var cyc := (SPIN_CYCLE + float(posmod(p * 37 + 11, 7) - 3) * 0.25) * slow
+	var u := fposmod((_t - float(p) * SPIN_WAVE * slow) / cyc, 1.0)
+	if u < SPIN_REST:
+		return 0.0
+	var e := (u - SPIN_REST) / (1.0 - SPIN_REST)
+	return TAU * e * e * (3.0 - 2.0 * e)
+
+
+## How edge-on a card is, for the shader's lit line (0 open .. 0.9 edge on): added to the scene slot in custom z.
+func _edge(cx: float) -> float:
+	return 0.9 * (1.0 - smoothstep(0.04, 0.3, absf(cx)))
+
+
+## The player's line stirred by hard turns, a dash and a fold's start and end: each card gains extra turn while
+## stirred, then settles onto its face (the next whole turn); turned face on while something needs reading.
+func _stir(n: int, delta: float, fold: float) -> void:
+	var yaw := 0.0
+	if main.ship != null:
+		if _yaw_was != INF and delta > 0.0:
+			var dh := absf(wrapf(main.ship.heading - _yaw_was, -PI, PI))
+			yaw = dh / delta if dh < 0.5 else 0.0 # (a jump, a tube or a set place, is no turn)
+		_yaw_was = main.ship.heading
+	var want := clampf((yaw - 0.6) / 1.2, 0.0, 1.0)
+	if main.dash != null and main.dash.dodging:
+		want = 1.0
+	var fold_was: float = _trains.get(-7, {"v": fold})["v"]
+	_trains[-7] = {"v": fold, "seen": _frame}
+	if absf(fold - fold_was) > 0.0 and fold > 0.0 and fold < 1.0:
+		want = maxf(want, 0.7) # (a fold pulling in or letting go)
+	_excite = move_toward(_excite, want, delta * (5.0 if want > _excite else 0.7))
+	var read := (not lit.is_empty()) or hide_line
+	_calm = move_toward(_calm, 1.0 if read else 0.0, delta * 3.0)
+	_xspin.resize(n)
+	for c in n:
+		var x: float = _xspin[c] if _xspin[c] != null else 0.0
+		var v := _excite * 9.0 * (0.8 + 0.4 * float(posmod(c * 13, 5)) / 4.0) # (rad/s, a little different each)
+		if v > 0.3:
+			x += v * delta
+		else: # (settle onto the face: on to the next whole turn)
+			x = move_toward(x, ceilf(x / TAU - 0.001) * TAU, delta * 3.0)
+		if x > TAU * 50.0:
+			x = fposmod(x, TAU)
+		_xspin[c] = x
 
 
 ## A card's lie in a towed line, as if laid by hand: turned about the view axis left, right, left... by its place
