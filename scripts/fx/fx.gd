@@ -27,6 +27,11 @@ static func tex(name: String) -> Texture2D:
 	return _tex[name]
 
 
+## Drops the cache's hold on a texture, so it leaves GPU memory once nothing draws with it (Wonders' big maps while far).
+static func forget(name: String) -> void:
+	_tex.erase(name)
+
+
 static func _base(t: Texture2D, c: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
