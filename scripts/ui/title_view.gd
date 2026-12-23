@@ -10,21 +10,24 @@ const TITLE_ART := preload("res://assets/ui/title/title.png") # tools/build_titl
 const GLIDE_TIME := 1.8 # s, title view to the dock view
 const PORT_FADE := 0.35 # s, the port fading in at the glide's end
 
-## The view: low over the home world's day side near its terminator, looking across it toward the galaxy's core,
-## so the planet is a broad gentle curve across the lower view, the galaxy's band lies along the sky behind the ship,
-## and the star, low and off one side, rakes the ground. The planet can't be drawn bigger (its size is game logic), so
-## the ship is drawn small on the title instead (ship_k) and grows back to true size on the glide into play.
-var spot_lean := 12.0 # degrees the spot leans from the planet's top toward its star: the sun this high over its ground
-var ship_alt := 5.0 # the ship over the ground, m
-var ship_k := 0.1 # the ship's drawn size on the title (1 = as in play)
+## The view: from well above Zahra near its terminator, looking down across it toward the galaxy's core: the planet a
+## broad curve filling the width with its markings, dunes and clouds clear, the star low off one side drawing a
+## curved shadow line and a lit rim of air, the galaxy behind. The planet's size is game logic, so the ship is drawn
+## small instead (ship_k) and grows back to true size on the glide into play. Placed by the camera: a set distance
+## down the view, so it sits at the same place on every screen.
+var spot_lean := 6.0 # degrees the camera's spot leans from the planet's top toward its star (the shadow line's place)
+var cam_alt := 24.0 # the camera over the ground, m (portrait)
+var cam_alt_wide := 14.0 # (lower on a wide screen: its view is shallower, so the horizon must dip less to sit under the galaxy band)
+var look_pitch := 31.0 # degrees the camera looks down from level (portrait)
+var look_pitch_wide := 21.0 # (a wide screen's view is shallower)
+var ship_dist := 26.0 # the ship down the view, m
+var ship_rise := 9.0 # degrees the ship sits above the view's middle
+var ship_k := 0.2 # the ship's drawn size on the title (1 = as in play)
 var ship_yaw := 32.0 # degrees the ship's nose is turned off the view, so its side and engines show
-var cam_back := 18.0 # the camera behind the ship, m
-var cam_up := 0.0 # and above it, m (level: the galaxy band, just under level far off, lies behind the ship)
-var look_drop := 2.0 # degrees the camera looks below level (more puts the horizon higher)
-var look_drop_wide := 6.0 # the same on a wide screen (its view is shallower)
-var cam_level := 0.0 # how far the camera rolls from the spot's up toward the galaxy's: the band lies less steeply
-var cam_fov := 42.0 # degrees across a portrait screen (high on a wide one: cam_fov_wide)
-var cam_fov_wide := 50.0
+var ship_glow := 1.4 # its engine glow on the title (power; 1 = full thrust)
+var sphere_segments := 256 # the home world's sphere on the title, round the equator (play draws 64): a smooth limb
+var cam_fov := 52.0 # degrees across a portrait screen (high on a wide one: cam_fov_wide)
+var cam_fov_wide := 64.0
 var title_night := 0.25 # the home world's dark side on the title, times its own (ground night_fill, clouds night): a hard terminator
 var drift := 1.0 # the slow camera drift's size
 var sun_energy := 1.4 # a title-only light along the star's rays (the omni light alone left the day side dim), faded out on the glide
@@ -147,16 +150,16 @@ func _title_pose(t: float) -> Array:
 	var u := (Vector3.UP * cos(deg_to_rad(spot_lean)) + to_star * sin(deg_to_rad(spot_lean))).normalized()
 	var core := Vector3(-c.x, 0.0, -c.z).normalized() # (Sagittarius A* is the map's origin)
 	var v := (core - u * core.dot(u)).normalized()
-	# a very slow drift: the view turns a little about the ship and the camera eases in and out
-	v = v.rotated(u, sin(t * 0.045) * 0.06 * drift)
-	var p := c + u * (r + ship_alt + sin(t * 0.7) * 0.08)
+	# a very slow drift: the view turns a little about the spot and the camera eases up and down
+	v = v.rotated(u, sin(t * 0.045) * 0.05 * drift)
+	var side := v.cross(u).normalized()
+	var cp := c + u * (r + (cam_alt if size.y > size.x else cam_alt_wide) * (1.0 + sin(t * 0.06) * 0.04 * drift))
+	var pitch := deg_to_rad((look_pitch if size.y > size.x else look_pitch_wide) + sin(t * 0.031 + 1.3) * 0.8 * drift)
+	var fwd := v.rotated(side, -pitch)
+	var cb := Basis.looking_at(fwd, u)
+	var p := cp + v.rotated(side, -pitch + deg_to_rad(ship_rise)) * ship_dist + u * sin(t * 0.7) * 0.06
 	var f := v.rotated(u, deg_to_rad(ship_yaw + sin(t * 0.21) * 2.0))
 	var sb := Basis.looking_at(f, u).rotated(f, sin(t * 0.37) * 0.04).scaled(Vector3.ONE * ship_k)
-	var back := cam_back * (1.0 + sin(t * 0.06) * 0.05 * drift)
-	var cp := p - v * back + u * cam_up
-	var side := v.cross(u).normalized()
-	var look := cp + v.rotated(side, -deg_to_rad((look_drop if size.y > size.x else look_drop_wide) + sin(t * 0.031 + 1.3) * 0.8 * drift))
-	var cb := Basis.looking_at(look - cp, u.slerp(Vector3.UP, cam_level))
 	return [Transform3D(sb, p), Transform3D(cb, cp)]
 
 
@@ -193,12 +196,13 @@ func step(delta: float) -> void:
 		var pose := _title_pose(_t)
 		main.ship.transform = pose[0]
 		if main.ship.glow:
-			main.ship.glow.power = 0.55
+			main.ship.glow.power = ship_glow
 		main.cam.global_transform = pose[1]
 		var portrait := size.y > size.x
 		main.cam.fov = cam_fov if portrait else cam_fov_wide
 		main.cam.keep_aspect = Camera3D.KEEP_WIDTH if portrait else Camera3D.KEEP_HEIGHT
 		_set_night(title_night)
+		_fine_sphere(true)
 		_sun.visible = true
 		_sun.light_energy = sun_energy
 		_sun.global_basis = Basis.looking_at(-(_start_place()[2] as Vector3), Vector3.UP)
@@ -207,6 +211,7 @@ func step(delta: float) -> void:
 		if _sun.visible: # (left the title some other way, e.g. the bot: put the home world back as it was)
 			_sun.visible = false
 			_set_night(1.0)
+			_fine_sphere(false)
 		return
 	_glide += delta
 	var u := clampf(_glide / GLIDE_TIME, 0.0, 1.0)
@@ -227,6 +232,7 @@ func step(delta: float) -> void:
 	if _glide >= GLIDE_TIME:
 		main.cam.global_transform = _to
 		main.ship.transform = _ship_to
+		_fine_sphere(false)
 		port.visible = true
 		port.modulate.a = clampf((_glide - GLIDE_TIME) / PORT_FADE, 0.0, 1.0)
 		if port.modulate.a >= 1.0:
@@ -240,6 +246,26 @@ var _from_fov := 42.0
 var _ship_from: Transform3D
 var _ship_to: Transform3D
 var _night0 := {} # each of the home world's materials: [its night uniform, its own value]
+var _spheres := {} # the home world's sphere meshes on the title: [their own radial_segments, rings]
+
+
+## The home world drawn with a finer sphere on the title (a smooth limb), its own put back once play starts.
+func _fine_sphere(on: bool) -> void:
+	if on and _spheres.is_empty():
+		for mi: MeshInstance3D in main.planets[0].find_children("*", "MeshInstance3D", true, false):
+			var sm := mi.mesh as SphereMesh
+			if sm == null or _spheres.has(sm):
+				continue
+			_spheres[sm] = [sm.radial_segments, sm.rings]
+			var k := float(sphere_segments) / float(sm.radial_segments)
+			if k > 1.0:
+				sm.radial_segments = sphere_segments
+				sm.rings = int(sm.rings * k)
+	elif not on and not _spheres.is_empty():
+		for sm: SphereMesh in _spheres:
+			sm.radial_segments = _spheres[sm][0]
+			sm.rings = _spheres[sm][1]
+		_spheres.clear()
 
 
 ## The title darkens the home world's night side, ground (planet.gdshader night_fill) and clouds (clouds.gdshader

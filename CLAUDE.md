@@ -892,10 +892,12 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
   as `--only station_v1`) is retired in `art/stations/retired_v1/`. Shape and numbers are Claude's picks.
 - **The title screen is a live scene** (the user, 2026-12-22: "the title screen needs to look better"):
   `scripts/ui/title_view.gd` (`TitleView`, it is `Hud.title`; Main calls its `step()` on the title and while docked,
-  `main.title_view`). The camera sits low over Zahra's day side near its terminator, level with the ship, looking
-  across it toward the galaxy's core: the planet a broad gentle curve across the lower view, the galaxy's band behind
-  the ship, the star low off one side. The planet's size is game logic, so the ship is drawn small instead (`ship_k`
-  0.1, turned so its side and engines show) and grows back on the glide. A title-only `DirectionalLight3D` along the
+  `main.title_view`). The camera sits 24 m over Zahra (14 on a wide screen) just on the day side of its terminator,
+  looking down 31 degrees toward the galaxy's core: the galaxy's band across the top under the title, the ship below
+  it, the planet a broad curve across the lower view with the curved shadow line and a lit rim of air. The planet's
+  size is game logic, so the ship is drawn small instead (`ship_k` 0.2, placed a set distance down the view, turned
+  so its side and engines show, glow at 1.4) and grows back on the glide; the home world's spheres are drawn with
+  256 segments on the title (play's 64 put back after, `_fine_sphere`). The map stays 1024 px. A title-only `DirectionalLight3D` along the
   star's rays and the home world's night side (ground `night_fill`, clouds `night`) at a quarter; Zahra's satellites
   are hidden on the title (`_process` after Lanes); a slow drift. Play calls `start_run()`, then flies ship and camera
   round the planet from the title pose to the start's dock pose (1.8 s, smootherstep, the light and night eased
