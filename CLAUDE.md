@@ -688,7 +688,11 @@ are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contai
     This covers pirates (`Pirate.step` and `cruise`), fighters (`Wing._steer`), patrols off chasing
     (`Lanes._step_free`) and ships leaving a fight (`Traffic._step_going`).
   - `Main._push_out` stays as the hard floor. The player already slid along planets, suns and stations through it,
-    unchanged.
+    unchanged. A long move in one frame (fold speed on a slow frame) is walked in pieces of `sweep_step` (4 m), each
+    pushed out (`Main._sweep`), so the ship can't jump past a station or a tube wall. `tools/player_solid.gd` flies
+    the player's ship (Drifter and Barge) straight at a sun, a planet's edge, a capital station, a tube's outside
+    wall and a waystation, at cruise and folding: 0 frames inside at 60, 15 and 5 fps; without the sweep
+    (`--no-sweep`) at 5 fps the fold jumped across both stations (4 frames).
   - Cost: `Solids.near` holds only what is within 1800 of the player. It is rebuilt every 20 frames; satellites
     are updated every frame.
   - `tools/solid_check.gd` counts every time a drawn ship goes inside something drawn solid (busy lanes at cruise

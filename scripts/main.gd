@@ -1596,6 +1596,7 @@ func _fly(delta: float) -> void:
 	var was := ship.position
 	fold.step(delta)
 	ship.step(delta)
+	_sweep(was)
 	_burn_fuel(delta)
 	if gates != null:
 		gates.step_ship(was, delta)
@@ -1747,6 +1748,30 @@ func _keep_out(p: Vector3, pad: float) -> Vector3:
 		if ds.length() < ms and ds.length() > 0.01:
 			p = stars[s].position + ds.normalized() * ms
 	return p
+
+
+## A long move in one frame (fold speed, a slow frame on a phone: 21 m at 15 fps) is walked in pieces of at most
+## sweep_step, each pushed out of planets, stars, stations and the gates' walls, so the ship slides along what it
+## meets instead of jumping past the push-out (a gate wall is only 19 thick; a station 15 + pad round).
+var sweep_step := 4.0
+func _sweep(was: Vector3) -> void:
+	if ship.sphere:
+		return
+	var move := ship.position - was
+	move.y = 0.0
+	var n := ceili(move.length() / sweep_step)
+	if n <= 1:
+		return
+	var beam: float = ship_beam()
+	var at := was
+	for k in n:
+		ship.position = at + move / n
+		_push_out(ship, ship_pad())
+		if gates != null:
+			for i in gates.gates.size():
+				if gates.on_layer(i):
+					ship.position += gates._wall_push(i, ship.position, beam)
+		at = ship.position
 
 
 func _push_out(n: Node3D, pad: float) -> void:
