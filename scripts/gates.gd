@@ -32,6 +32,10 @@ const OUTER := 6.6 * SCALE # the hull's outside (~40)
 const DRUM := 4.0 # how far the portal drum reaches past the plane
 const DISC_LAYER := 1 << 19 # the discs are on render layer 20, which the portal camera never sees
 const COL := Color(0.6, 0.45, 1.0)
+# The toll (the user, 2026-12-22: "The high liners should charge a toll to pass through"): TOLL_BASE + TOLL_PER x the
+# way a pair saves (the gap between its tubes). Claude's numbers, set against trade (DESIGN.md "Highliner tolls").
+const TOLL_BASE := 60.0
+const TOLL_PER := 0.05
 
 var main: Main
 var gates: Array[Dictionary] = [] # {pos, axis, to (partner gate), sys (where it leads), node, spin, disc, mat, point, k}
@@ -292,6 +296,13 @@ func _drum_mesh() -> ArrayMesh:
 
 # ---------------------------------------------------------------- geometry
 
+## Gold to pass through gate i's pair (the same either way): grows with the way it saves, rounded to tens.
+func toll(i: int) -> int:
+	if i < 0 or i >= gates.size():
+		return 0
+	return int(round((TOLL_BASE + offset(i).length() * TOLL_PER) / 10.0)) * 10
+
+
 func offset(i: int) -> Vector3:
 	return gates[gates[i]["to"]]["pos"] - gates[i]["pos"]
 
@@ -449,6 +460,7 @@ func step_ship(was: Vector3, delta: float) -> void:
 	if s.sphere or gates.is_empty():
 		return
 	_bumped = maxf(0.0, _bumped - delta)
+	_toll_step(s, delta)
 	_assist(s, delta)
 	var pad: float = main.call("ship_beam") if main.has_method("ship_beam") else 3.0 * main.ship_size() # the hull's cross-section
 	for i in gates.size():
@@ -472,12 +484,170 @@ func step_ship(was: Vector3, delta: float) -> void:
 		if not on_layer(i):
 			continue
 		if _crossed(i, was, s.position, BORE):
+			if not _may_pass(i):
+				_refuse(i, was)
+				break
 			var o := offset(i)
 			s.position += o
 			cam_shift += o
 			main.run.advance(gate_days)
 			break
 	_ghost_step()
+
+
+# ---------------------------------------------------------------- tolls (the player's ship only; other ships pass free)
+# The user, 2026-12-22: "The high liners should charge a toll to pass through". Claude's picks (the coordinator's brief):
+# a toll per pair by the way it saves (toll()); the first time in a run the keeper hails as you line up for a mouth
+# (pay / turn away); after that, flying in pays by itself with a "-N" readout. You pay at the crossing (the plane
+# halfway down), once a passage: turning round inside, or back again before leaving both tubes, is free. Too poor (or
+# turned away), the plane is a dim red field, solid as the walls, and you slide off it. Nothing traps anyone: the
+# long way is always open, and backing out before the plane costs nothing.
+const TOLL_AHEAD := 260.0 # the keeper speaks when a mouth you are lined up for is this near
+const TOLL_CLEAR := 320.0 # a passage, a refusal or a question is forgotten once the ship is this far from both tubes
+var _met_run: RunState # the run in which the keeper was paid once (after that, passing pays by itself)
+var _granted := -1 # the pair (its lower gate) the player chose to pay for on this approach
+var _paid := -1 # the pair paid for on this passage
+var _asked := -1 # the pair the keeper has hailed about on this approach
+var _shut := {} # pair -> true: shut to the player (turned away, or too poor) until the ship is clear of it
+var _turn_left := 0.0 # turning away: seconds left of the turn, and the heading it turns to
+var _turn_to := 0.0
+
+
+## A pair is named by its lower gate.
+func pair(i: int) -> int:
+	return mini(i, int(gates[i]["to"]))
+
+
+## Is gate i shut to the player now (refused, or a toll the gold can't meet)? Drawn as the red field.
+func is_shut(i: int) -> bool:
+	if main == null or main.run == null:
+		return false
+	var pr := pair(i)
+	if pr == _paid or pr == _granted:
+		return false
+	return _shut.has(pr) or (main.run.gold < toll(i) and not main.bot)
+
+
+func _at_pair(pr: int, p: Vector3) -> bool:
+	return _hull_dist(pr, p) < TOLL_CLEAR or _hull_dist(int(gates[pr]["to"]), p) < TOLL_CLEAR
+
+
+func _toll_step(s: Ship, delta: float) -> void:
+	if _paid >= 0 and not _at_pair(_paid, s.position):
+		_paid = -1
+	if _granted >= 0 and not _at_pair(_granted, s.position):
+		_granted = -1
+	if _asked >= 0 and not _at_pair(_asked, s.position):
+		_asked = -1
+	for pr in _shut.keys():
+		if not _at_pair(pr, s.position):
+			_shut.erase(pr)
+	if _turn_left > 0.0: # turning away: the ship comes about, the stick still steers on top
+		_turn_left -= delta
+		s.heading = lerp_angle(s.heading, _turn_to, 1.0 - exp(-delta * 3.5))
+		s.rotation.y = s.heading
+	if main.state != Main.S.FLY:
+		return
+	var f := s.forward()
+	for i in gates.size():
+		if not on_layer(i):
+			continue
+		var g := gates[i]
+		var c := f.dot(g["axis"])
+		if absf(c) < 0.5:
+			continue
+		var r := _rel(i, s.position)
+		var along: float = r[0] * signf(c)
+		if along > -HALF or along < -HALF - TOLL_AHEAD or (r[1] as Vector3).length() > OUTER * 1.3:
+			continue
+		_approach(i)
+		return
+
+
+## Lined up for gate i's mouth: grant (pays at the plane), hail (the first time in a run), or shut (too poor).
+func _approach(i: int) -> void:
+	var pr := pair(i)
+	if pr == _paid or pr == _granted or _shut.has(pr) or pr == _asked:
+		return
+	var t := toll(i)
+	if main.bot:
+		_granted = pr
+		return
+	if main.run.gold < t:
+		_shut[pr] = true
+		main.hud.toast("cross", EncounterLines.line("toll_short", "keeper", main.rng, {"toll": t}), Color(1.0, 0.45, 0.35))
+		return
+	if _met_run == main.run:
+		_granted = pr
+		return
+	_asked = pr
+	_hail(i, t)
+
+
+## The keeper's hail, the first time in a run: pay or turn away (the game holds, as every encounter box does).
+func _hail(i: int, t: int) -> void:
+	var pr := pair(i)
+	var vars := {"toll": t, "dest": dest_name(i)}
+	main.state = Main.S.POPUP
+	main._talk().open({"bust": "trader", "color": COL, "name": EncounterLines.name_for("keeper", main.rng),
+		"who": "Highliner Authority", "text": EncounterLines.line("toll_hail", "keeper", main.rng, vars), "choices": [
+		{"text": EncounterLines.choice("toll_pay", vars), "note": "-%d" % t, "note_color": Icon.GOLD,
+			"enabled": main.run.gold >= t, "reason": EncounterLines.REASONS["gold"],
+			"reply": EncounterLines.line("toll_paid", "keeper", main.rng, vars), "do": _hail_pay.bind(pr)},
+		{"text": EncounterLines.choice("turn_away"), "reply": EncounterLines.line("toll_away", "keeper", main.rng, vars),
+			"do": _hail_away.bind(pr)},
+	]})
+
+
+func _hail_pay(pr: int) -> void:
+	_granted = pr
+	_met_run = main.run
+	main._resume()
+
+
+func _hail_away(pr: int) -> void:
+	_shut[pr] = true
+	var f := -main.ship.forward()
+	_turn_to = atan2(-f.x, -f.z)
+	_turn_left = 1.6
+	main._resume()
+
+
+## May the player's ship cross gate i's plane now? Charges the toll on the first crossing of a passage.
+func _may_pass(i: int) -> bool:
+	var pr := pair(i)
+	if pr == _paid:
+		return true
+	if _shut.has(pr):
+		return false
+	var t := toll(i)
+	if main.bot or pr == _granted or (_met_run == main.run and main.run.gold >= t):
+		if main.run.gold < t and not main.bot:
+			_shut[pr] = true
+			return false
+		if not main.bot:
+			main.run.gold -= t
+			main.hud.toast("coin", "-%d" % t, Icon.GOLD)
+		_paid = pr
+		_granted = -1
+		return true
+	_approach(i) # (came in from the side, never lined up: ask or shut now)
+	return false
+
+
+## The plane is shut: the ship stays this side and glances off it as off the walls.
+func _refuse(i: int, was: Vector3) -> void:
+	var s := main.ship
+	s.position = was
+	var ax: Vector3 = gates[i]["axis"]
+	var f := s.forward()
+	f = (f - ax * f.dot(ax) * 1.6).normalized()
+	s.heading = atan2(-f.x, -f.z)
+	s.rotation.y = s.heading
+	if _bumped <= 0.0:
+		s.speed *= 0.5
+		main.shake = maxf(main.shake, 0.15)
+		_bumped = 0.4
 
 
 ## A ship heading into a mouth (within ~35 degrees of the axis, inside 1.6 hull widths of it) is drawn onto the
@@ -492,8 +662,8 @@ func _assist(s: Ship, delta: float) -> void:
 		var g := gates[i]
 		var ax: Vector3 = g["axis"]
 		var c := f.dot(ax)
-		if absf(c) < cos(deg_to_rad(35.0)):
-			continue
+		if absf(c) < cos(deg_to_rad(35.0)) or is_shut(i):
+			continue # (a shut mouth draws nobody in)
 		var sgn := signf(c)
 		var r := _rel(i, s.position)
 		var along: float = r[0] * sgn # negative before the middle
@@ -582,6 +752,11 @@ func cam_up(up: float, p: Vector3) -> float:
 func reset() -> void:
 	cam_shift = Vector3.ZERO
 	_cam_last = Vector3.INF
+	_granted = -1
+	_paid = -1
+	_asked = -1
+	_shut.clear()
+	_turn_left = 0.0
 	if _ghost != null:
 		_ghost.hide()
 
@@ -636,6 +811,9 @@ func _process(delta: float) -> void:
 		var side := signf((cam.global_position - (g["pos"] as Vector3)).dot(g["axis"]))
 		(g["disc"] as Node3D).scale = Vector3(1.0, 1.0, -side if side != 0.0 else 1.0)
 		(g["mat"] as ShaderMaterial).set_shader_parameter("live", 1.0 if i == live else 0.0)
+		var sk := move_toward(float(g.get("shut_k", 0.0)), 1.0 if is_shut(i) else 0.0, delta * 2.5)
+		g["shut_k"] = sk
+		(g["mat"] as ShaderMaterial).set_shader_parameter("shut", sk)
 	_draw_portal()
 
 

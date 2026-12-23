@@ -92,6 +92,15 @@ const LINES := {
 		"The hull gives. Everything in the hold spills out into the dark.",
 		"Alarms, then nothing. The cargo is gone.",
 	]},
+	# ---- the highliners' keeper (Gates: the first toll of a run, refusals); placeholder names, a dry official voice
+	"toll_hail": {"keeper": [
+		"Highliner to {dest}. Toll {toll}, taken as you cross. After this, crossings bill themselves.",
+		"Passage to {dest}: {toll}. Pay, or turn away at no charge.",
+		"This highliner runs to {dest}. Toll {toll}. Your account opens on payment.",
+	]},
+	"toll_paid": {"keeper": ["Noted. Keep to the axis.", "Account open. Proceed.", "Cleared. Mind the walls."]},
+	"toll_away": {"keeper": ["Noted. The mouth is closed to you.", "No charge. The long way is open.", "Closed. Safe travels."]},
+	"toll_short": {"keeper": ["Toll {toll}. Funds short. Closed.", "{toll} required. Closed.", "Short of {toll}. Closed."]},
 	"wrecked_ok": {"narrator": ["A salvage tug finds you. {days} days later, {port}. The hull holds, just.",
 		"Towed to {port} after {days} days. What's left of the ship holds."]},
 }
@@ -105,6 +114,7 @@ const NAMES := {
 	"Rhime": ["Drillmaster Oke", "Siv"], "Solenne": ["Sister Aure", "Halo"], "Rusk": ["Bo", "Rattle"],
 	"Lirr": ["Facet", "Cutter Vey"], "Nacre": ["Shell", "Doctor Ume"], "Astrel": ["Navigator Ossa", "Orrin"],
 	"Corith": ["Herald of the Throne", "Prefect Calde"],
+	"keeper": ["Keeper Anse", "Tollmaster Wey", "Keeper Nine"],
 }
 
 ## The choices' words, written as what you do.
@@ -113,6 +123,7 @@ const CHOICES := {
 	"sell": "Sell {q} {good}", "keep": "Keep it", "buy": "Buy {q} {good}", "no": "No thanks",
 	"board": "Board the wreck", "leave": "Leave it",
 	"tow": "Tow to {port}", "crawl": "Crawl on", "go_on": "Go on",
+	"toll_pay": "Pay {toll}", "turn_away": "Turn away",
 }
 ## Why a choice can't be taken (shown beside it, dimmed).
 const REASONS := {
