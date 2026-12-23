@@ -148,38 +148,40 @@ func _build_top() -> void:
 	top_bar.add_theme_stylebox_override("panel", sb)
 	root.add_child(top_bar)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	# kept narrow enough for 720 units (a portrait phone) with both keys: the market key was pushed off the edge
+	row.add_theme_constant_override("separation", 4)
 	top_bar.add_child(row)
 	var day_box := HBoxContainer.new()
 	day_box.mouse_filter = Control.MOUSE_FILTER_STOP
 	day_box.gui_input.connect(_on_day_input)
-	day_box.add_child(Icon.make("day", 44))
+	day_box.add_child(Icon.make("day", 40))
 	day_label = Label.new()
 	day_box.add_child(day_label)
 	row.add_child(day_box)
 	row.add_child(_spacer())
-	row.add_child(Icon.make("coin", 44))
+	row.add_child(Icon.make("coin", 40))
 	gold_label = Label.new()
 	row.add_child(gold_label)
 	row.add_child(_spacer())
-	row.add_child(Icon.make("crate", 44))
+	row.add_child(Icon.make("crate", 40))
 	cargo_label = Label.new()
 	row.add_child(cargo_label)
 	row.add_child(_spacer())
-	row.add_child(Icon.make("hull", 44))
+	row.add_child(Icon.make("hull", 40))
 	hull_bar = ProgressBar.new()
 	hull_bar.show_percentage = false
-	hull_bar.custom_minimum_size = Vector2(120, 26)
+	hull_bar.custom_minimum_size = Vector2(40, 26)
+	hull_bar.size_flags_stretch_ratio = 6.0 # takes most of the spare width (the spacers share the rest)
 	hull_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hull_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(hull_bar)
 	# the ship viewer (until the console has a key for it)
-	view_btn = Icon.button("ship", Vector2(100, 92))
+	view_btn = Icon.button("ship", Vector2(96, 92))
 	view_btn.name = "ShipView"
 	view_btn.pressed.connect(func() -> void: open_viewer())
 	row.add_child(view_btn)
 	# the galactic market (the user, 2026-12-22: "a galactic market place panel")
-	var market_btn := Icon.button("graph", Vector2(100, 92))
+	var market_btn := Icon.button("graph", Vector2(96, 92))
 	market_btn.name = "Market"
 	market_btn.pressed.connect(func() -> void: open_market())
 	row.add_child(market_btn)
@@ -187,7 +189,6 @@ func _build_top() -> void:
 
 func _spacer() -> Control:
 	var s := Control.new()
-	s.custom_minimum_size = Vector2(6, 0)
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return s
