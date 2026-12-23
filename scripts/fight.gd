@@ -28,6 +28,7 @@ const BREAK_TIME := 2.5 # then it peels off to the side and back out ahead
 const WAIT_MIN := 0.6 # the next raider waits at least this long before its run
 const RUN_REACH := 170.0 # a raider on its run fires from this far ...
 const RUN_EVERY := 0.9 # ... this often (a day-one band of two or three takes a still Drifter's shield in ~12-15 s)
+const PITCH_DROP := 9.0 # the chase camera sits this much lower (degrees of pitch) in a fight
 const HAND_ON := 1.5 # the next raider sets off this long before a run's time is up (or as it nears you)
 const RUN_SPEED := 0.6 # ... and closes at this share of its top speed
 
@@ -422,6 +423,11 @@ func frame() -> Vector2:
 	_yaw = move_toward(_yaw, want, get_process_delta_time() * 0.45) # (at most ~26 degrees a second)
 	var far := clampf((to.length() - 60.0) / 220.0, 0.0, 1.0)
 	return Vector2(1.0 + 0.3 * far * _frame_k, _yaw * _frame_k)
+
+
+## How many degrees the chase camera looks down less in a fight (eased in with the framing): lower behind you.
+func pitch_drop() -> float:
+	return PITCH_DROP * _frame_k
 
 
 # ---------------------------------------------------------------- the mark

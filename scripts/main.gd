@@ -1618,6 +1618,8 @@ func _follow_cam(delta: float, snap: bool) -> void:
 	var dist: float = CAM_DIST[0 if portrait else 1] * k
 	var fr := lanes.piracy.fight.frame() if lanes != null and lanes.piracy != null and not ship.sphere else Vector2(1.0, 0.0)
 	dist *= fr.x # (a fight: drawn back a little and turned toward the target, so both are in view: Fight.frame)
+	if lanes != null and lanes.piracy != null and not ship.sphere: # (a fight: lower behind you, so the target ahead is nearer the eye)
+		pitch = maxf(pitch - deg_to_rad(lanes.piracy.fight.pitch_drop()), deg_to_rad(8.0))
 	var down := minf(pitch + deg_to_rad(cam_below if portrait else CAM_BELOW_WIDE), deg_to_rad(89.0))
 	var back := dist * cos(down)
 	var up := gates.cam_up(dist * sin(down), ship.position) # low enough to pass through a gate
