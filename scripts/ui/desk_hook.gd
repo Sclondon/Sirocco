@@ -43,6 +43,7 @@ func _ready() -> void:
 	port.add_child.call_deferred(desk)
 	port.move_child.call_deferred(desk, 1) # (over the see-through backdrop, under the pages: the cards stand on it)
 	ex.drop_globe = desk.bubble
+	ex.desk_on = true # (the line over the desk, the crest under it)
 	for k in ["KeySets", "KeySort"]:
 		var m: Control = TradeExchange._SetsMark.new() if k == "KeySets" else TradeExchange._SortMark.new()
 		m.name = "Mark" + k
@@ -81,6 +82,7 @@ func _process(_delta: float) -> void:
 	if desk.page != port.tab or _sig.is_empty():
 		desk.set_page(port.tab) # (only on a change: it redraws the desk)
 	desk.set_money(run.gold)
+	desk.set_deal(int(ex._q.get("net", 0)) if ex.any() and not ex._q.is_empty() else 0)
 	desk.set_hold(run.hand.size(), run.capacity())
 	desk.accept_lit(_live("KeyAccept")) # (lit whenever a deal can be made)
 	_lay()
@@ -115,7 +117,7 @@ func _lay() -> void:
 	var vsz := desk.get_viewport().get_visible_rect().size
 	var trading := port.tab == 0 and ex.is_visible_in_tree()
 	var lv := port._leave_b
-	var sig: Array = [vsz, trading, inv, ex._hold.get_global_rect(), ex._tray.get_global_rect(), port._header.get_global_rect(),
+	var sig: Array = [vsz, trading, inv, ex._hold.get_global_rect(), ex._tray.get_global_rect(), ex._strip_row.get_global_rect(), port._header.get_global_rect(),
 		port._tabs.get_global_rect(), ex._clear_b.get_global_rect(), ex._ok_b.get_global_rect(), lv.get_global_rect() if lv != null else Rect2(),
 		lv != null and lv.is_visible_in_tree(), port._body.scale, ex._feet, ex.feet_lift, ex.flip()]
 	if sig == _sig and (_lift_k == 0 or _lift_k >= 8): # (settled, or given up settling)
@@ -130,10 +132,10 @@ func _lay() -> void:
 		var fx1 := (inv * hr.end).x
 		var fy1 := (inv * tb.end).y
 		desk.lay_wide(tr, Rect2(fx0, fy1 - (fx1 - fx0) * 0.3, fx1 - fx0, (fx1 - fx0) * 0.3))
-	elif trading:
+	elif trading: # (the crest's top just under the line's row)
 		desk.lay_portrait(0.0)
-		var tt := (inv * ex._tray.get_global_rect().position).y
-		desk.lay_portrait(maxf(0.0, desk.arch_y(2.0) - tt))
+		var rb := (inv * ex._strip_row.get_global_rect().end).y + 2.0
+		desk.lay_portrait(maxf(0.0, desk.top_y() - rb))
 	else:
 		desk.lay_portrait(0.0)
 	var u: float = 100.0 * port._body.scale.x if vsz.x > vsz.y else 0.0

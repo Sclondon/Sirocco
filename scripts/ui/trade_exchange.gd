@@ -76,6 +76,13 @@ const HAND_PAD := 8.0
 const BACK_SHOW := 0.32 # ...a hand in two rows: the back row shows this share of its cards' height (rank and suit)
 const KEY_ROW := 80.0 # (planet on top) the sets and sort keys at the ends of the rim's one row (~44 points on a phone)
 const STRIP_H := 112.0
+# with the 3D desk (desk_on, upright with the planet on top): the line in open space over the planet's edge, the desk's
+# crest (coin and money) hanging under it into the empty top of the tray (the coordinator's budget, 2026-12-23)
+const DESK_ROW := 96.0 # the line's row: value, leave and accept
+const CREST_ROOM := 84.0 # under it, the desk's arch and crest
+const DESK_TOP_SAFE := 4.0 # (the name up near the top; the banners frame it)
+const DESK_NAME_H := 70.0 # (the name's own height: the want mark beside it is kept as short)
+const DESK_OVERLAP := 0.12 # the planet's rows overlap a little more (both prices still show)
 const STRIP_W := 130.0
 const NAME_H := 72.0
 const KEY := 96.0
@@ -97,6 +104,14 @@ const SETS_WAIT := 1.2 # s after the entrance before the list opens by itself (t
 
 var port: PortUI
 var stacked := true
+var desk_on := false: # the 3D desk is on (DeskHook): the line over it, the crest under it
+	set(v):
+		if v != desk_on:
+			desk_on = v
+			if _strip != null:
+				_place_parts()
+				_fit()
+var _crest_gap: Control
 var take: Array[int] = [] # indices into the port's table
 var give: Array[int] = [] # indices into the hand
 var raised := {} # hand index -> true
@@ -365,7 +380,7 @@ func _build_shop() -> void:
 	_shop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_shop.add_theme_constant_override("separation", 4)
 	_top_gap = Control.new() # (planet on top: clear of a phone's status bar, over the name)
-	_top_gap.custom_minimum_size = Vector2(0, TOP_SAFE - 4.0)
+	_top_gap.custom_minimum_size = Vector2(0, TOP_SAFE - 4.0) # (_place_parts: less with the desk)
 	_top_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_top_gap.visible = false
 	_shop.add_child(_top_gap)
@@ -457,6 +472,10 @@ func _build_strip() -> void:
 	_strip_row.add_theme_constant_override("separation", 10)
 	_strip_row.custom_minimum_size = Vector2(0, STRIP_H)
 	_strip.add_child(_strip_row)
+	_crest_gap = Control.new() # (the desk's crest under the line)
+	_crest_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_crest_gap.visible = false
+	_strip.add_child(_crest_gap)
 	_clear_b = Icon.button("leave", Vector2(KEY, KEY))
 	_clear_b.name = "Clear"
 	_clear_face = "leave"
@@ -643,7 +662,7 @@ func _fit() -> void:
 func _share() -> void:
 	if flip():
 		_card_h = _fixed_card_h()
-		var hroom := size.y - STRIP_H
+		var hroom := size.y - _strip_h()
 		var hneed := _hand_need()
 		_hold.size_flags_stretch_ratio = hneed
 		_shop.size_flags_stretch_ratio = maxf(1.0, hroom - hneed)
@@ -666,8 +685,10 @@ func _share() -> void:
 ## (two rows of three, overlapping ROW_OVERLAP) and a full hold of HAND_MOST fit, the hand in one row at MIN_STEP
 ## or, where that buys a bigger card, in two rows (the back one showing BACK_SHOW of its height).
 func _fixed_card_h() -> float:
-	var room := size.y - STRIP_H - (TOP_SAFE + NAME_H + 4.0 + GAP) - (HAND_PAD + LIP_H * 0.6 + 4.0)
-	var tab := 2.0 - ROW_OVERLAP
+	var dk := desk_on
+	var room := size.y - _strip_h() - ((DESK_TOP_SAFE + DESK_NAME_H) if dk else (TOP_SAFE + NAME_H)) - 4.0 - GAP \
+			- (HAND_PAD + LIP_H * 0.6 + 4.0)
+	var tab := 2.0 - _row_overlap()
 	var hand := 1.0 + HAND_TOP
 	var w_tab := (size.x - GAP * 4.0) / 3.0 / CARD_W
 	var inner := size.x - TRAY_PAD * 2.0
@@ -677,6 +698,16 @@ func _fixed_card_h() -> float:
 	var c2 := minf(minf(room / (tab + hand + BACK_SHOW), w_tab), minf(w2, CARD_H_MAX))
 	_two_rows = c2 > c1
 	return maxf(40.0, maxf(c1, c2))
+
+
+## The strip's height along the page: the line's row, and with the desk the crest's room under it.
+func _strip_h() -> float:
+	return DESK_ROW + CREST_ROOM if desk_on and flip() else STRIP_H
+
+
+## How much the planet's second row covers of the first's foot (a share of a card).
+func _row_overlap() -> float:
+	return DESK_OVERLAP if desk_on and flip() else ROW_OVERLAP
 
 
 ## (planet on top) The hand's half: room over the cards to raise one, the cards (two rows' worth when they may run in
@@ -712,7 +743,14 @@ func _place_parts() -> void:
 	_split.add_child(_strip)
 	_split.add_child(_shop if _hand_first() else _hold)
 	_strip_row.vertical = not stacked
-	_strip_row.custom_minimum_size = Vector2(0, STRIP_H) if stacked else Vector2(STRIP_W, 0)
+	var dk := desk_on and flip()
+	_strip_row.custom_minimum_size = Vector2(0, DESK_ROW if dk else STRIP_H) if stacked else Vector2(STRIP_W, 0)
+	_crest_gap.visible = dk
+	_crest_gap.custom_minimum_size = Vector2(0, CREST_ROOM)
+	_ok_b.custom_minimum_size = Vector2(KEY, KEY) if dk else Vector2(KEY + 10, KEY + 10) # (the desk draws the keys)
+	_top_gap.custom_minimum_size = Vector2(0, (DESK_TOP_SAFE if dk else TOP_SAFE) - 4.0)
+	_name_row.custom_minimum_size = Vector2(0, DESK_NAME_H if dk else NAME_H)
+	_want.custom_minimum_size = Vector2(70, DESK_NAME_H if dk else 92.0)
 	_strip.alignment = BoxContainer.ALIGNMENT_BEGIN if stacked else BoxContainer.ALIGNMENT_CENTER
 	for ln in _lines:
 		(ln as _Line).across = stacked
@@ -985,8 +1023,8 @@ func _lay_table() -> void:
 		pitch_k = (1.0 - ROW_OVERLAP) * ch / (ch + GAP)
 	if flip(): # the one card size (_fixed_card_h), the block centred between the name and the line
 		ch = _card_h
-		pitch_k = (1.0 - ROW_OVERLAP) * ch / (ch + GAP)
-		top = maxf(0.0, (h - (ch + (rows - 1) * (1.0 - ROW_OVERLAP) * ch)) * 0.5)
+		pitch_k = (1.0 - _row_overlap()) * ch / (ch + GAP)
+		top = maxf(0.0, (h - (ch + (rows - 1) * (1.0 - _row_overlap()) * ch)) * 0.5)
 	var cw := ch * CARD_W
 	if per * cw + (per - 1) * GAP > w and not flip():
 		cw = (w - (per - 1) * GAP) / per
@@ -1084,6 +1122,8 @@ static func card_less(ca: int, cb: int, by_suit: bool) -> bool:
 func split_y() -> float:
 	if not is_visible_in_tree() or not stacked:
 		return -1.0
+	if flip() and desk_on:
+		return _strip_row.get_global_rect().get_center().y # (the planet's edge down to the line itself)
 	if flip():
 		return _strip.get_global_rect().position.y # (the planet's lower edge just over the deal row)
 	return _strip.get_global_rect().end.y
@@ -1446,7 +1486,7 @@ func _show_value(v: int, punch: float) -> void:
 	var pal := Skins.pal(port.skin) if port != null and port.skin != "" else Skins.pal("desert")
 	_pay_l.text = ("+%d" % v) if v > 0 else (("-%d" % -v) if v < 0 else ("0" if any() else ""))
 	_pay_l.modulate = pal["cheap"] if v > 0 else (pal["dear"] if v < 0 else pal["text"])
-	_pay_icon.visible = any()
+	_pay_icon.visible = any() and not desk_on
 	var sw: Dictionary = _q.get("sway", {}) if any() else {}
 	var sf := int(sw.get("f", -1))
 	_sway_m.visible = sf >= 0 and sf < 4
@@ -1991,7 +2031,7 @@ func _end_finger() -> void:
 
 ## Whether a finger at `at` (canvas) is past the line toward the other half.
 func _past_line(at: Vector2, from_hand: bool) -> bool:
-	var r := _strip.get_global_rect()
+	var r := _strip_row.get_global_rect() if desk_on else _strip.get_global_rect()
 	if stacked:
 		return at.y > r.get_center().y if from_hand == _hand_first() else at.y < r.get_center().y
 	return at.x > r.get_center().x if from_hand == _hand_first() else at.x < r.get_center().x
@@ -2173,7 +2213,7 @@ func _process(delta: float) -> void:
 			_pay_l.text = ("-%d" % v) if v > 0 else (("+%d" % -v) if v < 0 else "0")
 			_pay_l.modulate = pal["dear"] if _pay_count[0] > 0 else pal["cheap"]
 			_pay_l.modulate.a = 1.0 - t * t
-			_pay_icon.visible = true
+			_pay_icon.visible = not desk_on
 	if _seal_t >= 0.0: # the seal: a pulse runs out along the line from the value
 		_seal_t += delta / SEAL_TIME
 		if _seal_t >= 1.0:
@@ -2893,7 +2933,7 @@ class _Marks extends Control:
 		if parts.is_empty():
 			return
 		var outline := Color(0, 0, 0, 0.8)
-		if ex.stacked:
+		if ex.stacked and not ex.desk_on: # (with the desk: over each set, as sideways: the crest is under the value)
 			var fs := 32
 			var sep := "  +  "
 			var widths: Array = []
