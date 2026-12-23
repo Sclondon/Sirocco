@@ -1170,7 +1170,7 @@ regeneration (`git checkout -- <file>`, then `--import`).
 - **Derelicts and distress signals** (the user, 2026-12-23: "We should add derelicts, sparking smoking ships in space
   with a random card to pick up", "Some pirates set them as traps", "And they show up on the map as distress signals"):
   `scripts/derelicts.gd` (`Derelicts`, `main.lanes.piracy.wrecks`). They replace Traffic's old wrecks (`MAX_WRECKS` 0;
-  Main's board-or-leave box is unused). The run keeps `AT_ONCE` (6; was 4, then 8: the coordinator wants fewer wrecks with a real chance of something good over many with little, "the prize is the fun of it"; at most ~+10% to day-150 worth by afd3's card_sim, else 5) slots, each one derelict after another, rolled
+  Main's board-or-leave box is unused). The run keeps `AT_ONCE` (5; was 4, then 8, then 6 (+17% in card_sim, over the +10% line; the sim cannot tell 5 from 6 in its noise, about 7 points): the coordinator wants fewer wrecks with a real chance of something good over many with little, "the prize is the fun of it"; at most ~+10% to day-150 worth by afd3's card_sim, else 5) slots, each one derelict after another, rolled
   from the run's seed: a place in open space between two systems (`OPEN` 450 past every system's reach, `LANE_CLEAR`
   320 off the lanes, `APART` 900 from each other and so off each other's traps), a card, trap or not. Heard within
   `HEAR` (1900, about 11 days at a Drifter's cruise) of the ship; the first hearing in 45 s puts "Distress signal" on
@@ -1179,7 +1179,7 @@ regeneration (`git checkout -- <file>`, then `--import`).
   heard (`_on_heard`), the days to fly there at cruise x `REACH_K` (1.3) + `REACH_PAD` (3), times a roll of 0.85-1.35
   (the low end tight), within 10-`LIFE_CAP` (25). Unheard, a slot's derelict still falls silent on its rolled day (10-20
   days) and the next takes its place. Checked over 150 days of a random walk at cruise, three seeds, 6 slots: 12, 11 and 9
-  heard (7 with 4 slots, 11-16 with 8), all reachable, lives 10-24 days, the nearest two 928 apart. `signals()` ({id, pos, left, life}, heard and live, never
+  heard (5 slots: fewer) (7 with 4 slots, 11-16 with 8), all reachable, lives 10-24 days, the nearest two 928 apart. `signals()` ({id, pos, left, life}, heard and live, never
   a trap flag) feeds the star chart (a03f647's beacons, a course is a point course); `nearby()` the radar. Built
   within `BUILD` (1050), sized by FarSize: a dead ship of the fleet or the houses' designs, `SIZE` 46 m, every
   material copied with its colour scorched and emission 0 (same programs), listing and tumbling, plates and cables
