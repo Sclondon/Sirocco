@@ -276,6 +276,8 @@ static func star(s: int) -> Node3D:
 	var glow := _glow_quad(root, "res://assets/galaxy/star_glow.png", radius * 8.0, col * 0.3)
 	glow.name = "Glow"
 	glow.set_meta("glow", col * 0.3)
+	# prominences and flares (the user: "stars need flares and arcs"): one shared ribbon mesh, moved by its shader
+	root.add_child(Prominences.make(s))
 	# a companion star (Alpha Centauri B, Sirius B, Algol's, Spica's, Polaris B, Eta Carinae's): scenery hung out of
 	# the plane off the main star, with the same star shader and a corona; a child, so it swells and shrinks with it
 	if d.has("pair"):
