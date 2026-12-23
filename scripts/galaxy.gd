@@ -62,8 +62,8 @@ const DEEP_STARS_AT_MID := 0.35 # the same for the deep stars
 const UP_BOOST := 0.35 # the haze this much brighter from the upper layer
 # the haze picture's square on the map: centred HAZE_MID toward the Sun from the core, HAZE_HALF each way (the
 # squeezed Milky Way reaches ~6100 toward the Sun's side, ~3900 past the core and ~5000 to either side)
-const HAZE_MID := 1100.0
-const HAZE_HALF := 5100.0
+const HAZE_MID := 1210.0 # (1100 x the map scale 1.1, Data.GAL_CORE: the baked picture scales with the map)
+const HAZE_HALF := 5610.0 # (5100 x 1.1)
 
 var stars: MultiMeshInstance3D
 var haze: MultiMeshInstance3D

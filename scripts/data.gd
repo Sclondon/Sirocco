@@ -61,7 +61,7 @@ const SYSTEMS := [
 		"hot": Color(0.96, 0.98, 1.0), "cool": Color(0.5, 0.62, 1.0), "flow": 1.3,
 		"pair": {"r": 11.0, "at": Vector3(170.0, 95.0, 110.0), "col": Color(0.9, 0.94, 1.0),
 			"hot": Color(1.0, 1.0, 1.0), "cool": Color(0.72, 0.8, 1.0)}},
-	{"name": "Rusk", "real": "Omega Centauri", "type": "globular cluster: old red giants", "house": true, "l": 309.102, "b": 14.968, "ly": 17700.0,
+	{"name": "Rusk", "real": "NGC 5286", "type": "globular cluster: old red giants", "house": true, "l": 311.610, "b": 10.570, "ly": 38160.0,
 		"star": 120.0, "reach": 560.0, "col": Color(1.0, 0.6, 0.32),
 		"hot": Color(1.0, 0.8, 0.5), "cool": Color(0.72, 0.22, 0.05), "flow": 0.6},
 	{"name": "Astrel", "real": "W51", "type": "massive star-forming region", "house": true, "l": 49.49, "b": -0.38, "ly": 17600.0,
@@ -97,38 +97,38 @@ const SYSTEMS := [
 		"star": 70.0, "reach": 820.0, "col": Color(1.0, 0.92, 0.78),
 		"hot": Color(1.0, 0.97, 0.82), "cool": Color(0.97, 0.52, 0.16), "flow": 1.0},
 	# the layer above the plane: globular clusters (no house; made-up names, Claude's picks)
-	{"name": "Ivren", "real": "M13", "type": "globular cluster", "house": false, "l": 59.007, "b": 40.913, "ly": 24204.0,
+	{"name": "Ivren", "real": "IC 1257", "type": "globular cluster", "house": false, "l": 16.540, "b": 15.150, "ly": 81539.0,
 		"star": 90.0, "reach": 500.0, "col": Color(1.0, 0.78, 0.5),
 		"hot": Color(1.0, 0.9, 0.66), "cool": Color(0.85, 0.36, 0.1), "flow": 0.7},
-	{"name": "Calder", "real": "M5", "type": "globular cluster", "house": false, "l": 3.859, "b": 46.796, "ly": 24400.0,
+	{"name": "Calder", "real": "NGC 5634", "type": "globular cluster", "house": false, "l": 342.210, "b": 49.260, "ly": 82191.0,
 		"star": 66.0, "reach": 440.0, "col": Color(0.74, 0.84, 1.0),
 		"hot": Color(0.94, 0.97, 1.0), "cool": Color(0.4, 0.55, 1.0), "flow": 1.4},
-	{"name": "Thessa", "real": "M56", "type": "globular cluster", "house": false, "l": 62.659, "b": 8.336, "ly": 34023.0,
+	{"name": "Thessa", "real": "NGC 6426", "type": "globular cluster", "house": false, "l": 28.090, "b": 16.230, "ly": 67188.0,
 		"star": 105.0, "reach": 480.0, "col": Color(1.0, 0.62, 0.36),
 		"hot": Color(1.0, 0.8, 0.52), "cool": Color(0.7, 0.2, 0.05), "flow": 0.5},
-	{"name": "Ombral", "real": "M14", "type": "globular cluster", "house": false, "l": 21.324, "b": 14.804, "ly": 29815.0,
+	{"name": "Ombral", "real": "NGC 6356", "type": "globular cluster", "house": false, "l": 6.720, "b": 10.220, "ly": 49250.0,
 		"star": 80.0, "reach": 460.0, "col": Color(1.0, 0.9, 0.7),
 		"hot": Color(1.0, 0.97, 0.84), "cool": Color(0.9, 0.55, 0.2), "flow": 0.9},
-	{"name": "Fenn", "real": "NGC 4147", "type": "globular cluster", "house": false, "l": 252.848, "b": 77.189, "ly": 60477.0,
+	{"name": "Fenn", "real": "G240.31+00.07", "type": "star-forming region, Perseus arm", "house": false, "l": 240.310, "b": 0.070, "ly": 17441.0,
 		"star": 60.0, "reach": 420.0, "col": Color(0.8, 0.88, 1.0),
 		"hot": Color(0.96, 0.98, 1.0), "cool": Color(0.5, 0.62, 1.0), "flow": 1.2},
 	# the layer below the plane: globular clusters (no house; made-up names, Claude's picks)
-	{"name": "Yarrow", "real": "47 Tucanae", "type": "globular cluster", "house": false, "l": 305.895, "b": -44.889, "ly": 14744.0,
+	{"name": "Yarrow", "real": "BH 176", "type": "globular cluster", "house": false, "l": 328.410, "b": 4.340, "ly": 61643.0,
 		"star": 110.0, "reach": 480.0, "col": Color(1.0, 0.7, 0.4),
 		"hot": Color(1.0, 0.86, 0.58), "cool": Color(0.78, 0.26, 0.06), "flow": 0.6},
-	{"name": "Sedge", "real": "M15", "type": "globular cluster", "house": false, "l": 65.013, "b": -27.313, "ly": 34936.0,
+	{"name": "Sedge", "real": "Pal 1", "type": "globular cluster", "house": false, "l": 130.060, "b": 19.030, "ly": 36203.0,
 		"star": 70.0, "reach": 440.0, "col": Color(0.7, 0.8, 1.0),
 		"hot": Color(0.92, 0.96, 1.0), "cool": Color(0.34, 0.5, 1.0), "flow": 1.5},
-	{"name": "Varn", "real": "M22", "type": "globular cluster", "house": false, "l": 9.892, "b": -7.552, "ly": 10765.0,
+	{"name": "Varn", "real": "NGC 5986", "type": "globular cluster", "house": false, "l": 337.020, "b": 13.270, "ly": 33920.0,
 		"star": 95.0, "reach": 470.0, "col": Color(1.0, 0.82, 0.56),
 		"hot": Color(1.0, 0.93, 0.72), "cool": Color(0.88, 0.42, 0.12), "flow": 0.8},
-	{"name": "Ilis", "real": "M54", "type": "globular cluster, heart of the Sagittarius dwarf galaxy", "house": false, "l": 5.607, "b": -14.087, "ly": 85725.0,
+	{"name": "Ilis", "real": "M54", "type": "globular cluster", "house": false, "l": 5.610, "b": -14.090, "ly": 86431.0,
 		"star": 85.0, "reach": 460.0, "col": Color(1.0, 0.66, 0.4),
 		"hot": Color(1.0, 0.84, 0.56), "cool": Color(0.74, 0.24, 0.06), "flow": 0.6},
-	{"name": "Tamsin", "real": "NGC 2808", "type": "globular cluster", "house": false, "l": 282.193, "b": -11.253, "ly": 32816.0,
+	{"name": "Tamsin", "real": "NGC 1261", "type": "globular cluster", "house": false, "l": 270.540, "b": -52.120, "ly": 53163.0,
 		"star": 72.0, "reach": 450.0, "col": Color(0.78, 0.86, 1.0),
 		"hot": Color(0.95, 0.98, 1.0), "cool": Color(0.46, 0.6, 1.0), "flow": 1.3},
-	{"name": "Orrin", "real": "NGC 1851", "type": "globular cluster", "house": false, "l": 244.513, "b": -35.036, "ly": 38981.0,
+	{"name": "Orrin", "real": "NGC 2298", "type": "globular cluster", "house": false, "l": 245.630, "b": -16.000, "ly": 35225.0,
 		"star": 88.0, "reach": 460.0, "col": Color(1.0, 0.88, 0.64),
 		"hot": Color(1.0, 0.95, 0.8), "cool": Color(0.9, 0.5, 0.16), "flow": 0.9},
 ]
@@ -1296,7 +1296,7 @@ static func good_base(g: int) -> int:
 const GAL_SUN_CORE_LY := 26700.0 # the Sun's real distance from the galactic centre
 const GAL_D0 := 100.0 # light years: the near stars spread out over this (a log term)
 const GAL_LIN := 2860.0 # light years: and a straight term, so the galaxy far off keeps its shape
-const GAL_CORE := 3200.0 # game units from the Sun to Sagittarius A* (the origin)
+const GAL_CORE := 3520.0 # game units from the Sun to Sagittarius A* (the origin); 3200 until one plane (2026-12-23): x1.1 so every system keeps ~1450 apart
 
 
 ## Game distance from the Sun for a real distance d (light years).
