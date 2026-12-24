@@ -105,7 +105,8 @@ func _init() -> void:
 	vp = SubViewport.new()
 	vp.own_world_3d = true
 	vp.transparent_bg = true
-	vp.msaa_3d = Viewport.MSAA_4X
+	# (2x on dense phone screens, as the trade desk: at 2x the 4x buffers were ~6 MB while the box is open)
+	vp.msaa_3d = Viewport.MSAA_2X if DisplayServer.screen_get_scale() >= 1.75 else Viewport.MSAA_4X
 	vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	add_child(vp)
 	self_modulate = Color(1, 1, 1, 0.9) # (the hologram's see-through, for the whole figure at once)
