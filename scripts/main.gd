@@ -776,6 +776,7 @@ func refit_ship() -> void:
 	_beam = Vector2(box.size.x, box.size.y).length() * 0.5 * Data.CARRIER_SCALE
 	_half = box.size * 0.5 * Data.CARRIER_SCALE
 	_hull_box = box.grow(1.0 / Data.CARRIER_SCALE)
+	ShipRig.fit(self) # (moving parts, on hulls that have them; after the box, which is the closed ship's)
 
 
 ## A model's bounds in its own space (its own scale left out).

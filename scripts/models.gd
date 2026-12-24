@@ -118,7 +118,7 @@ static func hull_ship(h: int) -> Node3D:
 			if c is Node3D:
 				(c as Node3D).transform = (c as Node3D).transform.scaled(Vector3.ONE * k)
 	else:
-		m = fleet(model)
+		m = ShipRig.rest(fleet("drifter")) if model == "dune_ship" and ShipRig.new_drifter else fleet(model)
 	m.scale = Vector3.ONE * Data.CARRIER_SCALE
 	return m
 
@@ -160,6 +160,8 @@ static func hull_fit(h: int) -> float:
 static func hull_engine(h: int) -> Dictionary:
 	var model := String(Data.HULLS[h]["model"])
 	if not model.begins_with("house:"):
+		if model == "dune_ship" and ShipRig.new_drifter: # (its engine places, scripts/ship_rig.gd)
+			return (Data.HULLS[h]["engine"] as Dictionary).merged({"nozzles": ShipRig.NOZZLES}, true)
 		return Data.HULLS[h].get("engine", {})
 	var e: Dictionary = Data.engine_for(model).duplicate(true)
 	var k := hull_fit(h)

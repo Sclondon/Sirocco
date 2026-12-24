@@ -14,9 +14,11 @@ TOOLS = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(TOOLS)
 ART = os.path.join(ROOT, "art", "ship", "fleet", "dune_ship", "v5")
 K = 6.0 / 546.0     # m a pixel (the fleet row's 6 m)
-ROLES = ["tan", "dark", "black", "glass", "glow", "steel"]     # material slots, read by the bake
+# material slots, read by the bake; edge_*: the worn bevels
+ROLES = ["tan", "dark", "black", "glass", "glow", "steel", "edge_tan", "edge_dark", "edge_steel", "edge_black"]
 COL = {"tan": (0.62, 0.53, 0.40), "dark": (0.17, 0.17, 0.18), "black": (0.05, 0.05, 0.055),
-       "glass": (0.10, 0.13, 0.16), "glow": (0.9, 0.55, 0.2), "steel": (0.32, 0.32, 0.33)}
+       "glass": (0.10, 0.13, 0.16), "glow": (0.9, 0.55, 0.2), "steel": (0.32, 0.32, 0.33), "edge_tan": (0.75, 0.66, 0.52), "edge_dark": (0.3, 0.3, 0.31),
+       "edge_steel": (0.42, 0.42, 0.43), "edge_black": (0.1, 0.1, 0.1)}
 
 
 def P(s, u, z):
@@ -122,6 +124,10 @@ def bevel(ob, w=0.018, angle=9):
     m.limit_method = "ANGLE"
     m.angle_limit = math.radians(angle)
     m.use_clamp_overlap = True
+    first = ob.data.materials[0].name
+    if "edge_" + first in ROLES:
+        ob.data.materials.append(role("edge_" + first))
+        m.material = len(ob.data.materials) - 1
     apply_mod(ob, m)
     bm = bmesh.new()
     bm.from_mesh(ob.data)
@@ -132,7 +138,7 @@ def bevel(ob, w=0.018, angle=9):
     bm.free()
 
 
-def join(name, obs, w=0.015):
+def join(name, obs, w=0.019):
     """Bevel each body and make one object of them (big faces keep flat normals, bevels turn between them)."""
     for o in obs:
         if o.name.startswith("slat"):
@@ -147,13 +153,28 @@ def join(name, obs, w=0.015):
     ob = obs[0]
     ob.name = name
     ob.data.name = name
-    for f in ob.data.polygons:
-        f.use_smooth = True
-    m = ob.modifiers.new("wn", "WEIGHTED_NORMAL")
-    m.keep_sharp = True
-    m.weight = 100
-    apply_mod(ob, m)
+    face_normals(ob)
     return ob
+
+
+def face_normals(ob):
+    """Panels dead flat; each bevel turns from the panel on one side to the panel on the other (a corner of a bevel
+    takes the normal of the biggest panel meeting it there)."""
+    me = ob.data
+    edge = {i for i, m in enumerate(me.materials) if m.name.startswith("edge_")}
+    best = {}
+    for p in me.polygons:
+        p.use_smooth = True
+        if p.material_index not in edge:
+            for v in p.vertices:
+                if v not in best or best[v][0] < p.area:
+                    best[v] = (p.area, p.normal.copy())
+    out = [None] * len(me.loops)
+    for p in me.polygons:
+        for li, v in zip(p.loop_indices, p.vertices):
+            n = best[v][1] if p.material_index in edge and v in best else p.normal
+            out[li] = tuple(n if n.dot(p.normal) > 0.2 else p.normal)
+    me.normals_split_custom_set(out)
 
 
 def pivot(ob, p):
@@ -170,7 +191,7 @@ TOP = (0, 0, 1)
 DOWN = (0, 0, -1)
 
 # the belt's louvred recess between the wedge and the housing (side view), and the louvres in it
-LOUVRE = [(229, 134.8, 110), (289, 157.1, 110), (289, 157.1, 126), (229, 134.8, 126)]
+LOUVRE = [(231, 134.6, 111.5), (288, 155.7, 111.5), (288, 155.7, 124.5), (231, 134.6, 124.5)]
 SLOT = [(134, 104.7, 112.3), (195, 127.3, 112.3), (195, 127.3, 124.5), (134, 104.7, 124.5)]
 INTAKE = [(277, 57, 57), (304, 57, 40.5), (318, 89, 48.5), (301, 109, 68)]
 KEEL_IN = [(231.5, 52, 183), (231.5, 84, 183), (246.5, 77, 209), (246.5, 54, 209)]
@@ -340,7 +361,8 @@ def door(name, quad, side=0):
 
 
 def leg(name, s, u, z, h=46):
-    """A strut with a foot, standing under (s, u, z) when down; the rig slides it up into the hull."""
+    """A strut with a foot, drawn standing under (s, u, z) and then stowed h px up inside the hull (so the ship's box
+    is the closed ship's); the rig slides it back down (ShipRig.LEGS)."""
     st = hull("strut", [(s + ds, u + du, zz) for zz, r in ((z - 6, 4.2), (z + h - 12, 4.2)) for ds in (-r, r) for du in (-r, r)], "dark")
     pi = hull("piston", [(s + ds, u + du, zz) for zz, r in ((z + h - 14, 2.6), (z + h - 3, 2.6)) for ds in (-r, r) for du in (-r, r)], "steel")
     br = hull("brace", [(s + 16 + ds, u + du, z - 4) for ds in (-2, 2) for du in (-2, 2)] +
@@ -348,15 +370,16 @@ def leg(name, s, u, z, h=46):
     ft = hull("foot", [(s + ds, u + du, zz) for zz, a, b in ((z + h - 4, 7, 5), (z + h, 11, 8)) for ds in (-a, a) for du in (-b, b)], "dark")
     ob = join(name, [st, pi, br, ft], 0.008)
     pivot(ob, P(s, u, z))
+    ob.location = P(s, u, z - h)
     return ob
 
 
 def louvre():
-    ob = join("Louvre_R", slats(LOUVRE, SIDE, 7, 2.5, "dark", 0.5, 4.5, 1.5), 0.006)
+    ob = join("Louvre_R", slats(LOUVRE, SIDE, 7, 2.0, "dark", 0.46, 3.0, 1.0), 0.006)
     q = [P(*p) for p in LOUVRE]
     pivot(ob, sum(q, Vector()) / 4)
     n = quad_frame(q, Vector(SIDE))
-    glow = hull("VentGlow_R", [p - n * 8.7 * K for p in q] + [p - n * 9.6 * K for p in q], "glow")
+    glow = hull("VentGlow_R", [p - n * 5.4 * K for p in q] + [p - n * 6.2 * K for p in q], "glow")
     glow = join("VentGlow_R", [glow], 0.001)
     pivot(glow, sum(q, Vector()) / 4)
     return ob, glow
@@ -398,8 +421,16 @@ def mirror_tree(root):
         c.data.name = c.name
         link(c)
         me = c.data
+        src = ob.data
+        ns = {(p.index, src.loops[li].vertex_index): src.corner_normals[li].vector.copy() for p in src.polygons for li in p.loop_indices}
         me.transform(M)
         me.flip_normals()
+        out = [None] * len(me.loops)
+        for p in me.polygons:
+            for li in p.loop_indices:
+                n = ns[(p.index, me.loops[li].vertex_index)]
+                out[li] = (-n.x, n.y, n.z)
+        me.normals_split_custom_set(out)
         at = Vector((-ob.location.x, ob.location.y, ob.location.z))
         c.parent = None if ob == root else bpy.data.objects[root.name[:-1] + "L"]
         c.matrix_parent_inverse = Matrix()

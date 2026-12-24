@@ -569,6 +569,21 @@ regeneration (`git checkout -- <file>`, then `--import`).
   nose -Z), loaded by `Models.fighter(kind)`; each kind's size and engine row in `Data.FIGHTER_KINDS`, each carrier's
   mix by hull name in `Data.WINGS` (`Data.wing_kind(h, slot)`). Stats (speed, hp, guns) are still shared in
   `Data.FIGHTER`. No bay upgrade yet (it would need a port tab).
+- **The Drifter rebuilt with moving parts, behind a switch** (the user, 2026-12-23: "Can you make the ship models way
+  better, with moving parts"; waiting on their yes). Run with `-- --new-drifter` (`ShipRig.new_drifter`, off by
+  default: the game flies `dune_ship.glb` as before). `tools/build_drifter.py` builds it from corners read off sheet 00
+  (each body the convex hull of its corners, recesses cut, bevels, flat panel normals; `--look <dir>` then
+  `tools/drifter_compare.sh <dir>` lays it beside the sheet; `tools/drifter_winding.py` the inside-out check), then
+  `tools/bake_drifter.py` drops hidden faces, bakes and paints the maps (seams traced from the sheet as lines in its
+  pixels) and exports `assets/models/ships/drifter.glb`: 6,306 triangles, 21 parts, one material set up like the house
+  ships' (no new program); colour 512 in play and 1024 in the viewer (copy the jpg to `full/` after a bake), normal
+  512, glow 256. Sources in `art/ship/fleet/dune_ship/v5/`; v4 and `build_drifter_v4.py` are the trials before it.
+  `scripts/ship_rig.gd` (`ShipRig`, fitted by `Main.refit_ship` after the box is measured, so hit box, muzzles and
+  camera keep the closed ship's size) turns the parts live, each motion a damped spring: fins and engine mouths in a
+  turn, mouths with power (the glow rides on them), side hulls part and slide back with lit louvres in a fold, fins
+  snap in a dash, belly doors and three legs in a landing. `tools/rig_shots.gd` takes the stills and clips. The top
+  and side views of the sheet disagree by up to 30 px (chevron, aft corner): the model takes the middle. Code-driven
+  pivots instead of clips, because it all answers the player live; the switch, numbers and paint are Claude's picks.
 - The old player ship (v1: the generator mesh with the sheet projected on it, 6 m, built by
   `tools/build_player_ship.py`) is retired in `art/ship/retired_v1_live/` (glb, textures, imports). v2 (hard-cut
   plates, `build_player_ship_v2.py`) is in `art/ship/retired_v2/`; the user, of v2: "looks way less like the concept
