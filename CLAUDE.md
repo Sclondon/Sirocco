@@ -158,7 +158,7 @@ regeneration (`git checkout -- <file>`, then `--import`).
   because the near galaxy is drawn added over the sky there and stays the main show. Nebulae are worked out by
   direction with 3D noise, so they keep their shape at the poles. Imported Lossy (WebP 0.8, like the ship textures; ~0.1 MB in the pck), no mipmaps. Placement, hues and
   strengths are Claude's picks. The old code-drawn sky (`Main._star_texture`, a warm band and stars) is retired,
-  unused, left in main.gd.
+  unused, in `scripts/retired/main_retired.gd.txt` (out of what the game loads since 2026-12-23).
 - **Decision: planets and stars are baked maps + three shared shaders** (four since the cloud layer, below) (2026-12-20; the user asked for planets with
   "different atmospheres, oceans, etc.", better stars, and in-system resizing; the approach follows their rule that
   colour lives in textures and only live effects in shaders). Each planet's look is its `look` in `Data.PLANETS`
@@ -305,7 +305,12 @@ regeneration (`git checkout -- <file>`, then `--import`).
   `LAND_ROLL_LEN` 0.5) PortView turns the camera and the ship's model half round about the line from the camera
   through the ship, so the ship stays put on screen while the planet wheels from below to overhead; then the drop
   (`LAND_DOWN_FROM` 0.4 on): the camera rides with the ship (where the chase camera had it, in the ship's frame), so
-  it shrinks in place toward the ground, and settles into the docked view over the last half of the drop. The
+  it shrinks in place toward the ground, and settles into the docked view over the last half of the drop. **The drop
+  ends at the middle of the ground overhead** (the coordinator, 2026-12-23: it drifted off to the side and was lost):
+  `PortView.land_target` gives the crest point at the top middle of the docked view, and `Main._land_step` slerps the
+  ship's up from where the drop began (`_land_from`) to it (`_land_to`) over the drop, carrying its heading along, so
+  it comes down on a gentle curve and stays near the middle of the screen; the cards rise from there. The docked
+  view's spot is fixed from the drop's start (`PortView._pose_up`) until the lift-off ends. The
   lift-off is the same backwards. `tools/port_view_shots.gd --ease --film=1` films both (no cuts at Zahra and
   Glacis; at most 9 degrees a frame of roll). The bot docks straight away. Dev sliders
   "ship size in orbit", "ship size landed", "landing time". Numbers Claude's.
@@ -314,8 +319,9 @@ regeneration (`git checkout -- <file>`, then `--import`).
   `Models.star`, so it scales and hides with the star and only the active system's is drawn): one static ArrayMesh
   shared by every star, 5 big loop slots, 6 small ones that crowd round a big one and 3 flare slots, each a loose sheet
   of 10 thin strands (strand 0 a faint soft glow), 40 segments; `shaders/prominence.gdshader` (the one new program;
-  unshaded, alpha blend, no depth write) moves it all: each slot picks feet, span, height (at most half the radius;
-  flares a little more, tapering to nothing), lean and twist per cycle from the star's `seed`, rises, sways, then
+  unshaded, alpha blend, no depth write) moves it all: each slot picks feet, span, height (the user, 2026-12-23: "The solar flares arcs are too big
+  and need to match star color": big loops 12-18% of the radius on narrow feet, small ones 4-8%, a flare at most 25%,
+  tapering to nothing; more small than big), lean and twist per cycle from the star's `seed`, rises, sways, then
   sinks back or blows out (bends aside, spreads, the top breaks first), and comes up elsewhere. Strands are soft to
   nothing across, fade where a ribbon is seen end on, are brightest at the feet and broken over the top; a painted
   strip (`assets/stars/prominence.png`, baked by `tools/bake_prominence.gd`) runs down the legs. **Most loops come up
@@ -324,10 +330,12 @@ regeneration (`git checkout -- <file>`, then `--import`).
   against space and from orbit on the horizon; loops already up keep their places (`view`, `view_old`, `view_at`),
   so nothing jumps. That needs a clock the script can read, so the node feeds `clock` each frame (wrapping hourly;
   every rate is a whole number of times an hour). By kind (`Prominences.tune`): red stars more loops and frequent
-  hard flares, giants wider, taller, slower loops, blue-white fewer, thinner and taller ones. Loop colours by kind
-  (coordinator, 2026-12-22): red stars their own, yellow a deeper gold to orange, blue an electric blue to violet,
-  so they stand out of the pale corona; a faint dark veil behind each big loop thins the corona where it stands
-  (`veil`). Arches vary: lean, uneven legs, now and then a sagging top. Riding a sun, new loops come up past the
+  hard flares, giants wider, slower loops, blue-white fewer, thinner ones. **Loops are the star's own colour** (the
+  same ask; this replaced loop colours by kind, an electric blue to violet on blue stars): the star's `hot` a touch
+  toward its `cool`, and its `cool` a little deeper, so a red star's are red-orange, a yellow one's gold, a blue one's
+  pale blue-white; the corona and wide glow already share that colour. A faint dark veil behind each big loop thins
+  the corona where it stands (`veil`). `tools/prominence_shots.gd` takes a red, a yellow, a blue star and a giant
+  from a normal flying distance and riding each. Arches vary: lean, uneven legs, now and then a sagging top. Riding a sun, new loops come up past the
   horizon so only their arches rise into view. Over the bright face a loop is a thin faint darker filament. Faded within `near_fade` (40) or half the
   star's drawn radius of the camera, kept low when standing right by the camera (riding the sun), and faded while
   the star is under ~4% of the screen. The hash is sine-free (the sine one put neighbouring slots in clumps).
@@ -761,6 +769,13 @@ regeneration (`git checkout -- <file>`, then `--import`).
   - **Hooks** read the game without editing other agents' files: signals from Piracy, TalkBox, TradeExchange and
     CardTow; each frame's Main state and bullets, the fold drive, and the console's keys, lever, fire dome and notice
     projector. Every button is a tap. One line in `Main._blast` calls `Sound.blast`.
+  - **Memory** (web debug build, 2026-12-23): ~2.5-3 MB of Godot's own count (music 1.5-1.9 MB: flying, battle and
+    the stings stay, a shop's tune is let go once faded; effects ~1 MB) plus the browser's decoded effect samples
+    outside the game heap. A page address with `?snd=off|nomusic|nofx` leaves those parts out, and
+    `window.__gmem` holds Godot's count and peak (debug builds only; release builds report 0).
+  - **Derelicts**: sparks (every one, so a trap's even 1.5 s beat is heard), a creak and far-fire loop by the
+    nearest wreck (60-420 m), `card_pick` when its card is taken, `trap_sprung` with the battle in from 0.6 s;
+    hooked by the signals' names. The radar glass turning a page plays the key's tick, higher and softer.
   - `tools/voice_check.gd` (0 fails); `tools/sound_tour.gd` is about a minute of play with each sound printed, and
     can be recorded with `--write-movie` to hear the mix.
   - Picks and numbers are Claude's.
@@ -972,8 +987,9 @@ regeneration (`git checkout -- <file>`, then `--import`).
   within `STOP_REACH` (220); outrun past GONE it is a refusal; held 40 s (orbit, a fight) it gives up. At most one
   inspection every `INSPECT_DAYS` (7) game days, 3 from the side's seat, 2 with contraband aboard (`inspection_gap`;
   the coordinator: rivals start Cold, so no nagging). "attack" meets you within `ATTACK_REACH` (320). Each group
-  once (`g["stopped"]`), through `Traffic.may_stop()` (free, planet clearance and the pirates' 20 s pause, not the
-  hails' 90 s or aim rule: they come to you). No part spares you yet (there is no smuggler part). `Main.meet_patrol`: an inspection (open the
+  once (`g["stopped"]`), through `Traffic.may_stop()`: the hails' shared rule (`may_meet`: the 90 s / 3 day pause, 250 from any planet,
+  6 s after leaving a port, `takeoff_clear`) but not the aim rule, since they come to you; envoys ask the same (the
+  coordinator, 2026-12-23, after two inspections and an envoy 31 m over Earth on one flight; only pirates come sooner). No part spares you yet (there is no smuggler part). `Main.meet_patrol`: an inspection (open the
   hold: every joker taken, `rep_event(f, "contraband")` if any; refuse: `"refused_inspection"`) or an attack: the
   group's warships turn into `Pirate` nodes at once (`Lanes.turn_hostile`: same house models, hull tint and engine
   colour, `PATROL_HP` 45; the group hides, `g["away"]`, until you are GONE + 200 off), fight (`"fight_patrol"`) or
@@ -1059,8 +1075,13 @@ regeneration (`git checkout -- <file>`, then `--import`).
   book or the burn, the tow, the run's end if `RunState.END_ON_DOWN`) and the box. Enemy bullets carry `by`
   ("pirate", "patrol"). **The thieves can be hunted**: the new book is `Piracy.stolen`, the band flying on at
   `STOLEN_SPEED` (120) a game day toward `lawless_port` (a toast names it; `stolen_at()` where it is now) for
-  `STOLEN_DAYS` (4); come within `STOLEN_MEET` (900) and it is back 400 off, one skilled pirate towing your cards:
-  kill it and they drift free. Past the days it is sold there (`book_close`). **Skilled pirates dodge**
+  `STOLEN_DAYS` (4); come within `STOLEN_MEET` (900) **while hunting them** (flying, nose within `HUNT_AIM`, 40 degrees, of where they are) and it
+  is back 400 off, one skilled pirate towing your cards: kill it and they drift free. **After a tow, a calm** (the
+  coordinator, 2026-12-23: a pirate waited by the port and robbed you again): the band that downed you is gone (it
+  sets off on the robbery's day, so the tow's days carry it on, and it comes back only when hunted), and no band,
+  bounty hunters or ambush comes for `Traffic.tow_days` (3) AND `tow_wait` (90 s) of flight (`after_tow`,
+  `after_tow_calm`). `tools/rob_after_check.gd`: a band met the natural way downs you by a port, the tow, flying away
+  (the thieves 400-680 m off stay away), hunting them (met), 100 s on (fails 0). Past the days it is sold there (`book_close`). **Skilled pirates dodge**
   (`_dodges`): a share of pirate ships (`SKILL_FROM` 15% on day 0 to `SKILL_TO` 60% by day 150; the stolen band
   always), when you are lined up within 200, now and then slip `DODGE_WIDE` (22) sideways over `DODGE_TIME` (0.35 s)
   on a smoothstep like the dash, always after a tell `DODGE_TELL` (0.35 s) before: an orange glow on the side it
@@ -1154,7 +1175,7 @@ regeneration (`git checkout -- <file>`, then `--import`).
 - **Derelicts and distress signals** (the user, 2026-12-23: "We should add derelicts, sparking smoking ships in space
   with a random card to pick up", "Some pirates set them as traps", "And they show up on the map as distress signals"):
   `scripts/derelicts.gd` (`Derelicts`, `main.lanes.piracy.wrecks`). They replace Traffic's old wrecks (`MAX_WRECKS` 0;
-  Main's board-or-leave box is unused). The run keeps `AT_ONCE` (4) slots, each one derelict after another, rolled
+  Main's board-or-leave box is unused). The run keeps `AT_ONCE` (5; was 4, then 8, then 6 (+17% in card_sim, over the +10% line; the sim cannot tell 5 from 6 in its noise, about 7 points; the coordinator's final for now: 5, traps 30%, these prizes, since a player won't take every one as the bot does, and money as a whole gets one balancing round once stations, derelicts and the desk have been played): the coordinator wants fewer wrecks with a real chance of something good over many with little, "the prize is the fun of it"; at most ~+10% to day-150 worth by afd3's card_sim, else 5) slots, each one derelict after another, rolled
   from the run's seed: a place in open space between two systems (`OPEN` 450 past every system's reach, `LANE_CLEAR`
   320 off the lanes, `APART` 900 from each other and so off each other's traps), a card, trap or not. Heard within
   `HEAR` (1900, about 11 days at a Drifter's cruise) of the ship; the first hearing in 45 s puts "Distress signal" on
@@ -1162,8 +1183,8 @@ regeneration (`git checkout -- <file>`, then `--import`).
   signals out of reach: heard from 3600, ~22 days, while one lasted 10-20 days): its life counts from when it is
   heard (`_on_heard`), the days to fly there at cruise x `REACH_K` (1.3) + `REACH_PAD` (3), times a roll of 0.85-1.35
   (the low end tight), within 10-`LIFE_CAP` (25). Unheard, a slot's derelict still falls silent on its rolled day (10-20
-  days) and the next takes its place. Checked over 150 days of a random walk at cruise: 7 heard, all reachable, lives
-  11-25 days, the nearest two 960 apart. `signals()` ({id, pos, left, life}, heard and live, never
+  days) and the next takes its place. Checked over 150 days of a random walk at cruise, three seeds, 6 slots: 12, 11 and 9
+  heard (5 slots: fewer) (7 with 4 slots, 11-16 with 8), all reachable, lives 10-24 days, the nearest two 928 apart. `signals()` ({id, pos, left, life}, heard and live, never
   a trap flag) feeds the star chart (a03f647's beacons, a course is a point course); `nearby()` the radar. Built
   within `BUILD` (1050), sized by FarSize: a dead ship of the fleet or the houses' designs, `SIZE` 46 m, every
   material copied with its colour scorched and emission 0 (same programs), listing and tumbling, plates and cables
@@ -1180,15 +1201,14 @@ regeneration (`git checkout -- <file>`, then `--import`).
   a glow (a "drift" book drawn by CardTow's loose cards; a fresh card, not from the ports' stocks: afd3's yes); flown
   into it swings onto your line; a full hold leaves it there and shows "Hold full". Solid: the player is pushed off,
   free ships steer round it (appended to `Solids.near`).
-  **Traps** (`TRAP_SHARE` 0.25, none near home before `Traffic.SAFE_DAYS`): a band of two (three after day 40) lies
+  **Traps** (`TRAP_SHARE` 0.3, none near home before `Traffic.SAFE_DAYS`): a band of two (three after day 40) lies
   dark beyond the wreck as seen from where you came; taking the card or coming within `SPRING` (140) lights them and
   they attack at once, no hail and no box (a box never opens in a fight; an ambush doesn't talk). A trap burns as
   well at first glance, and from afar it is the same smudge and blinks (the coordinator, 2026-12-23: a player who
   looks two or three seconds can tell, one who rushes can't). Tells, always true, close up: one column of smoke, as
   big and bright as a real one's but too even, puffing exactly every `WreckFx.TRAP_PUFF` (0.3 s) with every puff
   alike; spark showers exactly every `TRAP_SPARKS` (1.5 s, the crackle's beat); no embers, windows, arcs, flashes
-  or debris; a whole, clean hull (dimmed grey, no scorch); a faint red glint at each pirate's stern. The prize is rolled twice, the better kept. Card odds `RANK_W` (low common, spices ~13%, the
-  Ace ~0.6%). Cost: two wrecks near, ~+0.3-2 ms a frame at 390x844 on the desktop (measured with other runs loading the machine). Signals for sound: `spark`,
+  or debris; a whole, clean hull (dimmed grey, no scorch); a faint red glint at each pirate's stern. The prize is rolled twice, the better kept. Card odds `RANK_W` (low common, J-A 2.7, 1.7, 1.0, 0.4: spices ~10%, the Ace ~0.5%). Cost: two wrecks near, ~+0.3-2 ms a frame at 390x844 on the desktop (measured with other runs loading the machine). Signals for sound: `spark`,
   `flash`, `taken`, `sprung`. `tools/derelict_shots.gd` (stills near, middling, far, a trap beside a real one;
   `--clip=take|trap`; `--time`). Look, rules and numbers Claude's.
 - **Spice is fuel** (the user, 2026-12-21; DESIGN.md "Spice is fuel"): `RunState.fuel` / `fuel_max()` / `dry()` /
@@ -1287,6 +1307,20 @@ regeneration (`git checkout -- <file>`, then `--import`).
   0.72-0.76 ms, against 3.1 ms / GPU 0.76 with the old opaque port (the 3D scene drew under it before too; no traffic
   runs while docked). `tools/port_view_shots.gd` (`--at=Zahra,Kesh --tab=2 --land --ease --bare --time --list`) takes the
   stills. Numbers Claude's.
+- **Decision: the port screen is built over frames on the approach** (the coordinator, 2026-12-23, option 1 of three;
+  method and numbers Claude's; the full record is in `PortUI`'s header over `build_step`). A shell (the tap-catching
+  backdrop, body, frame and PortView) is always there; the pages come in pieces, each a few ms on the desktop
+  (`PortUI.build_step(usec)`, `built()`, `free_pages()`), and TradeExchange, TradeDesk and HoloStage step themselves
+  (`build_step` / `goods_step`, their owners' code). `PortUI._warm` starts them `WARM_SECS` (6 s) out from any port at
+  the speed flown (at least `WARM_NEAR` 260 from its surface), at the title, on a dry tank or Piracy's `downed` (their
+  boxes give the time), and while landing or docking at a station; `open()` finishes what is left at once. Freed only
+  `FREE_FAR` (1200) from every port for `FREE_WAIT` (8 s), so a planet and its station never rebuild. Anything that
+  reads the pages must check `built()` (or `_exchange != null`) while flying. Measured in flight at 390x844 on the
+  desktop: the pages are +4.7 MB of Godot's count, +3.6 MB of textures and ~570 nodes while hidden, all given back
+  when freed; the whole build ~50-60 ms over ~14 frames (most pieces under 4 ms; the goods' palette and models are
+  read on a loader thread; left: one exchange phase ~20 ms in the tree, the desk's first upload ~11-27 ms); docking
+  with nothing built ~90-155 ms. The retired stall's bays and holograms and the old
+  yard's rows are no longer built (`scripts/ui/retired/port_ui_retired.gd.txt`). `-- --port-now` builds it at start.
 - **Decision: goods cards are space tarot cards** (the user, 2026-12-22: "The item cards need to look more like
   space tarot cards"; approved 2026-12-23: "The cards looks great", so the style is locked: change it only on their
   word). `scripts/ui/goods_card.gd` (`GoodsCard`, a Control, 3:5) draws a card from ONE baked atlas,
@@ -1304,6 +1338,25 @@ regeneration (`git checkout -- <file>`, then `--import`).
   the trade screen's owner's (`TradeExchange._build_tile` / `_lit`). Art, scenes and numbers are Claude's picks. **As a playing deck** (the user, 2026-12-23: "the spice should be like, a fave card you know? A 2 is a low value common commodity, higher are rarer like gold or relics", then "The suit should instead be the faction, maybe lets make only 4 factions", the four approved): `deal(suit, rank)`; each rank is a good (`RANK_GOODS`, the same order as `Cards.RANK_GOOD`: 2 Water, 3 Labor, 4 Salt, 5 Ore, 6 Glass, 7 Silk, 8 Organics, 9 Xenon, 10 Relics, J Ochre, Q Amaranth, K Cerule, A Solferine; the joker is Contraband; "Get rid of grain", the user, 2026-12-23: Labor, a miner's silhouette, took the 3 and Grain's atlas slot, `Data.GOODS` row 10, at the 3's old price, Salt the 4 at the 4's, so values by rank are unchanged; Grain's model is in `art/goods/retired_deck_v1/`, its icon `assets/ui/goods/grain.png` unused, its scene in the baker unbaked), the suit a house (`GoodsCard.SUITS`: Ossuren, Vael, Karst, Nacre; THE one table of name, frame metal and jewel accent, with the emblems in `bake_cards.gd` `_emblem` by the same index), so a flush is one colour. Rank and emblem sit in the left 30% (what a fanned hand shows). Frames step up: plain 2-9, inner border and beads at 10, courts with a pointed canopy, pillars and a crown over the top edge (J spire, Q crescent, K five points, A halo), the Ace rays and fans. **The final deck** (the user, 2026-12-23, relayed: "The new space should replace relic as a face card", "Replace parts with salt", "Instead of medicine it should be organics, and instead of gold it should be xenon or some other more fun exoctic element"): Relics drops to the 10 (its frame and crown follow the rank), Carmine (Karst's spice) is the Ace, Parts, Medicine and Gold are retired. New scenes (`_organics`: a seed opening into roots and spirals under a ringed moon, cells like a star chart; `_xenon`: an atom as a solar system, discharge between two coils, lilac kept off Azure's teal; `_carmine`: a crowned black sun in a crimson corona over a rising storm of grains) took the atlas slots of Parts, Medicine and Gold (their scene functions stay in the baker, unbaked). New goods v3 models in those goods' palette cells (6, 12, 13): a sealed growth vessel (green liquid, pale pods and tendrils, a glowing polyp), a xenon tube in a dark cradle with copper coils (`vein_mat`: only branching filaments glow), blood-red near-black crystals hovering in an obsidian reliquary under a gold halo (their light baked on the posts, `LIGHTS`). The old parts, medicine and gold glbs and the palette as it was are in `art/goods/retired_deck_v1/` (the old glbs would show wrong colours against the new palette). Scenes, models and colours Claude's. Sheet `card_sheet.gd --final` (`art/cards/deck_final_v1.png`: the thirteen in Nacre, the four spices large in Karst, 10 to Ace in Vael, Carmine and Xenon in every house). Atlas 1024x1176. Sheet `tools/card_sheet.gd --deck` (`art/cards/deck_sheet_v2.png`). Mapping, looks and numbers Claude's. **Corner niches** (the user, 2026-12-23: "The suit needs to be in the top right and fit the tarot aesthetic", "the card design needs to integrate the number and suit seemlessly not just placed on top"): two tall niches are built into the frame's top corners (`NICHE_L` / `NICHE_R`; the frame's lines are erased inside them, `_erase`, the arch springs from their inner sides, the window's posts stand on their pointed feet, courts' crowns are tied to them by a beaded line). Left: the rank alone, an engraved numeral (Cinzel, OFL, `art/fonts/`, used only by the baker; `numeral_rect`) centred where the right roundel is, over the same pendant as the right. **One emblem per card** (the user, 2026-12-23: "Why do they have the suit twice"): the small bold emblem (`emblem_small_rect`) shows only on a card set `covered` (under another card, its right side hidden), fading in (`covered_k`, 0.18 s) on the left pendant on a bed of the dark card; the trade screen sets it on every card of an overlapped row but the last or raised one. Right: the engraved faction emblem (`emblem_rect`, in colour) in a roundel over a pendant. The scene never shows behind them (the dark card is drawn again over them). **House colours** (the user, 2026-12-23: "The blue should be deeper, and the pink more purple, the red more maroon"): Ossuren old gold, Vael sapphire with silver, Karst maroon on black steel with an ember accent, Nacre amethyst with pearl. Coloured foil with a lit edge: each `SUITS` row has `deep` (the wash over ground and plate, `tint` at its strength, the emblems' bodies) and `metal`, a lighter tone of the same hue for lines, numerals and name; glow only when pending or dragged. Parted by lightness too (metal brightness Ossuren 0.77, Nacre 0.76, Vael 0.48, Karst 0.4); checked in greyscale and simulated deutan/protan (`art/cards/suits_cvd_v2.png`): maroon goes dark olive against the lilac, sapphire stays saturated against pale lilac, and the emblems' shapes carry the rest. Sheet `card_sheet.gd --suits` (`art/cards/suits_sheet_v2.png`). Trade cards show the count in the left niche and the deal's +n in the right. Sheets `card_sheet.gd --tarot`, `--big`, `--flush`.
 - UI is built in code in `scripts/ui/`. Use `set_anchors_and_offsets_preset`, not `set_anchors_preset`, on fresh
   controls (the latter keeps their zero size: the port list came out empty).
+- **Decision: two type roles from one place** (the coordinator, 2026-12-23: the user asked "Is the new font in yet";
+  Metamorphous is the coordinator's pick and Claude's until the user chooses; Guild Roman and Audiowide are the other
+  candidates). `scripts/ui/fonts.gd` (`Fonts`): `Fonts.display()` for names, planet and house names, headings, button
+  and option words, notices and the deal's value; `Fonts.text()` (Rajdhani) for sentences, prices, money, days and
+  counts. No other script preloads a font file for drawing (the Guild runes and the baked title and card numerals
+  aside). `Fonts.FACE` switches the display face for the whole game; `-- --display-face=guild_roman|audiowide|rajdhani`
+  does it for one run. `Fonts.dsize(n)` is the display size whose cap height matches Rajdhani's at n, never taken under 34 units (Metamorphous
+  0.86; still ~15% wider, so names that can run long shrink to fit). `Fonts.use_display(control, n)` for Labels; the
+  Skins theme gives Buttons the display face and has a `Display` Label variation; RuneText takes `face` (the event
+  box's name and house). Metamorphous's figures are old-style and it has no lining set, and its licence reserves its
+  name, so the game carries a renamed copy, `assets/fonts/SiroccoDisplay-Regular.otf` (115 KB,
+  `OFL-SiroccoDisplay.txt`), with 0-9 and `. , : % + /` and the times sign unmapped: a number in display text
+  falls back whole to Rajdhani (the display face's fallback), never half and half. Guild Roman's and Audiowide's figures
+  are lining and stay (`GuildRoman-Bold.otf` 43 KB, ours; `Audiowide-Regular.ttf` 70 KB, `OFL-Audiowide.txt`).
+  Metamorphous is thin beside Rajdhani Bold and was lost on bright grounds at phone size (the coordinator, same day),
+  so `Fonts.WEIGHT` emboldens it (a FontVariation, `variation_embolden` 0.6) and `Fonts.STEP` sets its sizes one
+  step (8%) larger, through `dsize` and the card names. Claude's pick after thin, 0.6 and 1.0 side by side at 390x638:
+  1.0 fills the letters' holes. `-- --display-weight=<w> --display-step=<k>` try others for one run.
+  Made by `tools/font_strip_figures.js` (opentype.js; glyphs kept, only the character map and names changed). Roles and sizes Claude's.
 - **Decision: the trade screens are a local bazaar with goods holograms** (the user, 2026-12-21: "The trading ui needs
   a lot of work", "you cant scroll the ships menu", picked a bazaar look that "needs to reflect the local to some
   degree", "shouldnt use that exact layout just the vibe" of `art/concept/ui/01_bazaar_skins.png`, then "little 3d
@@ -1746,7 +1799,7 @@ regeneration (`git checkout -- <file>`, then `--import`).
   world or else the nearest port in teal, days away, a bearing arrow on the rim), WAR (the four emblems, systems
   held, yours ringed). 0.2 s of static between, dots at the glass's foot. No turn while a box, hail or projection
   holds the glass, or as the land button; a fight shows the radar (`fight`, from `Traffic.in_fight`) and goes back
-  after. Five quick taps starting on DAYS open the dev panel. `tools/radar_screens.gd` (stills, fake taps; FAILS 0). **The glass is a shallow dome** (the user, 2026-12-23: "The radar screen needs to be slightly bubbled"): the builder's Screen mesh bulges `DOME_H` (0.09) and its UVs pull toward the rim (`DOME_K` 0.12), so the picture swells in the middle; `ConsoleScreen.dome()` maps touches the same way (keep the two K equal); `_glass()` adds rim shading, a soft highlight up and left and a thin crescent. Derelicts near you (`Derelicts.nearby`) are a dim breathing cross in a ring on the scanner, never told apart as traps. **The land and leave symbols move** (the user's ask): `FlightGlyphs.draw(..., t)` with `FlightGlyphs.loop(since, period)`; land: the chevrons come down onto the pad one after the other, brightening, the pad flashing as the near one lands (1.4 s loop, from the top when it first shows); leave: on the plate the near chevron and curve brighten, then the far one, then a rest (1.5 s; its two glows only, stepped at 0.05 of the loop, so the desk redraws ~8 times a loop and not at rest); both 2.2x quicker and brighter while pressed; never dark. `tools/symbol_shots.gd`. Numbers Claude's. **Projecting** (a785's hologram boxes): `Console.project(
+  after. Five quick taps starting on DAYS open the dev panel. `tools/radar_screens.gd` (stills, fake taps; FAILS 0). **The glass is a shallow dome** (the user, 2026-12-23: "The radar screen needs to be slightly bubbled"): the builder's Screen mesh bulges `DOME_H` (0.22, its crown standing proud of the bezel's lip) and its UVs pull toward the rim (`DOME_K` 0.2), so the picture swells in the middle and its rings close up near the rim; `ConsoleScreen.dome()` maps touches the same way (keep the two K equal); `_glass()` adds rim shading, a curved highlight band along the upper left and a soft reflection low on the right (the coordinator: "seen at a glance", still easy to read). The plate's SLOT moved 0.03 left for it (console_check's 4 px from the glass's glow at 360x640). Derelicts near you (`Derelicts.nearby`) are a dim breathing cross in a ring on the scanner, never told apart as traps. **The land and leave symbols move** (the user's ask): `FlightGlyphs.draw(..., t)` with `FlightGlyphs.loop(since, period)`; land: the chevrons come down onto the pad one after the other, brightening, the pad flashing as the near one lands (1.4 s loop, from the top when it first shows); leave: on the plate the near chevron and curve brighten, then the far one, then a rest (1.5 s; its two glows only, stepped at 0.05 of the loop, so the desk redraws ~8 times a loop and not at rest); both 2.2x quicker and brighter while pressed; never dark. `tools/symbol_shots.gd`. Numbers Claude's. **Projecting** (a785's hologram boxes): `Console.project(
   amount, colour)` takes the glass's picture off in 0.1 s and glows the dark glass in the colour, brightest at the
   middle; presses on the glass do nothing meanwhile; `glass_centre()`, `glass_radius()` give the glass on screen.
   **Symmetric panels and the shield band** (the user, 2026-12-23: "The panels feel unbalanced, make it more

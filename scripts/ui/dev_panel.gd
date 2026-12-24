@@ -136,9 +136,12 @@ func _ready() -> void:
 		"How hard the ship stirs the galaxy's stars below it: how far they are pushed aside into the wake and how much they light up. Strongest folding; ordinary flight leaves an eighth of it.\n0: no wake at all. 1: a clear lane and V that settle back in a few seconds. 3 and up: the soup is thrown wide and glows. Default 1. Type a bigger number to go past 8.",
 		func() -> float: return main.fold.wake_strength, func(v: float) -> void: main.fold.wake_strength = v)
 	_list.hide()
-	var on := OS.has_feature("editor") and EngineDebugger.is_active()
-	on = on or OS.get_cmdline_user_args().has("--dev")
-	visible = on
+	visible = on_at_start()
+
+
+## Shown from the start (so Hud builds it at start; otherwise on first asking): run from the editor, or --dev.
+static func on_at_start() -> bool:
+	return (OS.has_feature("editor") and EngineDebugger.is_active()) or OS.get_cmdline_user_args().has("--dev")
 
 
 ## A labelled slider with a number box; typed numbers may go past the slider's ends.

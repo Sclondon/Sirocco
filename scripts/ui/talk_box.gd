@@ -88,6 +88,9 @@ var _bust_view: Control # the speaker's model (BustView) when there is one
 var _icon: Icon
 var _name: RuneText
 var _who: RuneText
+var _head: HBoxContainer
+var _head2: HBoxContainer # the group's own line under the name, when the two don't fit side by side
+var _head2_pad: Control
 var _text: RuneText
 var _choices: GridContainer # one column upright; held sideways side by side (the box is wide and low there)
 var _spec := {}
@@ -189,7 +192,8 @@ func _ready() -> void:
 	head.add_child(_icon)
 	_name = RuneText.new()
 	_name.wrap = false
-	_name.font_size = 40
+	_name.face = Fonts.display() # (name and house in the display face; the lines in the text face)
+	_name.font_size = Fonts.dsize(40)
 	_name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(_name)
 	var spacer := Control.new()
@@ -198,9 +202,18 @@ func _ready() -> void:
 	head.add_child(spacer)
 	_who = RuneText.new()
 	_who.wrap = false
-	_who.font_size = 34
+	_who.face = Fonts.display()
+	_who.font_size = Fonts.dsize(34)
 	_who.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(_who)
+	_head = head
+	_head2 = HBoxContainer.new()
+	_head2.add_theme_constant_override("separation", 14)
+	_head2.visible = false
+	col.add_child(_head2)
+	_head2_pad = Control.new()
+	_head2_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_head2.add_child(_head2_pad)
 	_text = RuneText.new()
 	_text.font_size = 38
 	_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -390,12 +403,15 @@ func _choice_button(o: Dictionary) -> Button:
 	b.add_child(row)
 	var t := Label.new()
 	t.text = String(o.get("text", ""))
-	t.add_theme_font_size_override("font_size", 38)
+	Fonts.use_display(t, 38)
 	t.add_theme_color_override("font_color", _holo.lerp(Color.WHITE, 0.85))
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.custom_minimum_size.x = 1.0 # (its words never widen the box: _fit_words sizes and wraps them)
 	row.add_child(t)
+	b.set_meta("t", t)
+	b.set_meta("inset", inset)
 	var note := Label.new()
 	note.text = String(o.get("note", "")) if on else String(o.get("reason", ""))
 	note.add_theme_font_size_override("font_size", 34)
@@ -403,6 +419,7 @@ func _choice_button(o: Dictionary) -> Button:
 	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(note)
+	b.set_meta("note", note)
 	b.pressed.connect(_take.bind(o))
 	return b
 
@@ -658,6 +675,139 @@ func radar() -> Rect2:
 	return Rect2()
 
 
+## The box's width comes from the screen only, never from its words (the coordinator, 2026-12-23, holding the
+## release: "Herald of the Throne" with "Corith patrol" pushed the box and its choices off a 390-wide phone): worked out
+## here from the width `w` (units) before the containers lay out. The head row: name and group first a little smaller
+## (never under MIN_PX on screen), then the group on its own line under the name, and only past that the name wraps.
+## Each choice: its words smaller, then its note, then the words wrap onto a taller key. The line: a word wider than
+## the box takes the size down. Nothing is clipped. Sizes are set before the runes type, so they decode in place.
+const MIN_PX := 15.0 # the least a name, group or choice is drawn, in screen pixels (CSS pixels on the web)
+const SHRINK := 0.85 # name and group side by side go down to this share of their size, then take a line each
+
+
+## Screen pixels to a unit of the box (`k` its zoom, times the window's stretch).
+func px_per_unit(k: float) -> float:
+	return k * get_viewport().get_final_transform().x.x if get_viewport() != null else k
+
+
+func _fit_words(w: float, k: float) -> void:
+	var st := _panel.get_theme_stylebox("panel")
+	var inner := w - st.get_margin(SIDE_LEFT) - st.get_margin(SIDE_RIGHT)
+	var least := ceili(MIN_PX / maxf(px_per_unit(k), 0.01))
+	# the head
+	var lead := (64.0 + 14.0) if _icon.visible else 0.0
+	var room := inner - lead
+	var n0 := Fonts.dsize(40)
+	var h0 := Fonts.dsize(34)
+	var ns := n0
+	var hs := h0
+	var both := _name.visible and _who.visible
+	var two := false
+	if both:
+		var GAP_H := 14.0 * 2.0 + 16.0 # (the row's two gaps round the spacer, and a little air)
+		var n_lo := maxi(least, roundi(n0 * SHRINK)) # (side by side only a little smaller; past that a line each)
+		var h_lo := maxi(least, roundi(h0 * SHRINK))
+		while _name.line_width(ns) + _who.line_width(hs) + GAP_H > room and (ns > n_lo or hs > h_lo):
+			ns = maxi(n_lo, ns - 2)
+			hs = maxi(h_lo, hs - 2)
+		two = _name.line_width(ns) + _who.line_width(hs) + GAP_H > room
+		if two: # (a line each: as large as each line lets it be)
+			ns = n0
+			hs = h0
+	if _name.visible:
+		while ns > least and _name.line_width(ns) > room:
+			ns -= 2
+		ns = maxi(ns, mini(least, n0))
+	if _who.visible and two:
+		while hs > least and _who.line_width(hs) > room:
+			hs -= 2
+		hs = maxi(hs, mini(least, h0))
+	var wrap_name := _name.visible and _name.line_width(ns) > room # (one word too long for the box: it wraps)
+	_name.wrap = wrap_name
+	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL if wrap_name else Control.SIZE_FILL
+	var wrap_who := _who.visible and _who.line_width(hs) > room
+	_who.wrap = wrap_who
+	_who.size_flags_horizontal = Control.SIZE_EXPAND_FILL if wrap_who else Control.SIZE_FILL
+	_name.font_size = ns # (after wrap: this lays the letters out again)
+	_who.font_size = hs
+	var at := _head2 if two else _head
+	if _who.get_parent() != at:
+		_who.get_parent().remove_child(_who)
+		at.add_child(_who)
+	_head2.visible = two
+	_head2_pad.custom_minimum_size = Vector2(lead - 14.0 if lead > 0.0 else 0.0, 0)
+	_head2_pad.visible = lead > 0.0
+	# the line: its longest word within the box
+	var ts := 38
+	while ts > least and _text.word_width(ts) > inner:
+		ts -= 2
+	_text.font_size = ts
+	# the choices
+	var cols := maxi(1, _choices.columns)
+	var cw := (inner - 12.0 * (cols - 1)) / cols
+	for b in _choices.get_children():
+		if not b.has_meta("t"):
+			continue
+		var t: Label = b.get_meta("t")
+		var note: Label = b.get_meta("note")
+		var tf := t.get_theme_font("font")
+		var nf := note.get_theme_font("font")
+		var avail := cw - 2.0 * float(b.get_meta("inset"))
+		var t0 := Fonts.dsize(38)
+		var tsz := t0
+		var nsz := 34
+		while tsz > least and tf.get_string_size(t.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tsz).x + _note_w(nf, note.text, nsz) > avail:
+			tsz -= 2
+		while nsz > least and tf.get_string_size(t.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tsz).x + _note_w(nf, note.text, nsz) > avail:
+			nsz -= 2
+		while nsz > least and _note_w(nf, note.text, nsz) > avail * 0.5: # (a long note leaves the words half the key at least)
+			nsz -= 2
+		tsz = maxi(tsz, mini(least, t0))
+		t.add_theme_font_size_override("font_size", tsz)
+		note.add_theme_font_size_override("font_size", nsz)
+		# a word and the note still too wide side by side (three keys abreast, held sideways): the note wraps as well,
+		# in what the longest word leaves it
+		var nwid := _note_w(nf, note.text, nsz)
+		var word := _word_w(tf, t.text, tsz)
+		var note_wrap := note.text != "" and word + nwid > avail
+		if note_wrap:
+			nwid = maxf(_word_w(nf, note.text, nsz) + 8.0, avail - word)
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if note_wrap else TextServer.AUTOWRAP_OFF
+		note.custom_minimum_size.x = nwid - 8.0 if note_wrap else 0.0
+		var lines := _lines(tf, tsz, t.text, avail - nwid)
+		var note_lines := _lines(nf, nsz, note.text, nwid - 8.0) if note_wrap else 1
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if lines > 1 else TextServer.AUTOWRAP_OFF
+		b.custom_minimum_size.y = maxf(96.0, maxf(lines * tf.get_height(tsz), note_lines * nf.get_height(nsz)) + 24.0)
+
+
+## A choice note's width at size `sz` and its gap to the words (0 when there is none).
+static func _note_w(f: Font, s: String, sz: int) -> float:
+	return 0.0 if s == "" else f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x + 8.0
+
+
+## The widest word of `s` at size `sz`.
+static func _word_w(f: Font, s: String, sz: int) -> float:
+	var widest := 0.0
+	for word in s.split(" ", false):
+		widest = maxf(widest, f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x)
+	return widest
+
+
+## How many lines `s` takes at size `sz` in `width`, wrapped at spaces.
+static func _lines(f: Font, sz: int, s: String, width: float) -> int:
+	var n := 1
+	var x := 0.0
+	var space := f.get_string_size(" ", HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
+	for word in s.split(" ", false):
+		var ww := f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
+		if x > 0.0 and x + space + ww > width:
+			n += 1
+			x = ww
+		else:
+			x += (space if x > 0.0 else 0.0) + ww
+	return n
+
+
 ## Sized like the other cards (a UI unit at least half a pixel), the box's foot sits just above the desk, always at the
 ## same height; the speaker stands on its top edge in the middle, smaller when the screen is short (held sideways with
 ## no room above, beside the box's right edge, standing level with its foot).
@@ -673,6 +823,7 @@ func _fit() -> void:
 	var x := (size.x / k - w) * 0.5
 	var n_opt := _choices.get_child_count()
 	_choices.columns = 1 if not wide else (n_opt if n_opt <= 3 else 2)
+	_fit_words(w, k)
 	var bottom := size.y
 	if main != null and main.hud != null and main.hud.console != null and main.hud.console.is_visible_in_tree():
 		var con: Console = main.hud.console

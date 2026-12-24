@@ -17,7 +17,9 @@ extends Control
 ##   encounter box is open or flight is not shown (docked, the chart).
 ##
 ## push(parts, c, {urgent, key, hold, stale, rank, cut}): parts as FlightOverlay's notes, [["emblem", f, alpha],
-## ["icon", key, c], ["arrow", c], ["shield", c], ["caret", up, c], ["text", words, c]].
+## ["icon", key, c], ["arrow", c], ["shield", c], ["caret", up, c], ["text", words, c], ["beacon"] (the chart's
+## distress beacon, pulsing), ["toward", world_pos, c] (an arrow turning live to where that point lies from the ship:
+## up is dead ahead, right is to starboard, as the chase camera sees it)]. `distress(pos)` is the distress notice.
 
 const MODEL := "res://assets/models/projector.glb"
 const ATLAS := "res://assets/console/projector_atlas.png"
@@ -32,6 +34,11 @@ const BEAM_PX := 20.0    # the beam's length on screen in pixels
 const CARD_H := 84.0     # the card's height in UI units (one row: icon 52, words 36); two rows of words 128
 const CARD_H2 := 128.0
 const CARD_PAD := 22.0
+## The ornate frame (the encounter box's, holo_screen shape 2; a785's settings for a card this tall): the ogee arch's
+## rise over the card's top edge and the scooped corners' radius (units), the outer glow round the glass (px)
+const ARCH := 12.0
+const NOTCH := 12.8
+const GLOW_PX := 8.0
 const FS := 36
 const EMB := 52.0
 const GAP := 12.0
@@ -195,6 +202,25 @@ func _enqueue(item: Dictionary) -> void:
 		_queue.remove_at(drop)
 
 
+## The distress notice (acd1e's Derelicts): the chart's beacon, the words, an arrow to the signal. Not urgent, but
+## ahead of passing notes; a second signal heard while one waits replaces it.
+func distress(pos: Vector3, text := "Distress signal") -> void:
+	var c := MapUI.DISTRESS
+	for q: Dictionary in _queue:
+		if String(q["key"]) == "distress":
+			q["parts"] = [["beacon"], ["text", text, c], ["toward", pos, c]]
+			q["t"] = _now()
+			return
+	push([["beacon"], ["text", text, c], ["toward", pos, c]], c, {"key": "distress", "rank": 3, "stale": 20.0, "hold": 3.4})
+
+
+## The projector of a game's flight HUD (made on first use), or null without one (tools).
+static func of(m: Main) -> NoticeProjector:
+	if m == null or m.hud == null or m.hud.overlay == null or not is_instance_valid(m.hud.overlay):
+		return null
+	return m.hud.overlay._pj()
+
+
 ## The simple form: an Icon key and a line of words.
 func push_line(icon: String, text: String, c: Color, opts := {}) -> void:
 	var parts: Array = [["icon", icon, c]]
@@ -313,6 +339,9 @@ func _step(delta: float) -> void:
 		lens = clampf(1.0 - (_t - fold_at - T_FOLD) / T_REST, 0.0, 1.0)
 	_set_open(_ease(beam), _ease(card))
 	_lens_to(lens)
+	if card > 0.0 and _row.live():
+		_row.main = main
+		_row.queue_redraw() # (the beacon pulses, the arrow turns with the ship)
 	if _t >= end:
 		_cur = {}
 		_set_open(0.0, 0.0)
@@ -375,7 +404,7 @@ func _layout() -> void:
 	var ch := CARD_H2 if row.two_rows() else CARD_H
 	var top := BEAM_PX / ppu / z
 	_beam.position = Vector2(-cw * 0.5, -2.0)
-	_beam.size = Vector2(cw, top + 6.0)
+	_beam.size = Vector2(cw, top + 2.0 + NOTCH * 0.5) # (into the glass between the scooped corners: no gap)
 	(_beam as _Beam).src_w = w * 0.18 / z
 	_card.position = Vector2(-cw * 0.5, top)
 	_card.size = Vector2(cw, ch)
@@ -406,11 +435,12 @@ class _Beam extends Control:
 		_m.set_shader_parameter(&"col", Color(col, 0.9))
 		var cx := size.x * 0.5
 		var white := PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE])
+		var foot := size.x - NOTCH * 2.0 # (meets the card's top edge between its scooped corners)
 		for i in SLICES:
 			var a := float(i) / SLICES
 			var b := float(i + 1) / SLICES
-			var wa := lerpf(src_w, size.x - 8.0, a) * 0.5
-			var wb := lerpf(src_w, size.x - 8.0, b) * 0.5
+			var wa := lerpf(src_w, foot, a) * 0.5
+			var wb := lerpf(src_w, foot, b) * 0.5
 			var ya := size.y * a
 			var yb := size.y * b
 			# the holo beam's source is UV.y 1: the lens, at the top here
@@ -419,7 +449,9 @@ class _Beam extends Control:
 				Vector2(1, 1.0 - b), Vector2(0, 1.0 - b)]))
 
 
-## The card's glass, unfolding downward from its top edge (the shader unfolds from UV.y 1, so its UVs are turned over).
+## The card's glass in the encounter box's ornate frame (holo_screen shape 2: an ogee arch with lobes and buds over
+## its top edge, scooped corners, a faint lattice in the arch), unfolding downward from its top: the quad is drawn only
+## as far down as it has opened, its UVs cut to match (the shader's own unfold runs upward, the wrong way here).
 class _Card extends Control:
 	var k := 0.0
 	var col := Icon.AMBER
@@ -430,14 +462,28 @@ class _Card extends Control:
 		_m.shader = HOLO
 		_m.set_shader_parameter(&"mode", 0.0)
 		_m.set_shader_parameter(&"glass", 0.72)
+		_m.set_shader_parameter(&"shape", 2.0)
+		_m.set_shader_parameter(&"arch_w", 0.18)
+		_m.set_shader_parameter(&"bright", 1.0)
+		_m.set_shader_parameter(&"open", 1.0)
 		material = _m
 
 	func _draw() -> void:
-		_m.set_shader_parameter(&"open", k)
+		if k <= 0.0:
+			return
 		_m.set_shader_parameter(&"col", col)
-		_m.set_shader_parameter(&"px", size) # (in UI units: lines ~1.3 px, corner brackets short on a small card)
-		var pts := PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)])
-		var uvs := PackedVector2Array([Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)])
+		# the rect grown by the glow each side and the arch on top; the shader's sizes in px
+		var zk := maxf(get_viewport().get_final_transform().x.x * get_global_transform_with_canvas().get_scale().x, 0.01)
+		var g := GLOW_PX / zk
+		var sz := size + Vector2(2.0 * g, 2.0 * g + ARCH)
+		var o := Vector2(-g, -g - ARCH)
+		_m.set_shader_parameter(&"px", sz * zk)
+		_m.set_shader_parameter(&"pad", GLOW_PX)
+		_m.set_shader_parameter(&"arch", ARCH * zk)
+		_m.set_shader_parameter(&"notch", NOTCH * zk)
+		var h := sz.y * clampf(k, 0.0, 1.0)
+		var pts := PackedVector2Array([o, o + Vector2(sz.x, 0), o + Vector2(sz.x, h), o + Vector2(0, h)])
+		var uvs := PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, k), Vector2(0, k)])
 		draw_polygon(pts, PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE]), uvs)
 
 
@@ -446,7 +492,14 @@ class _Card extends Control:
 class _Row extends Control:
 	var parts: Array = []
 	var room := 600.0
+	var main: Main
 	var _icons: Array = []
+
+	func live() -> bool:
+		for p: Array in parts:
+			if String(p[0]) == "beacon" or String(p[0]) == "toward":
+				return true
+		return false
 
 	func set_parts(p: Array) -> void:
 		var same := p.size() == parts.size()
@@ -469,10 +522,10 @@ class _Row extends Control:
 
 	func _part_w(p: Array) -> float:
 		match String(p[0]):
-			"emblem", "icon":
+			"emblem", "icon", "beacon":
 				return EMB
 			"text":
-				return Skins.font().get_string_size(String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x
+				return Fonts.display().get_string_size(String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, Fonts.dsize(FS)).x
 		return 34.0
 
 	func _one_w() -> float:
@@ -490,9 +543,9 @@ class _Row extends Control:
 			return _one_w()
 		var lines := _split()
 		var lead := _one_w() - _part_w(parts[-1])
-		var font := Skins.font()
-		return lead + maxf(font.get_string_size(lines[0], HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x,
-			font.get_string_size(lines[1], HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x)
+		var font := Fonts.display() # (notices: words; their figures fall back to the text face)
+		return lead + maxf(font.get_string_size(lines[0], HORIZONTAL_ALIGNMENT_LEFT, -1, Fonts.dsize(FS)).x,
+			font.get_string_size(lines[1], HORIZONTAL_ALIGNMENT_LEFT, -1, Fonts.dsize(FS)).x)
 
 	## The last words in two lines, broken at the space nearest the middle.
 	func _split() -> Array:
@@ -510,7 +563,7 @@ class _Row extends Control:
 		var two := two_rows()
 		var w := width()
 		var k := minf(1.0, room / w)
-		var font := Skins.font()
+		var font := Fonts.display()
 		var x := (size.x - w * k) * 0.5
 		var cy := size.y * 0.5
 		var n := 0
@@ -529,6 +582,27 @@ class _Row extends Control:
 					n += 1
 					ic.scale = Vector2(k, k)
 					ic.position = Vector2(x, cy - EMB * k * 0.5)
+				"beacon":
+					MapUI.draw_beacon(self, Vector2(x + EMB * k * 0.5, cy), EMB * k * 0.36)
+				"toward": # where the point lies from the ship's nose, turned onto the card (up = ahead)
+					var c: Color = p[2]
+					var o := Vector2(x + 17.0 * k, cy)
+					var v := Vector2(0, -1)
+					if main != null and main.ship != null:
+						var d: Vector3 = Vector3(p[1]) - main.ship.global_position
+						var fw: Vector3 = main.ship.forward()
+						fw.y = 0.0
+						if fw.length() > 0.01:
+							fw = fw.normalized()
+							var rt := Vector3(-fw.z, 0.0, fw.x)
+							var g := Vector2(d.dot(rt), -d.dot(fw))
+							if g.length() > 0.01:
+								v = g.normalized()
+					var sd := v.orthogonal()
+					var tip := o + v * 15.0 * k
+					var foot := o - v * 13.0 * k
+					draw_line(foot, tip - v * 8.0 * k, c, 4.0 * k, true)
+					draw_colored_polygon(PackedVector2Array([tip, tip - v * 12.0 * k + sd * 9.0 * k, tip - v * 12.0 * k - sd * 9.0 * k]), c)
 				"arrow":
 					var c: Color = p[1]
 					var a := Vector2(x + 4.0 * k, cy)
@@ -551,8 +625,8 @@ class _Row extends Control:
 					var col := c.lightened(0.25)
 					if two and p == parts[-1]:
 						var lines := _split()
-						draw_string(font, Vector2(x, cy - 4.0 * k), lines[0], HORIZONTAL_ALIGNMENT_LEFT, -1, int(FS * k), col)
-						draw_string(font, Vector2(x, cy + FS * k * 0.95), lines[1], HORIZONTAL_ALIGNMENT_LEFT, -1, int(FS * k), col)
+						draw_string(font, Vector2(x, cy - 4.0 * k), lines[0], HORIZONTAL_ALIGNMENT_LEFT, -1, int(Fonts.dsize(FS) * k), col)
+						draw_string(font, Vector2(x, cy + FS * k * 0.95), lines[1], HORIZONTAL_ALIGNMENT_LEFT, -1, int(Fonts.dsize(FS) * k), col)
 					else:
-						draw_string(font, Vector2(x, cy + FS * k * 0.36), String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(FS * k), col)
+						draw_string(font, Vector2(x, cy + FS * k * 0.36), String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(Fonts.dsize(FS) * k), col)
 			x += (_part_w(p) + GAP) * k

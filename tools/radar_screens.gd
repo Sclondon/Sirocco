@@ -103,11 +103,11 @@ func _run() -> void:
 	# five quick taps from DAYS: the dev panel
 	c.screen.page = ConsoleScreen.DAYS
 	await _frames(45)
-	var was: bool = main.hud.dev.visible
+	var was: bool = main.hud.dev != null and main.hud.dev.visible
 	for i in 5:
 		await _tap(g, 2)
 	await _frames(5)
-	_check("five taps: dev", main.hud.dev.visible != was and c.screen.page == ConsoleScreen.DAYS)
+	_check("five taps: dev", main.hud.dev != null and main.hud.dev.visible != was and c.screen.page == ConsoleScreen.DAYS)
 	main.hud.dev.toggle()
 	await _frames(45)
 	# a box holds the game: no turn
@@ -128,6 +128,16 @@ func _run() -> void:
 	_check("fight: no turn", not c.screen.tap())
 	c.screen.fight = false
 	_check("after fight", c.screen.shown_page() == ConsoleScreen.WAR)
+	# a derelict made ahead (the dev spawn): its mark on the radar
+	var wr = main.lanes.piracy.wrecks if main.lanes.piracy != null and "wrecks" in main.lanes.piracy else null
+	if wr != null:
+		wr.dev_spawn(220.0, 0, 60.0)
+		c.screen.page = ConsoleScreen.RADAR
+		await _frames(40)
+		_check("derelict near", wr.nearby().size() > 0)
+		await _shot("derelict")
+		c.screen.page = ConsoleScreen.WAR
+		await _frames(30)
 	# in orbit: the glass is the land button, a tap lands and the page stays
 	var p: int = Data.markets()[0]
 	var pc: Vector3 = Data.planet_pos(p)

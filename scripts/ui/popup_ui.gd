@@ -85,7 +85,7 @@ func open(icon: String, icon_color: Color, lines: Array, options: Array) -> void
 		row.add_child(Icon.make(String(l[0]), 56, col))
 		var lab := Label.new()
 		lab.text = String(l[1])
-		lab.add_theme_font_size_override("font_size", 48)
+		Fonts.use_display(lab, 48)
 		row.add_child(lab)
 		_lines.add_child(row)
 	for o in options:
@@ -115,7 +115,7 @@ func open(icon: String, icon_color: Color, lines: Array, options: Array) -> void
 		if t != "":
 			var l := Label.new()
 			l.text = t
-			l.add_theme_font_size_override("font_size", 46)
+			Fonts.use_display(l, 46)
 			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			r.add_child(l)
 		b.custom_minimum_size = Vector2(230 if t != "" else 170, 128)

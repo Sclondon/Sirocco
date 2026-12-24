@@ -19,7 +19,7 @@ const ROWS := 28
 const FOLDS := 2.5 # folds across the width
 const SWAY_ROOM := 0.08 # of the rect's width each side: the cloth is that much narrower, and sways only that far,
 		# so it never leaves its rect (the cards beside it are never covered, even as it swings in)
-const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
+var FONT: Font = Fonts.text() # (the multiplier: figures)
 
 var side := 1
 var holder := -1 # set_side: 0-3 a faction, 4 the Emperor, -1 nobody

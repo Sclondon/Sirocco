@@ -1,0 +1,194 @@
+# Retired from scripts/ui/port_ui.gd (2026-12-23): the stall's bays and refresh and the old yard's rows, never shown since the trade exchange and the parts page replaced them. Kept for reference, not loaded.
+
+func _make_bay(g: int) -> Button:
+	var b := Button.new()
+	b.name = "Bay%d" % g
+	b.theme_type_variation = "Bay"
+	b.toggle_mode = true
+	b.button_group = _bay_group
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 140)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	b.pressed.connect(func() -> void: _pick(g))
+	var m := MarginContainer.new()
+	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for s in ["left", "right", "top", "bottom"]:
+		m.add_theme_constant_override("margin_" + s, 14)
+	b.add_child(_ignore(m))
+	var box := BoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	m.add_child(_ignore(box))
+	var spot := Control.new()
+	spot.custom_minimum_size = Vector2(110, 96)
+	spot.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	spot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_child(_ignore(spot))
+	var info := VBoxContainer.new()
+	info.alignment = BoxContainer.ALIGNMENT_CENTER
+	info.add_theme_constant_override("separation", 0)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_child(_ignore(info))
+	var n := _label(36)
+	n.text = String(Data.GOODS[g]["name"])
+	info.add_child(n)
+	var rows: Array[Label] = []
+	for k in ["tri_up", "tri_down"]:
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 4)
+		r.add_child(Icon.make(k, 26))
+		r.add_child(Icon.make("coin", 32))
+		var l := _label(38)
+		r.add_child(l)
+		info.add_child(_ignore(r))
+		rows.append(l)
+	var held := HBoxContainer.new()
+	held.add_theme_constant_override("separation", 4)
+	held.add_child(Icon.make("crate", 30))
+	var hl := _label(34)
+	held.add_child(hl)
+	info.add_child(_ignore(held))
+	_bays.append({"button": b, "box": box, "spot": spot, "info": info, "buy": rows[0], "sell": rows[1],
+		"held": held, "held_l": hl, "up": (rows[0].get_parent().get_child(0) as Icon),
+		"down": (rows[1].get_parent().get_child(0) as Icon)})
+	return b
+
+
+func _build_yard_v1() -> void:
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 10)
+	_yard.add_child(col)
+	for k: String in Data.UPGRADE_KEYS:
+		var p := PanelContainer.new()
+		p.theme_type_variation = "BayPanel"
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		p.add_child(row)
+		row.add_child(Icon.make(String(Data.UPGRADE_ICONS[k]), 72))
+		var mid := VBoxContainer.new()
+		mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mid.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_child(mid)
+		var pips := HBoxContainer.new()
+		pips.add_theme_constant_override("separation", 6)
+		mid.add_child(pips)
+		var stat := HBoxContainer.new()
+		stat.add_theme_constant_override("separation", 6)
+		var now := _label(38)
+		stat.add_child(now)
+		var arrow := Icon.make("right", 26)
+		stat.add_child(arrow)
+		var nxt := _label(38)
+		stat.add_child(nxt)
+		mid.add_child(stat)
+		var b := _price_button("BuyButton", "coin")
+		b.pressed.connect(func() -> void: _act(func() -> void: main.run.upgrade(k)))
+		row.add_child(b)
+		var done := Icon.make("check", 72)
+		done.custom_minimum_size = Vector2(200, 72)
+		row.add_child(done)
+		col.add_child(p)
+		_ups[k] = {"pips": pips, "now": now, "next": nxt, "arrow": arrow, "button": b, "done": done}
+	var rp := PanelContainer.new()
+	rp.theme_type_variation = "BayPanel"
+	var rr := HBoxContainer.new()
+	rr.add_theme_constant_override("separation", 12)
+	rp.add_child(rr)
+	rr.add_child(Icon.make("hull", 72))
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(120, 34)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rr.add_child(bar)
+	var rb := _price_button("Button", "wrench")
+	rb.name = "Repair"
+	rb.pressed.connect(func() -> void: _act(func() -> void: main.run.repair()))
+	rr.add_child(rb)
+	col.add_child(rp)
+	_repair = {"panel": rp, "bar": bar, "button": rb}
+
+
+## Retired with the stall (2026-12-22): the exchange (TradeExchange) is the market page now.
+func _refresh_market(run: RunState, pal: Dictionary) -> void:
+	for g in _bays.size():
+		var b: Dictionary = _bays[g]
+		var buy := run.price(planet, g)
+		var sell := sell_price(g)
+		(b["buy"] as Label).text = str(buy)
+		(b["sell"] as Label).text = str(sell)
+		var ratio := float(buy) / Data.good_base(g)
+		(b["buy"] as Label).modulate = pal["cheap"] if ratio < 0.8 else (pal["dear"] if ratio > 1.3 else Color.WHITE)
+		(b["up"] as Icon).set_kind("tri_up", pal["cheap"])
+		(b["down"] as Icon).set_kind("tri_down", pal["dear"])
+		var held: int = run.cargo[g]
+		(b["held"] as Control).modulate.a = 1.0 if held > 0 else 0.0
+		(b["held_l"] as Label).text = str(held)
+		if held > 0:
+			(b["sell"] as Label).modulate = pal["cheap"] if sell > run.avg_paid(g) else pal["dear"]
+		else:
+			(b["sell"] as Label).modulate = Color(1, 1, 1, 0.75)
+	var g := picked
+	_dock_name.text = String(Data.GOODS[g]["name"])
+	_dock_held.text = str(run.cargo[g])
+	_buy_l.text = str(run.price(planet, g))
+	_sell_l.text = str(sell_price(g))
+	_buy_b.disabled = run.gold < run.price(planet, g) or run.space() <= 0
+	_sell_b.disabled = run.cargo[g] <= 0
+	(_buy_b.get_meta("arrow") as Icon).set_kind("tri_up", pal["buy_text"])
+	(_sell_b.get_meta("arrow") as Icon).set_kind("tri_down", pal["sell_text"])
+
+
+func _refresh_yard(run: RunState, pal: Dictionary) -> void:
+	for k: String in _ups:
+		var u: Dictionary = _ups[k]
+		var lvl := int(run.levels[k])
+		var n_levels: int = (Data.UPGRADE_COSTS[k] as Array).size()
+		var pips: HBoxContainer = u["pips"]
+		while pips.get_child_count() < n_levels:
+			var pip := ColorRect.new()
+			pip.custom_minimum_size = Vector2(30, 30)
+			pip.mouse_filter = Control.MOUSE_FILTER_PASS
+			pips.add_child(pip)
+		for i in pips.get_child_count():
+			(pips.get_child(i) as ColorRect).color = pal["bar"] if i < lvl else pal["bar_back"].lightened(0.15)
+		var cost := run.upgrade_cost(k)
+		var st := _stat(k)
+		(u["now"] as Label).text = str(st[0])
+		(u["next"] as Label).text = str(st[1])
+		(u["next"] as Label).modulate = pal["cheap"]
+		(u["arrow"] as Icon).set_kind("right", pal["cheap"])
+		(u["next"] as Label).visible = cost >= 0
+		(u["arrow"] as Icon).visible = cost >= 0
+		var b: Button = u["button"]
+		b.visible = cost >= 0
+		(u["done"] as Icon).visible = cost < 0
+		if cost >= 0:
+			(b.get_meta("label") as Label).text = str(cost)
+			b.disabled = run.gold < cost
+	var rc := 0 # (no hull, no repair: the shield is all)
+	(_repair["panel"] as Control).visible = false
+	var bar: ProgressBar = _repair["bar"]
+	bar.max_value = run.max_hull()
+	bar.value = run.hull
+	var rb: Button = _repair["button"]
+	(rb.get_meta("label") as Label).text = str(rc)
+	rb.disabled = rc <= 0 or run.gold <= 0
+
+
+## [now, after the next upgrade] for upgrade k.
+func _stat(k: String) -> Array:
+	var run := main.run
+	match k:
+		"hold":
+			return [run.capacity(), run.capacity() + 15]
+		"shield":
+			return [int(run.shield_max()), int(run.shield_max() + RunState.SHIELD_STEP)]
+		"engine":
+			return [int(run.max_speed()), int(run.max_speed()) + 9]
+		"guns":
+			return [int(run.gun_damage()), int(run.gun_damage()) + 6]
+		"tank":
+			return [int(run.fuel_max()), int(run.fuel_max()) + Data.TANK_STEP]
+	return [0, 0]

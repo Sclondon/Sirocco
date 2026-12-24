@@ -76,6 +76,13 @@ const HAND_PAD := 8.0
 const BACK_SHOW := 0.32 # ...a hand in two rows: the back row shows this share of its cards' height (rank and suit)
 const KEY_ROW := 80.0 # (planet on top) the sets and sort keys at the ends of the rim's one row (~44 points on a phone)
 const STRIP_H := 112.0
+# with the 3D desk (desk_on, upright with the planet on top): the line in open space over the planet's edge, the desk's
+# crest (coin and money) hanging under it into the empty top of the tray (the coordinator's budget, 2026-12-23)
+const DESK_ROW := 96.0 # the line's row: value, leave and accept
+const CREST_ROOM := 84.0 # under it, the desk's arch and crest
+const DESK_TOP_SAFE := 4.0 # (the name up near the top; the banners frame it)
+const DESK_NAME_H := 70.0 # (the name's own height: the want mark beside it is kept as short)
+const DESK_OVERLAP := 0.02 # the planet's rows barely overlap: the upper row's prices show (you buy by price)
 const STRIP_W := 130.0
 const NAME_H := 72.0
 const KEY := 96.0
@@ -97,6 +104,14 @@ const SETS_WAIT := 1.2 # s after the entrance before the list opens by itself (t
 
 var port: PortUI
 var stacked := true
+var desk_on := false: # the 3D desk is on (DeskHook): the line over it, the crest under it
+	set(v):
+		if v != desk_on:
+			desk_on = v
+			if built():
+				_place_parts()
+				_fit()
+var _crest_gap: Control
 var take: Array[int] = [] # indices into the port's table
 var give: Array[int] = [] # indices into the hand
 var raised := {} # hand index -> true
@@ -122,6 +137,10 @@ var _scrolling := false
 var _scroll_from := 0.0
 var _overlap := false # the hand's cards overlap (only the last shows its model)
 var _feet := 0.0 # the hand's cards' feet (hold units): the lip stands here
+var feet_lift := 0.0 # hold units the hand stands higher upright (DeskHook: its feet on the 3D desk's lip)
+var drop_globe: Control # where a spice card is dropped to burn it, if not PortUI's bubble (DeskHook: the desk's globe)
+var _globe_aim := false # a spice card that the tank can take is held: the desk's globe glows as the target
+var _globe_t := 0.0
 var _tray_y := 0.0 # the tray's home top (hold units; the entrance moves it from there)
 var _tray_at := -1e9
 var _row_end := -1.0 # (set_rim) the foot of the rim's readouts, canvas y; < 0: none
@@ -146,6 +165,9 @@ var _place_l: Label
 var _want: _WantMark
 var _want_cards: Array[int] = [] # hand indices that would earn the port's want sold together here (they glow)
 var _want_tip: Control # the want in plain words, in the ornate hologram frame, under the name (a tap opens it)
+var _ban_want: PortBanner # the two cloth banners hanging either side of the planet's cards (a190's PortBanner): the
+var _ban_side: PortBanner # port's want (a tap opens the tip) and who holds the port; children of the PortUI, under the cards
+var _ban_k := 0.0 # their unroll, from the entrance
 var _flank_l: HBoxContainer # (the name row's two sides, equal, so the name stands centred on the screen)
 var _flank_r: HBoxContainer
 var _sets_b: Button
@@ -202,31 +224,74 @@ var _u_then := Callable()
 var _cued := {}
 
 
+var _phase := 0 # the next build phase (_PHASES); built when it reaches the end
+var _ready_owed := false # (entered the tree before it was built: _ready's part runs at the end of the build)
+const _PHASES := 8
+
+
+## Cheap: the pieces are built by build_step (PortUI steps it over frames on the approach), or all at once when it
+## is shown first.
 func _init() -> void:
 	add_theme_constant_override("separation", 10)
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func built() -> bool:
+	return _phase >= _PHASES
+
+
+## Builds phases until usec (microseconds) is spent: at least one, none started once the time is gone. True when built.
+func build_step(usec: int) -> bool:
+	var t0 := Time.get_ticks_usec()
+	while _phase < _PHASES:
+		_build_phase(_phase)
+		_phase += 1
+		if Time.get_ticks_usec() - t0 >= usec:
+			break
+	return built()
+
+
+func _build_phase(i: int) -> void:
+	match i:
+		0:
+			_build_base()
+			_build_hold()
+		1:
+			_build_shop()
+		2:
+			_build_strip()
+			_hold.add_child(_marks) # (over the cards; it reaches down over the table too)
+		3, 4, 5: # (the three parts enter the tree one a phase: in the tree each entering costs its theme and notifications)
+			_split.add_child(_parts_order()[i - 3])
+			if i == 5:
+				_place_parts() # (in order already: only the settings)
+		6:
+			_stage = HoloStage.new()
+			_stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		7:
+			_build_stage_rest()
+
+
+func _build_base() -> void:
 	_split = BoxContainer.new()
 	_split.vertical = true
 	_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_split.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_split.add_theme_constant_override("separation", 0)
 	add_child(_split)
-	_build_hold()
-	_build_shop()
-	_build_strip()
-	_hold.add_child(_marks) # (over the cards; it reaches down over the table too)
-	_place_parts()
-	_stage = HoloStage.new()
-	_stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+## The goods' slots and the stage's holder; the last phase: then what _ready owes, and the first fit.
+func _build_stage_rest() -> void:
 	var names: Array = []
 	for n: String in _model_names():
 		_slots[n.to_lower()] = []
 		for k in COPIES:
 			(_slots[n.to_lower()] as Array).append(names.size())
 			names.append(n)
-	_stage.set_goods(names, Color(1.0, 0.75, 0.35))
+	_stage.begin_goods(names, Color(1.0, 0.75, 0.35)) # (built over frames: PortUI steps goods_step before the exchange shows)
 	_holder = Control.new()
 	_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -237,6 +302,11 @@ func _init() -> void:
 	_fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_holder.add_child(_fx)
 	resized.connect(_fit)
+	if _ready_owed:
+		_ready_owed = false
+		_ready_built()
+	if is_inside_tree():
+		_fit()
 
 
 ## The goods with a hologram: every good a card can be (Cards.good of each rank, from the data), and the crate for the
@@ -252,9 +322,28 @@ static func _model_names() -> Array:
 
 
 func _ready() -> void:
+	if built():
+		_ready_built()
+	else:
+		_ready_owed = true
+		if is_visible_in_tree():
+			build_step(1 << 40) # (put on a shown page unbuilt: all at once)
+
+
+func _ready_built() -> void:
 	get_parent().add_child.call_deferred(_holder)
 	get_parent().add_child.call_deferred(_sets_panel)
 	get_parent().add_child.call_deferred(_demand_card)
+	if port != null:
+		_ban_want = PortBanner.new(0)
+		_ban_want.name = "WantBanner"
+		_ban_want.tapped.connect(func() -> void: _show_want_tip(not _want_tip.visible))
+		_ban_side = PortBanner.new(1)
+		_ban_side.name = "SideBanner"
+		for b: PortBanner in [_ban_want, _ban_side]:
+			b.visible = false
+			port.add_child.call_deferred(b)
+			port.move_child.call_deferred(b, 1) # (over the backdrop, under the pages and so the cards)
 	add_child.call_deferred(_want_tip) # (top level: over the screen's own parts)
 
 
@@ -348,7 +437,7 @@ func _build_shop() -> void:
 	_shop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_shop.add_theme_constant_override("separation", 4)
 	_top_gap = Control.new() # (planet on top: clear of a phone's status bar, over the name)
-	_top_gap.custom_minimum_size = Vector2(0, TOP_SAFE - 4.0)
+	_top_gap.custom_minimum_size = Vector2(0, TOP_SAFE - 4.0) # (_place_parts: less with the desk)
 	_top_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_top_gap.visible = false
 	_shop.add_child(_top_gap)
@@ -387,6 +476,7 @@ func _build_shop() -> void:
 	_flank_l.add_child(_want)
 	_place_l = _label(54, HORIZONTAL_ALIGNMENT_CENTER)
 	_place_l.name = "Place"
+	Fonts.use_display(_place_l, 54)
 	_place_l.add_theme_constant_override("outline_size", 14)
 	_place_l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
 	_place_l.add_theme_constant_override("shadow_outline_size", 22)
@@ -440,6 +530,10 @@ func _build_strip() -> void:
 	_strip_row.add_theme_constant_override("separation", 10)
 	_strip_row.custom_minimum_size = Vector2(0, STRIP_H)
 	_strip.add_child(_strip_row)
+	_crest_gap = Control.new() # (the desk's crest under the line)
+	_crest_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_crest_gap.visible = false
+	_strip.add_child(_crest_gap)
 	_clear_b = Icon.button("leave", Vector2(KEY, KEY))
 	_clear_b.name = "Clear"
 	_clear_face = "leave"
@@ -467,6 +561,7 @@ func _build_strip() -> void:
 			_mid.add_child(_pay_icon)
 			_pay_l = _label(78)
 			_pay_l.name = "Value"
+			Fonts.use_display(_pay_l, 78)
 			_pay_l.add_theme_constant_override("outline_size", 14)
 			_pay_l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 			_mid.add_child(_pay_l)
@@ -566,6 +661,7 @@ func _sets_row(name_: String, ranks: Array, one_suit: bool, mult: String) -> HBo
 		faces.custom_minimum_size = Vector2(150, 50)
 		row.add_child(_ign(faces))
 	var l := _label(32)
+	Fonts.use_display(l, 32)
 	l.text = name_
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(l)
@@ -626,7 +722,7 @@ func _fit() -> void:
 func _share() -> void:
 	if flip():
 		_card_h = _fixed_card_h()
-		var hroom := size.y - STRIP_H
+		var hroom := size.y - _strip_h()
 		var hneed := _hand_need()
 		_hold.size_flags_stretch_ratio = hneed
 		_shop.size_flags_stretch_ratio = maxf(1.0, hroom - hneed)
@@ -649,8 +745,10 @@ func _share() -> void:
 ## (two rows of three, overlapping ROW_OVERLAP) and a full hold of HAND_MOST fit, the hand in one row at MIN_STEP
 ## or, where that buys a bigger card, in two rows (the back one showing BACK_SHOW of its height).
 func _fixed_card_h() -> float:
-	var room := size.y - STRIP_H - (TOP_SAFE + NAME_H + 4.0 + GAP) - (HAND_PAD + LIP_H * 0.6 + 4.0)
-	var tab := 2.0 - ROW_OVERLAP
+	var dk := desk_on
+	var room := size.y - _strip_h() - ((DESK_TOP_SAFE + DESK_NAME_H) if dk else (TOP_SAFE + NAME_H)) - 4.0 - GAP \
+			- (HAND_PAD + LIP_H * 0.6 + 4.0)
+	var tab := 2.0 - _row_overlap()
 	var hand := 1.0 + HAND_TOP
 	var w_tab := (size.x - GAP * 4.0) / 3.0 / CARD_W
 	var inner := size.x - TRAY_PAD * 2.0
@@ -662,6 +760,16 @@ func _fixed_card_h() -> float:
 	return maxf(40.0, maxf(c1, c2))
 
 
+## The strip's height along the page: the line's row, and with the desk the crest's room under it.
+func _strip_h() -> float:
+	return DESK_ROW + CREST_ROOM if desk_on and flip() else STRIP_H
+
+
+## How much the planet's second row covers of the first's foot (a share of a card).
+func _row_overlap() -> float:
+	return DESK_OVERLAP if desk_on and flip() else ROW_OVERLAP
+
+
 ## (planet on top) The hand's half: room over the cards to raise one, the cards (two rows' worth when they may run in
 ## two), the lip under their feet.
 func _hand_need() -> float:
@@ -671,7 +779,7 @@ func _hand_need() -> float:
 ## The planet's name over its cards with the planet on top (the user, 2026-12-23: "Planet name goes up top"), clear of
 ## a phone's status bar; under them otherwise.
 func _place_name() -> void:
-	var top := flip()
+	var top := flip() or (desk_on and not stacked) # (with the desk sideways too: at the foot it was cut off)
 	_top_gap.visible = top
 	_shop.move_child(_name_row, 1 if top else _shop.get_child_count() - 1)
 
@@ -686,16 +794,30 @@ func _hand_first() -> bool:
 	return HOLD_TOP or not stacked
 
 
+## The split's three parts in their order (hand first, or the planet first).
+func _parts_order() -> Array:
+	return [_hold, _strip, _shop] if _hand_first() else [_shop, _strip, _hold]
+
+
 func _place_parts() -> void:
-	for c in [_hold, _shop, _strip]:
-		if c.get_parent() != null:
-			c.get_parent().remove_child(c)
+	var want := _parts_order()
+	if _split.get_children() != want: # (moved only when the order changes: each move leaves and enters the tree)
+		for c in want:
+			if c.get_parent() != null:
+				c.get_parent().remove_child(c)
+		for c in want:
+			_split.add_child(c)
 	_split.vertical = stacked
-	_split.add_child(_hold if _hand_first() else _shop)
-	_split.add_child(_strip)
-	_split.add_child(_shop if _hand_first() else _hold)
 	_strip_row.vertical = not stacked
-	_strip_row.custom_minimum_size = Vector2(0, STRIP_H) if stacked else Vector2(STRIP_W, 0)
+	var dk := desk_on and flip()
+	_strip_row.custom_minimum_size = Vector2(0, DESK_ROW if dk else STRIP_H) if stacked else Vector2(STRIP_W, 0)
+	_crest_gap.visible = dk
+	_strip_row.size_flags_vertical = Control.SIZE_EXPAND_FILL if desk_on and not stacked else Control.SIZE_FILL
+	_crest_gap.custom_minimum_size = Vector2(0, CREST_ROOM)
+	_ok_b.custom_minimum_size = Vector2(KEY, KEY) if dk else Vector2(KEY + 10, KEY + 10) # (the desk draws the keys)
+	_top_gap.custom_minimum_size = Vector2(0, (DESK_TOP_SAFE if desk_on else TOP_SAFE) - 4.0)
+	_name_row.custom_minimum_size = Vector2(0, DESK_NAME_H if dk else NAME_H)
+	_want.custom_minimum_size = Vector2(70, DESK_NAME_H if dk else 92.0)
 	_strip.alignment = BoxContainer.ALIGNMENT_BEGIN if stacked else BoxContainer.ALIGNMENT_CENTER
 	for ln in _lines:
 		(ln as _Line).across = stacked
@@ -815,7 +937,7 @@ func _lay_hand() -> void:
 	_feet = y_top + (rows - 1) * pitch + ch
 	if flip(): # the feet just over the lip at the hold's foot; a back row stands up behind the front one
 		pitch = BACK_SHOW * ch
-		_feet = h - LIP_H * 0.6 - 4.0
+		_feet = h - LIP_H * 0.6 - 4.0 - feet_lift
 		y_top = _feet - ch - (rows - 1) * pitch
 	var shown := _joins_shown()
 	for k in _hcards.size():
@@ -968,8 +1090,8 @@ func _lay_table() -> void:
 		pitch_k = (1.0 - ROW_OVERLAP) * ch / (ch + GAP)
 	if flip(): # the one card size (_fixed_card_h), the block centred between the name and the line
 		ch = _card_h
-		pitch_k = (1.0 - ROW_OVERLAP) * ch / (ch + GAP)
-		top = maxf(0.0, (h - (ch + (rows - 1) * (1.0 - ROW_OVERLAP) * ch)) * 0.5)
+		pitch_k = (1.0 - _row_overlap()) * ch / (ch + GAP)
+		top = maxf(0.0, (h - (ch + (rows - 1) * (1.0 - _row_overlap()) * ch)) * 0.5)
 	var cw := ch * CARD_W
 	if per * cw + (per - 1) * GAP > w and not flip():
 		cw = (w - (per - 1) * GAP) / per
@@ -1067,6 +1189,8 @@ static func card_less(ca: int, cb: int, by_suit: bool) -> bool:
 func split_y() -> float:
 	if not is_visible_in_tree() or not stacked:
 		return -1.0
+	if flip() and desk_on:
+		return _strip_row.get_global_rect().get_center().y # (the planet's edge down to the line itself)
 	if flip():
 		return _strip.get_global_rect().position.y # (the planet's lower edge just over the deal row)
 	return _strip.get_global_rect().end.y
@@ -1200,6 +1324,8 @@ func _on_deny() -> void:
 
 
 func clear() -> void:
+	if not built():
+		return
 	take.clear()
 	give.clear()
 	raised.clear()
@@ -1429,7 +1555,7 @@ func _show_value(v: int, punch: float) -> void:
 	var pal := Skins.pal(port.skin) if port != null and port.skin != "" else Skins.pal("desert")
 	_pay_l.text = ("+%d" % v) if v > 0 else (("-%d" % -v) if v < 0 else ("0" if any() else ""))
 	_pay_l.modulate = pal["cheap"] if v > 0 else (pal["dear"] if v < 0 else pal["text"])
-	_pay_icon.visible = any()
+	_pay_icon.visible = any() and not desk_on
 	var sw: Dictionary = _q.get("sway", {}) if any() else {}
 	var sf := int(sw.get("f", -1))
 	_sway_m.visible = sf >= 0 and sf < 4
@@ -1478,7 +1604,12 @@ func _burn_confirm() -> void:
 		return
 	var k := _order.find(_burn_pick)
 	var at := _canvas(_hcards[k]).get_center() if k >= 0 else Vector2.ZERO
+	var card: int = _run().hand[_burn_pick] if _burn_pick < _run().hand.size() else -1
 	var add := _run().burn_card(_burn_pick)
+	if add > 0.0 and drop_globe != null and drop_globe.has_method("drank") and card >= 0:
+		drop_globe.call("drank", card)
+	elif add <= 0.0 and drop_globe != null and drop_globe.has_method("shake"):
+		drop_globe.call("shake")
 	if add > 0.0:
 		_cue("burn")
 		_fx.burst(_fx_canvas(at), Data.good_color(Data.SPICE), 26, 380.0)
@@ -1492,7 +1623,7 @@ func _burn_confirm() -> void:
 
 ## Whether a drop at `at` (canvas) lands on the tank's bubble (PortUI's rim), with a little slack round it.
 func _on_bubble(at: Vector2) -> bool:
-	var b := port.bubble if port != null else null
+	var b: Control = drop_globe if drop_globe != null else (port.bubble if port != null else null)
 	if b == null or not b.is_visible_in_tree():
 		return false
 	var r := b.get_global_rect()
@@ -1504,10 +1635,15 @@ func _on_bubble(at: Vector2) -> bool:
 func _dissolve(i: int) -> void:
 	var k := _order.find(i)
 	var at := _canvas(_hcards[k]).get_center() if k >= 0 else Vector2.ZERO
+	var card: int = _run().hand[i] if i >= 0 and i < _run().hand.size() else -1
 	var add := _run().consume_spice(i)
 	if add <= 0.0:
+		if drop_globe != null and drop_globe.has_method("shake"):
+			drop_globe.call("shake") # (full, or no spice: it shakes; the card stays in the hand)
 		refresh()
 		return
+	if drop_globe != null and drop_globe.has_method("drank") and card >= 0:
+		drop_globe.call("drank", card)
 	var g2: Array[int] = []
 	for x in give:
 		if x != i:
@@ -1610,7 +1746,7 @@ static func _face(t: GoodsCard, c: int) -> void:
 
 
 func refresh() -> void:
-	if port == null or port.main == null or port.planet < 0:
+	if not built() or port == null or port.main == null or port.planet < 0:
 		return
 	_sync()
 	var run := _run()
@@ -1655,6 +1791,11 @@ func refresh() -> void:
 	_want_cards = _want_cards_of(run, p)
 	_want.lit = not _want_cards.is_empty()
 	_want.queue_redraw()
+	if _ban_want != null:
+		_ban_want.set_want(_want.w, _want.spent, _want.days, _want.lit, _want.mult)
+		# who holds the port: a station by its system, a waystation nobody, Sol and Corith the Emperor
+		var s := Data.planet_system(p)
+		_ban_side.set_side(-1 if s < 0 else Data.system_holder(s))
 	if _want_tip.visible:
 		_show_want_tip(true)
 	_lay_hand()
@@ -1869,6 +2010,9 @@ func _move(at: Vector2) -> void:
 		_group = [_down_k]
 		if _down_kind == "hand" and port.bubble != null and _down_k < _order.size(): # a spice card held: the bubble swells
 			port.bubble.preview = _run().spice_fill(_order[_down_k]) / maxf(1.0, _run().fuel_max())
+			if drop_globe != null and "preview" in drop_globe: # (the desk's globe: swells, and glows as the target)
+				drop_globe.set("preview", port.bubble.preview)
+				_globe_aim = port.bubble.preview > 0.0
 		if _down_kind == "hand":
 			var i := _order[_down_k]
 			if not give.has(i):
@@ -1939,6 +2083,9 @@ func _release(at: Vector2) -> void:
 func _end_finger() -> void:
 	if port != null and port.bubble != null:
 		port.bubble.preview = 0.0
+	if drop_globe != null and "preview" in drop_globe:
+		drop_globe.set("preview", 0.0)
+	_globe_aim = false
 	_scrolling = false
 	_group.clear()
 	_pulling = false
@@ -1953,7 +2100,7 @@ func _end_finger() -> void:
 
 ## Whether a finger at `at` (canvas) is past the line toward the other half.
 func _past_line(at: Vector2, from_hand: bool) -> bool:
-	var r := _strip.get_global_rect()
+	var r := _strip_row.get_global_rect() if desk_on else _strip.get_global_rect()
 	if stacked:
 		return at.y > r.get_center().y if from_hand == _hand_first() else at.y < r.get_center().y
 	return at.x > r.get_center().x if from_hand == _hand_first() else at.x < r.get_center().x
@@ -2079,7 +2226,7 @@ func _ui_px() -> float:
 
 
 func _input(e: InputEvent) -> void:
-	if not is_visible_in_tree():
+	if not built() or not is_visible_in_tree():
 		return
 	var press := (e is InputEventMouseButton or e is InputEventScreenTouch) and e.is_pressed()
 	if press and (_u_rate != 0.0 or not _fly.is_empty()):
@@ -2089,7 +2236,8 @@ func _input(e: InputEvent) -> void:
 		finish()
 	if press and not _bld.is_empty():
 		_finish_build() # (the next touch skips the building number, and counts as the press it is)
-	if press and _want_tip.visible and not _want.get_global_rect().has_point(_press_at(e)):
+	if press and _want_tip.visible and not _want.get_global_rect().has_point(_press_at(e)) \
+			and not (_ban_want != null and _ban_want.visible and _ban_want.get_global_rect().has_point(_press_at(e))):
 		_want_tip.visible = false # (gone at the next tap; the tap counts as usual)
 	if _down_kind != "" and e is InputEventMouseMotion:
 		_move((e as InputEventMouseMotion).position)
@@ -2098,7 +2246,9 @@ func _input(e: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_VISIBILITY_CHANGED:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and not built() and is_visible_in_tree():
+		build_step(1 << 40) # (shown before it was built: all at once)
+	if what == NOTIFICATION_VISIBILITY_CHANGED and built():
 		if not is_visible_in_tree():
 			_down_kind = ""
 			_down_k = -1
@@ -2106,13 +2256,21 @@ func _notification(what: int) -> void:
 			_group.clear()
 		if _holder != null:
 			_holder.visible = is_visible_in_tree()
+		if _ban_want != null and not is_visible_in_tree():
+			_ban_want.visible = false
+			_ban_side.visible = false
 
 
 func _process(delta: float) -> void:
-	if not is_visible_in_tree() or _stage == null or port == null or port.planet < 0:
+	if not built() or not is_visible_in_tree() or _stage == null or port == null or port.planet < 0:
 		return
 	_step_entrance(delta)
 	_step_flyers(delta)
+	_place_banners()
+	if drop_globe != null:
+		_globe_t = move_toward(_globe_t, 1.0 if _globe_aim else 0.0, delta * 6.0)
+		var gk := _globe_t * (0.3 + 0.12 * sin(Time.get_ticks_msec() * 0.008))
+		drop_globe.modulate = Color(1.0 + gk, 1.0 + gk * 0.85, 1.0 + gk * 0.6)
 	_step_build(delta)
 	if not _pay_count.is_empty():
 		_pay_count[1] = float(_pay_count[1]) + delta / (CROSS_TIME + 0.25)
@@ -2126,7 +2284,7 @@ func _process(delta: float) -> void:
 			_pay_l.text = ("-%d" % v) if v > 0 else (("+%d" % -v) if v < 0 else "0")
 			_pay_l.modulate = pal["dear"] if _pay_count[0] > 0 else pal["cheap"]
 			_pay_l.modulate.a = 1.0 - t * t
-			_pay_icon.visible = true
+			_pay_icon.visible = not desk_on
 	if _seal_t >= 0.0: # the seal: a pulse runs out along the line from the value
 		_seal_t += delta / SEAL_TIME
 		if _seal_t >= 1.0:
@@ -2277,6 +2435,42 @@ func entering() -> bool:
 	return _u_rate != 0.0
 
 
+## The banners hang from past the screen's top to just over the deal row, in the room between the screen's sides
+## and the planet's cards (at most 80 units at 390 wide); with too little room the small want flag stands in.
+func _place_banners() -> void:
+	if _ban_want == null or not _ban_want.is_inside_tree():
+		return
+	var scr: Vector2 = get_viewport().get_visible_rect().size
+	var x0 := INF
+	var x1 := -INF
+	for c: GoodsCard in _tcards:
+		if c.visible and c.has_meta("home"):
+			var pt: Control = c.get_parent()
+			var home: Vector2 = c.get_meta("home")
+			var a := pt.get_global_transform() * home
+			var b := pt.get_global_transform() * (home + c.size)
+			x0 = minf(x0, a.x)
+			x1 = maxf(x1, b.x)
+	var gap := 4.0
+	var bw := 80.0 * scr.x / 390.0 if x0 == INF else minf(minf(x0, scr.x - x1) - gap * 2.0, 80.0 * minf(scr.x, scr.y) / 390.0)
+	var foot := _strip.get_global_rect().position.y - 4.0
+	var room := bw >= 34.0 and foot > 120.0
+	_want.modulate.a = 0.0 if room else 1.0 # (keeps its place in the name row, so the name stays centred)
+	_want.mouse_filter = Control.MOUSE_FILTER_IGNORE if room else Control.MOUSE_FILTER_STOP
+	var inv: Transform2D = port.get_global_transform().affine_inverse()
+	for i in 2:
+		var b: PortBanner = _ban_want if i == 0 else _ban_side
+		b.visible = room and is_visible_in_tree()
+		if not b.visible:
+			continue
+		var left := gap if i == 0 else scr.x - gap - bw
+		var tl: Vector2 = inv * Vector2(left, 0.0)
+		var br: Vector2 = inv * Vector2(left + bw, foot)
+		b.position = tl
+		b.size = br - tl
+		b.unroll(_ban_k)
+
+
 func phase(a: float, b: float) -> float:
 	return clampf((_u - a) / maxf(b - a, 0.001), 0.0, 1.0)
 
@@ -2373,6 +2567,7 @@ func _anim() -> void:
 		_cue("lock")
 	var nk := phase(0.4, 0.6)
 	_name_row.modulate.a = nk
+	_ban_k = phase(0.3, 0.75) # (the banners unroll as the name comes in)
 	_sort_b.modulate.a = nk
 	_sets_b.modulate.a = nk
 	if nk > 0.0 and _u_rate > 0.0:
@@ -2725,7 +2920,7 @@ class _Glows extends Control:
 ## something in your hand.
 class _Marks extends Control:
 	var ex: TradeExchange
-	const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
+	var FONT: Font = Fonts.text()
 
 	func _draw() -> void:
 		if ex == null or ex.port == null:
@@ -2784,15 +2979,16 @@ class _Marks extends Control:
 		for r in shown:
 			u = u.merge(r)
 		var text := "Bought here"
-		var fs := 34
-		var sz := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-		var at := Vector2(u.get_center().x - sz.x * 0.5, u.position.y - FONT.get_descent(fs) - 8.0)
+		var fs := Fonts.dsize(34)
+		var df := Fonts.display()
+		var sz := df.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+		var at := Vector2(u.get_center().x - sz.x * 0.5, u.position.y - df.get_descent(fs) - 8.0)
 		var x0 := (inv * Vector2.ZERO).x
 		var x1 := (inv * Vector2(get_viewport_rect().size.x, 0.0)).x
 		at.x = clampf(at.x, x0 + 8.0, maxf(x0 + 8.0, x1 - sz.x - 8.0))
 		var a := minf(1.0, lit * 3.0)
-		draw_string_outline(FONT, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.8 * a))
-		draw_string(FONT, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.45, 0.38, a))
+		draw_string_outline(df, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.8 * a))
+		draw_string(df, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.45, 0.38, a))
 
 	## The sets being sold, by name and multiplier: upright on the deal line under the value ("Run of 4 x2.8 + Pair
 	## x1.6"; the coordinator: over the planet's cards the holograms hid them); sideways, where the line is a narrow
@@ -2809,8 +3005,9 @@ class _Marks extends Control:
 		if parts.is_empty():
 			return
 		var outline := Color(0, 0, 0, 0.8)
-		if ex.stacked:
-			var fs := 32
+		var df := Fonts.display() # (set names; their multipliers' figures fall back to the text face)
+		if ex.stacked and not ex.desk_on: # (with the desk: over each set, as sideways: the crest is under the value)
+			var fs := Fonts.dsize(32)
 			var sep := "  +  "
 			var widths: Array = []
 			var total := 0.0
@@ -2820,25 +3017,25 @@ class _Marks extends Control:
 				widths.clear()
 				total = 0.0
 				for p: Array in parts:
-					var wpx := FONT.get_string_size(String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+					var wpx := df.get_string_size(String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 					widths.append(wpx)
 					total += wpx
-				total += FONT.get_string_size(sep, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * (parts.size() - 1)
+				total += df.get_string_size(sep, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * (parts.size() - 1)
 				if total <= x1 - x0 - 16.0 or fs <= 24:
 					break
 				fs -= 2
 			var vr := ex._mid.get_global_rect()
 			var at := Vector2(inv * Vector2(vr.get_center().x, 0)).x - total * 0.5
 			at = clampf(at, x0 + 8.0, maxf(x0 + 8.0, x1 - total - 8.0))
-			var y := (inv * Vector2(0, vr.end.y)).y + FONT.get_ascent(fs) - 4.0
+			var y := (inv * Vector2(0, vr.end.y)).y + df.get_ascent(fs) - 4.0
 			for k in parts.size():
 				var p: Array = parts[k]
 				if k > 0:
-					draw_string_outline(FONT, Vector2(at, y), sep, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, outline)
-					draw_string(FONT, Vector2(at, y), sep, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.9, 0.7, 0.8))
-					at += FONT.get_string_size(sep, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-				draw_string_outline(FONT, Vector2(at, y), String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, outline)
-				draw_string(FONT, Vector2(at, y), String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, p[1])
+					draw_string_outline(df, Vector2(at, y), sep, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, outline)
+					draw_string(df, Vector2(at, y), sep, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.9, 0.7, 0.8))
+					at += df.get_string_size(sep, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+				draw_string_outline(df, Vector2(at, y), String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, outline)
+				draw_string(df, Vector2(at, y), String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, p[1])
 				at += float(widths[k])
 			return
 		for p: Array in parts: # sideways: a plate over each set
@@ -2856,12 +3053,12 @@ class _Marks extends Control:
 				head = minf(head, r.position.y)
 			if lo == INF:
 				continue
-			var fs := 28
-			var sz := FONT.get_string_size(String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+			var fs := Fonts.dsize(28)
+			var sz := df.get_string_size(String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 			var plate := Rect2(Vector2((lo + hi) * 0.5 - sz.x * 0.5 - 10.0, head - sz.y * 0.5 - 4.0), Vector2(sz.x + 20.0, sz.y + 4.0))
 			draw_rect(plate, Color(0.03, 0.025, 0.03, 0.85))
 			draw_rect(plate, Color(p[1], 0.7), false, 2.0)
-			draw_string(FONT, Vector2(plate.position.x + 10.0, plate.position.y + 2.0 + FONT.get_ascent(fs)), String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, p[1])
+			draw_string(df, Vector2(plate.position.x + 10.0, plate.position.y + 2.0 + df.get_ascent(fs)), String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, p[1])
 
 	func _dashed(r: Rect2, c: Color, lw: float) -> void:
 		var pts := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position]
@@ -2900,7 +3097,7 @@ class _FineKey extends Button:
 	var short := false
 	var armed := false
 	var _shake := 0.0
-	const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
+	var FONT: Font = Fonts.text()
 
 	func shake() -> void:
 		_shake = 0.35
@@ -2967,7 +3164,7 @@ class _WantMark extends Control:
 	var days := 0 # (sated) days until it wants again
 	var mult := 2.0
 	var lit := false # cards in your hand would earn it: it glows with them
-	const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
+	var FONT: Font = Fonts.text()
 
 	func _draw() -> void:
 		var s := size
@@ -3072,7 +3269,7 @@ class _SetsMark extends Control:
 class _MiniHand extends Control:
 	var ranks: Array = []
 	var one_suit := false
-	const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
+	var FONT: Font = Fonts.text()
 
 	func _draw() -> void:
 		var n := ranks.size()

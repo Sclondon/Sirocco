@@ -61,76 +61,145 @@ const RIM := {"labor": [4.0, Vector3(1, 0, 0)]}
 
 
 func set_goods(names: Array, glow: Color) -> void:
+	begin_goods(names, glow)
+	goods_step(-1)
+
+
+## The same as set_goods, built a few at a time (the port is built over frames on the approach, PortUI.build_step):
+## begin_goods notes the list and builds nothing; each goods_step(usec) builds goods until that much time has gone
+## (at least one; -1 all) and says whether all are in. Until then place() skips the ones not yet made.
+## The palette and the models are read on a loader thread from begin_goods (the palette is a Basis map: read on the
+## main thread it took ~15 ms after the port had been freed, and each model's first read 3-8 ms); a step whose next
+## file is still loading returns at once (-1 waits for it).
+var _pending: Array = []
+var _palette: Texture2D
+
+
+func begin_goods(names: Array, glow: Color) -> void:
 	_clear()
 	_ship_mode = false
 	_glow = glow
-	var palette: Texture2D = load(PALETTE)
-	for i in names.size():
-		var path := "res://assets/models/goods/%s.glb" % String(names[i]).to_lower()
-		if not ResourceLoader.exists(path):
-			path = "res://assets/models/goods/crate.glb"
-		var model: Node3D = (load(path) as PackedScene).instantiate()
-		var pivot := Node3D.new()
-		var spin := Node3D.new()
-		spin.name = "Spin"
-		pivot.add_child(spin)
-		spin.add_child(model)
-		var mats: Array = []
-		for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-			if mi.name.begins_with("Marble"): # a spice marble keeps its own glass and swirl (marble.gdshader): no scanlines
-				continue
-			var m := ShaderMaterial.new()
-			m.shader = HOLO
-			m.set_shader_parameter("seed", i * 0.37)
-			var key := String(names[i]).to_lower()
-			if RIM.has(key):
-				m.set_shader_parameter("rim_k", RIM[key][0])
-				m.set_shader_parameter("rim_dir", RIM[key][1])
-			mi.material_override = m
-			mats.append(m)
-		# projector: a glowing disc under it and a faint beam
-		var disc := MeshInstance3D.new()
-		var pm := PlaneMesh.new()
-		pm.size = Vector2(1.5, 1.5)
-		disc.mesh = pm
-		disc.position.y = -0.04
-		var dm := ShaderMaterial.new()
-		dm.shader = HOLO
-		dm.set_shader_parameter("mode", 1.0)
-		dm.set_shader_parameter("seed", i * 0.37)
-		disc.material_override = dm
-		pivot.add_child(disc)
-		var beam := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.62
-		cm.bottom_radius = 0.5
-		cm.height = 1.1
-		cm.cap_top = false
-		cm.cap_bottom = false
-		cm.radial_segments = 20
-		beam.mesh = cm
-		beam.position.y = 0.55
-		var bm := ShaderMaterial.new()
-		bm.shader = HOLO
-		bm.set_shader_parameter("mode", 2.0)
-		bm.set_shader_parameter("seed", i * 0.37)
-		# drawn after the good: the shader writes depth, so a beam drawn first hid whatever stood inside it
-		# (a heap in a bowl, a bolt of silk) whenever the sort put it ahead
-		bm.render_priority = 1
-		beam.material_override = bm
-		pivot.add_child(beam)
-		mats.append(dm)
-		mats.append(bm)
-		spin.rotation.y = i * 0.9
-		pivot.set_meta("swing", float(SWING.get(String(names[i]).to_lower(), 0.0)))
-		vp.add_child(pivot)
-		_items.append(pivot)
-		_mats.append(mats)
-		_spots.append([Vector2.ZERO, 0.0])
-	for mats in _mats:
-		for m: ShaderMaterial in mats:
-			m.set_shader_parameter("albedo", palette)
-	set_glow(glow)
+	_pending = names.duplicate()
+	_palette = null
+	for p in [PALETTE] + _pending.map(_model_path):
+		if not ResourceLoader.has_cached(p):
+			ResourceLoader.load_threaded_request(p)
+
+
+static func _model_path(nm: String) -> String:
+	var path := "res://assets/models/goods/%s.glb" % nm.to_lower()
+	return path if ResourceLoader.exists(path) else "res://assets/models/goods/crate.glb"
+
+
+## The file, or null while it is still loading (usec >= 0); -1 waits for it.
+static func _got(path: String, usec: int) -> Resource:
+	var st := ResourceLoader.load_threaded_get_status(path)
+	if st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		if usec >= 0:
+			return null
+		return ResourceLoader.load_threaded_get(path)
+	if st == ResourceLoader.THREAD_LOAD_LOADED:
+		return ResourceLoader.load_threaded_get(path)
+	return load(path) # (cached, never requested, or failed: the plain way)
+
+
+func goods_step(usec: int) -> bool:
+	var until := Time.get_ticks_usec() + usec
+	if _palette == null:
+		_palette = _got(PALETTE, usec)
+		if _palette == null:
+			return false
+	while _items.size() < _pending.size():
+		var scene := _got(_model_path(String(_pending[_items.size()])), usec) as PackedScene
+		if scene == null:
+			return false
+		_add_good(_items.size(), String(_pending[_items.size()]), scene)
+		if usec >= 0 and Time.get_ticks_usec() >= until:
+			break
+	return goods_done()
+
+
+func goods_done() -> bool:
+	return _ship_mode or _items.size() >= _pending.size()
+
+
+func _add_good(i: int, nm: String, scene: PackedScene) -> void:
+	var model: Node3D = scene.instantiate()
+	var pivot := Node3D.new()
+	var spin := Node3D.new()
+	spin.name = "Spin"
+	pivot.add_child(spin)
+	spin.add_child(model)
+	var mats: Array = []
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if mi.name.begins_with("Marble"): # a spice marble keeps its own glass and swirl (marble.gdshader): no scanlines
+			continue
+		var m := ShaderMaterial.new()
+		m.shader = HOLO
+		m.set_shader_parameter("seed", i * 0.37)
+		var key := nm.to_lower()
+		if RIM.has(key):
+			m.set_shader_parameter("rim_k", RIM[key][0])
+			m.set_shader_parameter("rim_dir", RIM[key][1])
+		mi.material_override = m
+		mats.append(m)
+	# projector: a glowing disc under it and a faint beam
+	var disc := MeshInstance3D.new()
+	disc.mesh = _disc_mesh()
+	disc.position.y = -0.04
+	var dm := ShaderMaterial.new()
+	dm.shader = HOLO
+	dm.set_shader_parameter("mode", 1.0)
+	dm.set_shader_parameter("seed", i * 0.37)
+	disc.material_override = dm
+	pivot.add_child(disc)
+	var beam := MeshInstance3D.new()
+	beam.mesh = _beam_mesh()
+	beam.position.y = 0.55
+	var bm := ShaderMaterial.new()
+	bm.shader = HOLO
+	bm.set_shader_parameter("mode", 2.0)
+	bm.set_shader_parameter("seed", i * 0.37)
+	# drawn after the good: the shader writes depth, so a beam drawn first hid whatever stood inside it
+	# (a heap in a bowl, a bolt of silk) whenever the sort put it ahead
+	bm.render_priority = 1
+	beam.material_override = bm
+	pivot.add_child(beam)
+	mats.append(dm)
+	mats.append(bm)
+	spin.rotation.y = i * 0.9
+	pivot.set_meta("swing", float(SWING.get(nm.to_lower(), 0.0)))
+	for m: ShaderMaterial in mats:
+		m.set_shader_parameter("albedo", _palette)
+		m.set_shader_parameter("glow_col", _glow)
+	vp.add_child(pivot)
+	_items.append(pivot)
+	_mats.append(mats)
+	_spots.append([Vector2.ZERO, 0.0])
+
+
+## The projector's disc and beam: one mesh each for every good on every stage (they were made per good).
+static var _disc: PlaneMesh
+static var _beam: CylinderMesh
+
+
+static func _disc_mesh() -> PlaneMesh:
+	if _disc == null:
+		_disc = PlaneMesh.new()
+		_disc.size = Vector2(1.5, 1.5)
+	return _disc
+
+
+static func _beam_mesh() -> CylinderMesh:
+	if _beam == null:
+		_beam = CylinderMesh.new()
+		_beam.top_radius = 0.62
+		_beam.bottom_radius = 0.5
+		_beam.height = 1.1
+		_beam.cap_top = false
+		_beam.cap_bottom = false
+		_beam.radial_segments = 20
+	return _beam
 
 
 func set_glow(c: Color) -> void:

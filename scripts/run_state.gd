@@ -1853,9 +1853,9 @@ func _deal() -> void:
 # Numbers Claude's.
 const STATION_TABLE := 3
 static var STATION_W := 0.04 # a card's weight toward a station's back room (any suit; a planet's own suit is 1)
-static var STATION_HIGH := 1.0 # ... times 1 + this x (rank - 2) / 12: an Ace twice a 2's
+static var STATION_HIGH := 0.5 # ... times 1 + this x (rank - 2) / 12: an Ace 1.5 times a 2's
 static var STATION_SPICE := 2.0 # ... spices this much more again (elsewhere off their worlds they are 0.4)
-static var STATION_BUY_K := 1.2 # cards cost this much more off a station's table
+static var STATION_BUY_K := 1.8 # cards cost this much more off a station's table (1.2-1.6 let the bot earn 16-30% more by day 150, short hops to a fresh table by every capital)
 const STATION_ROW := {"cheap": [], "dear": []}
 
 

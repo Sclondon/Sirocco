@@ -25,7 +25,7 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	if main == null or main.cam == null or main.run == null:
 		return
-	var font := get_theme_default_font()
+	var font := Fonts.text() # (figures; the look-at name in Fonts.display())
 	var cam := main.cam
 	var from := main.ship.position
 	var fwd := main.ship.forward()
@@ -98,7 +98,7 @@ func _draw() -> void:
 	if not sos.is_empty(): # a distress signal: its beacon, and the arrow in its colour
 		var lk := clampf(float(sos.get("left", 0.0)) / maxf(float(sos.get("life", 1.0)), 0.01), 0.0, 1.0)
 		_mark(cam, sos["pos"], MapUI.DISTRESS, 16.0, true, lk)
-	elif main.has_course() and (main.course < 0 or not main.course_via.is_empty()):
+	elif main.has_course() and (main.course < 0 or main.course >= main.planets.size() or not main.course_via.is_empty()):
 		# a gate mouth on the way, or a place that is not a planet (a destination, a station)
 		_mark(cam, main.course_point(), Color(1.0, 0.85, 0.45), 9.0, true)
 	elif main.course >= 0:
@@ -120,8 +120,8 @@ func _draw() -> void:
 			_mark(cam, at, Color(1.0, 0.25, 0.2), 22.0, true)
 	if best_text != "" and not cam.is_position_behind(best_pos):
 		var sp := cam.unproject_position(best_pos)
-		draw_string_outline(font, sp + Vector2(-200, -14), best_text, HORIZONTAL_ALIGNMENT_CENTER, 400, 28, 6, Color(0, 0, 0, 0.7))
-		draw_string(font, sp + Vector2(-200, -14), best_text, HORIZONTAL_ALIGNMENT_CENTER, 400, 28, best_col)
+		draw_string_outline(Fonts.display(), sp + Vector2(-200, -14), best_text, HORIZONTAL_ALIGNMENT_CENTER, 400, Fonts.dsize(30), 6, Color(0, 0, 0, 0.7))
+		draw_string(Fonts.display(), sp + Vector2(-200, -14), best_text, HORIZONTAL_ALIGNMENT_CENTER, 400, Fonts.dsize(30), best_col)
 		if toll > 0: # a coin and the toll; red while the mouth is shut to you
 			var tc := Icon.GOLD if toll_ok else Color(1.0, 0.4, 0.32)
 			var ts := "%d" % toll

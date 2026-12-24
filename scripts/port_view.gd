@@ -85,6 +85,8 @@ func _process(delta: float) -> void:
 		return # (docking at a station and its docked view are StationDock's: it writes the camera)
 	if m == null or m.cam == null or Skins.use_v1: # (the old opaque port keeps the old dock view)
 		return
+	if m.state == Main.S.PORT and m.docked_at >= m.planets.size():
+		return # (a station's market docked without StationDock, as the bot and tools do: no planet to hang over)
 	var gliding: bool = m.title_view != null and float(m.title_view.get("_glide")) >= 0.0
 	if m.state == Main.S.PORT and m.docked_at >= 0:
 		if gliding:

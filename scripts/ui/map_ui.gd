@@ -259,7 +259,11 @@ func _build_legend() -> void:
 		b.add_child(ic)
 		var l := Label.new()
 		l.text = String(row[1])
-		l.add_theme_font_size_override("font_size", 32)
+		Fonts.use_display(l, 32)
+		var lfs := 32 # (the row is 300 wide, the words start at 78: shrink a long one rather than clip it)
+		while lfs > 22 and Fonts.display().get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs).x > 300.0 - 78.0 - 8.0:
+			lfs -= 1
+		l.add_theme_font_size_override("font_size", lfs)
 		l.position = Vector2(78, 8)
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(l)
@@ -310,7 +314,7 @@ func _build_card() -> void:
 			_glyph_on(_card_glyph, sel, _card_glyph.size * 0.5, 30.0))
 	r1.add_child(_card_glyph)
 	_card_name = Label.new()
-	_card_name.add_theme_font_size_override("font_size", 48)
+	Fonts.use_display(_card_name, 48)
 	_card_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_card_name.clip_text = true
 	_card_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1459,8 +1463,9 @@ func _emblem_on(ci: CanvasItem, f: int, at: Vector2, size_px: float, a := 1.0) -
 
 
 func _text(at: Vector2, t: String, fs: float, c: Color) -> void:
-	var font := Skins.font()
-	var f := int(fs * _k)
+	var named := not _has_figure(t) # (names in the display face, "12d" and the like in the text face)
+	var font := Fonts.display() if named else Fonts.text()
+	var f := Fonts.dsize(int(fs * _k)) if named else int(fs * _k)
 	var w := 600.0 * _k
 	_c_string_outline(self, font, at - Vector2(w * 0.5, 0), t, HORIZONTAL_ALIGNMENT_CENTER, w, f, int(6 * _k), Color(0, 0, 0, 0.85))
 	_c_string(self, font, at - Vector2(w * 0.5, 0), t, HORIZONTAL_ALIGNMENT_CENTER, w, f, c)
@@ -1671,14 +1676,14 @@ func _draw_labels(marks: Array) -> void:
 	for m: Dictionary in marks:
 		var r: float = m["r"]
 		taken.append(Rect2(m["p"] - Vector2(r, r), Vector2(r, r) * 2.0))
-	var font := Skins.font()
+	var font := Fonts.display() # (the labels are names)
 	var order := marks.duplicate()
 	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["rank"]) < int(b["rank"]))
 	for m: Dictionary in order:
 		if not m.has("label") or span > float(m["label_at"]):
 			continue
 		var rank := int(m["rank"])
-		var fs := int((32.0 if rank <= 2 else 28.0) * _k)
+		var fs := Fonts.dsize(int((32.0 if rank <= 2 else 28.0) * _k))
 		var t := String(m["label"])
 		var ts := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 		var p: Vector2 = m["p"]
@@ -2394,49 +2399,6 @@ func _glyph_on(ci: CanvasItem, s: Dictionary, at: Vector2, r: float) -> void:
 		"throne": sys and _is_throne(i), "sel": s})
 
 
-## RETIRED (2026-12-22), not called: the first chart's glyphs, before the symbol set above.
-func _glyph_on_v1(ci: CanvasItem, s: Dictionary, at: Vector2, r: float) -> void:
-	var c: Color = s["col"]
-	match String(s["kind"]):
-		"system":
-			_c_circle(ci, at, r, Color(0.0, 0.04, 0.05, 0.85), true, -1.0, true)
-			_c_arc(ci, at, r, 0.0, TAU, 40, c, r * 0.12, true)
-			_crest_on(ci, Data.system_name(int(s["i"])), at, r * 0.72, c.lightened(0.2))
-		"planet":
-			_c_circle(ci, at, r * 0.8, c, true, -1.0, true)
-			_c_arc(ci, at, r, 0.0, TAU, 40, Color(INK, 0.6), r * 0.08, true)
-		"station":
-			_c_colored_polygon(ci, PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)]), c)
-		"wonder":
-			var k := int(s["i"])
-			var kind := String(Wonders.LIST[k]["kind"])
-			match kind:
-				"black_hole":
-					_ell_on(ci, at, Vector2(r * 1.3, 0), Vector2(0, r * 0.45), Color(1.0, 0.6, 0.25), r * 0.18)
-					_c_circle(ci, at, r * 0.55, Color(0, 0, 0), true, -1.0, true)
-					_c_arc(ci, at, r * 0.62, 0.0, TAU, 32, Color(1.0, 0.85, 0.6), r * 0.1, true)
-				"pulsar":
-					var d := Vector2.from_angle(_t * 2.0)
-					_c_line(ci, at - d * r * 1.3, at + d * r * 1.3, Color(c, 0.8), r * 0.16, true)
-					_c_circle(ci, at, r * 0.35, Color.WHITE, true, -1.0, true)
-				"nebula":
-					for q in [[-0.4, -0.1, 0.6], [0.35, -0.25, 0.5], [0.1, 0.3, 0.55], [-0.15, 0.1, 0.7]]:
-						_c_circle(ci, at + Vector2(q[0], q[1]) * r, r * q[2], Color(c, 0.35), true, -1.0, true)
-					_c_circle(ci, at, r * 0.12, Color.WHITE, true, -1.0, true)
-				"dying_star":
-					_c_arc(ci, at, r, 0.0, TAU, 32, Color(c, 0.8), r * 0.1, true)
-					_ell_on(ci, at, Vector2(r * 0.7, 0), Vector2(0, r * 0.45), Color(c, 0.9), r * 0.1)
-					_c_circle(ci, at, r * 0.18, Color.WHITE, true, -1.0, true)
-				"comet":
-					var sun := Data.sun_pos()
-					var away := (Vector2(s["pos"].x, s["pos"].z) - Vector2(sun.x, sun.z)).normalized()
-					var side := away.orthogonal()
-					_c_colored_polygon(ci, PackedVector2Array([at + side * r * 0.3, at + away * r * 1.8, at - side * r * 0.3]), Color(c, 0.5))
-					_c_circle(ci, at, r * 0.3, Color.WHITE, true, -1.0, true)
-				_:
-					_c_circle(ci, at, r * 0.5, c, true, -1.0, true)
-
-
 func _ell_on(ci: CanvasItem, c: Vector2, a: Vector2, b: Vector2, col: Color, w: float) -> void:
 	var pts := PackedVector2Array()
 	for k in 33:
@@ -2846,3 +2808,10 @@ func _c_string_outline(ci: CanvasItem, font: Font, at: Vector2, t: String, align
 		_later.append(draw_string_outline.bind(font, at, t, align, w, fs, size, col))
 	else:
 		ci.draw_string_outline(font, at, t, align, w, fs, size, col)
+
+
+static func _has_figure(t: String) -> bool:
+	for ch in t:
+		if ch >= "0" and ch <= "9":
+			return true
+	return false

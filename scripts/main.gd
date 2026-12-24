@@ -320,31 +320,6 @@ func _build_world() -> void:
 	_scale_systems()
 
 
-## RETIRED (2026-12-20), unused: the old code-drawn sky (warm band and stars); assets/sky/sky.png replaced it.
-func _star_texture() -> ImageTexture:
-	var w := 2048
-	var h := 1024
-	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
-	img.fill(Color(0.035, 0.025, 0.03))
-	var r := RandomNumberGenerator.new()
-	r.seed = 7
-	# a faint warm band, like a dusty galaxy (drawn in 2x2 blocks to keep start-up quick)
-	for y in range(h / 2 - 140, h / 2 + 140, 2):
-		var k := 1.0 - absf(y - h / 2.0) / 140.0
-		for x in range(0, w, 2):
-			var n := 0.5 + 0.5 * sin(x * 0.006 + y * 0.01) * sin(x * 0.017)
-			var c := Color(0.035, 0.025, 0.03).lerp(Color(0.16, 0.08, 0.05), k * k * n)
-			img.fill_rect(Rect2i(x, y, 2, 2), c)
-	for i in 2600:
-		var x := r.randi_range(0, w - 1)
-		var y := r.randi_range(0, h - 1)
-		var b := r.randf_range(0.3, 1.0)
-		b = b * b
-		var tint := Color(1.0, 0.9, 0.75).lerp(Color(0.8, 0.9, 1.0), r.randf())
-		img.set_pixel(x, y, tint * b)
-	return ImageTexture.create_from_image(img)
-
-
 ## A spiral galaxy of single stars under the plane, its core under the middle of the map (scripts/galaxy.gd).
 ## The old baked-picture layers (assets/galaxy/galaxy.png, galaxy_stars.png) are retired, unused.
 func _build_galaxy() -> void:
@@ -741,9 +716,10 @@ func system_scale(s: int) -> float:
 	return sys_scale[s]
 
 
-## How big planet i is drawn now, as a share of its true size (both shrinks).
+## How big planet i is drawn now, as a share of its true size (both shrinks). A port id past the planets (a station,
+## since stations are ports) is drawn at its own size: 1.
 func planet_scale(i: int) -> float:
-	return planet_k[i]
+	return planet_k[i] if i >= 0 and i < planet_k.size() else 1.0
 
 
 ## How big star s is drawn now, as a share of its true size (both shrinks).

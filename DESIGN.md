@@ -551,6 +551,17 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   (pairs only when it can't fill otherwise); sold cards go to its back room; back-room cards drift between ports.
   A card can't be sold back where it was bought until that port has restocked. The pool is 2.2x the cards on show,
   copies by rank 6 (2-5) down to 2 (K, A) per suit. Buying costs 1.05x the sale value there.
+- **Stations are ports of their own** (the user, 2026-12-23: "When you dock on a station why does it send you to a
+  planet", then "The stations are their own shop, but max of 3"; read as three cards). Every capital's station (25)
+  and every waystation (20, halfway between the two capitals of a trade lane in open space) has its own table of at
+  most 3 cards in one row, its own back room, prices and want (`Data.station`, port ids after the planets; the port
+  helpers take them). Why stop there: a crossroads, every suit alike and every good (`STATION_W` 0.04 a card toward
+  its back room against a planet's own suit at 1, so back rooms hold about what planets' do for their tables), the
+  higher ranks a little likelier (`STATION_HIGH` 0.5: an Ace 1.5x a 2) and the spices twice as likely as off their
+  worlds; dearer to buy (`STATION_BUY_K` 1.8 on top of 1.05). Selling there is as at a port (sets, its want); a
+  capital's station sways its system's war like its planets, a waystation nobody's, and a waystation is nobody's so
+  its table is never shut to the wanted. Trade only: no parts, hulls or upgrades, no orders posted there; back rooms
+  pass cards on to planets only. Measured (card_sim, captain, 12 starts x 30 runs): the bot stops at a station on 12-13 of its ~28 landings and buys ~8 cards there a run; worth by day 150 13,659 against 12,494 with the bot keeping off them (+9%; 1.2-1.6 gave +16-30%: short hops to a fresh table by every capital), throne by side 43/43/59/43% against 54/44/66/41% (noise, ~5 points). Numbers Claude's.
 - **Fuel is spice cards** (the user, 2026-12-23: "The fuel gauge should be a little bubble filled with your spice
   melange fluid, and you should have to consume spice cards to fill it up"; the rest is the coordinator's reading and
   Claude's numbers). Gold buys no fuel (`fill` / `fill_cost` / `can_fill` retired to 0 / false). The tank fills only

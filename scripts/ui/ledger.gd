@@ -61,7 +61,7 @@ const COIN_DIM := Color(0.68, 0.58, 0.46, 0.8)
 const FIGURES := Color(1.0, 0.88, 0.66)
 
 var console: Console
-var _font: Font = preload("res://assets/fonts/Rajdhani-Bold.ttf")
+var _font: Font = Fonts.text() # (figures)
 var _quad := PackedVector2Array() # TL, TR, BR, BL in canvas units, relative to this control
 var _text: Array[String] = []
 var _flash: Array[float] = []

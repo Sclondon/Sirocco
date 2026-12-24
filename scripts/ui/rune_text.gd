@@ -24,6 +24,10 @@ var rune_color := Color(0.6, 1.0, 0.95)
 var outline := Color(0, 0, 0, 0.7)
 var outline_size := 10
 var wrap := true
+var face: Font = null: # the letters' face (Fonts.display() for a name); null: the theme's Label font (Fonts.text())
+	set(v):
+		face = v
+		_lay()
 const RUNE_WIDE := 1.35 # a rune may be this much wider than its letter
 const RUNE_MIN := 0.85 # and never drawn under this share of the font size
 var rune_scale := 1.3 # the rune font's size against the text's (its glyphs run smaller: 1.3 brings them near cap height)
@@ -56,7 +60,7 @@ func _notification(what: int) -> void:
 
 
 func _font() -> Font:
-	return get_theme_font("font", "Label")
+	return face if face != null else get_theme_font("font", "Label")
 
 
 ## True once every letter has arrived and turned readable.
@@ -105,6 +109,31 @@ func _lay() -> void:
 	_w = widest
 	update_minimum_size()
 	queue_redraw()
+
+
+## The text's width on one line at size `sz`, laid as _lay lays it (for a box that fits it before laying out).
+func line_width(sz: int) -> float:
+	var f := _font()
+	if f == null:
+		return 0.0
+	var x := 0.0
+	for k in text.length():
+		x += f.get_char_size(text.unicode_at(k), sz).x
+	return x
+
+
+## The widest single word at size `sz`.
+func word_width(sz: int) -> float:
+	var f := _font()
+	if f == null:
+		return 0.0
+	var widest := 0.0
+	for word in text.split(" ", false):
+		var x := 0.0
+		for k in word.length():
+			x += f.get_char_size(word.unicode_at(k), sz).x
+		widest = maxf(widest, x)
+	return widest
 
 
 func _get_minimum_size() -> Vector2:

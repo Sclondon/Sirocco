@@ -184,7 +184,7 @@ static func mult_text(m: float) -> String:
 ## faction's emblem in the left strip (what an overlapped row shows), the set's multiplier under them. `strong`:
 ## the sets view (brighter); else quiet. Size it as a card (3:5); it draws within its rect.
 class Ghost extends Control:
-	const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
+	var FONT: Font = Fonts.text() # (the multiplier: figures)
 	var draw_: Dictionary = {}:
 		set(v):
 			draw_ = v

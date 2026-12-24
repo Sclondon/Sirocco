@@ -313,9 +313,9 @@ func _draw_page(r: Rect2, f: int) -> void:
 		_c.draw_texture_rect_region(tex, Rect2(Vector2(cx - es * 0.5, y), Vector2(es, es)), Rect2(GoodsCard.emblem_rect(f)))
 	y += es + 60.0
 	var nm := String(GoodsCard.SUITS[f]["name"])
-	_text_c(Vector2(cx, y), nm, 66, metal)
+	_text_c(Vector2(cx, y), nm, Fonts.dsize(66), metal, Fonts.display()) # (the house name)
 	if bool(v.get("is_side", false)):
-		var nw := Skins.font().get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 66).x
+		var nw := Fonts.display().get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, Fonts.dsize(66)).x
 		_star(Vector2(cx + nw * 0.5 + 36.0, y - 22.0), 20.0, GOLD)
 	y += 12.0
 	y += _wrap(Vector2(lx + 40.0, y), col_w - 80.0, String(v.get("line", "")), 36, Color(INK, 0.75))
@@ -527,9 +527,11 @@ func _chevron_right(at: Vector2, r: float, c: Color) -> void:
 	_c.draw_polyline(PackedVector2Array([at + Vector2(-r * 0.6, -r), at + Vector2(r * 0.6, 0), at + Vector2(-r * 0.6, r)]), c, 4.0, true)
 
 
-func _text(at: Vector2, t: String, fs: int, c: Color) -> void:
-	_c.draw_string_outline(Skins.font(), at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 6, Color(0, 0, 0, 0.8))
-	_c.draw_string(Skins.font(), at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
+func _text(at: Vector2, t: String, fs: int, c: Color, f: Font = null) -> void:
+	if f == null:
+		f = Skins.font()
+	_c.draw_string_outline(f, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 6, Color(0, 0, 0, 0.8))
+	_c.draw_string(f, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
 
 
 func _text_r(at: Vector2, t: String, fs: int, c: Color) -> void:
@@ -537,9 +539,11 @@ func _text_r(at: Vector2, t: String, fs: int, c: Color) -> void:
 	_text(at - Vector2(w, 0), t, fs, c)
 
 
-func _text_c(at: Vector2, t: String, fs: int, c: Color) -> void:
-	var w := Skins.font().get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	_text(at - Vector2(w * 0.5, 0), t, fs, c)
+func _text_c(at: Vector2, t: String, fs: int, c: Color, f: Font = null) -> void:
+	if f == null:
+		f = Skins.font()
+	var w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	_text(at - Vector2(w * 0.5, 0), t, fs, c, f)
 
 
 ## Standing changes in play (RunState.step_changes, taken and cleared here) go to the flight note row
