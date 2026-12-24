@@ -292,8 +292,8 @@ func _lay() -> void:
 	_mid_x = (_hx.x + _hx.y) * 0.5
 	var hw := _hx.y - _hx.x
 	var vr: Rect2
-	if mode == 1: # (over the slots' arc)
-		vr = Rect2(_hx.x + hw * 0.04, _top, hw * 0.92, maxf(40.0, bottom - 140.0 - _top))
+	if mode == 1: # (over the slots' arc; upright a picked part's words stand between the slots and the price)
+		vr = Rect2(_hx.x + hw * 0.04, _top, hw * 0.92, maxf(40.0, bottom - (140.0 if _wide else 174.0) - _top))
 	else: # (under the cartouche, between the arrows)
 		vr = Rect2(_hx.x + 70.0, _top + 100.0, hw - 140.0, maxf(40.0, bottom - 24.0 - _top - 100.0))
 	if _view.position != vr.position or _view.size != vr.size:
