@@ -11,6 +11,8 @@ shader_type spatial;
 render_mode unshaded, cull_back;
 
 uniform vec4 col : source_color = vec4(1.0, 0.3, 0.25, 1.0);
+uniform float pale = 0.6;      // how far its rims and highlights go to white (a deep red goes pink: Karst less)
+uniform vec4 glow_col : source_color = vec4(0.0); // what glows in a colour of its own (alpha 1): Karst's embers, the keeper's lens
 uniform float open = 1.0;
 uniform float fade_lo = -0.2;  // model metres: nothing under this (the view's foot, on the box's edge, cuts higher)
 uniform float fade_hi = -0.1;  // whole from here up
@@ -38,6 +40,11 @@ void vertex() {
 	float q = floor(UV.x * 0.5);
 	UV.x -= q * 2.0;
 	armv = clamp(q / 8.0, 0.0, 1.0);
+}
+
+// a little form on a coloured light (a domed lens): brighter toward the upper left
+float spec_lit(vec3 n) {
+	return pow(clamp(dot(n, normalize(vec3(-0.4, 0.5, 0.75))), 0.0, 1.0), 6.0);
 }
 
 float hash(float n) {
@@ -69,9 +76,10 @@ void fragment() {
 		lit = mix(lit, 0.75, 0.5);
 	}
 	float fres = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 3.0);
-	vec3 hi = mix(col.rgb, vec3(1.0), 0.6);
+	vec3 hi = mix(col.rgb, vec3(1.0), pale);
 	float rim = use_shade ? 0.9 * mix(0.15, 1.0, v) : 0.9; // (picture-shaded: the rim no paler than the surface it edges, so a dark hood stays dark)
-	vec3 c = col.rgb * v * lit * 1.45 + hi * fres * rim + hi * glow * 1.8;
+	vec3 c = col.rgb * v * lit * 1.45 + hi * fres * rim;
+	c = mix(c + hi * glow * 1.8, glow_col.rgb * (1.3 + 0.9 * spec_lit(n)), glow_col.a * smoothstep(0.1, 0.6, glow));
 	// glass (vertex colour blue 0 against red: Vael's helms): thin and see-through, so the face inside shows; bright
 	// only toward its rim and in its highlights, a faint dither between
 	float glass = use_tex ? 0.0 : clamp((COLOR.r - COLOR.b) * 20.0, 0.0, 1.0);  // (grey parts, black ones too: R = B, never glass)

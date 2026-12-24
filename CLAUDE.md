@@ -830,6 +830,9 @@ regeneration (`git checkout -- <file>`, then `--import`).
   - **Shading comes from the picture**: `tools/clean_views.py` keeps light and dark, `shade_bake` lays the views out as
     `<who>_shade.png` (1024, one grey channel; 0.9 is plain, 1 glows: eye lines, visors, furnace slots). Its `.import`
     must be lossless with mipmaps: lossy loads as three channels, 4x the memory.
+  - **Colour**: one light a speaker (`TalkBox.light_of`), Karst a set dark red for figure, box and beam (`TalkBox.KARST`;
+    the user: "more maroon"; brightened like the others it went salmon). What glows may have a second colour
+    (`BustView.GLOW`: Karst ember orange, the keeper's lens teal), two uniforms in the same shader. Values Claude's.
   - Cost: ~17-18k triangles, 0.8-0.95 MB of glb and 0.35-0.5 of texture on disk, ~2.05 MB loaded (texture 1.33).
   - **Making the others move**: the Ossuren trader's rig (`tools/build_ossuren_rig.py`, `<who>_rig.glb`) is the pattern:
     parts on GameCommon's reference body with real fingers, short actions keyed in Blender that start and end on the

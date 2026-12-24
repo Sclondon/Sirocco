@@ -1346,7 +1346,7 @@ def keeper():
 		rim = loft("lip", [[lens + Vector((math.cos(a) * r, y, math.sin(a) * r)) for a in (2 * math.pi * i / 32 for i in range(32))]
 			for r, y in ((0.0225, 0.007), (0.0225, -0.007), (0.0205, -0.0085), (0.0185, -0.006), (0.0185, 0.007))], cap0=False, cap1=False, loop=True)
 		part(rim, 0.7, "head", lvl=0)
-		part(ellipsoid("lens", lens + Vector((0, -0.002, 0)), (0.019, 0.0055, 0.019), 24, 12), 0.65, "head", glow=0.17, lvl=0)
+		part(ellipsoid("lens", lens + Vector((0, -0.002, 0)), (0.019, 0.0055, 0.019), 24, 12), 0.65, "head", glow=0.8, lvl=0)  # (glows teal: BustView.GLOW)
 		return
 	body(0.82, 0.3)
 	face(0.5)

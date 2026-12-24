@@ -335,9 +335,14 @@ func spec_voice() -> String:
 	return w[0] if w.size() > 0 else ""
 
 
+const KARST := Color(0.66, 0.17, 0.21) # a rich dark red (the user, 2026-12-23: Karst "more maroon")
+
+
 ## The light a speaker is drawn in: pirates hot orange, a house its colour brightened to a hologram's, the narrator
 ## the radar's teal.
 static func light_of(bust: String, c: Color) -> Color:
+	if bust != "" and c.is_equal_approx(Data.FACTIONS[2].col): # (Karst: brightened, its red goes pink)
+		return KARST
 	if bust == "":
 		return TEAL
 	if bust == "pirate":

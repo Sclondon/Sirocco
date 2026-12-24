@@ -36,6 +36,10 @@ const FRAME_H := 0.54 # metres of figure the view's height holds when no model i
 const ROOM := 0.015 # metres kept clear over the top and at the sides
 const YAW := -14.0 # degrees: turned a little, so the form reads
 const YAW_OF := {"karst": -5.0} # (nearly square on: both his stacks stand clear of the helm, as in his picture)
+## What glows on a speaker in a colour of its own (the rest of the hologram is one colour), and how far its rims and
+## highlights go to white.
+const GLOW := {"karst": Color(1.0, 0.4, 0.06), "karst_officer": Color(1.0, 0.4, 0.06), "keeper": Color(0.2, 0.95, 0.8)}
+const PALE := {"karst": 0.35, "karst_officer": 0.35}
 const GESTURES := ["nod", "wave", "shift", "offer"] # a rigged speaker's talk, chained
 ## Where a rigged speaker's head ends (model metres; tools/build_ossuren_rig.py: the hood's top, 0.77 in the figure, at
 ## GAME_ZF and GAME_SC). The view frames FOOT up to the head and SPILL of what stands over it (the frame's arch, its
@@ -138,6 +142,8 @@ func show_speaker(kind: String, col: Color) -> void:
 		return
 	_free_model()
 	_kind = file
+	_mat.set_shader_parameter("glow_col", GLOW.get(file, Color(0, 0, 0, 0)))
+	_mat.set_shader_parameter("pale", PALE.get(file, 0.6))
 	if file == "" or not ResourceLoader.exists(DIR % file):
 		return
 	stretch = true
