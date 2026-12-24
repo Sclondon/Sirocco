@@ -771,7 +771,7 @@ const CARRIER_SCALE := 2.5
 const HULLS := [
 	{"name": "Drifter", "model": "dune_ship", "size": 6.0, "hold": 20, "tank": 10, "hull": 100, "speed": 40, "guns": 10, "price": 1500, "class": "basic",
 		"engine": {"style": "flare", "col": Color(1.0, 0.55, 0.16), "core": Color(1.0, 0.9, 0.6), "size": 0.28, "len": 3.2,
-			"nozzles": [Vector3(-0.77, 0.3, 2.8), Vector3(0.77, 0.3, 2.8), Vector3(-0.77, -0.33, 2.8), Vector3(0.77, -0.33, 2.8)]}},
+			"nozzles": [Vector3(-0.8, 0.37, 2.86), Vector3(0.8, 0.37, 2.86), Vector3(-0.79, -0.37, 2.78), Vector3(0.79, -0.37, 2.78)]}},
 	{"name": "Mantle", "model": "flying_wing_dropship", "size": 7.0, "bay": 2, "hold": 40, "tank": 12, "hull": 100, "speed": 38, "guns": 8, "price": 1500, "class": "basic",
 		"engine": {"style": "jet", "col": Color(0.2, 1.0, 0.6), "core": Color(0.85, 1.0, 0.9), "size": 0.32, "len": 4.5,
 			"nozzles": [Vector3(-0.96, 0.08, 2.4), Vector3(0.96, 0.08, 2.4)]}},

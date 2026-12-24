@@ -435,7 +435,7 @@ func _turn(d: int) -> void:
 
 static func _glb(h: int) -> String:
 	var model := String(Data.HULLS[h]["model"])
-	return "res://assets/models/houses/%s.glb" % model.substr(6) if model.begins_with("house:") else "res://assets/models/ships/%s.glb" % model
+	return "res://assets/models/houses/%s.glb" % model.substr(6) if model.begins_with("house:") else "res://assets/models/ships/%s.glb" % ShipRig.row(model).get("glb", model) # (rebuilt hulls: their model with parts)
 
 
 ## True once hull h's model can be made without a load (asks a loader thread for it if not).

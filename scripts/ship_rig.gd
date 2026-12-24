@@ -1,94 +1,204 @@
 class_name ShipRig
 extends Node
-## Moves the parts of a hull that has them (the user, 2026-12-23: "Can you make the ship models way better, with
-## moving parts"): so far the rebuilt Drifter, assets/models/ships/drifter.glb (tools/build_drifter.py,
-## tools/bake_drifter.py). It only reads the game (Main, the ship, the fold drive, the dash, the landing) and turns or
-## slides the model's own nodes; a hull without a Pod_R gets no rig and stays exactly as it was. Hit box, muzzles and
-## the tow line's start are measured by Main from the resting model, so nothing here changes them.
-##   turning  fins tilt like rudders, the engine mouths swing a little the way that turns the ship
-##   thrust   the mouths open and slide back a touch with power, their throats glow; the engine glow rides on them
-##   fold     the side hulls part from the centre and slide back, the belt's louvres open and glow; shut at the end
-##   dash     the fins on the side it pushes off from snap over, then settle
-##   landing  belly doors open, three legs slide down; the lift-off shuts them
-##   idle     the louvres breathe, barely
-## Every motion is a damped spring toward its goal, so any of them may run at once and none can jump. Code-driven, not
-## clips, because all of it answers the player live (Claude's pick; numbers too).
-## Switch: ShipRig.new_drifter (off: the game flies the old dune_ship.glb), or `-- --new-drifter` on any run.
+## Ships rebuilt with moving parts (the user, 2026-12-23: "Can you make the ship models way better, with moving parts",
+## then "The paint looks fine do the other ships now"): one table a hull (HULLS), one script that moves them all.
+## Each rebuilt hull has two files in assets/models/ships/, made by its tools/build_<glb>.py and tools/bake_<glb>.py, brought
+## in by tools/ship_import.sh:
+##   <glb>.glb      every moving part its own node on its own pivot: your ship, the viewers, a pirate in a fight
+##   <glb>_far.glb  the same ship as one mesh (one draw), wearing <glb>.tres: lane traffic, traders, wrecks, pirates about
+## Models.fleet(model) gives the one-mesh ship, Models.fleet_parts(model) the one with parts, at rest. The files the
+## game flew before stay on disk, retired; `-- --old-ships` on a run flies them (for before-and-after pictures).
+## The rig only reads the game (Main, the ship, the fold drive, the dash, the landing, the fight) and moves the model's
+## own nodes. Hit box, muzzles, camera and the tow line's start come from the resting model, so nothing here moves them.
+##
+## THE TABLE. HULLS[model] = {
+##   "glb": file name,
+##   "bells": [part, ...]   the engine mouths, in the order of the hull's "nozzles" (Data): each engine glow rides on its own
+##   "hide": {part: channel}  parts not drawn while that channel is at rest (stowed legs, a glow behind closed plates)
+##   "glow": [[[part, ...], base, {channel: gain, ...}], ...]  parts whose lit texels follow the ship (base: at rest)
+##   "moves": {part: [move, ...]} }
+## A part "Fin_*" stands for Fin_R and Fin_L: write the move for the right one; the left one gets its mirror image, except on
+## the odd channels (turn, snap), where both go the same way about (rudders). A move is one of
+##   ["turn", channel, axis, radians, from, to]    about its pivot (axis a Vector3 in its parent's space, or "span": from
+##                                                 the pivot to the part's middle, for blades)
+##   ["slide", channel, Vector3 metres, from, to]
+##   ["swell", channel, Vector3 share, from, to]   grown by this share of its size
+##   ["spin", channel, axis, radians a second]     goes on turning, faster with the channel
+## from, to (may be left out): the part of the channel's way this move uses, eased: staggers parts that follow each other.
+## A part may have any number of moves (they add up); its children ride with it.
+## CHANNELS, each a damped spring, so any may run at once and none jumps:
+##   turn    -1..1 the stick, right positive          power  0..1 the engines; boost 0..1 what a fold adds past full
+##   fold    0..1 while space is folded               land   0..1 landing gear out (0 in flight)
+##   snap    a kick at a dash that swings and settles, on the side it pushes off from
+##   bay     0..1 while fighters are out or coming home
+##   attack  0..1 a pirate in a fight: 0.35 with you in reach, 1 on its run at you      recoil  a kick at each of its shots
+##   idle, idle2  0..1 slow breathing out of step with each other, still in a fold      on  always 1 (steady spins)
+## Code-driven, not clips, because all of it answers the player live (Claude's pick; numbers too).
 
-static var new_drifter := "--new-drifter" in OS.get_cmdline_user_args()
+static var old := "--old-ships" in OS.get_cmdline_user_args()
+static var show := {} # tools: channel -> value held, instead of what the game says
 
-## Where the new Drifter's engine glows sit (model metres), in the bells' order below; read off its engine mouths.
-const NOZZLES := [Vector3(-0.8, 0.37, 2.86), Vector3(0.8, 0.37, 2.86), Vector3(-0.79, -0.37, 2.78), Vector3(0.79, -0.37, 2.78)]
-const BELLS := ["BellUp_L", "BellUp_R", "BellLo_L", "BellLo_R"]
-const FINS := ["FinUp_L", "FinUp_R", "FinLo_L", "FinLo_R"]
+const HULLS := {
+	# the Drifter: fins and engine mouths steer, the side hulls part in a fold, belly doors and three legs
+	"dune_ship": {"glb": "drifter",
+		"bells": ["BellUp_L", "BellUp_R", "BellLo_L", "BellLo_R"],
+		"hide": {"Leg_F": "land", "Leg_*": "land", "VentGlow_*": "fold"},
+		"glow": [[["BellUp_*", "BellLo_*"], 0.35, {"power": 1.5, "boost": 0.8}], [["VentGlow_*"], 0.0, {"fold": 2.2}]],
+		"moves": {
+			"FinUp_*": [["turn", "turn", "span", 0.32], ["turn", "snap", "span", 0.9]],
+			"FinLo_*": [["turn", "turn", "span", -0.32], ["turn", "snap", "span", -0.9]],
+			"BellUp_*": [["turn", "turn", Vector3.UP, 0.19], ["swell", "power", Vector3(0.07, 0.07, 0)], ["slide", "power", Vector3(0, 0, 0.05)]],
+			"BellLo_*": [["turn", "turn", Vector3.UP, 0.19], ["swell", "power", Vector3(0.07, 0.07, 0)], ["slide", "power", Vector3(0, 0, 0.05)]],
+			"Pod_*": [["slide", "fold", Vector3(0.2, 0, 0.26)]],
+			# (the louvres lift 3 cm off the belt and slide 5 cm aft: over half a gap, so the glow behind shows between them)
+			"Louvre_*": [["slide", "fold", Vector3(0.0452, 0, 0.0572)], ["slide", "idle", Vector3(0.0041, 0, 0.0051)]],
+			"Door_*": [["turn", "land", Vector3.BACK, 1.75, 0.0, 0.55]],
+			"Door_F": [["turn", "land", Vector3.RIGHT, -1.75, 0.0, 0.55]],
+			"Leg_F": [["slide", "land", Vector3(0, -0.66, 0), 0.3, 1.0]],
+			"Leg_*": [["slide", "land", Vector3(0, -0.505, 0), 0.3, 1.0]],
+		}},
+}
 
-const FIN_TURN := 0.32 # radians a fin tilts at full stick
-const FIN_SNAP := 12.0 # the kick a dash gives the fins (radians a second)
-const BELL_TURN := 0.19 # radians the mouths swing at full stick
-const BELL_OPEN := 0.07 # how much wider the mouths stand at full power than idling
-const BELL_BACK := 0.05 # m they slide back at full power
-const POD_OUT := 0.2 # m each side hull parts from the centre in a fold
-const POD_BACK := 0.26 # m it slides back
-const VENT_OUT := 0.03 # m the belt's louvres lift
-const VENT_ALONG := 0.05 # m they slide aft (over half a gap: the glow behind shows between them)
-const DOOR := 1.75 # radians a belly door opens
-const LEGS := {"Leg_F": 0.66, "Leg_R": 0.505, "Leg_L": 0.505} # m each leg travels
+const SNAP := 12.0 # the kick a dash gives (a second)
+const ODD := ["turn", "snap"]
 
 var main: Main
-var _rest := {} # part name -> its resting transform
+var raider: Pirate # the pirate it sits on (null: the player's ship)
+var _row := {}
 var _part := {} # part name -> Node3D
-var _span := {} # fin -> the axis it turns about (root to tip, in its side hull's space)
-var _bell_mat: StandardMaterial3D
-var _vent_mat: StandardMaterial3D
+var _rest := {} # part name -> its resting transform
+var _moves := {} # part name -> its moves, made ready (_ready_move)
+var _glow: Array = [] # [material, base, gains]
+var _nozzle: Array = [] # [part, its place at rest in the model], in the glow's order
 var _t := 0.0
 var _dash_seen := 0
+var _cool := 0.0
 # springs: [place, speed]
-var _turn := [0.0, 0.0]
-var _power := [0.0, 0.0]
-var _fold := [0.0, 0.0]
-var _legs := [0.0, 0.0]
-var _snap := {} # fin -> spring
+var _s := {"turn": [0.0, 0.0], "power": [0.0, 0.0], "fold": [0.0, 0.0], "land": [0.0, 0.0], "attack": [0.0, 0.0],
+	"recoil": [0.0, 0.0], "bay": [0.0, 0.0]}
+var _snap := {"R": [0.0, 0.0], "L": [0.0, 0.0], "C": [0.0, 0.0]}
 
 
-## A model as it stands with no rig (the ship viewer, the yard, the start's choice): legs stowed inside and the glow
-## behind the louvres out, both hidden, so they cost nothing.
-static func rest(model: Node3D) -> Node3D:
-	for n: Node3D in model.find_children("*", "MeshInstance3D", true, false):
-		if n.name.begins_with("Leg_") or n.name.begins_with("VentGlow_"):
-			n.visible = false
-	return model
+## The rebuilt hull's row for a fleet model name, {} when the model is still the old one.
+static func row(model: String) -> Dictionary:
+	return {} if old else HULLS.get(model, {})
+
+
+## A model with parts as it stands with no rig (the viewers, the start's choice): what the table hides is hidden.
+static func rest(root: Node3D, model: String) -> Node3D:
+	root.set_meta("hull", model)
+	for key: String in row(model).get("hide", {}):
+		for n: String in _names(key):
+			var p := root.find_child(n, true, false) as Node3D
+			if p != null:
+				p.visible = false
+	return root
+
+
+static func _names(key: String) -> Array:
+	return [key.replace("*", "R"), key.replace("*", "L")] if key.contains("*") else [key]
 
 
 ## Gives the player's hull its rig when the model has moving parts (Main.refit_ship). Nothing otherwise.
 static func fit(m: Main) -> void:
 	var model := m.ship.model
-	if model == null or model.has_node("Rig") or model.find_child("Pod_R", true, false) == null:
+	if model == null or model.has_node("Rig") or not model.has_meta("hull"):
 		return
+	_add(m, model, m.ship.glow)
+
+
+## A pirate in a fight changes to its model with parts, and gets its rig. Nothing for other ships.
+static func arm(m: Main, p: Pirate) -> void:
+	var model := p.model
+	if model == null or model.has_node("Rig") or not model.has_meta("one"):
+		return
+	var key := String(model.get_meta("one"))
+	var was := model.get_child(0) as Node3D
+	var parts := Models.fleet_parts(key)
+	var glb := parts.get_child(0)
+	parts.remove_child(glb)
+	parts.free()
+	model.remove_child(was)
+	was.queue_free()
+	model.add_child(glb)
+	model.move_child(glb, 0)
+	model.remove_meta("one")
+	model.set_meta("hull", key)
+	_add(m, model, p.glow).raider = p
+
+
+static func _add(m: Main, model: Node3D, g: EngineGlow) -> ShipRig:
 	var r := ShipRig.new()
 	r.name = "Rig"
 	r.main = m
 	r.process_priority = 5 # (after Main has flown the ship and set its glow)
+	r._row = row(String(model.get_meta("hull")))
 	model.add_child(r)
-	r._setup(model.get_child(0))
+	r._setup(model.get_child(0), g)
+	return r
 
 
-func _setup(glb: Node) -> void:
+func _setup(glb: Node, g: EngineGlow) -> void:
 	for n: Node3D in glb.find_children("*", "Node3D", true, false):
 		_part[String(n.name)] = n
 		_rest[String(n.name)] = n.transform
-	for f: String in FINS:
-		_snap[f] = [0.0, 0.0]
-		# the span: from the root to the blade's middle
-		_span[f] = (_part[f] as MeshInstance3D).get_aabb().get_center().normalized()
-	_bell_mat = _own_glow(BELLS)
-	_vent_mat = _own_glow(["VentGlow_R", "VentGlow_L"])
+	for key: String in _row["moves"]:
+		for n: String in _names(key):
+			if key.contains("*") and _row["moves"].has(n):
+				continue # (a name written out wins over its "_*" row)
+			if not _part.has(n):
+				push_error("ShipRig: no part %s in %s" % [n, _row["glb"]])
+				continue
+			var list: Array = []
+			for mv: Array in _row["moves"][key]:
+				list.append(_ready_move(mv, n, n.ends_with("_L")))
+			_moves[n] = list
+	for gl: Array in _row.get("glow", []):
+		var names: Array = []
+		for key: String in gl[0]:
+			names.append_array(_names(key))
+		_glow.append([_own_glow(names), gl[1], gl[2]])
+	var bells: Array = _row.get("bells", [])
+	for i in mini(bells.size(), g.get_child_count() if g != null else 0):
+		_nozzle.append([bells[i], (g.get_child(i) as Node3D).position])
+
+
+## A move as _pose reads it, mirrored for a left part: [kind, channel, vector, amount, from, to (-1: no window), angle so far].
+func _ready_move(mv: Array, n: String, left: bool) -> Array:
+	var kind := String(mv[0])
+	var odd := ODD.has(String(mv[1]))
+	var v := Vector3.ZERO
+	var k := 1.0
+	var at := 3
+	if kind == "turn" or kind == "spin":
+		k = float(mv[3])
+		at = 4
+		if mv[2] is Vector3:
+			v = (mv[2] as Vector3).normalized()
+			if left:
+				v = Vector3(v.x, -v.y, -v.z) * (-1.0 if odd else 1.0)
+		else: # "span": already the left blade's own, so its mirror turn is the other way about
+			v = (_part[n] as MeshInstance3D).get_aabb().get_center().normalized()
+			if left and not odd:
+				k = -k
+	else:
+		v = mv[2]
+		if left and kind == "slide":
+			v = Vector3(-v.x, v.y, v.z) * (-1.0 if odd else 1.0)
+	return [kind, String(mv[1]), v, k, float(mv[at]) if mv.size() > at else 0.0,
+		float(mv[at + 1]) if mv.size() > at + 1 else -1.0, 0.0]
 
 
 ## One material of their own for these parts, so their glow can follow the ship (the same setup, so the same program).
 func _own_glow(names: Array) -> StandardMaterial3D:
-	var m := ((_part[names[0]] as MeshInstance3D).get_active_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
+	var m: StandardMaterial3D
 	for n: String in names:
-		(_part[n] as MeshInstance3D).set_surface_override_material(0, m)
+		if not _part.has(n):
+			continue
+		var mi := _part[n] as MeshInstance3D
+		if m == null:
+			m = (mi.get_active_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
+		mi.set_surface_override_material(0, m)
 	return m
 
 
@@ -103,100 +213,140 @@ static func spring(s: Array, goal: float, k: float, z: float, dt: float) -> floa
 
 
 func _process(delta: float) -> void:
-	var ship := main.ship
-	if ship == null or ship.model != get_parent():
-		return
 	var dt := minf(delta, 0.1)
 	_t += dt
+	var c := {"on": 1.0, "attack": 0.0, "recoil": 0.0, "fold": 0.0, "land": 0.0, "bay": 0.0}
+	if raider != null:
+		if not is_instance_valid(raider) or raider.model != get_parent():
+			return
+		_read_raider(c, dt)
+	else:
+		if main.ship == null or main.ship.model != get_parent():
+			return
+		_read_player(c, dt)
+	var still := 1.0 - clampf(c.fold, 0.0, 1.0)
+	c.idle = (0.5 + 0.5 * sin(_t * 0.8)) * still
+	c.idle2 = (0.5 + 0.5 * sin(_t * 0.53 + 2.0)) * still
+	for s: String in ["R", "L", "C"]:
+		c["snap" + s] = spring(_snap[s], 0.0, 15.0, 0.32, dt)
+	for k: String in show:
+		c[k] = show[k]
+	_pose(c, dt)
+	if raider == null:
+		var ghost: Ship = main.gates.get("_ghost") if main.gates != null else null
+		if ghost != null and ghost.visible and ghost.model != null and ghost.model.get_child_count() > 0:
+			_copy(ghost.model.get_child(0)) # (the half of the ship past a tube's plane)
+
+
+func _read_player(c: Dictionary, dt: float) -> void:
+	var ship := main.ship
 	var flying := main.state == Main.S.FLY
 	var folding := flying and main.fold != null and main.fold.busy()
-	var turn: float = spring(_turn, clampf(ship.steer, -1.0, 1.0) if flying else 0.0, 11.0, 0.85, dt)
-	var power: float = spring(_power, clampf(ship.glow.power, 0.0, 2.0) if flying else 0.0, 7.0, 1.0, dt)
-	var fold: float = spring(_fold, 1.0 if folding else 0.0, 8.5 if folding else 6.0, 0.72, dt)
-	var legs: float = spring(_legs, _legs_goal(), 9.0, 0.9, dt)
-	_dash()
-	_pose(turn, power, fold, legs, dt)
-	var ghost: Ship = main.gates.get("_ghost") if main.gates != null else null
-	if ghost != null and ghost.visible and ghost.model != null and ghost.model.get_child_count() > 0:
-		_copy(ghost.model.get_child(0)) # (the half of the ship past a tube's plane)
+	c.turn = spring(_s.turn, clampf(ship.steer, -1.0, 1.0) if flying else 0.0, 11.0, 0.85, dt)
+	_engines(c, ship.glow.power if flying else 0.0, dt)
+	c.fold = spring(_s.fold, 1.0 if folding else 0.0, 8.5 if folding else 6.0, 0.72, dt)
+	c.land = spring(_s.land, _land_goal(), 9.0, 0.9, dt)
+	c.bay = spring(_s.bay, 1.0 if main.wing != null and not (main.wing.out.is_empty() and main.wing._going.is_empty()) else 0.0, 7.0, 0.85, dt)
+	if main.dash != null and main.dash.count != _dash_seen:
+		_dash_seen = main.dash.count
+		var side: float = main.dash._roll # -1 left, 1 right, 0 ahead or a slip in a fold
+		if side >= 0.0:
+			_snap.R[1] -= SNAP * (0.55 if side == 0.0 else 1.0)
+		if side <= 0.0:
+			_snap.L[1] -= SNAP * (0.55 if side == 0.0 else 1.0)
+		_snap.C[1] -= SNAP * side
 
 
-func _legs_goal() -> float:
+func _engines(c: Dictionary, goal: float, dt: float) -> void:
+	var power := spring(_s.power, clampf(goal, 0.0, 2.0), 7.0, 1.0, dt)
+	c.power = clampf(power, 0.0, 1.0)
+	c.boost = clampf(power - 1.0, 0.0, 1.0)
+
+
+func _land_goal() -> float:
 	if main._land >= 0:
 		return 1.0 if (main._land_t > 0.12 if main._land_dir == 1 else main._land_t < 0.45) else 0.0
 	return 1.0 if main.state == Main.S.PORT else 0.0
 
 
-## A dash begun since the last frame kicks the fins of the side it pushes off from.
-func _dash() -> void:
-	if main.dash == null or main.dash.count == _dash_seen:
-		return
-	_dash_seen = main.dash.count
-	var side: float = main.dash._roll # -1 left, 1 right, 0 ahead or a slip in a fold
-	for f: String in FINS:
-		var s := 1.0 if f.ends_with("_R") else -1.0
-		if side == 0.0 or s != side:
-			_snap[f][1] += FIN_SNAP * (0.55 if side == 0.0 else 1.0) * -s
+func _read_raider(c: Dictionary, dt: float) -> void:
+	c.turn = spring(_s.turn, clampf(-raider._bank / 0.4, -1.0, 1.0), 9.0, 0.85, dt)
+	_engines(c, raider.glow.power, dt)
+	var goal := 0.0
+	if not raider.leaving and main.pirates.has(raider) and raider.position.distance_to(main.ship.position) < 300.0:
+		goal = 0.35
+		var fight: Fight = main.lanes.piracy.fight if main.lanes != null and main.lanes.piracy != null else null
+		var ro: Dictionary = fight._roles.get(raider, {}) if fight != null else {}
+		if String(ro.get("state", "")) == "run":
+			goal = 1.0
+		var cd := float(ro.get("cd", 0.0))
+		if cd > _cool + 0.3: # (its gun has just gone off: the wait for the next is set)
+			_s.recoil[1] += 14.0
+		_cool = cd
+	c.attack = spring(_s.attack, goal, 6.5, 0.75, dt)
+	c.recoil = spring(_s.recoil, 0.0, 16.0, 0.6, dt)
 
 
-func _pose(turn: float, power: float, fold: float, legs: float, dt: float) -> void:
-	var on := clampf(power, 0.0, 1.0)
-	for f: String in FINS:
-		var snap := spring(_snap[f], 0.0, 15.0, 0.32, dt)
-		# as rudders: all four push the tail the same way (the lower pair's span points down, so its sign turns over)
-		var up := 1.0 if f.begins_with("FinUp") else -1.0
-		_place(f, Basis(_span[f], (turn * FIN_TURN + snap * 0.9) * up), Vector3.ZERO)
-	var wide := 1.0 + BELL_OPEN * (on - 0.45)
-	for i in BELLS.size():
-		var turned := Basis(Vector3.UP, turn * BELL_TURN) * Basis.from_scale(Vector3(wide, wide, 1.0))
-		_place(BELLS[i], turned, Vector3(0, 0, BELL_BACK * on))
-	for side: String in ["R", "L"]:
-		var s := 1.0 if side == "R" else -1.0
-		_place("Pod_" + side, Basis(), Vector3(POD_OUT * s, 0.0, POD_BACK) * fold)
-		(_part["VentGlow_" + side] as Node3D).visible = fold > 0.02
-		var open := clampf(fold, 0.0, 1.2) + 0.09 * (0.5 + 0.5 * sin(_t * 0.8)) * (1.0 - clampf(fold, 0.0, 1.0))
-		_place("Louvre_" + side, Basis(), Vector3(0.94 * s * VENT_OUT, 0, 0.34 * VENT_OUT) * open + Vector3(0.34 * s, 0, 0.94) * VENT_ALONG * open)
-		# (the keel doors swing out and up about their outer edges)
-		_place("Door_" + side, Basis(Vector3.BACK, DOOR * s * _share(legs, 0.0, 0.55)), Vector3.ZERO)
-	_place("Door_F", Basis(Vector3.RIGHT, -DOOR * _share(legs, 0.0, 0.55)), Vector3.ZERO)
-	for l: String in LEGS:
-		var down := _share(legs, 0.3, 1.0)
-		(_part[l] as Node3D).visible = down > 0.01
-		_place(l, Basis(), Vector3(0, -float(LEGS[l]) * down, 0))
-	_bell_mat.emission_energy_multiplier = 0.35 + 1.5 * on + 0.8 * clampf(power - 1.0, 0.0, 1.0)
-	_vent_mat.emission_energy_multiplier = 2.2 * clampf(fold, 0.0, 1.0)
+func _pose(c: Dictionary, dt: float) -> void:
+	for n: String in _moves:
+		var r: Transform3D = _rest[n]
+		var side := n.right(1) if n.ends_with("_R") or n.ends_with("_L") else "C"
+		var turned := Basis()
+		var grown := Vector3.ONE
+		var moved := Vector3.ZERO
+		for mv: Array in _moves[n]:
+			var x: float = c["snap" + side] if mv[1] == "snap" else c[mv[1]]
+			if mv[5] >= 0.0: # (eased over its share of the way; a spring's overshoot kept)
+				x = smoothstep(mv[4], mv[5], x) + maxf(0.0, x - 1.0)
+			match mv[0]:
+				"turn":
+					turned = turned * Basis(mv[2], mv[3] * x)
+				"spin":
+					mv[6] = wrapf(mv[6] + mv[3] * x * dt, -PI, PI)
+					turned = turned * Basis(mv[2], mv[6])
+				"slide":
+					moved += mv[2] * x
+				"swell":
+					grown += mv[2] * x
+		(_part[n] as Node3D).transform = Transform3D(turned * Basis.from_scale(grown) * r.basis, r.origin + moved)
+	for key: String in _row.get("hide", {}):
+		var out: bool = c[_row["hide"][key]] > 0.02
+		for n: String in _names(key):
+			if _part.has(n):
+				(_part[n] as Node3D).visible = out
+	for g: Array in _glow:
+		var e: float = g[1]
+		for k: String in g[2]:
+			e += g[2][k] * clampf(c[k], 0.0, 1.2)
+		(g[0] as StandardMaterial3D).emission_energy_multiplier = e
 	_carry_glow()
 
 
-## x's place between a and b, eased.
-func _share(x: float, a: float, b: float) -> float:
-	return smoothstep(a, b, x) + maxf(0.0, x - 1.0)
-
-
-func _place(n: String, turned: Basis, moved: Vector3) -> void:
-	var r: Transform3D = _rest[n]
-	(_part[n] as Node3D).transform = Transform3D(turned * r.basis, r.origin + moved)
-
-
-## The engine glow's nozzles ride on the mouths (EngineGlow makes one child a nozzle, in NOZZLES' order).
+## The engine glow's nozzles ride on the mouths (EngineGlow makes one child a nozzle).
 func _carry_glow() -> void:
-	var g := main.ship.glow
-	if g == null or g.get_child_count() < BELLS.size():
+	var g: EngineGlow = main.ship.glow if raider == null else raider.glow
+	if g == null or g.get_child_count() < _nozzle.size():
 		return
 	var glb := get_parent().get_child(0) as Node3D
-	for i in BELLS.size():
-		var b := _part[BELLS[i]] as Node3D
-		var pod := b.get_parent() as Node3D
-		var now := pod.transform * b.transform
-		var rest: Transform3D = (_rest[String(pod.name)] as Transform3D) * (_rest[BELLS[i]] as Transform3D)
-		var d := now * rest.affine_inverse()
-		(g.get_child(i) as Node3D).transform = Transform3D(d.basis.orthonormalized(), glb.transform * (d * NOZZLES[i]))
+	for i in _nozzle.size():
+		var now := Transform3D()
+		var was := Transform3D()
+		var p := _part[_nozzle[i][0]] as Node3D
+		while p != null and p != glb:
+			now = p.transform * now
+			was = (_rest[String(p.name)] as Transform3D) * was
+			p = p.get_parent() as Node3D
+		var d := now * was.affine_inverse()
+		(g.get_child(i) as Node3D).transform = Transform3D(d.basis.orthonormalized(), glb.transform * (d * (_nozzle[i][1] as Vector3)))
 
 
 func _copy(to: Node) -> void:
-	for n: String in _part:
-		if n in _rest:
+	for n: String in _moves:
+		var o := to.find_child(n, true, false) as Node3D
+		if o != null:
+			o.transform = (_part[n] as Node3D).transform
+	for key: String in _row.get("hide", {}):
+		for n: String in _names(key):
 			var o := to.find_child(n, true, false) as Node3D
-			if o != null:
-				o.transform = (_part[n] as Node3D).transform
+			if o != null and _part.has(n):
 				o.visible = (_part[n] as Node3D).visible

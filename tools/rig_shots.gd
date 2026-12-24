@@ -1,11 +1,12 @@
 extends SceneTree
-## The Drifter with moving parts (scripts/ship_rig.gd) beside the old model: run once with `--new-drifter`, once
-## without. Stills in the chase camera at true size and in the ship viewer; `--clip=turn|fold|dash|land` saves every
+## A ship with moving parts (scripts/ship_rig.gd; --hull=Lancer, the Drifter without): run it again with `--old-ships`
+## for the model it replaced. Stills in the chase camera at true size and in the ship viewer; `--clip=turn|fold|dash|land` saves every
 ## frame of a few seconds (with --fixed-fps 30), `--near` from a camera close behind the ship instead of the game's.
-## "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x638 [--fixed-fps 30] -s res://tools/rig_shots.gd -- --out=<dir> [--new-drifter] [--clip=turn] [--near]
+## "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x638 [--fixed-fps 30] -s res://tools/rig_shots.gd -- --out=<dir> [--hull=Name] [--old-ships] [--clip=turn] [--near]
 
 var out := "user://rig_shots"
 var clip := ""
+var hull := "Drifter"
 var near := false
 var main: Main
 var n := 0
@@ -18,6 +19,8 @@ func _initialize() -> void:
 			out = a.substr(6)
 		elif a.begins_with("--clip="):
 			clip = a.substr(7)
+		elif a.begins_with("--hull="):
+			hull = a.substr(7)
 		elif a == "--near":
 			near = true
 	DirAccess.make_dir_recursive_absolute(out)
@@ -90,6 +93,8 @@ func _run() -> void:
 	root.add_child(main)
 	await _frames(5)
 	main.start_run()
+	main.run.kind = Data.hull_index(hull)
+	main.refit_ship()
 	main.undock()
 	main.traffic.enabled = false
 	await _frames(110)

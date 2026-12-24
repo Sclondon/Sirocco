@@ -1,0 +1,19 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/models/ships/drifter_drifter_color.jpg" id="1_exp4i"]
+[ext_resource type="Texture2D" path="res://assets/models/ships/drifter_drifter_emit.jpg" id="2_rwhys"]
+[ext_resource type="Texture2D" path="res://assets/models/ships/drifter_drifter_normal.jpg" id="3_vnqia"]
+
+[resource]
+resource_name = "drifter"
+cull_mode = 2
+albedo_texture = ExtResource("1_exp4i")
+metallic = 0.1
+roughness = 0.8
+emission_enabled = true
+emission = Color(1, 1, 1, 1)
+emission_operator = 1
+emission_texture = ExtResource("2_rwhys")
+normal_enabled = true
+normal_texture = ExtResource("3_vnqia")
+metadata/_gltf_primary_texture_coord = 0
