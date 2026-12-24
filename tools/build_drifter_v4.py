@@ -526,6 +526,8 @@ def ring_at(s, ring, u_out, zt, zb, u0=40.0, u1=166.0, z0=36.0, z1=212.0):
 # lower), lower facet, vent shoulder, bottom (outer, inner), inner bottom. Back view, u = (180.5 - x) x 0.933.
 HOUSING_RING = [(40, 62), (92, 60), (120, 74), (166, 103), (166, 133), (125, 158), (92, 181), (77, 212), (47, 210),
                 (40, 194)]
+STERN_RING = [(43, 65), (92, 63), (119, 77), (161, 103), (161, 133), (121, 157), (92, 179), (78, 208), (48, 206),
+              (43, 191)]   # the dark stern frame: the housing's back face less a 2-3 px rim
 DIAMOND = [(205, 117), (257, 76), (300, 102), (300, 130), (255, 160)]   # side view: the dark middle, (s, z)
 TOP_TRI = [(204, 127), (284, 157), (248, 92)]                          # top view: the middle seen from above, (s, u)
 
@@ -536,37 +538,32 @@ def side_bodies():
     # front wedge: nose to the chevron (top view (197, u129)-(247, u92)-(225, u43); side view top edge (14,104)-(236,54))
     w = [(12, 38, 104), (12, 42, 112), (12, 38, 124),
          *ring_at(18, HOUSING_RING, 61, 101, 132, u0=38), *ring_at(122, HOUSING_RING, 101, 80, 182, u0=38),
-         *ring_at(197, HOUSING_RING, 129.5, 63, 200, u0=38),
-         (225, 38, 56), (247, 92, 62), (240, 92, 186), (228, 38, 186), (236, 60, 54)]
+         *ring_at(197, HOUSING_RING, 129.5, 63, 200, u0=38), *ring_at(260, HOUSING_RING, 129.5, 56, 204, u0=38)]
     wedge = hull("PodWedge_R", w)
-    # rear housing: from the notch to the square stern (outer corner u 166 over s 292-383, in to u 108 at the stern)
-    h = [*ring_at(226, HOUSING_RING, 150, 54, 206), *ring_at(292, HOUSING_RING, 166, 40, 212),
-         *ring_at(383, HOUSING_RING, 166, 38, 212), *ring_at(470, HOUSING_RING, 125, 50, 198),
+    # rear housing: outer corner u 166 over s 292-420, a steep aft slope (it carries the vent) to u 112, square stern
+    h = [*ring_at(200, HOUSING_RING, 150, 54, 206), *ring_at(292, HOUSING_RING, 166, 40, 212),
+         *ring_at(420, HOUSING_RING, 166, 40, 210), *ring_at(468, HOUSING_RING, 112, 54, 194),
          *ring_at(520, HOUSING_RING, 110, 56, 190)]
     housing = hull("PodHousing_R", h)
-    # dark middle: the side view's diamond, its outer face 0.15 m in from the skins round it, its top the triangle
+    # The chevrons are straight vertical planes (top view): the wedge ends on (197, u129.5)-(247, u92)-(213, u10),
+    # the housing starts on (302, u190)-(251, u92)-(217, u10), so the gap is constant along the inner leg and opens
+    # into the dark triangle along the outer one.
+    def prism_su(name, poly, z0=-60, z1=300):
+        return hull(name, [(s, u, z0) for s, u in poly] + [(s, u, z1) for s, u in poly])
+    cut(wedge, prism_su("aft", [(100, 205), (197, 129.5), (247, 92), (213, 10), (700, 10), (700, 205)]))
+    cut(housing, prism_su("fore", [(-10, 10), (217, 10), (251, 92), (302, 190), (-10, 190)]))
+    # the housing's notch that grips the middle (side view: its front edges (236,54)-(298,100), (298,129)-(233,179))
+    cut(housing, hull("socket", [(s, u, z) for s, z in DIAMOND for u in (120, 200)]))
+    # dark middle: a flat dark block lying under the skin between the two, never past the line from the wedge's
+    # widest corner (197, u129.5) to the housing's (292, u166): its outer face 0.11 m inside that line
+    def line_u(s):
+        return 129.5 + (min(max(s, 197), 292) - 197) * (166 - 129.5) / (292 - 197)
     mid_pts = []
     for s, z in DIAMOND:
-        uo = min(129.5 + (s - 197) * 0.7, 166) - 22   # 0.24 m in from the skins round it
-        mid_pts += [(s, 42, z), (s, uo, z)]
-    for s, u in TOP_TRI:
-        mid_pts.append((s, u - 6, 80))
+        mid_pts += [(s, 42, z), (s, line_u(s) - 10, z)]
+    for (s, u), z in zip(TOP_TRI, (86, 100, 70)):         # the triangle seen from above, 8 px under the skin
+        mid_pts.append((s, min(u, line_u(s) - 10), z))
     mid = hull("PodMid_R", mid_pts)
-    # the socket the middle sits in, cut from the wedge and the housing; the top triangle opened from above
-    sock = []
-    for s, z in DIAMOND:
-        sock += [(s, 36, z), (s, 190, z)]
-    socket = hull("socket", sock)
-    top = hull("topcut", [(s, u, 78) for s, u in TOP_TRI] + [(s, u, -10) for s, u in TOP_TRI]
-               + [(TOP_TRI[1][0], 200, 78), (TOP_TRI[1][0], 200, -10), (TOP_TRI[0][0], 200, 78), (TOP_TRI[0][0], 200, -10)])
-    for body in (wedge, housing):
-        cut(body, grown(socket, GAP))
-        cut(body, grown(top, GAP))
-    socket_k = grown(socket, 0)
-    bpy.data.objects.remove(socket)
-    bpy.data.objects.remove(top)
-    bpy.data.objects.remove(socket_k)
-    cut(housing, grown(wedge, GAP))
     # the slot forward of the middle (side view s 137-208, z 108-125): a dark recess in the wedge's outer face
     slot = hull("slot", [(137, 60, 108), (137, 160, 108), (137, 60, 125), (137, 160, 125),
                          (210, 60, 106), (210, 170, 106), (210, 60, 127), (210, 170, 127)])
@@ -577,21 +574,18 @@ def side_bodies():
     # (side view s 268 low to s 318 high; top view outer front corner further aft), the upper fin on it
     shoulder = hull("PodShoulder_R", [(266, 40, 64), (292, 118, 76), (316, 40, 38), (330, 92, 48), (334, 118, 64),
                                       (516, 40, 42), (516, 92, 52), (516, 118, 66), (516, 40, 64), (516, 118, 76)])
-    intake = hull("intake", [(262, 54, 60), (279, 104, 70), (284, 54, 45), (299, 104, 54),
-                             (290, 54, 60), (307, 104, 70), (312, 54, 45), (327, 104, 54)])
+    intake = hull("intake", [(262, 52, 61), (279, 106, 71), (284, 52, 44), (299, 106, 53),
+                             (290, 52, 61), (307, 106, 71), (312, 52, 44), (327, 106, 53)])
     cut(shoulder, intake)
     louvre = hull("PodIntake_R", [(285, 56, 58), (299, 102, 68), (303, 56, 47), (316, 102, 56),
                                   (292, 56, 58), (306, 102, 68), (310, 56, 47), (323, 102, 56)])
     # stern: a pocket in the housing's back face holding a dark frame (set 0.06 m in), two trapezoid engine mouths
     # filling it, one over the other (back view), and the louvred vent outboard
-    pocket = hull("pocket", ring_at(508, [(44, 66), (92, 64), (118, 78), (150, 101), (150, 135), (118, 158),
-                                         (92, 178), (78, 200), (50, 198), (44, 186)], 110, 56, 190)
+    pocket = hull("pocket", ring_at(508, STERN_RING, 110, 56, 190)
                   + [(s, u, z) for s, u, z in ring_at(540, [(44, 66), (92, 64), (118, 78), (150, 101), (150, 135),
                                                             (118, 158), (92, 178), (78, 200), (50, 198), (44, 186)],
                                                        110, 56, 190)])
-    frame = hull("PodStern_R", [(s - 2, u, z) for s, u, z in ring_at(510, [(46, 68), (92, 66), (118, 80), (148, 102),
-                                                                       (148, 134), (118, 156), (92, 176), (78, 198),
-                                                                       (50, 196), (46, 184)], 110, 56, 190)]
+    frame = hull("PodStern_R", [(s - 2, u, z) for s, u, z in ring_at(510, STERN_RING, 110, 56, 190)]
                  + ring_at(514, [(46, 68), (92, 66), (118, 80), (148, 102), (148, 134), (118, 156), (92, 176),
                                  (78, 198), (50, 196), (46, 184)], 110, 56, 190))
     cut(housing, pocket)
@@ -602,7 +596,7 @@ def side_bodies():
 UPPER_MOUTH = [(109, 88), (77, 65), (58, 64), (40, 88), (45, 110), (103, 110)]   # back view, (u, z)
 LOWER_MOUTH = [(109, 132), (45, 132), (40, 152), (66, 180), (103, 165)]
 # the louvred vent outboard: in the housing's aft outer slope (side view s 448-475, z 100-145; back view u 126-152)
-VENT_OUT = [(430, 146, 104), (430, 146, 134), (468, 128, 100), (468, 128, 142)]
+VENT_OUT = [(423, 163, 94), (423, 163, 148), (464, 117, 121)]   # a triangle on the steep aft slope
 
 
 def mouth(name, outline, s0=500, s1=546, depth=26):
@@ -612,29 +606,35 @@ def mouth(name, outline, s0=500, s1=546, depth=26):
 
     def scaled(k, s):
         return [P(s, cu + (u - cu) * k, cz + (z - cz) * k) for u, z in outline]
-    ob = hull(name, scaled(0.92, s0) + scaled(0.95, s1 - 8) + scaled(0.9, s1))
-    hole = hull("hole", scaled(0.62, s1 - depth) + scaled(0.74, s1 + 4))
+    ob = hull(name, scaled(1.12, s0) + scaled(1.16, s1 - 8) + scaled(1.1, s1))   # filling the frame edge to edge
+    hole = hull("hole", scaled(0.8, s1 - depth) + scaled(0.94, s1 + 4))
     cut(ob, hole)
     return ob
+
+
+CENTRE_RING = [(-0.5, 0.0), (0.5, 0.0), (1.0, 0.33), (1.0, 0.86), (0.72, 1.0), (-0.72, 1.0), (-1.0, 0.86),
+               (-1.0, 0.33)]
 
 
 def centre_bodies():
     parts = {}
     # the long tapering back: nose to stern, top from the side view's upper line, half width from the top view
-    st = [(12, 18, 100, 136), (47, 27, 78, 166), (122, 33, 60, 176), (228, 35.5, 48, 180), (520, 35.5, 48, 182),
-          (540, 30, 56, 178)]
+    # front view: broad and six-sided, narrow at the top (the box, u 24) widening to shoulders (u 46) that the side
+    # hulls overlap, so the grooves between are thin and dark
+    st = [(12, 20, 100, 136), (47, 32, 78, 166), (122, 42, 60, 176), (228, 46, 48, 180), (520, 46, 48, 182),
+          (540, 40, 56, 178)]
     pts = []
     for s, hu, zt, zb in st:
-        for a, b in CORE_RING:
+        for a, b in CENTRE_RING:
             pts.append((s, a * hu, zt + b * (zb - zt)))
     core = hull("Hull", pts)
     # nose cap: the front 0.5 m as its own cap with a dark window on its upper face (front view: z 85-110)
     cap = hull("HullNose", [(0, -6, 109), (0, 6, 109), (0, -6, 118), (0, 6, 118),
                             *[(s, a * hu * 1.04, zt - 2 + b * (zb - zt + 2)) for s, hu, zt, zb in st[:2]
-                              for a, b in CORE_RING]])
+                              for a, b in CENTRE_RING]])
     cut(core, grown(cap, GAP))
-    win = hull("HullNoseGlass", [(16, -12, 98), (16, 12, 98), (40, -20, 82), (40, 20, 82),
-                                 (18, -12, 102), (18, 12, 102), (42, -20, 86), (42, 20, 86)])
+    win = hull("HullNoseGlass", [(13, -15, 102), (13, 15, 102), (46, -26, 79), (46, 26, 79),   # the big trapezoid window
+                                 (15, -15, 106), (15, 15, 106), (48, -26, 83), (48, 26, 83)])
     # the dark chin under the nose (side view s 30-150, z 165-200), part of the hull
     chin = hull("HullChin", [(34, -16, 160), (34, 16, 160), (40, -14, 182), (40, 14, 182),
                              (150, -30, 172), (150, 30, 172), (150, -26, 205), (150, 26, 205),
@@ -651,11 +651,12 @@ def centre_bodies():
     deck = hull("HullDeck", [(398, -25, 46), (398, 25, 46), (518, -25, 46), (518, 25, 46),
                              (398, -25, 58), (398, 25, 58), (518, -25, 58), (518, 25, 58)])
     # stepped dark stern (back view: the centre column dark, in steps)
-    stern = hull("HullStern", [(518, -30, 54), (518, 30, 54), (518, -30, 180), (518, 30, 180),
-                               (534, -27, 60), (534, 27, 60), (534, -27, 176), (534, 27, 176)])
-    stern2 = hull("HullStern2", [(532, -20, 70), (532, 20, 70), (532, -20, 168), (532, 20, 168),
-                                 (546, -18, 76), (546, 18, 76), (546, -18, 162), (546, 18, 162)])
-    parts.update(core=core, cap=cap, win=win, chin=chin, box=box, glass=glass, deck=deck, stern=stern, stern2=stern2)
+    # stepped dark stern: three panels down the centre column, each stepped back from the one above (back view)
+    stern = hull("HullStern", [(s, u, z) for s in (516, 540) for u in (-34, 34) for z in (50, 96)])
+    stern2 = hull("HullStern2", [(s, u, z) for s in (516, 532) for u in (-40, 40) for z in (100, 146)])
+    stern3 = hull("HullStern3", [(s, u, z) for s in (516, 526) for u in (-36, 36) for z in (150, 180)])
+    cut(core, hull("sternpocket", [(s, u, z) for s in (512, 600) for u in (-41, 41) for z in (52, 182)]))
+    parts.update(core=core, cap=cap, win=win, chin=chin, box=box, glass=glass, deck=deck, stern=stern, stern2=stern2, stern3=stern3)
     return parts
 
 
