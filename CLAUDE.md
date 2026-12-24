@@ -485,6 +485,21 @@ regeneration (`git checkout -- <file>`, then `--import`).
   and layers the web build held 17 (34 MB). `rendering/gl_compatibility/item_buffer_size` is 2048 (256 KB each):
   desktop buffers 27 -> 16 MB, the panel stills unchanged. Planet maps nothing draws (giants' cloud maps, Scald) are
   retired in `assets/planets/retired_v1/unused/`.
+- **Decision: fonts are MSDF** (2026-12-23, the memory pass after release 4; Claude's pick under the coordinator's
+  "bring the peak back without anything looking worse"). Rajdhani and the display face import with
+  `multichannel_signed_distance_field=true`: one glyph set per face (48 px fields, ~1 MB each) draws every size on
+  every screen. Before, Godot kept a glyph atlas per size and per oversampled size (the canvas is scaled to the
+  screen, so a 3x phone rasterises every size 1.6x larger), on the GPU and as images in the heap: 61 sizes after one
+  landing, 12.5 MB of glyph images at 1x, ~20 MB of GPU memory at 2x, and it grew with every new size and every turn
+  of the phone. Same canvas program (MSDF is a flag in it); the embolden on the display face still applies; the panel
+  stills and their smallest text (390x844) look the same. Best practice for UI text drawn at many scales. Not for
+  variable fonts with overlapping contours (GOTCHAS). A new face: set the same in its `.import`.
+  Same pass: the title's name art is loaded only while the title shows (`TitleView`, 5.2 MB held all run before),
+  `Skins.forget` / `Kit.forget` drop other skins' kit art when the port pages are freed, and `HoloStage` renders at a
+  whole fraction of its UI units nearest the pixels (a stretched SubViewportContainer is sized in UI units, 720
+  across: at 1x the goods view was 752x1024 for ~406x553 pixels). Web debug build, 390x638, title, dock, chart,
+  flight to Earth, Zahra and home, every port page, turned sideways and back while docked: GPU after the landings
+  ~99-117 -> ~84-94 MB, the highest 112-123 -> 103, the game heap 253 -> 238 MB, Godot's own count 207 -> 184 MB.
 - **The ships in play are the fleet** (2026-12-20; the user: "The 9 are much better looking, lets add them, the player
   ship should be the top left", then "Actually we dont need the ornithopter though"). The player starts in
   `dune_ship` (00, top left of the sheet grid); every hull is a row of `Data.HULLS` (name, model, size, base stats,
