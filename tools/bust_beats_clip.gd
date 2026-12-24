@@ -12,6 +12,8 @@ var voice := "Ossuren"
 var main
 var stills := false # --stills: every speaker in the tallest box (three choices, a long line, the group on its own row), each
 ## held at the offer's peak (rigged) or its idle, one picture each: <out>/<kind>.png
+var only := [] # --only=Vael,Vael patrol: those speakers
+var std := false # --std: the standard box (two lines, two choices, the name in the top row) instead of the tallest
 
 
 func _initialize() -> void:
@@ -22,6 +24,10 @@ func _initialize() -> void:
 			voice = a.substr(8)
 		elif a == "--stills":
 			stills = true
+		elif a.begins_with("--only="):
+			only = Array(a.substr(7).split(","))
+		elif a == "--std":
+			std = true
 	DirAccess.make_dir_recursive_absolute(out)
 	_run.call_deferred()
 
@@ -88,13 +94,21 @@ func _run() -> void:
 func _stills() -> void:
 	var long := "Two crates of ore, a little sandy from the wreck past the dunes; six hundred and forty, and the dead don't mind who carries it home."
 	for who in ["Ossuren", "Vael", "Karst", "Nacre", "pirate", "Karst patrol", "Vael patrol", "Highliner", "Imperial"]:
+		if not only.is_empty() and not only.has(who):
+			continue
 		main.state = Main.S.POPUP
 		var tb: TalkBox = main._talk()
 		var v: String = who.split(" ")[0]
-		tb.open({"bust": "pirate" if who == "pirate" else "trader", "color": main._voice_color(v),
+		var spec := {"bust": "pirate" if who == "pirate" else "trader", "color": main._voice_color(v),
 			"name": "Hadda of the Long Road", "who": who + " of the Outer Reach Concord", "voice": v, "text": long,
 			"choices": [{"text": "Buy two crates of ore", "note": "-640", "note_color": Icon.GOLD, "do": main._resume},
-				{"text": "Sell the hold's spice", "do": main._resume}, {"text": "No thanks", "do": main._resume}]})
+				{"text": "Sell the hold's spice", "do": main._resume}, {"text": "No thanks", "do": main._resume}]}
+		if std:
+			spec = {"bust": spec["bust"], "color": spec["color"], "name": "Hadda", "who": who, "voice": v,
+				"text": "Two crates of ore for six hundred and forty.",
+				"choices": [{"text": "Buy", "note": "-640", "note_color": Icon.GOLD, "do": main._resume},
+					{"text": "No thanks", "do": main._resume}]}
+		tb.open(spec)
 		for i in 400:
 			await process_frame
 			if tb._opt_t >= 1.5:

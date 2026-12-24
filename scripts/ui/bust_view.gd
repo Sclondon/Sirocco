@@ -40,7 +40,7 @@ const GESTURES := ["nod", "wave", "shift", "offer"] # a rigged speaker's talk, c
 ## GAME_ZF and GAME_SC). The view frames FOOT up to the head and SPILL of what stands over it (the frame's arch, its
 ## finials): the rest runs on up past the stage toward the screen's top (`over`), so the speaker is framed by its head
 ## and shoulders, not by its tallest ornament (the coordinator, 2026-12-23: 1.5-1.7x bigger).
-const HEAD_TOP := {"ossuren_rig": 0.45}
+const HEAD_TOP := {"ossuren_rig": 0.45, "vael": 0.505, "vael_officer": 0.57} # (the top of the head or helm: the glass point and ring over it spill past the stage)
 const SPILL := 0.45
 ## Rigged models instead of the old busts where there are both (off with `-- --old-busts`).
 static var rigged := not ("--old-busts" in OS.get_cmdline_user_args())

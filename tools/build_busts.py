@@ -21,7 +21,8 @@ OUT = os.path.join(ROOT, "assets", "models", "busts")
 ART = os.path.join(ROOT, "art", "busts")
 FPS = 30
 BUDGET = 11000  # triangles a bust (shown up to ~600 px tall on a phone)
-BUDGETS = {"vael": 18000}  # (the trader: a cage of thin ribs and a modelled face, all kept whole)
+BUDGETS = {"vael": 18000, "vael_officer": 11000}  # (the trader: a cage of thin ribs and a modelled face, all kept whole)
+GEN_BUDGETS = {"vael": 26000, "vael_officer": 25000}  # (with a generated head, kept whole: about 14k and 16k of it)
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 ONLY = None
@@ -214,7 +215,7 @@ def place(ob, loc=(0, 0, 0), rot=(0, 0, 0), scale=None):
 PARTS = []  # (object, value, glow, weights: bone or callable(z) -> {bone: w})
 GLASSES = []  # glass parts (same tuples): joined after the occlusion bake, so the face under a glass helm stays lit; vertex colour blue 0 marks glass for the shader
 FINE = {"ring", "rib", "seam", "lip", "line", "slit"}  # thin details kept whole when a bust is reduced to its budget (join)
-FINE_FOR = {"vael": {"face", "mark", "cap"}, "vael_officer": {"helm"}}  # and, for these busts, these
+FINE_FOR = {"vael": {"face", "mark", "cap", "gen_head"}, "vael_officer": {"helm", "gen_head"}}  # and, for these busts, these
 BODY_W = 1.0
 PAINT = {}  # object name -> material colour (pose renders only; the game's bust is greyscale)
 COLS = {}   # the bust's colour by part-name prefix, longest first; "" is the default
@@ -251,6 +252,59 @@ def brought(name, path):
 		break
 	ob.data.materials.clear()
 	return ob
+
+
+
+# ---- generated heads (the coordinator, 2026-12-23: the Vael heads made from new pictures with the local generator,
+# tools/fit_gen_head.py, the hand-made glass, ribs and rings round them). `-- --hand-heads` builds the hand-made heads,
+# kept as the fallback.
+HAND_HEADS = "--hand-heads" in args
+
+
+def gen_head(who):
+	"""The generated head of `who` (art/busts/gen/cast/<who>/gen_head.glb), or None (none made, or --hand-heads)."""
+	path = os.path.join("art", "busts", "gen", "cast", who, "gen_head.glb")
+	if HAND_HEADS or not os.path.isfile(os.path.join(ROOT, path)):
+		return None
+	ob = brought("gen_head", path)
+	import json
+	with open(os.path.join(ROOT, path.replace(".glb", ".json"))) as fh:
+		ob["line"] = json.load(fh)["line"]  # (the height of its glowing line: eyes, visor)
+	return ob
+
+
+def slab(ob, z, dz=0.008):
+	"""The generated head's reach at height z: (half width, front y, back y), or None where it has no points."""
+	pts = [v.co for v in ob.data.vertices if abs(v.co.z - z) < dz]
+	if not pts:
+		return None
+	return max(abs(p.x) for p in pts), min(p.y for p in pts), max(p.y for p in pts)
+
+
+def on_face(ob, z, xs, out=0.0015):
+	"""Points on the generated head's front at height z, one for each x (rays from the front), out from the surface."""
+	bvh = BVHTree.FromObject(ob, bpy.context.evaluated_depsgraph_get())
+	pts = []
+	for x in xs:
+		hit = bvh.ray_cast(Vector((x, -1.0, z)), Vector((0, 1, 0)))
+		if hit[0] is not None:
+			pts.append(hit[0] + hit[1] * out)
+	return pts
+
+
+def clear_rows(ob, rows, room=0.012, above=0.0):
+	"""Glass rows (z, half width, half depth, centre y, ...) grown where the generated head would come through them (only
+	rows above `above`: lower, the glass sits inside a collar's rim)."""
+	out = []
+	for r in rows:
+		z, rx, ry, cy = r[0], r[1], r[2], r[3]
+		s = slab(ob, z) if z >= above else None
+		if s is not None:
+			rx = max(rx, s[0] + room)
+			ry = max(ry, max(cy - s[1], s[2] - cy) + room)
+		out.append((z, rx, ry, cy) + tuple(r[4:]))
+	return out
+
 
 
 def oriented(ob, c, ax, ay, az):
@@ -737,21 +791,29 @@ def vael():
 	body(0.86, 0.36, skull=False)
 	mantle("mantle", 0.4, 0.9, folds=4, amp=0.03, jag=0.0)
 	part(loft("trim", [sring(0, 0.01, z, 0.1, 0.098, 32, 2.2) for z in (0.205, 0.218)]), 0.8, "chest", lvl=0)
+	g = gen_head("vael")
+	if g is not None: # (the generated head and collar, its paint in its shading; the eye line its own glowing strip)
+		part(g, 1.0, blend(0.28, 0.36), lvl=0)
+		line = on_face(g, g["line"], [x * 0.004 for x in range(-15, 16)])
+		part(tube("line", line, 0.0016, 6), 0.95, "head", glow=1.0, lvl=0)
 	# the collar: tall and pale, deeper than wide at the top, its rim higher at the back, flaring to the shoulders
 	back_up = lambda x, y: 0.035 * (y - 0.019) / 0.093
 	ob = loft("collar", [sring(0, cy, z, rx, ry, 32, 2.0, zf=zf) for z, rx, ry, cy, zf in
 		((0.2, 0.15, 0.12, 0.01, None), (0.235, 0.088, 0.096, 0.012, None), (0.27, 0.07, 0.09, 0.015, None),
 		(0.3, 0.062, 0.09, 0.018, lambda x, y: 0.5 * back_up(x, y)), (0.33, 0.062, 0.093, 0.019, back_up))], cap1=False)
-	solidify(ob, 0.008)
-	part(ob, 0.88, blend(0.24, 0.34), lvl=1)
-	# the head: a close dark hood round the skull, framing the face with an even rim; the face a smooth mask
-	part(vael_cap(), 0.2, "head", lvl=0)
-	part(vael_face(), 0.92, "head", lvl=0)
-	for m in vael_marks():
-		part(m, 0.22, "head", lvl=0)
-	# the light line across the eyes, thin, following the face's curve
-	part(tube("line", [vael_face_pt(a, 0.11, 0.0012) for a in range(-142, -37, 5)], 0.0016, 6), 0.95, "head", glow=1.0,
-		lvl=0)
+	if g is None: # (the hand-made head: --hand-heads)
+		solidify(ob, 0.008)
+		part(ob, 0.88, blend(0.24, 0.34), lvl=1)
+		# the head: a close dark hood round the skull, framing the face with an even rim; the face a smooth mask
+		part(vael_cap(), 0.2, "head", lvl=0)
+		part(vael_face(), 0.92, "head", lvl=0)
+		for m in vael_marks():
+			part(m, 0.22, "head", lvl=0)
+		# the light line across the eyes, thin, following the face's curve
+		part(tube("line", [vael_face_pt(a, 0.11, 0.0012) for a in range(-142, -37, 5)], 0.0016, 6), 0.95, "head", glow=1.0,
+			lvl=0)
+	else:
+		bpy.data.objects.remove(ob, do_unlink=True)
 	# the glass: rows (z, half width, half depth, centre y, half the front opening in degrees, share of the foot's
 	# sweep); the foot hugs the collar's rim, rising toward the back; the opening's edges run nearly straight from the point
 	sweep = lambda x, y: 0.035 * max(0.0, min(1.0, (y + 0.06) / 0.18)) ** 1.5
@@ -759,6 +821,8 @@ def vael():
 		(0.418, 0.113, 0.093, 0.022, 41, 0.15), (0.48, 0.102, 0.088, 0.021, 34, 0.0), (0.542, 0.077, 0.066, 0.023, 31, 0.0),
 		(0.604, 0.043, 0.037, 0.025, 31, 0.0), (0.65, 0.018, 0.017, 0.028, 33, 0.0), (0.675, 0.008, 0.008, 0.029, 33, 0.0),
 		(0.69, 0.0045, 0.0045, 0.03, 33, 0.0))
+	if g is not None:
+		rows = clear_rows(g, rows, above=0.4)
 	ob = loft("glass", [sring(0, cy, z, rx, ry, 48, 2.0, a0=-90 + half, a1=270 - half,
 		zf=(lambda x, y, k=k: k * sweep(x, y)) if k else None) for z, rx, ry, cy, half, k in rows], closed=False)
 	solidify(ob, 0.0025)
@@ -779,6 +843,12 @@ def vael():
 	part(torus("ring", (0, 0.13, 0.458), 0.198, 0.005, (90, 0, 0)), 0.85, "head", lvl=0)
 
 
+# the officer's glass shell: rows (z, half width, half depth, centre y, share of the foot's sweep)
+VAELO_GLASS = ((0.303, 0.086, 0.106, -0.005, 1.0), (0.36, 0.106, 0.12, -0.003, 0.6), (0.417, 0.11, 0.124, 0.0, 0.2),
+	(0.482, 0.106, 0.12, 0.006, 0.0), (0.547, 0.086, 0.096, 0.02, 0.0), (0.6, 0.056, 0.06, 0.034, 0.0),
+	(0.632, 0.032, 0.034, 0.042, 0.0), (0.652, 0.014, 0.014, 0.048, 0.0), (0.667, 0.002, 0.002, 0.053, 0.0))
+
+
 def vael_officer():
 	"""A Vael patrol officer, as his turnaround draws him (vael_officer_turn.jpg; rebuilt 2026-12-23, read large): two
 	layers. Inside, a round-crowned helm of dark steel (the dome well below the point), a curved seam over each side
@@ -792,6 +862,21 @@ def vael_officer():
 		"ring": SILVER,
 		"pauld": CERAM, "trim": SILVER})
 	body(1.1, 0.36, skull=False)  # (the helm hides the head)
+	g = gen_head("vael_officer")
+	if g is not None: # the generated helm, neck and stand-up collar (the picture's crisper panels are the design now), the visor
+		# its own glowing strip, the hand-made glass shell clear over the dome and the tilted ring; no shoulder drops (the
+		# new picture has none)
+		part(g, 1.0, blend(0.27, 0.33), lvl=0)
+		slit = on_face(g, g["line"], [x * 0.005 for x in range(-15, 16)], 0.001)
+		part(tube("slit", slit, 0.0035, 6), 1.0, "head", glow=1.0, lvl=0)
+		sweep = lambda x, y: 0.025 * max(0.0, min(1.0, (y + 0.1) / 0.214)) ** 1.6  # (its lip barely rises at the back)
+		rows = clear_rows(g, VAELO_GLASS, 0.01)
+		ob = loft("glass", [sring(0, cy, z, rx, ry, 64, 2.0, zf=(lambda x, y, k=k: k * sweep(x, y)) if k else None)
+			for z, rx, ry, cy, k in rows], cap0=False)
+		solidify(ob, 0.003)
+		part(ob, 0.8, "head", lvl=0, glass=True)
+		part(torus("ring", (0, 0.0, 0.528), 0.176, 0.005, (19, 14, 0), 72, 8), 0.85, "head", lvl=0)
+		return
 	part(loft("collar", [sring(0, 0.012, z, rx, ry, 32, 2.0) for z, rx, ry in
 		((0.2, 0.12, 0.1), (0.25, 0.1, 0.09), (0.29, 0.085, 0.08))]), 0.5, blend(0.22, 0.32), lvl=1)
 	for k in range(4):  # the dark ribbed neck between collar and helm
@@ -831,9 +916,7 @@ def vael_officer():
 	solidify(slit, 0.004)
 	part(slit, 1.0, "head", glow=1.0, lvl=0)
 	# the glass shell: hugging the steel below, rising past the dome to the leaning point
-	glass = ((0.303, 0.086, 0.106, -0.005, 1.0), (0.36, 0.106, 0.12, -0.003, 0.6), (0.417, 0.11, 0.124, 0.0, 0.2),
-		(0.482, 0.106, 0.12, 0.006, 0.0), (0.547, 0.086, 0.096, 0.02, 0.0), (0.6, 0.056, 0.06, 0.034, 0.0),
-		(0.632, 0.032, 0.034, 0.042, 0.0), (0.652, 0.014, 0.014, 0.048, 0.0), (0.667, 0.002, 0.002, 0.053, 0.0))
+	glass = VAELO_GLASS
 	ob = loft("glass", [sring(0, cy, z, rx, ry, 64, 2.0, zf=(lambda x, y, k=k: k * sweep(x, y)) if k else None)
 		for z, rx, ry, cy, k in glass], cap0=False)
 	solidify(ob, 0.003)
@@ -1444,7 +1527,7 @@ def build(name):
 		pose_render(name, POSE)
 		print("POSED", name)
 		return
-	body = join(name, BUDGETS.get(name, BUDGET) - sum(sum(len(p.vertices) - 2 for p in g[0].data.polygons) for g in GLASSES))
+	body = join(name, (GEN_BUDGETS if not HAND_HEADS and name in GEN_BUDGETS and os.path.isfile(os.path.join(ART, "gen", "cast", name, "gen_head.glb")) else BUDGETS).get(name, BUDGET) - sum(sum(len(p.vertices) - 2 for p in g[0].data.polygons) for g in GLASSES))
 	tris = sum(len(p.vertices) - 2 for p in body.data.polygons)
 	print("BUST %s triangles %d" % (name, tris))
 	for g in GLASSES:  # (glass stays out of the bake: it would shade everything under it)
