@@ -1,0 +1,62 @@
+# Sirocco notes: title and the start of a run
+
+Files: `scripts/ui/title_view.gd`, `scripts/ui/start_pick.gd`.
+
+## Picking a start world and ship
+
+`StartPick` (`scripts/ui/start_pick.gd`; the user, 2026-12-23: "Instead of choosing a starting faction, you choose a
+starting planet (ergo faction as well), which also determines your starting hand", "You should also be able to
+choose your starting ship out of the 4 basic, and unlock the others as starters somehow", then "You should also be
+able ro use your planers ship as an option, ans unlock it if you win with jt"). Play opens it over the title scene:
+
+- **planet**: the four sides' emblems, the chosen start world large and turning with its two sisters beside it
+  (`tools/bake_start_planets.gd`), the side's trait and the cards it tends to deal;
+- **ship**: the world's own house ship first, the four basics, house ships won, Barge and Regent, then the
+  collection (`tools/bake_start_ships.gd`); locked ones are dark shapes with their goal;
+- **deal**: the hand comes out of the world and turns over in under 3 s (a tap skips) while the title glides down to
+  the port.
+
+The last world and hull are kept in `user://start.cfg`. Worlds, odds, starters and unlocks are `RunState`'s
+(DESIGN.md "Starts"). Checks: `tools/start_check.gd`, `tools/start_touch.gd`; stills `tools/start_shots.gd`. Look,
+words and numbers Claude's.
+
+## The title screen is a live scene
+
+**Now (checked in the code 2026-12-24):** the title art is v2 (`tools/bake_title.gd`, the Gust mark over the name),
+and play opens the start pick first.
+
+**The title screen is a live scene** (the user, 2026-12-22: "the title screen needs to look better"):
+`scripts/ui/title_view.gd` (`TitleView`, it is `Hud.title`; Main calls its `step()` on the title and while docked,
+`main.title_view`). The camera sits 24 m over Zahra (14 on a wide screen) just on the day side of its terminator,
+looking down 31 degrees toward the galaxy's core: the galaxy's band across the top under the title, the ship below
+it, the planet a broad curve across the lower view with the curved shadow line and a lit rim of air. The planet's
+size is game logic, so the ship is drawn small instead (`ship_k` 0.2, placed a set distance down the view, turned
+so its side and engines show, glow at 1.4) and grows back on the glide; the home world's spheres are drawn with
+256 segments on the title (play's 64 put back after, `_fine_sphere`). The map stays 1024 px. A title-only `DirectionalLight3D` along the
+star's rays and the home world's night side (ground `night_fill`, clouds `night`) at a quarter; Zahra's satellites
+are hidden on the title (`_process` after Lanes); a slow drift. Play calls `start_run()`, then flies ship and camera
+round the planet from the title pose to the start's dock pose (1.8 s, smootherstep, the light and night eased
+back) and fades the port in: no cut. Lettering: `tools/build_title.py` (Blender's Python only, nothing rendered)
+bakes `assets/ui/title/title.png` from glyph outlines in the script (smooth chisel-cut faces meeting in a lit
+ridge, thinned and wide spaced; the name is a placeholder: give another word or draw letters there). Buttons styled in one
+place (`TitleView.style_button`). No saves, sound or settings controls exist, so the title has only play and the
+best score. Measured (`tools/title_shots.gd`, 390x844, same tree): first picture ~2.6 s before and after; texture
+memory +1.6 MB (the art). The old title is kept, unused, as `Hud._build_title_v1`. Framing and look Claude's picks.
+
+## Retired: choosing only a side
+
+**Now (checked in the code 2026-12-24):** `FactionPick` was replaced by `StartPick` the same day. Its script stays
+for its arcana picture and card cuts. `tools/faction_shots.gd` and `tools/faction_flow_check.gd` are written for it
+and are out of date.
+
+**Choosing a side** (the user, 2026-12-23, relayed: "I think you should just pick a faction at the beginning"; the
+screen approved, "best cards yet"): Play opens `scripts/ui/faction_pick.gd` (`FactionPick`, `TitleView.pick`) over
+the title scene: one large arcana card per faction (`assets/ui/cards/arcana.png`, 576x960, baked by `bake_cards.gd
+-- --arcana`, then `--import`; loaded as an Image only while the screen is open), the row going round so neither
+arrow is ever dead, a swipe or the arrows to turn it, the line under the card (`SAY`, its gift) on a soft shade, and
+the choose key (a tick with the emblem). Turning it moves the title to that side's seat (`TitleView.set_home`,
+`FactionPick.home_world`) with its house ship drifting by. The choice is kept in `user://side.cfg` (`last_side`).
+Choosing glides from that view down to the side's home (`RunState.home_port`, where the run starts docked; a tap
+skips the glide), and the end card's restart (`Main.restart`) comes back to this screen on the side last sworn.
+Stills `tools/faction_shots.gd`; flow `tools/faction_flow_check.gd` (every side: glide, docked at home, restart;
+fails 0). Look and words Claude's.
