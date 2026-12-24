@@ -420,7 +420,7 @@ def run(T):
     base = np.zeros((N, N, 3), np.float32)
     base[:] = col(*T.get("base", (0.670, 0.566, 0.445)))
     ST = T.get("stain", 1.0)     # how strong the blotches and streaks are
-    tone = 1 + ST * (0.14 * (big - 0.5) + 0.13 * (mid - 0.5)) + 0.10 * (fine - 0.5) + 0.075 * patch + 0.10 * (isl - 0.5)
+    tone = 1 + ST * (0.14 * (big - 0.5) + 0.13 * (mid - 0.5)) + 0.10 * (fine - 0.5) + 0.075 * patch + T.get("slab", 0.10) * (isl - 0.5)   # (slab: how far whole bodies differ)
     tan = base * tone[..., None]
     grime = np.clip((streak - 0.52) * 3.2, 0, 1) * 0.32 * ST + np.clip((0.80 - ao) * 1.5, 0, 1) * 0.45
     grime = np.clip(grime, 0, 0.6)[..., None]
@@ -464,11 +464,11 @@ def run(T):
     put("glow", col(*T.get("glow_col", (0.36, 0.20, 0.10))) * one)
     e = (0.42 + 0.58 * wear)[..., None] * T.get("edge", 1.0)
     put("edge_tan", tan * (1 - e) + pale * (0.97 + 0.06 * (fine - 0.5))[..., None] * e)
-    e2 = (0.15 + 0.6 * wear)[..., None]
+    e2 = (0.15 + 0.6 * wear)[..., None] * T.get("edge2", 1.0)
     put("edge_dark", gun * (1 - e2) + col(0.52, 0.52, 0.54) * e2)
     put("edge_steel", gun * 1.3 * (1 - e2) + col(0.60, 0.59, 0.58) * e2)
     put("edge_black", col(0.13, 0.13, 0.135) * one)
-    gold = col(0.80, 0.615, 0.30) * (1 + 0.25 * (mid - 0.5) + 0.15 * (fine - 0.5) + 0.12 * (isl - 0.5))[..., None]
+    gold = col(*T.get("gold", (0.80, 0.615, 0.30))) * (1 + 0.25 * (mid - 0.5) + 0.15 * (fine - 0.5) + 0.12 * (isl - 0.5))[..., None]
     put("gold", gold)
     put("edge_gold", gold * (1 - e2) + col(1.0, 0.88, 0.60) * e2)
     if "look" in T:

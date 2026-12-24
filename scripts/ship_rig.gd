@@ -100,7 +100,7 @@ const HULLS := {
 		"bells": ["BellU_L", "BellU_R", "BellD_L", "BellD_R"],
 		"hide": {"LegF_*": "land", "LegB_*": "land"},
 		"glow": [[["BellU_*", "BellD_*"], 0.35, {"power": 1.5, "boost": 0.8}], [["Core"], 0.0, {"fold": 5.0}],
-			[["Sun", "SunA", "SunB"], 0.38, {"fold": 0.4, "idle": 0.1}]],
+			[["Sun", "SunA", "SunB"], 0.12, {"fold": 0.55, "idle": 0.05}]],
 		"moves": {
 			"Sun": [["spin", "on", Vector3.BACK, 0.1], ["spin", "fold", Vector3.BACK, 4.5], ["turn", "turn", Vector3.BACK, -0.35]],
 			"SunA": [["swell", "fold", Vector3(0.14, 0.14, 0)]],

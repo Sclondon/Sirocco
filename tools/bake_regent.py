@@ -56,6 +56,12 @@ def look(c, img):
     m = (c.rid == 3)
     img[m] = c.col(0.80, 0.58, 0.22)
     # the disc behind the rays sits in the shade
+    # the sun is beaten metal: darker toward the hub and in the creases, bright at the rays' ends
+    au = c.is_obj("Sun") & np.isin(c.rid, [10, 11])
+    r = np.hypot(c.u, c.z - 119)
+    k = (0.62 + 0.48 * np.clip((r - 34) / 60, 0, 1)) * (1 + 0.45 * (c.streak - 0.5) + 0.3 * (c.fine - 0.5))
+    k = np.where(r < 36, 0.78 + 0.35 * np.clip(1 - r / 30, 0, 1), k)
+    img[au] *= k[..., None][au]
     d = c.is_obj("Sun") & (np.abs(c.s - 446) < 2.4) & (np.isin(c.rid, [10, 11]))
     img[d] *= 0.62
 
@@ -79,6 +85,6 @@ def glow(c):
 
 
 sb.run(dict(name="regent", art=br.ART, seams=SEAMS, plates=[], gilt=GILT, glow=glow, look=look, cull=("Hull",), sym=("Hull", "Core"), stain=0.35,
-            small={"Leg": 0.5, "Core": 0.4, "Sun": 0.9}, role_small={"black": 0.35, "steel": 0.6, "dark": 0.6}, base=(0.290, 0.296, 0.326), gun=(0.150, 0.150, 0.158),
-            grime=(0.62, 0.61, 0.60), pale=(0.60, 0.60, 0.62), seam_col=(0.075, 0.075, 0.08), chips=0.5, chip_col=(0.20, 0.20, 0.21), dust=0.05, edge=0.75,
+            small={"Leg": 0.5, "Core": 0.4, "Sun": 0.9}, role_small={"black": 0.35, "steel": 0.6, "dark": 0.6}, base=(0.098, 0.114, 0.160), gun=(0.055, 0.062, 0.082),
+            grime=(0.62, 0.61, 0.60), pale=(0.27, 0.295, 0.36), seam_col=(0.030, 0.032, 0.040), chips=0.5, chip_col=(0.09, 0.095, 0.11), dust=0.0, edge=0.5, edge2=0.35, slab=0.5, gold=(0.64, 0.445, 0.18),
             line=1.3, glow_col=(0.45, 0.36, 0.20), ao=0.6))

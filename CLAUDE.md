@@ -616,7 +616,8 @@ regeneration (`git checkout -- <file>`, then `--import`).
     and 16 short rays, a hub and disc, its own parts) in a slot cut through the hull. It barely turns at rest; in a fold the rays reach out, it spins up,
     the prow's rails part and the gaps between the bays light. Eight bay doors, four legs. The fighters come out of
     and go home to the bays (`"bays"` in its Data row, read by `Wing._bay(k)`; other hulls keep the belly). 9 m long as before, 4.63 wide (was 5.28),
-    5.15 tall with the sun (was 4.44). GPU +0.35 MB over the old one. Numbers and paint Claude's picks.
+    5.15 tall with the sun (was 4.44). GPU +0.35 MB over the old one. Its paint is
+    near black and cool on purpose (sRGB 0.10, 0.11, 0.16; the coordinator): the game's warm light turned a mid grey into dusty brown. Numbers and paint Claude's picks.
   - `tools/tube_fit.gd` flies hulls through a highliner tube at rest and spread as in a fold and measures their reach (fails 0:
     Mantle 8.8, Regent 7.3 of the bore's 24.5).
 - The old player ship (v1: the generator mesh with the sheet projected on it, 6 m, built by
