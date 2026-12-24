@@ -42,16 +42,16 @@ PLATES = [
 def look(c, img):
     tone = 1 + 0.18 * (c.big - 0.5) + 0.22 * (c.mid - 0.5) + 0.16 * (c.fine - 0.5) + 0.12 * (c.isl - 0.5)
     r = lambda n: c.rid == sp.ROLES.index(n)
-    rib = col(0.300, 0.325, 0.355) * tone[..., None]
+    rib = col(0.195, 0.220, 0.270) * tone[..., None]
     img[r("rib")] = rib[r("rib")]
     e = (0.3 + 0.7 * c.wear)[..., None]
-    er = rib * (1 - e) + col(0.60, 0.59, 0.56) * e
+    er = rib * (1 - e) + col(0.36, 0.38, 0.43) * e
     img[r("edge_rib")] = er[r("edge_rib")]
     img[r("ember")] = col(0.62, 0.30, 0.13)
     # rust: in the joints and beside the seams, never on the clean crowns
     metal = ~(r("ember") | r("glow") | r("black") | r("glass"))
     damp = np.clip((0.90 - c.ao) * 2.4, 0, 1) + 0.9 * c.seam + 0.35 * c.rimlit
-    rust = np.clip(damp * np.clip((c.fbm(11, 91, 4) - 0.47) * 6, 0, 1), 0, 1) * 0.7
+    rust = np.clip(damp * np.clip((c.fbm(11, 91, 4) - 0.47) * 6, 0, 1), 0, 1) * 0.5
     rust = np.where(metal & ~(c.is_obj("Pod") & r("dark")), rust, 0)[..., None]
     img[:] = img * (1 - rust) + (col(0.50, 0.24, 0.11) * (0.8 + 0.5 * c.fine)[..., None]) * rust
     # the engines' bores: dark, only the middle hot
@@ -87,6 +87,6 @@ def glow(c):
 
 
 sb.run({"name": "raider", "art": br.ART, "seams": SEAMS, "plates": PLATES, "glow": glow, "cull": ("Hull", "Pod_R"), "look": look,
-        "base": (0.190, 0.212, 0.245), "pale": (0.46, 0.48, 0.50), "seam_col": (0.055, 0.05, 0.045), "gun": (0.155, 0.158, 0.165), "grime": (0.55, 0.45, 0.38),
-        "chips": 0.0, "dust": 0.05, "small": {"Bell": 0.8, "Gun": 0.7, "MawGun": 0.7, "TurretGun": 0.7, "Maw": 0.3}, "glow_col": (0.34, 0.12, 0.05),
+        "base": (0.118, 0.138, 0.182), "pale": (0.30, 0.33, 0.39), "seam_col": (0.032, 0.033, 0.040), "gun": (0.075, 0.083, 0.105), "grime": (0.55, 0.45, 0.38),
+        "chips": 0.0, "dust": 0.0, "small": {"Bell": 0.8, "Gun": 0.7, "MawGun": 0.7, "TurretGun": 0.7, "Maw": 0.3}, "glow_col": (0.34, 0.12, 0.05),
         "far_drop": ("MawGun", "TurretGun", "Gun")})
