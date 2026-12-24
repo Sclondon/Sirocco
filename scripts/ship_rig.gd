@@ -16,6 +16,8 @@ extends Node
 ##   "bells": [part, ...]   the engine mouths, in the order of the hull's "nozzles" (Data): each engine glow rides on its own
 ##   "hide": {part: channel}  parts not drawn while that channel is at rest (stowed legs, a glow behind closed plates)
 ##   "glow": [[[part, ...], base, {channel: gain, ...}], ...]  parts whose lit texels follow the ship (base: at rest)
+##   "flare": [[part, Vector3 place in it, channel, colour, size m, from], ...]  a soft light that swells with the channel
+##   "fight": true          a pirate flies it: its model with parts only while it fights (arm)
 ##   "moves": {part: [move, ...]} }
 ## A part "Fin_*" stands for Fin_R and Fin_L: write the move for the right one; the left one gets its mirror image, except on
 ## the odd channels (turn, snap), where both go the same way about (rudders). A move is one of
@@ -77,6 +79,23 @@ const HULLS := {
 			"LegA_*": [["slide", "land", Vector3(0, -0.592, 0), 0.3, 1.0]],
 			"LegB_*": [["slide", "land", Vector3(0, -0.592, 0), 0.4, 1.0]],
 		}},
+	# the pirates': near you its jaw parts; on its run at you it drops on the lit maw, two guns run out of it, the hatches
+	# lift off a pair on each wing pod, the turret on its back rises. Steering, the pods tip against each other
+	"harkonnen": {"glb": "raider", "fight": true,
+		"bells": ["BellUp_L", "BellUp_R", "BellLo_L", "BellLo_R"],
+		"glow": [[["BellUp_*", "BellLo_*"], 0.5, {"power": 1.4}], [["Maw"], 0.9, {"attack": 2.6, "recoil": 1.0}]],
+		"flare": [["Hull", Vector3(0, 0.12, -3.75), "attack", Color(1.0, 0.24, 0.05), 4.2, 0.3]],
+		"moves": {
+			"Jaw": [["turn", "attack", Vector3.RIGHT, -0.95], ["turn", "recoil", Vector3.RIGHT, -0.12], ["turn", "idle", Vector3.RIGHT, -0.03]],
+			"MawGun": [["slide", "attack", Vector3(0, 0, -0.75), 0.4, 1.0], ["slide", "recoil", Vector3(0, 0, 0.25)]],
+			"Turret": [["slide", "attack", Vector3(0, 0.2, 0), 0.1, 0.8], ["turn", "turn", Vector3.UP, -0.35]],
+			"TurretGun": [["slide", "attack", Vector3(0, 0, -0.6), 0.4, 1.0], ["slide", "recoil", Vector3(0, 0, 0.2)]],
+			"Pod_*": [["slide", "attack", Vector3(0.32, 0, -0.15)], ["turn", "turn", Vector3.RIGHT, 0.08]],
+			"Hatch_*": [["turn", "attack", Vector3.BACK, 2.0, 0.15, 0.75]],
+			"Gun_*": [["slide", "attack", Vector3(0.42, 0, -0.55), 0.45, 1.0], ["slide", "recoil", Vector3(0, 0, 0.25)]],
+			"BellUp_*": [["turn", "turn", Vector3.UP, 0.19], ["swell", "power", Vector3(0.05, 0.05, 0)]],
+			"BellLo_*": [["turn", "turn", Vector3.UP, 0.19], ["swell", "power", Vector3(0.05, 0.05, 0)]],
+		}},
 	# the Mantle: the outer wings fold down in a fold and flex in a turn, flaps roll it, the scoops over the engines open
 	# with power, cargo doors for the fighters, and its two ramps when it lands (it stands on its keel pads)
 	"flying_wing_dropship": {"glb": "mantle",
@@ -125,6 +144,7 @@ var _part := {} # part name -> Node3D
 var _rest := {} # part name -> its resting transform
 var _moves := {} # part name -> its moves, made ready (_ready_move)
 var _glow: Array = [] # [material, base, gains]
+var _flare: Array = [] # [sprite, channel, from, size]
 var _nozzle: Array = [] # [part, its place at rest in the model], in the glow's order
 var _t := 0.0
 var _dash_seen := 0
@@ -164,12 +184,15 @@ static func fit(m: Main) -> void:
 	_add(m, model, m.ship.glow)
 
 
-## A pirate in a fight changes to its model with parts, and gets its rig. Nothing for other ships.
+## A pirate in a fight changes to its model with parts, and gets its rig (Main._step_pirates calls it for each, each
+## frame: it returns at once when there is nothing to do). Nothing for other ships.
 static func arm(m: Main, p: Pirate) -> void:
 	var model := p.model
-	if model == null or model.has_node("Rig") or not model.has_meta("one"):
+	if model == null or not model.has_meta("one") or model.has_node("Rig"):
 		return
 	var key := String(model.get_meta("one"))
+	if not row(key).has("fight"):
+		return
 	var was := model.get_child(0) as Node3D
 	var parts := Models.fleet_parts(key)
 	var glb := parts.get_child(0)
@@ -182,6 +205,15 @@ static func arm(m: Main, p: Pirate) -> void:
 	model.remove_meta("one")
 	model.set_meta("hull", key)
 	_add(m, model, p.glow).raider = p
+
+
+static var _kept := {} # glb -> its scene with parts, held
+
+
+## Holds a pirates' hull's parts ready (Models.fleet, when one is made far off).
+static func keep(r: Dictionary) -> void:
+	if not _kept.has(r["glb"]):
+		_kept[r["glb"]] = load("res://assets/models/ships/%s.glb" % r["glb"])
 
 
 static func _add(m: Main, model: Node3D, g: EngineGlow) -> ShipRig:
@@ -215,6 +247,12 @@ func _setup(glb: Node, g: EngineGlow) -> void:
 		for key: String in gl[0]:
 			names.append_array(_names(key))
 		_glow.append([_own_glow(names), gl[1], gl[2]])
+	for f: Array in _row.get("flare", []):
+		var sp := Fx.sprite("glow", f[3], f[4])
+		sp.position = f[1]
+		sp.visible = false
+		(_part[f[0]] as Node3D).add_child(sp)
+		_flare.append([sp, f[2], f[5], f[4]])
 	var bells: Array = _row.get("bells", [])
 	for i in mini(bells.size(), g.get_child_count() if g != null else 0):
 		_nozzle.append([bells[i], (g.get_child(i) as Node3D).position])
@@ -383,6 +421,10 @@ func _pose(c: Dictionary, dt: float) -> void:
 		for k: String in g[2]:
 			e += g[2][k] * clampf(c[k], 0.0, 1.2)
 		(g[0] as StandardMaterial3D).emission_energy_multiplier = e
+	for f: Array in _flare:
+		var on := smoothstep(f[2], 1.0, c[f[1]]) + 0.35 * clampf(c.recoil, 0.0, 1.0) * float(c[f[1]] > f[2])
+		(f[0] as Node3D).visible = on > 0.02
+		(f[0] as Node3D).scale = Vector3.ONE * maxf(on, 0.01) * f[3]
 	_carry_glow()
 
 

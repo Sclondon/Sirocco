@@ -602,6 +602,12 @@ regeneration (`git checkout -- <file>`, then `--import`).
     Drifter's, and: the side hulls slide out along lit beams in a fold, the rotary guns come out of their wells and spin
     while you fire (channel `fire`), the light guns kick (`recoil`), four legs. The top view draws it 10% wider than the
     front: the model keeps the front's width (the old model's).
+  - **The pirates' ship** (`raider`, sheet 05, key `harkonnen`; 9,228 triangles, 16 parts): sources
+    `art/ship/fleet/harkonnen/v2/`. Pirates about are the one-mesh version; `ShipRig.arm` (called by `Main._step_pirates`; row
+    flag `fight`) changes one to its parts when it joins a fight, loaded ahead when the first pirate is made. Channel `attack`:
+    0.35 with you in reach (the jaw parts), 1 on its run at you: the jaw drops on a lit maw with a glow round it (row `flare`, so it
+    is seen at game size), two guns run out, a hatch on each wing pod lifts off a pair, the turret on its back rises; `recoil` at
+    each shot. `tools/raider_shots.gd` films a real fight close up or from the game's camera (`--play`).
   - **Mantle** (`mantle`, sheet 03; 5,094 triangles, 18 parts; before `flying_wing_dropship.glb`): `tools/build_mantle.py`,
     `bake_mantle.py`; sources `art/ship/fleet/flying_wing_dropship/v2/`. The outer wings fold down along the seam drawn across
     them in a fold and flex in a turn, the grey flaps roll it, the scoops over the engines open with power, two cargo doors a

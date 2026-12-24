@@ -70,6 +70,8 @@ static func fleet(model_name: String) -> Node3D:
 		for mi: MeshInstance3D in g.find_children("*", "MeshInstance3D", true, false):
 			mi.set_surface_override_material(0, m)
 		root.add_child(g)
+		if r.has("fight"):
+			ShipRig.keep(r) # (its parts read while it is out of sight, so joining a fight costs no load)
 		return root
 	root.add_child((load("res://assets/models/ships/%s.glb" % model_name) as PackedScene).instantiate())
 	return root

@@ -1,0 +1,19 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/models/ships/raider_raider_color.jpg" id="1_drtne"]
+[ext_resource type="Texture2D" path="res://assets/models/ships/raider_raider_emit.jpg" id="2_10vrq"]
+[ext_resource type="Texture2D" path="res://assets/models/ships/raider_raider_normal.jpg" id="3_j5js8"]
+
+[resource]
+resource_name = "raider"
+cull_mode = 2
+albedo_texture = ExtResource("1_drtne")
+metallic = 0.1
+roughness = 0.8
+emission_enabled = true
+emission = Color(1, 1, 1, 1)
+emission_operator = 1
+emission_texture = ExtResource("2_10vrq")
+normal_enabled = true
+normal_texture = ExtResource("3_j5js8")
+metadata/_gltf_primary_texture_coord = 0

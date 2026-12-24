@@ -1908,6 +1908,7 @@ func _step_pirates(delta: float) -> void:
 	Pirate.separate(pirates, 14.0)
 	for i in range(pirates.size() - 1, -1, -1):
 		var p := pirates[i]
+		ShipRig.arm(self, p) # (a pirates' ship opens for the fight: scripts/ship_rig.gd)
 		# its mark: the carrier, or one of its fighters if one is nearer it (they keep a smaller gap from a fighter)
 		var mark := ship.position
 		var mark_vel := ship.forward() * ship.speed

@@ -870,7 +870,7 @@ const PIRATE_MODEL := "harkonnen"
 # the pirates' engines: harsh scarlet, four round nozzles (pushed toward orange 2026-12-23 so Karst's crimson fleet lights
 # are not taken for pirates: was 1.0, 0.16, 0.08)
 const PIRATE_ENGINE := {"style": "jet", "col": Color(1.0, 0.26, 0.04), "core": Color(1.0, 0.72, 0.45), "size": 0.4, "len": 4.0,
-	"nozzles": [Vector3(-1.03, 0.69, 3.9), Vector3(1.03, 0.69, 3.9), Vector3(-1.03, -0.69, 3.9), Vector3(1.03, -0.69, 3.9)]}
+	"nozzles": [Vector3(-1.21, 0.68, 3.86), Vector3(1.21, 0.68, 3.86), Vector3(-1.21, -0.8, 3.86), Vector3(1.21, -0.8, 3.86)]}
 const TRADER_MODELS := ["flying_wing_dropship", "twin_hull_gunship", "imperial"]
 # The carriers' fighters (scripts/wing.gd). Shared numbers here; each kind's model is assets/models/fighters/<kind>.glb
 # (tools/build_fighter.py, from art/concept/fighters/01_carrier_fighters.png), drawn `scale` times its size (3-5 m).
