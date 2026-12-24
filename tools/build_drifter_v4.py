@@ -391,6 +391,13 @@ def bevel(ob, w=0.018, angle=28):
     bpy.ops.object.select_all(action="DESELECT")
     ob.select_set(True)
     bpy.ops.object.modifier_apply(modifier=m.name)
+    # the bevel leaves slivers a few mm across where a boolean cut met an edge: fold them away
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=0.0015)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(ob.data)
+    bm.free()
     bpy.ops.object.shade_flat()
 
 
@@ -461,8 +468,271 @@ def mirror_side(pod):
             c.matrix_world = w
 
 
+# ------------------------------------------------------------------ v4 bodies: solid blocks fitted into each other
+# The coordinator's reading of the sheet (2026-12-23): each side hull is several solid bodies, not one skin: a tan
+# front wedge ending aft in a chevron, a dark middle set in under it (the louvred diamond on the side, the triangle
+# from above, the slot forward of it), a larger six-sided rear housing whose front notch grips the middle, a raised
+# shoulder on it beside the centre hull (sloped front with the louvred intake, the upper fin on it), and a dark stern
+# frame with two big trapezoid engine mouths and a louvred vent outboard. The centre hull: nose cap with a dark
+# window, a long tapering back, the cockpit box, a dark louvred deck behind it, a stepped dark stern, the dark chin.
+# Each body is the convex hull of its corner points (large flat panels), cut where another fits into it, with real
+# gaps between. Corners read by hand off the gridded crops; (s, u, z) sheet pixels as above.
+
+GAP = 0.025    # m: the gap left round a body fitted into another
+
+
+def hull(name, pts):
+    """A closed body: the convex hull of corner points, coplanar triangles merged into flat panels."""
+    bm = bmesh.new()
+    for p in pts:
+        bm.verts.new(p if isinstance(p, Vector) else P(*p))
+    bmesh.ops.convex_hull(bm, input=bm.verts)
+    bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(1.0), verts=bm.verts, edges=bm.edges)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    return link(bpy.data.objects.new(name, me))
+
+
+def grown(ob, d):
+    """A copy pushed out along its normals by d m (a cutter that leaves a gap of d)."""
+    c = ob.copy()
+    c.data = ob.data.copy()
+    link(c)
+    bm = bmesh.new()
+    bm.from_mesh(c.data)
+    for v in bm.verts:
+        v.co += v.normal * d
+    bm.to_mesh(c.data)
+    bm.free()
+    return c
+
+
+def cut(ob, cutter, keep=False):
+    return boolean(ob, cutter, "DIFFERENCE", remove=not keep)
+
+
+def ring_at(s, ring, u_out, zt, zb, u0=40.0, u1=166.0, z0=36.0, z1=212.0):
+    out = []
+    for u, z in ring:
+        a = (u - u0) / (u1 - u0)
+        b = (z - z0) / (z1 - z0)
+        out.append((s, u0 + a * (u_out - u0), zt + b * (zb - zt)))
+    return out
+
+
+# The side hull's own section (without the shoulder): inner top, top facet, fin shoulder, outer point (upper,
+# lower), lower facet, vent shoulder, bottom (outer, inner), inner bottom. Back view, u = (180.5 - x) x 0.933.
+HOUSING_RING = [(40, 62), (92, 60), (120, 74), (166, 103), (166, 133), (125, 158), (92, 181), (77, 212), (47, 210),
+                (40, 194)]
+DIAMOND = [(205, 117), (257, 76), (300, 102), (300, 130), (255, 160)]   # side view: the dark middle, (s, z)
+TOP_TRI = [(204, 127), (284, 157), (248, 92)]                          # top view: the middle seen from above, (s, u)
+
+
+def side_bodies():
+    """The right side hull's bodies, parented to an empty Pod_R at the inner edge's middle (its fold pivot)."""
+    parts = {}
+    # front wedge: nose to the chevron (top view (197, u129)-(247, u92)-(225, u43); side view top edge (14,104)-(236,54))
+    w = [(12, 38, 104), (12, 42, 112), (12, 38, 124),
+         *ring_at(18, HOUSING_RING, 61, 101, 132, u0=38), *ring_at(122, HOUSING_RING, 101, 80, 182, u0=38),
+         *ring_at(197, HOUSING_RING, 129.5, 63, 200, u0=38),
+         (225, 38, 56), (247, 92, 62), (240, 92, 186), (228, 38, 186), (236, 60, 54)]
+    wedge = hull("PodWedge_R", w)
+    # rear housing: from the notch to the square stern (outer corner u 166 over s 292-383, in to u 108 at the stern)
+    h = [*ring_at(226, HOUSING_RING, 150, 54, 206), *ring_at(292, HOUSING_RING, 166, 40, 212),
+         *ring_at(383, HOUSING_RING, 166, 38, 212), *ring_at(470, HOUSING_RING, 125, 50, 198),
+         *ring_at(520, HOUSING_RING, 110, 56, 190)]
+    housing = hull("PodHousing_R", h)
+    # dark middle: the side view's diamond, its outer face 0.15 m in from the skins round it, its top the triangle
+    mid_pts = []
+    for s, z in DIAMOND:
+        uo = min(129.5 + (s - 197) * 0.7, 166) - 22   # 0.24 m in from the skins round it
+        mid_pts += [(s, 42, z), (s, uo, z)]
+    for s, u in TOP_TRI:
+        mid_pts.append((s, u - 6, 80))
+    mid = hull("PodMid_R", mid_pts)
+    # the socket the middle sits in, cut from the wedge and the housing; the top triangle opened from above
+    sock = []
+    for s, z in DIAMOND:
+        sock += [(s, 36, z), (s, 190, z)]
+    socket = hull("socket", sock)
+    top = hull("topcut", [(s, u, 78) for s, u in TOP_TRI] + [(s, u, -10) for s, u in TOP_TRI]
+               + [(TOP_TRI[1][0], 200, 78), (TOP_TRI[1][0], 200, -10), (TOP_TRI[0][0], 200, 78), (TOP_TRI[0][0], 200, -10)])
+    for body in (wedge, housing):
+        cut(body, grown(socket, GAP))
+        cut(body, grown(top, GAP))
+    socket_k = grown(socket, 0)
+    bpy.data.objects.remove(socket)
+    bpy.data.objects.remove(top)
+    bpy.data.objects.remove(socket_k)
+    cut(housing, grown(wedge, GAP))
+    # the slot forward of the middle (side view s 137-208, z 108-125): a dark recess in the wedge's outer face
+    slot = hull("slot", [(137, 60, 108), (137, 160, 108), (137, 60, 125), (137, 160, 125),
+                         (210, 60, 106), (210, 170, 106), (210, 60, 127), (210, 170, 127)])
+    slot_in = hull("PodSlot_R", [(139, 60, 109), (139, 96, 109), (139, 60, 124), (139, 96, 124),
+                                 (209, 60, 107), (209, 118, 107), (209, 60, 126), (209, 118, 126)])
+    cut(wedge, slot)
+    # shoulder: the raised block beside the centre hull (back view top (u40-92, z36-46)), sloped front
+    # (side view s 268 low to s 318 high; top view outer front corner further aft), the upper fin on it
+    shoulder = hull("PodShoulder_R", [(266, 40, 64), (292, 118, 76), (316, 40, 38), (330, 92, 48), (334, 118, 64),
+                                      (516, 40, 42), (516, 92, 52), (516, 118, 66), (516, 40, 64), (516, 118, 76)])
+    intake = hull("intake", [(262, 54, 60), (279, 104, 70), (284, 54, 45), (299, 104, 54),
+                             (290, 54, 60), (307, 104, 70), (312, 54, 45), (327, 104, 54)])
+    cut(shoulder, intake)
+    louvre = hull("PodIntake_R", [(285, 56, 58), (299, 102, 68), (303, 56, 47), (316, 102, 56),
+                                  (292, 56, 58), (306, 102, 68), (310, 56, 47), (323, 102, 56)])
+    # stern: a pocket in the housing's back face holding a dark frame (set 0.06 m in), two trapezoid engine mouths
+    # filling it, one over the other (back view), and the louvred vent outboard
+    pocket = hull("pocket", ring_at(508, [(44, 66), (92, 64), (118, 78), (150, 101), (150, 135), (118, 158),
+                                         (92, 178), (78, 200), (50, 198), (44, 186)], 110, 56, 190)
+                  + [(s, u, z) for s, u, z in ring_at(540, [(44, 66), (92, 64), (118, 78), (150, 101), (150, 135),
+                                                            (118, 158), (92, 178), (78, 200), (50, 198), (44, 186)],
+                                                       110, 56, 190)])
+    frame = hull("PodStern_R", [(s - 2, u, z) for s, u, z in ring_at(510, [(46, 68), (92, 66), (118, 80), (148, 102),
+                                                                       (148, 134), (118, 156), (92, 176), (78, 198),
+                                                                       (50, 196), (46, 184)], 110, 56, 190)]
+                 + ring_at(514, [(46, 68), (92, 66), (118, 80), (148, 102), (148, 134), (118, 156), (92, 176),
+                                 (78, 198), (50, 196), (46, 184)], 110, 56, 190))
+    cut(housing, pocket)
+    parts.update(wedge=wedge, housing=housing, mid=mid, slot=slot_in, shoulder=shoulder, intake=louvre, stern=frame)
+    return parts
+
+
+UPPER_MOUTH = [(109, 88), (77, 65), (58, 64), (40, 88), (45, 110), (103, 110)]   # back view, (u, z)
+LOWER_MOUTH = [(109, 132), (45, 132), (40, 152), (66, 180), (103, 165)]
+# the louvred vent outboard: in the housing's aft outer slope (side view s 448-475, z 100-145; back view u 126-152)
+VENT_OUT = [(430, 146, 104), (430, 146, 134), (468, 128, 100), (468, 128, 142)]
+
+
+def mouth(name, outline, s0=500, s1=546, depth=26):
+    """A trapezoid engine mouth: a housing out past the stern with a deep stepped opening you can look into."""
+    cu = sum(u for u, z in outline) / len(outline)
+    cz = sum(z for u, z in outline) / len(outline)
+
+    def scaled(k, s):
+        return [P(s, cu + (u - cu) * k, cz + (z - cz) * k) for u, z in outline]
+    ob = hull(name, scaled(0.92, s0) + scaled(0.95, s1 - 8) + scaled(0.9, s1))
+    hole = hull("hole", scaled(0.62, s1 - depth) + scaled(0.74, s1 + 4))
+    cut(ob, hole)
+    return ob
+
+
+def centre_bodies():
+    parts = {}
+    # the long tapering back: nose to stern, top from the side view's upper line, half width from the top view
+    st = [(12, 18, 100, 136), (47, 27, 78, 166), (122, 33, 60, 176), (228, 35.5, 48, 180), (520, 35.5, 48, 182),
+          (540, 30, 56, 178)]
+    pts = []
+    for s, hu, zt, zb in st:
+        for a, b in CORE_RING:
+            pts.append((s, a * hu, zt + b * (zb - zt)))
+    core = hull("Hull", pts)
+    # nose cap: the front 0.5 m as its own cap with a dark window on its upper face (front view: z 85-110)
+    cap = hull("HullNose", [(0, -6, 109), (0, 6, 109), (0, -6, 118), (0, 6, 118),
+                            *[(s, a * hu * 1.04, zt - 2 + b * (zb - zt + 2)) for s, hu, zt, zb in st[:2]
+                              for a, b in CORE_RING]])
+    cut(core, grown(cap, GAP))
+    win = hull("HullNoseGlass", [(16, -12, 98), (16, 12, 98), (40, -20, 82), (40, 20, 82),
+                                 (18, -12, 102), (18, 12, 102), (42, -20, 86), (42, 20, 86)])
+    # the dark chin under the nose (side view s 30-150, z 165-200), part of the hull
+    chin = hull("HullChin", [(34, -16, 160), (34, 16, 160), (40, -14, 182), (40, 14, 182),
+                             (150, -30, 172), (150, 30, 172), (150, -26, 205), (150, 26, 205),
+                             (60, -26, 200), (60, 26, 200)])
+    # cockpit box (top view s 250-395, side view top z 25), sloped front with the glass
+    box = hull("HullBox", [(250, -24, 50), (250, 24, 50), (272, -22, 27), (272, 22, 27),
+                           (392, -24, 26), (392, 24, 26), (392, -26, 50), (392, 26, 50)])
+    glass = hull("HullBoxGlass", [(253, -18, 47), (253, 18, 47), (267, -17, 29), (267, 17, 29),
+                                  (290, -17, 26), (290, 17, 26), (290, -18, 46), (290, 18, 46)])
+    # dark louvred deck behind it (top view s 395-520), set down between the hull's rails
+    deck_cut = hull("deckcut", [(396, -27, 40), (396, 27, 40), (520, -27, 40), (520, 27, 40),
+                                (396, -27, 10), (396, 27, 10), (520, -27, 10), (520, 27, 10)])
+    cut(core, deck_cut)
+    deck = hull("HullDeck", [(398, -25, 46), (398, 25, 46), (518, -25, 46), (518, 25, 46),
+                             (398, -25, 58), (398, 25, 58), (518, -25, 58), (518, 25, 58)])
+    # stepped dark stern (back view: the centre column dark, in steps)
+    stern = hull("HullStern", [(518, -30, 54), (518, 30, 54), (518, -30, 180), (518, 30, 180),
+                               (534, -27, 60), (534, 27, 60), (534, -27, 176), (534, 27, 176)])
+    stern2 = hull("HullStern2", [(532, -20, 70), (532, 20, 70), (532, -20, 168), (532, 20, 168),
+                                 (546, -18, 76), (546, 18, 76), (546, -18, 162), (546, 18, 162)])
+    parts.update(core=core, cap=cap, win=win, chin=chin, box=box, glass=glass, deck=deck, stern=stern, stern2=stern2)
+    return parts
+
+
+DARK = ("Mid", "Slot", "Intake", "Stern", "Glass", "Chin", "Deck", "Vent", "Bell")
+
+
+def material(dark):
+    name = "dark" if dark else "hull"
+    m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    m.diffuse_color = (0.16, 0.16, 0.17, 1) if dark else (0.62, 0.60, 0.56, 1)
+    return m
+
+
+def bodies():
+    side = side_bodies()
+    centre = centre_bodies()
+    fin_u = slab("Fin_UR", [P(355, 101, 56), P(465, 101, 56), P(462, 134, 3), P(430, 134, 3)], 0.07)
+    fin_l = slab("Fin_LR", [P(353, 112, 174), P(452, 112, 174), P(464, 168, 222), P(448, 168, 222)], 0.07)
+    bell_u = mouth("Bell_UR", UPPER_MOUTH)
+    bell_l = mouth("Bell_LR", LOWER_MOUTH)
+    vent = hull("PodVent_R", [(s - 2, u - 14, z) for s, u, z in VENT_OUT] + [(s - 2, u - 4, z) for s, u, z in VENT_OUT])
+    cut(side["housing"], hull("ventcut", [(s, u - 8, z) for s, u, z in VENT_OUT] + [(s + 4, u + 20, z) for s, u, z in VENT_OUT]))
+    belly = ring_loft("Belly", [[P(232, -33, 176), P(232, 33, 176), P(232, 28, 196), P(232, -28, 196)],
+                                [P(300, -33, 176), P(300, 33, 176), P(300, 29, 219), P(300, -29, 219)],
+                                [P(398, -33, 176), P(398, 33, 176), P(398, 29, 219), P(398, -29, 219)],
+                                [P(410, -33, 176), P(410, 33, 176), P(410, 29, 206), P(410, -29, 206)]])
+    every = list(side.values()) + list(centre.values()) + [fin_u, fin_l, bell_u, bell_l, vent, belly]
+    for ob in every:
+        ob.data.materials.append(material(any(k in ob.name for k in DARK)))
+        bevel(ob, 0.008 if ("Fin" in ob.name or "Glass" in ob.name) else 0.016)
+    pivots = {fin_u: (P(355, 101, 56) + P(465, 101, 56)) / 2, fin_l: (P(353, 112, 174) + P(452, 112, 174)) / 2,
+              bell_u: P(500, 75, 88), bell_l: P(500, 75, 150), belly: P(232, 0, 176)}
+    for ob, p in pivots.items():
+        set_origin(ob, p)
+    pod = link(bpy.data.objects.new("Pod_R", None))
+    pod.location = P(300, 38, 121)
+    bpy.context.view_layer.update()
+    for ob in list(side.values()) + [fin_u, fin_l, bell_u, bell_l, vent]:
+        w = ob.matrix_world.copy()
+        ob.parent = pod
+        ob.matrix_world = w
+    bpy.context.view_layer.update()
+    mirror_tree(pod)
+    return centre["core"]
+
+
+def mirror_tree(root):
+    """The port side: a mirrored copy of root and everything under it, names _R -> _L."""
+    M = Matrix.Scale(-1, 4, (1, 0, 0))
+    made = {}
+    for ob in [root] + list(root.children_recursive):
+        c = ob.copy()
+        if ob.data is not None:
+            c.data = ob.data.copy()
+            c.data.transform(M)
+            c.data.flip_normals()
+        c.name = ob.name[:-1] + "L"
+        link(c)
+        c.parent = None
+        made[ob.name] = c
+    for name, c in made.items():
+        c.matrix_world = M @ bpy.data.objects[name].matrix_world @ M
+    bpy.context.view_layer.update()
+    for name, c in made.items():
+        src = bpy.data.objects[name]
+        if src.parent is not None:
+            w = c.matrix_world.copy()
+            c.parent = made[src.parent.name]
+            c.matrix_world = w
+
+
 def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    if STAGE == "panels":
+        return panels()
+    if STAGE == "all":
+        return bodies()
     if STAGE == "vhull":
         core, pod = body()
     elif STAGE == "loft":

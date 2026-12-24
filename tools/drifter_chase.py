@@ -8,22 +8,18 @@ out = sys.argv[sys.argv.index("--") + 1]
 os.makedirs(out, exist_ok=True)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sc = bpy.context.scene
-v4 = [o for o in sc.objects if o.type == "MESH"]
 before = set(sc.objects)
+v4_roots = [o for o in before if o.parent is None and o.type in ("MESH", "EMPTY")]
 bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, "assets", "models", "ships", "dune_ship.glb"))
 old = [o for o in sc.objects if o not in before]
-roots = [o for o in old if o.parent is None]
-for o in roots:
-    o.location.x += 4.6          # the present model to the right, the same size (6 m)
-for o in v4:
+for o in old:
     if o.parent is None:
-        o.location.x -= 4.6 if o.name not in ("Pod_L", "Pod_R") else 0
-for o in v4:                     # the side hulls carry their own pivots: move them with the rest
-    if o.parent is None and o.name in ("Pod_L", "Pod_R"):
-        o.location.x -= 4.6
+        o.location.x += 4.6      # the present model to the right, the same size (6 m)
+for o in v4_roots:               # v4 to the left (the side hulls are empties carrying their parts)
+    o.location.x -= 4.6
 sc.render.engine = "BLENDER_WORKBENCH"
 sc.display.shading.light = "STUDIO"
-sc.display.shading.color_type = "SINGLE"
+sc.display.shading.color_type = "MATERIAL"
 sc.display.shading.single_color = (0.72, 0.70, 0.66)
 sc.display.shading.show_cavity = True
 sc.display.shading.cavity_type = "BOTH"

@@ -2,6 +2,7 @@
 # that part's own skin an even number of times (blender-models skill). Prints BAD counts per part.
 #   blender -b art/ship/fleet/dune_ship/v4/dune_ship_v4.blend --python tools/drifter_winding.py
 import bpy, bmesh
+from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 bad_all = 0
@@ -18,16 +19,19 @@ for ob in bpy.context.scene.objects:
     for f in bm.faces:
         if f.calc_area() < 1e-7:
             continue
-        o = f.calc_center_median() + f.normal * 1e-4
-        hits = 0
-        p = o
-        for _ in range(50):
-            loc, nrm, idx, dist = tree.ray_cast(p, f.normal)
-            if loc is None:
-                break
-            hits += 1
-            p = loc + f.normal * 1e-4
-        if hits % 2:
+        odd = 0
+        for jit in ((0, 0, 0), (0.013, -0.021, 0.017), (-0.019, 0.011, -0.023)):   # a ray through an edge counts twice: try three
+            d = (f.normal + Vector(jit)).normalized()
+            p = f.calc_center_median() + f.normal * 1e-4
+            hits = 0
+            for _ in range(50):
+                loc, nrm, idx, dist = tree.ray_cast(p, d)
+                if loc is None:
+                    break
+                hits += 1
+                p = loc + d * 1e-4
+            odd += hits % 2
+        if odd >= 2:
             bad += 1
     print("WIND", ob.name, len(bm.faces), "bad", bad)
     bad_all += bad
