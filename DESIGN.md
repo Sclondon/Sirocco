@@ -1,4 +1,7 @@
-# Sirocco design (first playable)
+# Sirocco design
+
+The rules, numbers and the user's words, in the order they were made: **later ones usually replace
+earlier ones, and where two disagree the code is right**. Trading, fuel, shields, factions and starts are in "Card trading". How things are built is in `docs/notes/`.
 
 ## The user's direction (their words)
 
@@ -22,15 +25,18 @@
   drive to travel far distances that you have to activate and should leave a trippie "wake" through the interstellar
   medium like rhat scene in interstellar or star trek beyond" (2026-12-20).
 
-So: ships are spaceships (no boat hulls, no sails); gameplay first with placeholder looks; the map is several solar
-systems you travel between; no rings on planets; no dust storms.
+So: ships are spaceships (no boat hulls, no sails); gameplay first, looks after; the map is several solar systems you
+travel between; no dust storms. (No rings on planets was replaced 2026-12-21: "we need more ringed planets and some ice
+giants like uranus and neptune".)
 
 ## Everything below is Claude's pick, not confirmed by the user
 
 ### Loop
 - A run is 150 days. Days pass while flying (one day per 4 s of flight) and one day per dock. Score: net worth at
-  the end (gold + cargo at base price). Best score kept on the device.
-- Start at Zahra with 600 gold, a 20-unit hold, 100 hull, docked.
+  the end (gold, cards at base value, the tank, half the hull's price), more if your side takes the throne ("Your
+  side" below). Best score kept on the device.
+- Start docked at the world you pick, in the ship you pick, with a small hand of cards ("Starts" below; 650 gold,
+  evened by start).
 
 ### The map: the Milky Way, twelve houses, the throne and Sol (2026-12-21)
 The user (2026-12-21): "Lets have 12 systems that make up the great houses and an imperial world. Earth and our
@@ -56,8 +62,8 @@ destination are on the one plane, at d x cos b; the real height is not drawn. To
 apart and reaches clear, the map is 1.1x larger (`Data.GAL_CORE` 3520, the galaxy's haze square scaled to match:
 `HAZE_MID` 1210, `HAZE_HALF` 5610), twelve systems moved to new real objects, and nine names traded places so each
 faction's houses lie near its seat (a name keeps its planets, house, stock and danger; the place keeps the real
-object and the star). The four spice worlds, one per faction: Ochre (Rusk), Ember (now at Aurelline), Cerule (now
-at Lirr) and Carmine (new, at Sable, Karst's). Still nearer a rival seat than their own: Astrel (Ossuren 2544
+object and the star). The four spice worlds, one per faction: Ochre (Rusk), Ember
+(now at Aurelline; renamed Amaranth), Cerule (now at Lirr) and Carmine (new, at Sable, Karst's; renamed Solferine). Still nearer a rival seat than their own: Astrel (Ossuren 2544
 against Karst 2852) and Aurelline (Vael 3013 against Nacre 3185); no real place within the rules fixes those.
 The galaxy keeps the old middle layer's look (the top 25 under the plane, the bulge through it); the deep stars and
 lower haze sheets made for the lower layer are gone. Real objects and the trade are Claude's picks.
@@ -69,7 +75,7 @@ system 420 to 820. `WORLD_EDGE` 6900 from Sgr A*. The real name shows small on t
 | 0 | Ossuren (home) | Rho Cassiopeiae (yellow hypergiant) | Zahra, Ennedi |
 | 1 | Vael | NGC 3603 (young massive cluster) | Nefta, Kesh, Ourika |
 | 2 | Karst | Westerlund 1 (red supergiant W26) | Siwa, Tamar |
-| 3 | Aurelline | NGC 2298 (globular) | Dakhla, Hadra, Ember (spice world) |
+| 3 | Aurelline | NGC 2298 (globular) | Dakhla, Hadra, Amaranth (spice world) |
 | 4 | Nacre | Sh2-269 (Perseus arm) | Corvel, Brisk (no port) |
 | 5 | Rusk | G097.53+03.18 (Outer arm) | Ochre (spice world), Tallow (gas, no port; moon Sennet) |
 | 6 | Astrel | W51 (pair) | Vesper, Grail |
@@ -78,7 +84,7 @@ system 420 to 820. `WORLD_EDGE` 6900 from Sgr A*. The real name shows small on t
 | 9 | Lirr | NGC 5286 (globular) | Cinder, Mire (no port), Cerule (spice world) |
 | 10 | Rhime | Eta Carinae (pair) | Glacis, Pale (gas, no port; moon Sleet, no port) |
 | 11 | Solenne | G075.29+01.32 (Outer arm) | Mirage |
-| 12 | Sable | G031.24-00.11 (Perseus arm) | Shroud, Carmine (spice world) |
+| 12 | Sable | G031.24-00.11 (Perseus arm) | Shroud, Solferine (spice world) |
 | 13 | Sol | the Sun | Mercury, Venus, Earth (Moon), Mars, Jupiter (Io, Europa, Ganymede, Callisto), Saturn (Titan), Uranus, Neptune |
 | 14 | Ivren | IC 1257 (globular) | Halde, Wenna |
 | 15 | Calder | NGC 5634 (globular) | Brae, Tolt |
@@ -94,18 +100,21 @@ system 420 to 820. `WORLD_EDGE` 6900 from Sgr A*. The real name shows small on t
 
 Sol is scaled to game distances (orbits 200-760, Jupiter 74 and Earth 30 across in radius, not true ratios) and uses
 real names and looks: Earth's map by latitude (green tropics, desert belts, forest, tundra, ice caps; `kind` "earth"),
-Jupiter's bands with the Great Red Spot, Neptune's dark spot, Venus under cloud, Titan in orange haze. Saturn keeps
-its ring (`ring` in its row; the coordinator's call, 2026-12-21: the user's "no rings" was for the made-up planets):
-a flat band baked in `assets/planets/ring.png` on the additive material the haze and ship effects use (no new shader).
+Jupiter's bands with the Great Red Spot, Neptune's dark spot, Venus under cloud, Titan in orange haze. Saturn has
+its ring (`ring` in its row), and since 2026-12-21 so do some made-up giants:
+a flat alpha-blended band, each with its own baked `<name>_ring.png` (no new shader).
 
 **Moons** (`parent` in a `Data.PLANETS` row; `angle` and `orbit` are round the planet): orbited with the full sphere
 orbit, docked at if they have a port, shrunk and grown with their system. The orbit catches the NEAREST body whose
 reach the ship is in, and leaving a moon heads out away from its planet, so it never drops the ship into the planet's
 orbit; catch zones are at least 25 apart. **Scenery moons** (`scenery`: radius, distance, tilt, angle, which moon's
 map) are small spheres on tilted orbits out of the plane, children of their planet: no catching, labels or collision.
-Jupiter, Saturn, Tallow, Regalia and Pale have them. **Ports**: 51 of the 68 bodies (every world of the eleven systems off the house list has a port) (`market`, default true;
+Jupiter, Saturn, Tallow, Regalia and Pale have them. **Ports**: 53 of the 69 bodies (every world of the eleven systems off the house list has a port) (`market`, default true;
 `Data.markets()`); docking, traders and the bot use only those. Small moons' maps bake at 512 (`res`). Planet maps are
-loaded only while their system is drawn (`Models.set_maps`, from `Main._scale_systems`), so a phone never holds all 68.
+loaded only while their system is drawn (`Models.set_maps`, from `Main._scale_systems`), so a phone never holds them all.
+
+The table below is from the goods market (2026-12-21), before cards: `Data.PLANETS` is the truth. Parts are gone, and Salt,
+Labor, Organics and Xenon are not in it; Ember is Amaranth now, at Aurelline, and Cerule is at Lirr.
 
 | System | Port | Cheap (made there) | Dear (wanted) |
 | --- | --- | --- | --- |
@@ -144,6 +153,9 @@ No port wants what another port of its own system makes, so the money is in the 
 planets, looks, places and trades are Claude's picks.
 
 ### Spice is fuel; three spice worlds (2026-12-21)
+**Mostly replaced 2026-12-23** by "Fuel is spice cards" and "The spices" below: four spice worlds, gold buys no fuel,
+only folding burns it, and running dry only means no fold. Still true: the price by distance from the source
+(`Data.SPICE_CURVE`), and one tank with one number. What follows is the first version.
 The user (2026-12-21): "Spice should work as gas for ships and there's should only be 3 spice planets in the galaxy
 (desert planets of different exotic colors orange, magenta, blue iridescent)". Spice is made only on **Ochre** (Rusk,
 Aldebaran: deep orange ergs, an ex-raider house's capital), **Ember** (Solenne, Deneb, far west: magenta) and
@@ -180,11 +192,11 @@ shimmer is in the map, no shader change.
 - The smoke bot fills its tank at every port and is never left dry.
 Numbers are Claude's picks.
 
-Base prices: Water 24, Spice 140, Ore 45, Silk 95, Parts 75, Glass 60, Relics 240, Rose 250, Azure 420. Cheap is about 0.55x, dear about
-1.75x. Each planet's price per good also has a factor that drifts back toward 1 and wanders a little each day; each
-unit bought raises it 2.5%, each unit sold lowers it the same (so buying and selling in one port gains nothing).
-The star chart opens on all fourteen systems (stars, planets as dots, days away, the goods visited ports sell
-cheap); tap a system to zoom in on its planets and moons (the real star's name small under it), tap one to set course.
+Base prices are `Data.GOODS` (Water 24 to Relics 225, the spices from 250 up). Cheap is about
+0.55x, dear about 1.75x. Each planet's price per good also has a factor that drifts back toward 1 and wanders a little each day; each
+card bought raises it 6% (`RunState.CARD_STEP`), each card sold lowers it the same.
+The star chart is the real galaxy seen from above (`docs/notes/star-chart.md`): tap a system to zoom in on its planets and
+moons, tap one to set course.
 
 ### Distant systems shrink; a galaxy below (the user's ask, numbers Claude's)
 Each system is drawn shrunk about its star by the ship's distance from that star: true size within 650 units
@@ -202,8 +214,10 @@ below the flight plane (was 2400, then 650). A yellow-white bulge, five spiral a
 stars, warmer and denser toward the core, coloured haze along the arms. Depth and brightness are on the dev panel.
 
 ### Shipyard
-Four upgrades, four levels each: hold (+15 units), hull (+40), engine (+9 speed from 40), guns (+6 damage, faster
-fire). Costs rise from about 400-600 to about 3600-4800. Repair costs 2 gold per hull point.
+Component levels (`Data.UPGRADE_COSTS`): hold (+1 card, only the first level counts), shield (+25 and a faster recharge), engine (+9
+speed), guns (+6 damage, faster fire), tank (+6), four levels each; costs rise from about 400-600 to about
+3,400-4,800. There is no hull and no repair (2026-12-23). They are sold in the ship viewer while docked, opened
+from the shipyard page's ship key (missing in release 5, back 2026-12-24: `docs/notes/ships.md` "The ship viewer").
 
 ### Shipyard: modular ships (the user's ask, 2026-12-22; the system and every number Claude's pick)
 The user: "a separate system where we can build modular space ships (still in this style), with real components like
@@ -334,12 +348,24 @@ start, and `shipyard/*` is in the web export's exclude filter. Open `res://shipy
   - Engines are meant for rear sockets only (the plume points aft).
 
 ### Hulls (the fleet in play: which ship is the player's is the user's call, the rest Claude's)
-The player starts in the user's top-left ship (Drifter). A third shipyard tab lists every hull as a small turning
-model, its four stats as bars (with the upgrades you own) and its price. Upgrades stack on the hull's base values
+The first ship was the user's top-left one (Drifter); now you pick a start ship ("Starts" below). The ships page shows one
+hull at a time, its stats against yours and its price. Upgrades stack on the hull's base values
 and carry over to a new hull; the hull you leave is taken back at half its price (so the button shows the price less
-that); cargo comes with you, and a hull whose hold is too small for it shows its hold in red and cannot be bought;
-damage carries over as a share. Net worth counts the hull you fly at its trade-in value, so buying one does not
+that); cargo comes with you, and a hull whose hold is too small for it cannot be bought. Net worth counts the hull you fly at its trade-in value, so buying one does not
 sink the score. In-game names are original (no film or book names).
+
+**Now** (`Data.HULLS`, `RunState.HOLD_CARDS`, `PART_SLOTS`; the first table under it is history):
+
+| Hull | Hand | Shield | Speed | Tank | Guns | Part slots | Fighters | Price |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Drifter | 7 | 50 | 40 | 10 | 10 | 3 | 0 | 1,500 |
+| Lancer | 7 | 60 | 42 | 10 | 18 | 2 | 0 | 1,500 |
+| Mantle | 8 | 50 | 38 | 12 | 8 | 2 | 2 | 1,500 |
+| Veil | 6 | 40 | 52 | 12 | 12 | 3 | 0 | 1,500 |
+| Barge | 11 | 100 | 30 | 24 | 8 | 5 | 6 | 12,000 |
+| Regent | 10 | 100 | 50 | 18 | 16 | 5 | 4 | 16,000 |
+
+The first version (2026-12-20):
 
 | Hull | Model | Hold | Hull | Speed | Guns | Price |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -351,55 +377,56 @@ sink the score. In-game names are original (no film or book names).
 | Veil | 06 | 22 | 180 | 58 | 14 | 9000 |
 | Regent | 07 | 55 | 200 | 50 | 16 | 13000 |
 
-Mantle is the first step up in hold; Lancer the fighter; Barge and Wheel the big slow haulers; Veil the fast one
-with a small hold (it took the scout's place when the ornithopter was dropped); Regent good at everything and dear.
-Pirates fly 05 (the dark ribbed one), never for sale; traders one of 03, 04 or 07 at random, flying their routes. The chase camera sits further back for bigger hulls, and bigger
+Mantle has a card more and two fighters; Lancer is the fighter; Barge the big slow hauler; Veil the fast one with a small
+hold; Regent good at everything and dear. The Wheel is not a ship any more: its model is the highliners' tube.
+Pirates fly 05 (the dark ribbed one), never for sale; traders one of 03, 04 or 07, flying their routes. The chase camera sits further back for bigger hulls, and bigger
 hulls are a little easier to hit.
 
 ### Encounters: ships met out there (the user's call; placement and numbers Claude's)
+(How it works now: `docs/notes/encounters-and-talk-box.md`, `docs/notes/traffic.md` and `docs/notes/piracy-and-fights.md`. The
+traders are the lane traffic's, wrecks are the derelicts, and there is no hull.)
 The user (2026-12-20): "The events shouldnt just randomly pop up, you should have to run into the pirates, traders
 etc going about their business". So there is no timer or random roll any more: pirates, traders and wrecks are out
 in the world (`scripts/traffic.gd`), and an encounter starts only when the ship actually meets one.
-- **Around the player:** ships are made 520-820 units away (mostly ahead) and removed past 1150; at most 2 pirate
-  groups, 4 traders and 2 wrecks at once. Each is seen from afar by a soft glow in its engine colour (red pirates,
+- **Around the player:** pirate ships are made 840-1100 units away (mostly ahead) and removed past 1250; at most 2
+  groups at once. Each is seen from afar by a soft glow in its engine colour (red pirates,
   amber traders) that keeps a few pixels on screen however far it is.
 - **Pirate groups** turn up about every 10-16 s, kept or not by the danger where they would be: 1.4 on the lanes
   between systems, 1 in other open space, 0.4 inside other systems, 0.12 in the home system, times up to 1.6 for a
   valuable hold. Half the time on a lane they patrol up and down it, otherwise they lurk round a spot.
   They see the ship within 240, come for it (a skull toast says so), and the card opens when they are within 75.
   Outrun them past 520 and they go back to their beat for 20 s.
-- **Traders** fly real routes between two planets at 34 a second, wait 5-10 s at the far planet, then set off for
-  another. Fly within 45 (times the hull's size) of one and it hails you, once a leg.
-- **Wrecks** drift where they were lost, about every 18-30 s half the time.
+- **Traders** are the 48 real ones of the lane traffic ("Lane traders are real traders" below). Fly up to one on purpose
+  and it hails you (`Traffic.may_hail`).
+- **Wrecks** are the derelicts with their distress signals: five in the galaxy at a time, some of them traps.
 - **Nothing starts** during a fold (you fold past ships; dropping out next to one is fine), in a planet's orbit (pirates
   hunting the ship hold off just outside it and wait), or during another card or fight.
 - The dev panel's pirates / wreck / trader buttons still make one meet the ship at once.
-- **Pirates** (most likely, more so the more cargo is carried): 1 ship, up to 3 later in the run, stronger by day.
+- **Pirates** (most likely, more so the more cargo is carried): 2 ships, 3 from day 40, stronger by day.
   When they reach the ship their leader speaks (the encounter box): pay them off (about 12% of net worth), fight, or
   fold away (needs the fold drive and spice). They chase, lead their shots and fire when lined up;
   outrun them (past about 450 units) or shoot them down for gold.
-- **Wreck**: fly into it and the narrator describes it: board it for a few units of a random good and some gold, or
-  leave it (it is not asked again).
-- **Trader**: when hailed, its captain (in their house's voice) offers goods at about half base price, or to buy all
-  of one good you carry at about 1.5x base.
+- **Wreck**: no box: fly into the card turning beside it to take it.
+- **Trader**: when hailed, its captain (in their house's voice) shows a real hand to buy from and sell to, two cards a
+  meeting.
 - **Words**: every line is in `scripts/encounter_lines.gd`, several variants each so repeats differ; plain, dry, a
   bit strange, at most three short sentences (Claude's words).
-- Hull at zero is not the end: all cargo is lost, five days pass and the ship is towed to the nearest planet with
-  30% hull.
+- Hit with the shield down is not the end: the hand goes to the pirates or burns, five days pass and the ship is towed
+  to the nearest port ("Shields are all" below).
 
 ### Fold drive: a second travel mode (the user's ask and call; the details are Claude's picks)
 The user: "it should just be a different travel mode no rules" (2026-12-20, after not following the first set of
-rules). A spiral button above the fire button (or F) switches it on and off; the name "skein drive" is only used in
-these notes, the game shows just the symbol.
-- **Any time, anywhere** the ship is flying: inside systems, near planets, with pirates about. The button is always
-  live. A tap: a half-second charge-up, then 8 times the ship's top speed. Another tap drops out at once.
+rules). The fold lever on the desk (or F) switches it on and off; the name "skein drive" is only used in these notes.
+- **Any time, anywhere** the ship is flying with fuel in the tank: inside systems, near planets, with pirates about. A
+  tap: a half-second charge-up, then 8 times the ship's top speed. Another tap drops out at once.
 - **Steering** works while folding. With a course set roughly ahead, the ship steers itself to it until you steer.
 - **Drops out by itself** on reaching the course planet (so it never overshoots), just short of any planet or star
   straight ahead (so it never folds into one), and at the edge of the map.
 - **Days** pass by distance, as if the ship had cruised the same way at full speed: it is travel time, so the
   150-day economy is unchanged.
 - **Encounters** don't start mid-fold: you fold past ships, and can drop out next to one.
-- **Wake:** the user (2026-12-20): "The jump drive shouldnt be a tunnel but a wake like the boats in gulp", then "The
+- **Wake** (the looks below were replaced: since 2026-12-23 the wake is only bent space, a screen distortion with no
+  light or lines of its own; `docs/notes/fold-and-wake.md`): the user (2026-12-20): "The jump drive shouldnt be a tunnel but a wake like the boats in gulp", then "The
   wake should be left in like the galaxy soup medium". So the tunnel, ribbons and edge streaks are gone (their
   textures retired, unused), and the wake is the galaxy itself, the cloud of stars and haze just under the plane,
   stirred like water behind a boat. The ship leaves a trail of places (`Galaxy.stir`, up to 64, one every 26 units);
@@ -451,7 +478,7 @@ long tubes). What we picked, from the coordinator's brief:
 - **Paying**: the first time in a run, the keeper hails as you line up for a mouth (within 260): "Pay N" or "Turn
   away" in the encounter box. After that, flying through pays by itself at the crossing (the plane halfway down) with
   a "-N" note. Once a passage: turning round inside, or back through before leaving both tubes, is free; backing out
-  before the plane costs nothing. No sound (the game has none yet).
+  before the plane costs nothing. No sound of its own.
 - **Can't pay, or turned away**: the plane is a dim red field (the portal shader's `shut`), solid like the walls;
   the keeper says so in a short note and the ship glances off it. Turning away also brings the ship about. The fold
   drive drops out short of a tube as before, so nobody is trapped; the long way is always open. Other ships pass
@@ -511,12 +538,13 @@ the pirates' red; each bolt has a white-hot core, a flash at the gun, and on a h
 shimmer on the shield of whatever was hit.
 
 ### Controls and screens
-Phone portrait first. Steering stick, throttle lever (stays put), hold-to-fire button, fold drive button (a second travel mode), dock button
-when near a planet, star chart. Keys are extra shortcuts. Symbols over words; numbers where they are needed.
+Phone portrait first. A 3D desk along the bottom: the stick steers and thrusts, the fold lever, hold-to-fire, the radar
+glass (which becomes the dock key when you can dock), a leave plate in orbit, chart, overlay and ship keys, money and
+cards on the left panel, fuel on the right, the shield over the radar (`docs/notes/console.md`). Keys are extra
+shortcuts. Symbols over words; numbers where they are needed.
 
 ### Placeholders to replace
-Planet, wreck and star looks (Godot primitives; the ships are the user's fleet models now); the UI's drawn symbols and plain dark
-panels (to be concepted when the look is set); the name Sirocco and the system and planet names.
+The name Sirocco and the system and planet names.
 
 ### Card trading (branch `cards`, milestone 1; the user's asks, the rules and numbers Claude's picks)
 The user (2026-12-23): "i think it might be interesting to turn trading into a card game rather than pure money",
@@ -527,7 +555,7 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
 - **Rank is the commodity**, common to rare (`Cards.RANK_GOOD`): 2 Water, 3 Labor, 4 Salt, 5 Ore, 6 Glass, 7 Silk,
   8 Organics, 9 Xenon, 10 Relics, J Ochre, Q Amaranth, K Cerule, A Solferine; the joker is contraband (the final deck,
   2026-12-23; then "Get rid of grain": Labor, crews for hire, is row 10 where Grain was, the 3 at the 3's old price,
-  Salt the 4 at the 4's). Salt, Labor, Organics and Xenon are `Data.GOODS` rows 9-12. The goods' bases climb about 1.3x a rank (Water 24 to Relics 560); a card
+  Salt the 4 at the 4's). Salt, Labor, Organics and Xenon are `Data.GOODS` rows 9-12. The goods' bases climb about 1.3x a rank (now Water 24 to Relics 225 and Solferine 560); a card
   is a lot of `Cards.LOT` (2.5) crates at the port's price, so a Drifter's 8 cards carry what its 20 crates did.
   A card feels a port's cheap or dear lean only to the power `RunState.LEAN_POW` (0.5: cheap 0.74, dear 1.32), so a
   plain cheap-to-dear haul is about 1.8x and sets are the big money. Each card bought or sold moves its good's price
@@ -595,9 +623,9 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   (burns at 0.85). The bots fold with a spice card that makes no pair and buy none just to fold (`BUY_SPICE`); measured (16 runs a side):
   captains burn 1-2 a run, careless ones 1-1.5, and folding every long leg would take 2-4 tanks a run, about an Ochre
   every 20-25 days (`tools/card_sim.gd` SPICE line).
-- **The hold** is counted in cards (`RunState.HOLD_CARDS`: Drifter 8, Veil 8, Lancer 10, Mantle 12, Regent 14, Barge
-  18), +1 a hold upgrade.
-- **Hull prices** (raised for the card economy): Mantle 4,000 (was 2,500), Lancer 6,000 (3,500), Barge 20,000
+- **The hold** is counted in cards (`RunState.HOLD_CARDS`: Drifter 7, Lancer 7, Mantle 8, Veil 6, Regent 10, Barge 11), +1
+  for the one hold upgrade, never more than 12 (`HAND_MAX`).
+- **Hull prices** (history; the table under "Hulls" is now): Mantle 4,000 (was 2,500), Lancer 6,000 (3,500), Barge 20,000
   (6,000), Veil 18,000 (9,000), Regent 32,000 (13,000).
 - **Bots** (`tools/card_sim.gd`, 10 runs of 150 days, flying by distance with spice, no gates or pirates; net worth
   starts ~1,380 with the tank). The "captain" is the sensible player the numbers are tuned for (remembers tables, buys
@@ -630,21 +658,19 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
     course to that port (`RunState.first_port`, `Main.start_run`). Buy the match, sell the pair at the next port.
     Bots' first set sale: captain day 7 (28 s), hauler day 11.
   - **Parts** (`Cards.PARTS`, `RunState.parts`, `offers`, `buy_part`, `sell_part`, `mods`): fitted in part slots by
-    hull (`RunState.PART_SLOTS`: Drifter 2, Veil 3, Lancer 3, Mantle 3, Barge 4, Regent 5), bought at ports (as many
+    hull (`RunState.PART_SLOTS`: Drifter 3, Veil 3, Lancer 2, Mantle 2, Barge 5, Regent 5), bought at ports (as many
     on offer as the port's development, changing every 12 days; tier 1 anywhere, 2 at developed ports, 3 at the most
     developed; charters only in their faction's space), sold back for half. As they read in the game:
-    Spice Feeder 1,200 "Spice cards burn for half again as much fuel"; Ace Wheel 1,500 "Relics also count as 1 in
-    runs"; Haggler 3,000 "Cards cost 15% less"; Fence 4,000 "Single cards x1.25"; Collector 4,000 "Flushes from 3
-    cards" (Flush of 3, x1.8); Ossuren / Vael / Karst / Nacre Charter 4,500 "<house> sets and singles x1.3"; Open
-    Berths 8,000 "+0.1 on every set for each empty berth"; Broker 9,000 "+0.5 on every set"; Spice Mill 12,000
-    "Sets of spices x1.5"; Reliquary 14,000 "+0.5 on a set for each Relic in it"; Twin Mirror 18,000 "Pairs pay as
+    Spice Feeder 1,200 "Spice cards burn for half again as much fuel"; Ace Wheel 1,500 "Aces also count as 1 in runs"; Haggler 3,000 "Cards cost 15% less"; Fence 4,000 "Single cards x1.25"; Collector 4,000 "Flushes from 3
+    cards" (Flush of 3, x1.8); Ossuren / Vael / Karst / Nacre Charter 4,500 "<house> sets and singles x1.3"; Open Berths 8,000 "+0.25 on every set for each empty berth"; Broker 9,000 "+0.5 on every set"; Spice Mill 12,000
+    "Sets of spices x1.5"; Reliquary 14,000 "+0.5 on a set for each 10 in it"; Twin Mirror 18,000 "Pairs pay as
     three of a kind"; Patron's Ear 25,000 "Wants pay x3". Each shows as a step in the sale's sum.
   - **Great-house demands** (`RunState.demands`, `NEEDS`, `_tick_demands`, `demand_text`, `seat_port`): the four
     factions and the throne post up to 2 at once, one every 9 days (4 after one is met), each open 25 days: three of a
     kind, a pair or more of a named good, a run of 4, a flush of the faction's suit, a set of spices or a full house,
     sold at the poster's seat. Prize 1,200-4,000 by need, grown by 1 + day/40 (so x4.75 at day 150). `quote` adds the
     prize to the deal (`demand`, `prize`); `met` keeps the record.
-  - **Hull prices** now Mantle 9,000, Lancer 7,500, Barge 30,000, Veil 20,000, Regent 40,000; start gold 650 (was 800).
+  - **Hull prices** then Mantle 9,000, Lancer 7,500, Barge 30,000, Veil 20,000, Regent 40,000; start gold 650 (was 800).
   - **Bots after milestone 2** (12 runs; the captain buys parts and swaps a cheap one for one at least twice its
     price, and chases demands): captain median / best at day 5, 10, 20, 40, 80, 150: 1,388/1,464, 2,127/2,192,
     3,417/3,928, 7,269/19,792, 22,462/28,478, 32,644/102,822; Mantle day 41 (earliest 23), Barge day 92 (11 of 12).
@@ -757,7 +783,8 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   are taken at Sol (`seat_port(-1)`, `takes(-1, p)`). No standing with the Emperor; a crime seen in its space adds
   0.5 to your bounty. Pirates don't sell there (`lawless_port`).
 - **Your side** (the user: "Yes backing a faction sounds fun", then "I think you should just pick a faction at the
-  beginning"; traits and numbers Claude's): you start docked at the side's seat (Ossuren Zahra, Vael Nefta, Karst
+  beginning"; traits and numbers Claude's; since "Starts" above you pick a world and its side comes with it, so the
+  start, hand and gold in this bullet are history): you start docked at the side's seat (Ossuren Zahra, Vael Nefta, Karst
   Siwa, Nacre Corvel) with the gentle two-card hand (its match at the nearest port of the seat's system, else the
   nearest port; Corvel's system has Brisk as a small second port since 2026-12-23). The first hand's match is now
   picked by value: a middle card (4-10) whose sale at home is nearest 200 gold and whose match is on that port's
@@ -766,7 +793,7 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   - Ossuren: "Cards carried far sell for more (+8% per 1,000 flown, up to +40%)": `haul_k`, from where the card was
     bought to where it is sold, shown in `sell_value(p, i)`. It replaced "singles and pairs x1.15", which wasn't hauling.
   - Vael: "Spice lasts longer" (`VAEL_FUEL_K` 0.85, the burn rate; was "Fuel costs 15% less" while gold bought fuel).
-  - Karst: "Ships and parts 20% cheaper, hull 20% tougher".
+  - Karst: "Ships and parts 20% cheaper, shields 20% stronger".
   - Nacre: "Planets' wants pay x2.5". Sets sold push territory for the port's holder, more for your own side, double where contested, and on a
   front for your side. On the last day the faction holding most systems takes the throne. Score: gold x1 if your side
   lost; if it won, x(1 + 0.25 / its share of thrones when left alone), 2 to 3 (`ALONE_WIN`, measured without the

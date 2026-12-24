@@ -1,0 +1,216 @@
+# Sirocco notes: ships
+
+Rows: `Data.HULLS` and `Data.HOUSE_SHIPS` in `scripts/data.gd` (model keys are the old file names: `dune_ship` is
+the Drifter). Loading: `scripts/models.gd`. Moving parts: `scripts/ship_rig.gd`.
+
+| Key in `Data` | Ship | File in `assets/models/ships/` | Scripts |
+| --- | --- | --- | --- |
+| `dune_ship` | Drifter | drifter | `tools/build_drifter.py`, `tools/bake_drifter.py`, `tools/drifter_far.py` |
+| `twin_hull_gunship` | Lancer | lancer | `tools/build_lancer.py`, `tools/bake_lancer.py` |
+| `flying_wing_dropship` | Mantle | mantle | `tools/build_mantle.py`, `tools/bake_mantle.py` |
+| `bene_gesserit` | Veil | veil | `tools/build_veil.py`, `tools/bake_veil.py` |
+| `monolith_cruiser` | Barge | barge | `tools/build_barge.py`, `tools/bake_barge.py` |
+| `imperial` | Regent | regent | `tools/build_regent.py`, `tools/bake_regent.py` |
+| `harkonnen` | the pirates' ship | raider | `tools/build_raider.py`, `tools/bake_raider.py` |
+
+All seven were rebuilt with moving parts on 2026-12-23. `-- --old-ships` on a run flies the old models (kept on
+disk, out of the export).
+
+## Ships rebuilt with moving parts
+
+**Ships rebuilt with moving parts** (the user, 2026-12-23: "Can you make the ship models way better, with moving
+parts", then of the Drifter "The paint looks fine do the other ships now"). Each has a build script (corners read off
+its sheet, `--look <dir>` for pictures in the sheet's views), a bake script (paint, exports) and a row in
+`ShipRig.HULLS` (`scripts/ship_rig.gd`: its header is the table's format: parts, moves, channels). Shared: `tools/ship_parts.py`,
+`tools/ship_bake.py`, `tools/ship_compare.py`, then `sh tools/ship_import.sh <name>`. Two files a ship: `<name>.glb` in parts
+(`Models.fleet_parts`: your hull, the viewers) and `<name>_far.glb`, one mesh, one draw, wearing `<name>.tres` with the same
+maps (`Models.fleet`: traffic, derelicts, pirates about). `Data` keeps the old model names as keys. The old glbs stay on
+disk, retired, out of the export; `-- --old-ships` flies them. `tools/rig_shots.gd --hull=Name` takes stills and clips;
+`tools/ship_winding.py` the inside-out check for any of the .blends (every loose body closed, wound one way, volume
+positive; `drifter_winding.py`'s rays give false alarms where bodies touch). Hit box, muzzles and camera are measured on the
+closed ship. Code-driven pivots instead of clips, because it all answers the player live (Claude's pick).
+
+- **Drifter** (`drifter`, sheet 00; 6,306 triangles, 21 parts; before `dune_ship.glb`): its own older scripts
+  `tools/build_drifter.py`, `bake_drifter.py`, `drifter_far.py`; sources `art/ship/fleet/dune_ship/v5/`. Fins and
+  engine mouths steer, the side hulls part with lit louvres in a fold, fins snap in a dash, belly doors and three legs land it.
+  The sheet's top and side views disagree by up to 30 px (chevron, aft corner): the model takes the middle.
+- **Lancer** (`lancer`, sheet 04; 8,650 triangles, 24 parts): sources `art/ship/fleet/twin_hull_gunship/v2/`. Moves as the
+  Drifter's, and: the side hulls slide out along lit beams in a fold, the rotary guns come out of their wells and spin
+  while you fire (channel `fire`), the light guns kick (`recoil`), four legs. The top view draws it 10% wider than the
+  front: the model keeps the front's width (the old model's).
+- **The pirates' ship** (`raider`, sheet 05, key `harkonnen`; 9,228 triangles, 16 parts): sources
+  `art/ship/fleet/harkonnen/v2/`. Pirates about are the one-mesh version; `ShipRig.arm` (called by `Main._step_pirates`; row
+  flag `fight`) changes one to its parts when it joins a fight, loaded ahead when the first pirate is made. Channel `attack`:
+  0.35 with you in reach (the jaw parts), 1 on its run at you: the jaw drops on a lit maw with a glow round it (row `flare`, so it
+  is seen at game size), two guns run out, a hatch on each wing pod lifts off a pair, the turret on its back rises; `recoil` at
+  each shot. `tools/raider_shots.gd` films a real fight close up or from the game's camera (`--play`).
+- **Veil** (`veil`, sheet 06, key `bene_gesserit`; 8,815 triangles, 13 parts): sources
+  `art/ship/fleet/bene_gesserit/v2/`. Smooth, not faceted: one shell lofted through curves read off the sheet
+  (`build_veil.place`: along the ship, round it), cut along its gold lines into hull, cowl and two domes; seams and gold are lines on
+  the shell measured in space (`bake_veil.path`). A fold opens it like a flower round a lit core; fins steer and spread, two
+  guns come out of their slots, the lift domes light to land. `tools/veil_views.py` turns the sheet's upright views.
+- **Dark ships are painted much darker and cooler than their sheets** (pirate, Veil, Regent): the game's warm light turned the
+  sheets' own greys brown. Judge paint in `rig_shots.gd` / `raider_shots.gd`, not in Blender.
+- **Mantle** (`mantle`, sheet 03; 5,094 triangles, 18 parts; before `flying_wing_dropship.glb`): `tools/build_mantle.py`,
+  `bake_mantle.py`; sources `art/ship/fleet/flying_wing_dropship/v2/`. The outer wings fold down along the seam drawn across
+  them in a fold and flex in a turn, the grey flaps roll it, the scoops over the engines open with power, two cargo doors a
+  side for the fighters, two ramps and the slab on its back when it lands (it stands on its keel pads). The sheet's front
+  view shows dark mouths where its top view has closed panels: those are the scoops. 5.45 m long (was 5.1: the generator
+  had squashed it), width and height as before. About the old one's size on disk;
+  GPU: +0.1 MB in traffic, +0.3 MB when it is yours (both versions loaded). Parts, moves and paint Claude's picks.
+- **Regent** (`regent`; 12,896 triangles, 19 parts; before `imperial.glb`; the user: "the regent needs a totally new
+  model", then yes to the concept with the lower bridge): `tools/build_regent.py`, `bake_regent.py`, after
+  `art/concept/regent/regent_turn.png` (its views in `art/ship/fleet/imperial/v2/views/`). Changed from the picture (the
+  coordinator): the bridge a third lower on a sunk collar, two more slabs under the hull, fewer steps, and the gold sun (8 long
+and 16 short rays, a hub and disc, its own parts) in a slot cut through the hull. It barely turns at rest; in a fold
+  the rays reach out, it spins up,
+  the prow's rails part and the gaps between the bays light. Eight bay doors, four legs. The fighters come out of
+  and go home to the bays (`"bays"` in its Data row, read by `Wing._bay(k)`; other hulls keep the belly). 9 m long as before, 4.63 wide (was 5.28),
+  5.15 tall with the sun (was 4.44). GPU +0.3 MB in traffic, +0.9 when it is yours. Its paint is
+near black and cool on purpose (sRGB 0.10, 0.11, 0.16; the coordinator): the game's warm light turned a mid grey
+  into dusty brown. Numbers and paint Claude's picks.
+- **Barge** (`barge`, sheet 01; 11,520 triangles, 17 parts; before `monolith_cruiser.glb`; still standing, fin up):
+  `tools/build_barge.py`, `bake_barge.py`; sources `art/ship/fleet/monolith_cruiser/v2/`. The sheet's middle view is an oblique
+  one, so only the other four are matched. The side slabs and the cargo pods part and the fin rises in a fold with light
+  behind them; the fin is the rudder, the keel gun looks where it turns, the grey door under the prow lets the fighters
+out (`"bays"`), four legs. 14 m tall, 5.27 long, 3.14 wide (was 5.1, 3.2). GPU +0.3 MB in traffic, +0.8 when it is
+  yours. Moves and paint Claude's picks.
+- `tools/tube_fit.gd` flies hulls through a highliner tube at rest and spread as in a fold and measures their reach (fails 0:
+  Mantle 8.8, Regent 7.3, Barge 18.2 of the bore's 24.5).
+
+## The ships in play are the fleet
+
+**Now (checked in the code 2026-12-24):** the start world and hull are picked on the title (`StartPick`), the
+traders are the lane traffic's ships, and the seven hulls wear the rebuilt models above.
+
+**The ships in play are the fleet** (2026-12-20; the user: "The 9 are much better looking, lets add them, the player
+ship should be the top left", then "Actually we dont need the ornithopter though"). The player's first ship was
+`dune_ship` (00, top left of the sheet grid); every hull is a row of `Data.HULLS` (name, model, size, base stats,
+price); pirates fly `harkonnen` (`Data.PIRATE_MODEL`); passing traders one of `Data.TRADER_MODELS` at random. All
+loaded by `Models.fleet(name)`; `Main.refit_ship()` swaps the model after a hull is bought. The chase camera and the
+player's hit distance grow with the hull's size (`Main.ship_size()`). The ornithopter's glb is out of the game, in
+`art/ship/fleet/ornithopter_scout/`. The extracted ship textures import as Lossy (WebP 0.8): lossless made the pck
+28 MB, lossy 7.7 MB. Re-set that in a new texture's `.import` when a ship is added. Names shown in the game are
+original (Drifter, Mantle...): never a film or book name such as the sheet file names use.
+
+## The ships you fly are carriers
+
+**The ships you fly are carriers** (the user, 2026-12-21: "The ship(s) we fly should be large carriers, keep the
+models but we need concepts for smaller fighters that some ships can launch like the barge"). `Models.hull_ship`
+draws every hull `Data.CARRIER_SCALE` (2.5, Claude's pick) times its model, scaling the root so the engine glow
+grows with it; pirates, traders, lane ships and fighters stay at model size. 2.5 because a Barge is then 35 m
+against an 8 m pirate, and more would dwarf the planets it orbits (radius 48-72). `Main.ship_size()` now includes
+the scale (Drifter 2.5, Barge 5.83), so everything sized by it grew: stop pads, orbit floor and arrival height,
+fold flashes, the chase camera (`k = 0.88 x ship_size^0.75`, look-ahead times k). `Main.ship_beam()` is the
+hull's cross-section radius as drawn (gates' wall pad); `Main.ship_half()` its half width, height and length as
+drawn, from the model's box, for what sits at the bow, keel or sides (gun muzzles, the fighter bay and places, the
+console clearance, the orbit floor, so the standing Barge's keel stays 3 m over the ground); `Main.reach_k()` (sqrt of ship_size) is for gentler
+reaches (trader hails). Heavier: turn, acceleration and bank fall with size (`refit_ship`). Pirates keep a gap of
+12 + 3 x ship_size from the carrier's centre, break off within 1.8 gaps and fire from up to 3 gaps; a shot hits
+the carrier inside its model's box grown by a metre, turned with the hull (`hits_ship`). Gates are scale 7 (traffic agent) for the room.
+
+## House designs as your hull
+
+**House designs as your hull** (the user, 2026-12-23: "You should also be able ro use your planers ship as an option,
+ans unlock it if you win with jt"; the rows are afd3's, `"class": "house"`, `"model": "house:<model>"`):
+`Models.hull_ship(h)` loads the house glb and scales its own children by `Models.hull_fit(h)` (the row's `size` over
+the model's largest dimension, measured once), so Main's box, muzzles, bay, orbit floor, console clearance, the
+tow's start, the shield ring and the gates' ghost read it like any hull; `Models.hull_engine(h)` is every caller's
+engine row for the player's hull (the house's nozzles from `Data.HOUSE_SHIPS`, fitted, in `Models.PLAYER_ENGINE`
+pale cyan-white). Your ship is never tinted and has no banner light, so a side's patrol (tinted, banner, the side's
+engines) is told from you at a glance. In play their maps stay at the traffic's 512; in the viewer `Models.full_maps` reads
+the 1024 colour maps copied to `assets/models/houses/full/` (a39bb's yes, 2026-12-23: ~5.6 MB GPU for the one hull
+shown, freed with it; ~2.7 MB more download for all 13; colour only, normal and glow maps stay capped).
+`tools/house_hull_check.gd` (fit, drawn size, nozzles on the stern, stills
+beside a patrol of the same house and in the viewer; fails 0). Fit, colour and check Claude's.
+
+## House ships
+
+**House ships** (bb634a2): one model per approved v2 house sheet, flown by that house's patrols and escorts; glbs in
+`assets/models/houses/`, the house-to-model table `Data.HOUSE_SHIPS` (others fall back to `NAVY_FALLBACK`), loaded
+by `Models.house_ship(name)`; pipeline settings in `tools/house_ships.py`. All 13 houses have one: the seven v2
+sheets, Ossuren, Rusk, Astrel and Corith from v3 and Aurelline and Verdane from v4. Row options: `lay_flat`
+(Ossuren's crescent, horns first), `mirror` (Aurelline: the drawn wing kept and mirrored), `match` (Rusk: the hazy far
+copy's colours matched to the cut-off near one), and Astrel's rings and Corith's ring of towers are built AND painted by
+`tools/build_house_scripted.py` (gaps open; textures painted on their own UVs from baked place, normal and part id:
+marble blocks, gold-edged black bands, bronze clamps, a blue sphere with violet lit seams, no painted light, plus a
+faint even fill in the glow map so they read pale in the game's warm light). Don't run build_fighter on those two:
+its projection smeared them (their `scripted`/`core` rows are only that old path's).
+Textures capped from the start in each `.import` (colour 512, normal and glow 256, lossy 0.8).
+
+## Fighters
+
+**Fighters** (`scripts/wing.gd`, `Main.wing`): hulls with a `bay` in `Data.HULLS` (Mantle 2, the Verdane house ship
+2, Regent 4, Barge 6; Claude's picks) launch them from the console's Launch key (a delta-fighter symbol, on the helm
+right of the stick; L on keys). They drop out under the carrier one by one, take places either side, go for pirates
+within 280 of the
+carrier, and fly home and dock when recalled or 2 s after the fight ends; a fold, dock or tow puts them straight
+back aboard. Pirates shoot a fighter that is nearer them than the carrier; one shot down is lost (`RunState.wing`)
+and replaced on docking at `Data.FIGHTER.cost` each (`RunState.restock`, a gold toast). One steering rule for
+every mode (velocity turned toward a wanted one at a set rate), Main's ordinary bullets, at most six: cheap on
+phones. Models (26c4ed5): `assets/models/fighters/<kind>.glb` (interceptor, bomber, drone, scout; real size,
+nose -Z), loaded by `Models.fighter(kind)`; each kind's size and engine row in `Data.FIGHTER_KINDS`, each carrier's
+mix by hull name in `Data.WINGS` (`Data.wing_kind(h, slot)`). Stats (speed, hp, guns) are still shared in
+`Data.FIGHTER`. No bay upgrade yet (it would need a port tab).
+
+## The ship viewer
+
+**Now (checked in the code 2026-12-24):** the shipyard tab is `YardDesk` (`trade-desk-and-port.md`), not this
+viewer. Hull and repair are gone: the markers are engines, hold, shield and tank always, guns, fold and bay when
+fitted. Only the viewer sells component levels (`RunState.upgrade`), and only while docked. Release 5 lost its
+docked key (it was on the old parts page, which `YardDesk.ON` hides), so levels could not be bought; fixed 2026-12-24
+(on `cards`, not yet live): the shipyard page's ship key, top right of the hologram (`YardDesk._view_b`, named
+"Viewer"), opens it. While it is open the desk (`DeskHook._input`) and the shipyard's slots ignore taps, or its buy and
+close keys, which lie over the desk, went to the desk; with the desk on, the port's hidden header takes no taps
+(`PortUI`, sideways it lay over the key). Closing refreshes the port; the ships page's gauges follow the levels.
+Check: `tools/yard_upgrade_check.gd` (dock, the desk's shipyard key, the ship key, the engine marker, buy, close; by
+fake touches; fails 0 at 390x638, 360x640, 844x390).
+
+**The ship viewer** (the user, 2026-12-21: "a shipviewer mode where you can check your components"):
+`scripts/ui/ship_viewer.gd` (`ShipViewer`, `Hud.open_viewer()`), your hull full screen and lit in its own
+SubViewport, turned by a drag, zoomed by a pinch or the wheel. Glowing markers on the engines (the hull's nozzles
+in `Data.HULLS`), guns, hold, hull, fold drive and fighter bay (those from the model's bounds, nose -Z, so no
+per-hull data); engines, hold and hull always, guns, fold and bay only when `ShipModules.components(run)` lists
+them (the console agent's one list of fitted parts, which the console builds its controls from;
+`ShipViewer.fitted`). Markers on the far side hide until you turn the ship. Tap one: the camera eases to it and a skinned panel shows
+its level pips and number; docked it sells the next level (`RunState.upgrade`) and, on the hull, repair. It
+replaced the shipyard list: the port's wrench tab opens it (the list page code is still in `port_ui.gd`, unused).
+In flight it pauses the tree while open (it runs with `PROCESS_MODE_ALWAYS`). Opened in flight from the console's
+Ship key (`Hud.open_viewer`). Claude's picks throughout.
+
+## Modular ships (the separate builder)
+
+**Modular ships** (the user, 2026-12-22): a separate system in `shipyard/` (part kit, joints, builder scene
+`res://shipyard/builder.tscn`), not wired into the game and kept out of the export (`shipyard/*` in the exclude
+filter). Everything is in DESIGN.md "Shipyard: modular ships". The parts are cut out of five fleet ships, the guns modelled
+(copies; the fleet models are untouched): rebuild them with `shipyard/tools/build_cut_parts.py` and then `--import`.
+Godot pulls textures out of a glb exported with materials,
+so the parts are exported with none (`export_materials="NONE"`; the UVs survive) and given the shared material in
+code.
+
+## History: how the fleet's first models were made
+
+**Now (checked in the code 2026-12-24):** retired for the seven rebuilt ships. The highliner (08, `spacing_guild`)
+still wears its model from here.
+
+**The fleet** (2026-12-20; the user: "please create versions of these other ship art I made"): nine models from
+the user's turnaround sheets `art/concept/user_ships/00-08` (one row of five equal-scale views: front, left, top,
+right, rear), in `assets/models/ships/<name>.glb` (used in play: see above). One pipeline, a row per ship in
+`tools/fleet_ships.py` (sizes = largest dimension in m, triangle budgets, upright sheets: Claude's picks):
+`ai3d venv python tools/cut_fleet_sheet.py all` -> start the 2mv server -> `sh tools/gen_fleet.sh 7 <names>` ->
+stop the server -> `sh tools/build_fleet.sh <names>` (Blender, ~1 min each) -> `tools/look_fleet.py look|spin`.
+Each glb: 7-10k triangles, ~0.5-0.9 MB, colour + normal JPEG, nose -Z, centred. `.blend` and texture PNGs in
+`art/ship/fleet/<name>/`; raw generator shapes and `views_gen/` gitignored. 01 monolith and 06 Bene Gesserit are
+drawn nose-up: generated standing (front, left, right, rear as drawn; the middle view unused) and laid down;
+`front_up` picks which face ends on top (Claude's reading: Bene Gesserit smooth face up). **The Barge (01) flies
+standing** (the user, 2026-12-21: "Wasnt the barge supposed to be vertical?"): its row has `stand=True`, so it is
+kept upright as drawn, fin up, the visor face forward and the engine face aft: 14 m tall, 5.1 long, 3.2 wide (35 m
+tall as a carrier). Its engine row sits on the three big rear nozzles. The Veil (06) is still laid down.
+
+## History: the first player ship
+
+The old player ship (v1: the generator mesh with the sheet projected on it, 6 m, built by
+`tools/build_player_ship.py`) is retired in `art/ship/retired_v1_live/` (glb, textures, imports). v2 (hard-cut
+plates, `build_player_ship_v2.py`) is in `art/ship/retired_v2/`; the user, of v2: "looks way less like the concept
+art than the first". Generator inputs for those: `tools/crop_ship_sheet.py`, `tools/prep_ship_views.py`,
+`art/ship/views*/`; `art/ship/ship_gen_raw.glb` is v1's raw shape (gitignored).

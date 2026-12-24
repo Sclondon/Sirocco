@@ -1076,7 +1076,8 @@ func _step_tray() -> void:
 	_header_under(on and _exchange.flip())
 	# under the hand its frame is the tray's: no padding of its own (the planet's cards get the height)
 	# (its own plate lets taps through there: the sets and sort keys stand at its ends)
-	_header.mouse_filter = Control.MOUSE_FILTER_IGNORE if on and _exchange.flip() else Control.MOUSE_FILTER_STOP
+	# (with the 3D desk on, the header is never shown (DeskHook): it takes no taps, or sideways it lay over the shipyard's ship key)
+	_header.mouse_filter = Control.MOUSE_FILTER_IGNORE if (on and _exchange.flip()) or has_node("DeskHook") else Control.MOUSE_FILTER_STOP
 	if on and _exchange.flip():
 		if not _header.has_theme_stylebox_override("panel"):
 			var sb := StyleBoxEmpty.new() # (room at each end for the sets and sort keys, TradeExchange.KEY_ROW)
