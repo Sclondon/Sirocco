@@ -22,7 +22,7 @@ ART = os.path.join(ROOT, "art", "busts")
 FPS = 30
 BUDGET = 11000  # triangles a bust (shown up to ~600 px tall on a phone)
 BUDGETS = {"vael": 18000, "vael_officer": 11000}  # (the trader: a cage of thin ribs and a modelled face, all kept whole)
-GEN_BUDGETS = {"vael": 18000, "vael_officer": 18000}  # (with generated parts: head 11k kept whole, the body takes what is left; the coordinator: under 1.2 MB, about 18k)
+GEN_BUDGETS = {"vael": 18000, "vael_officer": 18000, "karst": 18000, "nacre": 18000, "keeper": 18000}  # (with generated parts: head 11k kept whole, the body takes what is left; the coordinator: under 1.2 MB, about 18k)
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 ONLY = None
@@ -215,7 +215,8 @@ def place(ob, loc=(0, 0, 0), rot=(0, 0, 0), scale=None):
 PARTS = []  # (object, value, glow, weights: bone or callable(z) -> {bone: w})
 GLASSES = []  # glass parts (same tuples): joined after the occlusion bake, so the face under a glass helm stays lit; vertex colour blue 0 marks glass for the shader
 FINE = {"ring", "rib", "seam", "lip", "line", "slit"}  # thin details kept whole when a bust is reduced to its budget (join)
-FINE_FOR = {"vael": {"face", "mark", "cap", "gen_head"}, "vael_officer": {"helm", "gen_head"}}  # and, for these busts, these
+FINE_FOR = {"vael": {"face", "mark", "cap", "gen_head"}, "vael_officer": {"helm", "gen_head"},
+	"karst": {"gen_head"}, "nacre": {"gen_head"}, "keeper": {"gen_head"}}  # and, for these busts, these
 BODY_W = 1.0
 PAINT = {}  # object name -> material colour (pose renders only; the game's bust is greyscale)
 COLS = {}   # the bust's colour by part-name prefix, longest first; "" is the default
@@ -262,7 +263,9 @@ HAND_HEADS = "--hand-heads" in args
 
 
 PROJ = {}  # generated part's object name -> its views (how its picture falls on it: tools/fit_gen_head.py), for shade_bake
-SHADE_RES = 512  # the shading texture's size (the coordinator: "Use a 512 texture, not vertex colours")
+SHADE_RES = 1024  # the shading texture's size (512 broke the engraved lines into dots; as one grey channel 1.4 MB on the GPU)
+HEAD_SHARE = (1.0, 0.55, 0.3, 0.55)  # texels a metre by view (front, left, back, right), the head's front being 1: the speaker faces you
+BODY_SHARE = (0.55, 0.3, 0.2, 0.3)
 
 
 def gen_part(who, name="head"):
@@ -312,121 +315,213 @@ def point_colours(body):
 	me.color_attributes.render_color_index = list(me.color_attributes).index(pa)
 
 
+def part_views(tris, co, tags, keys, sets):
+	"""For every triangle of a generated part: the view it is painted from most (the one it faces, unless something
+	stands in front of it there; the front preferred, neighbours agreeing, so the layout has few seams), and which views
+	see it at all."""
+	n = len(tris)
+	tree = BVHTree.FromPolygons([tuple(c) for c in co], [tuple(t) for t in tris])
+	a, b, c = co[tris[:, 0]], co[tris[:, 1]], co[tris[:, 2]]
+	nr = np.cross(b - a, c - a)
+	nr /= np.maximum(np.linalg.norm(nr, axis=1, keepdims=True), 1e-12)
+	mid = (a + b + c) / 3.0
+	seen = np.zeros((n, 4), bool)
+	score = np.full((n, 4), -9.0)
+	for i in np.where(tags > 0)[0]:
+		for k, v in enumerate(sets[keys[tags[i] - 1]]):
+			cam = Vector(v["cam"])
+			d = float(nr[i] @ np.array(v["cam"]))
+			vis = d > 0.02 and tree.ray_cast(Vector(mid[i]) + cam * 0.004, cam)[0] is None
+			seen[i, k] = vis
+			score[i, k] = d + (0.8 if k == 0 and d > 0.22 else 0.0) - (0.0 if vis else 0.8)
+	link = {}
+	for i in range(n):
+		if tags[i] > 0:
+			t = tris[i]
+			for e in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+				link.setdefault((min(e), max(e)), []).append(i)
+	near = [[] for _ in range(n)]
+	for fs in link.values():
+		for i in fs:
+			near[i] += [j for j in fs if j != i]
+	pick = score.argmax(axis=1)
+	for _ in range(6):
+		new = pick.copy()
+		for i in np.where(tags > 0)[0]:
+			s = score[i].copy()
+			for j in near[i]:
+				s[pick[j]] += 0.3
+			new[i] = int(s.argmax())
+		pick = new
+	return pick, seen
+
+
 def shade_bake(body, name):
-	"""The bust's shading texture, <name>_shade.png: the generated parts' cleaned picture views (tools/clean_views.py)
-	projected onto them (each surface takes the views facing it, weighted by how squarely), on a fresh unwrap of those
-	parts; everything else (glass, ribs, rings, strips) maps to a white patch in the corner, so their vertex colour stands.
-	The shader multiplies it into the vertex colour (use_shade)."""
+	"""The bust's shading texture, <name>_shade.png (SHADE_RES square, 8-bit grey): the generated parts' cleaned picture
+	views (tools/clean_views.py) projected onto them. The layout is the views themselves: each surface lies where the view
+	that faces it sees it, at that view's scale (HEAD_SHARE, BODY_SHARE: the head's front largest), so a drawn line runs
+	through unbroken; each texel blends the views that see it, weighted by how squarely, sampled smoothly at twice the
+	size and averaged down. 0..0.9 is shade, 1 is glow (an eye line, a visor: the picture's own). Everything else (glass,
+	rings) maps to a patch of plain shade in the corner, so its vertex colour stands."""
+	bm = bmesh.new()
+	bm.from_mesh(body.data)
+	bmesh.ops.triangulate(bm, faces=bm.faces)
+	bm.to_mesh(body.data)
+	bm.free()
 	me = body.data
 	src = me.attributes.get("src")
 	if src is None:
 		return None
-	tags = [d.value for d in src.data]
-	uv = me.uv_layers["UVMap"]
-	ar = 0.0
-	for p in me.polygons:
-		if tags[p.index] > 0:
-			q = [uv.data[li].uv for li in p.loop_indices]
-			ar += abs(sum(q[i].x * q[i - 1].y - q[i - 1].x * q[i].y for i in range(len(q)))) * 0.5
-	print("SHADE uv area of the unwrap %.3f" % ar, "tagged faces", sum(1 for t in tags if t > 0))
-	KEEP = 0.94  # (the unwrap's share; the white patch past it)
-	for p in me.polygons:
-		for li in p.loop_indices:
-			if tags[p.index] > 0:
-				uv.data[li].uv = uv.data[li].uv * KEEP
-			else:
-				uv.data[li].uv = (0.97, 0.97)
-	# the views, as grey arrays (rows from the top)
+	nt = len(me.polygons)
+	tags = np.zeros(nt, np.int32)
+	src.data.foreach_get("value", tags)
+	tris = np.zeros(nt * 3, np.int32)
+	me.loops.foreach_get("vertex_index", tris)
+	tris = tris.reshape(-1, 3)
+	co = np.zeros(len(me.vertices) * 3, np.float32)
+	me.vertices.foreach_get("co", co)
+	co = co.reshape(-1, 3).astype(np.float64)
+	keys = sorted(PROJ.keys(), key=lambda k: 0 if k.endswith("head") else 1)
+	if "UVMap" not in me.uv_layers:
+		me.uv_layers.new(name="UVMap")
+	pick, seen = part_views(tris, co, tags, keys, PROJ)
 	pics = {}
-	sets = {}
-	for key, views in PROJ.items():
-		sets[key] = []
-		for v in views:
-			if v["img"] not in pics:
-				img = bpy.data.images.load(os.path.join(ROOT, v["img"]))
-				w, h = img.size
-				pics[v["img"]] = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)[::-1, :, 0].copy()
-				bpy.data.images.remove(img)
-			sets[key].append(v)
-	keys = sorted(PROJ.keys(), key=lambda k: 1 if k.endswith("head") else 2)
-	R = SHADE_RES
+	for key in keys:
+		for v in PROJ[key]:
+			img = bpy.data.images.load(os.path.join(ROOT, v["img"]))
+			img.colorspace_settings.name = "Non-Color"
+			w, h = img.size
+			pics[v["img"]] = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)[::-1, :, 0].copy()
+			bpy.data.images.remove(img)
+	# the layout: one box a part and view, as large as fits
+	SS = 2
+	R = SHADE_RES * SS
+	boxes = []
+	for s, key in enumerate(keys, start=1):
+		for k, v in enumerate(PROJ[key]):
+			m = (tags == s) & (pick == k)
+			if not m.any():
+				continue
+			p = co[tris[m].ravel()]
+			x = p[:, v["axis"]] * (1.0 if v["c1"] > 0 else -1.0)
+			boxes.append([s, k, x.min(), p[:, 2].min(), x.max() - x.min(), p[:, 2].max() - p[:, 2].min(), (HEAD_SHARE if s == 1 else BODY_SHARE)[k]])
+	boxes.sort(key=lambda b: -b[5] * b[6])
+	GAP = 8 * SS
+
+	def pack(sc):
+		at, put = {}, []  # (each as low as it goes, against the outside or another's right side)
+		for b in boxes:
+			w, h = b[4] * b[6] * sc + GAP, b[5] * b[6] * sc + GAP
+			best = None
+			for x in [GAP] + [q[2] for q in put]:
+				y = max([GAP] + [q[3] for q in put if q[0] < x + w and q[2] > x])
+				if x + w <= R and y + h <= R - 24 * SS and (best is None or y < best[1]):
+					best = (x, y)
+			if best is None:
+				return None
+			put.append((best[0], best[1], best[0] + w, best[1] + h))
+			at[(b[0], b[1])] = (best[0], best[1], b)
+		return at
+	lo, hi = 100.0, 40000.0
+	for _ in range(40):
+		mid = (lo + hi) / 2
+		lo, hi = (mid, hi) if pack(mid) else (lo, mid)
+	at = pack(lo)
+	print("SHADE", name, "scale %.0f texels a metre on the head's front" % (lo / SS))
+	uv = np.full((nt, 3, 2), (R - 8 * SS) / R)
+	order = []
+	for i in np.where(tags > 0)[0]:
+		v = PROJ[keys[tags[i] - 1]][pick[i]]
+		x0, y0, b = at[(tags[i], pick[i])]
+		p = co[tris[i]]
+		x = p[:, v["axis"]] * (1.0 if v["c1"] > 0 else -1.0)
+		uv[i, :, 0] = (x0 + (x - b[2]) * b[6] * lo) / R
+		uv[i, :, 1] = (y0 + (p[:, 2] - b[3]) * b[6] * lo) / R
+		order.append((float(p.mean(axis=0) @ np.array(v["cam"])) + (9.0 if seen[i, pick[i]] else 0.0), i))
+	order.sort()  # (nearest to the view last: what it sees is what is painted)
+	me.uv_layers["UVMap"].data.foreach_set("uv", uv.reshape(-1).astype(np.float32))
 	pos = np.zeros((R, R, 3), np.float32)
 	nrm = np.zeros((R, R, 3), np.float32)
-	who = np.zeros((R, R), np.int32)
-	me.calc_loop_triangles()
-	for t in me.loop_triangles:
-		s = tags[t.polygon_index]
-		if s <= 0:
-			continue
-		uvs = np.array([uv.data[li].uv[:] for li in t.loops]) * R
-		ps = np.array([me.vertices[vi].co[:] for vi in t.vertices])
-		ns = np.array([n[:] for n in t.split_normals])
-		x0, y0 = np.floor(uvs.min(axis=0)).astype(int)
-		x1, y1 = np.ceil(uvs.max(axis=0)).astype(int)
-		x0, y0, x1, y1 = max(x0 - 1, 0), max(y0 - 1, 0), min(x1 + 1, R - 1), min(y1 + 1, R - 1)
-		gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
-		a, b, c = uvs
+	tri = np.full((R, R), -1, np.int32)
+	ln = np.zeros(nt * 9, np.float32)
+	me.corner_normals.foreach_get("vector", ln)
+	ln = ln.reshape(nt, 3, 3)
+	for _, i in order:
+		a, b, c = uv[i] * R
+		x0, y0 = np.maximum(np.floor(uv[i].min(axis=0) * R).astype(int) - 1, 0)
+		x1, y1 = np.minimum(np.ceil(uv[i].max(axis=0) * R).astype(int) + 1, R - 1)
 		den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
-		if abs(den) < 1e-12:
+		if abs(den) < 1e-9:
 			continue
+		gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
 		l0 = ((b[1] - c[1]) * (gx - c[0]) + (c[0] - b[0]) * (gy - c[1])) / den
 		l1 = ((c[1] - a[1]) * (gx - c[0]) + (a[0] - c[0]) * (gy - c[1])) / den
 		l2 = 1.0 - l0 - l1
-		m = (l0 >= -0.02) & (l1 >= -0.02) & (l2 >= -0.02)  # (a little over the edges: no seams of empty texels)
+		m = (l0 >= -0.01) & (l1 >= -0.01) & (l2 >= -0.01)
 		if not m.any():
 			continue
 		yy, xx = (gy[m] - 0.5).astype(int), (gx[m] - 0.5).astype(int)
 		L = np.stack([l0[m], l1[m], l2[m]], axis=1)
-		pos[yy, xx] = L @ ps
-		nrm[yy, xx] = L @ ns
-		who[yy, xx] = s
-	out = np.ones((R, R), np.float32)
-	filled = who > 0
+		pos[yy, xx] = L @ co[tris[i]]
+		nrm[yy, xx] = L @ ln[i]
+		tri[yy, xx] = i
+	out = np.full((R, R), 0.9, np.float32)
+	filled = tri >= 0
 	for s, key in enumerate(keys, start=1):
-		m = who == s
+		m = filled & (np.where(filled, tags[tri], 0) == s)
 		if not m.any():
 			continue
-		p, n = pos[m], nrm[m]
+		p, n, t = pos[m], nrm[m], tri[m]
 		n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-6)
 		acc = np.zeros(len(p), np.float32)
 		wsum = np.zeros(len(p), np.float32)
-		flat = np.zeros(len(p), np.float32)
-		for v in sets[key]:
+		for k, v in enumerate(PROJ[key]):
 			pic = pics[v["img"]]
 			ph, pw = pic.shape
-			col = v["c0"] + v["c1"] * p[:, v["axis"]]
-			row = v["r0"] + v["r1"] * p[:, 2]
-			val = pic[np.clip(row.astype(int), 0, ph - 1), np.clip(col.astype(int), 0, pw - 1)]
+			fx = np.clip(v["c0"] + v["c1"] * p[:, v["axis"]] - 0.5, 0, pw - 1.001)
+			fy = v["r0"] + v["r1"] * p[:, 2] - 0.5 + (np.interp(p[:, 2], v["pin_z"], v["pin_d"]) if "pin_z" in v else 0.0)
+			fy = np.clip(fy, 0, ph - 1.001)
+			ix, iy = fx.astype(int), fy.astype(int)
+			tx, ty = fx - ix, fy - iy
+			val = (pic[iy, ix] * (1 - tx) + pic[iy, ix + 1] * tx) * (1 - ty) + (pic[iy + 1, ix] * (1 - tx) + pic[iy + 1, ix + 1] * tx) * ty
 			d = np.clip(n @ np.array(v["cam"], np.float32), 0.0, 1.0)
-			w = d ** 4
+			# (sharply the view a texel is laid out from, so two drawings of one line don't double it; the others only near a seam)
+			w = d ** 8 * np.where(seen[t, k], 1.0, 0.0) + np.where(pick[t] == k, 0.25, 0.0)
 			acc += w * val
 			wsum += w
-			flat += val
-		out[m] = np.where(wsum > 1e-3, acc / np.maximum(wsum, 1e-6), flat / len(sets[key]))
-	# bleed into the empty texels round each island (mip levels would pull the white in)
-	for _ in range(8):
-		grow = ~filled
-		if not grow.any():
-			break
-		pad = np.pad(out * filled, 1)
-		cnt = np.pad(filled.astype(np.float32), 1)
-		sm = sum(pad[1 + dy:R + 1 + dy, 1 + dx:R + 1 + dx] for dy in (-1, 0, 1) for dx in (-1, 0, 1))
-		cn = sum(cnt[1 + dy:R + 1 + dy, 1 + dx:R + 1 + dx] for dy in (-1, 0, 1) for dx in (-1, 0, 1))
-		new = grow & (cn > 0)
-		out[new] = sm[new] / cn[new]
-		filled = filled | new
-	edge = int(R * KEEP) + 2
-	out[edge:, :] = np.where(filled[edge:, :], out[edge:, :], 1.0)
-	out[:, edge:] = np.where(filled[:, edge:], out[:, edge:], 1.0)
-	out[int(R * 0.955):, int(R * 0.955):] = 1.0  # (the white patch)
-	img = bpy.data.images.new(name + "_shade", R, R, alpha=False)
-	img.pixels.foreach_set(np.dstack([out, out, out, np.ones_like(out)]).ravel().astype(np.float32))  # (rows from the bottom, as v)
+		out[m] = acc / wsum
+	small = out.reshape(SHADE_RES, SS, SHADE_RES, SS)
+	fl = filled.reshape(SHADE_RES, SS, SHADE_RES, SS).astype(np.float32)
+	cnt = fl.sum(axis=(1, 3))
+	out = np.where(cnt > 0, (small * fl).sum(axis=(1, 3)) / np.maximum(cnt, 1), 0.9)
+	have = cnt > 0
+	used = have.mean()
+	for _ in range(8):  # (bled out round each island, so mip levels don't pull the ground in)
+		pad = np.pad(out * have, 1)
+		cn = np.pad(have.astype(np.float32), 1)
+		N = SHADE_RES
+		sm = sum(pad[1 + dy:N + 1 + dy, 1 + dx:N + 1 + dx] for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+		ct = sum(cn[1 + dy:N + 1 + dy, 1 + dx:N + 1 + dx] for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+		new = ~have & (ct > 0)
+		out[new] = sm[new] / ct[new]
+		have = have | new
 	path = os.path.join(OUT, name + "_shade.png")
-	img.filepath_raw = path
-	img.file_format = "PNG"
-	img.save()
-	print("SHADE", name, "texels used %.0f%%" % (100.0 * (who > 0).mean()), path)
+	write_grey(path, out[::-1])
+	print("SHADE", name, "texels used %.0f%%" % (100.0 * used), path)
 	return path
+
+
+def write_grey(path, a):
+	"""An 8-bit grey PNG (Blender saves three channels, four times the memory in the game). Rows from the top."""
+	import struct
+	import zlib
+	px = (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)
+	h, w = px.shape
+	raw = np.concatenate([np.zeros((h, 1), np.uint8), px], axis=1).tobytes()
+	chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+	with open(path, "wb") as fh:
+		fh.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)) +
+			chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
 
 def slab(ob, z, dz=0.008):
@@ -658,6 +753,15 @@ def karst():
 	flaring upward like an anvil's face; slab plates on the shoulders; two stacks rising behind. Square throughout,
 	after Karst's black slab hulls and stacks."""
 	COLS.update(KARST)
+	g = gen_head("karst")
+	if g is not None: # the generated helm, collar and stacks on the generated figure's coat, slabs and apron; the slot and the
+		# stacks' bands glow as painted. Only the helm turns and nods, inside its collar
+		def helm(p):
+			k = smooth01(0.275, 0.305, p.z) if abs(p.x) < 0.12 and -0.162 < p.y < 0.075 else 0.0
+			return {"head": k, "chest": 1.0 - k}
+		part(gen_part("karst", "body"), 1.0, "chest", lvl=0)
+		part(g, 1.0, helm, lvl=0)
+		return
 	body(1.12, 0.4)
 	# higher at the back and sides, cut low in front: a tapering block that frames the face, not a bucket
 	back_high = lambda x, y: 0.1 * max(0.0, y) / 0.14 - 0.04 * max(0.0, -y) / 0.14 + 0.03 * abs(x) / 0.16
@@ -980,11 +1084,9 @@ def vael():
 		mantle("mantle", 0.4, 0.9, folds=4, amp=0.03, jag=0.0)
 		part(loft("trim", [sring(0, 0.01, z, 0.1, 0.098, 32, 2.2) for z in (0.205, 0.218)]), 0.8, "chest", lvl=0)
 	else: # the generated head, whole tall collar and scrollwork band, standing on the generated figure's robe and mantle
-		# (the coordinator: "Drop the hand-made shoulders"); shading from the pictures (shade_bake); the eye line its own
-		# glowing strip, thin, across both eyes
+		# (the coordinator: "Drop the hand-made shoulders"); shading and the glowing eye line from the pictures (shade_bake)
 		part(gen_part("vael", "body"), 1.0, "chest", lvl=0)
 		part(g, 1.0, blend(0.28, 0.36), lvl=0)
-		part(strip("line", g, g["line"], [x * 0.0045 for x in range(-15, 16)], 0.0011), 1.0, "head", glow=1.0, lvl=0)
 	# the collar: tall and pale, deeper than wide at the top, its rim higher at the back, flaring to the shoulders
 	back_up = lambda x, y: 0.035 * (y - 0.019) / 0.093
 	ob = loft("collar", [sring(0, cy, z, rx, ry, 32, 2.0, zf=zf) for z, rx, ry, cy, zf in
@@ -1054,11 +1156,9 @@ def vael_officer():
 	if g is None:
 		body(1.1, 0.36, skull=False)  # (the helm hides the head)
 	else: # the generated helm, neck, stand-up collar and jacket on the generated figure's coat with its shoulder armour
-		# (the coordinator: "Drop the hand-made shoulders"); shading from the pictures; the visor slit its own glowing strip
-		# across nearly the whole face plate, as drawn; the hand-made glass shell clear over the dome and the tilted ring
+		# (the coordinator: "Drop the hand-made shoulders"); shading and the lit visor slit from the pictures; the hand-made glass shell clear over the dome and the tilted ring
 		part(gen_part("vael_officer", "body"), 1.0, "chest", lvl=0)
 		part(g, 1.0, blend(0.27, 0.33), lvl=0)
-		part(strip("slit", g, g["line"], [x * 0.0055 for x in range(-15, 16)], 0.0045, 0.0015), 1.0, "head", glow=1.0, lvl=0)
 		sweep = lambda x, y: 0.025 * max(0.0, min(1.0, (y + 0.1) / 0.214)) ** 1.6  # (its lip barely rises at the back)
 		rows = clear_rows(g, VAELO_GLASS, 0.01)
 		ob = loft("glass", [sring(0, cy, z, rx, ry, 64, 2.0, zf=(lambda x, y, k=k: k * sweep(x, y)) if k else None)
@@ -1147,6 +1247,12 @@ def nacre():
 	COLS.update({"": AMETH, "torso": AMETH, "arm": AMETH, "tier": PEARL, "skull": (0.8, 0.74, 0.82),
 		"neck": (0.76, 0.7, 0.8), "brow": (0.78, 0.72, 0.8), "nose": (0.78, 0.72, 0.8), "eye": (0.95, 0.95, 1.0),
 		"plate": PEARL, "back": LILAC, "pearl": PEARL, "clasp": LILAC})
+	g = gen_head("nacre")
+	if g is not None: # the generated face, shells, neck and first tier (the pearl lying on the throat) over the generated
+		# figure's lower tiers
+		part(gen_part("nacre", "body"), 1.0, "chest", lvl=0)
+		part(g, 1.0, blend(0.285, 0.325), lvl=0)
+		return
 	body(1.08, 0.36, 1.05)
 	part(ellipsoid("skull", (0, 0.0, 0.405), (0.074, 0.09, 0.1), 20, 12), 0.75, "head")
 	face(0.7)
@@ -1545,21 +1651,6 @@ def join(name, budget=BUDGET):
 			for b, x in w.items():
 				if x > 0:
 					ob.vertex_groups[b].add([v.index], x, "REPLACE")
-	if PROJ: # (the generated parts unwrapped together into one layout, before the rest joins them: shade_bake paints it)
-		gens = [ob for ob, *_ in PARTS if ob.name in PROJ]
-		bpy.ops.object.mode_set(mode="OBJECT") if bpy.context.object and bpy.context.object.mode != "OBJECT" else None
-		for o in bpy.context.selected_objects:
-			o.select_set(False)
-		for o in gens:
-			for u in list(o.data.uv_layers):
-				o.data.uv_layers.remove(u)
-			o.data.uv_layers.new(name="UVMap")
-			o.select_set(True)
-		bpy.context.view_layer.objects.active = gens[0]
-		bpy.ops.object.mode_set(mode="EDIT")
-		bpy.ops.mesh.select_all(action="SELECT")
-		bpy.ops.uv.smart_project(angle_limit=math.radians(80), island_margin=0.004, area_weight=0.0, scale_to_bounds=True)
-		bpy.ops.object.mode_set(mode="OBJECT")
 	bad_all = 0
 	if "--tris" in sys.argv:
 		for ob, *_ in PARTS:
@@ -1665,7 +1756,8 @@ def bake_ao(body):
 	c = c.reshape(-1, 4)
 	a = a.reshape(-1, 4)
 	occ = a[:, 0]
-	c[:, :3] *= (0.35 + 0.65 * occ)[:, None]
+	low = 0.72 if PROJ else 0.35  # (the pictures carry most of their own shadows)
+	c[:, :3] *= (low + (1.0 - low) * occ)[:, None]
 	col.data.foreach_set("color", c.ravel())
 	me.color_attributes.remove(me.color_attributes["AO"])
 	me.color_attributes.active_color = me.color_attributes["Col"]

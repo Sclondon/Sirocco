@@ -59,11 +59,12 @@ func _run() -> void:
 	var vars := {"q": 2, "good": String(Data.GOODS[Cards.RANK_GOOD[3]]["name"]), "total": 640}
 	main.state = Main.S.POPUP
 	var tb: TalkBox = main._talk()
-	tb.open({"bust": "trader", "color": main._voice_color(voice), "name": EncounterLines.name_for(voice, main.rng),
-		"who": voice, "text": main._say("trader_sells", voice, vars), "choices": [
+	var house := voice.trim_suffix(" patrol") # (an officer's box in play: the house's colour and words, Main.meet_patrol)
+	tb.open({"bust": "trader", "color": main._voice_color(house), "name": EncounterLines.name_for(voice, main.rng),
+		"who": voice, "text": main._say("patrol_stop" if voice != house else "trader_sells", house, vars), "choices": [
 			{"text": EncounterLines.choice("buy", vars), "note": "-640", "note_color": Icon.GOLD,
-				"reply": main._say("trader_deal", voice), "do": main._resume},
-			{"text": EncounterLines.choice("no"), "reply": main._say("trader_no", voice), "do": main._resume}]})
+				"reply": main._say("patrol_clean" if voice != house else "trader_deal", house), "do": main._resume},
+			{"text": EncounterLines.choice("no"), "reply": main._say("patrol_refused" if voice != house else "trader_no", house), "do": main._resume}]})
 	var bv = tb._bust_view
 	tb.typing.connect(func(on: bool) -> void: print("TYPING %d %s" % [f[0], on]))
 	print("MODEL ", bv._kind if bv != null else "none")

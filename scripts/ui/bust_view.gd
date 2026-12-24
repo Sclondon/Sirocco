@@ -317,11 +317,13 @@ func _frame() -> void:
 	var look := Vector3(0.0, base + h * 0.5, 0.0)
 	# the torso ends at the box's edge, arms and hands fade out over the hang's lower part
 	var edge := base + under + lift * h
+	var soft := 0.006
 	if z != 1.0 and lift == 0.0: # (drawn larger, it starts lower: the body runs on down over the box's rim to the view's
 		# foot, over the middle of the box's top row, so the collar and shoulders show)
 		edge = base + under * 0.3
-	_mat.set_shader_parameter("fade_lo", edge - 0.006 if hang > 0.0 else -0.2)
-	_mat.set_shader_parameter("fade_hi", edge + 0.004 if hang > 0.0 else -0.1)
+		soft = under * 0.24 # (and thins out into the box, no hard edge)
+	_mat.set_shader_parameter("fade_lo", edge - soft if hang > 0.0 else -0.2)
+	_mat.set_shader_parameter("fade_hi", edge + soft * 0.7 if hang > 0.0 else -0.1)
 	_mat.set_shader_parameter("arm_lo", edge - under * 0.95 if hang > 0.0 else -0.2)
 	_mat.set_shader_parameter("arm_hi", edge - under * 0.35 if hang > 0.0 else -0.1)
 	var d := h * 0.5 / tan(deg_to_rad(FOV * 0.5))

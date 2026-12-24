@@ -70,6 +70,8 @@ func _case(label: String, f: Callable, i: int) -> void:
 		print("FAIL %s: no box" % label)
 		fails += 1
 		return
+	var who: String = t._bust_view._kind if t._bust_view != null else ""
+	var held := 0 # (models in the speaker's view: only the one speaking may be loaded)
 	var first := []
 	var frames := 0
 	var moved := 0
@@ -81,6 +83,8 @@ func _case(label: String, f: Callable, i: int) -> void:
 			break
 		if t._k < 1.0:
 			continue
+		if t._bust_view != null:
+			held = maxi(held, t._bust_view.vp.get_child_count() - 1)
 		var now := _rects(t)
 		if first.is_empty():
 			first = now
@@ -96,7 +100,10 @@ func _case(label: String, f: Callable, i: int) -> void:
 				root.get_texture().get_image().save_png("%s/%s.png" % [out, label.replace(" ", "_")])
 			chose = true
 			t.choose(i)
-	print("%s: %d frames unfolded, %d moved, replied %s, box %s" % [label, frames, moved, chose, first[0] if not first.is_empty() else "-"])
+	print("%s (%s): %d frames unfolded, %d moved, replied %s, box %s" % [label, who, frames, moved, chose, first[0] if not first.is_empty() else "-"])
+	if held > 1:
+		print("FAIL %s: %d speakers loaded at once" % [label, held])
+		fails += 1
 	if moved > 0 or frames == 0:
 		fails += 1
 	t.choose(0, true) # (whatever is left: closed)
@@ -131,5 +138,18 @@ func _run() -> void:
 	d.position = main.ship.position
 	main.derelicts.append(d)
 	await _case("wreck", func() -> void: main._meet_wreck(d), 1)
+	# each speaker with generated parts in turn (every one framed by its own size): the traders, their officers, the keeper
+	for v in ["Vael", "Karst", "Nacre", "Ossuren"]:
+		for i in main.run.traders.list.size(): # (a lane trader speaks for its own side)
+			var side := int(main.run.traders.list[i].side)
+			if side >= 0 and String(Data.FACTIONS[side].name) == v:
+				await _case("trader " + v, func() -> void: main.meet_lane_trader(i, v), 1)
+				break
+		for gg in main.lanes.groups:
+			var f := int(gg.get("fac", -1))
+			if gg["kind"] == "patrol" and f >= 0 and String(Data.FACTIONS[f].name) == v:
+				await _case("patrol " + v, func() -> void: main.meet_patrol(gg, "stop"), 0)
+				break
+	await _case("keeper", func() -> void: main.gates._hail(0, 100), 1)
 	print("BOX STEADY fails ", fails)
 	quit()

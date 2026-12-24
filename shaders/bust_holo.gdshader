@@ -22,8 +22,8 @@ uniform sampler2D col_tex : source_color, filter_linear_mipmap, hint_default_whi
 uniform sampler2D nrm_tex : filter_linear_mipmap, hint_default_white;
 uniform sampler2D ao_tex : filter_linear_mipmap, hint_default_white;
 // busts with generated parts (tools/build_busts.py shade_bake): <name>_shade.png, the concept picture's own light and dark
-// projected onto them, times the vertex value; the rest (glass, rings, light lines) reads a white corner, so their
-// vertex colour, glow and glass mark stand
+// projected onto them (0..0.9), times the vertex value, and what glows in the picture (1: an eye line, a visor, a
+// furnace's slot); the rest (glass, rings) reads a plain corner, so their vertex colour, glow and glass mark stand
 uniform bool use_shade = false;
 uniform sampler2D shade_tex : filter_linear_mipmap, hint_default_white;
 uniform float shade_gamma = 1.7; // (over 1: the picture's darks deeper)
@@ -49,7 +49,9 @@ void fragment() {
 	float glow = COLOR.a;
 	vec3 n = NORMAL;
 	if (use_shade) {
-		v *= pow(texture(shade_tex, UV).r, shade_gamma) * shade_gain;
+		float s = texture(shade_tex, UV).r;
+		v *= pow(min(s / 0.9, 1.0), shade_gamma) * shade_gain;
+		glow = max(glow, smoothstep(0.92, 0.98, s));
 	}
 	if (use_tex) {
 		vec3 alb = texture(col_tex, UV).rgb;
@@ -76,10 +78,12 @@ void fragment() {
 	float spec = pow(clamp(dot(n, normalize(key + VIEW)), 0.0, 1.0), 48.0);
 	float pane = clamp(0.06 + fres * 2.2 + spec * 2.5, 0.0, 1.0);
 	// clear glass (value under 0.5: the Vael officer's shell, so the helm's panels show through): only its rim and one
-	// streak across its front
+	// soft short highlight high on its lit side
 	float clear = 1.0 - smoothstep(0.45, 0.6, COLOR.r);
-	float streak = smoothstep(0.007, 0.0, abs(lpos.x * 0.6 + (lpos.y - 0.45) * 0.8 + 0.03)) * step(0.0, lpos.z);
-	pane = mix(pane, clamp(pow(fres, 1.6) * 2.4 + streak * 0.8, 0.0, 1.0), clear);
+	vec2 g = mat2(vec2(0.86, -0.5), vec2(0.5, 0.86)) * (lpos.xy - vec2(-0.062, 0.575)); // (lying along the shell's slope)
+	float shine = exp(-g.x * g.x / 0.00006 - g.y * g.y / 0.0012) * step(0.0, lpos.z);
+	pane = mix(pane, clamp(pow(fres, 1.6) * 2.4 + shine * 0.7, 0.0, 1.0), clear);
+	spec = mix(spec, shine * 0.5, clear);
 	c = mix(c, hi * (0.35 + fres * 1.4 + spec * 2.2), glass);
 	float flick = 1.0 - 0.1 * step(0.92, hash(floor(TIME * 12.0)));
 	float scan = 0.82 + 0.18 * sin(FRAGCOORD.y * 1.9 - TIME * 10.0);

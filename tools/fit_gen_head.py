@@ -8,7 +8,8 @@ untouched (smoothing noise, mirroring the better half, cleaning holes allowed); 
 (the trader's whole tall collar standing on the generated figure's robe and mantle, the officer's stand-up collar and
 jacket on the generated figure's coat with its shoulder armour) and "Shading for the hologram from the PICTURE".
 
-blender -b --factory-startup -P tools/fit_gen_head.py -- <who>        (who: vael, vael_officer)
+blender -b --factory-startup -P tools/fit_gen_head.py -- <who>        (who: a row of PARTS)
+(run tools/speaker.sh <who>: it cleans the views with each part's `clean` options first, then this, build_busts and the import)
 -> art/busts/gen/cast/<who>/gen_head.glb, gen_body.glb, and a .json beside each:
    {"views": [{"img", "cam" (the way the view looks), "axis" (0 x, 1 y), "c0", "c1", "r0", "r1"}], "line": z}
    a bust point (x, y, z) falls on the view's picture at col = c0 + c1 * p[axis], row = r0 + r1 * z.
@@ -24,32 +25,66 @@ CAST = os.path.join("art", "busts", "gen", "cast", WHO)
 HY = os.path.join("art", "busts", "gen", "hy")
 
 # Each part: src (the raw generated shape), pics (the views it was made from: their figure's box sets the mapping),
-# shade (the cleaned views), place: two picture rows given bust heights ("rows") or one row and metres a pixel
-# ("row", "mpp"); faces: its share of the budget; smooth: passes of light smoothing (the generator's fine noise);
-# cut: drop faces above "above" (bust z; within "core" of the middle only, if given) and below "below".
-# Rows and widths read off the pictures (Claude's): see each line.
+# shade (the cleaned views: clean = tools/clean_views.py's options for them), place: two picture rows given bust heights
+# ("rows") or one row and metres a pixel ("row", "mpp"); faces: its share of the budget; smooth: passes of light
+# smoothing (the generator's fine noise); trims: cuts along a smooth line, each side cleanly split (never whole faces
+# dropped: that left a sawtooth edge): ("above" or "below", row) or (.., (front row, side row, back row)), the
+# line running round the figure between those heights, and optionally ("in" or "out", centre y, half width, half depth):
+# only within, or only outside, that upright oval; pins: front-view rows of the shape and the picture's row for each, where
+# the generator set a feature a little higher or lower than drawn (tools/part_overlay.py draws the one over the other). Rows and widths read off the pictures (Claude's).
 PARTS = {
 	"vael": {
-		# the head: hood top (row 24) at 0.505, the collar's foot (840) at 0.215, as the hand-made head; the
-		# scrollwork band kept: it is the mantle's top
+		# the head: hood top (row 24) at 0.505, 840 at 0.215; its own strip of
+		# mantle cut to a clean line round the shoulders, lying over the figure's scroll band
 		"head": {"src": HY + "/vael_seeds/s7/shape.glb", "pics": HY + "/vael/views", "shade": CAST + "/shade_head",
-			"rows": ((24, 0.505), (840, 0.215)), "faces": 11000, "smooth": 1, "line": 365},
-		# the robe and mantle: its scroll band (300 px across in the turnaround) as wide as the head's (0.32 m), the
-		# band's foot (row 470) at the head band's foot; its own head, collar and glass (over row 430) go
+			"clean": "--glow=165,215,0.08,0.62,1,0.2,0.45 --tone=195,255,0.2,0.42",
+			"rows": ((24, 0.505), (840, 0.215)), "faces": 11000, "smooth": 1, "line": 365,
+			"trims": [("below", (1092, 890, 1005))]},
+		# the robe and mantle: its collar's foot (row 452) at the head's (1023), cut off along that line
 		"body": {"src": CAST + "/whole/shape.glb", "pics": CAST + "/whole", "shade": CAST + "/shade_body",
-			"row": (470, None), "mpp": 0.00107, "faces": 3000, "smooth": 1, "above_row": 430, "below": -0.06},
+			"clean": "--own-right --tone=195,255,0.2,0.42",
+			"row": (452, ("head", 1023)), "mpp": 0.00115, "faces": 4500, "smooth": 1, "below": -0.06,
+			"trims": [("above", (448, 380, 405))]},
 	},
 	"vael_officer": {
-		# the helm, neck, stand-up collar and the jacket's top: helm top (24) at 0.57, the face plate's chin (830) at 0.3
+		# the helm, neck and stand-up collar: helm top (24) at 0.57, the face plate's chin (830) at 0.3; its jacket only
+		# as far as the collar (the picture ends it in a square block)
 		"head": {"src": HY + "/vael_officer_seeds/s7/shape.glb", "pics": HY + "/vael_officer/views",
-			"shade": CAST + "/shade_head", "rows": ((24, 0.57), (830, 0.3)), "faces": 11000, "smooth": 0, "line": 435},
+			"clean": "--glow=180,225,0.08,0.82,1 --tone=200,245,0.16,0.5",
+			"shade": CAST + "/shade_head", "rows": ((24, 0.57), (830, 0.3)), "faces": 11000, "smooth": 0, "line": 435,
+			"trims": [("below", 950, ("out", 0.02, 0.122, 0.1))]},
 		# the coat and shoulder armour: the turnaround drawn a little under the helm's scale (170 px for the head's 0.214 m
 		# would make shoulders 3.8 helms wide; at 0.00105 m a px they are 3.1, as drawn with the pauldrons); the coat's
-		# shoulder line (row 370) at the jacket's (head row 1000); its helm, glass, ring, neck and collar go (over row
-		# 300 anywhere, so the pauldrons keep their tops, over row 380 within 0.14 of the middle)
+		# shoulder line (row 370) a little under the jacket's (head row 1000), so the collar shows under the helm; its helm goes, and its neck inside the head's collar
 		"body": {"src": CAST + "/whole/shape.glb", "pics": CAST + "/whole", "shade": CAST + "/shade_body",
-			"row": (370, ("head", 1000)), "mpp": 0.00105, "faces": 3500, "smooth": 0, "above_row": 300,
-			"core_row": (380, 0.14), "below": -0.06},
+			"clean": "--own-right --tone=200,245,0.16,0.5",
+			"row": (370, ("head", 1050)), "mpp": 0.00105, "faces": 4500, "smooth": 0, "below": -0.06,
+			"trims": [("above", 312), ("above", 366, ("in", 0.02, 0.09, 0.095))]},
+	},
+	"karst": {
+		# the anvil helm in its slanting maroon collar, the two stacks behind: helm top (24) at 0.55, the rim's foot (741) at
+		# 0.19
+		"head": {"src": HY + "/karst_seeds/s7/shape.glb", "pics": HY + "/karst/views", "shade": CAST + "/shade_head",
+			"clean": "--glow=12,56,0.5,0.85,6 --line=1 --tone=335,14,0.3,0.6",
+			"pins": ((28, 36), (130, 134), (170, 169), (750, 746)),
+			"rows": ((24, 0.55), (741, 0.19)), "faces": 12500, "smooth": 0},
+		# the coat, apron and shoulder slabs under the collar's rim (row 318), which is drawn 0.413 as large here
+		"body": {"src": CAST + "/whole/shape.glb", "pics": CAST + "/whole", "shade": CAST + "/shade_body",
+			"clean": "--own-right --line=1 --tone=335,14,0.3,0.6",
+			"pins": ((250, 266), (350, 366), (500, 510)),
+			"row": (318, ("head", 741)), "mpp": 0.00121, "faces": 4500, "smooth": 0, "below": -0.06,
+			"trims": [("above", (316, 272, 300))]},
+	},
+	"nacre": {
+		# the face in its shells, with neck, pearl and the first tier of the mantle: as large a face as the Vael trader's
+		"head": {"src": HY + "/nacre_seeds/s7/shape.glb", "pics": HY + "/nacre/views", "shade": CAST + "/shade_head",
+			"clean": "--line=0.6 --tone=230,320,0.12,0.6",
+			"pins": ((24, 24), (460, 455), (652, 633), (807, 784), (914, 875), (963, 942), (1116, 1100)), "rows": ((24, 0.59), (1120, 0.2)), "faces": 13000, "smooth": 1},
+		# the mantle's lower tiers, from under the first one's edge (row 455 in front)
+		"body": {"src": CAST + "/whole/shape.glb", "pics": CAST + "/whole", "shade": CAST + "/shade_body",
+			"clean": "--own-right --line=0.7 --tone=230,320,0.2,0.4",
+			"row": (455, ("head", 1112)), "mpp": 0.000913, "faces": 4500, "smooth": 1, "below": -0.06,
+			"trims": [("above", (432, 368, 420))]},
 	},
 }[WHO]
 CAMS = {"front": (0, -1, 0), "left": (1, 0, 0), "back": (0, 1, 0), "right": (-1, 0, 0)}
@@ -84,6 +119,44 @@ def load(path):
 		if o != ob:
 			bpy.data.objects.remove(o, do_unlink=True)
 	return ob
+
+
+def line_field(side, zs, oval):
+	"""Over 0 where a point is cut away: over ("above") or under a line round the figure at heights zs (front, side,
+	back), within or outside an upright oval."""
+	sg = 1.0 if side == "above" else -1.0
+
+	def f(p):
+		d2 = p.x * p.x + p.y * p.y
+		c2 = p.y * p.y / d2 if d2 > 1e-9 else 0.0
+		s = sg * (p.z - (zs[1] + (zs[0 if p.y < 0 else 2] - zs[1]) * c2))
+		if oval is not None:
+			way, cy, rx, ry = oval
+			h = (1.0 - ((p.x / rx) ** 2 + ((p.y - cy) / ry) ** 2) ** 0.5) * min(rx, ry)
+			s = min(s, h if way == "in" else -h)
+		return s
+	return f
+
+
+def trim(bm, field):
+	"""Cuts away where field > 0, the faces across the line split along it."""
+	s = {v: field(v.co) for v in bm.verts}
+	for e in list(bm.edges):
+		a, b = e.verts
+		sa, sb = s[a], s[b]
+		if (sa > 0) != (sb > 0) and min(abs(sa), abs(sb)) > 1e-7:
+			_, v = bmesh.utils.edge_split(e, a, sa / (sa - sb))
+			s[v] = 0.0
+	for f in list(bm.faces):
+		on = [v for v in f.verts if abs(s[v]) <= 1e-7]
+		if len(on) == 2 and len(f.verts) > 3 and any(s[v] > 1e-7 for v in f.verts) and any(s[v] < -1e-7 for v in f.verts):
+			try:
+				bmesh.utils.face_split(f, on[0], on[1])
+			except ValueError:
+				pass
+	drop = [f for f in bm.faces if max(s[v] for v in f.verts) > 1e-7]
+	bmesh.ops.delete(bm, geom=drop, context="FACES")
+	return len(drop)
 
 
 def fit(name, spec, done):
@@ -121,22 +194,22 @@ def fit(name, spec, done):
 		cm = (b[0] + b[2]) * 0.5
 		# gen a = bust a / k + mid[a]; gen z = (bust z - az) / k + z0
 		views.append({"img": spec["shade"] + "/" + v + ".png", "cam": cam, "axis": ax,
-			"c0": float(cm), "c1": float(sg * s / k), "r0": float(b[1] + (hi[2] - z0 + az / k) * s), "r1": float(-s / k)})
+			"c0": float(cm), "c1": float(sg * (b[2] - b[0]) / (hi[ax] - lo[ax]) / k), "r0": float(b[1] + (hi[2] - z0 + az / k) * s), "r1": float(-s / k)})
+		if "pins" in spec:  # (heights, lowest first, and how many of this view's rows further down the picture is read there)
+			pins = sorted(((at_row(a), (b_ - a) * s / s_g) for a, b_ in spec["pins"]))
+			views[-1]["pin_z"], views[-1]["pin_d"] = [p[0] for p in pins], [p[1] for p in pins]
 	# cuts
 	bm = bmesh.new()
 	bm.from_mesh(me)
 	bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
-	drop = set()
-	for f in bm.faces:
-		c = f.calc_center_median()
-		if "below" in spec and c.z < spec["below"]:
-			drop.add(f)
-		if "above_row" in spec and c.z > at_row(spec["above_row"]):
-			drop.add(f)
-		if "core_row" in spec and c.z > at_row(spec["core_row"][0]) and abs(c.x) < spec["core_row"][1]:
-			drop.add(f)
-	bmesh.ops.delete(bm, geom=list(drop), context="FACES")
+	dropped = 0
+	if "below" in spec:
+		dropped += trim(bm, lambda p: spec["below"] - p.z)
+	for side, rows, *oval in spec.get("trims", []):
+		zs = [at_row(r) for r in (rows if isinstance(rows, tuple) else (rows, rows, rows))]
+		dropped += trim(bm, line_field(side, zs, oval[0] if oval else None))
 	# loose bits the cuts leave (a hand, a strap's end): all but the big pieces
+	bm.faces.index_update()
 	seen, islands = set(), []
 	for f in bm.faces:
 		if f.index in seen:
@@ -171,10 +244,10 @@ def fit(name, spec, done):
 		me.uv_layers.remove(u)
 	ob.name = me.name = "gen_" + name
 	zs = [v.co.z for v in me.vertices]
-	print("FIT", name, "faces", len(me.polygons), "z", round(min(zs), 3), round(max(zs), 3), "dropped", len(drop), "bits", len(bits))
+	print("FIT", name, "faces", len(me.polygons), "z", round(min(zs), 3), round(max(zs), 3), "dropped", dropped, "bits", len(bits))
 	out = os.path.join(ROOT, CAST, "gen_%s.glb" % name)
 	bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", use_selection=False, export_materials="NONE")
-	info = {"views": views}
+	info = {"views": views, "mirrored": "--own-right" not in spec["clean"]}
 	if "line" in spec:
 		info["line"] = round(at_row(spec["line"]), 4)
 	with open(out.replace(".glb", ".json"), "w") as fh:
@@ -182,6 +255,10 @@ def fit(name, spec, done):
 	return {"foot": min(zs), "at": at_row}
 
 
+if "--clean" in args:  # (only prints the cleaning commands' arguments, for tools/speaker.sh)
+	for spec in PARTS.values():
+		print("CLEANARGS", spec["pics"], spec["shade"], spec["clean"])
+	sys.exit()
 done = {}
 for name in ("head", "body"):
 	done[name] = fit(name, PARTS[name], done)
