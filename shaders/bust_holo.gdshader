@@ -21,6 +21,13 @@ uniform bool use_tex = false;
 uniform sampler2D col_tex : source_color, filter_linear_mipmap, hint_default_white;
 uniform sampler2D nrm_tex : filter_linear_mipmap, hint_default_white;
 uniform sampler2D ao_tex : filter_linear_mipmap, hint_default_white;
+// busts with generated parts (tools/build_busts.py shade_bake): <name>_shade.png, the concept picture's own light and dark
+// projected onto them, times the vertex value; the rest (glass, rings, light lines) reads a white corner, so their
+// vertex colour, glow and glass mark stand
+uniform bool use_shade = false;
+uniform sampler2D shade_tex : filter_linear_mipmap, hint_default_white;
+uniform float shade_gamma = 1.7; // (over 1: the picture's darks deeper)
+uniform float shade_gain = 1.4; // (and its pale parts paler: a pale mask against a dark cap)
 const float BAYER[16] = float[](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 
 varying vec3 lpos;
@@ -41,6 +48,9 @@ void fragment() {
 	float v = COLOR.r;
 	float glow = COLOR.a;
 	vec3 n = NORMAL;
+	if (use_shade) {
+		v *= pow(texture(shade_tex, UV).r, shade_gamma) * shade_gain;
+	}
 	if (use_tex) {
 		vec3 alb = texture(col_tex, UV).rgb;
 		v = pow(dot(alb, vec3(0.3, 0.59, 0.11)), 0.4545) * texture(ao_tex, UV).r * 1.15;
@@ -53,14 +63,23 @@ void fragment() {
 	float ndl = clamp(dot(n, key), 0.0, 1.0);
 	// strong contrast between the lit and the shadowed side, so the form reads at a glance; a bright rim all round
 	float lit = 0.05 + 1.5 * pow(ndl, 1.3) + 0.12 * clamp(dot(n, fill), 0.0, 1.0);
+	if (use_shade) { // (the picture carries its own light and dark: the form's light only half as strong over it)
+		lit = mix(lit, 0.75, 0.5);
+	}
 	float fres = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 3.0);
 	vec3 hi = mix(col.rgb, vec3(1.0), 0.6);
-	vec3 c = col.rgb * v * lit * 1.45 + hi * fres * 0.9 + hi * glow * 1.8;
+	float rim = use_shade ? 0.9 * mix(0.15, 1.0, v) : 0.9; // (picture-shaded: the rim no paler than the surface it edges, so a dark hood stays dark)
+	vec3 c = col.rgb * v * lit * 1.45 + hi * fres * rim + hi * glow * 1.8;
 	// glass (vertex colour blue 0 against red: Vael's helms): thin and see-through, so the face inside shows; bright
 	// only toward its rim and in its highlights, a faint dither between
 	float glass = use_tex ? 0.0 : clamp((COLOR.r - COLOR.b) * 20.0, 0.0, 1.0);  // (grey parts, black ones too: R = B, never glass)
 	float spec = pow(clamp(dot(n, normalize(key + VIEW)), 0.0, 1.0), 48.0);
 	float pane = clamp(0.06 + fres * 2.2 + spec * 2.5, 0.0, 1.0);
+	// clear glass (value under 0.5: the Vael officer's shell, so the helm's panels show through): only its rim and one
+	// streak across its front
+	float clear = 1.0 - smoothstep(0.45, 0.6, COLOR.r);
+	float streak = smoothstep(0.007, 0.0, abs(lpos.x * 0.6 + (lpos.y - 0.45) * 0.8 + 0.03)) * step(0.0, lpos.z);
+	pane = mix(pane, clamp(pow(fres, 1.6) * 2.4 + streak * 0.8, 0.0, 1.0), clear);
 	c = mix(c, hi * (0.35 + fres * 1.4 + spec * 2.2), glass);
 	float flick = 1.0 - 0.1 * step(0.92, hash(floor(TIME * 12.0)));
 	float scan = 0.82 + 0.18 * sin(FRAGCOORD.y * 1.9 - TIME * 10.0);

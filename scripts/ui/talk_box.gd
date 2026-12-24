@@ -972,7 +972,7 @@ func _fit() -> void:
 	if _bust_view != null: # (its view runs HANG further down, over the rim, and up to the screen's top: a tall
 		# headdress or frame may run on up behind the projector)
 		var up := maxf(_stage_at.y, 0.0) if not beside else 0.0
-		var hg := HANG if not beside else 0.0
+		var hg := HANG + float(_bust_view.call("sink")) if not beside else 0.0 # (some speakers run further over the rim)
 		_bust_view.offset_bottom = hg
 		_bust_view.offset_top = -up
 		var all := ss.y + hg + up
@@ -999,7 +999,7 @@ func _pose() -> void:
 	# cut off below that edge, and sinks back into it on the way down
 	var ss := stage.size
 	var edge := _frame.position.y + _frame.size.y * (1.0 - maxf(0.02, screen_k)) if not _beside else _stage_at.y + ss.y
-	var hang := HANG if not _beside and _bust_view != null and _bust_view.visible else 0.0
+	var hang := HANG + float(_bust_view.call("sink")) if not _beside and _bust_view != null and _bust_view.visible else 0.0
 	_stage_clip.position = Vector2(_stage_at.x, minf(_stage_at.y, edge - ss.y) - 2.0 if hang == 0.0 else 0.0)
 	_stage_clip.size = Vector2(ss.x, maxf(edge - _stage_clip.position.y, 0.0) + hang)
 	stage.scale = Vector2.ONE

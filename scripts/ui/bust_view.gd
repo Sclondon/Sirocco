@@ -42,6 +42,20 @@ const GESTURES := ["nod", "wave", "shift", "offer"] # a rigged speaker's talk, c
 ## and shoulders, not by its tallest ornament (the coordinator, 2026-12-23: 1.5-1.7x bigger).
 const HEAD_TOP := {"ossuren_rig": 0.45, "vael": 0.505, "vael_officer": 0.57} # (the top of the head or helm: the glass point and ring over it spill past the stage)
 const SPILL := 0.45
+## Drawn larger than the frame above gives, the top of the view (the screen's top, under the projector) held where it
+## is, so the figure starts lower and the box covers more of the chest (the coordinator, 2026-12-23, of the Vael with
+## generated heads and bodies: "Bigger in the box: head about 1.3x the present; it may start lower ... the glass point
+## must stay on screen, under the projector").
+const ZOOM := {"vael": 1.3, "vael_officer": 1.3}
+## UI units more the talk box lets such a speaker's view run down over its rim (on top of its HANG), so the collar and
+## shoulders show over the middle of the box's top row, between the name and the house (the trader's tall collar
+## needs the most; the officer's pauldrons are wide, so less).
+const SINK := {"vael": 30.0, "vael_officer": 12.0}
+
+
+## The extra drop over the box's rim this speaker takes (TalkBox adds it to its HANG).
+func sink() -> float:
+	return float(SINK.get(_kind, 0.0)) if _model != null else 0.0
 ## Rigged models instead of the old busts where there are both (off with `-- --old-busts`).
 static var rigged := not ("--old-busts" in OS.get_cmdline_user_args())
 
@@ -134,6 +148,9 @@ func show_speaker(kind: String, col: Color) -> void:
 	_mat.set_shader_parameter("use_tex", tex)
 	for k in ["col", "nrm", "ao"]:
 		_mat.set_shader_parameter(k + "_tex", load(MAPS % [file, k]) if tex else null)
+	var shade := not tex and ResourceLoader.exists(MAPS % [file, "shade"]) # (generated parts: the picture's own shading)
+	_mat.set_shader_parameter("use_shade", shade)
+	_mat.set_shader_parameter("shade_tex", load(MAPS % [file, "shade"]) if shade else null)
 	_fit()
 	_anim = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	_gestures = _anim != null and _anim.has_animation("nod")
@@ -200,7 +217,7 @@ func _free_model() -> void:
 		_model.queue_free()
 	_model = null
 	_anim = null
-	for k in ["col", "nrm", "ao"]:
+	for k in ["col", "nrm", "ao", "shade"]:
 		_mat.set_shader_parameter(k + "_tex", null)
 
 
@@ -289,10 +306,19 @@ func _frame() -> void:
 		aspect = size.x / size.y
 	var share := maxf(1.0 - hang - over, 0.2) # (the stage's own share of the view)
 	var h := maxf(_frame_h / share, _half_w * 2.0 / aspect) # (the whole view: the hang under FOOT and the room over the stage)
+	var base := FOOT - h * hang # (the view's foot)
+	var z: float = ZOOM.get(_kind, 1.0)
+	if z != 1.0: # (the view's top kept over the model's top by the same share of the screen, the rest shrunk)
+		var t := base + h
+		h /= z
+		base = _top + (t - _top) / z - h
 	var under := h * hang
-	var look := Vector3(0.0, FOOT - under + h * 0.5, 0.0)
-	# the torso ends at FOOT (the box's edge), arms and hands fade out over the hang's lower part
-	var edge := FOOT + lift * h
+	var look := Vector3(0.0, base + h * 0.5, 0.0)
+	# the torso ends at the box's edge, arms and hands fade out over the hang's lower part
+	var edge := base + under + lift * h
+	if z != 1.0 and lift == 0.0: # (drawn larger, it starts lower: the body runs on down over the box's rim to the view's
+		# foot, over the middle of the box's top row, so the collar and shoulders show)
+		edge = base + under * 0.3
 	_mat.set_shader_parameter("fade_lo", edge - 0.006 if hang > 0.0 else -0.2)
 	_mat.set_shader_parameter("fade_hi", edge + 0.004 if hang > 0.0 else -0.1)
 	_mat.set_shader_parameter("arm_lo", edge - under * 0.95 if hang > 0.0 else -0.2)

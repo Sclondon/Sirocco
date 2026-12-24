@@ -1,184 +1,188 @@
-"""A head generated from its concept picture (the local Hunyuan3D shape and paint, art/busts/gen/hy/<who>_seeds/<seed>/
-painted.glb) made ready for tools/build_busts.py: placed in bust units (Z up, front -Y) by heights read off the
-picture, what the figure brings itself cut away (the trader's scrollwork band, the officer's jacket below the stand-up
-collar), reduced, and its painted lightness kept as vertex colours ("Shade", which build_busts' brought() multiplies
-into the part's value), with the picture's drawn outlines and painted highlights taken out of the paint first.
+"""Generated parts of a speaker's bust made ready for tools/build_busts.py: the head (from its own picture) and the body
+(from the full figure's turnaround), each the local Hunyuan3D raw shape, placed in bust units (Z up, front -Y),
+reduced to its share of the budget, nothing else changed; and, beside each, how the part's own picture views fall on
+it (build_busts projects the cleaned views, tools/clean_views.py, onto the bust as its shading texture).
 
-The coordinator, 2026-12-23: the Vael heads from new pictures without the glass, run through the local generator at
-full quality, the generator's face kept as it comes (smoothing noise, mirroring the better half, cleaning holes,
-outlines and highlights out of the paint are allowed; no re-modelling by hand), then the hand-made glass, ribs and
-rings round them (tools/build_busts.py).
+The coordinator, 2026-12-23: the Vael heads generated from new pictures without the glass, the generator's shape kept
+untouched (smoothing noise, mirroring the better half, cleaning holes allowed); then "Drop the hand-made shoulders"
+(the trader's whole tall collar standing on the generated figure's robe and mantle, the officer's stand-up collar and
+jacket on the generated figure's coat with its shoulder armour) and "Shading for the hologram from the PICTURE".
 
-blender -b --factory-startup -P tools/fit_gen_head.py -- <who> [seed]      (who: vael, vael_officer)
--> art/busts/gen/cast/<who>/gen_head.glb
+blender -b --factory-startup -P tools/fit_gen_head.py -- <who>        (who: vael, vael_officer)
+-> art/busts/gen/cast/<who>/gen_head.glb, gen_body.glb, and a .json beside each:
+   {"views": [{"img", "cam" (the way the view looks), "axis" (0 x, 1 y), "c0", "c1", "r0", "r1"}], "line": z}
+   a bust point (x, y, z) falls on the view's picture at col = c0 + c1 * p[axis], row = r0 + r1 * z.
 """
 import bpy, bmesh, json, os, sys
 import numpy as np
 from mathutils import Vector
-from mathutils.bvhtree import BVHTree
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 WHO = args[0] if args else "vael"
-SEED = args[1] if len(args) > 1 else "s7"
-SRC = os.path.join(ROOT, "art", "busts", "gen", "hy", WHO + "_seeds", SEED, "painted.glb")
-OUT = os.path.join(ROOT, "art", "busts", "gen", "cast", WHO, "gen_head.glb")
+CAST = os.path.join("art", "busts", "gen", "cast", WHO)
+HY = os.path.join("art", "busts", "gen", "hy")
 
-# Heights read off each head's cropped front view (art/busts/gen/hy/<who>/views/front.png, pixel rows): the generated
-# shape spans the crop's figure top to bottom as -1..1 (the generator's bounds), so a row maps to a shape height, and
-# two rows given bust heights set scale and place. top, bottom: the figure's first and last rows; a, b: (row, bust z);
-# line: the row of the glowing line (eyes, visor), written beside the head for build_busts; cut_px: drop below.
-FIT = {
-	# trader: hood top -> 0.505 (the hand-made cap's), the collar's foot (band top) -> 0.215 (on the mantle's trim);
-	# the blue scrollwork band under the collar goes (it joins the figure's mantle)
-	"vael": {"top": 24, "bottom": 1119, "a": (24, 0.505), "b": (840, 0.215), "line": 365, "band": 800, "faces": 14000},
-	# officer: helm top -> 0.57, the face plate's chin -> 0.3 (the hand-made helm's); the jacket below the stand-up
-	# collar goes
-	"vael_officer": {"top": 24, "bottom": 1121, "a": (24, 0.57), "b": (830, 0.3), "line": 435, "cut_px": 1000,
-		"faces": 16000, "smooth": 0},
+# Each part: src (the raw generated shape), pics (the views it was made from: their figure's box sets the mapping),
+# shade (the cleaned views), place: two picture rows given bust heights ("rows") or one row and metres a pixel
+# ("row", "mpp"); faces: its share of the budget; smooth: passes of light smoothing (the generator's fine noise);
+# cut: drop faces above "above" (bust z; within "core" of the middle only, if given) and below "below".
+# Rows and widths read off the pictures (Claude's): see each line.
+PARTS = {
+	"vael": {
+		# the head: hood top (row 24) at 0.505, the collar's foot (840) at 0.215, as the hand-made head; the
+		# scrollwork band kept: it is the mantle's top
+		"head": {"src": HY + "/vael_seeds/s7/shape.glb", "pics": HY + "/vael/views", "shade": CAST + "/shade_head",
+			"rows": ((24, 0.505), (840, 0.215)), "faces": 11000, "smooth": 1, "line": 365},
+		# the robe and mantle: its scroll band (300 px across in the turnaround) as wide as the head's (0.32 m), the
+		# band's foot (row 470) at the head band's foot; its own head, collar and glass (over row 430) go
+		"body": {"src": CAST + "/whole/shape.glb", "pics": CAST + "/whole", "shade": CAST + "/shade_body",
+			"row": (470, None), "mpp": 0.00107, "faces": 3000, "smooth": 1, "above_row": 430, "below": -0.06},
+	},
+	"vael_officer": {
+		# the helm, neck, stand-up collar and the jacket's top: helm top (24) at 0.57, the face plate's chin (830) at 0.3
+		"head": {"src": HY + "/vael_officer_seeds/s7/shape.glb", "pics": HY + "/vael_officer/views",
+			"shade": CAST + "/shade_head", "rows": ((24, 0.57), (830, 0.3)), "faces": 11000, "smooth": 0, "line": 435},
+		# the coat and shoulder armour: the turnaround drawn a little under the helm's scale (170 px for the head's 0.214 m
+		# would make shoulders 3.8 helms wide; at 0.00105 m a px they are 3.1, as drawn with the pauldrons); the coat's
+		# shoulder line (row 370) at the jacket's (head row 1000); its helm, glass, ring, neck and collar go (over row
+		# 300 anywhere, so the pauldrons keep their tops, over row 380 within 0.14 of the middle)
+		"body": {"src": CAST + "/whole/shape.glb", "pics": CAST + "/whole", "shade": CAST + "/shade_body",
+			"row": (370, ("head", 1000)), "mpp": 0.00105, "faces": 3500, "smooth": 0, "above_row": 300,
+			"core_row": (380, 0.14), "below": -0.06},
+	},
 }[WHO]
-OUTLINE = 7  # px (of 2048) a grey closing takes out: the picture's drawn outlines and engraved lines
+CAMS = {"front": (0, -1, 0), "left": (1, 0, 0), "back": (0, 1, 0), "right": (-1, 0, 0)}
+AXIS = {"front": (0, 1), "back": (0, -1), "left": (1, 1), "right": (1, -1)}  # (axis across the picture, its sign)
 
 
-def norm_z(px):
-	return 1.0 - 2.0 * (px - FIT["top"]) / (FIT["bottom"] - FIT["top"])
+def box(path):
+	"""The figure's box in a view picture (alpha over half): left, top, right, bottom."""
+	img = bpy.data.images.load(os.path.join(ROOT, path))
+	w, h = img.size
+	a = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)[::-1, :, 3] > 0.5  # (rows from the top)
+	bpy.data.images.remove(img)
+	ys, xs = np.where(a.any(axis=1))[0], np.where(a.any(axis=0))[0]
+	return xs.min(), ys.min(), xs.max(), ys.max()
 
 
-bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.gltf(filepath=SRC)
-obs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
-for o in bpy.context.selected_objects:
-	o.select_set(False)
-for o in obs:
-	o.select_set(True)
-bpy.context.view_layer.objects.active = obs[0]
-if len(obs) > 1:
-	bpy.ops.object.join()
-ob = bpy.context.view_layer.objects.active
-bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
-bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-me = ob.data
-zs = np.array([v.co.z for v in me.vertices])
-z0, z1 = zs.min(), zs.max()
-# the generator's bounds are -1..1 of the figure's height; map sheet heights through them
-za, zb = norm_z(FIT["a"][0]), norm_z(FIT["b"][0])
-za = z0 + (za + 1.0) * 0.5 * (z1 - z0)
-zb = z0 + (zb + 1.0) * 0.5 * (z1 - z0)
-k = (FIT["a"][1] - FIT["b"][1]) / (za - zb)
-xs = np.array([v.co.x for v in me.vertices])
-ys = np.array([v.co.y for v in me.vertices])
-cx, cy = (xs.min() + xs.max()) * 0.5, (ys.min() + ys.max()) * 0.5
-for v in me.vertices:
-	v.co = Vector(((v.co.x - cx) * k, (v.co.y - cy) * k, FIT["a"][1] + (v.co.z - za) * k))
-print("FIT scale", round(k, 4))
+def load(path):
+	bpy.ops.wm.read_factory_settings(use_empty=True)
+	bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, path))
+	obs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+	for o in bpy.context.selected_objects:
+		o.select_set(False)
+	for o in obs:
+		o.select_set(True)
+	bpy.context.view_layer.objects.active = obs[0]
+	if len(obs) > 1:
+		bpy.ops.object.join()
+	ob = bpy.context.view_layer.objects.active
+	bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
+	bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+	for o in list(bpy.context.scene.objects):
+		if o != ob:
+			bpy.data.objects.remove(o, do_unlink=True)
+	return ob
 
 
-def at(row):
-	"""The bust height of a row of the crop."""
-	return FIT["a"][1] + (z0 + (norm_z(row) + 1.0) * 0.5 * (z1 - z0) - za) * k
-
-
-LINE_Z = at(FIT["line"])
-print("FIT line z", round(LINE_Z, 4))
-
-# the paint: outlines and highlights out (a grey closing, then a median), then sampled per corner into "Shade"
-mat = me.materials[0]
-bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-tex = bsdf.inputs["Base Color"].links[0].from_node.image  # (the painter's colour map)
-w, h = tex.size
-px = np.array(tex.pixels[:], dtype=np.float32).reshape(h, w, 4)[..., :3]
-lum = px @ np.array([0.3, 0.59, 0.11], np.float32)
-
-
-def grey_close(a, r):
-	from numpy.lib.stride_tricks import sliding_window_view as win
-	p = np.pad(a, r, mode="edge")
-	d = win(p, (2 * r + 1, 2 * r + 1)).max(axis=(2, 3))
-	p = np.pad(d, r, mode="edge")
-	return win(p, (2 * r + 1, 2 * r + 1)).min(axis=(2, 3))
-
-
-def median(a, r):
-	from numpy.lib.stride_tricks import sliding_window_view as win
-	p = np.pad(a, r, mode="edge")
-	return np.median(win(p, (2 * r + 1, 2 * r + 1))[::1, ::1].reshape(a.shape[0], a.shape[1], -1), axis=2)
-
-
-small = lum[::2, ::2]  # (1024: the vertex colours never hold more)
-clean = median(grey_close(small, OUTLINE // 2 + 1), 2)
-hsv_blue = (px[::2, ::2, 2] - px[::2, ::2, 0]) > 0.08  # the blue cloth (hood, band) against the pale ceramic
-sh = me.color_attributes.new("Shade", "FLOAT_COLOR", "CORNER")
-uvl = me.uv_layers.active.data  # (after adding the colours: adding one moves the mesh's layers, and an older reference reads garbage)
-blue_face = []
-for poly in me.polygons:
-	b = 0
-	for li in poly.loop_indices:
-		u, vv = uvl[li].uv
-		x = min(max(int(u * clean.shape[1]), 0), clean.shape[1] - 1)
-		y = min(max(int(vv * clean.shape[0]), 0), clean.shape[0] - 1)  # (Blender's pixel rows run from the bottom, as v)
-		val = float(clean[y, x])
-		sh.data[li].color = (val, val, val, 1.0)
-		b += int(hsv_blue[y, x])
-	blue_face.append(b * 2 > len(poly.loop_indices))
-
-# what the figure brings itself goes
-bm = bmesh.new()
-bm.from_mesh(me)
-bm.faces.ensure_lookup_table()
-blue_face = {f: blue_face[f.index] for f in bm.faces}  # (kept by face through the weld)
-bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-4)  # (the painter splits points along its UV seams)
-bm.faces.ensure_lookup_table()
-drop = []
-if FIT.get("band"):
-	collar_foot = at(FIT["band"])  # (just over the band's top)
+def fit(name, spec, done):
+	ob = load(spec["src"])
+	me = ob.data
+	co = np.array([v.co[:] for v in me.vertices])
+	lo, hi = co.min(axis=0), co.max(axis=0)
+	mid = (lo + hi) * 0.5
+	fb = box(spec["pics"] + "/front.png")
+	s_g = (fb[3] - fb[1]) / (hi[2] - lo[2])  # picture px a generator unit (its height spans the figure's)
+	zg = lambda row: hi[2] - (row - fb[1]) / s_g  # a front-view row's height in the generator's units
+	if "rows" in spec:
+		(ra, za), (rb, zb) = spec["rows"]
+		k = (za - zb) / (zg(ra) - zg(rb))
+		z0, az = zg(ra), za
+	else:
+		k = spec["mpp"] * s_g
+		row, at = spec["row"]
+		if at is None:  # (on the head's foot)
+			at = done["head"]["foot"]
+		elif isinstance(at, tuple):  # (a row of another part's picture)
+			at = done[at[0]]["at"](at[1])
+		z0, az = zg(row), at
+	to_bust = lambda p: Vector(((p[0] - mid[0]) * k, (p[1] - mid[1]) * k, az + (p[2] - z0) * k))
+	for v in me.vertices:
+		v.co = to_bust(v.co)
+	at_row = lambda row: az + (zg(row) - z0) * k
+	print("FIT", name, "scale", round(k, 4), "z", round(at_row(fb[1]), 3), round(at_row(fb[3]), 3))
+	# how each view falls on it: col = c0 + c1 * p[axis], row = r0 + r1 * z (bust units)
+	views = []
+	for v, cam in CAMS.items():
+		b = box(spec["pics"] + "/" + v + ".png")
+		s = (b[3] - b[1]) / (hi[2] - lo[2])
+		ax, sg = AXIS[v]
+		cm = (b[0] + b[2]) * 0.5
+		# gen a = bust a / k + mid[a]; gen z = (bust z - az) / k + z0
+		views.append({"img": spec["shade"] + "/" + v + ".png", "cam": cam, "axis": ax,
+			"c0": float(cm), "c1": float(sg * s / k), "r0": float(b[1] + (hi[2] - z0 + az / k) * s), "r1": float(-s / k)})
+	# cuts
+	bm = bmesh.new()
+	bm.from_mesh(me)
+	bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
+	drop = set()
 	for f in bm.faces:
-		if blue_face[f] and f.calc_center_median().z < collar_foot:
-			drop.append(f)
-if "cut_px" in FIT:
-	cut = at(FIT["cut_px"])
+		c = f.calc_center_median()
+		if "below" in spec and c.z < spec["below"]:
+			drop.add(f)
+		if "above_row" in spec and c.z > at_row(spec["above_row"]):
+			drop.add(f)
+		if "core_row" in spec and c.z > at_row(spec["core_row"][0]) and abs(c.x) < spec["core_row"][1]:
+			drop.add(f)
+	bmesh.ops.delete(bm, geom=list(drop), context="FACES")
+	# loose bits the cuts leave (a hand, a strap's end): all but the big pieces
+	seen, islands = set(), []
 	for f in bm.faces:
-		if f.calc_center_median().z < cut:
-			drop.append(f)
-bmesh.ops.delete(bm, geom=list(set(drop)), context="FACES")
-# loose bits left by the cut
-islands = []
-seen = set()
-for f in bm.faces:
-	if f.index in seen:
-		continue
-	stack, isl = [f], []
-	seen.add(f.index)
-	while stack:
-		g = stack.pop()
-		isl.append(g)
-		for e in g.edges:
-			for n in e.link_faces:
-				if n.index not in seen:
-					seen.add(n.index)
-					stack.append(n)
-	islands.append(isl)
-islands.sort(key=len, reverse=True)
-print("FIT islands", [len(i) for i in islands[:12]], len(islands))
-small_bits = [f for isl in islands[1:] if len(isl) < len(islands[0]) * 0.05 for f in isl]
-bmesh.ops.delete(bm, geom=small_bits, context="FACES")
-bm.to_mesh(me)
-bm.free()
-print("FIT dropped", len(set(drop)), "faces; bits", len(small_bits))
-# reduced to the budget (the shade rides on the corners)
-dec = ob.modifiers.new("dec", "DECIMATE")
-dec.ratio = min(1.0, FIT["faces"] / max(len(me.polygons), 1))
-bpy.ops.object.modifier_apply(modifier="dec")
-if FIT.get("smooth", 2):  # (the generator's fine noise; not on the officer's crisp panels)
-	sm = ob.modifiers.new("sm", "SMOOTH")
-	sm.factor, sm.iterations = 0.3, FIT.get("smooth", 2)
-	bpy.ops.object.modifier_apply(modifier="sm")
-me.materials.clear()
-ob.name = me.name = "gen_head"
-zs = [v.co.z for v in me.vertices]
-print("FIT faces", len(me.polygons), "z", round(min(zs), 3), round(max(zs), 3))
-os.makedirs(os.path.dirname(OUT), exist_ok=True)
-bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", use_selection=False, export_materials="NONE",
-	export_vertex_color="ACTIVE", export_all_vertex_colors=False)
-with open(OUT.replace(".glb", ".json"), "w") as fh:
-	json.dump({"line": round(LINE_Z, 4), "seed": SEED, "scale": round(k, 5)}, fh)
-print("FIT wrote", OUT)
+		if f.index in seen:
+			continue
+		stack, isl = [f], []
+		seen.add(f.index)
+		while stack:
+			g = stack.pop()
+			isl.append(g)
+			for e in g.edges:
+				for n in e.link_faces:
+					if n.index not in seen:
+						seen.add(n.index)
+						stack.append(n)
+		islands.append(isl)
+	islands.sort(key=len, reverse=True)
+	bits = [f for isl in islands[1:] if len(isl) < len(islands[0]) * 0.02 for f in isl]
+	bmesh.ops.delete(bm, geom=bits, context="FACES")
+	bm.to_mesh(me)
+	bm.free()
+	dec = ob.modifiers.new("dec", "DECIMATE")
+	dec.ratio = min(1.0, spec["faces"] / max(len(me.polygons), 1))
+	bpy.ops.object.modifier_apply(modifier="dec")
+	if spec.get("smooth"):
+		sm = ob.modifiers.new("sm", "SMOOTH")
+		sm.factor, sm.iterations = 0.3, spec["smooth"]
+		bpy.ops.object.modifier_apply(modifier="sm")
+	me.materials.clear()
+	for a in list(me.color_attributes):
+		me.color_attributes.remove(a)
+	for u in list(me.uv_layers):
+		me.uv_layers.remove(u)
+	ob.name = me.name = "gen_" + name
+	zs = [v.co.z for v in me.vertices]
+	print("FIT", name, "faces", len(me.polygons), "z", round(min(zs), 3), round(max(zs), 3), "dropped", len(drop), "bits", len(bits))
+	out = os.path.join(ROOT, CAST, "gen_%s.glb" % name)
+	bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", use_selection=False, export_materials="NONE")
+	info = {"views": views}
+	if "line" in spec:
+		info["line"] = round(at_row(spec["line"]), 4)
+	with open(out.replace(".glb", ".json"), "w") as fh:
+		json.dump(info, fh, indent=1)
+	return {"foot": min(zs), "at": at_row}
+
+
+done = {}
+for name in ("head", "body"):
+	done[name] = fit(name, PARTS[name], done)
+print("FIT done")

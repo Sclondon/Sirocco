@@ -22,7 +22,7 @@ ART = os.path.join(ROOT, "art", "busts")
 FPS = 30
 BUDGET = 11000  # triangles a bust (shown up to ~600 px tall on a phone)
 BUDGETS = {"vael": 18000, "vael_officer": 11000}  # (the trader: a cage of thin ribs and a modelled face, all kept whole)
-GEN_BUDGETS = {"vael": 26000, "vael_officer": 25000}  # (with a generated head, kept whole: about 14k and 16k of it)
+GEN_BUDGETS = {"vael": 18000, "vael_officer": 18000}  # (with generated parts: head 11k kept whole, the body takes what is left; the coordinator: under 1.2 MB, about 18k)
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 ONLY = None
@@ -261,16 +261,172 @@ def brought(name, path):
 HAND_HEADS = "--hand-heads" in args
 
 
-def gen_head(who):
-	"""The generated head of `who` (art/busts/gen/cast/<who>/gen_head.glb), or None (none made, or --hand-heads)."""
-	path = os.path.join("art", "busts", "gen", "cast", who, "gen_head.glb")
+PROJ = {}  # generated part's object name -> its views (how its picture falls on it: tools/fit_gen_head.py), for shade_bake
+SHADE_RES = 512  # the shading texture's size (the coordinator: "Use a 512 texture, not vertex colours")
+
+
+def gen_part(who, name="head"):
+	"""A generated part of `who` (art/busts/gen/cast/<who>/gen_<name>.glb: the head, the body), or None (none made, or
+	--hand-heads). Its shading comes from its picture (shade_bake), so its part value is 1."""
+	path = os.path.join("art", "busts", "gen", "cast", who, "gen_%s.glb" % name)
 	if HAND_HEADS or not os.path.isfile(os.path.join(ROOT, path)):
 		return None
-	ob = brought("gen_head", path)
 	import json
+	ob = brought("gen_" + name, path)
+	bm = bmesh.new()  # (the glb splits points along sharp edges; welded, so the unwrap sees whole surfaces)
+	bm.from_mesh(ob.data)
+	bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
+	bm.to_mesh(ob.data)
+	bm.free()
 	with open(os.path.join(ROOT, path.replace(".glb", ".json"))) as fh:
-		ob["line"] = json.load(fh)["line"]  # (the height of its glowing line: eyes, visor)
+		info = json.load(fh)
+	if "line" in info:
+		ob["line"] = info["line"]  # (the height of its glowing line: eyes, visor)
+	PROJ[ob.name] = info["views"]
 	return ob
+
+
+def gen_head(who):
+	return gen_part(who, "head")
+
+
+def point_colours(body):
+	"""The vertex colour moved to the points (each the mean of its corners): with the shading in a texture the baked
+	occlusion's per-corner values only split nearly every point in the file (2 MB a bust; the coordinator's cap 1.2 MB)."""
+	me = body.data
+	ca = me.color_attributes["Col"]
+	n = len(me.loops)
+	cols = np.zeros(n * 4, np.float32)
+	ca.data.foreach_get("color", cols)
+	cols = cols.reshape(n, 4)
+	vi = np.zeros(n, np.int64)
+	me.loops.foreach_get("vertex_index", vi)
+	acc = np.zeros((len(me.vertices), 4), np.float64)
+	np.add.at(acc, vi, cols)
+	cnt = np.bincount(vi, minlength=len(me.vertices)).astype(np.float64)
+	acc /= np.maximum(cnt, 1)[:, None]
+	me.color_attributes.remove(ca)
+	pa = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+	pa.data.foreach_set("color", acc.astype(np.float32).ravel())
+	me.color_attributes.active_color = pa
+	me.color_attributes.render_color_index = list(me.color_attributes).index(pa)
+
+
+def shade_bake(body, name):
+	"""The bust's shading texture, <name>_shade.png: the generated parts' cleaned picture views (tools/clean_views.py)
+	projected onto them (each surface takes the views facing it, weighted by how squarely), on a fresh unwrap of those
+	parts; everything else (glass, ribs, rings, strips) maps to a white patch in the corner, so their vertex colour stands.
+	The shader multiplies it into the vertex colour (use_shade)."""
+	me = body.data
+	src = me.attributes.get("src")
+	if src is None:
+		return None
+	tags = [d.value for d in src.data]
+	uv = me.uv_layers["UVMap"]
+	ar = 0.0
+	for p in me.polygons:
+		if tags[p.index] > 0:
+			q = [uv.data[li].uv for li in p.loop_indices]
+			ar += abs(sum(q[i].x * q[i - 1].y - q[i - 1].x * q[i].y for i in range(len(q)))) * 0.5
+	print("SHADE uv area of the unwrap %.3f" % ar, "tagged faces", sum(1 for t in tags if t > 0))
+	KEEP = 0.94  # (the unwrap's share; the white patch past it)
+	for p in me.polygons:
+		for li in p.loop_indices:
+			if tags[p.index] > 0:
+				uv.data[li].uv = uv.data[li].uv * KEEP
+			else:
+				uv.data[li].uv = (0.97, 0.97)
+	# the views, as grey arrays (rows from the top)
+	pics = {}
+	sets = {}
+	for key, views in PROJ.items():
+		sets[key] = []
+		for v in views:
+			if v["img"] not in pics:
+				img = bpy.data.images.load(os.path.join(ROOT, v["img"]))
+				w, h = img.size
+				pics[v["img"]] = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)[::-1, :, 0].copy()
+				bpy.data.images.remove(img)
+			sets[key].append(v)
+	keys = sorted(PROJ.keys(), key=lambda k: 1 if k.endswith("head") else 2)
+	R = SHADE_RES
+	pos = np.zeros((R, R, 3), np.float32)
+	nrm = np.zeros((R, R, 3), np.float32)
+	who = np.zeros((R, R), np.int32)
+	me.calc_loop_triangles()
+	for t in me.loop_triangles:
+		s = tags[t.polygon_index]
+		if s <= 0:
+			continue
+		uvs = np.array([uv.data[li].uv[:] for li in t.loops]) * R
+		ps = np.array([me.vertices[vi].co[:] for vi in t.vertices])
+		ns = np.array([n[:] for n in t.split_normals])
+		x0, y0 = np.floor(uvs.min(axis=0)).astype(int)
+		x1, y1 = np.ceil(uvs.max(axis=0)).astype(int)
+		x0, y0, x1, y1 = max(x0 - 1, 0), max(y0 - 1, 0), min(x1 + 1, R - 1), min(y1 + 1, R - 1)
+		gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+		a, b, c = uvs
+		den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+		if abs(den) < 1e-12:
+			continue
+		l0 = ((b[1] - c[1]) * (gx - c[0]) + (c[0] - b[0]) * (gy - c[1])) / den
+		l1 = ((c[1] - a[1]) * (gx - c[0]) + (a[0] - c[0]) * (gy - c[1])) / den
+		l2 = 1.0 - l0 - l1
+		m = (l0 >= -0.02) & (l1 >= -0.02) & (l2 >= -0.02)  # (a little over the edges: no seams of empty texels)
+		if not m.any():
+			continue
+		yy, xx = (gy[m] - 0.5).astype(int), (gx[m] - 0.5).astype(int)
+		L = np.stack([l0[m], l1[m], l2[m]], axis=1)
+		pos[yy, xx] = L @ ps
+		nrm[yy, xx] = L @ ns
+		who[yy, xx] = s
+	out = np.ones((R, R), np.float32)
+	filled = who > 0
+	for s, key in enumerate(keys, start=1):
+		m = who == s
+		if not m.any():
+			continue
+		p, n = pos[m], nrm[m]
+		n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-6)
+		acc = np.zeros(len(p), np.float32)
+		wsum = np.zeros(len(p), np.float32)
+		flat = np.zeros(len(p), np.float32)
+		for v in sets[key]:
+			pic = pics[v["img"]]
+			ph, pw = pic.shape
+			col = v["c0"] + v["c1"] * p[:, v["axis"]]
+			row = v["r0"] + v["r1"] * p[:, 2]
+			val = pic[np.clip(row.astype(int), 0, ph - 1), np.clip(col.astype(int), 0, pw - 1)]
+			d = np.clip(n @ np.array(v["cam"], np.float32), 0.0, 1.0)
+			w = d ** 4
+			acc += w * val
+			wsum += w
+			flat += val
+		out[m] = np.where(wsum > 1e-3, acc / np.maximum(wsum, 1e-6), flat / len(sets[key]))
+	# bleed into the empty texels round each island (mip levels would pull the white in)
+	for _ in range(8):
+		grow = ~filled
+		if not grow.any():
+			break
+		pad = np.pad(out * filled, 1)
+		cnt = np.pad(filled.astype(np.float32), 1)
+		sm = sum(pad[1 + dy:R + 1 + dy, 1 + dx:R + 1 + dx] for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+		cn = sum(cnt[1 + dy:R + 1 + dy, 1 + dx:R + 1 + dx] for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+		new = grow & (cn > 0)
+		out[new] = sm[new] / cn[new]
+		filled = filled | new
+	edge = int(R * KEEP) + 2
+	out[edge:, :] = np.where(filled[edge:, :], out[edge:, :], 1.0)
+	out[:, edge:] = np.where(filled[:, edge:], out[:, edge:], 1.0)
+	out[int(R * 0.955):, int(R * 0.955):] = 1.0  # (the white patch)
+	img = bpy.data.images.new(name + "_shade", R, R, alpha=False)
+	img.pixels.foreach_set(np.dstack([out, out, out, np.ones_like(out)]).ravel().astype(np.float32))  # (rows from the bottom, as v)
+	path = os.path.join(OUT, name + "_shade.png")
+	img.filepath_raw = path
+	img.file_format = "PNG"
+	img.save()
+	print("SHADE", name, "texels used %.0f%%" % (100.0 * (who > 0).mean()), path)
+	return path
 
 
 def slab(ob, z, dz=0.008):
@@ -290,6 +446,36 @@ def on_face(ob, z, xs, out=0.0015):
 		if hit[0] is not None:
 			pts.append(hit[0] + hit[1] * out)
 	return pts
+
+
+def strip(name, ob, z, xs, half, out=0.0012):
+	"""A thin glowing band laid on the generated head's front at height z (2 x half high), across the xs that hit it."""
+	lo, hi = on_face(ob, z - half, xs, out), on_face(ob, z + half, xs, out)
+	n = min(len(lo), len(hi))
+	if len(lo) != len(hi):  # (a ray missed: keep the xs both rows hit)
+		both = [x for x in xs if on_face(ob, z - half, [x], out) and on_face(ob, z + half, [x], out)]
+		lo, hi = on_face(ob, z - half, both, out), on_face(ob, z + half, both, out)
+		n = len(lo)
+	ob2 = loft(name, [lo[:n], hi[:n]], cap0=False, cap1=False, closed=False)
+	solidify(ob2, 0.0012)
+	return ob2
+
+
+def hug_rows(ob, rows, room=0.008, above=0.0, widen=0.0):
+	"""Glass rows (z, half width, half depth, centre y, half the front opening, ...) drawn in close round the generated
+	head (room over its reach) from `above` up, the front opening `widen` degrees wider each side."""
+	out = []
+	for r in rows:
+		z, rx, ry, cy = r[0], r[1], r[2], r[3]
+		s = slab(ob, z) if z >= above else None
+		if s is not None:
+			rx = s[0] + room
+			ry = max(cy - s[1], s[2] - cy) + room
+		rest = list(r[4:])
+		if rest and z >= above:
+			rest[0] = rest[0] + widen
+		out.append((z, rx, ry, cy) + tuple(rest))
+	return out
 
 
 def clear_rows(ob, rows, room=0.012, above=0.0):
@@ -788,14 +974,17 @@ def vael():
 	COLS.update({"": SAPH, "torso": SAPH, "arm": SAPH, "mantle": SAPH, "collar": CERAM, "glass": GLASS, "face": CERAM,
 		"nose": CERAM, "lips": CERAM, "cap": (0.12, 0.16, 0.26), "line": (0.7, 0.9, 1.0), "ring": SILVER, "trim": SILVER,
 		"rib": (0.75, 0.85, 0.95)})
-	body(0.86, 0.36, skull=False)
-	mantle("mantle", 0.4, 0.9, folds=4, amp=0.03, jag=0.0)
-	part(loft("trim", [sring(0, 0.01, z, 0.1, 0.098, 32, 2.2) for z in (0.205, 0.218)]), 0.8, "chest", lvl=0)
 	g = gen_head("vael")
-	if g is not None: # (the generated head and collar, its paint in its shading; the eye line its own glowing strip)
+	if g is None:
+		body(0.86, 0.36, skull=False)
+		mantle("mantle", 0.4, 0.9, folds=4, amp=0.03, jag=0.0)
+		part(loft("trim", [sring(0, 0.01, z, 0.1, 0.098, 32, 2.2) for z in (0.205, 0.218)]), 0.8, "chest", lvl=0)
+	else: # the generated head, whole tall collar and scrollwork band, standing on the generated figure's robe and mantle
+		# (the coordinator: "Drop the hand-made shoulders"); shading from the pictures (shade_bake); the eye line its own
+		# glowing strip, thin, across both eyes
+		part(gen_part("vael", "body"), 1.0, "chest", lvl=0)
 		part(g, 1.0, blend(0.28, 0.36), lvl=0)
-		line = on_face(g, g["line"], [x * 0.004 for x in range(-15, 16)])
-		part(tube("line", line, 0.0016, 6), 0.95, "head", glow=1.0, lvl=0)
+		part(strip("line", g, g["line"], [x * 0.0045 for x in range(-15, 16)], 0.0011), 1.0, "head", glow=1.0, lvl=0)
 	# the collar: tall and pale, deeper than wide at the top, its rim higher at the back, flaring to the shoulders
 	back_up = lambda x, y: 0.035 * (y - 0.019) / 0.093
 	ob = loft("collar", [sring(0, cy, z, rx, ry, 32, 2.0, zf=zf) for z, rx, ry, cy, zf in
@@ -821,12 +1010,12 @@ def vael():
 		(0.418, 0.113, 0.093, 0.022, 41, 0.15), (0.48, 0.102, 0.088, 0.021, 34, 0.0), (0.542, 0.077, 0.066, 0.023, 31, 0.0),
 		(0.604, 0.043, 0.037, 0.025, 31, 0.0), (0.65, 0.018, 0.017, 0.028, 33, 0.0), (0.675, 0.008, 0.008, 0.029, 33, 0.0),
 		(0.69, 0.0045, 0.0045, 0.03, 33, 0.0))
-	if g is not None:
-		rows = clear_rows(g, rows, above=0.4)
+	if g is not None: # (close round the generated head, the face's opening wider)
+		rows = hug_rows(g, rows, 0.008, above=0.4, widen=12)
 	ob = loft("glass", [sring(0, cy, z, rx, ry, 48, 2.0, a0=-90 + half, a1=270 - half,
 		zf=(lambda x, y, k=k: k * sweep(x, y)) if k else None) for z, rx, ry, cy, half, k in rows], closed=False)
 	solidify(ob, 0.0025)
-	part(ob, 0.75, blend(0.33, 0.38), lvl=0, glass=True)
+	part(ob, 0.5 if g is not None else 0.75, blend(0.33, 0.38), lvl=0, glass=True)  # (over a generated head half clear, so the dark hood reads through it)
 	# the lead: a net, every rib running from the point, the foot or another rib to the point, the foot or another rib
 	R = lambda pts, r=0.0035: rib("rib", rows, pts, r, sweep=sweep)
 	edge = lambda z, s: -90 + rows_half(rows, z) if s > 0 else 270 - rows_half(rows, z)
@@ -861,20 +1050,21 @@ def vael_officer():
 		"slit": (0.7, 0.92, 1.0), "lower": (0.5, 0.55, 0.6), "lip": SILVER, "glass": GLASS, "neck": (0.1, 0.1, 0.12),
 		"ring": SILVER,
 		"pauld": CERAM, "trim": SILVER})
-	body(1.1, 0.36, skull=False)  # (the helm hides the head)
 	g = gen_head("vael_officer")
-	if g is not None: # the generated helm, neck and stand-up collar (the picture's crisper panels are the design now), the visor
-		# its own glowing strip, the hand-made glass shell clear over the dome and the tilted ring; no shoulder drops (the
-		# new picture has none)
+	if g is None:
+		body(1.1, 0.36, skull=False)  # (the helm hides the head)
+	else: # the generated helm, neck, stand-up collar and jacket on the generated figure's coat with its shoulder armour
+		# (the coordinator: "Drop the hand-made shoulders"); shading from the pictures; the visor slit its own glowing strip
+		# across nearly the whole face plate, as drawn; the hand-made glass shell clear over the dome and the tilted ring
+		part(gen_part("vael_officer", "body"), 1.0, "chest", lvl=0)
 		part(g, 1.0, blend(0.27, 0.33), lvl=0)
-		slit = on_face(g, g["line"], [x * 0.005 for x in range(-15, 16)], 0.001)
-		part(tube("slit", slit, 0.0035, 6), 1.0, "head", glow=1.0, lvl=0)
+		part(strip("slit", g, g["line"], [x * 0.0055 for x in range(-15, 16)], 0.0045, 0.0015), 1.0, "head", glow=1.0, lvl=0)
 		sweep = lambda x, y: 0.025 * max(0.0, min(1.0, (y + 0.1) / 0.214)) ** 1.6  # (its lip barely rises at the back)
 		rows = clear_rows(g, VAELO_GLASS, 0.01)
 		ob = loft("glass", [sring(0, cy, z, rx, ry, 64, 2.0, zf=(lambda x, y, k=k: k * sweep(x, y)) if k else None)
 			for z, rx, ry, cy, k in rows], cap0=False)
 		solidify(ob, 0.003)
-		part(ob, 0.8, "head", lvl=0, glass=True)
+		part(ob, 0.4, "head", lvl=0, glass=True)  # (value under 0.5: clear glass in the shader, rim and one streak)
 		part(torus("ring", (0, 0.0, 0.528), 0.176, 0.005, (19, 14, 0), 72, 8), 0.85, "head", lvl=0)
 		return
 	part(loft("collar", [sring(0, 0.012, z, rx, ry, 32, 2.0) for z, rx, ry in
@@ -1336,6 +1526,10 @@ def join(name, budget=BUDGET):
 		me = ob.data
 		ca = me.color_attributes.new(col_name, "FLOAT_COLOR", "CORNER")
 		shade = me.color_attributes.get("Shade")  # (a part brought in with its own shading: its values times value)
+		if PROJ: # (which generated part each face is, for shade_bake: 1 the head, 2 the body, 0 the rest)
+			tag = (1 if ob.name.startswith("gen_head") else 2) if ob.name in PROJ else 0
+			sa = me.attributes.new("src", "INT", "FACE")
+			sa.data.foreach_set("value", [tag] * len(me.polygons))
 		for i, d in enumerate(ca.data):
 			v = value * shade.data[i].color[0] if shade else value
 			d.color = (v, v, v, glow)
@@ -1351,6 +1545,21 @@ def join(name, budget=BUDGET):
 			for b, x in w.items():
 				if x > 0:
 					ob.vertex_groups[b].add([v.index], x, "REPLACE")
+	if PROJ: # (the generated parts unwrapped together into one layout, before the rest joins them: shade_bake paints it)
+		gens = [ob for ob, *_ in PARTS if ob.name in PROJ]
+		bpy.ops.object.mode_set(mode="OBJECT") if bpy.context.object and bpy.context.object.mode != "OBJECT" else None
+		for o in bpy.context.selected_objects:
+			o.select_set(False)
+		for o in gens:
+			for u in list(o.data.uv_layers):
+				o.data.uv_layers.remove(u)
+			o.data.uv_layers.new(name="UVMap")
+			o.select_set(True)
+		bpy.context.view_layer.objects.active = gens[0]
+		bpy.ops.object.mode_set(mode="EDIT")
+		bpy.ops.mesh.select_all(action="SELECT")
+		bpy.ops.uv.smart_project(angle_limit=math.radians(80), island_margin=0.004, area_weight=0.0, scale_to_bounds=True)
+		bpy.ops.object.mode_set(mode="OBJECT")
 	bad_all = 0
 	if "--tris" in sys.argv:
 		for ob, *_ in PARTS:
@@ -1511,6 +1720,7 @@ def build(name):
 	clear()
 	PARTS.clear()
 	GLASSES.clear()
+	PROJ.clear()
 	PAINT.clear()
 	COLS.clear()
 	bpy.context.scene.render.fps = FPS
@@ -1537,6 +1747,9 @@ def build(name):
 		g[0].hide_render = False
 	if GLASSES:
 		body = join_glass(body)
+	if PROJ:
+		shade_bake(body, name)
+		point_colours(body)
 	arm = rig()
 	body.parent = arm
 	m = body.modifiers.new("arm", "ARMATURE")
