@@ -46,6 +46,7 @@ func _init() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_VISIBILITY_CHANGED and vp != null:
 		if is_visible_in_tree():
+			_fit_shrink()
 			stretch = true
 		else:
 			stretch = false
@@ -303,7 +304,20 @@ func _fit_ship() -> void:
 	_ship_model.position = -_ship_box.get_center() * _ship_model.scale.x
 
 
+## A stretched view is sized in UI units (720 across), not pixels: on a 390-wide 1x screen (0.54 px a unit) the
+## exchange's view was 752x1024, colour and depth 5.9 MB, for ~406x553 pixels shown. So it renders at a whole
+## fraction of the units nearest the pixels (2 there: 376x512, 1.5 MB); at 1 px a unit or more (phones at 2-3x) as before.
+func _fit_shrink() -> void:
+	if not is_inside_tree():
+		return
+	var ppu := maxf(get_viewport().get_final_transform().get_scale().x, 0.01)
+	var k := clampi(floori(1.0 / ppu + 0.2), 1, 4)
+	if stretch_shrink != k:
+		stretch_shrink = k
+
+
 func _layout() -> void:
+	_fit_shrink()
 	if _ship_mode:
 		_fit_ship()
 		return
