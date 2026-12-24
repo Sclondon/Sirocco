@@ -795,10 +795,14 @@ var _drawn_at := -1 # (Engine frames drawn) when the views were last asked to dr
 
 ## Draws every view once, with 4x MSAA only for that draw: the multisampled buffers (~30 bytes a pixel, ~5.5 MB at
 ## 390x844) are let go once it is drawn (_process); the drawn picture is kept, it is the render target's own texture.
+## On dense screens (2x and 3x phones: the browser's pixel ratio) 2x MSAA: the buffers grow with the pixels, and on a
+## 390-wide 2x screen they were ~21 MB for the one draw (the memory pass, 2026-12-23: the docking peak), ~46 MB at 3x;
+## a pixel there is a half or a third of a point, where 2x reads as 4x does at 1x.
 func _redraw() -> void:
+	var msaa := Viewport.MSAA_2X if DisplayServer.screen_get_scale() >= 1.75 else Viewport.MSAA_4X
 	for nm in _views:
 		var vp: SubViewport = _views[nm][0]
-		vp.msaa_3d = Viewport.MSAA_4X
+		vp.msaa_3d = msaa
 		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_drawn_at = Engine.get_frames_drawn()
 
