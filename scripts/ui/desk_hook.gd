@@ -45,7 +45,7 @@ func _ready() -> void:
 	ex.drop_globe = desk.bubble
 	ex.desk_on = true # (the line over the desk, the crest under it)
 	for k in ["KeySets", "KeySort"]:
-		var m: Control = TradeExchange._SetsMark.new() if k == "KeySets" else TradeExchange._SortMark.new()
+		var m: Control = Icon.make("desk_sets" if k == "KeySets" else "desk_sort", 8.0, TradeDesk.TEAL) # (the user's approved desk symbols, a190's DeskGlyphs)
 		m.name = "Mark" + k
 		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		desk.add_child(m)
@@ -88,6 +88,8 @@ func _process(_delta: float) -> void:
 	_lay()
 	for k in ["KeyYard", "KeyShips"]: # (a station only trades: those keys stay, dark and bare)
 		desk.key_bare(k, _station())
+	for k in ["KeySets", "KeySort"]: # (the lip's round keys serve the trade page only: dark and bare elsewhere)
+		desk.key_bare(k, port.tab != 0)
 	_place_marks()
 	_coin_aside()
 
@@ -128,9 +130,6 @@ func _place_marks() -> void:
 		m.position = at - sz * 0.5 + sunk
 		var lit: bool = ex._sets_panel.visible if k == "KeySets" else ex.sort_by_suit
 		m.modulate = Color(1.25, 1.25, 1.25) if lit else Color(1, 1, 1, 0.8)
-		if k == "KeySort" and bool(m.get("by_suit")) != ex.sort_by_suit:
-			m.set("by_suit", ex.sort_by_suit)
-			m.queue_redraw()
 
 
 func _lay() -> void:
@@ -140,13 +139,16 @@ func _lay() -> void:
 	var lv := port._leave_b
 	var sig: Array = [vsz, trading, inv, ex._hold.get_global_rect(), ex._tray.get_global_rect(), ex._strip_row.get_global_rect(), port._header.get_global_rect(),
 		port._tabs.get_global_rect(), ex._clear_b.get_global_rect(), ex._ok_b.get_global_rect(), lv.get_global_rect() if lv != null else Rect2(),
-		lv != null and lv.is_visible_in_tree(), port._body.scale, ex._feet, ex.feet_lift, ex.flip()]
+		lv != null and lv.is_visible_in_tree(), port._body.scale, ex._feet, ex.feet_lift, ex.flip(), _yard().keys_at() if _yard() != null else []]
 	if sig == _sig and desk.lay_ok and (_lift_k == 0 or _lift_k >= 8): # (settled, or given up settling; the desk refused a layout not real yet: again)
 		return
 	_sig = sig
 	if vsz.x > vsz.y: # (the tray behind the hand on the trade page; off the screen on the others)
 		var hold := ex._hold.get_global_rect()
 		var tr := Rect2(inv * hold.position, inv * hold.end - inv * hold.position) if trading else Rect2(-9999.0, -9999.0, 100.0, 100.0)
+		if _yard() != null: # (the shipyard and ships pages: the tray their column on the left)
+			var wt: Rect2 = _yard().wide_tray()
+			tr = Rect2(inv * wt.position, inv * wt.end - inv * wt.position)
 		var hr := port._header.get_global_rect()
 		var tb := port._tabs.get_global_rect()
 		var fx0 := (inv * hr.position).x
@@ -155,7 +157,7 @@ func _lay() -> void:
 		var fr := Rect2(fx0, fy1 - (fx1 - fx0) * 0.3, fx1 - fx0, (fx1 - fx0) * 0.3)
 		desk.lay_wide(tr, fr)
 		var m := vsz.y * 0.09 # (the crest whole on the screen, its ring's bulge too: the tray's top comes down)
-		if trading and desk.top_y() < (inv * Vector2.ZERO).y + m:
+		if (trading or _yard() != null) and desk.top_y() < (inv * Vector2.ZERO).y + m:
 			var dn := (inv * Vector2.ZERO).y + m - desk.top_y()
 			desk.lay_wide(Rect2(tr.position + Vector2(0.0, dn), tr.size - Vector2(0.0, dn)), fr)
 	elif trading: # (the crest's top just under the line's row)
@@ -168,6 +170,9 @@ func _lay() -> void:
 	if trading:
 		desk.place(inv * ex._clear_b.get_global_rect().get_center(), inv * ex._ok_b.get_global_rect().get_center(), u)
 		_stand_hand()
+	elif _yard() != null: # (the shipyard and ships pages: leave and accept at their deal line's ends)
+		var ka: Array = _yard().keys_at()
+		desk.place(inv * (ka[0] as Vector2), inv * (ka[1] as Vector2), u)
 	else:
 		desk.place(inv * lv.get_global_rect().get_center() if lv != null and lv.is_visible_in_tree() else Vector2.INF,
 			Vector2.INF, u)
@@ -226,6 +231,14 @@ func _input(e: InputEvent) -> void:
 
 
 ## Docked at a station's market (only trading there: afd3's rules).
+## The shipyard or ships page shown (YardDesk), or null.
+func _yard() -> YardDesk:
+	if port.tab < 1 or port._yards.size() < port.tab:
+		return null
+	var y: YardDesk = port._yards[port.tab - 1]
+	return y if y.visible and y.built() else null
+
+
 func _station() -> bool:
 	return port.planet >= 0 and Data.is_station(port.planet)
 
@@ -239,7 +252,9 @@ func _on_globe(at: Vector2) -> bool:
 func _live(k: String) -> bool:
 	match k:
 		"KeyAccept":
-			return port.tab == 0 and not ex._ok_b.disabled
+			if port.tab != 0:
+				return _yard() != null and _yard().can_accept()
+			return not ex._ok_b.disabled
 		"KeySets", "KeySort":
 			return port.tab == 0
 		"KeyLeave":
@@ -257,10 +272,15 @@ func _act(k: String) -> void:
 		"KeyLeave":
 			if port.tab == 0:
 				ex._clear_b.pressed.emit()
+			elif _yard() != null and _yard().leave():
+				pass # (a pick dropped first)
 			elif port._leave_b != null:
 				port._leave_b.pressed.emit()
 		"KeyAccept":
-			ex._ok_b.pressed.emit()
+			if port.tab != 0 and _yard() != null:
+				_yard().accept()
+			else:
+				ex._ok_b.pressed.emit()
 		"KeySets":
 			ex.show_sets(true)
 		"KeySort":

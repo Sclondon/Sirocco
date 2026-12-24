@@ -485,6 +485,21 @@ regeneration (`git checkout -- <file>`, then `--import`).
   and layers the web build held 17 (34 MB). `rendering/gl_compatibility/item_buffer_size` is 2048 (256 KB each):
   desktop buffers 27 -> 16 MB, the panel stills unchanged. Planet maps nothing draws (giants' cloud maps, Scald) are
   retired in `assets/planets/retired_v1/unused/`.
+- **Decision: fonts are MSDF** (2026-12-23, the memory pass after release 4; Claude's pick under the coordinator's
+  "bring the peak back without anything looking worse"). Rajdhani and the display face import with
+  `multichannel_signed_distance_field=true`: one glyph set per face (48 px fields, ~1 MB each) draws every size on
+  every screen. Before, Godot kept a glyph atlas per size and per oversampled size (the canvas is scaled to the
+  screen, so a 3x phone rasterises every size 1.6x larger), on the GPU and as images in the heap: 61 sizes after one
+  landing, 12.5 MB of glyph images at 1x, ~20 MB of GPU memory at 2x, and it grew with every new size and every turn
+  of the phone. Same canvas program (MSDF is a flag in it); the embolden on the display face still applies; the panel
+  stills and their smallest text (390x844) look the same. Best practice for UI text drawn at many scales. Not for
+  variable fonts with overlapping contours (GOTCHAS). A new face: set the same in its `.import`.
+  Same pass: the title's name art is loaded only while the title shows (`TitleView`, 5.2 MB held all run before),
+  `Skins.forget` / `Kit.forget` drop other skins' kit art when the port pages are freed, and `HoloStage` renders at a
+  whole fraction of its UI units nearest the pixels (a stretched SubViewportContainer is sized in UI units, 720
+  across: at 1x the goods view was 752x1024 for ~406x553 pixels). Web debug build, 390x638, title, dock, chart,
+  flight to Earth, Zahra and home, every port page, turned sideways and back while docked: GPU after the landings
+  ~99-117 -> ~84-94 MB, the highest 112-123 -> 103, the game heap 253 -> 238 MB, Godot's own count 207 -> 184 MB.
 - **The ships in play are the fleet** (2026-12-20; the user: "The 9 are much better looking, lets add them, the player
   ship should be the top left", then "Actually we dont need the ornithopter though"). The player starts in
   `dune_ship` (00, top left of the sheet grid); every hull is a row of `Data.HULLS` (name, model, size, base stats,
@@ -569,6 +584,61 @@ regeneration (`git checkout -- <file>`, then `--import`).
   nose -Z), loaded by `Models.fighter(kind)`; each kind's size and engine row in `Data.FIGHTER_KINDS`, each carrier's
   mix by hull name in `Data.WINGS` (`Data.wing_kind(h, slot)`). Stats (speed, hp, guns) are still shared in
   `Data.FIGHTER`. No bay upgrade yet (it would need a port tab).
+- **Ships rebuilt with moving parts** (the user, 2026-12-23: "Can you make the ship models way better, with moving
+  parts", then of the Drifter "The paint looks fine do the other ships now"). Each has a build script (corners read off
+  its sheet, `--look <dir>` for pictures in the sheet's views), a bake script (paint, exports) and a row in
+  `ShipRig.HULLS` (`scripts/ship_rig.gd`: its header is the table's format: parts, moves, channels). Shared: `tools/ship_parts.py`,
+  `tools/ship_bake.py`, `tools/ship_compare.py`, then `sh tools/ship_import.sh <name>`. Two files a ship: `<name>.glb` in parts
+  (`Models.fleet_parts`: your hull, the viewers) and `<name>_far.glb`, one mesh, one draw, wearing `<name>.tres` with the same
+  maps (`Models.fleet`: traffic, derelicts, pirates about). `Data` keeps the old model names as keys. The old glbs stay on
+  disk, retired, out of the export; `-- --old-ships` flies them. `tools/rig_shots.gd --hull=Name` takes stills and clips;
+  `tools/ship_winding.py` the inside-out check for any of the .blends (every loose body closed, wound one way, volume
+  positive; `drifter_winding.py`'s rays give false alarms where bodies touch). Hit box, muzzles and camera are measured on the
+  closed ship. Code-driven pivots instead of clips, because it all answers the player live (Claude's pick).
+  - **Drifter** (`drifter`, sheet 00; 6,306 triangles, 21 parts; before `dune_ship.glb`): its own older scripts
+    `tools/build_drifter.py`, `bake_drifter.py`, `drifter_far.py`; sources `art/ship/fleet/dune_ship/v5/`. Fins and
+    engine mouths steer, the side hulls part with lit louvres in a fold, fins snap in a dash, belly doors and three legs land it.
+    The sheet's top and side views disagree by up to 30 px (chevron, aft corner): the model takes the middle.
+  - **Lancer** (`lancer`, sheet 04; 8,650 triangles, 24 parts): sources `art/ship/fleet/twin_hull_gunship/v2/`. Moves as the
+    Drifter's, and: the side hulls slide out along lit beams in a fold, the rotary guns come out of their wells and spin
+    while you fire (channel `fire`), the light guns kick (`recoil`), four legs. The top view draws it 10% wider than the
+    front: the model keeps the front's width (the old model's).
+  - **The pirates' ship** (`raider`, sheet 05, key `harkonnen`; 9,228 triangles, 16 parts): sources
+    `art/ship/fleet/harkonnen/v2/`. Pirates about are the one-mesh version; `ShipRig.arm` (called by `Main._step_pirates`; row
+    flag `fight`) changes one to its parts when it joins a fight, loaded ahead when the first pirate is made. Channel `attack`:
+    0.35 with you in reach (the jaw parts), 1 on its run at you: the jaw drops on a lit maw with a glow round it (row `flare`, so it
+    is seen at game size), two guns run out, a hatch on each wing pod lifts off a pair, the turret on its back rises; `recoil` at
+    each shot. `tools/raider_shots.gd` films a real fight close up or from the game's camera (`--play`).
+  - **Veil** (`veil`, sheet 06, key `bene_gesserit`; 8,815 triangles, 13 parts): sources
+    `art/ship/fleet/bene_gesserit/v2/`. Smooth, not faceted: one shell lofted through curves read off the sheet
+    (`build_veil.place`: along the ship, round it), cut along its gold lines into hull, cowl and two domes; seams and gold are lines on
+    the shell measured in space (`bake_veil.path`). A fold opens it like a flower round a lit core; fins steer and spread, two
+    guns come out of their slots, the lift domes light to land. `tools/veil_views.py` turns the sheet's upright views.
+  - **Dark ships are painted much darker and cooler than their sheets** (pirate, Veil, Regent): the game's warm light turned the
+    sheets' own greys brown. Judge paint in `rig_shots.gd` / `raider_shots.gd`, not in Blender.
+  - **Mantle** (`mantle`, sheet 03; 5,094 triangles, 18 parts; before `flying_wing_dropship.glb`): `tools/build_mantle.py`,
+    `bake_mantle.py`; sources `art/ship/fleet/flying_wing_dropship/v2/`. The outer wings fold down along the seam drawn across
+    them in a fold and flex in a turn, the grey flaps roll it, the scoops over the engines open with power, two cargo doors a
+    side for the fighters, two ramps and the slab on its back when it lands (it stands on its keel pads). The sheet's front
+    view shows dark mouths where its top view has closed panels: those are the scoops. 5.45 m long (was 5.1: the generator
+    had squashed it), width and height as before. About the old one's size on disk;
+    GPU: +0.1 MB in traffic, +0.3 MB when it is yours (both versions loaded). Parts, moves and paint Claude's picks.
+  - **Regent** (`regent`; 12,896 triangles, 19 parts; before `imperial.glb`; the user: "the regent needs a totally new
+    model", then yes to the concept with the lower bridge): `tools/build_regent.py`, `bake_regent.py`, after
+    `art/concept/regent/regent_turn.png` (its views in `art/ship/fleet/imperial/v2/views/`). Changed from the picture (the
+    coordinator): the bridge a third lower on a sunk collar, two more slabs under the hull, fewer steps, and the gold sun (8 long
+    and 16 short rays, a hub and disc, its own parts) in a slot cut through the hull. It barely turns at rest; in a fold the rays reach out, it spins up,
+    the prow's rails part and the gaps between the bays light. Eight bay doors, four legs. The fighters come out of
+    and go home to the bays (`"bays"` in its Data row, read by `Wing._bay(k)`; other hulls keep the belly). 9 m long as before, 4.63 wide (was 5.28),
+    5.15 tall with the sun (was 4.44). GPU +0.3 MB in traffic, +0.9 when it is yours. Its paint is
+    near black and cool on purpose (sRGB 0.10, 0.11, 0.16; the coordinator): the game's warm light turned a mid grey into dusty brown. Numbers and paint Claude's picks.
+  - **Barge** (`barge`, sheet 01; 11,520 triangles, 17 parts; before `monolith_cruiser.glb`; still standing, fin up):
+    `tools/build_barge.py`, `bake_barge.py`; sources `art/ship/fleet/monolith_cruiser/v2/`. The sheet's middle view is an oblique
+    one, so only the other four are matched. The side slabs and the cargo pods part and the fin rises in a fold with light
+    behind them; the fin is the rudder, the keel gun looks where it turns, the grey door under the prow lets the fighters
+    out (`"bays"`), four legs. 14 m tall, 5.27 long, 3.14 wide (was 5.1, 3.2). GPU +0.3 MB in traffic, +0.8 when it is yours. Moves and paint Claude's picks.
+  - `tools/tube_fit.gd` flies hulls through a highliner tube at rest and spread as in a fold and measures their reach (fails 0:
+    Mantle 8.8, Regent 7.3, Barge 18.2 of the bore's 24.5).
 - The old player ship (v1: the generator mesh with the sheet projected on it, 6 m, built by
   `tools/build_player_ship.py`) is retired in `art/ship/retired_v1_live/` (glb, textures, imports). v2 (hard-cut
   plates, `build_player_ship_v2.py`) is in `art/ship/retired_v2/`; the user, of v2: "looks way less like the concept
@@ -605,11 +675,10 @@ regeneration (`git checkout -- <file>`, then `--import`).
   `_clear_space` stops it. The bot never folds. Its button is built by the drive into `hud.flight`.
   **Its wake is the galaxy soup** (the user, 2026-12-20: "a wake like the boats in gulp", "left in like the galaxy
   soup medium"): `Galaxy.stir()` (called by the drive each flying frame) keeps up to 64 places the ship passed and
-  hands them to the galaxy's star and haze materials, both `scripts/fx/wake.gdshader` (`haze` switches the mode, a
-  uniform, so one program). Stars are pushed out of the trough and by spreading rings and brightened; haze thins and
-  glows. Only stars inside the trail's box run the loop. Why: Gulp's wake is a GPU wave simulation in SubViewports
+  hands them to the galaxy's star and haze materials, both `scripts/fx/wake.gdshader` (`mode` switches them, a
+  uniform, so one program). Stars are pushed out of the trough and by spreading rings; haze slides aside. Only stars inside the trail's box run the loop. Why: Gulp's wake is a GPU wave simulation in SubViewports
   (more programs and passes than a phone build wants); a point trail in the medium's own shader is the cheap form.
-  The old tunnel/ribbon/streak textures are retired, unused. A wake ribbon (`Galaxy._build_ribbon`, shader mode 2)
+  The old tunnel/ribbon/streak textures are retired, unused. A wake ribbon (`Galaxy._build_ribbons`, drawn only by the lens, below)
   comes off the ship along the trail so the play camera sees it (the user: "should be coming off the ship").
   **Since the user's "glitchy zig zags" (2026-12-22) it is built from fixed cross-sections** (`Galaxy._lay_ribbon`):
   one every `RIBBON_STEP` along the stern's path, filled between frames along the arc flown (Hermite from the
@@ -626,15 +695,15 @@ regeneration (`git checkout -- <file>`, then `--import`).
   Columns across each section sit at the shader's lines (`RIBBON_COLS`: edges, crests at 0.74, middle), so fanned
   quads can't kink the crests at their diagonals. It is one indexed ArrayMesh with a single winding, seen from above
   (the camera always is, and the wake settles on orbit). `COLOR.r` fades the edge where a side
-  really ends. The foam is the clouds' shared `cloud_detail.png`, read in world place. Cost ~0.5 ms a frame on the
+  really ends. Cost ~0.5 ms a frame on the
   desktop. `tools/wake_check.gd` takes the phone stills and a clip at ~24 fps with hitches (`--at=x,z` another start,
   e.g. `777,-777` over haze; `--time` frame times cruising against folding; `--twinkle` the stars with the ship still
   and from the chart). Look and numbers are Claude's.
   **Decision: the wake bends space, it gives no light** (the user, 2026-12-22: "the wake needs to look more like a
   distortion in space time rather than white stuff"; the bright foam is retired in
-  `scripts/fx/retired/wake_foam_v1.gdshader.txt`). The ribbon is a bow wave's height field (trough down the middle,
-  a broad ridge on each crest, two or three long slow swells between that run outward and settle), one function
-  shared by both users, `scripts/fx/wake_field.gdshaderinc`. **It is a true bow wave** (the user, drawing on a
+  `scripts/fx/retired/wake_foam_v1.gdshader.txt`). The ribbon is a bow wave's field, `scripts/fx/wake_field.gdshaderinc`:
+  each arm a broad swell that carries the picture aside, with a packet of three or four clear ripples on it, strongest on
+  the crest and dying away inward, wandering a little as water does. **It is a true bow wave** (the user, drawing on a
   still: "Why doesn't it reach up to the ship?"): `Galaxy._build_ribbon` starts with a live front carried with the
   ship, from a rounded point (`RIBBON_TIP`, the half-width there) a little ahead of the nose back to the stern, then
   the laid sections as before (their `back` counts from the point). `_bow_reach()` sets how far ahead from the
@@ -654,44 +723,45 @@ regeneration (`git checkout -- <file>`, then `--import`).
   docked, in orbit, mid-switch) and hold still while the game holds (encounter box, chart). All waves go into the one
   mesh, so the lens stays on until the last has settled. An arriving wave rolls on into the planet ahead and bends it
   until the orbit catches the ship. Measured (390x844 desktop, over haze): GPU 2.0 ms settling against 1.6 folding,
-  CPU unchanged; `tools/wake_check.gd --clip --case=straight|turn|refold|arrive` films each and prints WAVE lines. **The bending is a distortion buffer** (the
-  coordinator's brief after v1, which bent only the galaxy's own stars and haze in their shader and read as
-  "scattered dashes of dust"): `WakeLens` (`scripts/fx/wake_lens.gd`, built by `Galaxy.build`, `galaxy.lens`) draws
-  the ribbon's mesh (shared, not copied) with `wake_lens.gdshader` into a SubViewport at a quarter of the screen,
-  from a camera copying the play camera, each pixel holding the screen shift there (rg = 0.5 + shift / `range` / 2
-  with alpha 1, cleared to 0 alpha, so filtering at the outline blends to no shift); then `lens_composite.gdshader`
-  on a ColorRect in a CanvasLayer at layer 0 (under the HUD's 1) reads the finished 3D picture (`hint_screen_texture`)
-  shifted by it. So stars, haze, planets, suns and nebulae behind the wake all bend. **Smooth, not busy** (the
-  coordinator: "like thick glass or slow water"): the shift is blurred over a 3x3 tent 7 px a step before use, the
-  ridges are wide (9 units and more; narrower only at the point), no fine ripples; brighter where the picture is
-  squeezed (`squeeze`, from the shift's spread two blur steps either way), and red and blue part by under a pixel
-  only there (`chroma`). The player's ship, pirates and fighters are ellipses fitted to their boxes as drawn (the
-  ship's eight corners projected), with no shift on or from them, so the hull stays crisp and the wake right beside
-  it still bends. The SubViewport has its own World3D, so portal and other cameras never see it. Off (viewport not
-  updated, rect hidden: no copy, no cost) whenever the ribbon is hidden; both shaders are drawn for the first 3
-  frames so the first fold doesn't stall. The slope picture is read back once (40th ribbon frame) to learn whether
-  the renderer writes it through sRGB (`linear_out`); desktop and WebGL both store it raw.
-  Over black space the ribbon itself (galaxy shader mode 2) draws sparse soft threads of dust along the flow (two
-  layers, shown only where a cell spans 7 px or more, so nothing sparkles) and a faint broken lens edge on each crest
-  at least 2 px wide (blue inside, warm outside), so the V reads when there is nothing to bend. The galaxy's own bend
-  (stirred stars stretched, haze read displaced: `stretch_k`, `haze_bend`) stays.
+  CPU unchanged; `tools/wake_check.gd --clip --case=straight|turn|refold|arrive` films each and prints WAVE lines. **The wake is only bent space, at every speed**
+  (the user, 2026-12-23, of the small wake: "the wake just looks red and blue rather than refractive"; before that,
+  "the wake needs to look more like a distortion in space time rather than white stuff"). The ribbon used to draw dust and
+  a blue and a warm line on each crest, and the small wake had only those, no lens. Now nothing of the wake is drawn but
+  the lens, and it is on whenever there is a wake. `WakeLens` (`scripts/fx/wake_lens.gd`, built by `Galaxy.build`,
+  `galaxy.lens`) draws the ribbon's mesh with `wake_lens.gdshader` into a SubViewport at a third of the UI's size, its
+  own World3D, from a camera copying the play camera: rg = the screen shift there (0.5 + shift / `range` / 2), b = the
+  light (0.5 + light / 4), blended by the wake's cover, the ship's own wake last (a let-go wave used to hide the small one
+  under it). Then `lens_composite.gdshader`, on a ColorRect in a CanvasLayer at layer 0 (under the HUD's 1), reads the
+  finished 3D picture (`hint_screen_texture`) shifted by it, so stars, haze, planets, suns and nebulae all bend.
+  - *Every part of the field bends by a share of its own width* (`wake_wave`: `bend` and its slope `press`), so the small
+    wake bends as plainly as a fold's. `power` 0.95: past about 0.8 the spread sides show a star twice, as a real lens
+    does. Ripples under a few pixels of the slope picture fade out (far off they drew as hairline cracks).
+  - *Light*, all from the same field, no colour of its own and no red/blue split: what is behind is up to about a third
+    brighter where squeezed and darker where spread (`light`, `dark`), and over black there is a breath of neutral pale
+    (`glow`). Tried and dropped: one broad ridge an arm (read as a beam of light), strong slanting relief (dark smudges).
+  - *Masks* (no shift on them, none read from them): the ship, pirates, fighters (ellipses), towed cards, the pulsar's beams
+    and the ship's exhaust (strips; bent, a fold's fire bowed out into wings). All sizes in the shader are UI units, so it
+    looks the same at any pixel ratio (they were screen pixels: too big on a 390-wide desktop window).
+  - *Cheap enough to be always on*: the rect covers only the wake's box on the screen, not what the console's desk hides
+    (`_box`, `_foot`: at cruise about 645x450 of 782x1280, under a third), and a `BackBufferCopy` with a rect copies only
+    that much of the screen (**engine trap**: Compatibility takes that rect in the picture's own pixels, ignoring the
+    stretch and transform); five texture reads a pixel against 16 before; no wake, or none in view: no copy, no slope
+    picture. While only the small wake is drawn the slope picture holds a smaller range (`RANGE_SMALL`), so its 8 bits
+    are finer. It is stored raw on the desktop and in WebGL (no wake = 128), so the read-back that guessed at sRGB is gone:
+    it could guess wrong and tore the wake along hard edges.
+  Cost (2026-12-23), the whole wake against none. Browser (Chromium, 390x638 at 2x, frame rate unlocked, so mostly
+  CPU): cruising 0.6-1.1 ms a frame (the old lines 1.0), within the noise. Desktop GPU at 549x900: main pass 0.57-0.62
+  ms cruising (0.49-0.80 before) plus 0.35 for the slope picture (0 before); folding as before. Memory: +0.4 MB for the
+  slope picture (a third of the UI's size, 258x422); the screen copy (~5 MB at 2x) was already made by the warm-up
+  frames. Not measured on an iPhone.
   **The small wake** (the user, 2026-12-23: "You should always leave a small wake"): the same ribbon at any speed,
   from nothing at rest. The strength is speed / 320. At cruise (0.125) it is `SMALL_W` (0.085) of the fold's size (about four ship widths across at the foot of the screen),
-  with `SMALL_AMP` (0.65, was 0.4) of the light (`_small_alpha`). Each section carries its size share and its lens share in
-  UV2 (`_shape`, `_lens_share`), so the fold's wave swells out of it and sinks back into it as one ribbon.
-  **The lens pass runs only for a fold's wave** (`Galaxy.lens_on()`: the ship's own at `LENS_FROM` 0.25 or more, a
-  let-go one from a fold, or a highliner's driven one). The small wake bends nothing. Its dust threads and crest edge
-  are faint: hardly any dust, an edge you can see over black space on a phone (`SMALL_DUST` -0.7, `SMALL_GLINT` 1.6, was 1, in wake.gdshader).
-  It swells in hard turns (`TURN_W`) and on a dash (`DASH_W`, read from `main.dash._t`), and stays under `LENS_FROM`.
+  with `SMALL_AMP` (0.65) of its strength (`_small_alpha`), bending `SMALL_BEND` (1.8) times harder than that says. Each section carries its size share and its bend share in
+  UV2 (`_shape`, `_bend_share`), so the fold's wave swells out of it and sinks back into it as one ribbon.
+  It swells in hard turns (`TURN_W`) and on a dash (`DASH_W`, read from `main.dash._t`), up to `SMALL_TOP`.
   In every turn both arms stay (squeezed on the inside, above). `tools/wake_turn_clip.gd` films cruise, gentle turns,
   full lock both ways, a slalom, a dash in a turn and a fold with a turn at 390x844.
-  Cost: cruising at 390x844 on the desktop (vsync off) took 9.1-9.6 ms a frame without the lens, against 9.9-11.4 ms
-  with it forced on (what cruising cost before, when the faint ribbon kept the lens on). Numbers Claude's.
-  Cost (390x844, first version): desktop GPU +0.1-0.2 ms in the main pass and 0.25-0.38 ms for the slope picture,
-  CPU +~0.1 ms; in Chromium (WebGL2, frame rate unlocked, desktop GPU) folding over haze 10.2 ms a frame with the
-  lens against 10.9 without (noise), no hitch in the first 20 frames of the first fold; after the smoothing pass
-  (16 texture reads a pixel in the composite) 8.4 / 9.2 ms with against 8.6 without, first fold 9.1 ms at worst. Two more shader programs
-  (slope, composite). `tools/wake_check.gd --clip --fps=N` (with Godot's `--fixed-fps N`) films 6 s at true speed
+  `tools/wake_check.gd --clip --fps=N` (with Godot's `--fixed-fps N`) films 6 s at true speed
   (straight, turning, dropping out) with the slope picture every 30 frames; `--hull=Barge` another hull.
   Why: the usual way to do screen-space distortion (a distortion buffer of offsets, one composite pass); one 2D
   screen copy under the UI catches the transparent galaxy, which a 3D screen read (taken before transparents) would
@@ -743,13 +813,67 @@ regeneration (`git checkout -- <file>`, then `--import`).
   of top speed). Pirates keep their own rule but wait `pirate_pause` (20 s of flight) after another encounter.
   `tools/hail_check.gd`: the bot flies to Earth from three sides with the pause run out (0 hails each; 2 each with
   the old rule) and then flies up to a lane trader in open space (1 hail). Numbers Claude's.
+- **Talking characters** (the user, 2026-12-23: character models "instead of just simple sillouhettes"; "do concept art
+  of them without the glass and hunyuan them"; "The hologram should not resize"). The speaker over the encounter box is
+  one glb drawn as a hologram by `BustView` (`scripts/ui/bust_view.gd`, `shaders/bust_holo.gdshader`), one loaded at a
+  time. Made from their pictures so far: both Vael, the Karst and Nacre traders, the keeper (and the rigged Ossuren
+  trader, below); the pirate, the other officers and Corith are still the hand-made busts.
+  - **A new speaker**: 1. the head picture (`art/concept/characters/heads/`, front, left, back; props a generator can't
+    do left out) cut into views by `tools/cut_head_sheet.py` (`cut_keeper_head.py` also paints out ring, lens, frame);
+    2. shape by the local Hunyuan3D (`ai3d\parts.cmd <who>_seeds --shape-only`, seeds 7, 21, 42; 7 won all five),
+    kept as generated; 3. a row in `tools/fit_gen_head.py` PARTS: head and body (the body from the full figure,
+    `cast/<who>/whole`), sizes, clean cuts, cleaning options, `pins` where the shape sits off its drawing
+    (`tools/part_overlay.py` shows it); 4. `gen_part(who, "head")` / `"body"` in `build_busts.py`, plus what is made by
+    hand (Vael's glass, ribs and rings; the keeper's frame, ring and lens over his LEFT eye) and which points turn with
+    the head (Karst: only the helm inside its collar); 5. `sh tools/speaker.sh <who>` does the rest; 6. HEAD_TOP, ZOOM,
+    SINK (YAW_OF) in `bust_view.gd`; 7. put the picture and the hologram side by side and compare.
+  - **Shading comes from the picture**: `tools/clean_views.py` keeps light and dark, `shade_bake` lays the views out as
+    `<who>_shade.png` (1024, one grey channel; 0.9 is plain, 1 glows: eye lines, visors, furnace slots). Its `.import`
+    must be lossless with mipmaps: lossy loads as three channels, 4x the memory.
+  - **Colour**: one light a speaker (`TalkBox.light_of`), Karst a set dark red for figure, box and beam (`TalkBox.KARST`;
+    the user: "more maroon"; brightened like the others it went salmon). What glows may have a second colour
+    (`BustView.GLOW`: Karst ember orange, the keeper's lens teal), two uniforms in the same shader. Values Claude's.
+  - Cost: ~17-18k triangles, 0.8-0.95 MB of glb and 0.35-0.5 of texture on disk, ~2.05 MB loaded (texture 1.33).
+  - **Making the others move**: the Ossuren trader's rig (`tools/build_ossuren_rig.py`, `<who>_rig.glb`) is the pattern:
+    parts on GameCommon's reference body with real fingers, short actions keyed in Blender that start and end on the
+    rest pose, so BustView chains them (hail, nod, wave, shift, offer, react). The busts have idle, talk and react.
+  - Checks: `tools/box_steady_check.gd` (every speaker: nothing moves, one model loaded; fails 0),
+    `tools/bust_beats_clip.gd` (`--stills --std --only=`, or a film with `--voice=Vael`, `"Vael patrol"`, `Highliner`;
+    `holo_talk_mix.js` adds the voice). Switches: `-- --old-busts` (no rigs), `build_busts.py -- --hand-heads` (rebuilds
+    the hand-made ones). The hand-made glbs replaced are in `art/busts/retired/hand_v1/`. Raw shapes and seeds are on
+    this PC only (`art/busts/gen/hy/`, `cast/*/whole/`), not in the project's history.
+  - Claude's picks: sizes, cuts, tones, which seed, the keeper's yoke over the robe, Karst nearly square on.
 - **Sound** (the user, 2026-12-23: voices "banjo kazooie style", then music and effects; the first samples approved:
   "The voices sound good", "The audio sounds good"). Two autoloads: `Sounds` (`scripts/sound.gd`, `Sound.me`) and
   `Voices` (`scripts/voice.gd`, `Voice.me`).
-  - **Voices**: 7 synthesised syllables per voice (pirate, trader, Ossuren, Vael, Karst, Nacre, keeper, Corith), made
-    by `tools/render_voices.gd`, no samples. The encounter box calls `begin` / `shown(n)` (a letter counts when its
-    rune appears) / `stop`, and rests `Voice.pause_after(c)` at commas and stops; `say()` is for lines that show
-    whole (the plea card). `syllable` fires for mouths, muted or not. The narrator is silent.
+  - **Voices** (the user, 2026-12-23: "Each character needs a unique voice"): 7 synthesised syllables a voice, no
+    samples, a voice for each of the eleven characters plus the free trader's plain one (the first set's file,
+    unchanged). `Voice.VOICES` has each one's rhythm, tune and level; `tools/render_voices.py` (`CAST`) what each is
+    made of. `Voice.key()` turns the box's words into a voice: "Karst patrol" is the officer's (`Karst_officer`),
+    an envoy their house's trader, "Highliner" the keeper, "The" (Throne) and "Imperial" Corith (before, the keeper
+    spoke as the free trader).
+    - Ossuren: trader airy, long, almost sung behind the mask; officer deep and round with a drum under each word.
+      Karst: trader a slow rumble in iron with steam let out after; officer flat, hammered, buzzing.
+      Vael: trader a clear high tone that wells up; officer clipped, ringing on the visor.
+      Nacre: trader swooping and purring; officer a hiss and close doubled voices in a shell.
+      Pirate gravel down a hose, a gulp of air; keeper a slow dry creak; Corith brassy octaves, a hall behind.
+    - **Names**: `Voice.traits(name)` moves pitch (5%), pace (8%) and a favourite syllable, always the same for a
+      name (`SALT` picked so the present names differ; voice_check fails if a new name lands on another's). Officers
+      have names of their own (`EncounterLines.NAMES` "<house> patrol"), and lane trader i keeps one name
+      (`trader_name`).
+    - **Moods** (`Voice.MOODS`, pitch and pace only): `mood` in a box's spec or in a choice (its reply): attacks and
+      refusals hostile, standing for traders (`Main.mood_of`), envoys friendly, the robbed trader's plea pleading.
+    - The encounter box calls `begin` / `shown(n)` (a letter counts when its rune appears) / `stop`, and rests
+      `Voice.pause_after(c)` at commas and stops; `say()` is for lines that show whole (the plea card). `syllable`
+      fires for mouths, muted or not. The narrator is silent, also when a choice's reply is theirs (`"by": "narrator"`).
+    - **To change one**: edit `CAST` or `VOICES`, `render_voices.py render --only=<voice>`, `--import`, then
+      `tools/voice_lines.gd` and `render_voices.py measure` (its header has the commands): pitch, rate, brightness,
+      noise, attack, level, the distance between every two voices, and whether every line under every name and mood
+      is nearest its own character (104 of 104; the closest two 1.47 apart, a character's own names 0.2-0.8). The
+      distance scale is Claude's, not a listening test. Levels -21 dBA +-2 through a phone's speaker, as the first set.
+    - Cost: 116 KB in the game (was 82), at most 1.1 MB in a browser once every voice has spoken (was 0.6); voices
+      with no top end are kept at 11 or 16 kHz. The first set is in `assets/sounds/voices/retired_v1/` (.gdignore'd),
+      its tool in `tools/retired/`.
   - **Music and effects** come from the sound agent's workshop (`C:\Projects\AudioWorkshop\sirocco`, LIST.md says
     what each is for, SOURCES.md the credits, all CC0). The balance is baked into the files: everything plays at 0 dB.
     Three buses under Master (Music, Effects, Voices), each with a level kept in `user://settings.cfg` [sound], plus
@@ -885,8 +1009,8 @@ regeneration (`git checkout -- <file>`, then `--import`).
   `_pick` takes stops whose journey is at most `TRAVEL_SHARE` of their life (`journey_days`) and matches ends the
   shorter way (`_match`). The fold-away (`_move`, `DRIFT`, `_in_the_way`) is gone. Its bow wave is the biggest in the game (the
   coordinator, after a clip where it was a thin line): `BOW_SIZE` (3) times a fold's V across (`Galaxy.wake_drive`'s
-  `size`, `Wave.scale` multiplying each section's size share in UV2.x), bending 3x as far in the lens
-  (`wake_lens.gdshader`, by UV2.x past 1) with its own dust and edge thinned (`wake.gdshader`); the lens keeps the
+  `size`, `Wave.scale` multiplying each section's size share in UV2.x) (each part of the
+  field bends by a share of its own width, so a wider wave bends as much further); the lens keeps the
   towed hand unbent like the hulls (`WakeLens._masks` from `CardTow.screen_cards`: a crest tore the cards). Where its
   crests pass the ship, `_swell` carries it outward (`ROCK_PUSH` 9 u/s) and rolls the model (`ROCK_ROLL` 0.14 rad),
   and the hand sways on its links after it. Same ribbon mesh, so no new draw cost. Ends are picked by `_pick` from every system and the core: long unvisited
@@ -1040,7 +1164,8 @@ regeneration (`git checkout -- <file>`, then `--import`).
   with the model). Convoys and patrols tow nothing. **Loose cards** (`fly`): a trader's sold cards sink into the
   port's world when it is drawn near you (`sink`); wrecks and thefts use the same. One draw: a QuadMesh MultiMesh
   with custom data (rank, suit, scene, alpha) and `shaders/tow_card.gdshader` composing the card from the cards
-  atlas, without names or prices. Why: the user's asks; one MultiMesh is the cheap way to draw many cards (one
+  atlas, without names or prices, in GoodsCard's one look (house cards: ivory numeral, aged or court gold frame, the
+  suit's wash fading to black in the middle, deep-coloured niche heads, plain white scene; keep the two in step). Why: the user's asks; one MultiMesh is the cheap way to draw many cards (one
   program, one draw); the shader is new because a card is built from several atlas regions per instance. Hooks for
   others: `card_at(screen_pt)` and `screen_cards` (the tapped hand), `hide_line`, `lit` (the fuel bubble dims all
   but these), `burn_into` / `card_arrived`, `line_of(key)` (where a line was drawn; Piracy's hits), `attached` and

@@ -1,30 +1,25 @@
-// The fold wake's lens, step 1 of 2 (scripts/fx/wake_lens.gd): the wake ribbon drawn into a small off-screen picture
-// from the play camera's place, each pixel holding which way and how far (in screen units) the finished picture
-// should be shifted there. Step 2 (lens_composite.gdshader) shifts it. The bow wave is wake_field.gdshaderinc, the
-// same field the ribbon's dust uses.
-// Encoding: red and green are 0.5 + shift / range / 2 (range: the largest shift, a share of the screen), alpha 1;
-// the picture is cleared to 0 alpha, and the pass reads rg - 0.5 a, so filtering at the ribbon's outline blends to no
-// shift. `linear_out` undoes the renderer's linear-to-sRGB write if it applies one (set by WakeLens after a read-back).
+// The wake's lens, step 1 of 2 (scripts/fx/wake_lens.gd): the wake ribbon drawn into a small off-screen picture from
+// the play camera's place, each pixel holding which way and how far (in screen units) the finished picture should be
+// shifted there, and how much it is squeezed there. Step 2 (lens_composite.gdshader) shifts it.
+// Encoding: red and green are 0.5 + shift / range / 2 (range: the largest shift, a share of the screen), blue is
+// 0.5 + light / 4, laid over what other wakes left there by its cover (alpha). The picture is cleared to 0 alpha and the
+// pass reads rgb - 0.5 a, so filtering at the ribbon's outline blends to no shift.
+// The renderer writes it as it is, no sRGB, on the desktop and in WebGL (checked 2026-12-23: outside its bends 128).
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled, fog_disabled, shadows_disabled;
 
 #include "res://scripts/fx/wake_field.gdshaderinc"
 
-uniform float ribbon_base = 8.0;
+uniform float ribbon_base = 4.0;
 uniform float ribbon_spread = 180.0;
 uniform float ribbon_wide = 230.0;
-uniform float ribbon_strength = 1.0;
-uniform float lens = 110.0;     // world units the picture is shifted at slope 1, full strength
-uniform float drag = 8.0;       // and slid back along the ridges
-uniform float range = 0.08;     // the largest shift stored, a share of the screen
-uniform bool linear_out = false;
+uniform float power = 0.95;     // how hard it bends (past about 0.8 the spread sides show a star twice, as a real lens does)
+uniform float caustic = 1.0;    // the light: how much from the squeeze
+uniform float relief = 0.25;    // and how much from the surface facing it
+uniform float range = 0.1;      // the largest shift stored, a share of the screen
 
 varying vec3 v_world;
-varying vec2 v_shape; // UV2: the ribbon's size as a share of the fold's (the small wake, Galaxy._shape) and the share of its light bent here
-
-vec3 to_linear(vec3 c) {
-	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
-}
+varying vec2 v_shape; // UV2: the ribbon's size as a share of the fold's (Galaxy._shape) and how much harder it bends (Galaxy._bend_share)
 
 void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -32,25 +27,24 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 side;
-	vec2 along;
-	float slope;
-	float ridge;
+	vec2 bend;
+	float press;
+	vec2 tilt;
 	float amp;
-	float hw;
-	float ax;
-	float crest;
-	float rw;
-	wake_wave(UV, COLOR, ribbon_base * v_shape.x, ribbon_spread * v_shape.x, ribbon_wide * v_shape.x, ribbon_strength, TIME * 1.2566, side, along, slope,
-		ridge, amp, hw, ax, crest, rw);
-	// a pixel shows what lies where the wave pushed it from: against the slope, and from ahead along the ridges
-	vec2 sh = -(side * slope * lens + along * ridge * drag) * amp * v_shape.y; // (only the fold's part bends: the small wake does not)
-	sh *= max(v_shape.x, 1.0); // a wave wider than a fold's (a highliner's) bends more, so its broad slope reads
+	float cover;
+	wake_wave(UV, COLOR, v_shape.x, ribbon_base, ribbon_spread, ribbon_wide, TIME * 1.2566, bend, press, tilt, amp, cover);
+	amp = min(amp * v_shape.y * power, 1.05);
+	vec2 sh = bend * amp;
 	mat4 vp = PROJECTION_MATRIX * VIEW_MATRIX;
 	vec4 a = vp * vec4(v_world, 1.0);
 	vec4 b = vp * vec4(v_world + vec3(sh.x, 0.0, sh.y), 1.0);
-	vec2 d = (b.xy / b.w - a.xy / a.w) * vec2(0.5, -0.5); // screen units, y down
-	d = clamp(d / range, -1.0, 1.0) * 0.5;
-	vec3 c = vec3(0.5 + d, 0.0);
-	ALBEDO = linear_out ? to_linear(c) : c;
+	vec2 d = (b.xy / b.w - a.xy / a.w) * vec2(0.5, -0.5) / range; // screen units, y down
+	d /= sqrt(1.0 + dot(d, d)); // (eased into the range, no corner)
+	// the light: gathered where the picture is squeezed, and on the sides that face up and to the left on the screen, so
+	// the clear surface reads as one with height
+	vec2 lamp = normalize(INV_VIEW_MATRIX[1].xz * 0.8 - INV_VIEW_MATRIX[0].xz);
+	float tone = (press * caustic + dot(tilt, lamp) * relief) * amp;
+	vec3 c = vec3(0.5 + d * 0.5, clamp(0.5 + tone * 0.25, 0.0, 1.0));
+	ALBEDO = c;
+	ALPHA = cover;
 }

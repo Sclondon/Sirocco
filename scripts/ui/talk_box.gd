@@ -26,6 +26,13 @@ extends Control
 ## 1. Opening: the radar pulses, the beam rises, the screen unfolds upward from its foot and the speaker rises with it
 ##    (OPEN_TIME). A press finishes the unfold.
 ## 2. The speaker stands on the box's top edge, in the middle (`stage`, STAGE units, smaller when the screen is short).
+##    **Nothing resizes** (the user, 2026-12-23: "The hologram should not resize"): the box is sized once at opening for
+##    the largest it will be (the longest of its line and every reply, all its choices; STD_LINES and STD_ROWS at least,
+##    so most boxes are one standard size), and only grows for a next step of the same conversation; a reply types where
+##    the line was and the choices' room stays as empty glass. The speaker's size and place come from the standard box
+##    on that screen, so they are the same in every box (a taller box: it climbs as far as the screen's top lets it,
+##    then the box covers its foot). Its view reaches HANG over the rim (arms and hands only) and up to the screen's top.
+##    tools/box_steady_check.gd logs every rect each frame through five encounters.
 ##    Name and house are in the box's top row. The text, name and house type in as Guild runes that turn into English
 ##    a moment later (RuneText; TYPE_RATE, RUNE_BAND); laid out once, so nothing reflows. A tap finishes them.
 ## 3. Only then the choices unfold in one after another from the top (OPT_GAP apart, OPT_TIME each), each taking taps
@@ -58,8 +65,13 @@ const GLOW := preload("res://assets/fx/glow.png")
 const BUST_VIEW := "res://scripts/ui/bust_view.gd"
 const GAP := 14.0 # units between the screen's foot and the desk
 const PAD := 16.0 # inside the glass
-const STAGE := Vector2(390, 400) # the speaker's room above the box (units), at most (tall headdresses: a1d3509's)
-const STAGE_MIN := 0.55 # below this share the box gives way by up to half its gap to the desk
+const STAGE := Vector2(720, 620) # the speaker's room above the box (units), at most; as wide as the screen (the
+## coordinator, 2026-12-23: the speaker 1.5-1.7x bigger, out to the sides and up to the projector, a1d3509's change)
+const STD_LINES := 2 # the standard box: lines of text and keys (upright; one row of keys sideways). Every box is at
+const STD_ROWS := 2 # least this, larger only when its words need it; the speaker stands on its top edge (constant per screen)
+const HANG := 22.0 # units the speaker's view reaches down over the box's top edge: arms and hands only (BustView fades
+## the torso at the edge), drawn over the frame like a hologram leaning out of it; under the name row's top margin
+const STAGE_MIN := 0.355 # (220 units, as before the stage grew) below this share the box gives way by up to half its gap to the desk
 const TOP_KEEP_PX := 40.0 # kept clear at the top of the screen (the notices' projector)
 const HALO := 12.0 # px of soft glow round the glass
 const KEY_PAD := 10.0 # px round a choice key's cartouche (its halo, the buds past its tips)
@@ -112,6 +124,13 @@ var _voiced := false # a voice is speaking the line
 var _talk_t := 0.0
 var _mat_glass: ShaderMaterial
 var _mat_beam: ShaderMaterial
+var _open_text := "" # the box's first line (the reply replaces _text.text)
+var _keep_lines := 0 # the text's room, in lines: only grows while the box is open
+var _keep_block := 0.0 # the choices' room (units): the same
+var _line_h := 0.0
+var _extra_h := 0.0 # this box over the standard one (units)
+var _box_top := 0.0 # the box's top edge (units), when open
+var _keep_size := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -180,6 +199,7 @@ func _ready() -> void:
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_panel.gui_input.connect(_on_tap)
 	_frame.add_child(_panel)
+	_body.move_child(_stage_clip, -1) # (over the frame's arch: the speaker leans out of it; its clip keeps it off the text)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
 	_panel.add_child(col)
@@ -253,7 +273,11 @@ func open(spec: Dictionary) -> void:
 	_text.color = _holo.lerp(Color.WHITE, 0.85)
 	for r: RuneText in [_name, _who, _text]:
 		r.rune_color = _holo.lerp(Color.WHITE, 0.25)
-	_say(String(spec.get("text", "")))
+	_open_text = String(spec.get("text", ""))
+	if not (visible and _dir >= 0 and _k > 0.0): # (a new box: its room from scratch; a next step of the same keeps what it had)
+		_keep_lines = 0
+		_keep_block = 0.0
+	_say(String(spec.get("text", "")), String(spec.get("mood", "")))
 	_reply_t = -1.0
 	_opt_out = -1.0
 	for c in _choices.get_children():
@@ -286,6 +310,7 @@ func _speaker_model() -> void:
 			_bust_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			stage.add_child(_bust_view)
 			_bust_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			_bust_view.offset_bottom = HANG # (over the rim; _layout sets it again)
 	var has := false
 	if _bust_view != null:
 		if _bust == "":
@@ -310,9 +335,14 @@ func spec_voice() -> String:
 	return w[0] if w.size() > 0 else ""
 
 
+const KARST := Color(0.66, 0.17, 0.21) # a rich dark red (the user, 2026-12-23: Karst "more maroon")
+
+
 ## The light a speaker is drawn in: pirates hot orange, a house its colour brightened to a hologram's, the narrator
 ## the radar's teal.
 static func light_of(bust: String, c: Color) -> Color:
+	if bust != "" and c.is_equal_approx(Data.FACTIONS[2].col): # (Karst: brightened, its red goes pink)
+		return KARST
 	if bust == "":
 		return TEAL
 	if bust == "pirate":
@@ -462,7 +492,7 @@ func _take(o: Dictionary, instant := false) -> void:
 	if reply == "":
 		_close(instant)
 		return
-	_say(reply)
+	_say(reply, String(o.get("mood", _spec.get("mood", ""))), String(o.get("by", "")))
 	_reply_t = REPLY_TIME
 
 
@@ -494,7 +524,9 @@ func _finish_close() -> void:
 		f.call()
 
 
-func _say(s: String) -> void:
+## mood: "hostile", "friendly", "pleading" or "" (Voice.MOODS): spec.mood for the box, a choice's own for its reply.
+## by: "narrator" for a reply the narrator tells (a choice's `by`): silent, whoever the box is with.
+func _say(s: String, mood := "", by := "") -> void:
 	_text.text = s
 	_shown = 0.0
 	_rest = 0.0
@@ -503,8 +535,13 @@ func _say(s: String) -> void:
 	# the speaker mumbles the line as it types (Voice, a39bb's: begin, shown as letters appear, stop)
 	_voice_stop()
 	var v := "pirate" if _bust == "pirate" else (spec_voice() if _bust != "" else "")
+	var who := String(_spec.get("who", ""))
+	if _bust not in ["", "pirate"] and who.ends_with(" patrol"): # (an officer has their own voice, as their own model)
+		v = who
+	if by == "narrator":
+		v = ""
 	if Voice.me != null and Voice.has(v):
-		Voice.me.begin(v, s, String(_spec.get("name", "")))
+		Voice.me.begin(v, s, String(_spec.get("name", "")), mood)
 		_voiced = true
 	if _opt_out < 0.0: # (a reply leaves the name and house as they are)
 		_name.shown = 0.0
@@ -737,11 +774,25 @@ func _fit_words(w: float, k: float) -> void:
 	_head2.visible = two
 	_head2_pad.custom_minimum_size = Vector2(lead - 14.0 if lead > 0.0 else 0.0, 0)
 	_head2_pad.visible = lead > 0.0
-	# the line: its longest word within the box
+	# the line: its longest word within the box, over every line this box may show (the first and each reply), so the size
+	# never changes on a reply; and room kept for the longest of them, STD_LINES at least (the user, 2026-12-23: "The
+	# hologram should not resize")
+	var says: Array = [_open_text]
+	for o in _spec.get("choices", []):
+		if String(o.get("reply", "")) != "":
+			says.append(String(o.get("reply", "")))
+	var tfont := _text._font()
 	var ts := 38
-	while ts > least and _text.word_width(ts) > inner:
-		ts -= 2
+	for s: String in says:
+		while ts > least and _word_w(tfont, s, ts) > inner:
+			ts -= 2
 	_text.font_size = ts
+	var n_lines := STD_LINES
+	for s: String in says:
+		n_lines = maxi(n_lines, _rune_lines(tfont, ts, s, inner))
+	_keep_lines = maxi(n_lines, _keep_lines)
+	_line_h = tfont.get_height(ts)
+	_text.custom_minimum_size.y = _keep_lines * _line_h
 	# the choices
 	var cols := maxi(1, _choices.columns)
 	var cw := (inner - 12.0 * (cols - 1)) / cols
@@ -778,6 +829,41 @@ func _fit_words(w: float, k: float) -> void:
 		var note_lines := _lines(nf, nsz, note.text, nwid - 8.0) if note_wrap else 1
 		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if lines > 1 else TextServer.AUTOWRAP_OFF
 		b.custom_minimum_size.y = maxf(96.0, maxf(lines * tf.get_height(tsz), note_lines * nf.get_height(nsz)) + 24.0)
+	# the choices' room: kept for the rest of the box's life (a reply leaves it empty glass), STD_ROWS keys at least
+	var kids := _choices.get_children()
+	var block := 0.0
+	var r := 0
+	while r * cols < kids.size():
+		var rh := 0.0
+		for c in range(r * cols, mini(kids.size(), (r + 1) * cols)):
+			rh = maxf(rh, (kids[c] as Control).custom_minimum_size.y)
+		block += rh + (8.0 if r > 0 else 0.0)
+		r += 1
+	var std_rows := 1 if cols > 1 else STD_ROWS
+	var std_block := std_rows * 96.0 + (std_rows - 1) * 8.0
+	_keep_block = maxf(_keep_block, maxf(block, std_block))
+	_choices.custom_minimum_size.y = _keep_block
+	# how much taller than the standard box this one is (the speaker stands on the standard box's top, every time)
+	_extra_h = maxf(0.0, _keep_lines - STD_LINES) * _line_h + _keep_block - std_block
+	if two:
+		_extra_h += _who.get_combined_minimum_size().y + 6.0
+
+
+## How many lines RuneText lays `s` in (its own rule: a word goes down when it passes the width, spaces counted).
+static func _rune_lines(f: Font, sz: int, s: String, width: float) -> int:
+	var n := 1
+	var x := 0.0
+	var space := f.get_char_size(32, sz).x
+	var words := s.split(" ", true)
+	for wi in words.size():
+		var ww := 0.0
+		for c in words[wi].length():
+			ww += f.get_char_size(words[wi].unicode_at(c), sz).x
+		if x > 0.0 and x + ww > width:
+			n += 1
+			x = 0.0
+		x += ww + (space if wi < words.size() - 1 else 0.0)
+	return n
 
 
 ## A choice note's width at size `sz` and its gap to the words (0 when there is none).
@@ -813,6 +899,10 @@ static func _lines(f: Font, sz: int, s: String, width: float) -> int:
 ## no room above, beside the box's right edge, standing level with its foot).
 func _fit() -> void:
 	var k := Skins.zoom(self)
+	if size != _keep_size: # (turned: the room is worked out again)
+		_keep_size = size
+		_keep_lines = 0
+		_keep_block = 0.0
 	_zk = k
 	_body.scale = Vector2(k, k)
 	_body.size = size / k
@@ -846,22 +936,31 @@ func _fit() -> void:
 	if main != null and main.hud != null and main.hud.top_bar != null and main.hud.top_bar.is_visible_in_tree():
 		ceiling = maxf(ceiling, main.hud.top_bar.get_global_rect().end.y / k + 6.0)
 	var top := bottom / k - GAP - h
-	# the speaker's room: as big as fits between the box's top and the ceiling, at most STAGE
+	# the speaker's room: as big as fits between the STANDARD box's top and the ceiling, at most STAGE, so its size
+	# and place are one per screen whatever the box holds; a taller box covers its foot (the speaker is cut at the box's
+	# real top edge)
+	var std_top := top + _extra_h
 	var sk := 0.0
 	if _bust != "":
-		sk = clampf((top - ceiling) / STAGE.y, 0.0, 1.0)
+		sk = clampf((std_top - ceiling) / STAGE.y, 0.0, 1.0)
 		if sk < STAGE_MIN: # (a short screen: the box gives way a little, but never onto the desk)
-			sk = minf(STAGE_MIN, maxf(sk, (top + GAP * 0.5 - ceiling) / STAGE.y))
+			sk = minf(STAGE_MIN, maxf(sk, (std_top + GAP * 0.5 - ceiling) / STAGE.y))
 	# (held sideways with no room above and room at the side: beside the box; the wide box leaves none, so this is
 	# only a fallback)
 	var beside := wide and _bust != "" and sk < STAGE_MIN and x + w + STAGE.x * 0.5 < size.x / k
 	if beside:
 		sk = minf(1.0, h * 0.95 / STAGE.y)
 	var ss := STAGE * sk
-	ss.x = minf(ss.x, w * 0.6) # (no wider than the arch: the speaker stands within it)
+	ss.x = minf(STAGE.x, size.x / k) if not beside else ss.x # (as wide as the screen: arch and streamers may run out to the sides)
 	if not beside:
-		top = maxf(top, ceiling + ss.y)
+		var down := maxf(0.0, ceiling + ss.y - std_top)
+		top += down
+		std_top += down
 	_frame.position = Vector2(x, top)
+	_box_top = top
+	if not beside: # (a taller box: the speaker, its size kept, climbs with the box's top as far as the screen's top lets it;
+		# past that the box covers its foot)
+		std_top = minf(std_top, maxf(top, ss.y))
 	_frame.pivot_offset = Vector2(w * 0.5, h)
 	var hp := HALO / k
 	var au: float = ARCH_U[frame_shape]
@@ -874,7 +973,17 @@ func _fit() -> void:
 	_mat_glass.set_shader_parameter("arch_w", 0.3)
 	_mat_glass.set_shader_parameter("notch", float(NOTCH_U[frame_shape]) * k)
 	stage.size = ss
-	_stage_at = Vector2(x + (w - ss.x) * 0.5, top - ss.y) if not beside else Vector2(x + w + 4.0, top + h - ss.y)
+	_stage_at = Vector2((size.x / k - ss.x) * 0.5, std_top - ss.y) if not beside else Vector2(x + w + 4.0, top + h - ss.y)
+	if _bust_view != null: # (its view runs HANG further down, over the rim, and up to the screen's top: a tall
+		# headdress or frame may run on up behind the projector)
+		var up := maxf(_stage_at.y, 0.0) if not beside else 0.0
+		var hg := HANG + float(_bust_view.call("sink")) if not beside else 0.0 # (some speakers run further over the rim)
+		_bust_view.offset_bottom = hg
+		_bust_view.offset_top = -up
+		var all := ss.y + hg + up
+		_bust_view.set("hang", hg / all if all > 0.0 else 0.0)
+		_bust_view.set("over", up / all if all > 0.0 else 0.0)
+		_bust_view.set("lift", (std_top - top) / all if all > 0.0 and not beside else 0.0) # (the torso ends at the real edge)
 	_beside = beside
 	stage.pivot_offset = Vector2(ss.x * 0.5, ss.y)
 	stage.visible = _bust != ""
@@ -895,10 +1004,11 @@ func _pose() -> void:
 	# cut off below that edge, and sinks back into it on the way down
 	var ss := stage.size
 	var edge := _frame.position.y + _frame.size.y * (1.0 - maxf(0.02, screen_k)) if not _beside else _stage_at.y + ss.y
-	_stage_clip.position = Vector2(_stage_at.x, minf(_stage_at.y, edge - ss.y) - 2.0)
-	_stage_clip.size = Vector2(ss.x, maxf(edge - _stage_clip.position.y, 0.0))
+	var hang := HANG + float(_bust_view.call("sink")) if not _beside and _bust_view != null and _bust_view.visible else 0.0
+	_stage_clip.position = Vector2(_stage_at.x, minf(_stage_at.y, edge - ss.y) - 2.0 if hang == 0.0 else 0.0)
+	_stage_clip.size = Vector2(ss.x, maxf(edge - _stage_clip.position.y, 0.0) + hang)
 	stage.scale = Vector2.ONE
-	stage.position = Vector2(0.0, _stage_clip.size.y - ss.y * stage_k)
+	stage.position = Vector2(0.0, _stage_clip.size.y - hang - ss.y * stage_k) if hang == 0.0 else Vector2(0.0, edge - (edge - _stage_at.y) * stage_k) # (rising out of the edge to its place on the standard box)
 	var fl := 1.0 + (1.0 - stage_k) * 0.8 # (bright as it comes up)
 	stage.modulate = Color(fl, fl, fl, smoothstep(0.0, 0.35, stage_k))
 	if _bust_view != null and _bust_view.visible:

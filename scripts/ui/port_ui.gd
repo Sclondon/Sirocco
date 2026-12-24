@@ -75,6 +75,7 @@ var _parts: PartsPage # the upgrades tab: ship parts (the card game's; the ship 
 var _ups: Dictionary = {}
 var _repair: Dictionary = {}
 var _ships: VBoxContainer
+var _yards: Array = [] # the shipyard and ships pages in the desk's make (YardDesk, behind YardDesk.ON): [shipyard, ships]
 var _ship_stage: HoloStage
 var _ship_name: Label
 var _dots: Dots
@@ -142,7 +143,7 @@ const FREE_FAR := 1200.0 # m from every port's surface before the pages may go
 const FREE_WAIT := 8.0 # s that far off before they go
 const STEP_USEC := 3000 # a frame's building while warming (each piece is small, so a frame runs about this or a piece over)
 const RUSH_USEC := 4000 # while landing or docking at a station (~25 frames of the landing; open() finishes the rest)
-const STEPS := 13
+const STEPS := 15
 
 var _steps_done := 0
 var _shaped := false # the box and its slots exist (_arrange may run)
@@ -234,14 +235,26 @@ func _do_step(k: int, usec: int) -> bool:
 		9:
 			_pages.add_child(_ships)
 		10:
+			if YardDesk.ON:
+				for m in [1, 2]:
+					var y := YardDesk.new(m)
+					y.port = self
+					y.visible = false
+					_pages.add_child(y)
+					_yards.append(y)
+		11:
+			for y: YardDesk in _yards: # (one phase a call)
+				if not y.built():
+					return _part(y.build_step(usec if usec >= 0 else 1 << 40) and y == _yards.back())
+		12:
 			var dh: GDScript = load("res://scripts/ui/desk_hook.gd") # the 3D trade desk, behind its switch
 			if dh.wanted():
 				add_child(dh.new(self))
-		11:
+		13:
 			var hook := get_node_or_null("DeskHook")
 			if hook != null and hook.get("desk") != null and hook.desk.has_method("build_step"):
 				return _part(hook.desk.build_step(usec if usec >= 0 else 1 << 40)) # (all: it waits for its loads)
-		12:
+		14:
 			# (no _fit here: open() lays it out; laid out while hidden, the 3D views would hold full-size pictures)
 			if skin != "":
 				set_skin(skin) # (pages built after a skin was set: their colours)
@@ -284,6 +297,7 @@ func free_pages() -> void:
 	_grid = null
 	_yard = null
 	_ships = null
+	_yards = []
 	_ship_stage = null
 	_holdv = null
 	_r2 = null
@@ -813,6 +827,8 @@ func open(p: int) -> void:
 			_hulls.append(h)
 	_page = maxi(0, _hulls.find(main.run.kind))
 	_shown_hull = -1
+	for y: YardDesk in _yards:
+		y.open_at(p)
 	# a station's market only trades (afd3's rules, c9b1ac9): no shipyard or ships tabs there
 	for k in [1, 2]:
 		_tab_buttons[k].visible = not Data.is_station(p)
@@ -862,8 +878,10 @@ func show_tab(t: int) -> void:
 	_dock.visible = false
 	_exchange.visible = t == 0
 	_yard.visible = false # (retired: the parts page; component levels are in the ship viewer, from its ship key)
-	_parts.visible = t == 1
-	_ships.visible = t == 2
+	_parts.visible = t == 1 and _yards.is_empty()
+	_ships.visible = t == 2 and _yards.is_empty()
+	for i in _yards.size():
+		(_yards[i] as Control).visible = t == i + 1
 	if t == 0:
 		_pick(clampi(picked, 0, Data.GOODS.size() - 1))
 	refresh()

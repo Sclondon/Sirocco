@@ -427,9 +427,10 @@ bevel(face, 0.03, 2, 35)
 
 def _lip(bm):
     prism(bm, F, [(0.0, LIP_LO), (W, LIP_LO), (W, LIP_HI), (0.0, LIP_HI)], 0.0, PANEL_W + 0.14, "ceramic")
-    # a bronze bead along its top and its foot
+    # a bronze bead along its top and its foot, between the round keys' sockets (so a put-away key's cap lies level)
+    x0 = SETS_C[0] + KEY_R + 0.06
     for v in (LIP_HI - 0.035, LIP_LO + 0.03):
-        sweep_open(bm, [(0.02, v), (W - 0.02, v)], [(-0.025, 0.0), (0.025, 0.0), (0.02, 0.03), (0.0, 0.04), (-0.02, 0.03)],
+        sweep_open(bm, [(x0, v), (W - x0, v)], [(-0.025, 0.0), (0.025, 0.0), (0.02, 0.03), (0.0, 0.04), (-0.02, 0.03)],
                    "bronze", PANEL_W + 0.14)
 
 
@@ -582,6 +583,27 @@ def round_key(name, c, r, w0):
 
 round_key("KeySets", SETS_C, KEY_R, PANEL_W + 0.152)
 round_key("KeySort", (W - SETS_C[0], SETS_C[1]), KEY_R, PANEL_W + 0.152)
+
+
+# the lip's round keys put away (the game's key_bare on pages they don't serve): a plain ceramic cap over the socket,
+# about level with the lip, with a thin bronze seam round it. Hidden in the game until then; baked off to the side,
+# away from the key's dome over it (CAP_AWAY), so its paint is the lip's own light.
+CAPS = []
+
+
+def lip_cap(name, c):
+    r = KEY_R + 0.05
+    CAPS.append(make(name + "Cap", lambda bm: prism(bm, F, round_outline(c, r, 48), PANEL_W + 0.13, PANEL_W + 0.156,
+                                                     "ceramic"), root))
+    CAPS.append(make(name + "Seam", lambda bm: ring_sweep(bm, F @ Matrix.Translation((0, 0, PANEL_W + 0.156)),
+                                                           round_outline(c, r, 48),
+                                                           [(-0.012, -0.004), (0.012, -0.004), (0.01, 0.006), (-0.01, 0.006)],
+                                                           "bronze"), root))
+
+
+lip_cap("KeySets", SETS_C)
+lip_cap("KeySort", (W - SETS_C[0], SETS_C[1]))
+CAP_AWAY = Vector((60.0, 0.0, 0.0))
 for nm, (x, v, r) in DEAL_C.items():
     round_key(nm, (x, v), r, 0.0)
 
@@ -782,8 +804,12 @@ if BAKE:
         o.select_set(True)
     bpy.context.view_layer.objects.active = every[0]
     print("BAKE", flush=True)
+    for o in CAPS:
+        o.location += CAP_AWAY
     bpy.ops.object.bake(type="COMBINED", pass_filter={"DIRECT", "INDIRECT", "DIFFUSE", "GLOSSY", "EMIT"},
                         use_clear=True, margin=4)
+    for o in CAPS:
+        o.location -= CAP_AWAY
     os.makedirs(os.path.dirname(ATLAS), exist_ok=True)
     img.filepath_raw = ATLAS
     img.file_format = "PNG"

@@ -118,7 +118,13 @@ func _sell(i: int) -> void:
 	var vals: Array = []
 	for c: int in t.hand:
 		vals.append(run.card_sell(p, c))
-	var part := Cards.partition(t.hand, vals, run.want_now(p))
+	var tcs: Array = [] # (a trader's cards make sets with the port's free table cards as yours do: RunState.quote; it uses none up)
+	var tvals: Array = []
+	if RunState.SELL_WITH_TABLE:
+		for j: int in run._free_table(p, []):
+			tcs.append(run.tables[p][j])
+			tvals.append(run.card_sell(p, run.tables[p][j]))
+	var part := Cards.partition(t.hand, vals, run.want_now(p), {}, tcs, tvals)
 	var out: Array = [] # hand indices sold
 	var gold := 0
 	var push := 0.0

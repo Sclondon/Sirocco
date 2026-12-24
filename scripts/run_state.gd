@@ -18,6 +18,7 @@ const MOOD_PULL := 0.03 # ... pulled back toward 1 by this share a day (so it wa
 const BUY_K := 1.05 # a card costs its sale value at that port x this (the goods market had no spread)
 const POOL_K := 2.2 # cards in the galaxy per card laid out on the ports' tables
 const RESTOCK_DAYS := 3 # a port lays out a fresh table this often
+static var SELL_WITH_TABLE := true # sold cards make sets with the table's (quote); false: your cards alone (card_sim --solo)
 const DRIFT := 0.2 # (was 0.35 before the traders carried cards about) chance a day that a port passes a hidden card to another port that deals in its good
 const OWN_SUIT := 1.0 # where a card is dealt: ports of its own suit (its faction) ...
 const OTHER_SUIT := 0.12 # ... and now and then another's
@@ -68,6 +69,7 @@ var visited: Array[bool] = []
 var mood: Array[float] = []
 var history: MarketHistory # every port's price a day, for the market panel (made in _init with a real past)
 var tables: Array = [] # per planet: card ids laid out
+var used: Array = [] # per port: card id -> how many of its table cards of that id have joined a set you sold (table_used)
 var stocks: Array = [] # per planet: card ids in the back room
 var table_day: Array[float] = []
 var sated_until: Array[float] = [] # per planet: its want pays again from this day
@@ -113,6 +115,7 @@ func _init(seed_ := 0, side_ := 0, start_ := -1, hull_ := -1) -> void:
 		factors.append(f)
 		visited.append(false)
 		tables.append([])
+		used.append({})
 		stocks.append([])
 		table_day.append(-99.0)
 		sated_until.append(0.0)
@@ -248,9 +251,47 @@ func can_sell_here(p: int, i: int) -> bool:
 	return not (int(f[0]) == p and day - float(f[1]) < RESTOCK_DAYS)
 
 
+## Per card on port p's table: has it joined a set you sold since the table was laid? A used card stays on the table
+## (it can still be bought) but joins no more sets until the port restocks, so selling one Water after another onto
+## the same pair pays the set once. Which of two alike cards counts as used is the first on the table.
+func table_used(p: int) -> Array[bool]:
+	var out: Array[bool] = []
+	var left: Dictionary = (used[p] as Dictionary).duplicate()
+	for c: int in tables[p]:
+		var u := int(left.get(c, 0)) > 0
+		if u:
+			left[c] = int(left[c]) - 1
+		out.append(u)
+	return out
+
+
+## The table cards a deal's sales may join: indices into port p's table, less those used and those being bought.
+func _free_table(p: int, take: Array) -> Array:
+	var u := table_used(p)
+	var out: Array = []
+	for i in tables[p].size():
+		if not u[i] and not take.has(i):
+			out.append(i)
+	return out
+
+
+## Which table cards (indices into port p's table) hand card i would join if sold, alone or with the cards already
+## in give, grouped as quote groups them: [] for none. For the trade desk's glow before anything is moved.
+func sell_joins(p: int, i: int, give := [], take := []) -> Array:
+	var g: Array = give.duplicate()
+	if not g.has(i):
+		g.append(i)
+	for m: Dictionary in quote(p, take, g).melds:
+		if (m.cards as Array).has(i):
+			return m.get("table", [])
+	return []
+
+
 ## A deal at port p: take = indices into its table, give = indices into the hand. Returns {net (+ you get), sale,
-## cost, melds: [{cards (hand indices), kind, base, mult, gold, wanted, steps}], wanted (the want used), gold and
-## space after, ok, why ("" / "gold" / "space" / "here" / "empty")}.
+## cost, melds: [{cards (hand indices), table (indices into port p's table of the cards that joined it), kind, base,
+## mult, gold, wanted, steps}], wanted (the want used), gold and space after, ok, why ("" / "gold" / "space" /
+## "here" / "empty")}. Sold cards make sets with the free cards on the table (Cards.partition's tcs); gold is paid
+## for your cards only.
 func quote(p: int, take: Array, give: Array) -> Dictionary:
 	var cs: Array = []
 	var vals: Array = []
@@ -260,13 +301,23 @@ func quote(p: int, take: Array, give: Array) -> Dictionary:
 		vals.append(sell_value(p, i))
 		if not can_sell_here(p, i):
 			why = "here"
-	var part := Cards.partition(cs, vals, want_now(p), mods())
+	var free := _free_table(p, take) if SELL_WITH_TABLE and not give.is_empty() else []
+	var tcs: Array = []
+	var tvals: Array = []
+	for j: int in free:
+		tcs.append(tables[p][j])
+		tvals.append(card_sell(p, tables[p][j]))
+	var part := Cards.partition(cs, vals, want_now(p), mods(), tcs, tvals)
 	var wanted := false
 	for m: Dictionary in part.melds:
 		var idx: Array = []
 		for k in m.cards:
 			idx.append(give[k])
 		m.cards = idx
+		var tix: Array = []
+		for k in m.get("table", []):
+			tix.append(free[k])
+		m.table = tix
 		wanted = wanted or bool(m.wanted)
 	var cost := 0
 	for i in take:
@@ -304,6 +355,10 @@ func approve(p: int, take: Array, give: Array) -> bool:
 	if q.wanted:
 		sated_until[p] = day + Cards.SATED_DAYS
 	_sway(p, q)
+	for m: Dictionary in q.melds: # (the table cards that joined a set are used until the port restocks)
+		for j: int in m.get("table", []):
+			var c: int = tables[p][j]
+			used[p][c] = int(used[p].get(c, 0)) + 1
 	if int(q.demand) >= 0:
 		var d: Dictionary = demands[int(q.demand)]
 		_order_met(p, int(d.faction))
@@ -626,6 +681,8 @@ func _demand_met(p: int, melds: Array) -> int:
 			var cs: Array = []
 			for k in m.cards:
 				cs.append(hand[k])
+			for k in m.get("table", []): # (the table's cards in the set count toward the order too)
+				cs.append(tables[p][k])
 			if _meets(d, String(m.kind), cs) and (best < 0 or int(d.prize) > int(demands[best].prize)):
 				best = i
 	return best
@@ -1930,6 +1987,7 @@ func _lay(p: int) -> void:
 			else:
 				i += 1
 	tables[p] = t
+	used[p] = {}
 	table_day[p] = day
 
 

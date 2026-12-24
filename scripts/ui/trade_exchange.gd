@@ -98,6 +98,15 @@ const COPIES := 3 # holograms per good in the one stage
 const TEAL := Color(0.45, 0.97, 0.87)
 const WANT_GOLD := Color(1.0, 0.8, 0.35)
 const PART_COL := Color(0.95, 0.62, 0.3) # a fitted part's step (bronze), its plate on the rim lights with it
+# Selling into the planet's cards (the user, 2026-12-23: "When you sell it should combo with whats on the planet no?";
+# RunState.quote's meld `table`, sell_joins, table_used): a hand card that would join table cards wears a thin rim of
+# JOIN_RIM (suit-neutral gold, steady: the quiet sign); pressed, the table cards it would join light with it; in the
+# deal each set, your cards and the planet's, is lit as one group in its own colour (GROUP_COLS, the want's gold for a
+# wanted set), its name in that colour; on the seal the joined table cards flash and settle back (JOIN_FLASH s), used.
+# Colours, sizes and timings Claude's picks.
+const JOIN_RIM := Color(1.0, 0.86, 0.52)
+const GROUP_COLS := [Color(0.45, 0.97, 0.87), Color(0.76, 0.62, 1.0), Color(1.0, 0.6, 0.5)]
+const JOIN_FLASH := 0.9
 
 static var _sets_shown := false # the sets list opens by itself once ever (kept in user://settings.cfg [help] sets)
 const SETS_WAIT := 1.2 # s after the entrance before the list opens by itself (the cards and banners in first)
@@ -207,6 +216,14 @@ var _finger := Vector2.ZERO
 var _pulling := false
 var _group: Array[int] = []
 var _touch_hint := -1
+var _tglows: _Glows # (the table's halo layer, under the planet's cards)
+var _joinable := {} # hand index -> the table indices it would join if sold now (RunState.sell_joins); the quiet rim
+var _sell_hint := -1 # the hand card under the finger: its joins light up
+var _join_key: Array = [] # (what _joinable was worked out for)
+var _join_todo: Array = [] # hand indices still to work out (_step_joins)
+var _join_next := {}
+var _join_flash := {} # table index -> colour: the joined table cards flashing after a deal
+var _flash_t := -1.0 # 0..1 through JOIN_FLASH, -1 off
 # Pending cards lie on the other side of the line at once (the user, 2026-12-23: "The cards should move to other side
 # before you click check"): places as {r: Rect2, z, tilt, covered, whole}, r in the units of the side they lie on
 var _sold_rect := {} # hand index -> its place in the sold row, in _table's units
@@ -447,6 +464,11 @@ func _build_shop() -> void:
 	_table.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_table.resized.connect(_lay_table)
 	_shop.add_child(_table)
+	_tglows = _Glows.new() # (first child: under the planet's cards, which _sync adds after it)
+	_tglows.ex = self
+	_tglows.table = true
+	_tglows.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_table.add_child(_ign(_tglows))
 	# the planet's name under its cards (the user, 2026-12-23: "the planet name should go under its cards"), what it
 	# wants as a symbol before it, the sets key after it
 	_name_row = HBoxContainer.new()
@@ -1284,6 +1306,14 @@ func approve() -> bool:
 	for i: int in ts:
 		bought.append([run.table(port.planet)[i], _canvas(_tcards[i])])
 	var base := run.hand.size() - give.size()
+	var joined := {} # table index (after the bought ones leave) -> its set's colour: they flash as the deal seals
+	for g: Dictionary in _groups():
+		for j: int in g.table:
+			var nj := j
+			for b: int in take:
+				if b < j:
+					nj -= 1
+			joined[nj] = g.col
 	if not run.approve(port.planet, take, give):
 		return false
 	_finish_build()
@@ -1297,6 +1327,11 @@ func approve() -> bool:
 		if t.has_meta("home"):
 			t.position = t.get_meta("home")
 			t.rotation = 0.0
+	_join_flash = joined
+	_flash_t = 0.0 if not joined.is_empty() else -1.0
+	for j: int in joined: # (a punch that eases back with the rest: _process)
+		if j < _tcards.size():
+			_tcards[j].scale = Vector2.ONE * 1.12
 	_seal_t = 0.0
 	for s in sold:
 		_launch_flyer(s[0], s[1], -1)
@@ -1780,6 +1815,7 @@ func refresh() -> void:
 		t.self_modulate = Color(0.62, 0.62, 0.66) if back else Color.WHITE
 		t.set_meta("dim", 0.55 if back else 1.0)
 		t.set_meta("hint", String(hints[i]) if i < hints.size() else "")
+	_joins_again()
 	_place_l.text = port.place_name()
 	_refresh_letters(run, p)
 	_refresh_fines(run, p)
@@ -1818,6 +1854,7 @@ func refresh() -> void:
 	_tray.queue_redraw()
 	_lip.queue_redraw()
 	_glows.queue_redraw()
+	_tglows.queue_redraw()
 	_marks.queue_redraw()
 
 
@@ -1930,6 +1967,73 @@ func _joins_shown() -> Array:
 	return joins(run.hand, tb[_touch_hint])
 
 
+## Your cards that would sell into the planet's (the quiet rim): worked out again when the hand, the table, the deal
+## or the used cards change, a few cards a frame (_step_joins: RunState.sell_joins is a whole quote, ~0.3 ms a card on
+## the desktop, so a 12-card hand at once would be a hitch on a phone at each tap).
+func _joins_again() -> void:
+	var run := _run()
+	if not run.has_method("table_used"): # (the rules for selling into the table: RunState.sell_joins, table_used)
+		return
+	var key := [run.hand, run.table(port.planet), give, take, run.table_used(port.planet), _burning]
+	if key == _join_key:
+		return
+	_join_key = key.duplicate(true)
+	for i: int in _joinable.keys(): # (what is now in the deal, or gone, drops at once; the rest is redone)
+		if give.has(i) or i >= run.hand.size():
+			_joinable.erase(i)
+	_join_todo.clear()
+	if not _burning:
+		for i in run.hand.size():
+			if not give.has(i):
+				_join_todo.append(i)
+	if _join_todo.is_empty():
+		_joinable.clear()
+	_join_next = {}
+
+
+func _step_joins() -> void:
+	if _join_todo.is_empty() or port == null or port.planet < 0:
+		return
+	var run := _run()
+	var until := Time.get_ticks_usec() + 700
+	while not _join_todo.is_empty():
+		var i: int = _join_todo.pop_front()
+		if i < run.hand.size() and not give.has(i):
+			var js: Array = run.sell_joins(port.planet, i, give, take)
+			if not js.is_empty():
+				_join_next[i] = js
+		if Time.get_ticks_usec() >= until:
+			break
+	if _join_todo.is_empty():
+		_joinable = _join_next
+		_join_next = {}
+
+
+## The sets in the deal as groups to light: [{hand (indices), table (indices), col}], each its own colour (the want's
+## gold for a wanted set, else GROUP_COLS in turn).
+func _groups() -> Array:
+	var out: Array = []
+	if _q.is_empty() or not any():
+		return out
+	var n := 0
+	for m: Dictionary in _q.get("melds", []):
+		if String(m.kind) == "single":
+			continue
+		var col: Color = WANT_GOLD
+		if not bool(m.wanted):
+			col = GROUP_COLS[n % GROUP_COLS.size()]
+			n += 1
+		out.append({"hand": m.cards, "table": m.get("table", []), "col": col, "m": m})
+	return out
+
+
+## The table cards the card under the finger would join, if it's one of yours not yet in the deal.
+func _sell_hint_joins() -> Array:
+	if _sell_hint < 0 or give.has(_sell_hint):
+		return []
+	return _joinable.get(_sell_hint, [])
+
+
 ## The cards of `hand` (indices) that card c would make a set with (Cards.completes says which kind).
 static func joins(hand: Array, c: int) -> Array:
 	var kind := Cards.completes(hand, c)
@@ -1982,6 +2086,7 @@ func _tile_input(e: InputEvent, kind: String, k: int, tile: Control) -> void:
 			if kind == "table" and not _burning:
 				_touch_hint = k if String(tile.get_meta("hint", "")) != "" else -1
 				_lay_hand()
+			_sell_hint = _order[k] if kind == "hand" and not _burning and k < _order.size() else -1
 			tile.accept_event()
 		elif _down_kind == kind and _down_k == k:
 			_release(at)
@@ -2093,6 +2198,7 @@ func _end_finger() -> void:
 	_down_k = -1
 	if _touch_hint >= 0:
 		_touch_hint = -1
+	_sell_hint = -1
 	if _hold != null and port != null and port.planet >= 0:
 		_lay_hand()
 		_lay_table()
@@ -2272,6 +2378,7 @@ func _process(delta: float) -> void:
 		var gk := _globe_t * (0.3 + 0.12 * sin(Time.get_ticks_msec() * 0.008))
 		drop_globe.modulate = Color(1.0 + gk, 1.0 + gk * 0.85, 1.0 + gk * 0.6)
 	_step_build(delta)
+	_step_joins()
 	if not _pay_count.is_empty():
 		_pay_count[1] = float(_pay_count[1]) + delta / (CROSS_TIME + 0.25)
 		var t := clampf(_pay_count[1], 0.0, 1.0)
@@ -2317,8 +2424,16 @@ func _process(delta: float) -> void:
 				t.rotation = lerpf(t.rotation, float(t.get_meta("tilt", 0.0)), ease_k)
 				t.scale = t.scale.lerp(Vector2.ONE, ease_k)
 	_place_models()
-	if not _bld.is_empty() or _touch_hint >= 0 or not _q.get("melds", []).is_empty() or not _want_cards.is_empty():
+	if _flash_t >= 0.0:
+		_flash_t += delta / JOIN_FLASH
+		if _flash_t >= 1.0:
+			_flash_t = -1.0
+			_join_flash = {}
+		_tglows.queue_redraw()
+	if not _bld.is_empty() or _touch_hint >= 0 or not _q.get("melds", []).is_empty() or not _want_cards.is_empty() \
+			or _sell_hint >= 0:
 		_glows.queue_redraw()
+		_tglows.queue_redraw()
 	if not _want_cards.is_empty():
 		_want.queue_redraw()
 	_marks.queue_redraw()
@@ -2875,6 +2990,7 @@ class _Lip extends Control:
 ## wants it), and behind the cards a touched table card would join.
 class _Glows extends Control:
 	var ex: TradeExchange
+	var table := false # (the table's layer: lights the planet's cards; else the hand's)
 	var _tex: Texture2D = preload("res://assets/fx/glow.png")
 
 	func _ready() -> void:
@@ -2887,14 +3003,32 @@ class _Glows extends Control:
 			return
 		var inv := get_global_transform().affine_inverse()
 		var pulse := 0.8 + 0.2 * sin(Time.get_ticks_msec() / 260.0)
-		if not ex._q.is_empty():
-			for m: Dictionary in ex._q.melds:
-				if String(m.kind) == "single":
-					continue
-				var col: Color = WANT_GOLD if bool(m.wanted) else TEAL
+		if table: # the planet's cards: those joined into a set of yours, the ones the held card would join, the flash
+			for g: Dictionary in ex._groups():
+				var col: Color = g.col
 				col.a = 0.6 * pulse
-				for i: int in m.cards:
-					_glow_card(ex._order.find(i), inv, col)
+				for j: int in g.table:
+					_glow_tile(ex._tcards[j] if j < ex._tcards.size() else null, inv, col)
+			var hc := TEAL
+			hc.a = 0.7
+			for j: int in ex._sell_hint_joins():
+				_glow_tile(ex._tcards[j] if j < ex._tcards.size() else null, inv, hc)
+			if ex._flash_t >= 0.0:
+				var f := 1.0 - ex._flash_t
+				for j: int in ex._join_flash:
+					var col: Color = (ex._join_flash[j] as Color).lerp(Color.WHITE, 0.4 * f)
+					col.a = 1.2 * f * f
+					_glow_tile(ex._tcards[j] if j < ex._tcards.size() else null, inv, col, 1.0 + 0.4 * f)
+			return
+		for g: Dictionary in ex._groups():
+			var col: Color = g.col
+			col.a = 0.6 * pulse
+			for i: int in g.hand:
+				_glow_card(ex._order.find(i), inv, col)
+		if ex._sell_hint >= 0 and not ex._sell_hint_joins().is_empty():
+			var hc := TEAL
+			hc.a = 0.7
+			_glow_card(ex._order.find(ex._sell_hint), inv, hc)
 		# the cards in your hand that would earn the port's want, gold and breathing, until they are in the deal
 		var wc := WANT_GOLD
 		wc.a = 0.45 * pulse
@@ -2910,10 +3044,16 @@ class _Glows extends Control:
 	func _glow_card(k: int, inv: Transform2D, col: Color) -> void:
 		if k < 0 or k >= ex._hcards.size():
 			return
-		var t := ex._hcards[k]
+		_glow_tile(ex._hcards[k], inv, col)
+
+	func _glow_tile(t: Control, inv: Transform2D, col: Color, grow := 1.0) -> void:
+		if t == null or not t.visible:
+			return
 		var g := t.get_global_transform()
 		var r := Rect2(inv * (g * Vector2.ZERO), inv.basis_xform(g.basis_xform(t.size)))
-		draw_texture_rect(_tex, r.grow_individual(r.size.x * 0.35, r.size.y * 0.2, r.size.x * 0.35, r.size.y * 0.2), false, col)
+		var gx := r.size.x * 0.35 * grow
+		var gy := r.size.y * 0.2 * grow
+		draw_texture_rect(_tex, r.grow_individual(gx, gy, gx, gy), false, col)
 
 
 ## Over the cards: each set's name small under its cards, and the gentle mark on the planet's cards that would complete
@@ -2926,6 +3066,7 @@ class _Marks extends Control:
 		if ex == null or ex.port == null:
 			return
 		var inv := get_global_transform().affine_inverse()
+		_draw_rims(inv)
 		_draw_sets(inv)
 		_draw_here(inv)
 		var tx := inv * ex._table.get_global_transform()
@@ -2952,6 +3093,92 @@ class _Marks extends Control:
 			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s * 1.6), c + Vector2(s * 0.4, -s * 0.4), c + Vector2(s * 1.6, 0),
 				c + Vector2(s * 0.4, s * 0.4), c + Vector2(0, s * 1.6), c + Vector2(-s * 0.4, s * 0.4), c + Vector2(-s * 1.6, 0),
 				c + Vector2(-s * 0.4, -s * 0.4)]), col)
+
+	## Rims on the cards that sell into the planet's: thin and steady gold on yours that would (the quiet sign), in its
+	## group's colour on each card of a set in the deal (yours and the planet's), teal on the held card and what it
+	## would join, bright on the joined table cards as the deal is sealed. Only the part of a card showing is rimmed.
+	func _draw_rims(inv: Transform2D) -> void:
+		var lw := maxf(2.0, ex._hand_ch * 0.012)
+		var hint := ex._sell_hint_joins()
+		for i: int in ex._joinable:
+			if i == ex._sell_hint and not hint.is_empty():
+				continue
+			var k := ex._order.find(i)
+			if k >= 0 and k < ex._hcards.size():
+				_rim(ex._hcards[k], inv, Color(JOIN_RIM, 0.95), lw)
+		for g: Dictionary in ex._groups():
+			var c: Color = g.col
+			for i: int in g.hand:
+				var k := ex._order.find(i)
+				if k >= 0 and k < ex._hcards.size():
+					_rim(ex._hcards[k], inv, c, lw * 1.5)
+			for j: int in g.table:
+				if j < ex._tcards.size():
+					_rim(ex._tcards[j], inv, c, lw * 1.5)
+		if not hint.is_empty():
+			var k := ex._order.find(ex._sell_hint)
+			if k >= 0 and k < ex._hcards.size():
+				_rim(ex._hcards[k], inv, TEAL, lw * 1.5)
+			for j: int in hint:
+				if j < ex._tcards.size():
+					_rim(ex._tcards[j], inv, TEAL, lw * 1.5)
+		if ex._flash_t >= 0.0:
+			var f := 1.0 - ex._flash_t
+			for j: int in ex._join_flash:
+				if j < ex._tcards.size():
+					var c: Color = (ex._join_flash[j] as Color).lerp(Color.WHITE, 0.5 * f)
+					c.a = f
+					_rim(ex._tcards[j], inv, c, lw * (1.0 + 1.5 * f))
+
+	## A rim round tile t, less what any card drawn over it hides (the next in an overlapped row, the sold row).
+	func _rim(t: GoodsCard, inv: Transform2D, col: Color, lw: float) -> void:
+		if not t.visible or t.modulate.a < 0.3:
+			return
+		var r := _rect(t, inv)
+		var over: Array[Rect2] = []
+		var tab := t.get_parent() == ex._table
+		for o: GoodsCard in (ex._tcards if tab else ex._hcards):
+			if o != t and o.visible and o.modulate.a >= 0.3 and (o.z_index > t.z_index or (o.z_index == t.z_index and o.get_index() > t.get_index())):
+				over.append(_rect(o, inv))
+		if tab: # (the cards being sold lie over the planet's)
+			for i: int in ex.give:
+				var k := ex._order.find(i)
+				if k >= 0 and k < ex._hcards.size() and ex._hcards[k].visible:
+					over.append(_rect(ex._hcards[k], inv))
+		r = r.grow(lw) # (just outside the card's own gold frame)
+		var edges := [[r.position, Vector2(r.end.x, r.position.y)], [Vector2(r.end.x, r.position.y), r.end],
+			[Vector2(r.position.x, r.end.y), r.end], [r.position, Vector2(r.position.x, r.end.y)]]
+		for pass_ in 2: # a soft glow, then the line; each edge less what lies over it
+			var w := lw * (3.0 if pass_ == 0 else 1.0)
+			var k := Color(col, col.a * (0.3 if pass_ == 0 else 1.0))
+			for e: Array in edges:
+				for s: Array in _open(e[0], e[1], over):
+					draw_line(s[0], s[1], k, w)
+
+	## The pieces of the axis-aligned segment a-b not under any of the rects.
+	func _open(a: Vector2, b: Vector2, over: Array[Rect2]) -> Array:
+		var hz := absf(a.y - b.y) < 0.01
+		var lo := a.x if hz else a.y
+		var hi := b.x if hz else b.y
+		var cuts: Array = []
+		for o in over:
+			if hz and o.position.y <= a.y and o.end.y >= a.y:
+				cuts.append([o.position.x, o.end.x])
+			elif not hz and o.position.x <= a.x and o.end.x >= a.x:
+				cuts.append([o.position.y, o.end.y])
+		cuts.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
+		var out: Array = []
+		var at := lo
+		for c: Array in cuts:
+			if c[0] > at:
+				out.append([at, minf(c[0], hi)])
+			at = maxf(at, c[1])
+			if at >= hi:
+				break
+		if at < hi:
+			out.append([at, hi])
+		return out.filter(func(s: Array) -> bool: return s[1] - s[0] > 1.0).map(func(s: Array) -> Array:
+			return [Vector2(s[0], a.y), Vector2(s[1], a.y)] if hz else [Vector2(a.x, s[0]), Vector2(a.x, s[1])])
 
 	## Cards bought at this port (RunState.can_sell_here): a small lock under the rank, always; just after one is
 	## dealt (or the seal tried with one) the locks swell and glow red and "Bought here" stands over them.
@@ -2997,11 +3224,10 @@ class _Marks extends Control:
 		if ex._q.is_empty():
 			return
 		var parts: Array = [] # [text, colour, meld]
-		for m: Dictionary in ex._q.melds:
-			if String(m.kind) == "single":
-				continue
+		for g: Dictionary in ex._groups(): # (each in its group's colour, as its cards are lit)
+			var m: Dictionary = g.m
 			var mult := ("x%.1f" % float(m.mult)).trim_suffix(".0")
-			parts.append([String(Cards.KIND_NAME.get(m.kind, m.kind)) + " " + mult, WANT_GOLD if bool(m.wanted) else TEAL, m])
+			parts.append([String(Cards.KIND_NAME.get(m.kind, m.kind)) + " " + mult, g.col, m])
 		if parts.is_empty():
 			return
 		var outline := Color(0, 0, 0, 0.8)
@@ -3038,6 +3264,8 @@ class _Marks extends Control:
 				draw_string(df, Vector2(at, y), String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, p[1])
 				at += float(widths[k])
 			return
+		var plates: Array = [] # [plate, text, colour]
+		var fs := Fonts.dsize(28)
 		for p: Array in parts: # sideways: a plate over each set
 			var m: Dictionary = p[2]
 			var lo := INF
@@ -3053,12 +3281,36 @@ class _Marks extends Control:
 				head = minf(head, r.position.y)
 			if lo == INF:
 				continue
-			var fs := Fonts.dsize(28)
 			var sz := df.get_string_size(String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-			var plate := Rect2(Vector2((lo + hi) * 0.5 - sz.x * 0.5 - 10.0, head - sz.y * 0.5 - 4.0), Vector2(sz.x + 20.0, sz.y + 4.0))
+			plates.append([Rect2(Vector2((lo + hi) * 0.5 - sz.x * 0.5 - 10.0, head - sz.y * 0.5 - 4.0), Vector2(sz.x + 20.0, sz.y + 4.0)), p[0], p[1]])
+		# side by side, never over each other (a set of one card of yours and the planet's is narrower than its name):
+		# pushed apart left to right and kept on screen; if they still don't fit, every other one a row up
+		plates.sort_custom(func(a: Array, b: Array) -> bool: return (a[0] as Rect2).position.x < (b[0] as Rect2).position.x)
+		var x0 := (inv * Vector2.ZERO).x + 6.0
+		var x1 := (inv * Vector2(get_viewport_rect().size.x, 0.0)).x - 6.0
+		for k in plates.size():
+			var r: Rect2 = plates[k][0]
+			if k > 0:
+				r.position.x = maxf(r.position.x, (plates[k - 1][0] as Rect2).end.x + 6.0)
+			plates[k][0] = r
+		if not plates.is_empty():
+			var over_r := (plates[-1][0] as Rect2).end.x - x1
+			var room_l := (plates[0][0] as Rect2).position.x - x0
+			var sh := minf(maxf(over_r, 0.0), maxf(room_l, 0.0))
+			for q: Array in plates:
+				(q as Array)[0] = Rect2((q[0] as Rect2).position - Vector2(sh, 0.0), (q[0] as Rect2).size)
+			if over_r - sh > 0.0:
+				for k in plates.size():
+					var r: Rect2 = plates[k][0]
+					if k % 2 == 1:
+						r.position.y -= r.size.y + 4.0
+					r.position.x = clampf(r.position.x, x0, maxf(x0, x1 - r.size.x))
+					plates[k][0] = r
+		for q: Array in plates:
+			var plate: Rect2 = q[0]
 			draw_rect(plate, Color(0.03, 0.025, 0.03, 0.85))
-			draw_rect(plate, Color(p[1], 0.7), false, 2.0)
-			draw_string(df, Vector2(plate.position.x + 10.0, plate.position.y + 2.0 + df.get_ascent(fs)), String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, p[1])
+			draw_rect(plate, Color(q[2], 0.7), false, 2.0)
+			draw_string(df, Vector2(plate.position.x + 10.0, plate.position.y + 2.0 + df.get_ascent(fs)), String(q[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, q[2])
 
 	func _dashed(r: Rect2, c: Color, lw: float) -> void:
 		var pts := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position]
@@ -3281,12 +3533,12 @@ class _MiniHand extends Control:
 		for k in n:
 			var r := int(ranks[k])
 			var suit_: int = 1 if one_suit else [0, 2, 1, 3, 0][k % 5]
-			var metal: Color = GoodsCard.SUITS[suit_].metal
+			var deep: Color = GoodsCard.SUITS[suit_].deep # (as the cards: the house's ground, gold edge, ivory rank)
 			var rr := Rect2(Vector2(k * step, (size.y - h) * 0.5), Vector2(w, h))
-			draw_rect(rr, Color(0.03, 0.035, 0.08), true)
-			draw_rect(rr, metal, false, 1.5)
+			draw_rect(rr, Color(0.03, 0.035, 0.08).lerp(deep, 0.55), true)
+			draw_rect(rr, GoodsCard.AGED_GOLD, false, 1.5)
 			var fs := int(h * 0.5)
-			draw_string(FONT, rr.position + Vector2(w * 0.12, fs * 0.95), Cards.RANKS[r - 2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, metal.lightened(0.3))
+			draw_string(FONT, rr.position + Vector2(w * 0.12, fs * 0.95), Cards.RANKS[r - 2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, GoodsCard.IVORY)
 
 
 ## Sparks and glints: the glow sprite (assets/fx/glow.png), added, moved and faded on the CPU.

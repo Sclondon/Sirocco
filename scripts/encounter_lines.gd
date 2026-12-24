@@ -70,6 +70,13 @@ const LINES := {
 		"Ossuren": ["Ossuren will remember that"], "Vael": ["Vael noted your run"],
 		"Karst": ["Karst logged your run"], "Nacre": ["Nacre saw you run"],
 	},
+	"patrol_fold": {
+		"Ossuren": ["Run, then. The road is long.", "The road will bring you back."],
+		"Vael": ["Gone under. You'll surface.", "The current will find you."],
+		"Karst": ["Target lost. Logged.", "Coward. Noted."],
+		"Nacre": ["Leaving so soon, darling?", "How rude. We weren't finished."],
+		"Corith": ["The Throne is patient.", "Noted. There is nowhere far enough."],
+	},
 	"patrol_fight": {"narrator":["Their guns come round.", "They break formation to attack."]},
 	# ---- the start: a word from your side (Main.start_run)
 	"oath": {
@@ -201,7 +208,8 @@ const LINES := {
 		"Towed to {port} after {days} days, running again."]},
 }
 
-## Who is talking: a name per voice (one picked at random).
+## Who is talking: a name per voice (one picked at random). Officers have their own ("<house> patrol"): a name is one
+## person and always sounds the same (Voice.traits).
 const NAMES := {
 	"pirate": ["Vesk", "Old Marro", "Teeth", "Annick", "Dray", "Holloway"],
 	"trader": ["Pell", "Ostrander", "Ima Kade", "Brannoch", "Sefa"],
@@ -211,6 +219,8 @@ const NAMES := {
 	"Lirr": ["Facet", "Cutter Vey"], "Nacre": ["Shell", "Doctor Ume"], "Astrel": ["Navigator Ossa", "Orrin"],
 	"Corith": ["Herald of the Throne", "Prefect Calde"],
 	"keeper": ["Keeper Anse", "Tollmaster Wey", "Keeper Nine"],
+	"Ossuren patrol": ["Warden Tull", "Oska"], "Vael patrol": ["Captain Sele", "Rill"],
+	"Karst patrol": ["Sergeant Dorn", "K-40"], "Nacre patrol": ["Captain Ovie", "Lustre"],
 }
 
 ## The choices' words, written as what you do.
@@ -244,8 +254,14 @@ static func line(kind: String, v: String, rng: RandomNumberGenerator, vars := {}
 
 
 static func name_for(v: String, rng: RandomNumberGenerator) -> String:
-	var list: Array = NAMES.get(v, NAMES["trader"])
+	var list: Array = NAMES.get(v, NAMES.get(v.trim_suffix(" patrol"), NAMES["trader"]))
 	return String(list[rng.randi_range(0, list.size() - 1)])
+
+
+## Lane trader i's own name: the same at every meeting (so they always sound the same).
+static func trader_name(v: String, i: int) -> String:
+	var list: Array = NAMES.get(v, NAMES["trader"])
+	return String(list[posmod(i, list.size())])
 
 
 static func choice(key: String, vars := {}) -> String:

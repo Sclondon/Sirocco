@@ -30,7 +30,8 @@ const SHINE := {"ceramic": 0.12, "bronze": 0.6, "glass": 0.8, "felt": 0.0}
 const FRONT := ["KeyTrade", "TradeTrim", "Claws"]
 const ROUND := {"KeyLeave": 3, "KeyAccept": 4, "KeySets": 5, "KeySort": 6} # own views (render layers)
 const PAGE_KEYS := ["KeyTrade", "KeyYard", "KeyShips"] # by PortUI's tab number
-const SYMBOLS := {"KeyYard": "wrench", "KeyTrade": "market", "KeyShips": "ship", "KeyLeave": "leave", "KeyAccept": "check"}
+## (desk_*: a190's inlays, DeskGlyphs, from the user's approved set; leave keeps its arrow)
+const SYMBOLS := {"KeyYard": "desk_yard", "KeyTrade": "desk_trade", "KeyShips": "desk_ships", "KeyLeave": "leave", "KeyAccept": "desk_accept"}
 const SYMBOL_K := {"KeyTrade": 0.74, "KeyYard": 0.66, "KeyShips": 0.66, "KeyLeave": 0.4, "KeyAccept": 0.48} # m across
 const TEAL := Color(0.45, 0.97, 0.87)
 const LAMP_ON := Color(1.0, 0.62, 0.25)
@@ -220,6 +221,8 @@ func _layers() -> void:
 		for k in ROUND:
 			if nm == k or nm == k + "Ring":
 				layer = ROUND[k]
+			if nm == k + "Cap" or nm == k + "Seam": # (drawn with the lip; shown only while the key is put away)
+				mi.visible = false
 		mi.layers = 1 << (layer - 1)
 
 
@@ -273,6 +276,8 @@ func _finish() -> void:
 	_hold = Vector2i(-1, -1)
 	_accept_on = not acc
 	set_skin(_skin_want)
+	for k in _bare:
+		_cap(k, true)
 	if hold.x >= 0:
 		set_hold(hold.x, hold.y)
 	accept_lit(acc)
@@ -352,6 +357,20 @@ func set_skin(skin: String) -> void:
 				t = t * CERAMIC_WARM
 			m.set_shader_parameter(&"tint", t)
 	_redraw()
+
+
+## Round key k put away (on): its glass and bronze ring hidden and the model's plain cap shown in their place (a ceramic
+## disc over the socket with a thin bronze seam, <k>Cap and <k>Seam, painted in the bake like the lip), or the key
+## again. key_bare on the lip's sets and sort keys; other keys have no cap.
+func _cap(k: String, on: bool) -> void:
+	if not _parts.has(k + "Cap"):
+		return
+	for nm in [k, k + "Ring"]:
+		if _parts.has(nm):
+			(_parts[nm] as Node3D).visible = not on
+	for nm in [k + "Cap", k + "Seam"]:
+		if _parts.has(nm):
+			(_parts[nm] as Node3D).visible = on
 
 
 ## Upright: the desk across the canvas from its foot, the tray's arch raised `extra` canvas units over the model's.
@@ -438,6 +457,8 @@ func key_bare(k: String, on: bool) -> void:
 		_bare[k] = true
 	else:
 		_bare.erase(k)
+	if _built or _laying:
+		_cap(k, on)
 	_place_marks()
 	_light_keys()
 

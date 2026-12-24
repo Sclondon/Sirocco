@@ -58,10 +58,33 @@ static func _part(parent: Node3D, mesh: Mesh, m: Material, pos: Vector3, rot := 
 
 ## One of the fleet: the user's turnaround sheets made into models (tools/fleet_ships.py), nose -Z, centred,
 ## sized in metres. Used for the player's hulls (Data.HULLS), the pirates and passing traders.
+## A hull rebuilt with moving parts (ShipRig.HULLS) comes as its one-mesh version here (one draw: ships you don't fly);
+## fleet_parts() has the parts.
 static func fleet(model_name: String) -> Node3D:
 	var root := Node3D.new()
+	var r := ShipRig.row(model_name)
+	if not r.is_empty():
+		root.set_meta("one", model_name)
+		var g := (load("res://assets/models/ships/%s_far.glb" % r["glb"]) as PackedScene).instantiate()
+		var m := load("res://assets/models/ships/%s.tres" % r["glb"]) as Material
+		for mi: MeshInstance3D in g.find_children("*", "MeshInstance3D", true, false):
+			mi.set_surface_override_material(0, m)
+		root.add_child(g)
+		if r.has("fight"):
+			ShipRig.keep(r) # (its parts read while it is out of sight, so joining a fight costs no load)
+		return root
 	root.add_child((load("res://assets/models/ships/%s.glb" % model_name) as PackedScene).instantiate())
 	return root
+
+
+## A fleet model with its moving parts at rest (your ship, the viewers, a pirate in a fight); fleet() when it has none.
+static func fleet_parts(model_name: String) -> Node3D:
+	var r := ShipRig.row(model_name)
+	if r.is_empty():
+		return fleet(model_name)
+	var root := Node3D.new()
+	root.add_child((load("res://assets/models/ships/%s.glb" % r["glb"]) as PackedScene).instantiate())
+	return ShipRig.rest(root, model_name)
 
 
 ## Gives a fleet model its full 1024 px colour maps for a close look (the ship viewer, the ships page). In play the
@@ -118,7 +141,7 @@ static func hull_ship(h: int) -> Node3D:
 			if c is Node3D:
 				(c as Node3D).transform = (c as Node3D).transform.scaled(Vector3.ONE * k)
 	else:
-		m = fleet(model)
+		m = fleet_parts(model)
 	m.scale = Vector3.ONE * Data.CARRIER_SCALE
 	return m
 

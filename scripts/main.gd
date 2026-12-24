@@ -776,6 +776,7 @@ func refit_ship() -> void:
 	_beam = Vector2(box.size.x, box.size.y).length() * 0.5 * Data.CARRIER_SCALE
 	_half = box.size * 0.5 * Data.CARRIER_SCALE
 	_hull_box = box.grow(1.0 / Data.CARRIER_SCALE)
+	ShipRig.fit(self) # (moving parts, on hulls that have them; after the box, which is the closed ship's)
 
 
 ## A model's bounds in its own space (its own scale left out).
@@ -1907,6 +1908,7 @@ func _step_pirates(delta: float) -> void:
 	Pirate.separate(pirates, 14.0)
 	for i in range(pirates.size() - 1, -1, -1):
 		var p := pirates[i]
+		ShipRig.arm(self, p) # (a pirates' ship opens for the fight: scripts/ship_rig.gd)
 		# its mark: the carrier, or one of its fighters if one is nearer it (they keep a smaller gap from a fighter)
 		var mark := ship.position
 		var mark_vel := ship.forward() * ship.speed
@@ -2053,9 +2055,9 @@ func meet_pirates(group: Array) -> void:
 		"who": "Pirates" if n < 1 else "Pirates, %d %s" % [n, "ship" if n == 1 else "ships"], "text": _say("pirate_meet", "pirate", vars), "choices": [
 		{"text": EncounterLines.choice("pay", vars), "note": "-%d" % demand, "note_color": Icon.GOLD,
 			"enabled": run.gold >= demand, "reason": EncounterLines.REASONS["gold"],
-			"reply": _say("pirate_paid", "pirate"), "do": func() -> void: _pay_pirates(demand)},
+			"reply": _say("pirate_paid", "pirate"), "mood": "friendly", "do": func() -> void: _pay_pirates(demand)},
 		{"text": EncounterLines.choice("fight"), "note": "Cards at risk", "note_color": Color(1.0, 0.45, 0.35),
-			"reply": _say("pirate_fight", "pirate"), "do": _resume},
+			"reply": _say("pirate_fight", "pirate"), "mood": "hostile", "do": _resume},
 		{"text": EncounterLines.choice("fold"), "note": "Spice", "note_color": Color(1.0, 0.6, 0.2),
 			"enabled": can_fold and not run.dry(), "reason": EncounterLines.REASONS["no_fold" if not can_fold else "dry"],
 			"reply": _say("pirate_fold", "pirate"), "do": _fold_away},
@@ -2070,21 +2072,22 @@ func meet_patrol(g: Dictionary, mood: String) -> void:
 	var v := String(Data.FACTIONS[f].name) if f >= 0 else "Corith"
 	state = S.POPUP
 	_bot_wait = 0.5
-	var spec := {"bust": "trader", "color": _voice_color(v), "name": EncounterLines.name_for(v, rng), "who": "%s patrol" % v}
+	var spec := {"bust": "trader", "color": _voice_color(v), "name": EncounterLines.name_for("%s patrol" % v, rng), "who": "%s patrol" % v}
 	if mood == "attack":
 		for p in lanes.turn_hostile(g):
 			pirates.append(p)
 		var can_fold := ShipModules.components(run).has("fold")
 		spec["text"] = _say("patrol_attack", v)
+		spec["mood"] = "hostile"
 		spec["choices"] = [
 			{"text": EncounterLines.choice("fight"), "note": "Cards at risk", "note_color": Color(1.0, 0.45, 0.35),
-				"reply": _say("patrol_fight", "narrator"), "do": func() -> void:
+				"reply": _say("patrol_fight", "narrator"), "by": "narrator", "do": func() -> void:
 					if f >= 0:
 						run.rep_event(f, "fight_patrol")
 					_resume()},
 			{"text": EncounterLines.choice("fold"), "note": "Spice", "note_color": Color(1.0, 0.6, 0.2),
 				"enabled": can_fold and not run.dry(), "reason": EncounterLines.REASONS["no_fold" if not can_fold else "dry"],
-				"reply": _say("pirate_fold", "pirate"), "do": _fold_away},
+				"reply": _say("patrol_fold", v), "do": _fold_away},
 		]
 	else:
 		var found := 0
@@ -2094,7 +2097,7 @@ func meet_patrol(g: Dictionary, mood: String) -> void:
 		spec["choices"] = [
 			{"text": EncounterLines.choice("submit"), "note": "Contraband taken" if found > 0 else "",
 				"note_color": Color(1.0, 0.45, 0.35),
-				"reply": _say("patrol_found" if found > 0 else "patrol_clean", v), "do": func() -> void:
+				"reply": _say("patrol_found" if found > 0 else "patrol_clean", v), "mood": "hostile" if found > 0 else "friendly", "do": func() -> void:
 					if found > 0:
 						for i in range(run.hand.size() - 1, -1, -1):
 							if Cards.is_joker(run.hand[i]):
@@ -2105,7 +2108,7 @@ func meet_patrol(g: Dictionary, mood: String) -> void:
 							run.rep_event(f, "contraband")
 					_resume()},
 			{"text": EncounterLines.choice("refuse_inspection"), "note": "Reputation", "note_color": Color(1.0, 0.6, 0.2),
-				"reply": _say("patrol_refused", v), "do": func() -> void:
+				"reply": _say("patrol_refused", v), "mood": "hostile", "do": func() -> void:
 					if f >= 0:
 						run.rep_event(f, "refused_inspection")
 					_resume()},
@@ -2327,8 +2330,13 @@ func meet_lane_trader(i: int, v := "trader", deals := 0) -> void:
 					lt.player_sell(i, k)
 					meet_lane_trader(i, v, deals + 1)})
 	choices.append({"text": EncounterLines.choice("done" if deals > 0 else "no"), "reply": _say("trader_no", v), "do": _resume})
-	_talk().open({"bust": "trader", "color": _voice_color(v), "name": EncounterLines.name_for(v, rng), "who": v if v != "trader" else "Free trader",
-		"text": _say("lane_offer", v, {"want": want}), "choices": choices})
+	_talk().open({"bust": "trader", "color": _voice_color(v), "name": EncounterLines.trader_name(v, i), "who": v if v != "trader" else "Free trader",
+		"mood": mood_of(int(t.side)), "text": _say("lane_offer", v, {"want": want}), "choices": choices})
+
+
+## How faction f's people sound to you (Voice.MOODS): hostile or friendly by your standing, "" between and for others.
+func mood_of(f: int) -> String:
+	return ["hostile", "", "", "friendly", "friendly"][run.rep_step(f)] if f >= 0 else ""
 
 
 ## Whose voice a trader speaks in: the faction that holds the system it flies in (Data.FACTIONS), the throne at
@@ -2506,7 +2514,7 @@ func meet_envoy(offer: Dictionary) -> void:
 	_bot_wait = 0.5
 	var vars := {"gift": offer.say_gift, "side": Data.FACTIONS[run.side].name, "f": v}
 	_talk().open({"bust": "trader", "color": _voice_color(v), "name": EncounterLines.name_for(v, rng), "who": "%s envoy" % v,
-		"text": _say("envoy_offer", v, vars), "choices": [
+		"mood": "friendly", "text": _say("envoy_offer", v, vars), "choices": [
 		{"text": EncounterLines.choice("switch", vars), "note": String(offer.say_gift), "note_color": Icon.GOLD,
 			"reply": _say("envoy_taken", v), "do": func() -> void:
 				var line := run.take_bribe()
@@ -2516,7 +2524,7 @@ func meet_envoy(offer: Dictionary) -> void:
 					lanes.refresh_factions()
 				_resume()},
 		{"text": EncounterLines.choice("refuse"), "note": "+300", "note_color": Icon.GOLD,
-			"reply": _say("envoy_refused", v), "do": func() -> void:
+			"reply": _say("envoy_refused", v), "mood": "", "do": func() -> void:
 				hud.toast("map", run.refuse_bribe())
 				_resume()},
 		{"text": EncounterLines.choice("along"), "note": "Risky", "note_color": Color(1.0, 0.6, 0.2),

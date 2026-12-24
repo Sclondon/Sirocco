@@ -541,10 +541,29 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   are matched; faction ports deal mostly their own suit (`OWN_SUIT` 1 against `OTHER_SUIT` 0.12), so flushes are
   built in one faction's space. Ports per suit (layer +1 / 0 / -1): Ossuren 2/4/0, Vael 0/5/0, Karst 0/6/0, Nacre
   2/2/0, nobody 10/8/12 (`tools/card_suits.gd`). The lower layer has no faction seat: its tables are all mixed suits.
-- **Sets** (`Cards.meld`, `KINDS`) multiply the cards' summed sale there: pair 1.6, two pair 2.0, three 2.4, run of
-  3 2.0, of 4 2.8, of 5 3.8 (one suit x1.3, so a straight flush 4.9), flush of 4 2.4, of 5 3.2, full house 3.4, four
-  of a kind 4.2. Selling a hand groups it the best way (`Cards.partition`: exact up to 8 cards, a greedy pass above).
-  Four Waters at base: 1,008 gold against 252 to buy them.
+- **Sets** (`Cards.meld`, `KINDS`) multiply the cards' summed sale there: pair 1.8, two pair 2.3, three 2.8, run of
+  3 2.3, of 4 3.2, of 5 4.3 (one suit x1.3), flush of 4 2.8, of 5 3.7, full house 3.9, four of a kind 4.8, the four
+  spices 6.0. **The cards you sell combo with the cards on the port's table** (the user, 2026-12-23: "When you sell
+  it should combo with whats on the planet no?"; their earlier words were "selling cards to make poker hands on the
+  planet", and sets from your cards alone had read them wrong). It works like the shared cards in Hold'em. A set has
+  at least one of your cards and at most five cards. Each table card joins one set at most. The table's cards count
+  for the kind, the want, house orders and parts; they are not sold and stay on the table. Only your cards are paid
+  for, and with table cards in it **you are paid your cards' share of the set's bonus**: 1 + (multiplier - 1) x your
+  cards / all its cards (`Cards.TABLE_POW` 1). So one Water onto a table Water is a pair at 1.4, onto a table pair
+  three of a kind at 1.6, and your own pair with a table Water three of a kind at 2.2 a card. A set you carry
+  whole pays the full multiplier. A table card being bought in the same deal has moved to your side and joins
+  nothing. A table card that has joined a set you sold is used until the port lays a fresh table
+  (`RunState.table_used`), so selling one Water after another onto the same pair pays the set once. The card you
+  sold goes to the back room as before. Traders' cards combo with the table the same way and use nothing up.
+  Selling groups everything the best way for you (`Cards.partition`; with a table, every set the pooled cards can
+  make, then the best packing, exact). The rule, the share and keeping the sold card off the table are
+  Claude's picks for the user's ask (the coordinator's reading). Measured (card_sim, captain, 12 starts x 30 runs,
+  seeds 5000; the bots use the rule and judge far ports by the table they last saw there), worth by day 20/40/85/150:
+  3,930 / 4,617 / 8,155 / 13,468 against 3,576 / 4,441 / 8,403 / 13,659 before (+10%, +4%, -3%, -1%). Barge
+  median day 73 against 78. Sets sold went from 13 to 20 a run, 17 of them with table cards (8 with only one card of
+  yours, about 580 gold each). The bot's hand joins the table on 65% of landings, a random hand of its size on
+  87%. Paid in full (`TABLE_POW` 0), day 150 was +48%. Big kinds sold went from 1 to 4 a run, mostly built on the table and
+  paid at your share. `tools/combo_check.gd` checks the rules.
 - **Wants**: each port wants one thing (`Cards.want`): another faction's suit, one commodity, runs, sets or the
   spices; a set that answers it pays x2 once, then the port is sated for 3 days (`RunState.sated_until`).
 - **Tables**: a port lays out 3 + dev + res cards (3-9) from its back room every 3 days, never three of a kind

@@ -46,6 +46,8 @@ const KINDS := {
 	"flush5": [3.7, "flush"],
 	"court": [6.0, "faces"], # Ochre, Amaranth, Cerule and Solferine together (the coordinator's idea: a grand hand)
 }
+static var TABLE_POW := 1.0 # a set with table cards pays 1 + (its multiplier - 1) x (your cards / all its cards) ^ this (0: in full)
+static var KIND_K := 1.0 # every set's multiplier over 1 times this (card_sim --kind_k, for tuning)
 const SUITED_K := 1.3 # a run all of one suit (a run of five in one suit is a straight flush: 3.6)
 const KIND_NAME := {"single": "Single", "pair": "Pair", "two_pair": "Two pair", "three": "Three of a kind",
 	"run3": "Run of 3", "run4": "Run of 4", "run5": "Run of 5", "flush3": "Flush of 3", "flush4": "Flush", "flush5": "Flush of 5", "court": "Four spices",
@@ -182,22 +184,32 @@ static func want_text(w: Dictionary) -> String:
 ## vals: each card's sale value here (same order); want_: the port's want, or {} when it is sated.
 ## steps: [label, op, amount] in order, for the deal line's count-up: "=" the set's own multiplier, "+" adds, "x"
 ## multiplies. A joker counts as the mean of the others.
-static func meld(cs: Array, vals: Array, want_: Dictionary, mods := {}) -> Dictionary:
+## own_n: the first own_n cards are yours, the rest lie on the port's table (sell_with: they count for the kind and
+## the want, and are not sold or paid for); -1 all yours. base is your cards' worth only.
+static func meld(cs: Array, vals: Array, want_: Dictionary, mods := {}, own_n := -1) -> Dictionary:
 	var n := cs.size()
-	if n == 0 or n > 5:
+	if own_n < 0:
+		own_n = n
+	if n == 0 or n > 5 or own_n == 0:
 		return {}
 	var js := 0
 	var nat: Array = []
 	var sum := 0.0
+	var all_sum := 0.0
 	for k in n:
 		if is_joker(cs[k]):
-			js += 1
+			if k < own_n:
+				js += 1
+			else:
+				return {} # (a joker on a table joins nothing)
 		else:
 			nat.append(cs[k])
-			sum += float(vals[k])
+			all_sum += float(vals[k])
+			if k < own_n:
+				sum += float(vals[k])
 	if nat.is_empty():
 		return {}
-	var base := roundi(sum + js * sum / nat.size())
+	var base := roundi(sum + js * all_sum / nat.size())
 	var one_suit := true
 	var faces := true
 	var counts := {}
@@ -230,7 +242,7 @@ static func meld(cs: Array, vals: Array, want_: Dictionary, mods := {}) -> Dicti
 	var best := {}
 	for kind in cands:
 		var row: Array = KINDS[kind]
-		var m: float = row[0]
+		var m: float = 1.0 + (float(row[0]) - 1.0) * KIND_K
 		var label_ := String(KIND_NAME[kind])
 		if String(kind).begins_with("run") and one_suit:
 			m *= SUITED_K
@@ -243,8 +255,8 @@ static func meld(cs: Array, vals: Array, want_: Dictionary, mods := {}) -> Dicti
 			steps.append(["Ossuren", "x", float(mods.haul)])
 			m *= float(mods.haul)
 		if kind == "pair" and mods.has("mirror"):
-			steps.append([part_name("mirror"), "=", KINDS.three[0]])
-			m = KINDS.three[0]
+			m = 1.0 + (float(KINDS.three[0]) - 1.0) * KIND_K
+			steps.append([part_name("mirror"), "=", m])
 		if kind != "single":
 			if mods.has("broker"):
 				steps.append([part_name("broker"), "+", float(mods.broker)])
@@ -276,15 +288,26 @@ static func meld(cs: Array, vals: Array, want_: Dictionary, mods := {}) -> Dicti
 			var wk := float(mods.get("patron", WANT_K))
 			steps.append(["Wanted here", "x", wk])
 			m *= wk
+		if own_n < n and TABLE_POW > 0.0: # (cards off the table: the set's bonus is shared by all its cards, you are paid your cards' share)
+			var share := pow(float(own_n) / n, TABLE_POW)
+			var m2 := 1.0 + (m - 1.0) * share
+			steps.append(["Your share", "x", m2 / m])
+			m = m2
 		var g := roundi(base * m)
 		if best.is_empty() or g > int(best.gold):
 			best = {"kind": kind, "base": base, "mult": m, "gold": g, "wanted": wanted, "steps": steps}
 	return best
 
 
-## The best way to sell these cards at once: {gold, melds: [{cards (indices into cs), kind, base, mult, gold,
-## wanted, steps}]}, every card in exactly one (a joker left alone sells for nothing and is in none).
-static func partition(cs: Array, vals: Array, want_: Dictionary, mods := {}) -> Dictionary:
+## The best way to sell these cards at once: {gold, melds: [{cards (indices into cs), table (indices into tcs), kind,
+## base, mult, gold, wanted, steps}]}, every card in exactly one (a joker left alone sells for nothing and is in none).
+## tcs / tvals: the cards free on the port's table and what each would sell for there. The sold cards make sets with
+## them (the user, 2026-12-23: "When you sell it should combo with whats on the planet no?"; like the shared cards
+## in Hold'em): a set has at least one of your cards and five at most, each table card joins one set at most, and
+## only your cards are paid for (meld's own_n). Without tcs it is the old search over your cards alone.
+static func partition(cs: Array, vals: Array, want_: Dictionary, mods := {}, tcs := [], tvals := []) -> Dictionary:
+	if not tcs.is_empty():
+		return _joint(cs, vals, tcs, tvals, want_, mods)
 	if cs.size() <= EXACT_UP_TO:
 		return _exact(cs, vals, want_, mods)
 	return _greedy(cs, vals, want_, mods)
@@ -345,6 +368,219 @@ static func _exact(cs: Array, vals: Array, want_: Dictionary, mods: Dictionary) 
 		out.append(r)
 		m &= ~mm
 	return {"gold": best[full], "melds": out}
+
+
+## partition with the table's cards (tcs): every set the pooled cards can make with at least one of yours (by rank,
+## two pairs and full houses, runs, flushes, the four spices), each kept only if it pays more than its own cards sold
+## alone; then the best packing of them (each of your cards in one set at most, each table card too), searched
+## exactly over your cards and the table cards left (memoised). Your other cards sell alone.
+static func _joint(cs: Array, vals: Array, tcs: Array, tvals: Array, want_: Dictionary, mods: Dictionary) -> Dictionary:
+	var n := cs.size()
+	var pool: Array = cs.duplicate()
+	var pv: Array = vals.duplicate()
+	var tmap: Array = [] # pool index - n -> index into tcs
+	for k in tcs.size():
+		if not is_joker(tcs[k]):
+			pool.append(tcs[k])
+			pv.append(tvals[k])
+			tmap.append(k)
+	var single: Array = []
+	for k in n:
+		var r := meld([cs[k]], [vals[k]], want_, mods)
+		single.append(0 if r.is_empty() else int(r.gold))
+	var cands := _joint_sets(pool, n, mods)
+	var so := PackedInt64Array() # each kept set: own mask, table mask, gain over its cards sold alone
+	var st := PackedInt64Array()
+	var sg := PackedInt64Array()
+	var sm: Array = []
+	for idx: Array in cands:
+		var own: Array = []
+		var tab: Array = []
+		var sub: Array = []
+		var sv: Array = []
+		var alone := 0
+		var om := 0
+		var tm := 0
+		for k: int in idx:
+			if k < n:
+				own.append(k)
+				sub.append(pool[k])
+				sv.append(pv[k])
+				alone += int(single[k])
+				om |= 1 << k
+		for k: int in idx:
+			if k >= n:
+				tab.append(int(tmap[k - n]))
+				sub.append(pool[k])
+				sv.append(pv[k])
+				tm |= 1 << (k - n)
+		var r := meld(sub, sv, want_, mods, own.size())
+		if r.is_empty() or int(r.gold) <= alone:
+			continue
+		r.cards = own
+		r.table = tab
+		so.append(om)
+		st.append(tm)
+		sg.append(int(r.gold) - alone)
+		sm.append(r)
+	var by_low: Array = [] # per own card: the kept sets whose lowest own card it is
+	for k in n:
+		by_low.append(PackedInt32Array())
+	var active := 0
+	for i in so.size():
+		var low := so[i] & -so[i]
+		var b := 0
+		while (1 << b) != low:
+			b += 1
+		by_low[b].append(i)
+		active |= so[i]
+	var memo := {}
+	var pick := {}
+	var all_t := (1 << (pool.size() - n)) - 1
+	_pack(active, all_t, n, by_low, so, st, sg, memo, pick)
+	var out: Array = []
+	var total := 0
+	var om := active
+	var tm := all_t
+	var in_set := 0
+	while om != 0:
+		var i := int(pick.get(om | (tm << n), -1))
+		if i < 0:
+			om &= ~(om & -om)
+			continue
+		var r: Dictionary = (sm[i] as Dictionary).duplicate()
+		out.append(r)
+		total += int(r.gold)
+		in_set |= so[i]
+		om &= ~so[i]
+		tm &= ~st[i]
+	for k in n:
+		if not (in_set & (1 << k)) and not is_joker(cs[k]):
+			var r := meld([cs[k]], [vals[k]], want_, mods)
+			r.cards = [k]
+			r.table = []
+			out.append(r)
+			total += int(r.gold)
+	return {"gold": total, "melds": out}
+
+
+static func _pack(om: int, tm: int, n: int, by_low: Array, so: PackedInt64Array, st: PackedInt64Array, sg: PackedInt64Array, memo: Dictionary, pick: Dictionary) -> int:
+	if om == 0:
+		return 0
+	var key := om | (tm << n)
+	if memo.has(key):
+		return memo[key]
+	var low := om & -om
+	var b := 0
+	while (1 << b) != low:
+		b += 1
+	var best := _pack(om & ~low, tm, n, by_low, so, st, sg, memo, pick) # (this card sold alone)
+	var bp := -1
+	for i: int in by_low[b]:
+		var o := so[i]
+		var t := st[i]
+		if (o & om) == o and (t & tm) == t:
+			var v := sg[i] + _pack(om & ~o, tm & ~t, n, by_low, so, st, sg, memo, pick)
+			if v > best:
+				best = v
+				bp = i
+	memo[key] = best
+	if bp >= 0:
+		pick[key] = bp
+	return best
+
+
+## Every group of pooled cards (pool indices; the first n are yours) that could be a set, with one of yours at least.
+static func _joint_sets(pool: Array, n: int, mods: Dictionary) -> Array:
+	var out: Array = []
+	var seen := {}
+	var by_rank := {}
+	var by_suit := {}
+	var jk: Array = []
+	for k in pool.size():
+		var c: int = pool[k]
+		if is_joker(c):
+			jk.append(k)
+			continue
+		if not by_rank.has(rank(c)):
+			by_rank[rank(c)] = []
+		by_rank[rank(c)].append(k)
+		if not by_suit.has(suit(c)):
+			by_suit[suit(c)] = []
+		by_suit[suit(c)].append(k)
+	var add := func(idx: Array) -> void:
+		var m := 0
+		var mine := false
+		for k: int in idx:
+			m |= 1 << k
+			mine = mine or k < n
+		if mine and idx.size() >= 2 and idx.size() <= 5 and not seen.has(m):
+			seen[m] = true
+			out.append(idx)
+	var twos := {}
+	var threes := {}
+	for r in by_rank:
+		var g: Array = by_rank[r]
+		for sub: Array in _subsets(g, 1, 4):
+			for j in range(0, mini(jk.size(), 4 - sub.size()) + 1):
+				add.call(sub + jk.slice(0, j))
+		twos[r] = _subsets(g, 2, 2)
+		threes[r] = _subsets(g, 3, 3)
+	var rs: Array = by_rank.keys()
+	for a in rs:
+		for b in rs:
+			if a == b:
+				continue
+			if int(a) < int(b):
+				for x: Array in twos[a]:
+					for y: Array in twos[b]:
+						add.call(x + y)
+			for x: Array in threes[a]:
+				for y: Array in twos[b]:
+					add.call(x + y)
+	var lines: Array = [] # rank sequences a run may use
+	for L in range(3, 6):
+		for lo in range(2, 16 - L):
+			lines.append(range(lo, lo + L))
+		if mods.has("wheel"):
+			lines.append([14] + range(2, L + 1))
+	lines.append([11, 12, 13, 14]) # (the four spices, also a run of four)
+	for line: Array in lines:
+		_runs_into(line, 0, [], jk.size(), by_rank, jk, add)
+	var lo_f := 3 if mods.has("collector") else 4
+	for s in by_suit:
+		for sub: Array in _subsets(by_suit[s], lo_f, 5):
+			add.call(sub)
+	return out
+
+
+static func _runs_into(line: Array, at: int, got: Array, jokers: int, by_rank: Dictionary, jk: Array, add: Callable) -> void:
+	if at == line.size():
+		add.call(got)
+		return
+	for k: int in by_rank.get(int(line[at]), []):
+		_runs_into(line, at + 1, got + [k], jokers, by_rank, jk, add)
+	if jokers > 0:
+		_runs_into(line, at + 1, got + [jk[jk.size() - jokers]], jokers - 1, by_rank, jk, add)
+
+
+static func _subsets(g: Array, lo: int, hi: int) -> Array:
+	var out: Array = []
+	var m := g.size()
+	for bits in range(1, 1 << m):
+		var c := 0
+		var x := bits
+		while x != 0:
+			c += 1
+			x &= x - 1
+		if c < lo or c > hi:
+			continue
+		var sub: Array = []
+		for k in m:
+			if bits & (1 << k):
+				sub.append(g[k])
+		out.append(sub)
+	return out
 
 
 ## Many cards (a big hold sold at once): take the best likely set, again and again, then the rest one by one.

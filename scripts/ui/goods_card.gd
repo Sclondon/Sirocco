@@ -194,13 +194,10 @@ static var _tex: Texture2D
 static var _back: Texture2D
 static var _badge: StyleBoxFlat
 
-## Who wears the house colour (the user, 2026-12-23: "Not every element of the cards should be the faction color").
-## PROPOSED, waiting on the user's pick: 0 every line in the suit's metal (as approved before); 1 a little less (frame,
-## rules and crowns in the deck's aged gold, name ivory; ground, plate and numeral the house's); 2 middle (numeral and
-## name ivory, the ground the house's fading to black in the middle, the plate and both niches the house's); 3 a lot
-## less (the ground near black, the plate dark with gold, only the niches and a thin outer edge the house's). The
-## emblem keeps its colours in all. Only house cards (suits 0-3) change; the joker and goods cards keep `metal`.
-static var look := 0
+## Who wears the house colour (the user, 2026-12-23: "Not every element of the cards should be the faction color";
+## they picked the middle of four looks, the others retired): on house cards (suits 0-3) numeral and name ivory, frame,
+## rules and crowns the deck's aged gold, the ground the house's fading to near black in the middle, the plate and both
+## niche heads the house's; the emblem keeps its colours. The joker and goods cards keep `metal`.
 const AGED_GOLD := Color(0.86, 0.69, 0.42)
 const COURT_GOLD := Color(1.0, 0.82, 0.5)
 const IVORY := Color(0.97, 0.92, 0.82)
@@ -208,7 +205,7 @@ const COIN_GOLD := Color(1.0, 0.86, 0.52)
 
 
 func _housed() -> bool:
-	return look > 0 and suit >= 0 and suit < SUIT_JOKER
+	return suit >= 0 and suit < SUIT_JOKER
 
 
 ## The Emperor's emblem (the throne: a fifth holder on the map, no cards): its own small picture, not in the atlas
@@ -219,6 +216,42 @@ const THRONE_SIZE := Vector2i(88, 52)
 const THRONE_BIG := Rect2i(0, 0, 52, 52)
 const THRONE_SMALL := Rect2i(56, 0, 32, 32)
 static var _throne: Texture2D
+
+
+## The faction logos (the user's yes, 2026-12-23, to art/concept/logos/logos_v1_gemini.jpeg, redrawn as our own
+## shapes by tools/logo_art.gd, baked by tools/bake_logos.gd): k 0-3 the factions (SUITS order), LOGO_EMPEROR the
+## Emperor. The crest (the mark in its scalloped cartouche) from ~48 px up: banners, stations, the start pick,
+## reputation, large pop-ups. The figure (the main shape alone, bolder) for anything smaller; the cards atlas's emblem
+## slots and throne.png hold the same figures, so emblem_rect / emblem_small_rect / throne_tex give it too.
+const LOGO_PATH := "res://assets/ui/logos/logos.png"
+const LOGO_ATLAS := Vector2i(832, 296)
+const CREST_PX := 160
+const FIGURE_PX := 128
+const LOGO_EMPEROR := 4
+static var _logos: Texture2D
+
+
+static func logo_tex() -> Texture2D:
+	if _logos == null and ResourceLoader.exists(LOGO_PATH):
+		var img: Image = (load(LOGO_PATH) as Image).duplicate()
+		img.generate_mipmaps()
+		_logos = ImageTexture.create_from_image(img)
+	return _logos
+
+
+static func crest_rect(k: int) -> Rect2i:
+	return Rect2i(k * (CREST_PX + 4), 0, CREST_PX, CREST_PX)
+
+
+static func figure_rect(k: int) -> Rect2i:
+	return Rect2i(k * (FIGURE_PX + 4), CREST_PX + 4, FIGURE_PX, FIGURE_PX)
+
+
+## Draws logo k (0-3 a faction, LOGO_EMPEROR the Emperor) square in r: the crest or the figure.
+static func draw_logo(ci: CanvasItem, r: Rect2, k: int, crest: bool, mod := Color.WHITE) -> void:
+	var t := logo_tex()
+	if t != null and k >= 0 and k <= LOGO_EMPEROR:
+		ci.draw_texture_rect_region(t, r, Rect2(crest_rect(k) if crest else figure_rect(k)), mod)
 
 
 static func throne_tex() -> Texture2D:
@@ -442,7 +475,7 @@ func _draw() -> void:
 			return
 	draw_texture_rect_region(tex, Rect2(Vector2.ZERO, s), GROUND, Color.WHITE)
 	var housed := _housed()
-	var washed := tint.a > 0.0 and not (housed and look == 3)
+	var washed := tint.a > 0.0
 	if washed:
 		_wash(s, dim)
 	var sc := Color.WHITE.lerp(metal, 0.45 if suit < 0 else (0.0 if housed else 0.2)) * dim
@@ -461,7 +494,7 @@ func _draw() -> void:
 				var wc := Color(tint.r, tint.g, tint.b, tint.a) * dim
 				wc.a = tint.a
 				draw_rect(at, wc)
-	if housed and look >= 2:
+	if housed:
 		_niches(s, dim)
 	var fm := metal
 	if housed:
@@ -469,14 +502,12 @@ func _draw() -> void:
 	var lc := fm * dim * (1.45 if lit else 1.0)
 	lc.a = 1.0
 	draw_texture_rect_region(tex, Rect2(Vector2.ZERO, s), frame_rect(), lc)
-	if housed and look == 3: # the house's thin outer edge
-		_edge(s, Color(SUITS[suit].metal) * dim)
 	if rank >= 11:
 		draw_texture_rect_region(tex, Rect2(s * CROWN_ON.position, s * CROWN_ON.size), crown_rect(rank - 11), lc)
 	_jewels(s, dim)
 	var nc := lc
 	if housed:
-		nc = (metal if look == 1 else IVORY) * dim * (1.3 if lit else 1.0)
+		nc = IVORY * dim * (1.3 if lit else 1.0)
 		nc.a = 1.0
 	_marks(s, nc, dim * (1.25 if lit else 1.0))
 	if not bare:
@@ -518,7 +549,7 @@ func _wash(s: Vector2, dim: Color) -> void:
 		for i in 7:
 			var a := -PI * 0.5 + PI * 0.5 * c + PI * 0.5 * i / 6.0
 			body.append((cs[c] + Vector2(cos(a), sin(a)) * rad) * k)
-	if _housed() and look == 2: # the house's ground stronger at the edges, fading to near black in the middle
+	if _housed(): # the house's ground stronger at the edges, fading to near black in the middle
 		col.a = minf(tint.a * 1.4, 0.45)
 		draw_colored_polygon(body, col)
 		var mid := Vector2(CARD) * Vector2(0.5, 0.46) * k
@@ -546,12 +577,12 @@ func _wash(s: Vector2, dim: Color) -> void:
 	draw_colored_polygon(plate, pc)
 
 
-## The two corner niches filled with the house's deep colour (looks 2 and 3): what an overlapped hand still shows.
+## The two corner niches filled with the house's deep colour: what an overlapped hand still shows.
 func _niches(s: Vector2, dim: Color) -> void:
 	var k := s / Vector2(CARD)
 	var d: Color = SUITS[suit].deep
 	var col := Color(d.r, d.g, d.b) * dim
-	col.a = 0.85 if look == 3 else 0.6
+	col.a = 0.6
 	for n: Rect2 in [NICHE_L, NICHE_R]:
 		# the head of the niche only (round the numeral or roundel), ending in a point above the pendant
 		var r := Rect2(n.position + Vector2(2, 2), Vector2(n.size.x - 4.0, n.size.y * 0.62))
@@ -561,23 +592,6 @@ func _niches(s: Vector2, dim: Color) -> void:
 		for i in poly.size():
 			poly[i] *= k
 		draw_colored_polygon(poly, col)
-
-
-## A thin line of the house's metal round the card's outer edge (look 3).
-func _edge(s: Vector2, col: Color) -> void:
-	var k := s / Vector2(CARD)
-	col.a = 1.0
-	var r := Rect2(Vector2(2.5, 2.5), Vector2(CARD) - Vector2(5, 5))
-	var rad := 10.0
-	var cs := [Vector2(r.end.x - rad, r.position.y + rad), Vector2(r.end.x - rad, r.end.y - rad),
-			Vector2(r.position.x + rad, r.end.y - rad), Vector2(r.position.x + rad, r.position.y + rad)]
-	var line := PackedVector2Array()
-	for c in 4:
-		for i in 7:
-			var a := -PI * 0.5 + PI * 0.5 * c + PI * 0.5 * i / 6.0
-			line.append((cs[c] + Vector2(cos(a), sin(a)) * rad) * k)
-	line.append(line[0])
-	draw_polyline(line, col, maxf(1.0, 2.2 * k.x), true)
 
 
 ## Small lozenges of the suit's colour on the frame's corners, keystone and plate ends (and the crown's heart).

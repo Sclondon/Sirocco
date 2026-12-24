@@ -21,6 +21,8 @@ OUT = os.path.join(ROOT, "assets", "models", "busts")
 ART = os.path.join(ROOT, "art", "busts")
 FPS = 30
 BUDGET = 11000  # triangles a bust (shown up to ~600 px tall on a phone)
+BUDGETS = {"vael": 18000, "vael_officer": 11000}  # (the trader: a cage of thin ribs and a modelled face, all kept whole)
+GEN_BUDGETS = {"vael": 18000, "vael_officer": 18000, "karst": 18000, "nacre": 18000, "keeper": 18000}  # (with generated parts: head 11k kept whole, the body takes what is left; the coordinator: under 1.2 MB, about 18k)
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 ONLY = None
@@ -212,6 +214,9 @@ def place(ob, loc=(0, 0, 0), rot=(0, 0, 0), scale=None):
 
 PARTS = []  # (object, value, glow, weights: bone or callable(z) -> {bone: w})
 GLASSES = []  # glass parts (same tuples): joined after the occlusion bake, so the face under a glass helm stays lit; vertex colour blue 0 marks glass for the shader
+FINE = {"lens", "ring", "rib", "seam", "lip", "line", "slit"}  # thin details kept whole when a bust is reduced to its budget (join)
+FINE_FOR = {"vael": {"face", "mark", "cap", "gen_head"}, "vael_officer": {"helm", "gen_head"},
+	"karst": {"gen_head"}, "nacre": {"gen_head"}, "keeper": {"gen_head"}}  # and, for these busts, these
 BODY_W = 1.0
 PAINT = {}  # object name -> material colour (pose renders only; the game's bust is greyscale)
 COLS = {}   # the bust's colour by part-name prefix, longest first; "" is the default
@@ -233,6 +238,354 @@ def part(ob, value, bone="chest", glow=0.0, lvl=1, hard=False, col=None, glass=F
 	PAINT[ob.name] = col or (value, value, value)
 	(GLASSES if glass else PARTS).append((ob, value, glow, bone))
 	return ob
+
+
+def brought(name, path):
+	"""A part made elsewhere (a .glb, already placed in bust units, Z up): its painted lightness, kept as its vertex
+	colours, comes in as "Shade", which part() multiplies into the part's value (Vael's face, tools/fit_vael_head.py)."""
+	bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, path))
+	ob = next(o for o in bpy.context.selected_objects if o.type == "MESH")
+	ob.data.transform(ob.matrix_world)
+	ob.matrix_world.identity()
+	ob.name = ob.data.name = name
+	for a in list(ob.data.color_attributes):
+		a.name = "Shade"
+		break
+	ob.data.materials.clear()
+	return ob
+
+
+
+# ---- generated heads (the coordinator, 2026-12-23: the Vael heads made from new pictures with the local generator,
+# tools/fit_gen_head.py, the hand-made glass, ribs and rings round them). `-- --hand-heads` builds the hand-made heads,
+# kept as the fallback.
+HAND_HEADS = "--hand-heads" in args
+
+
+PROJ = {}  # generated part's object name -> its views (how its picture falls on it: tools/fit_gen_head.py), for shade_bake
+SHADE_RES = 1024  # the shading texture's size (512 broke the engraved lines into dots; as one grey channel 1.4 MB on the GPU)
+HEAD_SHARE = (1.0, 0.55, 0.3, 0.55)  # texels a metre by view (front, left, back, right), the head's front being 1: the speaker faces you
+BODY_SHARE = (0.55, 0.3, 0.2, 0.3)
+
+
+def gen_part(who, name="head"):
+	"""A generated part of `who` (art/busts/gen/cast/<who>/gen_<name>.glb: the head, the body), or None (none made, or
+	--hand-heads). Its shading comes from its picture (shade_bake), so its part value is 1."""
+	path = os.path.join("art", "busts", "gen", "cast", who, "gen_%s.glb" % name)
+	if HAND_HEADS or not os.path.isfile(os.path.join(ROOT, path)):
+		return None
+	import json
+	ob = brought("gen_" + name, path)
+	bm = bmesh.new()  # (the glb splits points along sharp edges; welded, so the unwrap sees whole surfaces)
+	bm.from_mesh(ob.data)
+	bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
+	bm.to_mesh(ob.data)
+	bm.free()
+	with open(os.path.join(ROOT, path.replace(".glb", ".json"))) as fh:
+		info = json.load(fh)
+	if "line" in info:
+		ob["line"] = info["line"]  # (the height of its glowing line: eyes, visor)
+	PROJ[ob.name] = info["views"]
+	return ob
+
+
+def gen_head(who):
+	return gen_part(who, "head")
+
+
+def point_colours(body):
+	"""The vertex colour moved to the points (each the mean of its corners): with the shading in a texture the baked
+	occlusion's per-corner values only split nearly every point in the file (2 MB a bust; the coordinator's cap 1.2 MB)."""
+	me = body.data
+	ca = me.color_attributes["Col"]
+	n = len(me.loops)
+	cols = np.zeros(n * 4, np.float32)
+	ca.data.foreach_get("color", cols)
+	cols = cols.reshape(n, 4)
+	vi = np.zeros(n, np.int64)
+	me.loops.foreach_get("vertex_index", vi)
+	acc = np.zeros((len(me.vertices), 4), np.float64)
+	np.add.at(acc, vi, cols)
+	cnt = np.bincount(vi, minlength=len(me.vertices)).astype(np.float64)
+	acc /= np.maximum(cnt, 1)[:, None]
+	me.color_attributes.remove(ca)
+	pa = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+	pa.data.foreach_set("color", acc.astype(np.float32).ravel())
+	me.color_attributes.active_color = pa
+	me.color_attributes.render_color_index = list(me.color_attributes).index(pa)
+
+
+def part_views(tris, co, tags, keys, sets):
+	"""For every triangle of a generated part: the view it is painted from most (the one it faces, unless something
+	stands in front of it there; the front preferred, neighbours agreeing, so the layout has few seams), and which views
+	see it at all."""
+	n = len(tris)
+	tree = BVHTree.FromPolygons([tuple(c) for c in co], [tuple(t) for t in tris])
+	a, b, c = co[tris[:, 0]], co[tris[:, 1]], co[tris[:, 2]]
+	nr = np.cross(b - a, c - a)
+	nr /= np.maximum(np.linalg.norm(nr, axis=1, keepdims=True), 1e-12)
+	mid = (a + b + c) / 3.0
+	seen = np.zeros((n, 4), bool)
+	score = np.full((n, 4), -9.0)
+	for i in np.where(tags > 0)[0]:
+		for k, v in enumerate(sets[keys[tags[i] - 1]]):
+			cam = Vector(v["cam"])
+			d = float(nr[i] @ np.array(v["cam"]))
+			vis = d > 0.02 and tree.ray_cast(Vector(mid[i]) + cam * 0.004, cam)[0] is None
+			seen[i, k] = vis
+			score[i, k] = d + (0.8 if k == 0 and d > 0.22 else 0.0) - (0.0 if vis else 0.8)
+	link = {}
+	for i in range(n):
+		if tags[i] > 0:
+			t = tris[i]
+			for e in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+				link.setdefault((min(e), max(e)), []).append(i)
+	near = [[] for _ in range(n)]
+	for fs in link.values():
+		for i in fs:
+			near[i] += [j for j in fs if j != i]
+	pick = score.argmax(axis=1)
+	for _ in range(6):
+		new = pick.copy()
+		for i in np.where(tags > 0)[0]:
+			s = score[i].copy()
+			for j in near[i]:
+				s[pick[j]] += 0.3
+			new[i] = int(s.argmax())
+		pick = new
+	return pick, seen
+
+
+def shade_bake(body, name):
+	"""The bust's shading texture, <name>_shade.png (SHADE_RES square, 8-bit grey): the generated parts' cleaned picture
+	views (tools/clean_views.py) projected onto them. The layout is the views themselves: each surface lies where the view
+	that faces it sees it, at that view's scale (HEAD_SHARE, BODY_SHARE: the head's front largest), so a drawn line runs
+	through unbroken; each texel blends the views that see it, weighted by how squarely, sampled smoothly at twice the
+	size and averaged down. 0..0.9 is shade, 1 is glow (an eye line, a visor: the picture's own). Everything else (glass,
+	rings) maps to a patch of plain shade in the corner, so its vertex colour stands."""
+	bm = bmesh.new()
+	bm.from_mesh(body.data)
+	bmesh.ops.triangulate(bm, faces=bm.faces)
+	bm.to_mesh(body.data)
+	bm.free()
+	me = body.data
+	src = me.attributes.get("src")
+	if src is None:
+		return None
+	nt = len(me.polygons)
+	tags = np.zeros(nt, np.int32)
+	src.data.foreach_get("value", tags)
+	tris = np.zeros(nt * 3, np.int32)
+	me.loops.foreach_get("vertex_index", tris)
+	tris = tris.reshape(-1, 3)
+	co = np.zeros(len(me.vertices) * 3, np.float32)
+	me.vertices.foreach_get("co", co)
+	co = co.reshape(-1, 3).astype(np.float64)
+	keys = sorted(PROJ.keys(), key=lambda k: 0 if k.endswith("head") else 1)
+	if "UVMap" not in me.uv_layers:
+		me.uv_layers.new(name="UVMap")
+	pick, seen = part_views(tris, co, tags, keys, PROJ)
+	pics = {}
+	for key in keys:
+		for v in PROJ[key]:
+			img = bpy.data.images.load(os.path.join(ROOT, v["img"]))
+			img.colorspace_settings.name = "Non-Color"
+			w, h = img.size
+			pics[v["img"]] = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)[::-1, :, 0].copy()
+			bpy.data.images.remove(img)
+	# the layout: one box a part and view, as large as fits
+	SS = 2
+	R = SHADE_RES * SS
+	boxes = []
+	for s, key in enumerate(keys, start=1):
+		for k, v in enumerate(PROJ[key]):
+			m = (tags == s) & (pick == k)
+			if not m.any():
+				continue
+			p = co[tris[m].ravel()]
+			x = p[:, v["axis"]] * (1.0 if v["c1"] > 0 else -1.0)
+			boxes.append([s, k, x.min(), p[:, 2].min(), x.max() - x.min(), p[:, 2].max() - p[:, 2].min(), (HEAD_SHARE if s == 1 else BODY_SHARE)[k]])
+	boxes.sort(key=lambda b: -b[5] * b[6])
+	GAP = 8 * SS
+
+	def pack(sc):
+		at, put = {}, []  # (each as low as it goes, against the outside or another's right side)
+		for b in boxes:
+			w, h = b[4] * b[6] * sc + GAP, b[5] * b[6] * sc + GAP
+			best = None
+			for x in [GAP] + [q[2] for q in put]:
+				y = max([GAP] + [q[3] for q in put if q[0] < x + w and q[2] > x])
+				if x + w <= R and y + h <= R - 24 * SS and (best is None or y < best[1]):
+					best = (x, y)
+			if best is None:
+				return None
+			put.append((best[0], best[1], best[0] + w, best[1] + h))
+			at[(b[0], b[1])] = (best[0], best[1], b)
+		return at
+	lo, hi = 100.0, 40000.0
+	for _ in range(40):
+		mid = (lo + hi) / 2
+		lo, hi = (mid, hi) if pack(mid) else (lo, mid)
+	at = pack(lo)
+	print("SHADE", name, "scale %.0f texels a metre on the head's front" % (lo / SS))
+	uv = np.full((nt, 3, 2), (R - 8 * SS) / R)
+	order = []
+	for i in np.where(tags > 0)[0]:
+		v = PROJ[keys[tags[i] - 1]][pick[i]]
+		x0, y0, b = at[(tags[i], pick[i])]
+		p = co[tris[i]]
+		x = p[:, v["axis"]] * (1.0 if v["c1"] > 0 else -1.0)
+		uv[i, :, 0] = (x0 + (x - b[2]) * b[6] * lo) / R
+		uv[i, :, 1] = (y0 + (p[:, 2] - b[3]) * b[6] * lo) / R
+		order.append((float(p.mean(axis=0) @ np.array(v["cam"])) + (9.0 if seen[i, pick[i]] else 0.0), i))
+	order.sort()  # (nearest to the view last: what it sees is what is painted)
+	me.uv_layers["UVMap"].data.foreach_set("uv", uv.reshape(-1).astype(np.float32))
+	pos = np.zeros((R, R, 3), np.float32)
+	nrm = np.zeros((R, R, 3), np.float32)
+	tri = np.full((R, R), -1, np.int32)
+	ln = np.zeros(nt * 9, np.float32)
+	me.corner_normals.foreach_get("vector", ln)
+	ln = ln.reshape(nt, 3, 3)
+	for _, i in order:
+		a, b, c = uv[i] * R
+		x0, y0 = np.maximum(np.floor(uv[i].min(axis=0) * R).astype(int) - 1, 0)
+		x1, y1 = np.minimum(np.ceil(uv[i].max(axis=0) * R).astype(int) + 1, R - 1)
+		den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+		if abs(den) < 1e-9:
+			continue
+		gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+		l0 = ((b[1] - c[1]) * (gx - c[0]) + (c[0] - b[0]) * (gy - c[1])) / den
+		l1 = ((c[1] - a[1]) * (gx - c[0]) + (a[0] - c[0]) * (gy - c[1])) / den
+		l2 = 1.0 - l0 - l1
+		m = (l0 >= -0.01) & (l1 >= -0.01) & (l2 >= -0.01)
+		if not m.any():
+			continue
+		yy, xx = (gy[m] - 0.5).astype(int), (gx[m] - 0.5).astype(int)
+		L = np.stack([l0[m], l1[m], l2[m]], axis=1)
+		pos[yy, xx] = L @ co[tris[i]]
+		nrm[yy, xx] = L @ ln[i]
+		tri[yy, xx] = i
+	out = np.full((R, R), 0.9, np.float32)
+	filled = tri >= 0
+	for s, key in enumerate(keys, start=1):
+		m = filled & (np.where(filled, tags[tri], 0) == s)
+		if not m.any():
+			continue
+		p, n, t = pos[m], nrm[m], tri[m]
+		n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-6)
+		acc = np.zeros(len(p), np.float32)
+		wsum = np.zeros(len(p), np.float32)
+		for k, v in enumerate(PROJ[key]):
+			pic = pics[v["img"]]
+			ph, pw = pic.shape
+			fx = np.clip(v["c0"] + v["c1"] * p[:, v["axis"]] - 0.5, 0, pw - 1.001)
+			fy = v["r0"] + v["r1"] * p[:, 2] - 0.5 + (np.interp(p[:, 2], v["pin_z"], v["pin_d"]) if "pin_z" in v else 0.0)
+			fy = np.clip(fy, 0, ph - 1.001)
+			ix, iy = fx.astype(int), fy.astype(int)
+			tx, ty = fx - ix, fy - iy
+			val = (pic[iy, ix] * (1 - tx) + pic[iy, ix + 1] * tx) * (1 - ty) + (pic[iy + 1, ix] * (1 - tx) + pic[iy + 1, ix + 1] * tx) * ty
+			d = np.clip(n @ np.array(v["cam"], np.float32), 0.0, 1.0)
+			# (sharply the view a texel is laid out from, so two drawings of one line don't double it; the others only near a seam)
+			w = d ** 8 * np.where(seen[t, k], 1.0, 0.0) + np.where(pick[t] == k, 0.25, 0.0)
+			acc += w * val
+			wsum += w
+		out[m] = acc / wsum
+	small = out.reshape(SHADE_RES, SS, SHADE_RES, SS)
+	fl = filled.reshape(SHADE_RES, SS, SHADE_RES, SS).astype(np.float32)
+	cnt = fl.sum(axis=(1, 3))
+	out = np.where(cnt > 0, (small * fl).sum(axis=(1, 3)) / np.maximum(cnt, 1), 0.9)
+	have = cnt > 0
+	used = have.mean()
+	for _ in range(8):  # (bled out round each island, so mip levels don't pull the ground in)
+		pad = np.pad(out * have, 1)
+		cn = np.pad(have.astype(np.float32), 1)
+		N = SHADE_RES
+		sm = sum(pad[1 + dy:N + 1 + dy, 1 + dx:N + 1 + dx] for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+		ct = sum(cn[1 + dy:N + 1 + dy, 1 + dx:N + 1 + dx] for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+		new = ~have & (ct > 0)
+		out[new] = sm[new] / ct[new]
+		have = have | new
+	path = os.path.join(OUT, name + "_shade.png")
+	write_grey(path, out[::-1])
+	print("SHADE", name, "texels used %.0f%%" % (100.0 * used), path)
+	return path
+
+
+def write_grey(path, a):
+	"""An 8-bit grey PNG (Blender saves three channels, four times the memory in the game). Rows from the top."""
+	import struct
+	import zlib
+	px = (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)
+	h, w = px.shape
+	raw = np.concatenate([np.zeros((h, 1), np.uint8), px], axis=1).tobytes()
+	chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+	with open(path, "wb") as fh:
+		fh.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)) +
+			chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+
+
+def slab(ob, z, dz=0.008):
+	"""The generated head's reach at height z: (half width, front y, back y), or None where it has no points."""
+	pts = [v.co for v in ob.data.vertices if abs(v.co.z - z) < dz]
+	if not pts:
+		return None
+	return max(abs(p.x) for p in pts), min(p.y for p in pts), max(p.y for p in pts)
+
+
+def on_face(ob, z, xs, out=0.0015):
+	"""Points on the generated head's front at height z, one for each x (rays from the front), out from the surface."""
+	bvh = BVHTree.FromObject(ob, bpy.context.evaluated_depsgraph_get())
+	pts = []
+	for x in xs:
+		hit = bvh.ray_cast(Vector((x, -1.0, z)), Vector((0, 1, 0)))
+		if hit[0] is not None:
+			pts.append(hit[0] + hit[1] * out)
+	return pts
+
+
+def strip(name, ob, z, xs, half, out=0.0012):
+	"""A thin glowing band laid on the generated head's front at height z (2 x half high), across the xs that hit it."""
+	lo, hi = on_face(ob, z - half, xs, out), on_face(ob, z + half, xs, out)
+	n = min(len(lo), len(hi))
+	if len(lo) != len(hi):  # (a ray missed: keep the xs both rows hit)
+		both = [x for x in xs if on_face(ob, z - half, [x], out) and on_face(ob, z + half, [x], out)]
+		lo, hi = on_face(ob, z - half, both, out), on_face(ob, z + half, both, out)
+		n = len(lo)
+	ob2 = loft(name, [lo[:n], hi[:n]], cap0=False, cap1=False, closed=False)
+	solidify(ob2, 0.0012)
+	return ob2
+
+
+def hug_rows(ob, rows, room=0.008, above=0.0, widen=0.0):
+	"""Glass rows (z, half width, half depth, centre y, half the front opening, ...) drawn in close round the generated
+	head (room over its reach) from `above` up, the front opening `widen` degrees wider each side."""
+	out = []
+	for r in rows:
+		z, rx, ry, cy = r[0], r[1], r[2], r[3]
+		s = slab(ob, z) if z >= above else None
+		if s is not None:
+			rx = s[0] + room
+			ry = max(cy - s[1], s[2] - cy) + room
+		rest = list(r[4:])
+		if rest and z >= above:
+			rest[0] = rest[0] + widen
+		out.append((z, rx, ry, cy) + tuple(rest))
+	return out
+
+
+def clear_rows(ob, rows, room=0.012, above=0.0):
+	"""Glass rows (z, half width, half depth, centre y, ...) grown where the generated head would come through them (only
+	rows above `above`: lower, the glass sits inside a collar's rim)."""
+	out = []
+	for r in rows:
+		z, rx, ry, cy = r[0], r[1], r[2], r[3]
+		s = slab(ob, z) if z >= above else None
+		if s is not None:
+			rx = max(rx, s[0] + room)
+			ry = max(ry, max(cy - s[1], s[2] - cy) + room)
+		out.append((z, rx, ry, cy) + tuple(r[4:]))
+	return out
+
 
 
 def oriented(ob, c, ax, ay, az):
@@ -299,7 +652,7 @@ TORSO = [(-0.08, 0.195, 0.112, 2.6, 0.0), (0.02, 0.2, 0.116, 2.6, 0.0), (0.09, 0
 	(0.25, 0.058, 0.058, 2.0, 0.015)]
 
 
-def body(widen=1.0, value=0.36, deep=1.0):
+def body(widen=1.0, value=0.36, deep=1.0, skull=True):
 	"""widen: shoulders and chest across (0.85 slight .. 1.15 heavy); deep: front to back. In pose renders the torso
 	and arms run on down to the waist and elbows."""
 	global BODY_W
@@ -310,7 +663,8 @@ def body(widen=1.0, value=0.36, deep=1.0):
 		part(loft("arm", [sring(sx * 0.2 * widen, 0.008, z, r, r * 1.05, 14) for z, r in
 			((-0.14 if POSE else -0.09, 0.045 if POSE else 0.05), (0.05, 0.056), (0.13, 0.06), (0.175, 0.05))]), value)
 	part(loft("neck", [sring(0, 0.012, z, r, r * 1.02, 14) for z, r in ((0.22, 0.058), (0.28, 0.048), (0.34, 0.046))]), 0.3, "neck")
-	part(ellipsoid("skull", (0, 0.0, 0.405), (0.08, 0.097, 0.117), 20, 14), 0.45, "head")
+	if skull:  # (Vael draw their own head under the glass)
+		part(ellipsoid("skull", (0, 0.0, 0.405), (0.08, 0.097, 0.117), 20, 14), 0.45, "head")
 
 
 def pirate():
@@ -399,6 +753,16 @@ def karst():
 	flaring upward like an anvil's face; slab plates on the shoulders; two stacks rising behind. Square throughout,
 	after Karst's black slab hulls and stacks."""
 	COLS.update(KARST)
+	g = gen_head("karst")
+	if g is not None: # the generated helm, collar and stacks on the generated figure's coat, slabs and apron; the slot and the
+		# stacks' bands glow as painted. Only the helm turns and nods, inside its collar
+		def helm(p):
+			front = -0.19 if p.z > 0.33 or (p.z > 0.285 and abs(p.x) < 0.07) else -0.163  # (the grille stands in the collar's notch)
+			k = smooth01(0.262, 0.274, p.z) if abs(p.x) < (0.088 if p.z < 0.33 else 0.115) and front < p.y < (0.085 if p.z < 0.46 else 0.1) else 0.0
+			return {"head": k, "chest": 1.0 - k}
+		part(gen_part("karst", "body"), 1.0, "chest", lvl=0)
+		part(g, 1.0, helm, lvl=0)
+		return
 	body(1.12, 0.4)
 	# higher at the back and sides, cut low in front: a tapering block that frames the face, not a bucket
 	back_high = lambda x, y: 0.1 * max(0.0, y) / 0.14 - 0.04 * max(0.0, -y) / 0.14 + 0.03 * abs(x) / 0.16
@@ -578,67 +942,281 @@ def ossuren_officer():
 	part(loft("tip", [sring(0.15, 0.13, z, r, r, 8, 2.0) for z, r in ((0.9, 0.012), (0.95, 0.008), (0.99, 0.001))]), 0.8, "chest", lvl=0)
 
 
-def glass_drop(name, prof, cy=0.0, deep=1.05, seg=28):
-	"""A glass drop over the head: round and wide at the cheeks, a short soft tip, open at the foot where it sits on the
-	collar. prof: (z, radius) from the foot up; the last ring small (the soft tip, capped)."""
-	return loft(name, [sring(0, cy, z, r, r * deep, seg, 2.0) for z, r in prof], cap0=False, cap1=True)
+def drop_pt(rows, z, a, out=1.0, sweep=None):
+	"""A point on a lofted shell of rows (z, rx, ry, cy, [half, share]) at height z and angle a (degrees, -90 = front),
+	pushed out by out (ribs sit on the glass); sweep(x, y): the lift of the foot, times the rows' share (6th item)."""
+	for i in range(len(rows) - 1):
+		if rows[i][0] <= z <= rows[i + 1][0] or i == len(rows) - 2:
+			r0, r1 = rows[i], rows[i + 1]
+			break
+	t = (z - r0[0]) / max(r1[0] - r0[0], 1e-6)
+	rx, ry, cy = (r0[k] + (r1[k] - r0[k]) * t for k in (1, 2, 3))
+	c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+	x, y = c * rx, cy + s * ry
+	if sweep and len(r0) > 5:
+		z += (r0[5] + (r1[5] - r0[5]) * t) * sweep(x, y)
+	return Vector((c * rx * out, cy + s * ry * out, z))
 
 
-def head_under_glass(face_c, face_r, skin=0.9, hair=0.16):
-	"""What the glass shows: a neck, a calm smooth mask of a face and dark hair drawn back over the crown."""
-	part(loft("neck", [sring(0, face_c[1] + 0.03, z, 0.045, 0.043, 20, 2.0) for z in (0.28, 0.33, 0.36)]), skin * 0.8, blend(0.28, 0.34), lvl=0)
-	part(ellipsoid("face", face_c, face_r, 20, 12), skin, "head")
-	part(ellipsoid("hair", (face_c[0], face_c[1] + 0.04, face_c[2] + 0.024), (face_r[0] * 1.1, face_r[1] * 0.95, face_r[2] * 1.03),
-		20, 12), hair, "head")
-	if face_c[1] <= -0.025:  # (a nose and brow on the mask, so it reads as a face under the glass)
-		face(skin, nose=True)
+def rows_half(rows, z):
+	"""The front opening's half angle at height z, between the rows."""
+	for i in range(len(rows) - 1):
+		if rows[i][0] <= z <= rows[i + 1][0]:
+			t = (z - rows[i][0]) / (rows[i + 1][0] - rows[i][0])
+			return rows[i][4] + (rows[i + 1][4] - rows[i][4]) * t
+	return rows[-1][4]
+
+
+def rib(name, rows, pts, r=0.0035, value=0.92, bone="head", sweep=None):
+	"""A thin lead-like rib over the glass through (z, angle) points, a few steps between each."""
+	line = []
+	for (z0, a0), (z1, a1) in zip(pts, pts[1:]):
+		for k in range(6):
+			t = k / 6
+			line.append(drop_pt(rows, z0 + (z1 - z0) * t, a0 + (a1 - a0) * t, 1.03, sweep))
+	line.append(drop_pt(rows, pts[-1][0], pts[-1][1], 1.03, sweep))
+	part(tube(name, line, r, 5), value, bone, lvl=0)
+
+
+VF = ((0.0, -0.02, 0.395), (0.058, 0.068, 0.112))  # the Vael trader's face: the egg's centre and half sizes
+
+
+def vael_face_pt(a, u, lift=0.0):
+	"""A point on the Vael trader's face (a smooth symmetric mask, as drawn): a (degrees, -90 = front) round, u (-1 chin
+	to 1 crown) up; lift pushes it out from the egg's middle (lines laid on the skin). Shaped from an egg: a narrow
+	jaw, a smooth high forehead, shallow sockets behind the light line, a small straight slim nose, small closed lips,
+	a soft chin."""
+	(cx, cy, cz), (rx, ry, rz) = VF
+	g = lambda t: math.exp(-t * t)
+	sm = lambda e0, e1, t: (lambda k: k * k * (3 - 2 * k))(min(1.0, max(0.0, (t - e0) / (e1 - e0))))
+	s = math.sqrt(max(0.0, 1.0 - u * u))
+	c, sn = math.cos(math.radians(a)), math.sin(math.radians(a))
+	f = max(0.0, -sn)  # how much the point faces front
+	xn = c * s  # across the face, -1..1 of the half width
+	jaw = sm(0.05, -1.0, u)
+	x = rx * c * s * (1.0 - 0.17 * jaw)
+	y = ry * sn * s * (1.0 - (0.08 if sn < 0 else 0.25) * jaw)
+	d = 0.0  # forward (+) or back (-) along y, front only
+	d -= 0.0045 * g((u - 0.115) / 0.12) * g((abs(xn) - 0.4) / 0.2)  # the sockets
+	nose = min(1.0, max(0.0, (0.06 - u) / 0.4)) * (1.0 - sm(-0.36, -0.43, u)) if u < 0.06 else 0.0
+	d += 0.014 * nose * g(xn / 0.13)  # the bridge and the nose, straight and slim
+	d += 0.003 * g((u + 0.375) / 0.05) * g((abs(xn) - 0.15) / 0.06)  # the nostril wings
+	d += 0.0042 * g((u + 0.53) / 0.045) * g(xn / 0.25)  # the upper lip
+	d -= 0.003 * g((u + 0.58) / 0.018) * g(xn / 0.25)  # where the lips meet
+	d += 0.0038 * g((u + 0.63) / 0.04) * g(xn / 0.21)  # the lower lip
+	d -= 0.0012 * g((u + 0.72) / 0.035) * g(xn / 0.25)  # under the lip
+	d += 0.002 * g((u + 0.87) / 0.08) * g(xn / 0.4)  # the chin
+	y -= d * f
+	p = Vector((cx + x, cy + y, cz + rz * u))
+	if lift:
+		p += (p - Vector((cx, cy, cz))).normalized() * lift
+	return p
+
+
+def vael_face():
+	"""The face as one closed smooth mesh (the back sits in the cap), denser over the front."""
+	angs = ([a for a in range(-180, -136, 11)] + [a for a in range(-136, -110, 4)] + [a * 0.5 for a in range(-220, -140, 5)]
+		+ [a for a in range(-70, -44, 4)] + [a for a in range(-44, 180, 16)])
+	us = [-0.985 + 0.03 * k for k in range(4)] + [-0.865 + 0.0275 * k for k in range(40)] + [0.235 + 0.11 * k for k in range(7)]
+	return loft("face", [[vael_face_pt(a, u) for a in angs] for u in us])
+
+
+def vael_cap():
+	"""The close dark hood: the face's own surface grown out (a rim of about a tenth of the face's width at the front,
+	rounder over the skull behind), open in front where the face shows: from the collar up both sides and over the
+	forehead, so an even dark rim follows the face's edge."""
+	rows = []
+	for k in range(22):
+		u = -1.0 + 1.985 * k / 21
+		s = math.sqrt(max(1e-4, 1.0 - u * u))
+		w = 0.9 * math.sqrt(max(0.0, 1.0 - (max(0.0, u) / 0.78) ** 2))  # the opening's half width, of the face's
+		h = math.degrees(math.asin(min(1.0, w / s))) if w > 0 else 0.5
+		ring = []
+		for j in range(37):
+			a = -90 + h + (360 - 2 * h) * j / 36
+			back = max(0.0, math.sin(math.radians(a)))
+			p = vael_face_pt(a, u, 0.0105)
+			ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
+			q = Vector((0.083 * ca * s, 0.04 + 0.098 * sa * s, 0.408 + 0.128 * u))  # the round skull
+			t = max(back ** 0.6, min(1.0, max(0.0, (u - 0.84) / 0.15)))
+			t = t * t * (3 - 2 * t)
+			ring.append(p.lerp(q, t))
+		rows.append(ring)
+	ob = loft("cap", rows, cap0=False, cap1=True, closed=False)
+	solidify(ob, 0.003)
+	return ob
+
+
+def vael_marks():
+	"""The engraving as thin dark strips on the skin, a little bolder than drawn: a lozenge in the middle of the
+	forehead, two lines from the brow curling up and out, a small spiral on each cheek. (X across, -1..1 of the half
+	width; U up, as vael_face_pt.)"""
+	def at(X, U, lift=0.0004):
+		c = max(-0.99, min(0.99, X / math.sqrt(max(0.05, 1 - U * U))))
+		return vael_face_pt(-math.degrees(math.acos(c)), U, lift)
+	lines = [[(0.0, 0.5), (0.09, 0.6), (0.0, 0.72), (-0.09, 0.6), (0.0, 0.5)]]  # the lozenge
+	for s in (1, -1):
+		lines.append([(s * 0.04, 0.3), (s * 0.12, 0.38), (s * 0.18, 0.5), (s * 0.3, 0.6), (s * 0.42, 0.6), (s * 0.45, 0.52),
+			(s * 0.38, 0.48), (s * 0.34, 0.53)])  # from the brow, up and out to a curl
+		sp = []
+		for k in range(16):  # a cheek spiral
+			t = k / 15 * 2.2 * math.pi
+			r = 0.02 + 0.075 * k / 15
+			sp.append((s * (0.48 + r * math.cos(t) * 0.8), -0.4 + r * math.sin(t)))
+		lines.append(sp)
+	return [tube("mark", [at(X, U) for X, U in pts], 0.0008, 4) for pts in lines]
 
 
 def vael():
-	"""A Vael trader: a tall slender woman; a high smooth ceramic collar; her head in a thin glass drop, round at the
-	cheeks with a short soft tip (2026-12-23: the old tall pointed glass hood read as a pointed hood, never glass), the
-	calm pale mask of her face with a silver line over the eyes and her dark hair plain inside it; a thin silver ring
-	standing behind her head (a drop in a ring); a smooth sapphire mantle with few folds."""
+	"""A Vael trader, as her turnaround draws her (vael_turn.jpg; rebuilt 2026-12-23 crop by crop after the user's "the
+	vael heads don't look like the concept at all"): a tall faceted glass teardrop with a point, about twice her head's
+	height, open at the front like a cowl, its front edges running from the point down past her cheeks; thin lead-like
+	ribs dividing it (the edges, a rib down the back that forks, ribs at the sides with diagonals); in the opening a
+	pale smooth mask-like face, nose and lips modelled, one narrow glowing line across the eyes; a close dark cap over
+	the skull seen through the glass; a tall pale collar, higher at the back, flaring to the shoulders, the glass
+	seated in its rim; a thin upright silver ring behind the head, its top just under the point; a sapphire mantle.
+	Sizes measured off the sheet at 0.00124 units a pixel (chin 0.325, cap top 0.505)."""
 	COLS.update({"": SAPH, "torso": SAPH, "arm": SAPH, "mantle": SAPH, "collar": CERAM, "glass": GLASS, "face": CERAM,
-		"hair": (0.08, 0.08, 0.12), "neck": CERAM, "line": (0.7, 0.9, 1.0), "ring": SILVER, "trim": SILVER})
-	body(0.86, 0.36)
-	mantle("mantle", 0.4, 0.9, folds=4, amp=0.03, jag=0.0)
-	part(loft("trim", [sring(0, 0.01, z, 0.1, 0.098, 32, 2.2) for z in (0.205, 0.218)]), 0.8, "chest", lvl=0)
-	part(loft("collar", [sring(0, 0.012, z, rx, ry, 32, 2.0) for z, rx, ry in
-		((0.21, 0.09, 0.086), (0.26, 0.08, 0.078), (0.3, 0.084, 0.082), (0.33, 0.098, 0.094), (0.345, 0.104, 0.1))]),
-		0.85, blend(0.24, 0.34), lvl=1)
-	part(torus("trim", (0, 0.012, 0.343), 0.104, 0.006), 0.85, "head", lvl=0)  # the glass's seat on the collar
-	head_under_glass((0, -0.03, 0.415), (0.068, 0.07, 0.092))
-	line = loft("line", [sring(0, -0.03, z, 0.0695, 0.0715, 24, 2.0, a0=-140, a1=-40) for z in (0.42, 0.426)], closed=False)
-	solidify(line, 0.003)
-	part(line, 0.95, "head", glow=0.8, lvl=0)
-	part(glass_drop("glass", ((0.34, 0.1), (0.37, 0.126), (0.41, 0.139), (0.45, 0.14), (0.49, 0.132), (0.525, 0.114),
-		(0.555, 0.09), (0.578, 0.062), (0.592, 0.035), (0.598, 0.01)), cy=-0.012), 0.75, blend(0.33, 0.38), lvl=1, glass=True)
-	part(torus("ring", (0, 0.11, 0.46), 0.21, 0.006, (90, 0, 0)), 0.85, "head", lvl=0)
+		"nose": CERAM, "lips": CERAM, "cap": (0.12, 0.16, 0.26), "line": (0.7, 0.9, 1.0), "ring": SILVER, "trim": SILVER,
+		"rib": (0.75, 0.85, 0.95)})
+	g = gen_head("vael")
+	if g is None:
+		body(0.86, 0.36, skull=False)
+		mantle("mantle", 0.4, 0.9, folds=4, amp=0.03, jag=0.0)
+		part(loft("trim", [sring(0, 0.01, z, 0.1, 0.098, 32, 2.2) for z in (0.205, 0.218)]), 0.8, "chest", lvl=0)
+	else: # the generated head, whole tall collar and scrollwork band, standing on the generated figure's robe and mantle
+		# (the coordinator: "Drop the hand-made shoulders"); shading and the glowing eye line from the pictures (shade_bake)
+		part(gen_part("vael", "body"), 1.0, "chest", lvl=0)
+		part(g, 1.0, blend(0.28, 0.36), lvl=0)
+	# the collar: tall and pale, deeper than wide at the top, its rim higher at the back, flaring to the shoulders
+	back_up = lambda x, y: 0.035 * (y - 0.019) / 0.093
+	ob = loft("collar", [sring(0, cy, z, rx, ry, 32, 2.0, zf=zf) for z, rx, ry, cy, zf in
+		((0.2, 0.15, 0.12, 0.01, None), (0.235, 0.088, 0.096, 0.012, None), (0.27, 0.07, 0.09, 0.015, None),
+		(0.3, 0.062, 0.09, 0.018, lambda x, y: 0.5 * back_up(x, y)), (0.33, 0.062, 0.093, 0.019, back_up))], cap1=False)
+	if g is None: # (the hand-made head: --hand-heads)
+		solidify(ob, 0.008)
+		part(ob, 0.88, blend(0.24, 0.34), lvl=1)
+		# the head: a close dark hood round the skull, framing the face with an even rim; the face a smooth mask
+		part(vael_cap(), 0.2, "head", lvl=0)
+		part(vael_face(), 0.92, "head", lvl=0)
+		for m in vael_marks():
+			part(m, 0.22, "head", lvl=0)
+		# the light line across the eyes, thin, following the face's curve
+		part(tube("line", [vael_face_pt(a, 0.11, 0.0012) for a in range(-142, -37, 5)], 0.0016, 6), 0.95, "head", glow=1.0,
+			lvl=0)
+	else:
+		bpy.data.objects.remove(ob, do_unlink=True)
+	# the glass: rows (z, half width, half depth, centre y, half the front opening in degrees, share of the foot's
+	# sweep); the foot hugs the collar's rim, rising toward the back; the opening's edges run nearly straight from the point
+	sweep = lambda x, y: 0.035 * max(0.0, min(1.0, (y + 0.06) / 0.18)) ** 1.5
+	rows = ((0.302, 0.114, 0.093, 0.022, 64, 1.0), (0.356, 0.118, 0.094, 0.022, 52, 0.55),
+		(0.418, 0.113, 0.093, 0.022, 41, 0.15), (0.48, 0.102, 0.088, 0.021, 34, 0.0), (0.542, 0.077, 0.066, 0.023, 31, 0.0),
+		(0.604, 0.043, 0.037, 0.025, 31, 0.0), (0.65, 0.018, 0.017, 0.028, 33, 0.0), (0.675, 0.008, 0.008, 0.029, 33, 0.0),
+		(0.69, 0.0045, 0.0045, 0.03, 33, 0.0))
+	if g is not None: # (close round the generated head, the face's opening wider)
+		rows = hug_rows(g, rows, 0.008, above=0.4, widen=12)
+	ob = loft("glass", [sring(0, cy, z, rx, ry, 48, 2.0, a0=-90 + half, a1=270 - half,
+		zf=(lambda x, y, k=k: k * sweep(x, y)) if k else None) for z, rx, ry, cy, half, k in rows], closed=False)
+	solidify(ob, 0.0025)
+	part(ob, 0.5 if g is not None else 0.75, blend(0.33, 0.38), lvl=0, glass=True)  # (over a generated head half clear, so the dark hood reads through it)
+	# the lead: a net, every rib running from the point, the foot or another rib to the point, the foot or another rib
+	R = lambda pts, r=0.0035: rib("rib", rows, pts, r, sweep=sweep)
+	edge = lambda z, s: -90 + rows_half(rows, z) if s > 0 else 270 - rows_half(rows, z)
+	for s in (1, -1):
+		R([(z, -90 + h if s > 0 else 270 - h) for z, _, _, _, h, _ in rows], 0.0045)  # the opening's edge
+		side = 0 if s > 0 else 180
+		R([(0.302, side), (0.69, side)])  # up the side to the point
+		R([(0.42, side), (0.48, 90)])  # from the side rib up and back to the fork of the back rib
+		R([(0.52, side), (0.585, edge(0.585, s))])  # from the side rib up and forward to the opening's edge
+	R([(0.302, a) for a in range(-26, 207, 12)] + [(0.302, 206)], 0.005)  # the foot, seated in the collar's rim
+	R([(0.69, 90), (0.48, 90)])  # down the back from the point, forking to the foot
+	R([(0.48, 90), (0.302, 62)])
+	R([(0.48, 90), (0.302, 118)])
+	part(torus("ring", (0, 0.13, 0.458), 0.198, 0.005, (90, 0, 0)), 0.85, "head", lvl=0)
+
+
+# the officer's glass shell: rows (z, half width, half depth, centre y, share of the foot's sweep)
+VAELO_GLASS = ((0.303, 0.086, 0.106, -0.005, 1.0), (0.36, 0.106, 0.12, -0.003, 0.6), (0.417, 0.11, 0.124, 0.0, 0.2),
+	(0.482, 0.106, 0.12, 0.006, 0.0), (0.547, 0.086, 0.096, 0.02, 0.0), (0.6, 0.056, 0.06, 0.034, 0.0),
+	(0.632, 0.032, 0.034, 0.042, 0.0), (0.652, 0.014, 0.014, 0.048, 0.0), (0.667, 0.002, 0.002, 0.053, 0.0))
 
 
 def vael_officer():
-	"""A Vael patrol officer: a broad man, smooth and pale; his head in a closed glass helm, smaller and rounder than the
-	trader's drop with a short soft tip, a glowing visor line across it and his face plain inside; a thin silver ring
-	round the helm, tilted (the drop in a ring); smooth drop-shaped ceramic shoulders over sapphire."""
-	COLS.update({"": SAPH, "torso": SAPH, "arm": SAPH, "collar": SAPH, "glass": GLASS, "band": (0.7, 0.92, 1.0),
-		"face": CERAM, "hair": (0.08, 0.08, 0.12), "neck": CERAM, "ring": SILVER, "pauld": CERAM, "trim": SILVER})
-	body(1.1, 0.36)
+	"""A Vael patrol officer, as his turnaround draws him (vael_officer_turn.jpg; rebuilt 2026-12-23, read large): two
+	layers. Inside, a round-crowned helm of dark steel (the dome well below the point), a curved seam over each side
+	from the crown, the face plate's edge sweeping from the back round in front of the ear to the chin, a short bright
+	visor slit; its foot sweeps up toward the back in a curve, with a smooth lip. Over it a clear glass shell hugging
+	the steel below and rising past the dome to a point leaning back: the point is only glass, empty above the dome. A
+	dark ribbed neck above the stand-up collar; a thin silver ring round the crown, tilted higher at the back and to his
+	right; smooth drop-shaped ceramic shoulders over sapphire. Measured off the sheet at 0.0013 units a pixel."""
+	COLS.update({"": SAPH, "torso": SAPH, "arm": SAPH, "collar": SAPH, "helm": (0.36, 0.4, 0.45), "seam": (0.22, 0.25, 0.3),
+		"slit": (0.7, 0.92, 1.0), "lower": (0.5, 0.55, 0.6), "lip": SILVER, "glass": GLASS, "neck": (0.1, 0.1, 0.12),
+		"ring": SILVER,
+		"pauld": CERAM, "trim": SILVER})
+	g = gen_head("vael_officer")
+	if g is None:
+		body(1.1, 0.36, skull=False)  # (the helm hides the head)
+	else: # the generated helm, neck, stand-up collar and jacket on the generated figure's coat with its shoulder armour
+		# (the coordinator: "Drop the hand-made shoulders"); shading and the lit visor slit from the pictures; the hand-made glass shell clear over the dome and the tilted ring
+		part(gen_part("vael_officer", "body"), 1.0, "chest", lvl=0)
+		part(g, 1.0, blend(0.27, 0.33), lvl=0)
+		sweep = lambda x, y: 0.025 * max(0.0, min(1.0, (y + 0.1) / 0.214)) ** 1.6  # (its lip barely rises at the back)
+		rows = clear_rows(g, VAELO_GLASS, 0.01)
+		ob = loft("glass", [sring(0, cy, z, rx, ry, 64, 2.0, zf=(lambda x, y, k=k: k * sweep(x, y)) if k else None)
+			for z, rx, ry, cy, k in rows], cap0=False)
+		solidify(ob, 0.003)
+		part(ob, 0.4, "head", lvl=0, glass=True)  # (value under 0.5: clear glass in the shader, rim and one streak)
+		part(torus("ring", (0, 0.0, 0.528), 0.176, 0.005, (19, 14, 0), 72, 8), 0.85, "head", lvl=0)
+		return
 	part(loft("collar", [sring(0, 0.012, z, rx, ry, 32, 2.0) for z, rx, ry in
-		((0.2, 0.12, 0.1), (0.25, 0.1, 0.09), (0.3, 0.085, 0.08))]), 0.5, blend(0.22, 0.32), lvl=1)
-	part(torus("trim", (0, 0.008, 0.3), 0.084, 0.007), 0.85, "head", lvl=0)  # the helm's seat
-	head_under_glass((0, -0.02, 0.405), (0.064, 0.066, 0.086), skin=0.85)
-	prof = ((0.3, 0.082), (0.335, 0.104), (0.375, 0.116), (0.415, 0.118), (0.455, 0.11), (0.49, 0.094), (0.517, 0.07),
-		(0.535, 0.044), (0.544, 0.012))
-	part(glass_drop("glass", prof, cy=0.006, deep=1.04), 0.75, "head", lvl=1, glass=True)
-	band = loft("band", [sring(0, 0.006, z, 0.1205, 0.1255, 28, 2.0, a0=-150, a1=-30) for z in (0.41, 0.424)], closed=False)
-	solidify(band, 0.004)
-	part(band, 0.95, "head", glow=1.0, lvl=0)
-	part(torus("ring", (0, 0.03, 0.47), 0.16, 0.006, (16, 0, 0)), 0.85, "head", lvl=0)
+		((0.2, 0.12, 0.1), (0.25, 0.1, 0.09), (0.29, 0.085, 0.08))]), 0.5, blend(0.22, 0.32), lvl=1)
+	for k in range(4):  # the dark ribbed neck between collar and helm
+		part(torus("neck", (0, 0.01, 0.27 + k * 0.016), 0.05, 0.008, (0, 0, 0), 24, 8), 0.16, "neck", lvl=0)
+	sweep = lambda x, y: 0.072 * max(0.0, min(1.0, (y + 0.1) / 0.214)) ** 1.6  # the foot, higher toward the back
+	# the steel helm: rows (z, half width, half depth, centre y, share of the sweep)
+	steel = ((0.3, 0.08, 0.1, -0.005, 1.0), (0.36, 0.1, 0.114, -0.003, 0.6), (0.417, 0.104, 0.118, 0.0, 0.2),
+		(0.47, 0.1, 0.113, 0.002, 0.0), (0.51, 0.088, 0.1, 0.004, 0.0), (0.54, 0.068, 0.078, 0.006, 0.0),
+		(0.56, 0.042, 0.048, 0.008, 0.0), (0.57, 0.006, 0.006, 0.009, 0.0))
+	rings = []
+	for z, rx, ry, cy, k in steel:
+		ring = sring(0, cy, z, rx, ry, 40, 2.0, zf=(lambda x, y, k=k: k * sweep(x, y)) if k else None)
+		for p in ring:  # the face plate drawn to a slight keel down the middle
+			if p.y < cy and z < 0.5:
+				p.y -= 0.008 * max(0.0, 1.0 - abs(p.x) / max(rx, 1e-6) * 3.0) * (ry / 0.118)
+		rings.append(ring)
+	part(loft("helm", rings, cap0=False), 0.42, "head", lvl=1)
+	foot = [p * 1.0 for p in rings[0]]
+	# the lower band: a lighter strip round the foot, sweeping up at the back with it (value contrast, so the
+	# hologram shows it), with a bright lip at its edge
+	band = loft("lower", [sring(0, -0.004, z, rx, ry, 40, 2.0, zf=lambda x, y, k=k: k * sweep(x, y))
+		for z, rx, ry, k in ((0.301, 0.0815, 0.1012, 1.0), (0.32, 0.0905, 0.1078, 0.86), (0.338, 0.0975, 0.1125, 0.72))],
+		cap0=False, cap1=False)
+	solidify(band, 0.003)
+	part(band, 0.66, "head", lvl=0)
+	part(tube("lip", [Vector((p.x * 1.05, (p.y + 0.005) * 1.05 - 0.005, p.z + 0.003)) for p in foot], 0.0055, 8),
+		0.97, "head", lvl=0)
+	srows = [(z, rx, ry, cy) for z, rx, ry, cy, _ in steel]
+	for s in (1, -1):  # the seams: over the side from the crown, and the face plate's edge from the back to the chin
+		for pts in (((0.566, 60), (0.54, 20), (0.5, 0), (0.45, -15), (0.408, -25)),
+				((0.43, 90), (0.428, 60), (0.425, 30), (0.41, -15), (0.37, -28), (0.34, -33))):
+			dense = [(z0 + (z1 - z0) * t / 8, a0 + (a1 - a0) * t / 8) for (z0, a0), (z1, a1) in zip(pts, pts[1:]) for t in range(8)]
+			line = [drop_pt(srows, z, a if s > 0 else 180 - a, 1.012) for z, a in dense + [pts[-1]]]  # (on the surface)
+			part(tube("seam", line, 0.0036, 6), 0.08, "head", lvl=0)
+	# the visor slit: nearly the full width of the face plate, wrapping a little round the sides
+	slit = loft("slit", [sring(0, -0.002, z, 0.1065, 0.123, 30, 2.0, a0=-158, a1=-22) for z in (0.425, 0.435)], closed=False)
+	solidify(slit, 0.004)
+	part(slit, 1.0, "head", glow=1.0, lvl=0)
+	# the glass shell: hugging the steel below, rising past the dome to the leaning point
+	glass = VAELO_GLASS
+	ob = loft("glass", [sring(0, cy, z, rx, ry, 64, 2.0, zf=(lambda x, y, k=k: k * sweep(x, y)) if k else None)
+		for z, rx, ry, cy, k in glass], cap0=False)
+	solidify(ob, 0.003)
+	part(ob, 0.8, "head", lvl=0, glass=True)
+	part(torus("ring", (0, 0.0, 0.528), 0.176, 0.005, (19, 14, 0), 72, 8), 0.85, "head", lvl=0)
 	for sx in (-1, 1):  # drop-shaped shoulders, their points running down the arm
-		d = ellipsoid("pauld", (0, 0, 0), (0.075, 0.1, 0.12), 20, 12)
-		part(place(d, (sx * 0.215, 0.005, 0.12), (0, sx * 30, 0)), 0.85, "chest")
-		part(torus("trim", (sx * 0.2, 0.005, 0.17), 0.072, 0.006, (0, sx * 30, 0)), 0.8, "chest", lvl=0)
+		d = ellipsoid("pauld", (0, 0, 0), (0.075, 0.1, 0.12), 28, 16)
+		part(place(d, (sx * 0.215, 0.005, 0.12), (0, sx * 30, 0)), 0.85, "chest", lvl=0)
+		part(torus("trim", (sx * 0.2, 0.005, 0.17), 0.072, 0.006, (0, sx * 30, 0), 40, 6), 0.8, "chest", lvl=0)
 
 
 def shell_plate(name, c, right, up, w, h, depth, ribs=9, value=0.85, bone="head", col=None):
@@ -670,6 +1248,12 @@ def nacre():
 	COLS.update({"": AMETH, "torso": AMETH, "arm": AMETH, "tier": PEARL, "skull": (0.8, 0.74, 0.82),
 		"neck": (0.76, 0.7, 0.8), "brow": (0.78, 0.72, 0.8), "nose": (0.78, 0.72, 0.8), "eye": (0.95, 0.95, 1.0),
 		"plate": PEARL, "back": LILAC, "pearl": PEARL, "clasp": LILAC})
+	g = gen_head("nacre")
+	if g is not None: # the generated face, shells, neck and first tier (the pearl lying on the throat) over the generated
+		# figure's lower tiers
+		part(gen_part("nacre", "body"), 1.0, "chest", lvl=0)
+		part(g, 1.0, blend(0.285, 0.325), lvl=0)
+		return
 	body(1.08, 0.36, 1.05)
 	part(ellipsoid("skull", (0, 0.0, 0.405), (0.074, 0.09, 0.1), 20, 12), 0.75, "head")
 	face(0.7)
@@ -727,16 +1311,48 @@ def nacre_officer():
 
 
 def keeper():
-	"""The highliners' keeper: a very old, very thin official, upright; a tall narrow plain hood; a stiff ceramic collar
-	standing up behind the head; a bronze ring round the head at eye level, a teal lens before one eye; the face bare."""
+	"""The highliners' keeper: a very old, very thin official, upright; a tall narrow plain hood, its top blunt and
+	rounded (2026-12-23: no point); a stiff ceramic collar standing up behind the head; a bronze ring round the head at eye level, a teal lens
+	before one eye; the face bare."""
 	COLS.update({"": (0.22, 0.24, 0.26), "torso": (0.22, 0.24, 0.26), "arm": (0.22, 0.24, 0.26), "hood": (0.2, 0.22, 0.24),
 		"collar": GCERAM, "edge": BRONZE, "ring": BRONZE, "lens": TEAL, "skull": (0.72, 0.62, 0.55), "neck": (0.68, 0.58, 0.5),
 		"brow": (0.68, 0.58, 0.5), "nose": (0.68, 0.58, 0.5), "eye": (0.08, 0.07, 0.06), "stud": BRONZE, "chain": BRONZE})
+	g = gen_head("keeper")
+	if g is not None: # the generated hood, face and collar on the generated figure's robe and chain; by hand (measured off his
+		# head picture, metres a pixel 0.000365) the frame standing behind him, the copper ring and the one lens
+		part(gen_part("keeper", "body"), 1.0, "chest", lvl=0)
+		part(g, 1.0, blend(0.27, 0.31), lvl=0)
+		bow = lambda x, z: 0.142 - 0.045 * (x / 0.144) ** 2 - 0.045 * (0.57 - z) / 0.36  # (bowed back, leaning in to its foot)
+		half = (((0.093, 0.562), (0.139, 0.556)), ((0.097, 0.52), (0.136, 0.52)), ((0.092, 0.45), (0.128, 0.45)),
+			((0.088, 0.4), (0.121, 0.4)), ((0.082, 0.351), (0.115, 0.349)), ((0.07, 0.291), (0.106, 0.281)),
+			((0.047, 0.256), (0.085, 0.236)), ((0.022, 0.244), (0.043, 0.207)), ((0.0, 0.241), (0.0, 0.197)))
+		rings = []
+		for sx, row in [(-1, r) for r in half] + [(1, r) for r in half[-2::-1]]:
+			(xi, zi), (xo, zo) = row
+			rings.append([Vector((sx * x, bow(x, z) + d, z)) for x, z, d in ((xi, zi, -0.007), (xo, zo, -0.012), (xo, zo, 0.012), (xi, zi, 0.007))])
+		part(loft("collar", rings), 0.82, "chest", hard=True)
+		rings = []
+		for k in range(-10, 11):
+			x = 0.146 * k / 10
+			y, z = bow(x, 0.57), 0.584 - 0.02 * (x / 0.146) ** 2
+			rings.append([Vector((x, y + dy, z + dz)) for dy, dz in ((-0.013, -0.018), (0.013, -0.018), (0.013, 0.0), (-0.013, 0.0))])
+		part(loft("edge", rings), 0.55, "chest", hard=True)
+		ring = torus("ring", (0, 0, 0), 0.11, 0.0036, (0, 0, 0), 64, 8)
+		for v in ring.data.vertices:
+			x, y, z = v.co
+			v.co = (x, y * 0.82 + 0.001, z + 0.424 + y * 0.82 * 0.16)
+		part(ring, 0.75, "head", lvl=0)
+		lens = Vector((0.0285, -0.094, 0.411))  # (over his left eye; the right one bare)
+		rim = loft("lip", [[lens + Vector((math.cos(a) * r, y, math.sin(a) * r)) for a in (2 * math.pi * i / 32 for i in range(32))]
+			for r, y in ((0.0225, 0.007), (0.0225, -0.007), (0.0205, -0.0085), (0.0185, -0.006), (0.0185, 0.007))], cap0=False, cap1=False, loop=True)
+		part(rim, 0.7, "head", lvl=0)
+		part(ellipsoid("lens", lens + Vector((0, -0.002, 0)), (0.019, 0.0055, 0.019), 24, 12), 0.65, "head", glow=0.8, lvl=0)  # (glows teal: BustView.GLOW)
+		return
 	body(0.82, 0.3)
 	face(0.5)
 	hood("hood", ((0.25, 0.09, 0.09, 0.02, 40), (0.31, 0.1, 0.112, 0.024, 54), (0.37, 0.106, 0.122, 0.026, 58),
 		(0.43, 0.106, 0.124, 0.03, 60), (0.49, 0.1, 0.12, 0.036, 62), (0.55, 0.088, 0.108, 0.044, 64),
-		(0.61, 0.07, 0.09, 0.052, 66), (0.67, 0.046, 0.064, 0.06, 70), (0.72, 0.018, 0.03, 0.066, 76)), 0.35, folds=3, amp=0.015)
+		(0.61, 0.074, 0.093, 0.052, 66), (0.65, 0.062, 0.08, 0.058, 70), (0.676, 0.04, 0.054, 0.062, 74), (0.689, 0.012, 0.016, 0.064, 78)), 0.35, folds=3, amp=0.015)
 	# the collar: a tall stiff half-shell behind the head, open to the front, its top edge bronze
 	ob = loft("collar", [sring(0, cy, z, rx, ry, 30, 2.0, a0=10, a1=170) for z, rx, ry, cy in
 		((0.2, 0.15, 0.12, 0.0), (0.35, 0.17, 0.14, 0.02), (0.5, 0.19, 0.15, 0.03), (0.6, 0.2, 0.15, 0.035))], closed=False)
@@ -1047,8 +1663,14 @@ def join(name, budget=BUDGET):
 	for ob, value, glow, bone in PARTS:
 		me = ob.data
 		ca = me.color_attributes.new(col_name, "FLOAT_COLOR", "CORNER")
-		for d in ca.data:
-			d.color = (value, value, value, glow)
+		shade = me.color_attributes.get("Shade")  # (a part brought in with its own shading: its values times value)
+		if PROJ: # (which generated part each face is, for shade_bake: 1 the head, 2 the body, 0 the rest)
+			tag = (1 if ob.name.startswith("gen_head") else 2) if ob.name in PROJ else 0
+			sa = me.attributes.new("src", "INT", "FACE")
+			sa.data.foreach_set("value", [tag] * len(me.polygons))
+		for i, d in enumerate(ca.data):
+			v = value * shade.data[i].color[0] if shade else value
+			d.color = (v, v, v, glow)
 		if POSE:
 			pc = me.color_attributes.new("Paint", "FLOAT_COLOR", "CORNER")
 			c = PAINT.get(ob.name, (value, value, value))
@@ -1062,6 +1684,9 @@ def join(name, budget=BUDGET):
 				if x > 0:
 					ob.vertex_groups[b].add([v.index], x, "REPLACE")
 	bad_all = 0
+	if "--tris" in sys.argv:
+		for ob, *_ in PARTS:
+			print("PART %s %d" % (ob.name, sum(len(p.vertices) - 2 for p in ob.data.polygons)))
 	for ob, *_ in PARTS:
 		bad, total = inside_out(ob)
 		bad_all += bad
@@ -1071,16 +1696,31 @@ def join(name, budget=BUDGET):
 		o.select_set(False)
 	for ob, *_ in PARTS:
 		ob.select_set(True)
-	bpy.context.view_layer.objects.active = PARTS[0][0]
+	# fine details (rings, ribs, seams, lips, slits, eye lines) are kept out of the budget's decimation, which takes
+	# the smallest edges first and gave the rings corners: the rest is joined and reduced, then they are added
+	fine = [ob for ob, *_ in PARTS if ob.name.split(".")[0] in FINE | FINE_FOR.get(name, set())]
+	rest = [ob for ob, *_ in PARTS if ob not in fine]
+	tri = lambda obs: sum(len(p.vertices) - 2 for o in obs for p in o.data.polygons)
+	keep = tri(fine)
+	for o in fine:
+		o.select_set(False)
+	bpy.context.view_layer.objects.active = rest[0]
 	bpy.ops.object.join()
 	body = bpy.context.view_layer.objects.active
+	tris = tri([body])
+	print("TRIS before budget %d + fine %d (budget %d)" % (tris, keep, budget))
+	if tris + keep > budget and not POSE:
+		m = body.modifiers.new("d", "DECIMATE")
+		m.ratio = max(0.2, (budget - keep) / tris)
+		bpy.ops.object.modifier_apply(modifier="d")
+	if fine:
+		for o in fine:
+			o.select_set(True)
+		body.select_set(True)
+		bpy.context.view_layer.objects.active = body
+		bpy.ops.object.join()
 	body.name = name + "_bust"
 	body.data.name = name + "_bust"
-	tris = sum(len(p.vertices) - 2 for p in body.data.polygons)
-	if tris > budget and not POSE:
-		m = body.modifiers.new("d", "DECIMATE")
-		m.ratio = budget / tris
-		bpy.ops.object.modifier_apply(modifier="d")
 	bpy.ops.object.shade_smooth_by_angle(angle=math.radians(35))
 	print("INSIDE-OUT faces in all parts: %d" % bad_all)
 	return body
@@ -1148,7 +1788,8 @@ def bake_ao(body):
 	c = c.reshape(-1, 4)
 	a = a.reshape(-1, 4)
 	occ = a[:, 0]
-	c[:, :3] *= (0.35 + 0.65 * occ)[:, None]
+	low = 0.72 if PROJ else 0.35  # (the pictures carry most of their own shadows)
+	c[:, :3] *= (low + (1.0 - low) * occ)[:, None]
 	col.data.foreach_set("color", c.ravel())
 	me.color_attributes.remove(me.color_attributes["AO"])
 	me.color_attributes.active_color = me.color_attributes["Col"]
@@ -1203,6 +1844,7 @@ def build(name):
 	clear()
 	PARTS.clear()
 	GLASSES.clear()
+	PROJ.clear()
 	PAINT.clear()
 	COLS.clear()
 	bpy.context.scene.render.fps = FPS
@@ -1219,7 +1861,7 @@ def build(name):
 		pose_render(name, POSE)
 		print("POSED", name)
 		return
-	body = join(name, BUDGET - sum(sum(len(p.vertices) - 2 for p in g[0].data.polygons) for g in GLASSES))
+	body = join(name, (GEN_BUDGETS if not HAND_HEADS and name in GEN_BUDGETS and os.path.isfile(os.path.join(ART, "gen", "cast", name, "gen_head.glb")) else BUDGETS).get(name, BUDGET) - sum(sum(len(p.vertices) - 2 for p in g[0].data.polygons) for g in GLASSES))
 	tris = sum(len(p.vertices) - 2 for p in body.data.polygons)
 	print("BUST %s triangles %d" % (name, tris))
 	for g in GLASSES:  # (glass stays out of the bake: it would shade everything under it)
@@ -1229,6 +1871,9 @@ def build(name):
 		g[0].hide_render = False
 	if GLASSES:
 		body = join_glass(body)
+	if PROJ:
+		shade_bake(body, name)
+		point_colours(body)
 	arm = rig()
 	body.parent = arm
 	m = body.modifiers.new("arm", "ARMATURE")

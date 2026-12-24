@@ -341,8 +341,16 @@ func _touch_run() -> void:
 	run.parts.append("feeder")
 	await _page(1)
 	var g0 := run.gold
-	var key: Control = port._parts.find_child("Sell_feeder", true, false)
-	_check("sell key there", key != null)
+	if not port._yards.is_empty(): # the shipyard in the desk's make: tap the fitted part's slot, then the accept key
+		var y: YardDesk = port._yards[0]
+		await _frames(6)
+		await _tap(y.get_global_transform_with_canvas() * y.slot_spots()[0])
+		_check("a slot tap picks the sale", y.can_accept(), "")
+		await _tap(_key(null, "KeyAccept"))
+		await _frames(4)
+		_check("slot and accept sell a part", not run.parts.has("feeder") and run.gold > g0, "%d -> %d" % [g0, run.gold])
+	var key: Control = null if not port._yards.is_empty() else port._parts.find_child("Sell_feeder", true, false)
+	_check("sell key there", key != null or not port._yards.is_empty())
 	if key != null:
 		await _tap(_mid(key))
 		key = port._parts.find_child("Sell_feeder", true, false)

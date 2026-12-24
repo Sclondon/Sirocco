@@ -152,7 +152,7 @@ func open(i: int, v: String, deals: int) -> void:
 	trader = i
 	voice = v
 	deals_left = maxi(0, 2 - deals)
-	_name = EncounterLines.name_for(voice, main.rng)
+	_name = EncounterLines.trader_name(voice, trader)
 	var side := int((_lt().list[trader] as Dictionary).get("side", -1))
 	_head.set_who(main._voice_color(voice), _name, side)
 	(_plate.material as ShaderMaterial).set_shader_parameter("col", main._voice_color(voice).lerp(Color(1.0, 0.85, 0.55), 0.35))
@@ -601,7 +601,8 @@ func _on_deny() -> void:
 		return
 	close()
 	main._talk().open({"bust": "trader", "color": main._voice_color(voice), "name": _name,
-		"who": voice if voice != "trader" else "Free trader", "text": main._say("trader_no", voice),
+		"who": voice if voice != "trader" else "Free trader", "mood": main.mood_of(int((_lt().list[trader] as Dictionary).get("side", -1))),
+		"text": main._say("trader_no", voice),
 		"choices": [{"text": EncounterLines.choice("done"), "do": main._resume}]})
 
 
@@ -632,7 +633,8 @@ func _on_accept() -> void:
 		return
 	close()
 	main._talk().open({"bust": "trader", "color": main._voice_color(voice), "name": _name,
-		"who": voice if voice != "trader" else "Free trader", "text": main._say("trader_deal", voice),
+		"who": voice if voice != "trader" else "Free trader", "mood": main.mood_of(int((_lt().list[trader] as Dictionary).get("side", -1))),
+		"text": main._say("trader_deal", voice),
 		"choices": [{"text": EncounterLines.choice("done"), "do": main._resume}]})
 
 ## The trader: a hooded bust in its colour (as the encounter box paints traders), its name, its side's emblem.

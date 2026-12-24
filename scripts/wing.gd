@@ -89,7 +89,7 @@ func stow(now := false) -> void:
 		if now or not n.visible:
 			n.queue_free()
 		else:
-			_going.append({"node": n, "t": 0.0, "s0": n.scale.x})
+			_going.append({"node": n, "t": 0.0, "s0": n.scale.x, "k": f["k"]})
 	out.clear()
 	recalled = false
 	_fought = false
@@ -111,9 +111,14 @@ func _len() -> float:
 	return main.ship_half().z * 2.0
 
 
-## The bay: low in the carrier's middle, a little aft (from its model's box, so a standing hull drops them from its keel).
-func _bay() -> Vector3:
+## The bay fighter k uses: one of the hull's own ("bays" in its Data row, down both sides in turn), or low in the carrier's
+## middle, a little aft (from its model's box).
+func _bay(k := 0) -> Vector3:
 	var s := main.ship
+	var own: Array = Data.HULLS[main.run.kind].get("bays", []) if main.run != null else []
+	if not own.is_empty():
+		var b: Vector3 = own[(k / 2) % own.size()]
+		return s.global_transform * (Vector3(b.x * (-1.0 if k % 2 == 0 else 1.0), b.y, b.z) * Data.CARRIER_SCALE)
 	return s.global_transform * Vector3(0.0, -main.ship_half().y * 0.85, _len() * 0.15)
 
 
@@ -165,7 +170,7 @@ func step(delta: float) -> void:
 			continue
 		if f["mode"] == M.LAUNCH and not node.visible:
 			# out of the bay: dropped under the carrier and thrown off to its side
-			node.position = _bay()
+			node.position = _bay(int(f["k"]))
 			var side := -1.0 if int(f["k"]) % 2 == 0 else 1.0
 			f["vel"] = cv + main.ship.right() * side * 22.0 - _up() * 6.0 + main.ship.forward() * 10.0
 			node.show()
@@ -177,7 +182,7 @@ func step(delta: float) -> void:
 			s *= smoothstep(0.0, GROW_TIME, float(f["t"]))
 		elif f["mode"] == M.HOME:
 			var r := maxf(3.0, _len() * 0.12)
-			s *= smoothstep(r, r * 4.0, pos.distance_to(_bay()))
+			s *= smoothstep(r, r * 4.0, pos.distance_to(_bay(int(f["k"]))))
 		node.scale = Vector3.ONE * maxf(s * float(Data.FIGHTER["scale"]), 0.001)
 		if pos.distance_to(cpos) > LOST:
 			node.queue_free()
@@ -205,7 +210,7 @@ func step(delta: float) -> void:
 				else:
 					want = _attack(f, p, pos, top, delta)
 			M.HOME:
-				var bay := _bay()
+				var bay := _bay(int(f["k"]))
 				if pos.distance_to(bay) < maxf(3.0, _len() * 0.12):
 					node.queue_free()
 					out.remove_at(i)
@@ -232,7 +237,7 @@ func _process(delta: float) -> void:
 		var n: Node3D = o["node"]
 		o["t"] = float(o["t"]) + delta
 		var u := clampf(float(o["t"]) / STOW_TIME, 0.0, 1.0)
-		n.position = n.position.lerp(_bay(), 1.0 - exp(-delta * 8.0))
+		n.position = n.position.lerp(_bay(int(o["k"])), 1.0 - exp(-delta * 8.0))
 		n.scale = Vector3.ONE * maxf(float(o["s0"]) * (1.0 - u * u), 0.001)
 		if u >= 1.0:
 			n.queue_free()

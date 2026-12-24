@@ -12,17 +12,9 @@
 //     into short streaks along the push (barely brightened);
 //   haze (mode 1): flat layers whose picture is read displaced by the same push, so the arms and clouds seen
 //     through the wake slide and ripple aside (no glow, no thinning);
-//   ribbon (mode 2): the wake as the play camera sees it coming off the ship: a strip laid along the trail from
-//     just under the engines down into the soup (Galaxy._build_ribbon), widening into a V behind. It is a bow wave's
-//     height field (a trough down the middle, a ridge along each crest, small ripples between), and its slope
-//     shifts what the ribbon draws: faint dust and filaments of the medium, laid in the world, so over dark space
-//     there is still something to see bent (dragged, stretched and bunched along the ridges), plus a thin glint on
-//     each crest split blue on its inner side and warm on its outer. UV.x across, UV.y world units behind the ship,
-//     COLOR.a its fade, COLOR.r the edge fade, COLOR.gb the across direction in the world (0..1 for -1..1).
-//     (Why not read the drawn screen and shift it: Godot copies the screen before transparent things are drawn, and
-//     the whole galaxy is additive, so a screen read would bend only the sky and blank the haze under the wake;
-//     it would also cost a full-screen copy each frame while folding. Bending in the galaxy's own shader costs
-//     nothing extra. The bright foam look is retired in scripts/fx/retired/wake_foam_v1.gdshader.txt.)
+// The wake as the play camera sees it coming off the ship is WakeLens (scripts/fx/wake_lens.gd), which bends the
+// finished picture. (Its ribbon drew here as mode 2, dust and a blue and warm line on each crest, until 2026-12-23.
+// The bright foam look before that is retired in scripts/fx/retired/wake_foam_v1.gdshader.txt.)
 // It all settles back as the trail ages. Places outside the trail's box skip the loop, so only the part of the galaxy
 // near the ship pays for it. Colour is the baked textures' and the instance colours'.
 shader_type spatial;
@@ -31,7 +23,7 @@ render_mode unshaded, blend_add, depth_draw_never, cull_back, fog_disabled, shad
 const int MAX_TRAIL = 64;
 
 uniform sampler2D tex : source_color, filter_linear_mipmap;
-uniform int mode = 0;                 // 0 the star billboards, 1 the flat haze layers, 2 the wake ribbon
+uniform int mode = 0;                 // 0 the star billboards, 1 the flat haze layers
 uniform float bright = 1.0;           // 0 gone, 1 as baked (dev panel "galaxy brightness")
 uniform int trail_count = 0;
 uniform vec4 trail[MAX_TRAIL];        // x, z of a place the ship passed; its age (s); its strength (speed share)
@@ -50,23 +42,10 @@ uniform float haze_bend = 1.0;        // how far the haze picture is shifted, as
 uniform float haze_size = 10200.0;    // the haze plane's side in its own units (Galaxy: HAZE_HALF x 2)
 uniform float clear = 0.4;            // retired with the foam look (unused)
 uniform vec3 tint = vec3(0.45, 0.8, 1.0); // retired with the foam look (unused)
-uniform float lens = 24.0;            // the ribbon: how far its slope shifts the medium (world units at slope 1)
-uniform float dust_gain = 1.0;        // the ribbon: brightness of the medium's dust and filaments
-uniform float glint_gain = 1.0;       // the ribbon: brightness of the crests' thin split glint
-uniform vec3 dust_col = vec3(0.55, 0.62, 0.95); // the medium's dust: a cool dim violet-blue, never white
-uniform float ribbon_base = 4.0;      // the ribbon's half-width at the stern, its growth per unit behind and its
-uniform float ribbon_spread = 180.0;  // widest: Galaxy sets these from its RIBBON_ numbers
-uniform float ribbon_wide = 230.0;
-uniform float ribbon_strength = 1.0; // the ribbon's brightness (the dev panel's wake strength)
 uniform float foam = 0.025;           // how bright the churned lane and the crests glow in the haze
 uniform vec2 near_fade = vec2(30.0, 160.0); // bulge stars above the galaxy top closer to the camera than x are gone, full past y (they rise round the ships)
 
-#include "res://scripts/fx/wake_field.gdshaderinc"
-
 varying float v_stir;
-const float SMALL_DUST = -0.7; // the small wake's dust and edge against the fold's: hardly any dust, a faint edge
-const float SMALL_GLINT = 1.6; // (1 until 2026-12-23: the edge hardly showed on a phone over black space)
-varying vec2 v_shape; // the ribbon (mode 2): UV2, its size as a share of the fold's (the small wake, Galaxy._shape) and the lens's share
 varying vec3 v_world;
 varying float v_tw; // stars: this frame's twinkle (a brightness factor near 1)
 varying vec4 v_axes; // haze: the plane's own x and z axes in the world (xz), to turn a world shift into a picture shift
@@ -77,25 +56,6 @@ float hash1(vec2 p) {
 
 vec2 hash2(vec2 p) {
 	return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453);
-}
-
-// One layer of the medium's dust: a point in some cells (`fill` of them), radius r, drawn longer by `st` along `dir`.
-// Kept at least a pixel wide (px: world units a pixel), dimmed to match, and gone where the cells shrink under a few
-// pixels, so it never shimmers far back.
-float dust(vec2 p, float cell, float r, float fill, vec2 dir, float st, float px) {
-	vec2 c = floor(p / cell);
-	float pick = hash1(c + 17.0);
-	if (pick > fill) {
-		return 0.0;
-	}
-	vec2 d = p - (c + 0.15 + 0.7 * hash2(c)) * cell;
-	float par = dot(d, dir) / (1.0 + st);
-	vec2 perp = d - dir * dot(d, dir);
-	float dist = sqrt(dot(perp, perp) + par * par);
-	float rr = max(r, px * 2.0);
-	float b = 1.0 - smoothstep(rr * 0.3, rr, dist);
-	b *= 0.4 + 0.6 * hash1(c + 3.0);
-	return b * (1.0 - smoothstep(cell * 0.06, cell * 0.14, px)); // (only where a cell spans 7+ px: no sparkle)
 }
 
 // The trail's pull on a point: shove (away from the trough and the rings), and how much trough and ring are there.
@@ -125,7 +85,6 @@ bool in_box(vec3 w) {
 
 void vertex() {
 	v_stir = 0.0;
-	v_shape = vec2(max(UV2.x, 0.05), UV2.y);
 	v_tw = 1.0;
 	v_axes = vec4(MODEL_MATRIX[0].xz, MODEL_MATRIX[2].xz);
 	if (mode != 0) {
@@ -186,64 +145,24 @@ void vertex() {
 }
 
 void fragment() {
-	if (mode == 2) {
-		// the bending itself is the lens pass over the finished picture (scripts/fx/wake_lens.gd); here only what must
-		// be there to bend over black space: fine threads of the medium's dust drawn along the flow, and a faint lens
-		// edge on each crest so the V always reads
-		vec2 w = v_world.xz; // world place: the medium stays where it is; the wake only drags it
-		vec2 side;
-		vec2 along;
-		float slope;
-		float ridge;
-		float amp;
-		float hw;
-		float ax;
-		float crest;
-		float rw;
-		wake_wave(UV, COLOR, ribbon_base * v_shape.x, ribbon_spread * v_shape.x, ribbon_wide * v_shape.x, ribbon_strength, TIME * 1.2566, side, along, slope,
-			ridge, amp, hw, ax, crest, rw);
-		float back = UV.y;
-		// read from where the wave pushed it from (across by the slope, dragged back along the ridges)
-		vec2 shift = side * slope * lens * amp + along * ridge * amp * 4.0;
-		vec2 pw = w - shift;
-		float px = max(length(fwidth(w)) * 0.7, 0.0001);
-		float st = 5.0 + clamp(abs(slope) * lens * amp * 2.0, 0.0, 6.0); // drawn out along the flow into threads
-		float dst = dust(pw + vec2(31.0, 17.0), 4.5, 0.14, 0.8, along, st, px)
-			+ 0.7 * dust(pw + vec2(-13.0, 57.0), 11.0, 0.3, 0.7, along, st, px);
-		// seen most where space is strained (the ridges, steep slopes); fading softly out past the crests
-		float strain = 0.45 + 0.8 * ridge + min(abs(slope) * lens * 0.3, 0.8);
-		float outer = 1.0 - smoothstep(crest - rw, mix(crest, hw, 0.8), ax);
-		// the small wake (no lens behind it: v_shape.y, the lens's share, is 0) carries its dust and edge brighter
-		float small = 1.0 - v_shape.y;
-		vec3 medium = dust_col * min(dst * strain, 1.0) * 0.16 * outer * amp * dust_gain * (1.0 + SMALL_DUST * small)
-			/ pow(max(v_shape.x, 1.0), 1.5); // (a wave wider than a fold's, a highliner's, is a swell that bends, hardly any dust)
-		// the lens edge: a thin broken line on each crest, blue on its inner side and warm on its outer
-		float th = max(0.8 + back * 0.02, px * 2.0); // (never under 2 px: thinner lines shimmer)
-		float gb = exp(-pow((ax - (crest - th * 0.9)) / th, 2.0));
-		float gw = exp(-pow((ax - (crest + th * 0.9)) / th, 2.0));
-		float brk = smoothstep(0.25, 0.7, texture(tex, w * 0.035).r);
-		float gl = 0.3 * amp * glint_gain * (0.4 + 0.6 * brk) / (1.0 + back * 0.004) * (1.0 + SMALL_GLINT * small) / sqrt(max(v_shape.x, 1.0));
-		ALBEDO = medium + (vec3(0.3, 0.5, 1.0) * gb + vec3(1.0, 0.62, 0.32) * gw) * gl;
-	} else {
-		vec2 uv = UV;
-		if (mode == 1 && in_box(v_world)) {
-			vec2 shove;
-			float tr;
-			float rg;
-			stir_at(v_world.xz, exp(-(top_y - v_world.y) / depth_fall), shove, tr, rg);
-			// the picture read from where the wake pushed it from (the stars' push and swirl, turned into the plane's
-			// own picture units), so the haze slides and ripples aside rather than glowing
-			vec2 o = (shove + vec2(-shove.y, shove.x) * 0.25) * push * haze_bend;
-			uv -= inverse(mat2(v_axes.xy, v_axes.zw)) * o / haze_size;
-		}
-		vec3 g = texture(tex, uv).rgb;
-		vec3 c = COLOR.rgb * g;
-		if (mode == 0) {
-			c = c * (1.0 + v_stir * glow_gain) * v_tw;
-			if (v_world.y > top_y) { // only the bulge above the top: the disc under the ships stays as it was
-				c *= smoothstep(near_fade.x, near_fade.y, length(v_world - CAMERA_POSITION_WORLD));
-			}
-		}
-		ALBEDO = c * bright;
+	vec2 uv = UV;
+	if (mode == 1 && in_box(v_world)) {
+		vec2 shove;
+		float tr;
+		float rg;
+		stir_at(v_world.xz, exp(-(top_y - v_world.y) / depth_fall), shove, tr, rg);
+		// the picture read from where the wake pushed it from (the stars' push and swirl, turned into the plane's
+		// own picture units), so the haze slides and ripples aside rather than glowing
+		vec2 o = (shove + vec2(-shove.y, shove.x) * 0.25) * push * haze_bend;
+		uv -= inverse(mat2(v_axes.xy, v_axes.zw)) * o / haze_size;
 	}
+	vec3 g = texture(tex, uv).rgb;
+	vec3 c = COLOR.rgb * g;
+	if (mode == 0) {
+		c = c * (1.0 + v_stir * glow_gain) * v_tw;
+		if (v_world.y > top_y) { // only the bulge above the top: the disc under the ships stays as it was
+			c *= smoothstep(near_fade.x, near_fade.y, length(v_world - CAMERA_POSITION_WORLD));
+		}
+	}
+	ALBEDO = c * bright;
 }

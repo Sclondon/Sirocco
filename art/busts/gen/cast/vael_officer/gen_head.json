@@ -1,0 +1,58 @@
+{
+ "views": [
+  {
+   "img": "art\\busts\\gen\\cast\\vael_officer/shade_head/front.png",
+   "cam": [
+    0,
+    -1,
+    0
+   ],
+   "axis": 0,
+   "c0": 427.0,
+   "c1": 2950.6007320800536,
+   "r0": 1725.5555555555557,
+   "r1": -2985.1851851851857
+  },
+  {
+   "img": "art\\busts\\gen\\cast\\vael_officer/shade_head/left.png",
+   "cam": [
+    1,
+    0,
+    0
+   ],
+   "axis": 1,
+   "c0": 429.0,
+   "c1": 2967.9804993177368,
+   "r0": 1725.5555555555557,
+   "r1": -2985.1851851851857
+  },
+  {
+   "img": "art\\busts\\gen\\cast\\vael_officer/shade_head/back.png",
+   "cam": [
+    0,
+    1,
+    0
+   ],
+   "axis": 0,
+   "c0": 427.0,
+   "c1": -2950.6007320800536,
+   "r0": 1725.5555555555557,
+   "r1": -2985.1851851851857
+  },
+  {
+   "img": "art\\busts\\gen\\cast\\vael_officer/shade_head/right.png",
+   "cam": [
+    -1,
+    0,
+    0
+   ],
+   "axis": 1,
+   "c0": 429.0,
+   "c1": -2967.9804993177368,
+   "r0": 1725.5555555555557,
+   "r1": -2985.1851851851857
+  }
+ ],
+ "mirrored": true,
+ "line": 0.4323
+}

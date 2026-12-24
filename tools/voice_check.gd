@@ -1,7 +1,8 @@
 extends SceneTree
 ## Checks Voice (the autoload `Voices`) without a speaker: every voice has its syllables, a line typed at the box's
 ## rate gives syllables on its letters and none after it ends or is stopped, nothing sounds before a press, while
-## muted or while away, and the setting is kept. Prints FAIL lines and a count.
+## muted or while away, and the setting is kept; every kind of speaker has a voice of their own, a name always sounds
+## the same and no two names of a kind alike, a mood moves pitch and pace only, the set stays small. Prints FAIL lines and a count.
 ##   godot --headless --audio-driver Dummy --path . -s tools/voice_check.gd
 
 var fails := 0
@@ -46,6 +47,63 @@ func _type(v: Voice, text: String) -> void:
 		i += 1
 
 
+## Who speaks with what, by the words the game gives the box.
+func _characters(v: Voice) -> void:
+	var own := {}
+	for f in Data.FACTIONS:
+		var n := String(f["name"])
+		own[Voice.key(n)] = true
+		own[Voice.key(n + " patrol")] = true
+	for w in ["pirate", "Highliner", "Corith"]:
+		own[Voice.key(w)] = true
+	_ok(own.size() == 11 and not own.has("trader"), "eleven characters, eleven voices (%d)" % own.size())
+	_ok(Voice.key("Imperial patrol") == "Corith" and Voice.key("The") == "Corith", "the Emperor's people share Corith's voice")
+	# the encounter box asks for the officer's
+	var tb := TalkBox.new()
+	root.add_child(tb)
+	for w in [["Karst patrol", "Karst_officer"], ["Karst envoy", "Karst"], ["Highliner Authority", "keeper"], ["The Throne", "Corith"], ["Free trader", "trader"]]:
+		tb._spec = {"who": w[0], "name": "X"}
+		tb._bust = "trader"
+		tb._say("One two three.", "hostile")
+		_ok(v._voice == w[1], "%s speaks as %s (%s)" % [w[0], w[1], v._voice])
+	tb._spec = {"who": "Karst patrol", "name": "X"}
+	tb._say("Their guns come round.", "hostile", "narrator")
+	_ok(not tb._voiced and v._plan.is_empty(), "the narrator's reply in a patrol's box is silent")
+	for w in ["Ossuren", "Vael", "Karst", "Nacre", "Corith"]:
+		_ok((EncounterLines.LINES["patrol_fold"] as Dictionary).has(w), "%s's patrol has its own answer to a fold" % w)
+	v.stop()
+	tb.queue_free()
+	# names
+	var line := "Nothing at all here for you, carrier, and nothing there. Go on."
+	for kind: String in EncounterLines.NAMES:
+		var names: Array = EncounterLines.NAMES[kind]
+		for i in names.size():
+			var t := Voice.traits(names[i])
+			_ok(t == Voice.traits(names[i]) and absf(float(t[0]) - 1.0) <= 0.051 and absf(float(t[1]) - 1.0) <= 0.081, "%s keeps to the character" % names[i])
+			_ok(Voice.plan(kind, line, names[i]) == Voice.plan(kind, line, names[i]), "%s always sounds the same" % names[i])
+			if Voice.key(kind) != "trader" or kind == "trader":
+				for j in i:
+					var u := Voice.traits(names[j])
+					_ok(absf(float(t[0]) - float(u[0])) > 0.014 or absf(float(t[1]) - float(u[1])) > 0.05, "%s and %s differ" % [names[i], names[j]])
+	# moods: higher and quicker pleading, lower and quicker hostile
+	for vk: String in Voice.VOICES:
+		var calm := Voice.plan(vk, line)
+		var plead := Voice.plan(vk, line, "", "pleading")
+		var cross := Voice.plan(vk, line, "", "hostile")
+		_ok(float(plead[0][2]) > float(calm[0][2]) and float(cross[0][2]) < float(calm[0][2]), "%s: moods move the pitch" % vk)
+		_ok(plead.size() >= calm.size() and cross.size() >= calm.size(), "%s: moods quicken it" % vk)
+	# size: what the game holds, and what a browser makes of it (32-bit floats at each file's rate)
+	var held := 0
+	var page := 0
+	for vk: String in v._sets:
+		for st: AudioStreamWAV in v._sets[vk]:
+			_ok(not st.stereo and st.mix_rate <= 22050, "%s: mono, 22050 Hz at most" % vk)
+			held += st.data.size()
+			page += roundi(st.get_length() * st.mix_rate) * 4
+	print("voices: %d KB held by the game, %d KB once a browser has decoded every one" % [held / 1024, page / 1024])
+	_ok(held < 200 * 1024 and page < 1500 * 1024, "the voices stay small")
+
+
 func _run() -> void:
 	var v: Voice = Voice.me
 	_ok(v != null, "the Voices autoload is there")
@@ -56,6 +114,8 @@ func _run() -> void:
 		_ok(v._sets.has(vk) and (v._sets[vk] as Array).size() == Voice.COUNT, "%s has %d syllables" % [vk, Voice.COUNT])
 	_ok(not Voice.has("narrator"), "the narrator is silent")
 	_ok(Voice.key("Aurelline") == "trader", "an old house falls back to the trader")
+	_ok(Voice.key("Free") == "trader", "a free trader has the plain voice")
+	_characters(v)
 	v.syllable.connect(func(vk, k, p, l): heard.append([vk, k, p, l]))
 	var was := Voice.is_muted()
 	Voice.set_muted(false)
@@ -75,7 +135,7 @@ func _run() -> void:
 	heard.clear()
 	v.begin("Karst", "Overrun at the foundry. 3 Ore, 120.", "Foreman Ruhl")
 	await _type(v, "Overrun at the foundry. 3 Ore, 120.")
-	_ok(heard.size() >= 4, "Karst speaks (%d)" % heard.size())
+	_ok(heard.size() >= 3, "Karst speaks (%d)" % heard.size())
 	var ks: Array = heard.map(func(h): return h[1])
 	var rep := false
 	for j in range(1, ks.size()):

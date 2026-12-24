@@ -771,17 +771,18 @@ const CARRIER_SCALE := 2.5
 const HULLS := [
 	{"name": "Drifter", "model": "dune_ship", "size": 6.0, "hold": 20, "tank": 10, "hull": 100, "speed": 40, "guns": 10, "price": 1500, "class": "basic",
 		"engine": {"style": "flare", "col": Color(1.0, 0.55, 0.16), "core": Color(1.0, 0.9, 0.6), "size": 0.28, "len": 3.2,
-			"nozzles": [Vector3(-0.77, 0.3, 2.8), Vector3(0.77, 0.3, 2.8), Vector3(-0.77, -0.33, 2.8), Vector3(0.77, -0.33, 2.8)]}},
+			"nozzles": [Vector3(-0.8, 0.37, 2.86), Vector3(0.8, 0.37, 2.86), Vector3(-0.79, -0.37, 2.78), Vector3(0.79, -0.37, 2.78)]}},
 	{"name": "Mantle", "model": "flying_wing_dropship", "size": 7.0, "bay": 2, "hold": 40, "tank": 12, "hull": 100, "speed": 38, "guns": 8, "price": 1500, "class": "basic",
 		"engine": {"style": "jet", "col": Color(0.2, 1.0, 0.6), "core": Color(0.85, 1.0, 0.9), "size": 0.32, "len": 4.5,
-			"nozzles": [Vector3(-0.96, 0.08, 2.4), Vector3(0.96, 0.08, 2.4)]}},
+			"nozzles": [Vector3(-1.05, 0.13, 2.62), Vector3(1.05, 0.13, 2.62)]}},
 	{"name": "Lancer", "model": "twin_hull_gunship", "size": 7.0, "hold": 26, "tank": 10, "hull": 120, "speed": 42, "guns": 18, "price": 1500, "class": "basic",
 		"engine": {"style": "pulse", "col": Color(0.85, 0.3, 1.0), "core": Color(1.0, 0.85, 1.0), "size": 0.3, "len": 4.2,
-			"nozzles": [Vector3(-1.05, 0.38, 3.35), Vector3(1.05, 0.38, 3.35), Vector3(-1.05, -0.43, 3.35), Vector3(1.05, -0.43, 3.35)]}},
+			"nozzles": [Vector3(-1.1, 0.32, 3.38), Vector3(1.1, 0.32, 3.38), Vector3(-1.09, -0.49, 3.29), Vector3(1.09, -0.49, 3.29)]}},
 	{"name": "Barge", "model": "monolith_cruiser", "size": 14.0, "bay": 6, "hold": 75, "tank": 24, "hull": 200, "speed": 30, "guns": 8, "price": 12000, "class": "big",
 		# it flies standing (fin up, 14 m tall, 5.1 m long): the three big nozzles down the rear face's lower half
-		"engine": {"style": "flare", "col": Color(1.0, 0.36, 0.08), "core": Color(1.0, 0.8, 0.45), "size": 0.5, "len": 6.5,
-			"nozzles": [Vector3(0.0, -1.0, 2.6), Vector3(0.0, -2.5, 2.6), Vector3(0.0, -4.2, 2.6)]}},
+		"engine": {"style": "flare", "col": Color(1.0, 0.36, 0.08), "core": Color(1.0, 0.8, 0.45), "size": 0.44, "len": 6.5,
+			"nozzles": [Vector3(0.0, -1.25, 2.6), Vector3(0.0, -2.89, 2.6), Vector3(0.0, -4.33, 2.36)]},
+		"bays": [Vector3(0.25, -5.6, -1.9)]}, # (under the prow: the grey door)
 	# RETIRED from the shipyard (2026-12-21): the Wheel's model is now the gates' long tube (scripts/gates.gd). The row
 	# stays, so hull numbers (RunState.kind) keep their places; for_sale() skips it.
 	{"name": "Wheel", "retired": true, "model": "spacing_guild", "size": 13.0, "hold": 90, "tank": 24, "hull": 150, "speed": 32, "guns": 10, "price": 8500,
@@ -789,10 +790,12 @@ const HULLS := [
 			"ring": 4.8, "nozzles": [Vector3(0.0, 0.0, 35.0)]}},
 	{"name": "Veil", "model": "bene_gesserit", "size": 6.5, "hold": 22, "tank": 12, "hull": 80, "speed": 52, "guns": 12, "price": 1500, "class": "basic",
 		"engine": {"style": "jet", "col": Color(0.3, 0.55, 1.0), "core": Color(0.9, 0.95, 1.0), "size": 0.2, "len": 6.0,
-			"nozzles": [Vector3(0.0, -0.1, 3.15)]}},
+			"nozzles": [Vector3(0.0, -0.07, 3.0)]}},
 	{"name": "Regent", "model": "imperial", "size": 9.0, "bay": 4, "hold": 55, "tank": 18, "hull": 200, "speed": 50, "guns": 16, "price": 16000, "class": "big",
 		"engine": {"style": "jet", "col": Color(1.0, 0.85, 0.5), "core": Color(1.0, 1.0, 0.92), "size": 0.34, "len": 5.0,
-			"nozzles": [Vector3(-0.92, 0.46, 4.4), Vector3(0.92, 0.46, 4.4), Vector3(-0.92, -0.92, 4.4), Vector3(0.92, -0.92, 4.4)]}},
+			"nozzles": [Vector3(-1.33, -0.08, 4.35), Vector3(1.33, -0.08, 4.35), Vector3(-1.33, -1.41, 4.35), Vector3(1.33, -1.41, 4.35)]},
+		# where fighters come out and go in (Wing; the starboard side, model metres): the four bays along each flank
+		"bays": [Vector3(1.8, -0.74, -0.35), Vector3(1.8, -0.74, -1.15), Vector3(1.8, -0.74, 0.73), Vector3(1.8, -0.74, -2.08)]},
 	# HOUSE SHIPS as hulls (the user, 2026-12-23: "You should also be able ro use your planers ship as an option, ans
 	# unlock it if you win with jt"): one per start planet, its house's design (HOUSE_SHIPS), comparable with the basic
 	# four (Drifter's numbers, one lean each that fits its house). "class": "house", "house": the system it is from.
@@ -868,7 +871,7 @@ const PIRATE_MODEL := "harkonnen"
 # the pirates' engines: harsh scarlet, four round nozzles (pushed toward orange 2026-12-23 so Karst's crimson fleet lights
 # are not taken for pirates: was 1.0, 0.16, 0.08)
 const PIRATE_ENGINE := {"style": "jet", "col": Color(1.0, 0.26, 0.04), "core": Color(1.0, 0.72, 0.45), "size": 0.4, "len": 4.0,
-	"nozzles": [Vector3(-1.03, 0.69, 3.9), Vector3(1.03, 0.69, 3.9), Vector3(-1.03, -0.69, 3.9), Vector3(1.03, -0.69, 3.9)]}
+	"nozzles": [Vector3(-1.21, 0.68, 3.86), Vector3(1.21, 0.68, 3.86), Vector3(-1.21, -0.8, 3.86), Vector3(1.21, -0.8, 3.86)]}
 const TRADER_MODELS := ["flying_wing_dropship", "twin_hull_gunship", "imperial"]
 # The carriers' fighters (scripts/wing.gd). Shared numbers here; each kind's model is assets/models/fighters/<kind>.glb
 # (tools/build_fighter.py, from art/concept/fighters/01_carrier_fighters.png), drawn `scale` times its size (3-5 m).

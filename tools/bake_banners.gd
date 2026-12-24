@@ -7,6 +7,7 @@ extends SceneTree
 ## (dirt, a frayed edge). Folds and sway are the mesh's (PortBanner), not painted.
 ##   faction_0..3 (GoodsCard.SUITS: Ossuren ribs and dunes, Vael drops, Karst furnace plates, Nacre shells), the
 ##   emperor (sun rays, ivory and gold), nobody (plain undyed), want (dark with gold; the card is drawn live on it).
+##   The factions and the Emperor carry their crest (assets/ui/logos/logos.png, tools/bake_logos.gd) on a darkened field.
 ## Our own art, painted per texel (no window needed). Writes assets/ui/banners/<name>.png; they import as plain Images
 ## (importer="image") and PortBanner mipmaps them in code.
 ##   "$G" --headless --path . -s res://tools/bake_banners.gd   then   "$G" --headless --path . --import
@@ -20,7 +21,8 @@ const OUT := "res://assets/ui/banners"
 
 var noise := FastNoiseLite.new()
 var fine := FastNoiseLite.new()
-var cards: Image
+var logos: Image
+const CREST := 150.0 # the crest's square on the cloth, in texels (its frame is taller than wide: ~120 across)
 
 
 func _initialize() -> void:
@@ -28,7 +30,8 @@ func _initialize() -> void:
 	noise.frequency = 0.012
 	fine.seed = 23
 	fine.frequency = 0.09
-	cards = Image.load_from_file(ProjectSettings.globalize_path("res://assets/ui/cards/cards.png"))
+	logos = Image.load_from_file(ProjectSettings.globalize_path(GoodsCard.LOGO_PATH))
+	logos.convert(Image.FORMAT_RGBA8)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	for k in 4:
 		var row: Dictionary = GoodsCard.SUITS[k]
@@ -101,7 +104,9 @@ func _bake(name: String, cloth: Color, metal: Color, kind: int) -> void:
 				c = metal.darkened(0.1)
 			# the roundel with the emblem (or the place for the want card)
 			var de := Vector2(fx, fy).distance_to(em_c)
-			if kind != 6 and kind != 5:
+			if kind <= 4:
+				pass # (the crest brings its own frame and dark field)
+			elif kind != 6 and kind != 5:
 				if de < em_r:
 					c = cloth.darkened(0.45).lerp(cloth, smoothstep(em_r * 0.2, em_r, de) * 0.4)
 				if absf(de - em_r) < 3.0:
@@ -130,10 +135,8 @@ func _bake(name: String, cloth: Color, metal: Color, kind: int) -> void:
 			if d < 2.5 and fray > 0.3:
 				a *= 0.0 if d < 1.5 else 0.5
 			img.set_pixel(x, y, Color(c.r, c.g, c.b, a))
-	if kind <= 3:
-		_emblem(img, GoodsCard.emblem_rect(kind), em_c, em_r * 1.45)
-	elif kind == 4:
-		_sun(img, em_c, em_r * 0.72, metal)
+	if kind <= 4: # the faction's crest (the Emperor's for kind 4), from the logos
+		_emblem(img, logos.get_region(GoodsCard.crest_rect(kind)), em_c, CREST)
 	_tassel(img, metal)
 	img.save_png(ProjectSettings.globalize_path("%s/%s.png" % [OUT, name]))
 	print("BANNER ", name)
@@ -197,9 +200,8 @@ func _pattern(kind: int, x: float, y: float, em: Vector2) -> float:
 	return 0.0
 
 
-## The faction's engraved emblem from the cards atlas, laid on the roundel.
-func _emblem(img: Image, r: Rect2i, c: Vector2, size: float) -> void:
-	var em := cards.get_region(r)
+## A picture (the crest) laid on the cloth, size texels across, centred on c.
+func _emblem(img: Image, em: Image, c: Vector2, size: float) -> void:
 	em.resize(int(size), int(size), Image.INTERPOLATE_LANCZOS)
 	var o := Vector2i(c - Vector2(size, size) * 0.5)
 	for y in em.get_height():
