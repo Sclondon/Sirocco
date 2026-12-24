@@ -70,6 +70,13 @@ const LINES := {
 		"Ossuren": ["Ossuren will remember that"], "Vael": ["Vael noted your run"],
 		"Karst": ["Karst logged your run"], "Nacre": ["Nacre saw you run"],
 	},
+	"patrol_fold": {
+		"Ossuren": ["Run, then. The road is long.", "The road will bring you back."],
+		"Vael": ["Gone under. You'll surface.", "The current will find you."],
+		"Karst": ["Target lost. Logged.", "Coward. Noted."],
+		"Nacre": ["Leaving so soon, darling?", "How rude. We weren't finished."],
+		"Corith": ["The Throne is patient.", "Noted. There is nowhere far enough."],
+	},
 	"patrol_fight": {"narrator":["Their guns come round.", "They break formation to attack."]},
 	# ---- the start: a word from your side (Main.start_run)
 	"oath": {

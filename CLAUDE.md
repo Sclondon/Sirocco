@@ -794,7 +794,7 @@ regeneration (`git checkout -- <file>`, then `--import`).
       refusals hostile, standing for traders (`Main.mood_of`), envoys friendly, the robbed trader's plea pleading.
     - The encounter box calls `begin` / `shown(n)` (a letter counts when its rune appears) / `stop`, and rests
       `Voice.pause_after(c)` at commas and stops; `say()` is for lines that show whole (the plea card). `syllable`
-      fires for mouths, muted or not. The narrator is silent.
+      fires for mouths, muted or not. The narrator is silent, also when a choice's reply is theirs (`"by": "narrator"`).
     - **To change one**: edit `CAST` or `VOICES`, `render_voices.py render --only=<voice>`, `--import`, then
       `tools/voice_lines.gd` and `render_voices.py measure` (its header has the commands): pitch, rate, brightness,
       noise, attack, level, the distance between every two voices, and whether every line under every name and mood

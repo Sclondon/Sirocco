@@ -462,7 +462,7 @@ func _take(o: Dictionary, instant := false) -> void:
 	if reply == "":
 		_close(instant)
 		return
-	_say(reply, String(o.get("mood", _spec.get("mood", ""))))
+	_say(reply, String(o.get("mood", _spec.get("mood", ""))), String(o.get("by", "")))
 	_reply_t = REPLY_TIME
 
 
@@ -495,7 +495,8 @@ func _finish_close() -> void:
 
 
 ## mood: "hostile", "friendly", "pleading" or "" (Voice.MOODS): spec.mood for the box, a choice's own for its reply.
-func _say(s: String, mood := "") -> void:
+## by: "narrator" for a reply the narrator tells (a choice's `by`): silent, whoever the box is with.
+func _say(s: String, mood := "", by := "") -> void:
 	_text.text = s
 	_shown = 0.0
 	_rest = 0.0
@@ -507,6 +508,8 @@ func _say(s: String, mood := "") -> void:
 	var who := String(_spec.get("who", ""))
 	if _bust not in ["", "pirate"] and who.ends_with(" patrol"): # (an officer has their own voice, as their own model)
 		v = who
+	if by == "narrator":
+		v = ""
 	if Voice.me != null and Voice.has(v):
 		Voice.me.begin(v, s, String(_spec.get("name", "")), mood)
 		_voiced = true

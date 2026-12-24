@@ -66,6 +66,11 @@ func _characters(v: Voice) -> void:
 		tb._bust = "trader"
 		tb._say("One two three.", "hostile")
 		_ok(v._voice == w[1], "%s speaks as %s (%s)" % [w[0], w[1], v._voice])
+	tb._spec = {"who": "Karst patrol", "name": "X"}
+	tb._say("Their guns come round.", "hostile", "narrator")
+	_ok(not tb._voiced and v._plan.is_empty(), "the narrator's reply in a patrol's box is silent")
+	for w in ["Ossuren", "Vael", "Karst", "Nacre", "Corith"]:
+		_ok((EncounterLines.LINES["patrol_fold"] as Dictionary).has(w), "%s's patrol has its own answer to a fold" % w)
 	v.stop()
 	tb.queue_free()
 	# names
