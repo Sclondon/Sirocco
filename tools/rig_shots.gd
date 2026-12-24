@@ -130,6 +130,11 @@ func _run() -> void:
 			await _film(1.8)
 			main.wing.recall()
 			await _film(2.2)
+		"fire":
+			main.hud.fire_btn.held = true
+			await _film(1.6)
+			main.hud.fire_btn.held = false
+			await _film(0.7)
 		"land":
 			var p := 0
 			main.ship.position = Data.planet_pos(p) + Vector3(0, 0, 1) * (Data.planet_radius(p) + 30.0)

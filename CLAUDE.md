@@ -598,6 +598,10 @@ regeneration (`git checkout -- <file>`, then `--import`).
     `tools/build_drifter.py`, `bake_drifter.py`, `drifter_far.py`; sources `art/ship/fleet/dune_ship/v5/`. Fins and
     engine mouths steer, the side hulls part with lit louvres in a fold, fins snap in a dash, belly doors and three legs land it.
     The sheet's top and side views disagree by up to 30 px (chevron, aft corner): the model takes the middle.
+  - **Lancer** (`lancer`, sheet 04; 8,650 triangles, 24 parts): sources `art/ship/fleet/twin_hull_gunship/v2/`. Moves as the
+    Drifter's, and: the side hulls slide out along lit beams in a fold, the rotary guns come out of their wells and spin
+    while you fire (channel `fire`), the light guns kick (`recoil`), four legs. The top view draws it 10% wider than the
+    front: the model keeps the front's width (the old model's).
   - **Mantle** (`mantle`, sheet 03; 5,094 triangles, 18 parts; before `flying_wing_dropship.glb`): `tools/build_mantle.py`,
     `bake_mantle.py`; sources `art/ship/fleet/flying_wing_dropship/v2/`. The outer wings fold down along the seam drawn across
     them in a fold and flex in a turn, the grey flaps roll it, the scoops over the engines open with power, two cargo doors a
