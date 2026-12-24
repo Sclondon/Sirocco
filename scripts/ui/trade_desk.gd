@@ -30,9 +30,13 @@ const SHINE := {"ceramic": 0.12, "bronze": 0.6, "glass": 0.8, "felt": 0.0}
 const FRONT := ["KeyTrade", "TradeTrim", "Claws"]
 const ROUND := {"KeyLeave": 3, "KeyAccept": 4, "KeySets": 5, "KeySort": 6} # own views (render layers)
 const PAGE_KEYS := ["KeyTrade", "KeyYard", "KeyShips"] # by PortUI's tab number
-## (desk_*: a190's inlays, DeskGlyphs, from the user's approved set; leave keeps its arrow)
-const SYMBOLS := {"KeyYard": "desk_yard", "KeyTrade": "desk_trade", "KeyShips": "desk_ships", "KeyLeave": "leave", "KeyAccept": "desk_accept"}
-const SYMBOL_K := {"KeyTrade": 0.74, "KeyYard": 0.66, "KeyShips": 0.66, "KeyLeave": 0.4, "KeyAccept": 0.48} # m across
+## The keys' medallions (DeskMedal, cut whole from the user's approved picture; leave keeps its arrow on a blank one)
+const SYMBOLS := {"KeyYard": "yard", "KeyTrade": "trade", "KeyShips": "ships", "KeyLeave": "blank", "KeyAccept": "accept"}
+## Medallion sides in metres on the page keys (as big as each key allows); the round keys' medallions are their faces,
+## the frame on the key's bronze rim (medal_side)
+const SYMBOL_K := {"KeyTrade": 1.05, "KeyYard": 1.15, "KeyShips": 1.15}
+const ROUND_RIM := 0.085 # m: a round key's bronze rim past its glass (tools/build_trade_desk.py round_key)
+const OFF_K := 0.62 # brightness of a medallion not lit (the page keys not open, accept with no deal)
 const TEAL := Color(0.45, 0.97, 0.87)
 const LAMP_ON := Color(1.0, 0.62, 0.25)
 const LAMP_FREE := Color(0.12, 0.28, 0.25)
@@ -74,7 +78,7 @@ var _mats := {} # mesh name -> [ShaderMaterial] (own ones for keys and lamps)
 var _parts := {} # mesh name -> MeshInstance3D
 var _home := {} # mesh name -> its rest position
 var _pressed := ""
-var _icons := {} # key -> Icon
+var _icons := {} # key -> DeskMedal
 var _bare := {} # keys shown dark with no symbol (key_bare)
 var _glow: Control # the lit page key's soft glow under its symbol
 var _labels := {} # glass name -> [Label, Icon]
@@ -231,8 +235,7 @@ func _make_marks() -> void:
 	_glow.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_glow)
 	for k in SYMBOLS:
-		var ic := Icon.make(SYMBOLS[k], 54.0, TEAL)
-		ic.mouse_filter = MOUSE_FILTER_IGNORE
+		var ic := DeskMedal.make(SYMBOLS[k], "leave" if k == "KeyLeave" else "")
 		add_child(ic)
 		_icons[k] = ic
 	for g in layout["glass"]:
@@ -554,7 +557,7 @@ func accept_lit(on: bool) -> void:
 	for m: ShaderMaterial in _mats.get("KeyAccept", []):
 		m.set_shader_parameter(&"glow", Vector3(c.r, c.g, c.b))
 	if _icons.has("KeyAccept"):
-		_icons["KeyAccept"].modulate = Color(1, 1, 1, 1.0 if on else 0.6)
+		_icons["KeyAccept"].modulate = Color.WHITE if on else Color(OFF_K, OFF_K, OFF_K)
 	_redraw()
 
 
@@ -642,6 +645,13 @@ func _top0() -> float:
 
 func _portrait_u() -> float:
 	return size.x / _width() if size.x > 0.0 else 100.0
+
+
+## A key's medallion side in canvas units: a round key's frame on its bronze rim, a page key's by SYMBOL_K.
+func medal_side(k: String) -> float:
+	if layout["round"].has(k):
+		return DeskMedal.side_for_frame((float(layout["round"][k][2]) + ROUND_RIM) * _key_u(k))
+	return float(SYMBOL_K.get(k, 0.6)) * _key_u(k)
 
 
 func _key_u(k: String) -> float:
@@ -754,13 +764,14 @@ func _stretch_tray() -> void:
 
 func _place_marks() -> void:
 	for k in _icons:
-		var ic: Icon = _icons[k]
+		var ic: DeskMedal = _icons[k]
 		var on: bool = (not _round_at.has(k) or _round_at[k] != Vector2.INF) and not _bare.has(k)
 		ic.visible = on
 		if not on:
 			continue
-		var s := float(SYMBOL_K[k]) * _key_u(k)
+		var s := medal_side(k)
 		var at := symbol_at(k) + (Vector2(0, SINK * _key_u(k) * 0.5) if _pressed == k else Vector2.ZERO)
+		ic.self_modulate = Color(0.82, 0.82, 0.82) if _pressed == k else Color.WHITE
 		ic.custom_minimum_size = Vector2.ZERO
 		ic.size = Vector2(s, s)
 		ic.position = at - Vector2(s, s) * 0.5
@@ -801,11 +812,11 @@ func _light_keys() -> void:
 		for m: ShaderMaterial in _mats.get(k, []):
 			m.set_shader_parameter(&"glow", Vector3(c.r, c.g, c.b))
 		if _icons.has(k):
-			_icons[k].modulate = Color(1, 1, 1, 1.0 if k == lit else 0.72)
+			_icons[k].modulate = Color.WHITE if k == lit else Color(OFF_K, OFF_K, OFF_K)
 	_glow.visible = _icons.has(lit) and not _bare.has(lit)
 	if _icons.has(lit):
-		var ic: Icon = _icons[lit]
-		var s := ic.size.x * 1.5
+		var ic: DeskMedal = _icons[lit]
+		var s := ic.size.x * 1.35
 		_glow.position = ic.position + ic.size * 0.5 - Vector2(s, s) * 0.5
 		_glow.size = Vector2(s, s)
 	_redraw()

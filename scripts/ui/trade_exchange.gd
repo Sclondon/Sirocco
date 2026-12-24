@@ -224,6 +224,10 @@ var _join_todo: Array = [] # hand indices still to work out (_step_joins)
 var _join_next := {}
 var _join_flash := {} # table index -> colour: the joined table cards flashing after a deal
 var _flash_t := -1.0 # 0..1 through JOIN_FLASH, -1 off
+var _cov := {} # card instance id -> its model shown 0..1 (covered by a card over it: shrinks out, _place_models)
+var _cov_at := 0
+var _placed := {} # stage slot -> the card its model stands on this frame (tools/holo_cover_check.gd)
+const COVER_RATE := 9.0 # per s: a covered model is gone in ~0.11 s, back as quickly
 # Pending cards lie on the other side of the line at once (the user, 2026-12-23: "The cards should move to other side
 # before you click check"): places as {r: Rect2, z, tilt, covered, whole}, r in the units of the side they lie on
 var _sold_rect := {} # hand index -> its place in the sold row, in _table's units
@@ -2454,9 +2458,42 @@ func _flying_to(t: Control) -> bool:
 
 ## Holograms stand only in cards seen whole: every table card, the hand cards not overlapped, a pulled
 ## card and cards in flight. Each takes a free stage slot of its good (COPIES each).
+## Is canvas point at under a card drawn over card c (any card, a flying one too)?
+func _covered_at(c: GoodsCard, at: Vector2) -> bool:
+	var cz := _draw_z(c)
+	for o: GoodsCard in _hcards + _tcards:
+		if o != c and o.visible and o.is_visible_in_tree() and o.modulate.a >= 0.3:
+			var oz := _draw_z(o)
+			if (oz > cz or (oz == cz and o.is_greater_than(c))) and _canvas_box(o, Rect2(Vector2.ZERO, o.size)).has_point(at):
+				return true
+	return false
+
+
+## A canvas item's z as drawn: its own z plus its parents' while relative (equal z: later in the tree is drawn later).
+static func _draw_z(c: CanvasItem) -> int:
+	var z := 0
+	var n: Node = c
+	while n is CanvasItem:
+		z += (n as CanvasItem).z_index
+		if not (n as CanvasItem).z_as_relative:
+			break
+		n = n.get_parent()
+	return z
+
+
+## Rect r in control c's own units as a box on the canvas (turned cards: the box round them).
+static func _canvas_box(c: Control, r: Rect2) -> Rect2:
+	var xf := c.get_global_transform()
+	var b := Rect2(xf * r.position, Vector2.ZERO)
+	for p: Vector2 in [Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]:
+		b = b.expand(xf * p)
+	return b
+
+
 func _place_models() -> void:
 	var inv := _stage.get_global_transform().affine_inverse()
 	var used := {}
+	_placed.clear()
 	var want: Array = []
 	for i in _table_sig.size():
 		if i < _tcards.size() and _tcards[i].visible and bool(_tcards[i].get_meta("whole", true)):
@@ -2471,21 +2508,61 @@ func _place_models() -> void:
 			want.append(_hcards[top])
 	for f in _fly:
 		want.append(f["card"])
+	var cards: Array = [] # every card drawn, with its draw order and canvas box (what may cover a model)
+	for t: GoodsCard in _hcards + _tcards:
+		if t.visible and t.is_visible_in_tree() and t.modulate.a >= 0.3:
+			cards.append([t, _draw_z(t), _canvas_box(t, Rect2(Vector2.ZERO, t.size))])
+	for f in _fly:
+		var fc: GoodsCard = f["card"]
+		if fc.is_visible_in_tree() and fc.modulate.a >= 0.3:
+			cards.append([fc, _draw_z(fc), _canvas_box(fc, Rect2(Vector2.ZERO, fc.size))])
+	var now := Time.get_ticks_msec()
+	var dt := clampf((now - _cov_at) / 1000.0, 0.0, 0.1)
+	_cov_at = now
+	var seen := {}
 	for c: GoodsCard in want:
 		if c.modulate.a < 0.05 or not c.is_visible_in_tree():
 			continue
+		var xf := c.get_global_transform()
+		var spot: Array = c.model_spot()
+		# shown only while no card drawn over this one lies over the model itself (a card over its foot or edge is fine);
+		# covered, it shrinks out quickly and grows back when clear (the user, 2026-12-24: "The planets cards models show
+		# through on top of the cards im selling")
+		var s: float = spot[1]
+		var mc: Vector2 = spot[0]
+		var mr := _canvas_box(c, Rect2(mc - Vector2(s * 0.42, s * 0.52), Vector2(s * 0.84, s * 0.9)))
+		var cz := _draw_z(c)
+		var hid := false
+		for e: Array in cards:
+			var o: GoodsCard = e[0]
+			if o == c:
+				continue
+			var oz: int = e[1]
+			if (oz > cz or (oz == cz and o.is_greater_than(c))) and (e[2] as Rect2).intersects(mr):
+				hid = true
+				break
+		var id := c.get_instance_id()
+		seen[id] = true
+		var k: float = _cov.get(id, 0.0 if hid else 1.0)
+		k = move_toward(k, 0.0 if hid else 1.0, dt * COVER_RATE)
+		_cov[id] = k
+		if k <= 0.0:
+			continue
 		var pool: Array = _slots.get(c.model_name(), _slots["crate"])
 		var slot := -1
-		for s: int in pool:
-			if not used.has(s):
-				slot = s
+		for ps: int in pool:
+			if not used.has(ps):
+				slot = ps
 				break
 		if slot < 0:
 			continue
 		used[slot] = true
-		var xf := c.get_global_transform()
-		var spot: Array = c.model_spot()
-		_stage.place(slot, inv * (xf * (spot[0] as Vector2)), float(spot[1]) * xf.get_scale().y / _stage.get_global_transform().get_scale().y * _holo_k(c), float(c.get_meta("dim", 1.0)))
+		_placed[slot] = c
+		var kk := k * k * (3.0 - 2.0 * k)
+		_stage.place(slot, inv * (xf * mc), s * xf.get_scale().y / _stage.get_global_transform().get_scale().y * _holo_k(c) * kk, float(c.get_meta("dim", 1.0)))
+	for id: int in _cov.keys():
+		if not seen.has(id):
+			_cov.erase(id)
 	for nm: String in _slots:
 		for s: int in _slots[nm]:
 			if not used.has(s):
@@ -3087,6 +3164,8 @@ class _Marks extends Control:
 			var c := r.position + Vector2(r.size.x * 0.5, -r.size.x * 0.05)
 			if ex.flip(): # (at its foot, toward your hand)
 				c.y = r.end.y + r.size.x * 0.05
+			if ex._covered_at(t, get_global_transform() * c): # (under a card drawn over it, a sold one: no mark on top)
+				continue
 			var s := r.size.x * 0.06 * (1.0 if ex._touch_hint != i else 1.4)
 			var col := TEAL
 			col.a = pulse

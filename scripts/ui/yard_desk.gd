@@ -877,13 +877,14 @@ class _Arrow extends Button:
 	func _init(d: int, icon := "") -> void:
 		dir = d
 		if icon != "":
-			var ic := Icon.make(icon, 8.0, YardDesk.INK)
+			var ic := Icon.make(icon, 8.0, DeskMedal.GLYPH if d == 0 else YardDesk.INK) # (a symbol key: on the desk medallions' disc and frame)
 			add_child(ic)
 			ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 			for side in [SIDE_LEFT, SIDE_TOP]:
 				ic.set_offset(side, 24.0)
 			for side in [SIDE_RIGHT, SIDE_BOTTOM]:
 				ic.set_offset(side, -24.0)
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		focus_mode = Control.FOCUS_NONE
 		custom_minimum_size = Vector2(84, 84)
 		size = custom_minimum_size
@@ -895,6 +896,14 @@ class _Arrow extends Button:
 		var r := minf(size.x, size.y) * 0.46
 		var down := is_pressed() or button_pressed
 		draw_circle(c + Vector2(0, 3), r, Color(0, 0, 0, 0.45), true, -1.0, true)
+		if dir == 0: # the blank medallion of the desk keys (DeskMedal), its frame where the bronze rim was
+			var side := DeskMedal.side_for_frame(r)
+			var i := DeskMedal.ORDER.find("blank")
+			var sh := 0.82 if down else 1.0
+			draw_texture_rect_region(DeskMedal.TEX, Rect2(c - Vector2(side, side) * 0.5, Vector2(side, side)),
+				Rect2(i * DeskMedal.CELL + DeskMedal.PAD, DeskMedal.PAD, DeskMedal.CELL - DeskMedal.PAD * 2.0, DeskMedal.CELL - DeskMedal.PAD * 2.0),
+				Color(sh, sh, sh))
+			return
 		draw_circle(c, r, Color(0.05, 0.035, 0.03, 0.92), true, -1.0, true)
 		draw_arc(c, r * 0.97, 0.0, TAU, 48, YardDesk.BRONZE, r * 0.11, true)
 		draw_arc(c, r * 0.8, PI * 1.1, PI * 1.9, 24, Color(1, 0.9, 0.7, 0.18), 2.0, true) # (the glass's top light)
