@@ -35,6 +35,14 @@ the dock symbol in teal over 0.25 s (`ConsoleScreen._draw_dock`, a sweep from th
 catching teal (`Console._draw_collar`). Then the whole glass and collar docks on a tap and sinks a little. It is held
 `DOCK_HOLD` (0.5 s) past the edge of reach, taps in the first `DOCK_GRACE` (0.2 s) are ignored, a hail on the glass
 comes first, and the module buttons on it keep theirs.
+**The land ring follows the glass's own rim** (the user, 2026-12-24, on an iPhone: "The land button has a misshapen
+glowing ring"). It was an ellipse built round the vertex nearest the glass's UV centre, which since the dome is the
+dome's top: seen from above that sits off the rim's centre, so the ring (drawn at 1.09-1.35x) ran over the bezel's
+lower lip and the shield tube. Now `ConsoleModel.glass()` also returns `rim` (the glass mesh's outermost vertices as
+drawn, in order) and `rim_c`, and `_draw_collar` draws along that rim, moved in by half the line's width, so its outer
+edge is the rim at every size and aspect; the soft wide ring and the pulse (now running inward and fading) stay inside
+too. `_glass` `c`/`u`/`v` (touches, pop-ups) are unchanged. Stills: `tools/land_ring_shots.gd` (dim, bright, pulse,
+pressed; full and 3x close).
 
 **Leave is a plate of the desk** (the user, same day: "The leave button then instead should pop up above the
 radar, and not just a disembodied button but like a digetic panel pops up out of rhe controls"; then, on a phone in

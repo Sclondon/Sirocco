@@ -597,7 +597,27 @@ func glass() -> Dictionary:
 				best[k] = d[k]
 				at[k] = pts[i]
 	c = at[0]
-	return {"c": c, "u": at[1] - c, "v": at[2] - c, "points": pts, "uvs": uvs, "index": index}
+	# the glass's own rim as drawn: its outermost vertices in order round the disc, and their middle (the dome's top
+	# is not it: seen from above, the raised middle sits off the rim's centre)
+	var far := 0.0
+	for q in uvs:
+		far = maxf(far, q.distance_to(Vector2(0.5, 0.5)))
+	var ring := []
+	for i in uvs.size():
+		var o := uvs[i] - Vector2(0.5, 0.5)
+		if o.length() >= far - 0.002:
+			ring.append([o.angle(), pts[i]])
+	ring.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var rim := PackedVector2Array()
+	var rc := Vector2.ZERO
+	for k in ring.size():
+		if k > 0 and absf(float(ring[k][0]) - float(ring[k - 1][0])) < 0.0001:
+			continue # (a seam's doubled vertex)
+		rim.append(ring[k][1])
+		rc += ring[k][1]
+	if rim.size() > 0:
+		rc /= rim.size()
+	return {"c": c, "u": at[1] - c, "v": at[2] - c, "points": pts, "uvs": uvs, "index": index, "rim": rim, "rim_c": rc}
 
 
 ## Moves the parts and lights the lamps; draws one frame only if something changed. stick: x right, y up (-1..1);
