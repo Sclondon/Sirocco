@@ -68,7 +68,7 @@ var _last := Vector3.INF
 var _last_t := 0.0
 ## The wake as the play camera sees it, coming off the ship (the user: "its just a glow on the bottom of the screen,
 ## should be coming off the ship"): a strip along the trail from just under the engines down into the soup, rebuilt
-## each frame (scripts/fx/wake.gdshader, mode 2). Claude's numbers.
+## each frame (drawn only as the lens's slope picture, WakeLens). Claude's numbers.
 const RIBBON_LEN := 1300.0 # how far back along the path it reaches
 const RIBBON_STEP := 12.0 # resampled every this far, so it bends smoothly
 const RIBBON_SPREAD := 180.0 # the half-width opens fast behind the stern and levels off over about this far
@@ -91,15 +91,16 @@ const RELEASE_OFF := 0.35 # and one that falls under this from folding is let go
 ## of the fold's size, from nothing at rest; the fold's wave swells out of it and sinks back into it. Claude's numbers.
 const CRUISE_W := 0.125 # the strength at cruise (40 / FOLD_SPEED)
 const SMALL_W := 0.085 # its width, a share of the fold's (about three to four ship widths across at the foot of the screen)
-const SMALL_AMP := 0.65 # its light at cruise (0.4 until the user's "The wake disappears when you turn": too faint to see on a phone)
-const LENS_FROM := 0.25 # the lens pass is on only while a wave this strong (a fold's) is drawn: lens_on()
+const SMALL_AMP := 0.65 # its strength at cruise (0.4 until the user's "The wake disappears when you turn": too faint to see on a phone)
+const SMALL_TOP := 0.24 # and the small wake never grows past this strength, however it is flown (a fold's is well over it)
+const SMALL_BEND := 1.8 # it bends this much harder than its light says, so its bend is plain on a phone (the fold's: 1)
 const TURN_W := 0.06 # the small wake stronger in a hard turn (at TURN_FULL radians a second)
 const TURN_FULL := 1.2
 const DASH_W := 0.08 # and on a dash
 var _turn_fwd := Vector3.ZERO
 var _turn_k := 0.0
 const RIBBON_COLS := [-1.0, -0.86, -0.74, -0.37, 0.0, 0.37, 0.74, 0.86, 1.0] # across, share of the half-width
-var _ribbon: MeshInstance3D
+var _ribbon: Node3D # (shown while there is a wake; the mesh itself is drawn only by the lens)
 ## A wake: the cross-sections it laid, oldest first, each laid once where its stern passed and never moved after
 ## (where on the plane, the heading then, when, the speed then and the strength), and its head. The ship's own wake
 ## (`_wave`), or a free one (`_free`) let go at the end of a fold (the user, 2026-12-22: "rather than stopping when
@@ -153,8 +154,8 @@ var _free: Array[Wave] = []
 var _fast_speed := 0.0 # the ship's speed the last frame it was folding (a let-go wave starts at it)
 var _stirred := -1 # the frame stir() last built the ribbon (else _process steps the free waves itself)
 var _ribbon_mesh: ArrayMesh
+var wake_edges: Array[PackedVector3Array] = [] # both edges of each wake drawn this frame, every third section: the lens's box on the screen
 var lens: WakeLens # the wake's lens over the finished picture (scripts/fx/wake_lens.gd)
-var _ribbon_mat: ShaderMaterial
 var _haze_mat: ShaderMaterial
 
 
@@ -407,22 +408,10 @@ func build() -> void:
 	stars.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(stars)
 
-	_ribbon_mat = ShaderMaterial.new()
-	_ribbon_mat.shader = _star_mat.shader
-	_ribbon_mat.set_shader_parameter("mode", 2)
-	_ribbon_mat.set_shader_parameter("tex", Models.CLOUD_DETAIL) # the clouds' wisps, already loaded: the medium's filaments the wake bends
-	_ribbon_mat.set_shader_parameter("ribbon_spread", RIBBON_SPREAD)
-	_ribbon_mat.set_shader_parameter("ribbon_wide", RIBBON_WIDE)
-	_ribbon_mat.set_shader_parameter("ribbon_base", RIBBON_TIP)
-	_ribbon_mat.render_priority = 1
+	# the wake: its mesh is drawn only as the lens's slope picture, which bends the finished picture (WakeLens)
 	_ribbon_mesh = ArrayMesh.new()
-	_ribbon = MeshInstance3D.new()
-	_ribbon.mesh = _ribbon_mesh
-	_ribbon.top_level = true # laid in the world, not in the turned galaxy
-	_ribbon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ribbon = Node3D.new()
 	add_child(_ribbon)
-	_ribbon.global_transform = Transform3D.IDENTITY
-	# the lens: the same mesh drawn as a slope picture, then the finished picture shifted by it (WakeLens)
 	lens = WakeLens.new()
 	add_child(lens)
 	lens.setup(self, _ribbon_mesh, RIBBON_TIP, RIBBON_SPREAD, RIBBON_WIDE)
@@ -546,8 +535,8 @@ func stir(pos: Vector3, speed: float, delta: float, fwd := Vector3.ZERO) -> void
 		m.set_shader_parameter("top_y", global_position.y)
 
 
-## The small wake swells in a hard turn and on a dash (the coordinator's brief), eased, and never past LENS_FROM, so it
-## stays the cheap wake (no lens pass) however it is flown.
+## The small wake swells in a hard turn and on a dash (the coordinator's brief), eased, and never past SMALL_TOP, so it
+## stays the small wake however it is flown.
 func _small_boost(w: float, fwd: Vector3, delta: float, mn: Node) -> float:
 	var f := Vector3(fwd.x, 0.0, fwd.z)
 	var want := 0.0
@@ -558,9 +547,9 @@ func _small_boost(w: float, fwd: Vector3, delta: float, mn: Node) -> float:
 	if dash != null and float(dash.get("_t")) >= 0.0:
 		want += DASH_W
 	_turn_k = move_toward(_turn_k, want, delta * (0.4 if want > _turn_k else 0.15))
-	if w >= LENS_FROM or w <= 0.01:
+	if w >= SMALL_TOP or w <= 0.01:
 		return w
-	return minf(w + _turn_k * smoothstep(0.0, CRUISE_W, w), LENS_FROM - 0.01)
+	return minf(w + _turn_k * smoothstep(0.0, CRUISE_W, w), SMALL_TOP)
 
 
 ## The ribbon's cross-sections (the user, 2026-12-22, of the wake on an iPhone: "glitchy zig zags"). Each is laid once,
@@ -612,15 +601,11 @@ func _lay_ribbon(wk: Wave, pos: Vector3, fwd: Vector3, speed: float, delta: floa
 ## inside of a turn, where they stop at RIBBON_INNER of the turn's radius (sections there are rays from the turn's
 ## middle: past it the inner edge would run backward); that side is squeezed to fit, every line across keeping its
 ## share of it (UV.x), so the shader's crests and churn bunch toward the path and both arms stay whole.
-## Every live wake into the one ribbon mesh (one surface, one draw): the ship's own, then the free ones settling.
+## Every live wake into the one ribbon mesh (one surface, one draw): the free ones settling, driven ones, then the ship's own.
 ## A free wave that draws nothing any more is dropped.
 func _build_ribbons(pos: Vector3, fwd: Vector3) -> void:
 	_ribbon_mesh.clear_surfaces()
-	_ribbon_mat.set_shader_parameter("ribbon_strength", 1.0)
 	var parts: Array = []
-	var own := _wave_arrays(_wave, pos, fwd, _wave.front_w)
-	if not own.is_empty():
-		parts.append(own)
 	for id in _driven:
 		var dw: Wave = _driven[id]
 		var da := _wave_arrays(dw, dw.pos, dw.dir, dw.front_w)
@@ -634,6 +619,9 @@ func _build_ribbons(pos: Vector3, fwd: Vector3) -> void:
 		if (not a.is_empty() or f.age < f.settle) and f.fade != 0.0:
 			keep.append(f)
 	_free = keep
+	var own := _wave_arrays(_wave, pos, fwd, _wave.front_w)
+	if not own.is_empty():
+		parts.append(own) # (last, so it lies over the others: a let-go wave hid the ship's small wake under it)
 	if parts.is_empty():
 		_ribbon.hide()
 		return
@@ -642,8 +630,19 @@ func _build_ribbons(pos: Vector3, fwd: Vector3) -> void:
 	var colors := PackedColorArray()
 	var uv2s := PackedVector2Array()
 	var idx := PackedInt32Array()
+	var cols := RIBBON_COLS.size()
+	wake_edges.clear()
 	for a in parts:
 		var base := verts.size()
+		var rows: int = (a[0] as PackedVector3Array).size() / cols
+		var left := PackedVector3Array()
+		var right := PackedVector3Array()
+		for k in rows:
+			if (k % 3 == 0 or k == rows - 1) and a[2][k * cols].a > 0.015:
+				left.append(a[0][k * cols])
+				right.append(a[0][k * cols + cols - 1])
+		wake_edges.append(left)
+		wake_edges.append(right)
 		verts.append_array(a[0])
 		uvs.append_array(a[1])
 		colors.append_array(a[2])
@@ -660,7 +659,6 @@ func _build_ribbons(pos: Vector3, fwd: Vector3) -> void:
 	arrays[Mesh.ARRAY_TEX_UV2] = uv2s
 	arrays[Mesh.ARRAY_INDEX] = idx
 	_ribbon_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	_ribbon_mesh.surface_set_material(0, _ribbon_mat)
 	_ribbon.show()
 
 
@@ -783,14 +781,14 @@ func _wave_arrays(wk: Wave, pos: Vector3, fwd: Vector3, now_w: float) -> Array:
 	var back: Array[float] = []
 	var alpha: Array[float] = []
 	var shp: Array[float] = [] # each section's size, a share of the fold's (_shape)
-	var lns: Array[float] = [] # and the share of its light the lens bends by (_lens_share)
+	var lns: Array[float] = [] # and how much harder it bends than its light says (_bend_share)
 	for f in [0.0, 0.04, 0.12, 0.25, 0.45, 0.7, 1.0]:
 		pts.append(stern + d0 * bow * (1.0 - f))
 		dirs.append(d0)
 		back.append(bow * f + grow)
 		alpha.append(wk.gain * _ribbon_alpha(now_w, 0.0))
 		shp.append(ws0)
-		lns.append(_lens_share(now_w))
+		lns.append(_bend_share(now_w))
 	var fr := pts.size() - 1 # the stern's index
 	var total := 0.0
 	for k in range(m - 1, -1, -1):
@@ -806,7 +804,7 @@ func _wave_arrays(wk: Wave, pos: Vector3, fwd: Vector3, now_w: float) -> Array:
 		back.append(maxf(bow + grow + maxf(age * wk.v[k], total), back[back.size() - 1])) # never less than the way behind (speeding up)
 		alpha.append(wk.gain * _ribbon_alpha(wk.w[k], age))
 		shp.append(_shape(wk.w[k]) * wk.scale)
-		lns.append(_lens_share(wk.w[k]))
+		lns.append(_bend_share(wk.w[k]))
 	var n := pts.size()
 	if n < fr + 2 or total < RIBBON_STEP:
 		return []
@@ -891,7 +889,7 @@ func _wave_arrays(wk: Wave, pos: Vector3, fwd: Vector3, now_w: float) -> Array:
 			var across := f * (a if f < 0.0 else b)
 			verts[k * cols + j] = at + sides[k] * across
 			uvs[k * cols + j] = Vector2(0.5 + 0.5 * f, back[k])
-			uv2s[k * cols + j] = Vector2(shp[k], lns[k]) # (UV2: the size share and the lens share, for both shaders)
+			uv2s[k * cols + j] = Vector2(shp[k], lns[k]) # (UV2: the size share and the bend share)
 			# green and blue: the across direction in the world (the shader's lens shifts the medium that way)
 			colors[k * cols + j] = Color(clampf((1.0 - absf(f)) * hw * inn_k, 0.0, 1.0), 0.5 + 0.5 * sides[k].x, 0.5 + 0.5 * sides[k].z, alpha[k])
 	# one winding, seen from above (the play camera always is; the wake settles before an orbit): clockwise as seen
@@ -963,23 +961,25 @@ func _shape(w: float) -> float:
 	return lerpf(SMALL_W, 1.0, smoothstep(0.2, 0.6, w))
 
 
-## The share of a stretch's light that the lens bends by (the fold's part; the small wake gets none: it stays the
-## ribbon's own threads and edge, which cost nothing more).
-func _lens_share(w: float) -> float:
-	var a := maxf(_fold_alpha(w), _small_alpha(w))
-	return _fold_alpha(w) / a if a > 0.0001 else 0.0
+## How much harder a stretch bends than its light says: the small wake's own share, easing to the fold's (1) as the
+## wave swells.
+func _bend_share(w: float) -> float:
+	return lerpf(SMALL_BEND, 1.0, smoothstep(0.2, 0.6, w))
 
 
-## Whether the lens pass is needed: a fold's wave (the ship's, or one let go still settling) or another thing's bow
-## wave (a highliner) is drawn. The small wake alone never turns it on (the user's "always leave a small wake": it is on
-## nearly all the time, so it keeps to the ribbon).
+## Whether there is a wake to bend the picture by: any at all, at any speed (the user, 2026-12-23: "the wake just looks
+## red and blue rather than refractive", of the small wake, which had no lens). WakeLens draws only its box of the screen.
 func lens_on() -> bool:
-	if _ribbon == null or not _ribbon.is_visible_in_tree():
-		return false
-	if not _driven.is_empty() or _wave.front_w >= LENS_FROM:
+	return _ribbon != null and _ribbon.is_visible_in_tree()
+
+
+## Whether more than the small wake is drawn: a fold's wave (the ship's, or one let go still settling) or another
+## thing's (a highliner).
+func big_wave() -> bool:
+	if not _driven.is_empty() or _wave.front_w > SMALL_TOP + 0.01:
 		return true
 	for f in _free:
-		if f.w0 >= LENS_FROM:
+		if f.w0 > SMALL_TOP + 0.01:
 			return true
 	return false
 

@@ -635,11 +635,10 @@ regeneration (`git checkout -- <file>`, then `--import`).
   `_clear_space` stops it. The bot never folds. Its button is built by the drive into `hud.flight`.
   **Its wake is the galaxy soup** (the user, 2026-12-20: "a wake like the boats in gulp", "left in like the galaxy
   soup medium"): `Galaxy.stir()` (called by the drive each flying frame) keeps up to 64 places the ship passed and
-  hands them to the galaxy's star and haze materials, both `scripts/fx/wake.gdshader` (`haze` switches the mode, a
-  uniform, so one program). Stars are pushed out of the trough and by spreading rings and brightened; haze thins and
-  glows. Only stars inside the trail's box run the loop. Why: Gulp's wake is a GPU wave simulation in SubViewports
+  hands them to the galaxy's star and haze materials, both `scripts/fx/wake.gdshader` (`mode` switches them, a
+  uniform, so one program). Stars are pushed out of the trough and by spreading rings; haze slides aside. Only stars inside the trail's box run the loop. Why: Gulp's wake is a GPU wave simulation in SubViewports
   (more programs and passes than a phone build wants); a point trail in the medium's own shader is the cheap form.
-  The old tunnel/ribbon/streak textures are retired, unused. A wake ribbon (`Galaxy._build_ribbon`, shader mode 2)
+  The old tunnel/ribbon/streak textures are retired, unused. A wake ribbon (`Galaxy._build_ribbons`, drawn only by the lens, below)
   comes off the ship along the trail so the play camera sees it (the user: "should be coming off the ship").
   **Since the user's "glitchy zig zags" (2026-12-22) it is built from fixed cross-sections** (`Galaxy._lay_ribbon`):
   one every `RIBBON_STEP` along the stern's path, filled between frames along the arc flown (Hermite from the
@@ -656,15 +655,15 @@ regeneration (`git checkout -- <file>`, then `--import`).
   Columns across each section sit at the shader's lines (`RIBBON_COLS`: edges, crests at 0.74, middle), so fanned
   quads can't kink the crests at their diagonals. It is one indexed ArrayMesh with a single winding, seen from above
   (the camera always is, and the wake settles on orbit). `COLOR.r` fades the edge where a side
-  really ends. The foam is the clouds' shared `cloud_detail.png`, read in world place. Cost ~0.5 ms a frame on the
+  really ends. Cost ~0.5 ms a frame on the
   desktop. `tools/wake_check.gd` takes the phone stills and a clip at ~24 fps with hitches (`--at=x,z` another start,
   e.g. `777,-777` over haze; `--time` frame times cruising against folding; `--twinkle` the stars with the ship still
   and from the chart). Look and numbers are Claude's.
   **Decision: the wake bends space, it gives no light** (the user, 2026-12-22: "the wake needs to look more like a
   distortion in space time rather than white stuff"; the bright foam is retired in
-  `scripts/fx/retired/wake_foam_v1.gdshader.txt`). The ribbon is a bow wave's height field (trough down the middle,
-  a broad ridge on each crest, two or three long slow swells between that run outward and settle), one function
-  shared by both users, `scripts/fx/wake_field.gdshaderinc`. **It is a true bow wave** (the user, drawing on a
+  `scripts/fx/retired/wake_foam_v1.gdshader.txt`). The ribbon is a bow wave's field, `scripts/fx/wake_field.gdshaderinc`:
+  each arm a broad swell that carries the picture aside, with a packet of three or four clear ripples on it, strongest on
+  the crest and dying away inward, wandering a little as water does. **It is a true bow wave** (the user, drawing on a
   still: "Why doesn't it reach up to the ship?"): `Galaxy._build_ribbon` starts with a live front carried with the
   ship, from a rounded point (`RIBBON_TIP`, the half-width there) a little ahead of the nose back to the stern, then
   the laid sections as before (their `back` counts from the point). `_bow_reach()` sets how far ahead from the
@@ -684,44 +683,45 @@ regeneration (`git checkout -- <file>`, then `--import`).
   docked, in orbit, mid-switch) and hold still while the game holds (encounter box, chart). All waves go into the one
   mesh, so the lens stays on until the last has settled. An arriving wave rolls on into the planet ahead and bends it
   until the orbit catches the ship. Measured (390x844 desktop, over haze): GPU 2.0 ms settling against 1.6 folding,
-  CPU unchanged; `tools/wake_check.gd --clip --case=straight|turn|refold|arrive` films each and prints WAVE lines. **The bending is a distortion buffer** (the
-  coordinator's brief after v1, which bent only the galaxy's own stars and haze in their shader and read as
-  "scattered dashes of dust"): `WakeLens` (`scripts/fx/wake_lens.gd`, built by `Galaxy.build`, `galaxy.lens`) draws
-  the ribbon's mesh (shared, not copied) with `wake_lens.gdshader` into a SubViewport at a quarter of the screen,
-  from a camera copying the play camera, each pixel holding the screen shift there (rg = 0.5 + shift / `range` / 2
-  with alpha 1, cleared to 0 alpha, so filtering at the outline blends to no shift); then `lens_composite.gdshader`
-  on a ColorRect in a CanvasLayer at layer 0 (under the HUD's 1) reads the finished 3D picture (`hint_screen_texture`)
-  shifted by it. So stars, haze, planets, suns and nebulae behind the wake all bend. **Smooth, not busy** (the
-  coordinator: "like thick glass or slow water"): the shift is blurred over a 3x3 tent 7 px a step before use, the
-  ridges are wide (9 units and more; narrower only at the point), no fine ripples; brighter where the picture is
-  squeezed (`squeeze`, from the shift's spread two blur steps either way), and red and blue part by under a pixel
-  only there (`chroma`). The player's ship, pirates and fighters are ellipses fitted to their boxes as drawn (the
-  ship's eight corners projected), with no shift on or from them, so the hull stays crisp and the wake right beside
-  it still bends. The SubViewport has its own World3D, so portal and other cameras never see it. Off (viewport not
-  updated, rect hidden: no copy, no cost) whenever the ribbon is hidden; both shaders are drawn for the first 3
-  frames so the first fold doesn't stall. The slope picture is read back once (40th ribbon frame) to learn whether
-  the renderer writes it through sRGB (`linear_out`); desktop and WebGL both store it raw.
-  Over black space the ribbon itself (galaxy shader mode 2) draws sparse soft threads of dust along the flow (two
-  layers, shown only where a cell spans 7 px or more, so nothing sparkles) and a faint broken lens edge on each crest
-  at least 2 px wide (blue inside, warm outside), so the V reads when there is nothing to bend. The galaxy's own bend
-  (stirred stars stretched, haze read displaced: `stretch_k`, `haze_bend`) stays.
+  CPU unchanged; `tools/wake_check.gd --clip --case=straight|turn|refold|arrive` films each and prints WAVE lines. **The wake is only bent space, at every speed**
+  (the user, 2026-12-23, of the small wake: "the wake just looks red and blue rather than refractive"; before that,
+  "the wake needs to look more like a distortion in space time rather than white stuff"). The ribbon used to draw dust and
+  a blue and a warm line on each crest, and the small wake had only those, no lens. Now nothing of the wake is drawn but
+  the lens, and it is on whenever there is a wake. `WakeLens` (`scripts/fx/wake_lens.gd`, built by `Galaxy.build`,
+  `galaxy.lens`) draws the ribbon's mesh with `wake_lens.gdshader` into a SubViewport at a third of the UI's size, its
+  own World3D, from a camera copying the play camera: rg = the screen shift there (0.5 + shift / `range` / 2), b = the
+  light (0.5 + light / 4), blended by the wake's cover, the ship's own wake last (a let-go wave used to hide the small one
+  under it). Then `lens_composite.gdshader`, on a ColorRect in a CanvasLayer at layer 0 (under the HUD's 1), reads the
+  finished 3D picture (`hint_screen_texture`) shifted by it, so stars, haze, planets, suns and nebulae all bend.
+  - *Every part of the field bends by a share of its own width* (`wake_wave`: `bend` and its slope `press`), so the small
+    wake bends as plainly as a fold's. `power` 0.95: past about 0.8 the spread sides show a star twice, as a real lens
+    does. Ripples under a few pixels of the slope picture fade out (far off they drew as hairline cracks).
+  - *Light*, all from the same field, no colour of its own and no red/blue split: what is behind is up to about a third
+    brighter where squeezed and darker where spread (`light`, `dark`), and over black there is a breath of neutral pale
+    (`glow`). Tried and dropped: one broad ridge an arm (read as a beam of light), strong slanting relief (dark smudges).
+  - *Masks* (no shift on them, none read from them): the ship, pirates, fighters (ellipses), towed cards, the pulsar's beams
+    and the ship's exhaust (strips; bent, a fold's fire bowed out into wings). All sizes in the shader are UI units, so it
+    looks the same at any pixel ratio (they were screen pixels: too big on a 390-wide desktop window).
+  - *Cheap enough to be always on*: the rect covers only the wake's box on the screen, not what the console's desk hides
+    (`_box`, `_foot`: at cruise about 645x450 of 782x1280, under a third), and a `BackBufferCopy` with a rect copies only
+    that much of the screen (**engine trap**: Compatibility takes that rect in the picture's own pixels, ignoring the
+    stretch and transform); five texture reads a pixel against 16 before; no wake, or none in view: no copy, no slope
+    picture. While only the small wake is drawn the slope picture holds a smaller range (`RANGE_SMALL`), so its 8 bits
+    are finer. It is stored raw on the desktop and in WebGL (no wake = 128), so the read-back that guessed at sRGB is gone:
+    it could guess wrong and tore the wake along hard edges.
+  Cost (2026-12-23), the whole wake against none. Browser (Chromium, 390x638 at 2x, frame rate unlocked, so mostly
+  CPU): cruising 0.6-1.1 ms a frame (the old lines 1.0), within the noise. Desktop GPU at 549x900: main pass 0.57-0.62
+  ms cruising (0.49-0.80 before) plus 0.35 for the slope picture (0 before); folding as before. Memory: +0.4 MB for the
+  slope picture (a third of the UI's size, 258x422); the screen copy (~5 MB at 2x) was already made by the warm-up
+  frames. Not measured on an iPhone.
   **The small wake** (the user, 2026-12-23: "You should always leave a small wake"): the same ribbon at any speed,
   from nothing at rest. The strength is speed / 320. At cruise (0.125) it is `SMALL_W` (0.085) of the fold's size (about four ship widths across at the foot of the screen),
-  with `SMALL_AMP` (0.65, was 0.4) of the light (`_small_alpha`). Each section carries its size share and its lens share in
-  UV2 (`_shape`, `_lens_share`), so the fold's wave swells out of it and sinks back into it as one ribbon.
-  **The lens pass runs only for a fold's wave** (`Galaxy.lens_on()`: the ship's own at `LENS_FROM` 0.25 or more, a
-  let-go one from a fold, or a highliner's driven one). The small wake bends nothing. Its dust threads and crest edge
-  are faint: hardly any dust, an edge you can see over black space on a phone (`SMALL_DUST` -0.7, `SMALL_GLINT` 1.6, was 1, in wake.gdshader).
-  It swells in hard turns (`TURN_W`) and on a dash (`DASH_W`, read from `main.dash._t`), and stays under `LENS_FROM`.
+  with `SMALL_AMP` (0.65) of its strength (`_small_alpha`), bending `SMALL_BEND` (1.8) times harder than that says. Each section carries its size share and its bend share in
+  UV2 (`_shape`, `_bend_share`), so the fold's wave swells out of it and sinks back into it as one ribbon.
+  It swells in hard turns (`TURN_W`) and on a dash (`DASH_W`, read from `main.dash._t`), up to `SMALL_TOP`.
   In every turn both arms stay (squeezed on the inside, above). `tools/wake_turn_clip.gd` films cruise, gentle turns,
   full lock both ways, a slalom, a dash in a turn and a fold with a turn at 390x844.
-  Cost: cruising at 390x844 on the desktop (vsync off) took 9.1-9.6 ms a frame without the lens, against 9.9-11.4 ms
-  with it forced on (what cruising cost before, when the faint ribbon kept the lens on). Numbers Claude's.
-  Cost (390x844, first version): desktop GPU +0.1-0.2 ms in the main pass and 0.25-0.38 ms for the slope picture,
-  CPU +~0.1 ms; in Chromium (WebGL2, frame rate unlocked, desktop GPU) folding over haze 10.2 ms a frame with the
-  lens against 10.9 without (noise), no hitch in the first 20 frames of the first fold; after the smoothing pass
-  (16 texture reads a pixel in the composite) 8.4 / 9.2 ms with against 8.6 without, first fold 9.1 ms at worst. Two more shader programs
-  (slope, composite). `tools/wake_check.gd --clip --fps=N` (with Godot's `--fixed-fps N`) films 6 s at true speed
+  `tools/wake_check.gd --clip --fps=N` (with Godot's `--fixed-fps N`) films 6 s at true speed
   (straight, turning, dropping out) with the slope picture every 30 frames; `--hull=Barge` another hull.
   Why: the usual way to do screen-space distortion (a distortion buffer of offsets, one composite pass); one 2D
   screen copy under the UI catches the transparent galaxy, which a 3D screen read (taken before transparents) would
@@ -915,8 +915,8 @@ regeneration (`git checkout -- <file>`, then `--import`).
   `_pick` takes stops whose journey is at most `TRAVEL_SHARE` of their life (`journey_days`) and matches ends the
   shorter way (`_match`). The fold-away (`_move`, `DRIFT`, `_in_the_way`) is gone. Its bow wave is the biggest in the game (the
   coordinator, after a clip where it was a thin line): `BOW_SIZE` (3) times a fold's V across (`Galaxy.wake_drive`'s
-  `size`, `Wave.scale` multiplying each section's size share in UV2.x), bending 3x as far in the lens
-  (`wake_lens.gdshader`, by UV2.x past 1) with its own dust and edge thinned (`wake.gdshader`); the lens keeps the
+  `size`, `Wave.scale` multiplying each section's size share in UV2.x) (each part of the
+  field bends by a share of its own width, so a wider wave bends as much further); the lens keeps the
   towed hand unbent like the hulls (`WakeLens._masks` from `CardTow.screen_cards`: a crest tore the cards). Where its
   crests pass the ship, `_swell` carries it outward (`ROCK_PUSH` 9 u/s) and rolls the model (`ROCK_ROLL` 0.14 rad),
   and the hand sways on its links after it. Same ribbon mesh, so no new draw cost. Ends are picked by `_pick` from every system and the core: long unvisited

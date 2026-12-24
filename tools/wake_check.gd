@@ -75,8 +75,6 @@ func _run() -> void:
 	main.hud.lever.set_lever(1.0)
 	main.course = -1
 	main._follow_cam(1.0, true)
-	if "--noribbon" in OS.get_cmdline_user_args():
-		main.galaxy._ribbon.layers = 0
 	main.galaxy.calm()
 	if "--time" in OS.get_cmdline_user_args():
 		await _time(main)
@@ -212,12 +210,12 @@ func _twinkle(main) -> void:
 	quit()
 
 
-## --time: GPU and CPU frame time cruising (no wake) against folding (the wake drawn and bending the galaxy) and just
+## --time: GPU and CPU frame time cruising (the small wake) against folding (the wake drawn and bending the galaxy) and just
 ## after dropping out (the let-go wave settling), same place, no frame cap or hitches. Prints the two averages in ms.
 func _time(main) -> void:
 	Engine.max_fps = 0
 	if "--nolens" in OS.get_cmdline_user_args() and main.galaxy.lens != null:
-		main.galaxy.lens.queue_free() # the baseline: the wake without its lens pass
+		main.galaxy.lens.queue_free() # the baseline: no wake at all (the lens is all that draws it)
 		main.galaxy.lens = null
 	var vp := root.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(vp, true)
