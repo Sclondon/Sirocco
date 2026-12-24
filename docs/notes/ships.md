@@ -159,7 +159,7 @@ mix by hull name in `Data.WINGS` (`Data.wing_kind(h, slot)`). Stats (speed, hp, 
 viewer. Hull and repair are gone: the markers are engines, hold, shield and tank always, guns, fold and bay when
 fitted. Only the viewer sells component levels (`RunState.upgrade`), and only while docked. Release 5 lost its
 docked key (it was on the old parts page, which `YardDesk.ON` hides), so levels could not be bought; fixed 2026-12-24
-(on `cards`, not yet live): the shipyard page's ship key, top right of the hologram (`YardDesk._view_b`, named
+in release 5b, live: the shipyard page's ship key, top right of the hologram (`YardDesk._view_b`, named
 "Viewer"), opens it. While it is open the desk (`DeskHook._input`) and the shipyard's slots ignore taps, or its buy and
 close keys, which lie over the desk, went to the desk; with the desk on, the port's hidden header takes no taps
 (`PortUI`, sideways it lay over the key). Closing refreshes the port; the ships page's gauges follow the levels.

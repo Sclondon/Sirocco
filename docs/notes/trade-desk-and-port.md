@@ -50,7 +50,7 @@ Claude's). Behind `YardDesk.ON`; off gives the old `scripts/ui/parts_page.gd` an
 - Hull models load on a loader thread with their neighbours (a first load was ~30 ms).
 - Component levels (hold, shield, engine, guns, tank): the shipyard's ship key (top right of the hologram, a round
   bronze-rimmed key, the old parts page's "ship" symbol) opens the ship viewer, which sells them (`ships.md` "The ship
-  viewer"; lost in release 5, back 2026-12-24). Not at stations (they trade only; their yard keys are bare).
+  viewer"; lost in release 5, fixed in release 5b, 2026-12-24). Not at stations (they trade only; their yard keys are bare).
 - Also brought back from the old pages: a side that won't sell you parts says so on the line ("Nacre won't sell you
   parts", `RunState.rep_open`), and a hull your cards would not fit in shows its hold in red instead of a price
   (accept stays dark, `can_change_hull`). Not on these pages by design: repair and the hull (gone 2026-12-23), fuel

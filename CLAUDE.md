@@ -26,7 +26,7 @@ This file is the short version: read it, then only the topic file for the area y
 a wake that only bends space, selling combos with the planet's cards, an encounter box that never resizes, card look 2,
 faction logos, shipyard and ships pages in the 3D desk's make. The live build and its way-back tag are in the handover
 file. Release 5 lost the way to buy hold, shield, engine, gun and tank levels (the new shipyard page had no ship key);
-fixed on `cards` 2026-12-24, not yet live (`docs/notes/ships.md`, "The ship viewer"). On the arcade since 2026-12-21, open to everyone, no scores, not featured (the user's call).
+fixed in release 5b, live 2026-12-24 (`docs/notes/ships.md`, "The ship viewer"). On the arcade since 2026-12-21, open to everyone, no scores, not featured (the user's call).
 
 ## Run, check, export
 ```sh
