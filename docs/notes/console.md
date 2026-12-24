@@ -116,6 +116,14 @@ and red at the caps; refilling, a pulse runs out; full, one bright ring. `tools/
 **Quiet at rest** (the user, 2026-12-23: "The shield gauge is too saturated / bright it draws the eye way too much,
 and its animated too slowly"): pale steel-blue in smoked glass, no white core, fine low-contrast arcs flicking at
 about 2.5x the old speed; events flare briefly in softer colours and fade about twice as fast.
+**Now, low** (the coordinator, 2026-12-24, after the first low came out a pale see-through pinkish brown with a dull
+brown badge, the least visible state): below a quarter the lit patch is a solid hot red-orange (`HOT` 1.0/0.3/0.05)
+with a pale-gold core, opaque (no glass mixed in, the rim's grey kept off it), beating 1.75 times a second between
+bright and 1.35x brighter, never dull. The badge is lit the same colour at full strength, beating with it (the script
+sends one `beat` to both; the old dimming sine and stutter are gone). This is the one state meant to draw the eye; the
+everyday look stays quiet. Pictures: `tools/shield_gauge_shots.gd --low` (dimmest and brightest of the beat, over the
+orbit's planet and over space; run at 550x900 for a sharp view of the 390x638 layout).
+
 **Now: between the two** (the user, 2026-12-24, of the live build: "The shield gauge is a little too dull doesn't
 really read as a shield gauge"; on a phone it read as a matte grey-blue pipe). Brighter than quiet, well under the
 loud version (the shader's header has both ends' numbers): a blue core fading to dark glass at the tube's edges, a

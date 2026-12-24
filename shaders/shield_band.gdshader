@@ -33,12 +33,16 @@ uniform float burst = 0.0;
 uniform float full_k = 0.0;
 uniform float rising = 0.0;
 uniform float low = 0.0;
+uniform float beat = 0.0; // low's beat, 0 bright to 1 brighter (from the script, so the badge beats with it)
 uniform float dead = 0.0;
 
 const vec3 CORE = vec3(0.7, 0.85, 0.98);
 const vec3 FIELD = vec3(0.26, 0.5, 0.82);
 const vec3 DEEP = vec3(0.04, 0.09, 0.22);
 const vec3 WARN = vec3(0.78, 0.42, 0.26);
+// low (the coordinator, 2026-12-24: the one state that may draw the eye): opaque hot red-orange, a bright core
+const vec3 HOT = vec3(1.0, 0.3, 0.05);
+const vec3 HOT_CORE = vec3(1.0, 0.8, 0.42);
 
 float hash(float x) {
 	return fract(sin(x * 91.345) * 47453.5453);
@@ -96,10 +100,10 @@ void fragment() {
 	// refilling: a pulse running out from the top to the fronts
 	float pulse = fract(t * 1.8);
 	energy += FIELD * rising * exp(-pow((as - pulse * lv) * 8.0, 2.0)) * 0.9;
-	// low: red-orange and a stutter
-	float stut = step(0.5, hash(floor(t * 18.0))) * low;
-	energy = mix(energy, WARN * (0.7 + 0.6 * core), clamp(low * 1.4, 0.0, 1.0)) * (1.0 - 0.35 * stut);
-	c = mix(c, energy, on * (0.85 + 0.15 * round_k));
+	// low: solid hot red-orange with a bright core, beating 1.75 times a second between bright and brighter, never dull
+	vec3 hot = mix(HOT * (0.8 + 0.2 * round_k), HOT_CORE, clamp(core * 1.1, 0.0, 1.0)) * (1.0 + 0.35 * beat);
+	energy = mix(energy, hot, clamp(low, 0.0, 1.0));
+	c = mix(c, energy, on * mix(0.85 + 0.15 * round_k, 1.0, low));
 	// a hit: a flash, a ripple running back from each front, and the ghost of what was lost
 	float lost = step(lv, as) * (1.0 - step(ghost, as));
 	c += vec3(0.55, 0.62, 0.7) * lost * 0.16 * round_k;
@@ -119,6 +123,6 @@ void fragment() {
 	c += vec3(0.7, 0.76, 0.82) * exp(-pow((w - 0.5) / 0.12, 2.0)) * 0.06;
 	c += vec3(0.88, 0.93, 1.0) * exp(-pow((w - 0.56) / 0.05, 2.0)) * 0.2; // a crisp specular line
 	c += vec3(0.04, 0.05, 0.07) * tick * (1.0 - on); // (the ticks faintly on the empty glass too)
-	c = mix(c, vec3(0.45, 0.5, 0.56), smoothstep(0.78, 0.97, aw) * 0.3);
+	c = mix(c, vec3(0.45, 0.5, 0.56), smoothstep(0.78, 0.97, aw) * 0.3 * (1.0 - 0.7 * low * on));
 	COLOR = vec4(c, inside);
 }

@@ -112,7 +112,11 @@ func step(delta: float, c: Vector2, ux: Vector2, uy: Vector2, e0: Vector2, e1: V
 	mat.set_shader_parameter(&"burst", _burst)
 	mat.set_shader_parameter(&"full_k", _full)
 	mat.set_shader_parameter(&"rising", _rising)
-	mat.set_shader_parameter(&"low", low * (0.8 + 0.2 * sin(t * 9.0)))
+	# low: solid red-orange, beating 1.75 times a second (bright to brighter), the band and the badge together
+	var beat := 0.5 + 0.5 * sin(t * TAU * 1.75)
+	mat.set_shader_parameter(&"low", 1.0 if low > 0.0 else 0.0)
+	mat.set_shader_parameter(&"beat", beat)
+	_badge.beat = beat
 	mat.set_shader_parameter(&"dead", 1.0 if _level <= 0.001 else 0.0)
 	_badge.lit = _level
 	_badge.low = low
@@ -124,9 +128,11 @@ func step(delta: float, c: Vector2, ux: Vector2, uy: Vector2, e0: Vector2, e1: V
 class _Badge extends Control:
 	var lit := 1.0
 	var low := 0.0
+	var beat := 0.0
 	var hit := 0.0
 	const BLUE := Color(0.55, 0.78, 1.0)
-	const WARN := Color(1.0, 0.5, 0.28)
+	const WARN := Color(1.0, 0.36, 0.08)
+	const HOT_HI := Color(1.0, 0.8, 0.45)
 	const BRONZE := Color(0.62, 0.45, 0.24)
 	const BRONZE_HI := Color(0.93, 0.76, 0.48)
 
@@ -139,10 +145,13 @@ class _Badge extends Control:
 		draw_circle(c, r, BRONZE.darkened(0.35))
 		draw_arc(c, r - 1.0, PI * 1.05, PI * 1.75, 16, BRONZE_HI, maxf(1.0, r * 0.12), true)
 		draw_circle(c, r * 0.8, Color(0.02, 0.035, 0.06))
-		var col := BLUE.lerp(WARN, clampf(low * 1.2, 0.0, 1.0))
+		var col := BLUE.lerp(WARN, 1.0 if low > 0.0 else 0.0)
 		var k := 0.18 + 0.82 * clampf(lit * 1.6, 0.0, 1.0) if lit > 0.001 else 0.12
+		if low > 0.0: # (lit hot, beating with the band: bright to brighter)
+			k = 1.0
+			col = WARN.lerp(HOT_HI, 0.25 + 0.5 * beat)
 		col = Color(col.r * k, col.g * k, col.b * k).lerp(Color.WHITE, hit * 0.7)
-		draw_circle(c, r * 0.72, Color(col, 0.12 * k)) # (a faint glow in the glass)
+		draw_circle(c, r * 0.72, Color(col, 0.12 if low <= 0.0 else 0.4 + 0.25 * beat)) # (a glow in the glass)
 		# the ship viewer's shield (Icon "hull"), drawn here at the badge's size
 		var sz := r * 1.15
 		var o := c - Vector2(sz, sz) * 0.5
