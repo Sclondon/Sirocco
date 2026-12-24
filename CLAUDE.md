@@ -609,6 +609,13 @@ regeneration (`git checkout -- <file>`, then `--import`).
     0.35 with you in reach (the jaw parts), 1 on its run at you: the jaw drops on a lit maw with a glow round it (row `flare`, so it
     is seen at game size), two guns run out, a hatch on each wing pod lifts off a pair, the turret on its back rises; `recoil` at
     each shot. `tools/raider_shots.gd` films a real fight close up or from the game's camera (`--play`).
+  - **Veil** (`veil`, sheet 06, key `bene_gesserit`; 8,815 triangles, 13 parts): sources
+    `art/ship/fleet/bene_gesserit/v2/`. Smooth, not faceted: one shell lofted through curves read off the sheet
+    (`build_veil.place`: along the ship, round it), cut along its gold lines into hull, cowl and two domes; seams and gold are lines on
+    the shell measured in space (`bake_veil.path`). A fold opens it like a flower round a lit core; fins steer and spread, two
+    guns come out of their slots, the lift domes light to land. `tools/veil_views.py` turns the sheet's upright views.
+  - **Dark ships are painted much darker and cooler than their sheets** (pirate, Veil, Regent): the game's warm light turned the
+    sheets' own greys brown. Judge paint in `rig_shots.gd` / `raider_shots.gd`, not in Blender.
   - **Mantle** (`mantle`, sheet 03; 5,094 triangles, 18 parts; before `flying_wing_dropship.glb`): `tools/build_mantle.py`,
     `bake_mantle.py`; sources `art/ship/fleet/flying_wing_dropship/v2/`. The outer wings fold down along the seam drawn across
     them in a fold and flex in a turn, the grey flaps roll it, the scoops over the engines open with power, two cargo doors a

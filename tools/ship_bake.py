@@ -526,8 +526,8 @@ def run(T):
     m.use_backface_culling = False
     nt = m.node_tree
     bs = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
-    bs.inputs["Metallic"].default_value = 0.1
-    bs.inputs["Roughness"].default_value = 0.8
+    bs.inputs["Metallic"].default_value = T.get("metallic", 0.1)
+    bs.inputs["Roughness"].default_value = T.get("rough", 0.8)
     bs.inputs["Emission Strength"].default_value = 1.0
     for im, key in ((color, "Base Color"), (emit, "Emission Color"), (normal, None)):
         t = nt.nodes.new("ShaderNodeTexImage")

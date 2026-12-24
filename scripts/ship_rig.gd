@@ -79,6 +79,22 @@ const HULLS := {
 			"LegA_*": [["slide", "land", Vector3(0, -0.592, 0), 0.3, 1.0]],
 			"LegB_*": [["slide", "land", Vector3(0, -0.592, 0), 0.4, 1.0]],
 		}},
+	# the Veil: in a fold it opens like a flower, the gold-edged cowl off its back and the two domes out from a lit core;
+	# the fins steer and spread, two guns come out of their slots, the lift domes light under it to land on three legs
+	"bene_gesserit": {"glb": "veil",
+		"bells": ["Bell"],
+		"hide": {"LegF": "land", "LegB_*": "land", "VentGlow": "fold"},
+		"glow": [[["Bell"], 0.4, {"power": 1.5, "boost": 0.8}], [["VentGlow"], 0.0, {"fold": 2.4}]],
+		"flare": [["Hull", Vector3(0.4, -0.72, 0.85), "land", Color(0.25, 0.5, 1.0), 1.3, 0.05], ["Hull", Vector3(-0.4, -0.72, 0.85), "land", Color(0.25, 0.5, 1.0), 1.3, 0.05]],
+		"moves": {
+			"Cowl": [["slide", "fold", Vector3(0, 0.1, 0.06)], ["turn", "fold", Vector3.RIGHT, 0.2]],
+			"Shell_*": [["turn", "fold", Vector3.BACK, -0.62, 0.15, 1.0], ["slide", "fold", Vector3(0.05, 0, 0), 0.0, 0.5]],
+			"Fin_*": [["turn", "turn", Vector3.UP, 0.32], ["turn", "snap", Vector3.UP, 0.8], ["turn", "fold", Vector3.UP, 0.3], ["turn", "power", Vector3.BACK, -0.12]],
+			"Gun_*": [["slide", "fire", Vector3(0.1, 0.02, -0.26)], ["slide", "recoil", Vector3(0, 0, 0.12)]],
+			"Bell": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)]],
+			"LegF": [["slide", "land", Vector3(0, -0.346, 0), 0.2, 1.0]],
+			"LegB_*": [["slide", "land", Vector3(0, -0.367, 0), 0.2, 1.0]],
+		}},
 	# the pirates': near you its jaw parts; on its run at you it drops on the lit maw, two guns run out of it, the hatches
 	# lift off a pair on each wing pod, the turret on its back rises. Steering, the pods tip against each other
 	"harkonnen": {"glb": "raider", "fight": true,
