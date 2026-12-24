@@ -94,6 +94,25 @@ const HULLS := {
 			"Ramp_B": [["turn", "land", Vector3.RIGHT, 0.56, 0.2, 1.0]],
 			"Brake": [["turn", "land", Vector3.RIGHT, -0.6, 0.0, 0.4], ["turn", "fold", Vector3.RIGHT, -0.3]],
 		}},
+	# the Regent: its sun turns slowly behind the bridge; in a fold the rays reach out and it spins up, the prow's two rails
+	# part and the gaps between the bays light; eight bay doors, four legs
+	"imperial": {"glb": "regent",
+		"bells": ["BellU_L", "BellU_R", "BellD_L", "BellD_R"],
+		"hide": {"LegF_*": "land", "LegB_*": "land"},
+		"glow": [[["BellU_*", "BellD_*"], 0.35, {"power": 1.5, "boost": 0.8}], [["Core"], 0.0, {"fold": 5.0}],
+			[["Sun", "SunA", "SunB"], 0.38, {"fold": 0.4, "idle": 0.1}]],
+		"moves": {
+			"Sun": [["spin", "on", Vector3.BACK, 0.1], ["spin", "fold", Vector3.BACK, 4.5], ["turn", "turn", Vector3.BACK, -0.35]],
+			"SunA": [["swell", "fold", Vector3(0.14, 0.14, 0)]],
+			"SunB": [["swell", "fold", Vector3(0.2, 0.2, 0), 0.2, 1.0]],
+			"Rail_*": [["slide", "fold", Vector3(0.17, 0, -0.32)]],
+			"BellU_*": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)], ["slide", "power", Vector3(0, 0, 0.06)]],
+			"BellD_*": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)], ["slide", "power", Vector3(0, 0, 0.06)]],
+			"DoorU_*": [["turn", "bay", Vector3.BACK, 1.9], ["turn", "land", Vector3.BACK, 1.9, 0.4, 1.0]],
+			"DoorD_*": [["turn", "bay", Vector3.BACK, -1.9], ["turn", "land", Vector3.BACK, -1.9, 0.4, 1.0]],
+			"LegF_*": [["slide", "land", Vector3(0, -0.67, 0), 0.1, 0.9]],
+			"LegB_*": [["slide", "land", Vector3(0, -0.67, 0), 0.2, 1.0]],
+		}},
 }
 
 const SNAP := 12.0 # the kick a dash gives (a second)

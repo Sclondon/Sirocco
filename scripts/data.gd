@@ -792,7 +792,9 @@ const HULLS := [
 			"nozzles": [Vector3(0.0, -0.1, 3.15)]}},
 	{"name": "Regent", "model": "imperial", "size": 9.0, "bay": 4, "hold": 55, "tank": 18, "hull": 200, "speed": 50, "guns": 16, "price": 16000, "class": "big",
 		"engine": {"style": "jet", "col": Color(1.0, 0.85, 0.5), "core": Color(1.0, 1.0, 0.92), "size": 0.34, "len": 5.0,
-			"nozzles": [Vector3(-0.92, 0.46, 4.4), Vector3(0.92, 0.46, 4.4), Vector3(-0.92, -0.92, 4.4), Vector3(0.92, -0.92, 4.4)]}},
+			"nozzles": [Vector3(-1.33, -0.08, 4.35), Vector3(1.33, -0.08, 4.35), Vector3(-1.33, -1.41, 4.35), Vector3(1.33, -1.41, 4.35)]},
+		# where fighters come out and go in (Wing; the starboard side, model metres): the four bays along each flank
+		"bays": [Vector3(1.8, -0.74, -0.35), Vector3(1.8, -0.74, -1.15), Vector3(1.8, -0.74, 0.73), Vector3(1.8, -0.74, -2.08)]},
 	# HOUSE SHIPS as hulls (the user, 2026-12-23: "You should also be able ro use your planers ship as an option, ans
 	# unlock it if you win with jt"): one per start planet, its house's design (HOUSE_SHIPS), comparable with the basic
 	# four (Drifter's numbers, one lean each that fits its house). "class": "house", "house": the system it is from.

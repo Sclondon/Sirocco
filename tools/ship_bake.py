@@ -46,7 +46,15 @@ def cull(ob):
     for f in bm.faces:
         q = f.normal.to_track_quat("Z", "Y")
         c = f.calc_center_median()
-        pts = [c] + [c.lerp(v.co, 0.93) for v in f.verts] + [c.lerp((l.vert.co + l.link_loop_next.vert.co) / 2, 0.9) for l in f.loops]
+        vs = [v.co for v in f.verts]
+        pts = [c]
+        for i in range(1, len(vs) - 1):       # (spread over the face: a floor behind bars shows only here and there)
+            for j in range(9):
+                a, b = ((j * 0.7549 + 0.17) % 1.0), ((j * 0.5698 + 0.41) % 1.0)
+                if a + b > 1:
+                    a, b = 1 - a, 1 - b
+                pts.append(vs[0] + (vs[i] - vs[0]) * (a * 0.96 + 0.01) + (vs[i + 1] - vs[0]) * (b * 0.96 + 0.01))
+        pts += [c.lerp(v.co, 0.93) for v in f.verts] + [c.lerp((l.vert.co + l.link_loop_next.vert.co) / 2, 0.9) for l in f.loops]
         seen = False
         for p in pts:
             for d in dirs:
@@ -160,6 +168,29 @@ def run(T):
             print("CULL", o.name, cull(o))
             sp.face_normals(o)
 
+    # a part across the centre line, the same both sides: one half is laid out and painted, then mirrored back
+    halves = [o for o in parts if o.name in T.get("sym", ())]
+    for o in halves:
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        x0 = -o.location.x
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=Vector((x0, 0, 0)), plane_no=Vector((1, 0, 0)), clear_inner=True)
+        bm.to_mesh(o.data)
+        bm.free()
+        sp.face_normals(o)
+
+    def whole():
+        """The missing halves, as loose objects."""
+        out = []
+        for o in halves:
+            c = o.copy()
+            c.name = o.name + "_half_L"
+            c.data = sp.mirrored_mesh(o.data, c.name)
+            c.location.x = -o.location.x
+            sp.link(c)
+            out.append(c)
+        return out
+
     # ------------------------------------------------------------------ layout
     bpy.ops.object.select_all(action="DESELECT")
     for o in parts:
@@ -257,6 +288,7 @@ def run(T):
     # (occlusion with the port side there too)
     for o in [o for o in parts if o.name.endswith("_R") and (o.parent is None or o.parent.type != "MESH")]:
         sp.mirror_tree(o)
+    whole()
     ao = bake("ao", 8)[:, :, 0]
     for o in list(sc.objects):
         if o.name.endswith("_L"):
@@ -334,6 +366,18 @@ def run(T):
         seam[idx] = np.maximum(seam[idx], np.clip(1.35 - d / 0.56, 0, 1))
         rimlit[idx] = np.maximum(rimlit[idx], np.clip(1 - np.abs(d - 1.7) / 0.9, 0, 1))
         height[idx] = np.minimum(height[idx], -0.012 * np.clip(1.3 - d / 0.9, 0, 1))
+    gilt = np.zeros((N, N), np.float32)      # inlaid gold lines
+    for fn, pl, lines in T.get("gilt", []):
+        a, b = plane[pl]
+        idx = np.nonzero(fn(c) & on)
+        if len(idx[0]) == 0:
+            print("EMPTY gilt group", pl, lines[0])
+            continue
+        d = np.full(idx[0].shape, 1e9, np.float32)
+        for l in lines:
+            d = np.minimum(d, segdist(a[idx], b[idx], l))
+        gilt[idx] = np.maximum(gilt[idx], np.clip(1.5 - d / (0.62 * KS), 0, 1))
+    c.gilt = gilt
     plate = np.zeros((N, N), np.float32)
     soft = np.zeros((N, N), np.float32)
     grey = np.zeros((N, N), np.float32)
@@ -375,9 +419,10 @@ def run(T):
     patch = np.where(cell > 0.72, 1.0, np.where(cell < 0.22, -1.0, 0.0)) * np.clip((fbm(12, 40, 2) - 0.35) * 5, 0, 1)
     base = np.zeros((N, N, 3), np.float32)
     base[:] = col(*T.get("base", (0.670, 0.566, 0.445)))
-    tone = 1 + 0.14 * (big - 0.5) + 0.13 * (mid - 0.5) + 0.10 * (fine - 0.5) + 0.075 * patch + 0.10 * (isl - 0.5)
+    ST = T.get("stain", 1.0)     # how strong the blotches and streaks are
+    tone = 1 + ST * (0.14 * (big - 0.5) + 0.13 * (mid - 0.5)) + 0.10 * (fine - 0.5) + 0.075 * patch + 0.10 * (isl - 0.5)
     tan = base * tone[..., None]
-    grime = np.clip((streak - 0.52) * 3.2, 0, 1) * 0.32 + np.clip((0.80 - ao) * 1.5, 0, 1) * 0.45
+    grime = np.clip((streak - 0.52) * 3.2, 0, 1) * 0.32 * ST + np.clip((0.80 - ao) * 1.5, 0, 1) * 0.45
     grime = np.clip(grime, 0, 0.6)[..., None]
     tan = tan * (1 - grime) + tan * col(*T.get("grime", (0.55, 0.49, 0.45))) * grime
     tan = tan * (1 - 0.09 * soft[..., None])
@@ -386,13 +431,16 @@ def run(T):
     pale = col(*T.get("pale", (0.86, 0.78, 0.65)))
     tan = tan * (1 - 0.30 * (rimlit * wear)[..., None]) + pale * 0.30 * (rimlit * wear)[..., None]
     chips = np.clip((fbm(2.6, 71, 3) - 0.60) * 14, 0, 1) * np.clip((fbm(26, 77, 2) - 0.45) * 5, 0, 1) * T.get("chips", 1.0)
-    tan = tan * (1 - 0.5 * chips[..., None]) + col(0.33, 0.29, 0.25) * 0.5 * chips[..., None]
+    tan = tan * (1 - 0.5 * chips[..., None]) + col(*T.get("chip_col", (0.33, 0.29, 0.25))) * 0.5 * chips[..., None]
     g3 = grey[..., None]
     tan = tan * (1 - g3) + col(0.40, 0.375, 0.345) * tone[..., None] * g3
     w3 = (worn * np.clip((0.5 * mid + 0.5 * fbm(9, 88, 3) - 0.47) * 14, 0, 1) * 0.75)[..., None]
     tan = tan * (1 - w3) + col(0.30, 0.285, 0.27) * tone[..., None] * w3
     line = np.maximum(seam * (0.84 + 0.16 * np.clip(mid * 2 - 0.4, 0, 1)), plate * 0.9)[..., None]
     tan = tan * (1 - line) + col(*T.get("seam_col", (0.17, 0.14, 0.115))) * line
+
+    g3 = gilt[..., None] * 0.95
+    tan = tan * (1 - g3) + col(0.82, 0.63, 0.31) * (1 + 0.3 * (mid - 0.5))[..., None] * g3
 
     gun = np.zeros((N, N, 3), np.float32)
     gun[:] = col(*T.get("gun", (0.205, 0.207, 0.225)))
@@ -420,9 +468,9 @@ def run(T):
     put("edge_dark", gun * (1 - e2) + col(0.52, 0.52, 0.54) * e2)
     put("edge_steel", gun * 1.3 * (1 - e2) + col(0.60, 0.59, 0.58) * e2)
     put("edge_black", col(0.13, 0.13, 0.135) * one)
-    gold = col(0.72, 0.50, 0.17) * (1 + 0.25 * (mid - 0.5) + 0.15 * (fine - 0.5) + 0.12 * (isl - 0.5))[..., None]
+    gold = col(0.80, 0.615, 0.30) * (1 + 0.25 * (mid - 0.5) + 0.15 * (fine - 0.5) + 0.12 * (isl - 0.5))[..., None]
     put("gold", gold)
-    put("edge_gold", gold * (1 - e2) + col(1.0, 0.84, 0.50) * e2)
+    put("edge_gold", gold * (1 - e2) + col(1.0, 0.88, 0.60) * e2)
     if "look" in T:
         T["look"](c, img)
     img *= (0.42 + 0.58 * np.clip(ao * 1.12, 0, 1))[..., None]
@@ -498,6 +546,12 @@ def run(T):
     rt = next(o for o in sc.objects if o.type == "EMPTY" and o.parent is None)
     for o in [o for o in parts if o.name.endswith("_R") and o.parent == rt]:
         sp.mirror_tree(o, rt)
+    for o, c in zip(halves, whole()):
+        bpy.ops.object.select_all(action="DESELECT")
+        o.select_set(True)
+        c.select_set(True)
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.object.join()
     tri = sum(len(p.vertices) - 2 for o in sc.objects if o.type == "MESH" for p in o.data.polygons)
     print("TRIS painted", tri)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(T["art"], name + "_painted.blend"))

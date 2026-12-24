@@ -609,6 +609,16 @@ regeneration (`git checkout -- <file>`, then `--import`).
     view shows dark mouths where its top view has closed panels: those are the scoops. 5.45 m long (was 5.1: the generator
     had squashed it), width and height as before. About the old one's size on disk;
     GPU: the old maps' sizes plus a 256 glow map, +0.35 MB. Parts, moves and paint Claude's picks.
+  - **Regent** (`regent`; 12,896 triangles, 19 parts; before `imperial.glb`; the user: "the regent needs a totally new
+    model", then yes to the concept with the lower bridge): `tools/build_regent.py`, `bake_regent.py`, after
+    `art/concept/regent/regent_turn.png` (its views in `art/ship/fleet/imperial/v2/views/`). Changed from the picture (the
+    coordinator): the bridge a third lower on a sunk collar, two more slabs under the hull, fewer steps, and the gold sun (8 long
+    and 16 short rays, a hub and disc, its own parts) in a slot cut through the hull. It barely turns at rest; in a fold the rays reach out, it spins up,
+    the prow's rails part and the gaps between the bays light. Eight bay doors, four legs. The fighters come out of
+    and go home to the bays (`"bays"` in its Data row, read by `Wing._bay(k)`; other hulls keep the belly). 9 m long as before, 4.63 wide (was 5.28),
+    5.15 tall with the sun (was 4.44). GPU +0.35 MB over the old one. Numbers and paint Claude's picks.
+  - `tools/tube_fit.gd` flies hulls through a highliner tube at rest and spread as in a fold and measures their reach (fails 0:
+    Mantle 8.8, Regent 7.3 of the bore's 24.5).
 - The old player ship (v1: the generator mesh with the sheet projected on it, 6 m, built by
   `tools/build_player_ship.py`) is retired in `art/ship/retired_v1_live/` (glb, textures, imports). v2 (hard-cut
   plates, `build_player_ship_v2.py`) is in `art/ship/retired_v2/`; the user, of v2: "looks way less like the concept
