@@ -116,6 +116,16 @@ and red at the caps; refilling, a pulse runs out; full, one bright ring. `tools/
 **Quiet at rest** (the user, 2026-12-23: "The shield gauge is too saturated / bright it draws the eye way too much,
 and its animated too slowly"): pale steel-blue in smoked glass, no white core, fine low-contrast arcs flicking at
 about 2.5x the old speed; events flare briefly in softer colours and fade about twice as fast.
+**Now: between the two** (the user, 2026-12-24, of the live build: "The shield gauge is a little too dull doesn't
+really read as a shield gauge"; on a phone it read as a matte grey-blue pipe). Brighter than quiet, well under the
+loud version (the shader's header has both ends' numbers): a blue core fading to dark glass at the tube's edges, a
+crisp specular line along its upper side, a quick fine stream running out from the top inside, ticks across every
+tenth so the level reads as a gauge (faint on the empty glass too), the empty part plain dark glass, a brighter
+front edge, low a stronger red-orange. **A shield badge** on the left end cap (`ShieldBand._Badge`, drawn in 2D, no
+new shader): bronze ring, dark glass, the ship viewer's shield (Icon "hull"), lit blue by the level, red-orange when
+low, flashing on a hit or break, dark when empty. Not on the top middle: a low shield's patch grows from there and
+the badge hid it. Stills and a clip: `tools/shield_gauge_shots.gd` (full, half, low, hit, empty; `--clip` hits
+draining it and the recharge, with `--fixed-fps 30`). Claude's picks; still being shaped.
 `tools/band_screen.gd` (the whole screen over a planet and over space; `--clip` rest then a hit). Fed by
 `Console._step_tanks` from
 `run.shield`. The old shield tube's code paths (`TankShieldLo`/`Hi`, `GaugeShieldGlow`, `GaugeCrackGlow`) find no

@@ -12,6 +12,11 @@ shader_type canvas_item;
 // Quiet at rest (the user, 2026-12-23: "too saturated / bright it draws the eye way too much, and its animated too
 // slowly"): pale steel-blue in smoked glass, no white core, fine low-contrast arcs flicking quickly; brightness only
 // for events, brief.
+// Between the two (the user, 2026-12-24: "The shield gauge is a little too dull doesn't really read as a shield
+// gauge"): contained energy in glass, a brighter blue core fading to dark glass at the edges, a crisp highlight, a
+// quick fine stream inside, ticks every tenth so the level reads as a gauge, the empty part plain dark glass. The
+// loud version (5085278) had CORE 0.85/0.97/1.0 at 1.1x, FIELD 0.35/0.72/1.0, DEEP 0.05/0.2/0.75; the quiet one
+// (4631f04) CORE 0.5/0.58/0.66 at 0.35x, FIELD 0.3/0.38/0.48, DEEP 0.1/0.13/0.19.
 
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform vec3 to_glass_x;
@@ -30,9 +35,9 @@ uniform float rising = 0.0;
 uniform float low = 0.0;
 uniform float dead = 0.0;
 
-const vec3 CORE = vec3(0.5, 0.58, 0.66);
-const vec3 FIELD = vec3(0.3, 0.38, 0.48);
-const vec3 DEEP = vec3(0.1, 0.13, 0.19);
+const vec3 CORE = vec3(0.7, 0.85, 0.98);
+const vec3 FIELD = vec3(0.26, 0.5, 0.82);
+const vec3 DEEP = vec3(0.04, 0.09, 0.22);
 const vec3 WARN = vec3(0.78, 0.42, 0.26);
 
 float hash(float x) {
@@ -57,18 +62,20 @@ void fragment() {
 	float along = s * span * radius; // glass units along the band from the top
 	// the glass: dark, rounded, its back wall a touch lighter low down, a highlight along the upper side, pale rims
 	float round_k = sqrt(max(0.0, 1.0 - aw * aw));
-	vec3 c = vec3(0.03, 0.05, 0.08) * (0.6 + 0.5 * round_k) + vec3(0.04, 0.06, 0.1) * smoothstep(0.2, -0.8, w);
+	vec3 c = vec3(0.02, 0.035, 0.06) * (0.6 + 0.5 * round_k) + vec3(0.03, 0.045, 0.08) * smoothstep(0.2, -0.8, w);
 	// the energy
 	float lv = level;
 	float as = abs(s);
 	float on = (1.0 - smoothstep(lv - 0.015, lv + 0.015, as)) * step(0.001, lv);
 	vec4 n1 = textureLod(noise, vec2(along * 0.35 - t * 0.13, w * 0.18 + t * 0.035), 2.0);
-	vec4 n2 = textureLod(noise, vec2(along * 0.9 + t * 0.55, w * 0.4 - t * 0.18), 1.0);
-	float core = exp(-pow(w / (0.28 + 0.08 * n1.r), 2.0)) * (0.8 + 0.2 * n2.g);
+	vec4 n2 = textureLod(noise, vec2(along * 0.9 + t * 1.1, w * 0.4 - t * 0.3), 1.0);
+	float core = exp(-pow(w / (0.24 + 0.08 * n1.r), 2.0)) * (0.8 + 0.2 * n2.g);
+	// a quick fine stream running along inside (both ways out from the top, as the energy fills)
+	float stream = 0.5 + 0.5 * sin(abs(along) * 16.0 - t * 9.0 + n2.r * 3.0);
 	float wave = 0.5 + 0.5 * sin(along * 7.0 - t * 5.5 + n1.g * 4.0);
 	vec2 hx = vec2(along * 9.0, w * 3.2 + along * 4.5);
 	float hex = smoothstep(0.42, 0.5, abs(fract(hx.x) - 0.5) + abs(fract(hx.y) - 0.5) * 0.6) * 0.05;
-	vec3 field = mix(DEEP, FIELD, round_k * (0.7 + 0.12 * wave)) + FIELD * hex;
+	vec3 field = mix(DEEP, FIELD, pow(round_k, 1.6) * (0.72 + 0.1 * wave + 0.12 * stream)) + FIELD * hex;
 	// arcs: thin bright lines wandering across the tube, each lit for a moment
 	float arcs = 0.0;
 	for (int k = 0; k < 3; k++) {
@@ -78,16 +85,20 @@ void fragment() {
 		float y = 0.7 * sin(along * (11.0 + 5.0 * fk) + t * (8.0 + 2.5 * fk) + hash(cell) * 6.28);
 		arcs += lit * smoothstep(0.06, 0.0, abs(w - y)) * (0.6 + 0.4 * n2.b);
 	}
-	vec3 energy = field * (0.85 + 0.15 * n1.b) + CORE * core * 0.35 + vec3(0.6, 0.7, 0.8) * arcs * 0.16;
+	vec3 energy = field * (0.85 + 0.15 * n1.b) + CORE * core * 0.62 + vec3(0.65, 0.8, 0.95) * arcs * 0.26;
 	// the front edges: a bright crest at |s| = level
 	float front = exp(-pow((as - lv) * span * radius / 0.06, 2.0)) * step(0.001, lv);
-	energy += CORE * front * 0.4 * round_k;
+	energy += CORE * front * 0.75 * round_k;
+	// ticks every tenth of the way out from the top: thin dark lines across, so the level reads as a gauge
+	float tq = as * 10.0;
+	float tick = (1.0 - smoothstep(0.0, fwidth(tq) * 1.3, abs(fract(tq + 0.5) - 0.5))) * step(0.05, as) * step(as, 0.97);
+	energy *= 1.0 - 0.45 * tick * round_k;
 	// refilling: a pulse running out from the top to the fronts
 	float pulse = fract(t * 1.8);
 	energy += FIELD * rising * exp(-pow((as - pulse * lv) * 8.0, 2.0)) * 0.9;
 	// low: red-orange and a stutter
 	float stut = step(0.5, hash(floor(t * 18.0))) * low;
-	energy = mix(energy, WARN * (0.5 + 0.4 * core), clamp(low * 1.4, 0.0, 1.0)) * (1.0 - 0.5 * stut);
+	energy = mix(energy, WARN * (0.7 + 0.6 * core), clamp(low * 1.4, 0.0, 1.0)) * (1.0 - 0.35 * stut);
 	c = mix(c, energy, on * (0.85 + 0.15 * round_k));
 	// a hit: a flash, a ripple running back from each front, and the ghost of what was lost
 	float lost = step(lv, as) * (1.0 - step(ghost, as));
@@ -105,7 +116,9 @@ void fragment() {
 	c += FIELD * dead * flick * core * exp(-as * 2.0);
 	c += vec3(0.7, 0.18, 0.1) * dead * smoothstep(0.55, 1.0, as) * (0.4 + 0.15 * sin(t * 7.0)) * round_k;
 	// the front glass: a highlight along the upper side, pale rims
-	c += vec3(0.7, 0.76, 0.82) * exp(-pow((w - 0.5) / 0.12, 2.0)) * 0.08;
+	c += vec3(0.7, 0.76, 0.82) * exp(-pow((w - 0.5) / 0.12, 2.0)) * 0.06;
+	c += vec3(0.88, 0.93, 1.0) * exp(-pow((w - 0.56) / 0.05, 2.0)) * 0.2; // a crisp specular line
+	c += vec3(0.04, 0.05, 0.07) * tick * (1.0 - on); // (the ticks faintly on the empty glass too)
 	c = mix(c, vec3(0.45, 0.5, 0.56), smoothstep(0.78, 0.97, aw) * 0.3);
 	COLOR = vec4(c, inside);
 }
