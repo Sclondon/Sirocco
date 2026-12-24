@@ -6,7 +6,10 @@ extends Control
 ## Built by Hud (it is Hud.title); Main calls step() on the title and while docked (main.title_view).
 ## Words on screen: none but the title art. Layout, framing and numbers are Claude's picks.
 
-const TITLE_ART := preload("res://assets/ui/title/title.png") # tools/build_title.py: redo the name there
+## The carved name (tools/build_title.py: redo the name there). Loaded while the title shows and let go when it hides:
+## a 1979x690 picture held for the whole run was 5.2 MB of GPU memory in play (the memory pass, 2026-12-23).
+const TITLE_ART_PATH := "res://assets/ui/title/title.png"
+const TITLE_ASPECT := 1979.0 / 690.0
 const GLIDE_TIME := 1.8 # s, title view to the dock view
 const PORT_FADE := 0.35 # s, the port fading in at the glide's end
 
@@ -53,7 +56,7 @@ func setup(m: Main) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_art = TextureRect.new()
-	_art.texture = TITLE_ART
+	_art.texture = load(TITLE_ART_PATH)
 	_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -85,7 +88,11 @@ func setup(m: Main) -> void:
 	resized.connect(_layout)
 	visibility_changed.connect(func() -> void:
 		if is_visible_in_tree():
-			open())
+			if _art.texture == null:
+				_art.texture = load(TITLE_ART_PATH)
+			open()
+		else:
+			_art.texture = null)
 	_layout()
 
 
@@ -125,7 +132,7 @@ func _layout() -> void:
 	if vp.x <= 0.0:
 		return
 	var portrait := vp.y > vp.x
-	var aspect := float(TITLE_ART.get_width()) / TITLE_ART.get_height()
+	var aspect := TITLE_ASPECT
 	var w := vp.x * (0.9 if portrait else 0.42)
 	var h := w / aspect
 	_art.position = Vector2((vp.x - w) * 0.5, vp.y * (0.1 if portrait else 0.035))

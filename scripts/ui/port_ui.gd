@@ -310,6 +310,7 @@ func free_pages() -> void:
 	landscape = false
 	_shaped = false
 	_steps_done = 0
+	Skins.forget(["desert", skin]) # (other skins' kit art, held since their ports; the top bar is desert)
 
 
 ## When to build and when to free (each frame, also while hidden).

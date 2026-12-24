@@ -98,6 +98,14 @@ static func zoom(c: CanvasItem) -> float:
 ## (dim bronze, the open one with the amber line), Bay / BayPanel (a glass slot; Bay lit while picked), SlotLit
 ## (the lit slot), Inset (a glass well), PanelContainer (the ceramic frame), RoundButton, Seal (the approve seal: teal
 ## when it can be pressed, bronze when not), ProgressBar, HSeparator (the divider).
+## Drops every skin's theme and kit art but `keep`'s (PortUI.free_pages). What still uses one keeps it alive.
+static func forget(keep: Array) -> void:
+	for k in _themes.keys():
+		if not keep.has(k):
+			_themes.erase(k)
+	Kit.forget(keep)
+
+
 static func theme(skin: String) -> Theme:
 	if _themes.has(skin):
 		return _themes[skin]

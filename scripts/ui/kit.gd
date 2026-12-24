@@ -53,6 +53,15 @@ static func atlas(skin := "desert") -> Texture2D:
 	return _atlas[skin]
 
 
+## Lets go of every skin's atlas and backdrop but `keep`'s (PortUI.free_pages, far from ports: a skin seen once was
+## held for the run, ~3.4 MB of GPU memory each). Asked again, they load again.
+static func forget(keep: Array) -> void:
+	for d: Dictionary in [_atlas, _back]:
+		for k in d.keys():
+			if not keep.has(k):
+				d.erase(k)
+
+
 ## The page backdrop: a dark tile, 128 units square.
 static func back(skin := "desert") -> Texture2D:
 	if not _back.has(skin):
