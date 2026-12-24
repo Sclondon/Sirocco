@@ -813,6 +813,33 @@ regeneration (`git checkout -- <file>`, then `--import`).
   of top speed). Pirates keep their own rule but wait `pirate_pause` (20 s of flight) after another encounter.
   `tools/hail_check.gd`: the bot flies to Earth from three sides with the pause run out (0 hails each; 2 each with
   the old rule) and then flies up to a lane trader in open space (1 hail). Numbers Claude's.
+- **Talking characters** (the user, 2026-12-23: character models "instead of just simple sillouhettes"; "do concept art
+  of them without the glass and hunyuan them"; "The hologram should not resize"). The speaker over the encounter box is
+  one glb drawn as a hologram by `BustView` (`scripts/ui/bust_view.gd`, `shaders/bust_holo.gdshader`), one loaded at a
+  time. Made from their pictures so far: both Vael, the Karst and Nacre traders, the keeper (and the rigged Ossuren
+  trader, below); the pirate, the other officers and Corith are still the hand-made busts.
+  - **A new speaker**: 1. the head picture (`art/concept/characters/heads/`, front, left, back; props a generator can't
+    do left out) cut into views by `tools/cut_head_sheet.py` (`cut_keeper_head.py` also paints out ring, lens, frame);
+    2. shape by the local Hunyuan3D (`ai3d\parts.cmd <who>_seeds --shape-only`, seeds 7, 21, 42; 7 won all five),
+    kept as generated; 3. a row in `tools/fit_gen_head.py` PARTS: head and body (the body from the full figure,
+    `cast/<who>/whole`), sizes, clean cuts, cleaning options, `pins` where the shape sits off its drawing
+    (`tools/part_overlay.py` shows it); 4. `gen_part(who, "head")` / `"body"` in `build_busts.py`, plus what is made by
+    hand (Vael's glass, ribs and rings; the keeper's frame, ring and lens over his LEFT eye) and which points turn with
+    the head (Karst: only the helm inside its collar); 5. `sh tools/speaker.sh <who>` does the rest; 6. HEAD_TOP, ZOOM,
+    SINK (YAW_OF) in `bust_view.gd`; 7. put the picture and the hologram side by side and compare.
+  - **Shading comes from the picture**: `tools/clean_views.py` keeps light and dark, `shade_bake` lays the views out as
+    `<who>_shade.png` (1024, one grey channel; 0.9 is plain, 1 glows: eye lines, visors, furnace slots). Its `.import`
+    must be lossless with mipmaps: lossy loads as three channels, 4x the memory.
+  - Cost: ~17-18k triangles, 0.8-0.95 MB of glb and 0.35-0.5 of texture on disk, ~2.05 MB loaded (texture 1.33).
+  - **Making the others move**: the Ossuren trader's rig (`tools/build_ossuren_rig.py`, `<who>_rig.glb`) is the pattern:
+    parts on GameCommon's reference body with real fingers, short actions keyed in Blender that start and end on the
+    rest pose, so BustView chains them (hail, nod, wave, shift, offer, react). The busts have idle, talk and react.
+  - Checks: `tools/box_steady_check.gd` (every speaker: nothing moves, one model loaded; fails 0),
+    `tools/bust_beats_clip.gd` (`--stills --std --only=`, or a film with `--voice=Vael`, `"Vael patrol"`, `Highliner`;
+    `holo_talk_mix.js` adds the voice). Switches: `-- --old-busts` (no rigs), `build_busts.py -- --hand-heads` (rebuilds
+    the hand-made ones). The hand-made glbs replaced are in `art/busts/retired/hand_v1/`. Raw shapes and seeds are on
+    this PC only (`art/busts/gen/hy/`, `cast/*/whole/`), not in the project's history.
+  - Claude's picks: sizes, cuts, tones, which seed, the keeper's yoke over the robe, Karst nearly square on.
 - **Sound** (the user, 2026-12-23: voices "banjo kazooie style", then music and effects; the first samples approved:
   "The voices sound good", "The audio sounds good"). Two autoloads: `Sounds` (`scripts/sound.gd`, `Sound.me`) and
   `Voices` (`scripts/voice.gd`, `Voice.me`).
