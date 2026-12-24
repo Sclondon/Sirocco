@@ -13,6 +13,13 @@ extends SubViewportContainer
 ## _nrm.png and _ao.png beside the glb; the shader reads those instead of the vertex colours. Every model is framed by
 ## its own size (_fit): the cut at FOOT on the box's edge, the top of its headdress and its width inside the stage
 ## (the talk box's stage is about square, 390x400 units at most: a785's numbers).
+##
+## Rigged speakers (2026-12-23, the coordinator's pattern for the cast: a figure in parts on a jointed body with real
+## fingers, every action keyed in Blender; tools/build_ossuren_rig.py) come as <name>_rig.glb beside the old bust and
+## are drawn instead of it when there. `-- --old-busts` draws the old busts (they stay in place). Their beats: hail
+## once as the box opens; while the text types, short gestures one after another in any order (GESTURES, never the
+## same twice running); offer once when the first line is done and the choices come in; react (the reply) when one
+## is taken; idle between. Each gesture starts and ends on the rest pose, so any can follow any.
 
 const SHADER := preload("res://shaders/bust_holo.gdshader")
 const DIR := "res://assets/models/busts/%s.glb"
@@ -28,6 +35,9 @@ const FOOT := 0.055 # model metres: the height cut by the stage's foot (the box'
 const FRAME_H := 0.54 # metres of figure the view's height holds when no model is loaded; a model sets its own (_fit)
 const ROOM := 0.015 # metres kept clear over the top and at the sides
 const YAW := -14.0 # degrees: turned a little, so the form reads
+const GESTURES := ["nod", "wave", "shift", "offer"] # a rigged speaker's talk, chained
+## Rigged models instead of the old busts where there are both (off with `-- --old-busts`).
+static var rigged := not ("--old-busts" in OS.get_cmdline_user_args())
 
 var vp: SubViewport
 var cam: Camera3D
@@ -39,6 +49,13 @@ var _talking := false
 var _reacting := false
 var _frame_h := FRAME_H
 var _half_w := 0.0 # the model's widest reach from the middle, as turned (0: fit the height only)
+var _gestures := false # a rigged model: hail, gestures, offer, react
+var _busy := "" # the one-shot action playing ("" in idle)
+var _last := ""
+var _spoke := false # the text has typed once since the box opened
+var _offered := false
+var _owed := false # a line was spoken while another action played: one gesture still owed for it
+var _replied := false # a choice was taken: no more offers
 
 
 func _init() -> void:
@@ -69,7 +86,11 @@ func has_model() -> bool:
 func show_speaker(kind: String, col: Color) -> void:
 	_mat.set_shader_parameter("col", col)
 	var file := String(MODELS.get(kind, ""))
+	if rigged and file != "" and ResourceLoader.exists(DIR % (file + "_rig")):
+		file += "_rig"
 	if file == _kind and _model != null:
+		_spoke = false
+		_offered = false
 		_idle()
 		return
 	_free_model()
@@ -88,19 +109,36 @@ func show_speaker(kind: String, col: Color) -> void:
 		_mat.set_shader_parameter(k + "_tex", load(MAPS % [file, k]) if tex else null)
 	_fit()
 	_anim = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	_gestures = _anim != null and _anim.has_animation("nod")
 	if _anim != null:
-		for n in ["idle", "talk"]:
-			if _anim.has_animation(n):
-				_anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+		for n in _anim.get_animation_list():
+			_anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR if n in ["idle", "talk"] else Animation.LOOP_NONE
 		_anim.animation_finished.connect(_on_finished)
 	_talking = false
 	_reacting = false
-	_idle()
+	_busy = ""
+	_last = ""
+	_spoke = false
+	_offered = false
+	_owed = false
+	_replied = false
+	if _gestures and _anim.has_animation("hail"):
+		_once("hail", 0.2)
+	else:
+		_idle()
 
 
-## While the text types: the talk loop; done: back to idle (the next breath).
+## While the text types: the talk loop (a rigged model: gestures one after another); done: back to idle (a rigged
+## model: the gesture under way finishes, then the offer if the choices are coming in for the first time).
 func talking(on: bool) -> void:
 	_talking = on
+	if on:
+		_spoke = true
+		_owed = true
+	if _gestures:
+		if _busy == "" and not _reacting:
+			_next()
+		return
 	if not _reacting:
 		_play("talk" if on else "idle", 0.25)
 
@@ -109,6 +147,11 @@ func talking(on: bool) -> void:
 func react() -> void:
 	_reacting = true
 	_talking = false
+	if _gestures:
+		_offered = true # (no offer after a choice)
+		_replied = true
+		_once("react", 0.15)
+		return
 	_play("react", 0.12)
 
 
@@ -172,9 +215,40 @@ func _play(n: String, blend: float) -> void:
 
 
 func _on_finished(n: StringName) -> void:
+	if _gestures:
+		if String(n) != _busy:
+			return
+		_busy = ""
+		if n == &"react":
+			_reacting = false
+		_next()
+		return
 	if n == &"react":
 		_reacting = false
 		_play("talk" if _talking else "idle", 0.3)
+
+
+## A rigged model's next beat: a gesture while the text types (never the one just played), the offer once after the
+## first line, else idle.
+func _next() -> void:
+	if _talking or _owed:
+		_owed = false
+		var pick: Array = GESTURES.filter(func(g: String) -> bool:
+			return g != _last and _anim.has_animation(g) and (g != "offer" or (_offered and not _replied))) # (the offer has its own beat first; none after a choice)
+		if not pick.is_empty():
+			_once(String(pick[randi() % pick.size()]), 0.25)
+			return
+	elif _spoke and not _offered and _anim.has_animation("offer"):
+		_offered = true
+		_once("offer", 0.25)
+		return
+	_idle()
+
+
+func _once(n: String, blend: float) -> void:
+	_busy = n
+	_last = n
+	_play(n, blend)
 
 
 ## The camera frames the figure from FOOT up: _frame_h metres in the view's height, more if its width needs it.

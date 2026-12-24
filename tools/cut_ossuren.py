@@ -11,6 +11,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "art", "busts", "gen", "ossuren", "whole", "painted.glb")
 OUT = os.path.join(ROOT, "art", "busts", "gen", "ossuren", "parts")
 HEAD_C, HEAD_R = Vector((0.0, -0.01, 0.6)), Vector((0.17, 0.18, 0.23))
+CHIN_Z = (0.40, 0.58)  # the band round the mask's lower edge where shards are smoothed away
+FOLD = 1.75  # radians between two faces past which their edge is a folded shard (smoothed)
 
 
 def in_head(c):
@@ -112,8 +114,26 @@ for name in ("frame", "hood", "robe", "sash"):
 	if filled["faces"]:  # each fill as a fan from its middle (one big face over a ragged rim folds over itself)
 		fan = bmesh.ops.poke(bm, faces=filled["faces"])["faces"]
 		bmesh.ops.recalc_face_normals(bm, faces=fan)  # (only the fill: the generated mesh is not clean enough for a whole recalc)
+	# the mask's lower edge: the generator left a ring of thin shards round its chin and sides (seen as a torn dark
+	# line); each point that stands well off its neighbours' middle is moved onto it, over a few rounds
+	spikes = 0
+	for _ in range(12):
+		bad = set()
+		for e in bm.edges:
+			p = (e.verts[0].co + e.verts[1].co) * 0.5
+			if not (CHIN_Z[0] < p.z < CHIN_Z[1] and p.y < -0.04 and abs(p.x) < 0.13) or len(e.link_faces) != 2:
+				continue
+			if e.calc_face_angle(0.0) > FOLD:  # a sliver folded back on its neighbour
+				bad.update(e.verts)
+		if not bad:
+			break
+		for v in bad:
+			nb = [e.other_vert(v).co for e in v.link_edges]
+			v.co = v.co * 0.2 + (sum(nb, Vector()) / len(nb)) * 0.8
+		spikes += len(bad)
 	bm.to_mesh(ob.data)
 	bm.free()
+	print("SPIKES", name, spikes)
 	print("PART", name, len(ob.data.polygons), "islands", len(islands) - sum(1 for i in islands if len(i) < 40),
 		"filled", len(filled["faces"]))
 	parts[name] = ob
