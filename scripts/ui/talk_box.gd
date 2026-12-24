@@ -253,7 +253,7 @@ func open(spec: Dictionary) -> void:
 	_text.color = _holo.lerp(Color.WHITE, 0.85)
 	for r: RuneText in [_name, _who, _text]:
 		r.rune_color = _holo.lerp(Color.WHITE, 0.25)
-	_say(String(spec.get("text", "")))
+	_say(String(spec.get("text", "")), String(spec.get("mood", "")))
 	_reply_t = -1.0
 	_opt_out = -1.0
 	for c in _choices.get_children():
@@ -462,7 +462,7 @@ func _take(o: Dictionary, instant := false) -> void:
 	if reply == "":
 		_close(instant)
 		return
-	_say(reply)
+	_say(reply, String(o.get("mood", _spec.get("mood", ""))))
 	_reply_t = REPLY_TIME
 
 
@@ -494,7 +494,8 @@ func _finish_close() -> void:
 		f.call()
 
 
-func _say(s: String) -> void:
+## mood: "hostile", "friendly", "pleading" or "" (Voice.MOODS): spec.mood for the box, a choice's own for its reply.
+func _say(s: String, mood := "") -> void:
 	_text.text = s
 	_shown = 0.0
 	_rest = 0.0
@@ -503,8 +504,11 @@ func _say(s: String) -> void:
 	# the speaker mumbles the line as it types (Voice, a39bb's: begin, shown as letters appear, stop)
 	_voice_stop()
 	var v := "pirate" if _bust == "pirate" else (spec_voice() if _bust != "" else "")
+	var who := String(_spec.get("who", ""))
+	if _bust not in ["", "pirate"] and who.ends_with(" patrol"): # (an officer has their own voice, as their own model)
+		v = who
 	if Voice.me != null and Voice.has(v):
-		Voice.me.begin(v, s, String(_spec.get("name", "")))
+		Voice.me.begin(v, s, String(_spec.get("name", "")), mood)
 		_voiced = true
 	if _opt_out < 0.0: # (a reply leaves the name and house as they are)
 		_name.shown = 0.0

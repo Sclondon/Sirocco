@@ -775,10 +775,34 @@ regeneration (`git checkout -- <file>`, then `--import`).
 - **Sound** (the user, 2026-12-23: voices "banjo kazooie style", then music and effects; the first samples approved:
   "The voices sound good", "The audio sounds good"). Two autoloads: `Sounds` (`scripts/sound.gd`, `Sound.me`) and
   `Voices` (`scripts/voice.gd`, `Voice.me`).
-  - **Voices**: 7 synthesised syllables per voice (pirate, trader, Ossuren, Vael, Karst, Nacre, keeper, Corith), made
-    by `tools/render_voices.gd`, no samples. The encounter box calls `begin` / `shown(n)` (a letter counts when its
-    rune appears) / `stop`, and rests `Voice.pause_after(c)` at commas and stops; `say()` is for lines that show
-    whole (the plea card). `syllable` fires for mouths, muted or not. The narrator is silent.
+  - **Voices** (the user, 2026-12-23: "Each character needs a unique voice"): 7 synthesised syllables a voice, no
+    samples, a voice for each of the eleven characters plus the free trader's plain one (the first set's file,
+    unchanged). `Voice.VOICES` has each one's rhythm, tune and level; `tools/render_voices.py` (`CAST`) what each is
+    made of. `Voice.key()` turns the box's words into a voice: "Karst patrol" is the officer's (`Karst_officer`),
+    an envoy their house's trader, "Highliner" the keeper, "The" (Throne) and "Imperial" Corith (before, the keeper
+    spoke as the free trader).
+    - Ossuren: trader airy, long, almost sung behind the mask; officer deep and round with a drum under each word.
+      Karst: trader a slow rumble in iron with steam let out after; officer flat, hammered, buzzing.
+      Vael: trader a clear high tone that wells up; officer clipped, ringing on the visor.
+      Nacre: trader swooping and purring; officer a hiss and close doubled voices in a shell.
+      Pirate gravel down a hose, a gulp of air; keeper a slow dry creak; Corith brassy octaves, a hall behind.
+    - **Names**: `Voice.traits(name)` moves pitch (5%), pace (8%) and a favourite syllable, always the same for a
+      name (`SALT` picked so the present names differ; voice_check fails if a new name lands on another's). Officers
+      have names of their own (`EncounterLines.NAMES` "<house> patrol"), and lane trader i keeps one name
+      (`trader_name`).
+    - **Moods** (`Voice.MOODS`, pitch and pace only): `mood` in a box's spec or in a choice (its reply): attacks and
+      refusals hostile, standing for traders (`Main.mood_of`), envoys friendly, the robbed trader's plea pleading.
+    - The encounter box calls `begin` / `shown(n)` (a letter counts when its rune appears) / `stop`, and rests
+      `Voice.pause_after(c)` at commas and stops; `say()` is for lines that show whole (the plea card). `syllable`
+      fires for mouths, muted or not. The narrator is silent.
+    - **To change one**: edit `CAST` or `VOICES`, `render_voices.py render --only=<voice>`, `--import`, then
+      `tools/voice_lines.gd` and `render_voices.py measure` (its header has the commands): pitch, rate, brightness,
+      noise, attack, level, the distance between every two voices, and whether every line under every name and mood
+      is nearest its own character (104 of 104; the closest two 1.47 apart, a character's own names 0.2-0.8). The
+      distance scale is Claude's, not a listening test. Levels -21 dBA +-2 through a phone's speaker, as the first set.
+    - Cost: 116 KB in the game (was 82), at most 1.1 MB in a browser once every voice has spoken (was 0.6); voices
+      with no top end are kept at 11 or 16 kHz. The first set is in `assets/sounds/voices/retired_v1/` (.gdignore'd),
+      its tool in `tools/retired/`.
   - **Music and effects** come from the sound agent's workshop (`C:\Projects\AudioWorkshop\sirocco`, LIST.md says
     what each is for, SOURCES.md the credits, all CC0). The balance is baked into the files: everything plays at 0 dB.
     Three buses under Master (Music, Effects, Voices), each with a level kept in `user://settings.cfg` [sound], plus

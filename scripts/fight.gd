@@ -446,7 +446,7 @@ func say(n: Node3D, text: String, f: int, life: float) -> void:
 	var col := Color(0.85, 0.8, 0.6) if f < 0 else FlightOverlay._metal(f)
 	_plea.show_for(n, text, col, life)
 	if Voice.me != null: # (spoken in its side's voice, as if typed: a39bb's Voice.say; -1 the plain trader)
-		Voice.me.say(f, text, "")
+		Voice.me.say(f, text, "", "pleading")
 
 
 # ---------------------------------------------------------------- the mark
