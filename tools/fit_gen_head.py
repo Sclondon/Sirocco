@@ -78,13 +78,26 @@ PARTS = {
 	"nacre": {
 		# the face in its shells, with neck, pearl and the first tier of the mantle: as large a face as the Vael trader's
 		"head": {"src": HY + "/nacre_seeds/s7/shape.glb", "pics": HY + "/nacre/views", "shade": CAST + "/shade_head",
-			"clean": "--line=0.6 --tone=230,320,0.12,0.6",
+			"clean": "--line=0.8 --tone=230,320,0.12,0.5",
 			"pins": ((24, 24), (460, 455), (652, 633), (807, 784), (914, 875), (963, 942), (1116, 1100)), "rows": ((24, 0.59), (1120, 0.2)), "faces": 13000, "smooth": 1},
 		# the mantle's lower tiers, from under the first one's edge (row 455 in front)
 		"body": {"src": CAST + "/whole/shape.glb", "pics": CAST + "/whole", "shade": CAST + "/shade_body",
 			"clean": "--own-right --line=0.7 --tone=230,320,0.2,0.4",
 			"row": (455, ("head", 1112)), "mpp": 0.000913, "faces": 4500, "smooth": 1, "below": -0.06,
 			"trims": [("above", (432, 368, 420))]},
+	},
+	"keeper": {
+		# hood, face, neck and stand-up collar, his picture's frame, ring and lens painted out (tools/cut_keeper_head.py):
+		# hood top (24) at 0.52, as large a face as the Vael trader's; down to a short
+		# yoke lying over the robe's shoulders (it hides where the figure's own frame and hood were cut off them)
+		"head": {"src": HY + "/keeper_seeds/s7/shape.glb", "pics": HY + "/keeper/views", "shade": CAST + "/shade_head",
+			"clean": "--line=1.3", "rows": ((24, 0.52), (600, 0.31)), "faces": 12000, "smooth": 1,
+			"trims": [("below", (846, 812, 780)), ("below", 640, ("out", 0.0, 0.138, 0.13))]},
+		# the robe with his chain of office, drawn 0.384 as large: the collar's foot (row 397) at the head's (769)
+		"body": {"src": CAST + "/whole/shape.glb", "pics": CAST + "/whole", "shade": CAST + "/shade_body",
+			"clean": "--own-right --line=1.3 --gain=0.68",
+			"row": (397, ("head", 769)), "mpp": 0.00095, "faces": 4500, "smooth": 1, "below": -0.06,
+			"trims": [("above", (400, 397, 392))]},
 	},
 }[WHO]
 CAMS = {"front": (0, -1, 0), "left": (1, 0, 0), "back": (0, 1, 0), "right": (-1, 0, 0)}

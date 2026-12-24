@@ -59,12 +59,16 @@ func _run() -> void:
 	var vars := {"q": 2, "good": String(Data.GOODS[Cards.RANK_GOOD[3]]["name"]), "total": 640}
 	main.state = Main.S.POPUP
 	var tb: TalkBox = main._talk()
+	if voice == "Highliner": # (the keeper: his own toll box, as at a tube's mouth)
+		main.run.gold = 5000
+		main.gates._hail(0, 120)
 	var house := voice.trim_suffix(" patrol") # (an officer's box in play: the house's colour and words, Main.meet_patrol)
-	tb.open({"bust": "trader", "color": main._voice_color(house), "name": EncounterLines.name_for(voice, main.rng),
-		"who": voice, "text": main._say("patrol_stop" if voice != house else "trader_sells", house, vars), "choices": [
-			{"text": EncounterLines.choice("buy", vars), "note": "-640", "note_color": Icon.GOLD,
-				"reply": main._say("patrol_clean" if voice != house else "trader_deal", house), "do": main._resume},
-			{"text": EncounterLines.choice("no"), "reply": main._say("patrol_refused" if voice != house else "trader_no", house), "do": main._resume}]})
+	if voice != "Highliner":
+		tb.open({"bust": "trader", "color": main._voice_color(house), "name": EncounterLines.name_for(voice, main.rng),
+			"who": voice, "text": main._say("patrol_stop" if voice != house else "trader_sells", house, vars), "choices": [
+				{"text": EncounterLines.choice("buy", vars), "note": "-640", "note_color": Icon.GOLD,
+					"reply": main._say("patrol_clean" if voice != house else "trader_deal", house), "do": main._resume},
+				{"text": EncounterLines.choice("no"), "reply": main._say("patrol_refused" if voice != house else "trader_no", house), "do": main._resume}]})
 	var bv = tb._bust_view
 	tb.typing.connect(func(on: bool) -> void: print("TYPING %d %s" % [f[0], on]))
 	print("MODEL ", bv._kind if bv != null else "none")
@@ -100,7 +104,7 @@ func _stills() -> void:
 		main.state = Main.S.POPUP
 		var tb: TalkBox = main._talk()
 		var v: String = who.split(" ")[0]
-		var spec := {"bust": "pirate" if who == "pirate" else "trader", "color": main._voice_color(v),
+		var spec := {"bust": "pirate" if who == "pirate" else "trader", "color": main._voice_color(v) if v != "Highliner" else Gates.COL,
 			"name": "Hadda of the Long Road", "who": who + " of the Outer Reach Concord", "voice": v, "text": long,
 			"choices": [{"text": "Buy two crates of ore", "note": "-640", "note_color": Icon.GOLD, "do": main._resume},
 				{"text": "Sell the hold's spice", "do": main._resume}, {"text": "No thanks", "do": main._resume}]}

@@ -12,6 +12,7 @@ view's own picture where there is one and --own-right is given):
 - spread to the full range (2nd to 98th percentile of the figure), so pale mask against dark cap reads, over FLOOR;
 - --tone h0,h1,smin,to: what is of that hue (degrees; 330,15 runs through red) and at least that saturated (a cloth) is shifted so its middle
   brightness is `to`: a head's jacket and its body's coat, drawn on two sheets, come out alike, and dark cloth readable;
+- --gain n: the whole part's brightness times n (a robe painted alone comes out paler than beside its hood);
 - --line n: LINE for this picture (one drawn with heavy outlines wants less);
 - --glow h0,h1,smin,vmin,n[,top,foot]: what (between those shares of the picture's height) is of that hue, saturation and value in its n biggest pieces (an eye line, a visor,
   furnace slots) glows. The result's brightness is 0..GREY; full white marks glow (shaders/bust_holo.gdshader).
@@ -98,7 +99,7 @@ for view in views:
 		w = ndimage.gaussian_filter(m[iy, ix].astype(np.float32), 2.0)
 		lum = np.clip(lum + (to - mid) * w * np.clip(lum / max(mid, 0.05), 0.35, 1.0), 0.0, 1.0)  # (its lines stay dark)
 		print("TONE", view, "middle", round(mid, 2), "->", to)
-	lum = lum * GREY
+	lum = lum * GREY * (opt("--gain")[0][0] if opt("--gain") else 1.0)
 	lum = np.maximum(lum, ndimage.gaussian_filter(glow[iy, ix].astype(np.float32), 0.7))
 	g = Image.fromarray((np.dstack([lum, lum, lum, fg.astype(np.float32)]) * 255).astype(np.uint8), "RGBA").convert("LA")
 	g.save(os.path.join(out, view + ".png"))

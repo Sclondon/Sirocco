@@ -35,22 +35,23 @@ const FOOT := 0.055 # model metres: the height cut by the stage's foot (the box'
 const FRAME_H := 0.54 # metres of figure the view's height holds when no model is loaded; a model sets its own (_fit)
 const ROOM := 0.015 # metres kept clear over the top and at the sides
 const YAW := -14.0 # degrees: turned a little, so the form reads
+const YAW_OF := {"karst": -5.0} # (nearly square on: both his stacks stand clear of the helm, as in his picture)
 const GESTURES := ["nod", "wave", "shift", "offer"] # a rigged speaker's talk, chained
 ## Where a rigged speaker's head ends (model metres; tools/build_ossuren_rig.py: the hood's top, 0.77 in the figure, at
 ## GAME_ZF and GAME_SC). The view frames FOOT up to the head and SPILL of what stands over it (the frame's arch, its
 ## finials): the rest runs on up past the stage toward the screen's top (`over`), so the speaker is framed by its head
 ## and shoulders, not by its tallest ornament (the coordinator, 2026-12-23: 1.5-1.7x bigger).
-const HEAD_TOP := {"ossuren_rig": 0.45, "vael": 0.505, "vael_officer": 0.57} # (the top of the head or helm: the glass point and ring over it spill past the stage)
+const HEAD_TOP := {"ossuren_rig": 0.45, "vael": 0.505, "vael_officer": 0.57, "karst": 0.55, "nacre": 0.52, "keeper": 0.52} # (the top of the head or helm: the glass point and ring over it spill past the stage)
 const SPILL := 0.45
 ## Drawn larger than the frame above gives, the top of the view (the screen's top, under the projector) held where it
 ## is, so the figure starts lower and the box covers more of the chest (the coordinator, 2026-12-23, of the Vael with
 ## generated heads and bodies: "Bigger in the box: head about 1.3x the present; it may start lower ... the glass point
 ## must stay on screen, under the projector").
-const ZOOM := {"vael": 1.3, "vael_officer": 1.3}
+const ZOOM := {"vael": 1.3, "vael_officer": 1.3, "karst": 1.3, "nacre": 1.3, "keeper": 1.2}
 ## UI units more the talk box lets such a speaker's view run down over its rim (on top of its HANG), so the collar and
 ## shoulders show over the middle of the box's top row, between the name and the house (the trader's tall collar
 ## needs the most; the officer's pauldrons are wide, so less).
-const SINK := {"vael": 30.0, "vael_officer": 12.0}
+const SINK := {"vael": 30.0, "vael_officer": 12.0, "karst": 12.0, "nacre": 24.0, "keeper": 8.0}
 
 
 ## The extra drop over the box's rim this speaker takes (TalkBox adds it to its HANG).
@@ -141,7 +142,7 @@ func show_speaker(kind: String, col: Color) -> void:
 		return
 	stretch = true
 	_model = (load(DIR % file) as PackedScene).instantiate()
-	_model.rotation_degrees.y = YAW
+	_model.rotation_degrees.y = float(YAW_OF.get(file, YAW))
 	vp.add_child(_model)
 	for m in _model.find_children("*", "MeshInstance3D", true, false):
 		(m as MeshInstance3D).material_override = _mat

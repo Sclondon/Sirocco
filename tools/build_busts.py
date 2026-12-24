@@ -214,7 +214,7 @@ def place(ob, loc=(0, 0, 0), rot=(0, 0, 0), scale=None):
 
 PARTS = []  # (object, value, glow, weights: bone or callable(z) -> {bone: w})
 GLASSES = []  # glass parts (same tuples): joined after the occlusion bake, so the face under a glass helm stays lit; vertex colour blue 0 marks glass for the shader
-FINE = {"ring", "rib", "seam", "lip", "line", "slit"}  # thin details kept whole when a bust is reduced to its budget (join)
+FINE = {"lens", "ring", "rib", "seam", "lip", "line", "slit"}  # thin details kept whole when a bust is reduced to its budget (join)
 FINE_FOR = {"vael": {"face", "mark", "cap", "gen_head"}, "vael_officer": {"helm", "gen_head"},
 	"karst": {"gen_head"}, "nacre": {"gen_head"}, "keeper": {"gen_head"}}  # and, for these busts, these
 BODY_W = 1.0
@@ -757,7 +757,8 @@ def karst():
 	if g is not None: # the generated helm, collar and stacks on the generated figure's coat, slabs and apron; the slot and the
 		# stacks' bands glow as painted. Only the helm turns and nods, inside its collar
 		def helm(p):
-			k = smooth01(0.275, 0.305, p.z) if abs(p.x) < 0.12 and -0.162 < p.y < 0.075 else 0.0
+			front = -0.19 if p.z > 0.33 or (p.z > 0.285 and abs(p.x) < 0.07) else -0.163  # (the grille stands in the collar's notch)
+			k = smooth01(0.262, 0.274, p.z) if abs(p.x) < (0.088 if p.z < 0.33 else 0.115) and front < p.y < (0.085 if p.z < 0.46 else 0.1) else 0.0
 			return {"head": k, "chest": 1.0 - k}
 		part(gen_part("karst", "body"), 1.0, "chest", lvl=0)
 		part(g, 1.0, helm, lvl=0)
@@ -1316,6 +1317,37 @@ def keeper():
 	COLS.update({"": (0.22, 0.24, 0.26), "torso": (0.22, 0.24, 0.26), "arm": (0.22, 0.24, 0.26), "hood": (0.2, 0.22, 0.24),
 		"collar": GCERAM, "edge": BRONZE, "ring": BRONZE, "lens": TEAL, "skull": (0.72, 0.62, 0.55), "neck": (0.68, 0.58, 0.5),
 		"brow": (0.68, 0.58, 0.5), "nose": (0.68, 0.58, 0.5), "eye": (0.08, 0.07, 0.06), "stud": BRONZE, "chain": BRONZE})
+	g = gen_head("keeper")
+	if g is not None: # the generated hood, face and collar on the generated figure's robe and chain; by hand (measured off his
+		# head picture, metres a pixel 0.000365) the frame standing behind him, the copper ring and the one lens
+		part(gen_part("keeper", "body"), 1.0, "chest", lvl=0)
+		part(g, 1.0, blend(0.27, 0.31), lvl=0)
+		bow = lambda x, z: 0.142 - 0.045 * (x / 0.144) ** 2 - 0.045 * (0.57 - z) / 0.36  # (bowed back, leaning in to its foot)
+		half = (((0.093, 0.562), (0.139, 0.556)), ((0.097, 0.52), (0.136, 0.52)), ((0.092, 0.45), (0.128, 0.45)),
+			((0.088, 0.4), (0.121, 0.4)), ((0.082, 0.351), (0.115, 0.349)), ((0.07, 0.291), (0.106, 0.281)),
+			((0.047, 0.256), (0.085, 0.236)), ((0.022, 0.244), (0.043, 0.207)), ((0.0, 0.241), (0.0, 0.197)))
+		rings = []
+		for sx, row in [(-1, r) for r in half] + [(1, r) for r in half[-2::-1]]:
+			(xi, zi), (xo, zo) = row
+			rings.append([Vector((sx * x, bow(x, z) + d, z)) for x, z, d in ((xi, zi, -0.007), (xo, zo, -0.012), (xo, zo, 0.012), (xi, zi, 0.007))])
+		part(loft("collar", rings), 0.82, "chest", hard=True)
+		rings = []
+		for k in range(-10, 11):
+			x = 0.146 * k / 10
+			y, z = bow(x, 0.57), 0.584 - 0.02 * (x / 0.146) ** 2
+			rings.append([Vector((x, y + dy, z + dz)) for dy, dz in ((-0.013, -0.018), (0.013, -0.018), (0.013, 0.0), (-0.013, 0.0))])
+		part(loft("edge", rings), 0.55, "chest", hard=True)
+		ring = torus("ring", (0, 0, 0), 0.11, 0.0036, (0, 0, 0), 64, 8)
+		for v in ring.data.vertices:
+			x, y, z = v.co
+			v.co = (x, y * 0.82 + 0.001, z + 0.424 + y * 0.82 * 0.16)
+		part(ring, 0.75, "head", lvl=0)
+		lens = Vector((0.0285, -0.094, 0.411))  # (over his left eye; the right one bare)
+		rim = loft("lip", [[lens + Vector((math.cos(a) * r, y, math.sin(a) * r)) for a in (2 * math.pi * i / 32 for i in range(32))]
+			for r, y in ((0.0225, 0.007), (0.0225, -0.007), (0.0205, -0.0085), (0.0185, -0.006), (0.0185, 0.007))], cap0=False, cap1=False, loop=True)
+		part(rim, 0.7, "head", lvl=0)
+		part(ellipsoid("lens", lens + Vector((0, -0.002, 0)), (0.019, 0.0055, 0.019), 24, 12), 0.65, "head", glow=0.17, lvl=0)
+		return
 	body(0.82, 0.3)
 	face(0.5)
 	hood("hood", ((0.25, 0.09, 0.09, 0.02, 40), (0.31, 0.1, 0.112, 0.024, 54), (0.37, 0.106, 0.122, 0.026, 58),
