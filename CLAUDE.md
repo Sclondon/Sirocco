@@ -592,7 +592,8 @@ regeneration (`git checkout -- <file>`, then `--import`).
   (`Models.fleet_parts`: your hull, the viewers) and `<name>_far.glb`, one mesh, one draw, wearing `<name>.tres` with the same
   maps (`Models.fleet`: traffic, derelicts, pirates about). `Data` keeps the old model names as keys. The old glbs stay on
   disk, retired, out of the export; `-- --old-ships` flies them. `tools/rig_shots.gd --hull=Name` takes stills and clips;
-  `tools/drifter_winding.py` the inside-out check for any of the .blends. Hit box, muzzles and camera are measured on the
+  `tools/ship_winding.py` the inside-out check for any of the .blends (every loose body closed, wound one way, volume
+  positive; `drifter_winding.py`'s rays give false alarms where bodies touch). Hit box, muzzles and camera are measured on the
   closed ship. Code-driven pivots instead of clips, because it all answers the player live (Claude's pick).
   - **Drifter** (`drifter`, sheet 00; 6,306 triangles, 21 parts; before `dune_ship.glb`): its own older scripts
     `tools/build_drifter.py`, `bake_drifter.py`, `drifter_far.py`; sources `art/ship/fleet/dune_ship/v5/`. Fins and
@@ -614,7 +615,7 @@ regeneration (`git checkout -- <file>`, then `--import`).
     side for the fighters, two ramps and the slab on its back when it lands (it stands on its keel pads). The sheet's front
     view shows dark mouths where its top view has closed panels: those are the scoops. 5.45 m long (was 5.1: the generator
     had squashed it), width and height as before. About the old one's size on disk;
-    GPU: the old maps' sizes plus a 256 glow map, +0.35 MB. Parts, moves and paint Claude's picks.
+    GPU: +0.1 MB in traffic, +0.3 MB when it is yours (both versions loaded). Parts, moves and paint Claude's picks.
   - **Regent** (`regent`; 12,896 triangles, 19 parts; before `imperial.glb`; the user: "the regent needs a totally new
     model", then yes to the concept with the lower bridge): `tools/build_regent.py`, `bake_regent.py`, after
     `art/concept/regent/regent_turn.png` (its views in `art/ship/fleet/imperial/v2/views/`). Changed from the picture (the
@@ -622,10 +623,15 @@ regeneration (`git checkout -- <file>`, then `--import`).
     and 16 short rays, a hub and disc, its own parts) in a slot cut through the hull. It barely turns at rest; in a fold the rays reach out, it spins up,
     the prow's rails part and the gaps between the bays light. Eight bay doors, four legs. The fighters come out of
     and go home to the bays (`"bays"` in its Data row, read by `Wing._bay(k)`; other hulls keep the belly). 9 m long as before, 4.63 wide (was 5.28),
-    5.15 tall with the sun (was 4.44). GPU +0.35 MB over the old one. Its paint is
+    5.15 tall with the sun (was 4.44). GPU +0.3 MB in traffic, +0.9 when it is yours. Its paint is
     near black and cool on purpose (sRGB 0.10, 0.11, 0.16; the coordinator): the game's warm light turned a mid grey into dusty brown. Numbers and paint Claude's picks.
+  - **Barge** (`barge`, sheet 01; 11,520 triangles, 17 parts; before `monolith_cruiser.glb`; still standing, fin up):
+    `tools/build_barge.py`, `bake_barge.py`; sources `art/ship/fleet/monolith_cruiser/v2/`. The sheet's middle view is an oblique
+    one, so only the other four are matched. The side slabs and the cargo pods part and the fin rises in a fold with light
+    behind them; the fin is the rudder, the keel gun looks where it turns, the grey door under the prow lets the fighters
+    out (`"bays"`), four legs. 14 m tall, 5.27 long, 3.14 wide (was 5.1, 3.2). GPU +0.3 MB in traffic, +0.8 when it is yours. Moves and paint Claude's picks.
   - `tools/tube_fit.gd` flies hulls through a highliner tube at rest and spread as in a fold and measures their reach (fails 0:
-    Mantle 8.8, Regent 7.3 of the bore's 24.5).
+    Mantle 8.8, Regent 7.3, Barge 18.2 of the bore's 24.5).
 - The old player ship (v1: the generator mesh with the sheet projected on it, 6 m, built by
   `tools/build_player_ship.py`) is retired in `art/ship/retired_v1_live/` (glb, textures, imports). v2 (hard-cut
   plates, `build_player_ship_v2.py`) is in `art/ship/retired_v2/`; the user, of v2: "looks way less like the concept

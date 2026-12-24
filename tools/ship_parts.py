@@ -188,7 +188,7 @@ def bevel(ob, w=0.018, angle=9):
 def join(name, obs, w=0.019):
     """Bevel each body and make one object of them (big faces keep flat normals, bevels turn between them)."""
     for o in obs:
-        if not o.name.startswith("slat") and "soft" not in o:
+        if not o.name.startswith("slat") and "soft" not in o and "plain" not in o:   # (plain: chamfered already)
             bevel(o, w)
         a = o.data.attributes.get("soft") or o.data.attributes.new("soft", "FLOAT", "FACE")
         a.data.foreach_set("value", [float(o.get("soft", 0.0))] * len(o.data.polygons))

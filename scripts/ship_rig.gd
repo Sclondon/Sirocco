@@ -132,6 +132,24 @@ const HULLS := {
 			"LegF_*": [["slide", "land", Vector3(0, -0.67, 0), 0.1, 0.9]],
 			"LegB_*": [["slide", "land", Vector3(0, -0.67, 0), 0.2, 1.0]],
 		}},
+	# the Barge, standing: the big side slabs and the cargo pods part in a fold and the fin rises; the fin is its rudder, the
+	# keel gun looks where it turns; the grey door under the prow for the fighters, four legs
+	"monolith_cruiser": {"glb": "barge",
+		"bells": ["BellA", "BellB", "BellC"],
+		"hide": {"LegF_*": "land", "LegB_*": "land", "VentGlow_*": "fold"},
+		"glow": [[["BellA", "BellB", "BellC"], 0.35, {"power": 1.5, "boost": 0.8}], [["VentGlow_*"], 0.0, {"fold": 2.0}], [["Pod_*"], 0.0, {"fold": 1.8}]],
+		"moves": {
+			"Flank_*": [["slide", "fold", Vector3(0.36, 0, 0)]],
+			"Pod_*": [["slide", "fold", Vector3(0.75, 0, 0), 0.15, 1.0]],
+			"Fin": [["turn", "turn", Vector3.UP, 0.16], ["turn", "snap", Vector3.UP, 0.4], ["slide", "fold", Vector3(0, 0.3, 0)]],
+			"Gun": [["turn", "turn", Vector3.UP, -0.28], ["turn", "idle", Vector3.UP, 0.05]],
+			"Hatch": [["turn", "bay", Vector3.RIGHT, 1.5], ["turn", "land", Vector3.RIGHT, 1.1, 0.4, 1.0]],
+			"BellA": [["turn", "turn", Vector3.UP, 0.15], ["swell", "power", Vector3(0.05, 0.05, 0)], ["slide", "power", Vector3(0, 0, 0.07)]],
+			"BellB": [["turn", "turn", Vector3.UP, 0.15], ["swell", "power", Vector3(0.05, 0.05, 0)], ["slide", "power", Vector3(0, 0, 0.07)]],
+			"BellC": [["turn", "turn", Vector3.UP, 0.15], ["swell", "power", Vector3(0.05, 0.05, 0)], ["slide", "power", Vector3(0, 0, 0.07)]],
+			"LegF_*": [["slide", "land", Vector3(0, -0.52, 0), 0.1, 0.9]],
+			"LegB_*": [["slide", "land", Vector3(0, -0.52, 0), 0.2, 1.0]],
+		}},
 }
 
 const SNAP := 12.0 # the kick a dash gives (a second)
