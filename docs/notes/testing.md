@@ -25,7 +25,7 @@ use it. A check prints its fails; watch the run and close it if the log stops or
 | Fights, robbery | `tools/piracy_check.gd`, `tools/band_check.gd`, `tools/rob_after_check.gd`, (`tools/rob_clip.gd`, `tools/derelict_shots.gd`, `tools/tow_shots.gd`) |
 | Encounter box, speakers | `tools/encounter_check.gd`, `tools/box_steady_check.gd`, `tools/voice_check.gd`, `tools/rig_clip_check.py`, (`tools/bust_beats_clip.gd`, `tools/holo_talk_v2.gd`) |
 | Flight desk | `tools/console_check.gd`, `tools/glass_check.gd`, `tools/screen_states.gd`, `tools/radar_screens.gd`, `tools/projector_check.gd`, `tools/hand_view_check.gd`, (`tools/bubble_shots.gd`, `tools/band_shots.gd`) |
-| Port and trade | `tools/card_trade_shots.gd` with `--touch`, `tools/_combo_shots.gd`, `tools/near_sets_check.gd`, `tools/swap_check.gd`, `tools/dock_stale_check.gd`, (`tools/entrance_shots.gd`, `tools/port_view_shots.gd`, `tools/panel_shots.gd`) |
+| Port and trade | `tools/card_trade_shots.gd` with `--touch`, `tools/yard_upgrade_check.gd` (a level bought in the ship viewer by touch), `tools/_combo_shots.gd`, `tools/near_sets_check.gd`, `tools/swap_check.gd`, `tools/dock_stale_check.gd`, (`tools/entrance_shots.gd`, `tools/port_view_shots.gd`, `tools/panel_shots.gd`) |
 | Card rules, balance | `tools/combo_check.gd`, `tools/card_sim.gd`, `tools/territory_sim.gd`, `tools/start_check.gd`, `tools/stock_table.gd` |
 | A release | `tools/rc_check/README.md`: memory, frame times and errors, new build against live |
 

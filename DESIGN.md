@@ -216,8 +216,8 @@ stars, warmer and denser toward the core, coloured haze along the arms. Depth an
 ### Shipyard
 Component levels (`Data.UPGRADE_COSTS`): hold (+1 card, only the first level counts), shield (+25 and a faster recharge), engine (+9
 speed), guns (+6 damage, faster fire), tank (+6), four levels each; costs rise from about 400-600 to about
-3,400-4,800. There is no hull and no repair (2026-12-23). They are sold in the ship viewer while docked, which the
-new shipyard page does not open (a gap: `docs/notes/ships.md` "The ship viewer").
+3,400-4,800. There is no hull and no repair (2026-12-23). They are sold in the ship viewer while docked, opened
+from the shipyard page's ship key (missing in release 5, back 2026-12-24: `docs/notes/ships.md` "The ship viewer").
 
 ### Shipyard: modular ships (the user's ask, 2026-12-22; the system and every number Claude's pick)
 The user: "a separate system where we can build modular space ships (still in this style), with real components like

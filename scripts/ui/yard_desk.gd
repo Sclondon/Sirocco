@@ -46,6 +46,7 @@ var _tray: Control # the plates (shipyard) or gauges (ships), over the desk's tr
 var _plates: Array = [] # _Plate
 var _gauges: _Gauges
 var _over: _Over # drawn over the hologram: the slots' roundels, the cartouche, the line's words
+var _view_b: Button # shipyard: the ship key, to the ship viewer (component levels: hold, shield, engine, guns, tank)
 var _prev_b: Button
 var _next_b: Button
 var _sel := "" # a part picked: "buy:<id>" or "sell:<id>"
@@ -167,6 +168,15 @@ func _build_over() -> void:
 	_over.page = self
 	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_over)
+	if mode == 1: # the ship key: the viewer sells the component levels (the old parts page's key, PartsPage)
+		_view_b = _Arrow.new(0, "ship")
+		_view_b.name = "Viewer"
+		_view_b.custom_minimum_size = Vector2(104, 104)
+		_view_b.size = _view_b.custom_minimum_size
+		add_child(_view_b)
+		_view_b.pressed.connect(func() -> void:
+			if port != null and port.main.hud != null and port.main.hud.viewer != null:
+				port.main.hud.open_viewer())
 	if mode == 2:
 		_prev_b = _Arrow.new(-1)
 		_next_b = _Arrow.new(1)
@@ -231,7 +241,7 @@ func _process(delta: float) -> void:
 			m.set_shader_parameter("rim_k", RIM + (1.5 + 2.5 * pulse if on else 0.0))
 			m.set_shader_parameter("rim_col", TEAL if on else glow)
 	var run := _run()
-	var sig: Array = [run.gold, run.parts.duplicate(), run.kind, _sel, _at, size, port.skin]
+	var sig: Array = [run.gold, run.parts.duplicate(), run.kind, _sel, _at, size, port.skin, run.levels.duplicate()]
 	if sig != _sig:
 		_sig = sig
 		_refresh()
@@ -316,6 +326,8 @@ func _lay() -> void:
 		_gauges.size = _tray.size
 	else:
 		_lay_plates()
+		_view_b.position = Vector2(_hx.y - _view_b.size.x - 10.0, _top + 10.0) # (top right of the hologram, clear of the desk)
+		_view_b.visible = not Data.is_station(port.planet)
 
 
 ## (canvas) Held sideways: the desk's tray stands here, a column on the left (where the trade page's hand stands).
@@ -593,6 +605,8 @@ func slot_r() -> float:
 func _input(e: InputEvent) -> void:
 	if mode != 1 or not built() or not is_visible_in_tree():
 		return
+	if port.main.hud != null and port.main.hud.viewer != null and port.main.hud.viewer.visible:
+		return # (the ship viewer is over the page)
 	if e is InputEventMouseButton and e.pressed and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 		var at := get_global_transform_with_canvas().affine_inverse() * (e as InputEventMouseButton).position
 		var run := _run()
@@ -670,6 +684,7 @@ class _Over extends Control:
 		var words := ""
 		var price := 0
 		var price_col := Color(1.0, 0.9, 0.72)
+		var hold_cap := -1
 		if p.mode == 1:
 			var spots := p.slot_spots()
 			var buy := p._sel.substr(4) if p._sel.begins_with("buy:") else ""
@@ -689,6 +704,9 @@ class _Over extends Control:
 			elif p._sel == "":
 				var sold := p._plates.any(func(q: Control) -> bool: return q.visible)
 				words = "Slots for parts" if sold else "No parts sold here" # (your own still sell: tap a slot)
+				var fac := Data.planet_faction(p.port.planet)
+				if not sold and Data.port_dev(p.port.planet) > 0 and not run.rep_open(fac, "parts"):
+					words = ("%s won't sell you parts" % Data.FACTIONS[fac]["name"]) if fac >= 0 else "No parts for you here" # (the old page's refusal)
 			elif p._sel.begins_with("sell:"):
 				var sid := p._sel.substr(5)
 				words = String(Cards.PARTS[sid].say)
@@ -702,6 +720,8 @@ class _Over extends Control:
 			_cartouche(String(Data.HULLS[h]["name"]), Vector2(p._mid_x, p._top + 50.0))
 			if h != run.kind and not Data.for_sale_at(h, p.port.planet):
 				words = String(Data.HULLS[h].get("house", ""))
+			elif h != run.kind and run.cargo_count() > run.hull_capacity(h): # (your cards would not fit: its hold, in red, as the old page)
+				hold_cap = run.hull_capacity(h)
 			elif h != run.kind:
 				price = run.hull_cost(h)
 				price_col = Color(1.0, 0.9, 0.72) if run.gold >= price else Color(1.0, 0.42, 0.34)
@@ -710,6 +730,15 @@ class _Over extends Control:
 				var c := Vector2(p._mid_x + (k - (n - 1) * 0.5) * 22.0, p._top + 104.0)
 				draw_circle(c, 5.0 if k == p._at else 3.5, Color(glow, 0.95 if k == p._at else 0.35), true, -1.0, true)
 		var tf := Fonts.text()
+		if hold_cap >= 0:
+			var t := str(hold_cap)
+			var fs := 44
+			var tw := tf.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var cx := pc.x - (tw + 34.0) * 0.5
+			var red := Color(1.0, 0.42, 0.34)
+			draw_rect(Rect2(cx - 14.0, pc.y - 30.0, tw + 62.0, 60.0), Color(0.03, 0.025, 0.03, 0.9))
+			draw_rect(Rect2(cx + 4.0, pc.y - 15.0, 18.0, 30.0), red, false, 3.0) # (a card: the hold)
+			draw_string(tf, Vector2(cx + 34.0, pc.y + fs * 0.34), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, red)
 		if price != 0:
 			var t := ("+%d" % -price) if price < 0 else str(price)
 			var fs := 44
@@ -843,10 +872,18 @@ class _Gauges extends Control:
 
 ## The ships page's arrows in the desk's make: a dark glass disc in a bronze rim (as leave and accept), an amber point.
 class _Arrow extends Button:
-	var dir := 1
+	var dir := 1 # (0: a symbol instead of a point)
 
-	func _init(d: int) -> void:
+	func _init(d: int, icon := "") -> void:
 		dir = d
+		if icon != "":
+			var ic := Icon.make(icon, 8.0, YardDesk.INK)
+			add_child(ic)
+			ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			for side in [SIDE_LEFT, SIDE_TOP]:
+				ic.set_offset(side, 24.0)
+			for side in [SIDE_RIGHT, SIDE_BOTTOM]:
+				ic.set_offset(side, -24.0)
 		focus_mode = Control.FOCUS_NONE
 		custom_minimum_size = Vector2(84, 84)
 		size = custom_minimum_size
@@ -861,6 +898,8 @@ class _Arrow extends Button:
 		draw_circle(c, r, Color(0.05, 0.035, 0.03, 0.92), true, -1.0, true)
 		draw_arc(c, r * 0.97, 0.0, TAU, 48, YardDesk.BRONZE, r * 0.11, true)
 		draw_arc(c, r * 0.8, PI * 1.1, PI * 1.9, 24, Color(1, 0.9, 0.7, 0.18), 2.0, true) # (the glass's top light)
+		if dir == 0:
+			return
 		var s := r * 0.42
 		var o := c + Vector2(dir * s * 0.12, 0)
 		var col := Color(1.0, 0.95, 0.8) if down else YardDesk.INK

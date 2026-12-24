@@ -197,6 +197,8 @@ func _stand_hand() -> void:
 func _input(e: InputEvent) -> void:
 	if desk == null or not port.is_visible_in_tree() or not e is InputEventScreenTouch:
 		return # (touches only: the project makes touches from the mouse, so one tap is one press)
+	if port.main.hud != null and port.main.hud.viewer != null and port.main.hud.viewer.visible:
+		return # (the ship viewer is over the desk: its keys take the taps)
 	var t := e as InputEventScreenTouch
 	var at := desk.get_global_transform_with_canvas().affine_inverse() * t.position
 	if t.pressed:
