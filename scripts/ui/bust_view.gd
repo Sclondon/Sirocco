@@ -36,6 +36,12 @@ const FRAME_H := 0.54 # metres of figure the view's height holds when no model i
 const ROOM := 0.015 # metres kept clear over the top and at the sides
 const YAW := -14.0 # degrees: turned a little, so the form reads
 const GESTURES := ["nod", "wave", "shift", "offer"] # a rigged speaker's talk, chained
+## Where a rigged speaker's head ends (model metres; tools/build_ossuren_rig.py: the hood's top, 0.77 in the figure, at
+## GAME_ZF and GAME_SC). The view frames FOOT up to the head and SPILL of what stands over it (the frame's arch, its
+## finials): the rest runs on up past the stage toward the screen's top (`over`), so the speaker is framed by its head
+## and shoulders, not by its tallest ornament (the coordinator, 2026-12-23: 1.5-1.7x bigger).
+const HEAD_TOP := {"ossuren_rig": 0.45}
+const SPILL := 0.45
 ## Rigged models instead of the old busts where there are both (off with `-- --old-busts`).
 static var rigged := not ("--old-busts" in OS.get_cmdline_user_args())
 
@@ -56,6 +62,27 @@ var _spoke := false # the text has typed once since the box opened
 var _offered := false
 var _owed := false # a line was spoken while another action played: one gesture still owed for it
 var _replied := false # a choice was taken: no more offers
+## Share of the view's height the talk box gives under FOOT (its clip reaches that far over the box's rim): the torso
+## still ends at FOOT (the shader's fade), arms and hands may come down into it.
+var hang := 0.0:
+	set(v):
+		hang = clampf(v, 0.0, 0.5)
+		if cam != null:
+			_frame()
+## Share of the view's height over the stage (up to the screen's top): only what stands over the head reaches into it.
+var over := 0.0:
+	set(v):
+		over = clampf(v, 0.0, 0.6)
+		if cam != null:
+			_frame()
+## Share of the view's height the box's real top edge stands over FOOT (a box taller than the standard one: the speaker
+## keeps its size and place and the box covers its foot): the torso ends there.
+var lift := 0.0:
+	set(v):
+		lift = clampf(v, 0.0, 0.9)
+		if cam != null:
+			_frame()
+var _top := FOOT + FRAME_H # the model's top (model metres)
 
 
 func _init() -> void:
@@ -191,8 +218,12 @@ func _fit() -> void:
 			top = p.y if first else maxf(top, p.y)
 			half = maxf(half, absf(p.x))
 			first = false
+	_top = top
+	if HEAD_TOP.has(_kind): # (framed by the head and shoulders: the ornament over it may run on past the stage)
+		var ht: float = HEAD_TOP[_kind]
+		top = minf(top, ht + SPILL * (top - ht))
 	_frame_h = maxf(top + ROOM - FOOT, 0.3)
-	_mat.set_shader_parameter("top", top)
+	_mat.set_shader_parameter("top", _top)
 	_half_w = half + ROOM
 	_frame()
 
@@ -256,8 +287,16 @@ func _frame() -> void:
 	var aspect := 1.0
 	if size.x > 1.0 and size.y > 1.0:
 		aspect = size.x / size.y
-	var h := maxf(_frame_h, _half_w * 2.0 / aspect)
-	var look := Vector3(0.0, FOOT + h * 0.5, 0.0)
+	var share := maxf(1.0 - hang - over, 0.2) # (the stage's own share of the view)
+	var h := maxf(_frame_h / share, _half_w * 2.0 / aspect) # (the whole view: the hang under FOOT and the room over the stage)
+	var under := h * hang
+	var look := Vector3(0.0, FOOT - under + h * 0.5, 0.0)
+	# the torso ends at FOOT (the box's edge), arms and hands fade out over the hang's lower part
+	var edge := FOOT + lift * h
+	_mat.set_shader_parameter("fade_lo", edge - 0.006 if hang > 0.0 else -0.2)
+	_mat.set_shader_parameter("fade_hi", edge + 0.004 if hang > 0.0 else -0.1)
+	_mat.set_shader_parameter("arm_lo", edge - under * 0.95 if hang > 0.0 else -0.2)
+	_mat.set_shader_parameter("arm_hi", edge - under * 0.35 if hang > 0.0 else -0.1)
 	var d := h * 0.5 / tan(deg_to_rad(FOV * 0.5))
 	var dir := Vector3(0.0, 0.06, 1.0).normalized()
 	# (a transform, not look_at: this runs before the camera is in the tree)

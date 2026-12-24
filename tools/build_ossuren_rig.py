@@ -32,10 +32,10 @@ BODY_TRIS = 14000
 TORSO_R = 0.2  # the robe's body as a column this wide (y squeezed): what lies nearer the arm than its side is sleeve
 FPS = 30
 # the game version: seen from the chest up in the event box (BustView: its view's foot at FOOT, about mid chest)
-GAME_CUT = -0.1    # figure z: everything below is dropped (legs, feet, the skirt)
+GAME_CUT = 0.0     # figure z: everything below is dropped (legs, feet, the skirt, the waist under the box's edge) but the arms
 GAME_TRIS = 15500  # the whole game model
 UV_SMOOTH = 40  # smoothing rounds of the copy the atlas is unwrapped on
-GAME_ZF = -0.02    # figure z put on BustView.FOOT: the waist (the box's arch rises over the middle of the stage to about a third of its height, so the chest must sit over it for an offered hand to show)
+GAME_ZF = 0.1      # figure z put on BustView.FOOT (the box's top edge): the lower chest, so the speaker is framed from the chest up and the gestures (chest to chin) play over the box; arms and hands may still come down past it (the arm flag below)
 GAME_FOOT = 0.055  # BustView.FOOT (model metres)
 GAME_SC = 0.59     # figure to bust units: the old bust's height over its foot (0.6) over ours (1.02)
 BAKE_RES, GAME_RES = 1024, 512
@@ -434,6 +434,17 @@ def body_turns(spec):
 			rot(n, axis, deg)
 
 
+# where the gestures carry the hands (arm lines, x for the left side): chest to chin height, near the body's middle,
+# where the box shows them (the coordinator, 2026-12-23)
+import os as _os
+_T = [float(v) for v in _os.environ.get("OSS_TUNE", "").split(",")] if _os.environ.get("OSS_TUNE") else None
+OFFER_UP, OFFER_FORE = (0.15, -0.9, -0.4), (-0.45, -0.45, 0.77)  # (wrist ~0.35, the chest 0.18-0.36, the chin ~0.45)
+WAVE_UP, WAVE_IN, WAVE_OUT = (0.3, -0.65, -0.7), (-0.3, -0.35, 0.89), (0.45, -0.35, 0.82)
+REACT_UP, REACT_FORE = (0.3, -0.6, -0.74), (-0.45, -0.6, 0.66)
+if _T:
+	OFFER_UP, OFFER_FORE = tuple(_T[0:3]), tuple(_T[3:6])
+
+
 # ---- the poses. Each is a function of a few amounts, applied from the rest in order (parents first).
 def p_idle(b):  # b 0..1: breath in; a slow sway
 	body_turns([("hips", [(Y, 0.9 * (b - 0.5))]), ("spine", [(X, -1.2 * b)]), ("chest", [(X, -1.6 * b)]),
@@ -449,12 +460,12 @@ def p_offer(k, flick=0.0, other=0.0, head=1.0):
 	open; flick: the wrist and fingers' follow-through; other: the left hand's answer; head: the dip toward the hand."""
 	body_turns([("spine", [(X, 2.0 * k)]), ("chest", [(Z, -4.0 * k), (X, 2.0 * k)]),
 		("neck", [(X, 4.0 * k * head)]), ("head", [(X, 7.0 * k * head), (Z, -9.0 * k * head)])])
-	arm_to("r", (0.3, -0.6, -0.75), (-0.05, -0.6, 0.8), k)  # (a little to its right: the box's arch hides the middle)
-	palm("r", (0.25, -0.2, 1.0), k)
+	arm_to("r", OFFER_UP, OFFER_FORE, k)  # (up at the chest, near the middle: seen over the box)
+	palm("r", (0.1, -0.65, 0.75), k)  # (up and tipped toward the viewer, so the open palm is seen)
 	bend_hand("r", 42.0 * k + 10.0 * flick)
 	curl("r", 6.0 * k - 9.0 * flick, thumb=-6.0 * k - 6.0 * flick)
 	if other:
-		arm_to("l", (0.3, -0.35, -0.9), (0.0, -0.75, 0.25), 0.3 * other)
+		arm_to("l", (0.3, -0.45, -0.84), (-0.1, -0.8, 0.55), 0.4 * other)
 		palm("l", (0.3, -0.2, 1.0), 0.45 * other)
 	curl("l", 8.0 - 4.0 * other)
 
@@ -463,8 +474,8 @@ def p_wave(k, out):
 	"""A small wave aside ("no thanks"): the left hand up before the body, palm out, swept out to the side by `out`."""
 	body_turns([("chest", [(Z, 3.0 * k * out)]), ("neck", [(Z, -3.0 * k * (out - 0.5))]),
 		("head", [(Z, -6.0 * k * (out - 0.5)), (Y, 3.0 * k)])])
-	fore = Vector((-0.05, -0.85, 0.5)).lerp(Vector((0.55, -0.62, 0.3)), out)
-	arm_to("l", (0.36, -0.3, -0.88), tuple(fore), k)
+	fore = Vector(WAVE_IN).lerp(Vector(WAVE_OUT), out)
+	arm_to("l", WAVE_UP, tuple(fore), k)
 	palm("l", Vector((0.15, -1.0, 0.2)).lerp(Vector((0.9, -0.6, 0.1)), out), k)
 	curl("l", 4.0 * (1 - k), thumb=-4.0 * k)
 	curl("r", 8.0)
@@ -499,7 +510,7 @@ def p_react(k):
 	"""The reply: a small bow, both hands a little forward."""
 	body_turns([("spine", [(X, 3.0 * k)]), ("chest", [(X, 6.0 * k)]), ("neck", [(X, 4.0 * k)]), ("head", [(X, 8.0 * k)])])
 	for s in ("l", "r"):
-		arm_to(s, (0.4, -0.3, -0.87), (0.25, -0.5, -0.83), 0.6 * k)
+		arm_to(s, REACT_UP, REACT_FORE, 0.75 * k)  # (the hands come together before the chest)
 		curl(s, 8.0 + 4.0 * k)
 
 
@@ -559,6 +570,14 @@ for s in ("l", "r"):
 	p_offer(1.0)
 	h = P["hand_" + s].head
 	print("OFFER hand", s, [round(c, 3) for c in h], "palm", [round(c, 2) for c in palm_n(s)])
+	reset()
+	p_wave(1.0, 0.0 if s == "l" else 1.0)
+	print("WAVE hand l out", 0 if s == "l" else 1, [round(c, 3) for c in P["hand_l"].head])
+	reset()
+	p_react(1.0)
+	print("REACT hand", s, [round(c, 3) for c in P["hand_" + s].head])
+if "--measure" in sys.argv:
+	sys.exit(0)
 
 # ---- the streamers: springs hung from their anchors, run through each action and baked to keys
 K_SPRING, DAMP, GRAV = 40.0, 4.0, 0.55  # stiffness, damping (1/s), how much they hang to the world's down over the chest's
@@ -905,6 +924,18 @@ lo.select_set(True)
 arm.select_set(True)
 me = lo.data
 uvd = me.uv_layers.active.data
+# arms and hands flagged for BustView (its torso fades out at the box's edge, the arms lower, so a hand can come down
+# over the box's rim): the UV's u carries 2 x q on top, q 8 on points mostly on an arm, else 0 (the shader takes it off again)
+ARM_PARTS = ("upper_arm", "forearm", "hand", "finger", "thumb")
+arm_gi = {g.index for g in lo.vertex_groups if g.name.startswith(ARM_PARTS)}
+armq = []
+for v in me.vertices:
+	tot = sum(g.weight for g in v.groups)
+	a = sum(g.weight for g in v.groups if g.group in arm_gi) / tot if tot > 0 else 0.0
+	armq.append(8 if a >= 0.5 else 0)  # (on or off: a ramp would skew the tangents Godot makes from the UVs over a whole band; this way only one ring of triangles)
+for l in me.loops:
+	uvd[l.index].uv[0] += 2.0 * armq[l.vertex_index]
+print("GAME arm points", sum(1 for q in armq if q >= 4))
 print("GAME points", len(me.vertices), "with uv splits", len(set((l.vertex_index, round(uvd[l.index].uv[0], 5), round(uvd[l.index].uv[1], 5)) for l in me.loops)),
 	"smooth", sum(p.use_smooth for p in me.polygons), "of", len(me.polygons), "custom normals", me.has_custom_normals,
 	"attrs", [a.name for a in me.attributes], "uvs", [u.name for u in me.uv_layers])

@@ -15,6 +15,8 @@ uniform float open = 1.0;
 uniform float fade_lo = -0.2;  // model metres: nothing under this (the view's foot, on the box's edge, cuts higher)
 uniform float fade_hi = -0.1;  // whole from here up
 uniform float top = 0.66;      // the figure's height (for the rise and the sweep)
+uniform float arm_lo = -0.2;  // the same for the arms and hands of a rigged speaker (BustView sets these lower than the
+uniform float arm_hi = -0.1;  // body's, so a hand comes down over the box's rim while the torso ends at its edge)
 uniform bool use_tex = false;
 uniform sampler2D col_tex : source_color, filter_linear_mipmap, hint_default_white;
 uniform sampler2D nrm_tex : filter_linear_mipmap, hint_default_white;
@@ -22,9 +24,13 @@ uniform sampler2D ao_tex : filter_linear_mipmap, hint_default_white;
 const float BAYER[16] = float[](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 
 varying vec3 lpos;
+varying float armv; // 1 on arms and hands (tools/build_ossuren_rig.py carries it in the UV: u + 2 x 8 there)
 
 void vertex() {
 	lpos = VERTEX;
+	float q = floor(UV.x * 0.5);
+	UV.x -= q * 2.0;
+	armv = clamp(q / 8.0, 0.0, 1.0);
 }
 
 float hash(float n) {
@@ -61,7 +67,7 @@ void fragment() {
 	float sweep = smoothstep(0.035, 0.0, abs(fract(lpos.y / top * 0.8 - TIME * 0.32) - 0.5));
 	c = c * scan * flick + hi * sweep * 0.18;
 	// the foot: fades into light, a bright seam where it thins
-	float foot = smoothstep(fade_lo, fade_hi, lpos.y);
+	float foot = mix(smoothstep(fade_lo, fade_hi, lpos.y), smoothstep(arm_lo, arm_hi, lpos.y), armv);
 	c += hi * (1.0 - foot) * foot * 1.6;
 	// rising out of the box: shown up to a line that climbs with `open`, bright at that line
 	float line = mix(-0.05, top + 0.05, open);

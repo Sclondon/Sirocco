@@ -10,6 +10,8 @@ extends SceneTree
 var out := "user://bust_beats"
 var voice := "Ossuren"
 var main
+var stills := false # --stills: every speaker in the tallest box (three choices, a long line, the group on its own row), each
+## held at the offer's peak (rigged) or its idle, one picture each: <out>/<kind>.png
 
 
 func _initialize() -> void:
@@ -18,6 +20,8 @@ func _initialize() -> void:
 			out = a.substr(6)
 		elif a.begins_with("--voice="):
 			voice = a.substr(8)
+		elif a == "--stills":
+			stills = true
 	DirAccess.make_dir_recursive_absolute(out)
 	_run.call_deferred()
 
@@ -39,6 +43,10 @@ func _run() -> void:
 	if main.state != Main.S.FLY:
 		main._resume()
 	await _frames(3)
+	if stills:
+		await _stills()
+		quit()
+		return
 	var f := [0]
 	Voice.me.syllable.connect(func(v: String, k: int, p: float, _len: float) -> void:
 		print("SYL %d %s %d %.4f %.2f" % [f[0], v, k, p, float(Voice.VOICES[v]["db"])]))
@@ -74,3 +82,34 @@ func _run() -> void:
 			break
 	print("CLIP done ", f[0] + 1, " frames")
 	quit()
+
+
+## Each speaker in the tallest box: a long line, three choices, a long group name (so it drops to its own row).
+func _stills() -> void:
+	var long := "Two crates of ore, a little sandy from the wreck past the dunes; six hundred and forty, and the dead don't mind who carries it home."
+	for who in ["Ossuren", "Vael", "Karst", "Nacre", "pirate", "Karst patrol", "Vael patrol", "Highliner", "Imperial"]:
+		main.state = Main.S.POPUP
+		var tb: TalkBox = main._talk()
+		var v: String = who.split(" ")[0]
+		tb.open({"bust": "pirate" if who == "pirate" else "trader", "color": main._voice_color(v),
+			"name": "Hadda of the Long Road", "who": who + " of the Outer Reach Concord", "voice": v, "text": long,
+			"choices": [{"text": "Buy two crates of ore", "note": "-640", "note_color": Icon.GOLD, "do": main._resume},
+				{"text": "Sell the hold's spice", "do": main._resume}, {"text": "No thanks", "do": main._resume}]})
+		for i in 400:
+			await process_frame
+			if tb._opt_t >= 1.5:
+				break
+		var bv = tb._bust_view
+		if bv != null and bv._anim != null and bv._anim.has_animation("offer"):
+			bv._anim.play("offer", 0.0)
+			bv._anim.seek(29.0 / 30.0, true)
+			bv._anim.pause()
+		await _frames(3)
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("%s/%s.png" % [out, who.replace(" ", "_")])
+		print("STILL ", who, " model ", bv._kind if bv != null else "none", " head2 ", tb._head2.visible,
+			" stage ", tb.stage.get_global_rect(), " frame ", tb._frame.get_global_rect())
+		tb._close(true)
+		for i in 10:
+			await process_frame
+		main.state = Main.S.FLY
