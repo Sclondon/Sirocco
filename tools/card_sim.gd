@@ -67,6 +67,12 @@ func _init() -> void:
 			RunState.CAMP_DRIVE = float(a.substr(8))
 		elif a.begins_with("--derelicts="):
 			derelicts = float(a.substr(12))
+		elif a.begins_with("--tpow="):
+			Cards.TABLE_POW = float(a.substr(7))
+		elif a.begins_with("--kind_k="):
+			Cards.KIND_K = float(a.substr(9))
+		elif a == "--solo":
+			RunState.SELL_WITH_TABLE = false # (the old rule: sets from your cards alone)
 		elif a == "--no_stations":
 			use_stations = false
 		elif a.begins_with("--station_w="):
@@ -219,6 +225,9 @@ func _style(st: String, sd: int) -> void:
 			n_big += int(sets[k][0])
 	var gp: Array = sets.get("~gap", [0, 0])
 	print("  TABLE max %d: stops offering a card that makes a set %d%%, stops buying nothing %d%%; sets sold %.1f a run (pairs %d%%), fours and courts %.2f a run; days between set sales %.1f" % [RunState.TABLE_MAX, roundi(100.0 * float(sets.get("~any_mark", [0, 0])[1]) / lands), roundi(100.0 * float(sets.get("~no_buy", [0, 0])[0]) / lands), float(n_sets) / runs, roundi(100.0 * n_pairs / maxf(1.0, n_sets)), float(n_big) / runs, float(gp[1]) / maxf(1.0, float(gp[0]))])
+	var t1: Array = sets.get("~table1", [0, 0])
+	var tn: Array = sets.get("~tablen", [0, 0])
+	print("  COMBO landings where the hand carried joins the table %d%%, a random hand of its size %d%%; sets sold with table cards %.1f a run (one card of yours %.1f, avg %d gold; more %.1f, avg %d gold)" % [roundi(100.0 * int(ev.get("combo_mine", 0)) / maxf(1.0, int(ev.get("combo_land", 0)))), roundi(100.0 * int(ev.get("combo_rand", 0)) / maxf(1.0, int(ev.get("combo_land", 0)))), float(int(t1[0]) + int(tn[0])) / runs, float(t1[0]) / runs, int(t1[1]) / maxi(1, int(t1[0])), float(tn[0]) / runs, int(tn[1]) / maxi(1, int(tn[0]))])
 	print("  BIG hands (four, full house, four spices, run or flush of 5): %.2f a run, in %d of %d runs" % [float(ev.get("big_n", 0)) / runs, int(ev.get("big_runs", 0)), runs])
 	var t := "  sold (count, gold):"
 	for k in ks:
@@ -262,7 +271,9 @@ func _play(st: String, seed_: int, sets: Dictionary, ev: Dictionary, sd := 0) ->
 		for dd: Dictionary in run.demands:
 			if run.toward(dd) >= 1.0:
 				sets["~ready"] = [int(sets.get("~ready", [0, 0])[0]) + 1, int(sets.get("~ready", [0, 0])[1]) + (1 if RunState.takes(int(dd.faction), p) else 0)]
-		_lever(run, p)
+			_lever(run, p)
+			if RunState.SELL_WITH_TABLE and not run.table(p).is_empty():
+				_combo_count(run, p, rng, ev)
 		_sell(st, run, p, sets, rng)
 		_spend(st, run, p, ev, got)
 		var h0 := run.hand.duplicate()
@@ -467,6 +478,43 @@ func _days_for(run: RunState, d: float) -> float:
 	return maxf(d / (float(run.max_speed()) * 4.0), 1.0)
 
 
+## On landing: does the hand carried offer a set with this table's cards, and would a random hand of the same size
+## (cards drawn by Cards.COPIES, any suit)? For the COMBO line.
+func _combo_count(run: RunState, p: int, _rng: RandomNumberGenerator, ev: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new() # (its own draws, so the bot's own luck is the same with and without it)
+	rng.seed = hash([p, run.day, run.gold])
+	ev["combo_land"] = int(ev.get("combo_land", 0)) + 1
+	var can: Array = []
+	for i in run.hand.size():
+		if run.can_sell_here(p, i):
+			can.append(i)
+	if not can.is_empty() and run.quote(p, [], can).melds.any(func(m: Dictionary) -> bool: return not (m.table as Array).is_empty()):
+		ev["combo_mine"] = int(ev.get("combo_mine", 0)) + 1
+	var tot := 0
+	for x in Cards.COPIES:
+		tot += int(x)
+	var cs: Array = []
+	var vals: Array = []
+	for k in maxi(run.hand.size(), 6):
+		var u := rng.randi() % tot
+		var r := 2
+		for j in Cards.COPIES.size():
+			u -= int(Cards.COPIES[j])
+			if u < 0:
+				r = j + 2
+				break
+		var c := Cards.make(rng.randi() % 4, r)
+		cs.append(c)
+		vals.append(run.card_sell(p, c))
+	var tcs: Array = []
+	var tvals: Array = []
+	for c: int in run.table(p):
+		tcs.append(c)
+		tvals.append(run.card_sell(p, c))
+	if Cards.partition(cs, vals, {}, run.mods(), tcs, tvals).melds.any(func(m: Dictionary) -> bool: return not (m.table as Array).is_empty()):
+		ev["combo_rand"] = int(ev.get("combo_rand", 0)) + 1
+
+
 # ---------------------------------------------------------------- selling
 
 func _sell(st: String, run: RunState, p: int, sets: Dictionary, rng: RandomNumberGenerator) -> void:
@@ -533,6 +581,9 @@ func _sell(st: String, run: RunState, p: int, sets: Dictionary, rng: RandomNumbe
 			sets[k] = [0, 0]
 		sets[k][0] += 1
 		sets[k][1] += int(m.gold)
+		if not (m.get("table", []) as Array).is_empty():
+			var kt := "~table" + ("1" if (m.cards as Array).size() == 1 else "n")
+			sets[kt] = [int(sets.get(kt, [0, 0])[0]) + 1, int(sets.get(kt, [0, 0])[1]) + int(m.gold)]
 	run.approve(p, [], give)
 
 
@@ -687,7 +738,13 @@ func _next(st: String, run: RunState, p: int, seen: Dictionary, rng: RandomNumbe
 			vals.append(run.card_sell(q, c))
 		var sale := float(Cards.partition(run.hand, vals, {}).gold)
 		if st == "captain":
+			var real: Array = run.tables[q] # (what it fetches there with the table as it was last seen: Cards.partition joins the table)
+			var real_u: Dictionary = run.used[q]
+			run.tables[q] = (seen.get(q, []) as Array).duplicate()
+			run.used[q] = {}
 			var qq := run.quote(q, [], range(run.hand.size()))
+			run.tables[q] = real
+			run.used[q] = real_u
 			sale = float(qq.sale) + float(qq.prize)
 			if int(qq.sway.f) == run.side:
 				sale += float(qq.sway.amount) * SIDE_GOLD * side_bias
