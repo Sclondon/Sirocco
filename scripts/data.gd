@@ -774,10 +774,10 @@ const HULLS := [
 			"nozzles": [Vector3(-0.8, 0.37, 2.86), Vector3(0.8, 0.37, 2.86), Vector3(-0.79, -0.37, 2.78), Vector3(0.79, -0.37, 2.78)]}},
 	{"name": "Mantle", "model": "flying_wing_dropship", "size": 7.0, "bay": 2, "hold": 40, "tank": 12, "hull": 100, "speed": 38, "guns": 8, "price": 1500, "class": "basic",
 		"engine": {"style": "jet", "col": Color(0.2, 1.0, 0.6), "core": Color(0.85, 1.0, 0.9), "size": 0.32, "len": 4.5,
-			"nozzles": [Vector3(-0.96, 0.08, 2.4), Vector3(0.96, 0.08, 2.4)]}},
+			"nozzles": [Vector3(-1.05, 0.13, 2.62), Vector3(1.05, 0.13, 2.62)]}},
 	{"name": "Lancer", "model": "twin_hull_gunship", "size": 7.0, "hold": 26, "tank": 10, "hull": 120, "speed": 42, "guns": 18, "price": 1500, "class": "basic",
 		"engine": {"style": "pulse", "col": Color(0.85, 0.3, 1.0), "core": Color(1.0, 0.85, 1.0), "size": 0.3, "len": 4.2,
-			"nozzles": [Vector3(-1.05, 0.38, 3.35), Vector3(1.05, 0.38, 3.35), Vector3(-1.05, -0.43, 3.35), Vector3(1.05, -0.43, 3.35)]}},
+			"nozzles": [Vector3(-1.1, 0.32, 3.38), Vector3(1.1, 0.32, 3.38), Vector3(-1.09, -0.49, 3.29), Vector3(1.09, -0.49, 3.29)]}},
 	{"name": "Barge", "model": "monolith_cruiser", "size": 14.0, "bay": 6, "hold": 75, "tank": 24, "hull": 200, "speed": 30, "guns": 8, "price": 12000, "class": "big",
 		# it flies standing (fin up, 14 m tall, 5.1 m long): the three big nozzles down the rear face's lower half
 		"engine": {"style": "flare", "col": Color(1.0, 0.36, 0.08), "core": Color(1.0, 0.8, 0.45), "size": 0.5, "len": 6.5,

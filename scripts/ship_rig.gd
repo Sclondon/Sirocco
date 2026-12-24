@@ -31,7 +31,8 @@ extends Node
 ##   fold    0..1 while space is folded               land   0..1 landing gear out (0 in flight)
 ##   snap    a kick at a dash that swings and settles, on the side it pushes off from
 ##   bay     0..1 while fighters are out or coming home
-##   attack  0..1 a pirate in a fight: 0.35 with you in reach, 1 on its run at you      recoil  a kick at each of its shots
+##   fire    0..1 while your guns fire                recoil  a kick at each shot (yours, or the pirate's it sits on)
+##   attack  0..1 a pirate in a fight: 0.35 with you in reach, 1 on its run at you
 ##   idle, idle2  0..1 slow breathing out of step with each other, still in a fold      on  always 1 (steady spins)
 ## Code-driven, not clips, because all of it answers the player live (Claude's pick; numbers too).
 
@@ -57,6 +58,42 @@ const HULLS := {
 			"Leg_F": [["slide", "land", Vector3(0, -0.66, 0), 0.3, 1.0]],
 			"Leg_*": [["slide", "land", Vector3(0, -0.505, 0), 0.3, 1.0]],
 		}},
+	# the Lancer: fins and mouths as the Drifter; the side hulls slide out along lit beams in a fold; firing, the rotary guns
+	# come out of their wells and spin up and the light guns kick; four legs
+	"twin_hull_gunship": {"glb": "lancer",
+		"bells": ["BellUp_L", "BellUp_R", "BellLo_L", "BellLo_R"],
+		"hide": {"LegA_*": "land", "LegB_*": "land", "VentGlow": "fold"},
+		"glow": [[["BellUp_*", "BellLo_*"], 0.35, {"power": 1.5, "boost": 0.8}], [["VentGlow"], 0.0, {"fold": 1.8}]],
+		"moves": {
+			"FinUp_*": [["turn", "turn", "span", 0.34], ["turn", "snap", "span", 0.9]],
+			"FinLo_*": [["turn", "turn", "span", -0.34], ["turn", "snap", "span", -0.9]],
+			"BellUp_*": [["turn", "turn", Vector3.UP, 0.19], ["swell", "power", Vector3(0.07, 0.07, 0)], ["slide", "power", Vector3(0, 0, 0.05)]],
+			"BellLo_*": [["turn", "turn", Vector3.UP, 0.19], ["swell", "power", Vector3(0.07, 0.07, 0)], ["slide", "power", Vector3(0, 0, 0.05)]],
+			"Pod_*": [["slide", "fold", Vector3(0.19, 0, 0)], ["slide", "fold", Vector3(0, 0, 0.12), 0.4, 1.0], ["slide", "snap", Vector3(-0.05, 0, 0)]],
+			"Barrel_*": [["slide", "fire", Vector3(0.075, 0, -0.05)], ["slide", "recoil", Vector3(0, 0, 0.05)], ["spin", "fire", Vector3.BACK, 26.0]],
+			"Gun_*": [["slide", "fire", Vector3(-0.05, 0, -0.06)], ["slide", "recoil", Vector3(0, 0, 0.12)]],
+			"DoorA_*": [["turn", "land", Vector3.BACK, 1.75, 0.0, 0.55]],
+			"DoorB_*": [["turn", "land", Vector3.BACK, 1.75, 0.1, 0.65]],
+			"LegA_*": [["slide", "land", Vector3(0, -0.592, 0), 0.3, 1.0]],
+			"LegB_*": [["slide", "land", Vector3(0, -0.592, 0), 0.4, 1.0]],
+		}},
+	# the Mantle: the outer wings fold down in a fold and flex in a turn, flaps roll it, the scoops over the engines open
+	# with power, cargo doors for the fighters, and its two ramps when it lands (it stands on its keel pads)
+	"flying_wing_dropship": {"glb": "mantle",
+		"bells": ["Bell_L", "Bell_R"],
+		"glow": [[["Bell_*"], 0.35, {"power": 1.5, "boost": 0.8}], [["Nac_*"], 0.0, {"power": 0.5, "fold": 1.8}]],
+		"moves": {
+			"Wing_*": [["turn", "fold", Vector3.BACK, -0.27], ["turn", "turn", Vector3.BACK, -0.05], ["turn", "idle", Vector3.BACK, 0.012]],
+			"Flap_*": [["turn", "turn", Vector3(0.967, 0, -0.256), -0.38], ["turn", "snap", Vector3(0.967, 0, -0.256), -1.0],
+				["turn", "land", Vector3(0.967, 0, -0.256), -0.5, 0.0, 0.5]],
+			"Shut_*": [["turn", "power", Vector3(0.97, 0, 0.236), 0.13], ["turn", "fold", Vector3(0.97, 0, 0.236), 0.36]],
+			"Bell_*": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)], ["slide", "power", Vector3(0, 0, 0.05)]],
+			"DoorA_*": [["turn", "bay", Vector3.BACK, 1.55], ["turn", "land", Vector3.BACK, 1.55, 0.25, 0.9]],
+			"DoorB_*": [["turn", "bay", Vector3.BACK, 1.55], ["turn", "land", Vector3.BACK, 1.55, 0.35, 1.0]],
+			"Ramp_F": [["turn", "land", Vector3.RIGHT, -0.52, 0.2, 1.0]],
+			"Ramp_B": [["turn", "land", Vector3.RIGHT, 0.56, 0.2, 1.0]],
+			"Brake": [["turn", "land", Vector3.RIGHT, -0.6, 0.0, 0.4], ["turn", "fold", Vector3.RIGHT, -0.3]],
+		}},
 }
 
 const SNAP := 12.0 # the kick a dash gives (a second)
@@ -73,9 +110,10 @@ var _nozzle: Array = [] # [part, its place at rest in the model], in the glow's 
 var _t := 0.0
 var _dash_seen := 0
 var _cool := 0.0
+var _hot := 0.0 # s since the last shot, counted down
 # springs: [place, speed]
 var _s := {"turn": [0.0, 0.0], "power": [0.0, 0.0], "fold": [0.0, 0.0], "land": [0.0, 0.0], "attack": [0.0, 0.0],
-	"recoil": [0.0, 0.0], "bay": [0.0, 0.0]}
+	"recoil": [0.0, 0.0], "bay": [0.0, 0.0], "fire": [0.0, 0.0]}
 var _snap := {"R": [0.0, 0.0], "L": [0.0, 0.0], "C": [0.0, 0.0]}
 
 
@@ -215,7 +253,7 @@ static func spring(s: Array, goal: float, k: float, z: float, dt: float) -> floa
 func _process(delta: float) -> void:
 	var dt := minf(delta, 0.1)
 	_t += dt
-	var c := {"on": 1.0, "attack": 0.0, "recoil": 0.0, "fold": 0.0, "land": 0.0, "bay": 0.0}
+	var c := {"on": 1.0, "attack": 0.0, "recoil": 0.0, "fold": 0.0, "land": 0.0, "bay": 0.0, "fire": 0.0}
 	if raider != null:
 		if not is_instance_valid(raider) or raider.model != get_parent():
 			return
@@ -247,6 +285,13 @@ func _read_player(c: Dictionary, dt: float) -> void:
 	c.fold = spring(_s.fold, 1.0 if folding else 0.0, 8.5 if folding else 6.0, 0.72, dt)
 	c.land = spring(_s.land, _land_goal(), 9.0, 0.9, dt)
 	c.bay = spring(_s.bay, 1.0 if main.wing != null and not (main.wing.out.is_empty() and main.wing._going.is_empty()) else 0.0, 7.0, 0.85, dt)
+	if ship.cooldown > _cool + 0.05: # (a shot has just gone off: the wait for the next is set)
+		_s.recoil[1] += 9.0
+		_hot = maxf(0.5, ship.cooldown + 0.15)
+	_cool = ship.cooldown
+	_hot -= dt
+	c.fire = spring(_s.fire, 1.0 if _hot > 0.0 and flying else 0.0, 9.0, 0.9, dt)
+	c.recoil = spring(_s.recoil, 0.0, 18.0, 0.6, dt)
 	if main.dash != null and main.dash.count != _dash_seen:
 		_dash_seen = main.dash.count
 		var side: float = main.dash._roll # -1 left, 1 right, 0 ahead or a slip in a fold

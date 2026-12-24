@@ -598,6 +598,13 @@ regeneration (`git checkout -- <file>`, then `--import`).
     `tools/build_drifter.py`, `bake_drifter.py`, `drifter_far.py`; sources `art/ship/fleet/dune_ship/v5/`. Fins and
     engine mouths steer, the side hulls part with lit louvres in a fold, fins snap in a dash, belly doors and three legs land it.
     The sheet's top and side views disagree by up to 30 px (chevron, aft corner): the model takes the middle.
+  - **Mantle** (`mantle`, sheet 03; 5,094 triangles, 18 parts; before `flying_wing_dropship.glb`): `tools/build_mantle.py`,
+    `bake_mantle.py`; sources `art/ship/fleet/flying_wing_dropship/v2/`. The outer wings fold down along the seam drawn across
+    them in a fold and flex in a turn, the grey flaps roll it, the scoops over the engines open with power, two cargo doors a
+    side for the fighters, two ramps and the slab on its back when it lands (it stands on its keel pads). The sheet's front
+    view shows dark mouths where its top view has closed panels: those are the scoops. 5.45 m long (was 5.1: the generator
+    had squashed it), width and height as before. About the old one's size on disk;
+    GPU: the old maps' sizes plus a 256 glow map, +0.35 MB. Parts, moves and paint Claude's picks.
 - The old player ship (v1: the generator mesh with the sheet projected on it, 6 m, built by
   `tools/build_player_ship.py`) is retired in `art/ship/retired_v1_live/` (glb, textures, imports). v2 (hard-cut
   plates, `build_player_ship_v2.py`) is in `art/ship/retired_v2/`; the user, of v2: "looks way less like the concept
