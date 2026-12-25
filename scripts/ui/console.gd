@@ -705,7 +705,7 @@ func _box_projection() -> float:
 
 func _step_proj(delta: float) -> void:
 	var live := _box_projection()
-	if absf(live - _proj) > 0.001:
+	if absf(live - _proj) > 0.001 or (live == 0.0 and _proj != 0.0): # (any light left, however faint, is put out: it kept the glass black)
 		_proj = live
 		var c = main.talk.get("_holo") if live > 0.0 else null
 		if c is Color:
@@ -733,27 +733,36 @@ func _draw_lens(pts: PackedVector2Array) -> void:
 		PackedInt32Array(), PackedFloat32Array())
 
 
-# The collar catching teal while the glass is the dock key (an ellipse round the glass as drawn, a slow breath, and a
-# ring going out once when it turns).
+## The land ring: a glow along the inside of the glass's own rim as drawn (the model's rim vertices, so it follows
+## the round glass in perspective at any size), its outer edge on the rim, so it never reaches the bezel or past it.
+## The pulse runs inward from the rim and fades. (Before 2026-12-24 it was an ellipse from the dome's top, 1.09-1.35x
+## the glass: off centre and over the bezel's lip and the shield tube, the user's "misshapen glowing ring".)
 func _draw_collar(gc: Vector2, sink: float) -> void:
-	var u: Vector2 = _glass["u"] * sink
-	var v: Vector2 = _glass["v"] * sink
+	var rim: PackedVector2Array = _glass.get("rim", PackedVector2Array())
+	if rim.size() < 8:
+		return
+	var rc: Vector2 = _glass["rim_c"]
 	var e := smoothstep(0.0, 1.0, _dock_k)
 	var breath := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.004)
-	var w := maxf(2.0, u.length() * 0.07)
-	for ring in [[1.09, Color(ConsoleScreen.STATION, 0.75 * e * breath), w], [1.16, Color(ConsoleScreen.STATION, 0.25 * e * breath), w * 1.6]]:
-		var pts := PackedVector2Array()
-		for i in 49:
-			var a := TAU * i / 48.0
-			pts.append(gc + (u * cos(a) + v * sin(a)) * float(ring[0]))
-		draw_polyline(pts, ring[1], ring[2], true)
+	var size := 0.0
+	for q in rim:
+		size = maxf(size, q.distance_to(rc))
+	var w := maxf(2.0, size * 0.06)
+	# each ring: [how far in from the rim (px, to the line's middle), colour, width]
+	var rings := [[w * 1.6 * 0.5, Color(ConsoleScreen.STATION, 0.22 * e * breath), w * 1.6],
+		[w * 0.5, Color(ConsoleScreen.STATION, 0.8 * e * breath), w]]
 	if _dock_pulse >= 0.0:
 		var p := _dock_pulse / 1.2
+		var pw := w * (1.0 - 0.5 * p)
+		rings.append([pw * 0.5 + size * 0.3 * p, Color(ConsoleScreen.STATION, 0.6 * (1.0 - p)), pw])
+	for ring in rings:
 		var pts := PackedVector2Array()
-		for i in 49:
-			var a := TAU * i / 48.0
-			pts.append(gc + (u * cos(a) + v * sin(a)) * (1.1 + 0.35 * p))
-		draw_polyline(pts, Color(ConsoleScreen.STATION, 0.6 * (1.0 - p)), w * (1.0 - 0.6 * p), true)
+		for q in rim:
+			var at: Vector2 = gc + (q + strip().position - gc) * sink # (pressed, the glass sinks a little)
+			var cc: Vector2 = gc + (rc + strip().position - gc) * sink
+			pts.append(at + (cc - at).normalized() * float(ring[0]))
+		pts.append(pts[0])
+		draw_polyline(pts, ring[1], ring[2], true)
 
 
 ## The overlay key's symbol, carved in the model (agreed with the overlay's owner, 2026-12-23): its routes

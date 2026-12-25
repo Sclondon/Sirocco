@@ -10,12 +10,17 @@ extends Control
 ## It reacts: a hit flashes and ripples from the front edges, the level drops with a pale ghost of what was lost; under
 ## LOW it stutters and turns red-orange; broken, a burst, then dark glass with a dying flicker and red at the caps;
 ## refilling, a pulse runs out along it; full, one bright ring, then calm.
+## A shield badge sits on the tube's left end cap (the user, 2026-12-24: "doesn't really read as a shield gauge"): a dark
+## glass disc in a bronze ring with the ship viewer's shield symbol (Icon "hull"), lit in the band's blue by the level,
+## red-orange when low, flashing on a hit, dark when empty. On the cap, not the top middle: there it hid a low
+## shield's last patch, which grows from the middle.
 
 const SHADER := preload("res://shaders/shield_band.gdshader")
 const NOISE := preload("res://assets/models/goods/marble_noise.png")
 const LOW := 0.25
 
 var mat: ShaderMaterial
+var _badge: _Badge
 var _level := 1.0
 var _ghost := 1.0
 var _hit := 0.0
@@ -34,6 +39,8 @@ func _init() -> void:
 	mat.shader = SHADER
 	mat.set_shader_parameter(&"noise", NOISE)
 	material = mat
+	_badge = _Badge.new()
+	add_child(_badge)
 
 
 func _draw() -> void:
@@ -60,6 +67,12 @@ func step(delta: float, c: Vector2, ux: Vector2, uy: Vector2, e0: Vector2, e1: V
 	box = box.grow(2.0)
 	position = box.position
 	size = box.size
+	# the badge on the left end cap, a little wider than the tube
+	var cap := e0 if e0.x < e1.x else e1
+	var thick := (m.basis_xform(Vector2(cos(mid), sin(mid)) * half * 2.0)).length()
+	var bd := maxf(thick * 1.75, 26.0)
+	_badge.size = Vector2(bd, bd)
+	_badge.position = cap - position - _badge.size * 0.5
 	# the level and its events
 	if force >= 0.0:
 		want = force
@@ -99,5 +112,54 @@ func step(delta: float, c: Vector2, ux: Vector2, uy: Vector2, e0: Vector2, e1: V
 	mat.set_shader_parameter(&"burst", _burst)
 	mat.set_shader_parameter(&"full_k", _full)
 	mat.set_shader_parameter(&"rising", _rising)
-	mat.set_shader_parameter(&"low", low * (0.8 + 0.2 * sin(t * 9.0)))
+	# low: solid red-orange, beating 1.75 times a second (bright to brighter), the band and the badge together
+	var beat := 0.5 + 0.5 * sin(t * TAU * 1.75)
+	mat.set_shader_parameter(&"low", 1.0 if low > 0.0 else 0.0)
+	mat.set_shader_parameter(&"beat", beat)
+	_badge.beat = beat
 	mat.set_shader_parameter(&"dead", 1.0 if _level <= 0.001 else 0.0)
+	_badge.lit = _level
+	_badge.low = low
+	_badge.hit = maxf(_hit, _burst)
+	_badge.queue_redraw()
+
+
+## The shield badge: bronze ring, dark glass, the shield symbol lit by the level.
+class _Badge extends Control:
+	var lit := 1.0
+	var low := 0.0
+	var beat := 0.0
+	var hit := 0.0
+	const BLUE := Color(0.55, 0.78, 1.0)
+	const WARN := Color(1.0, 0.36, 0.08)
+	const HOT_HI := Color(1.0, 0.8, 0.45)
+	const BRONZE := Color(0.62, 0.45, 0.24)
+	const BRONZE_HI := Color(0.93, 0.76, 0.48)
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var r := size.x * 0.5
+		var c := size * 0.5
+		draw_circle(c, r, BRONZE.darkened(0.35))
+		draw_arc(c, r - 1.0, PI * 1.05, PI * 1.75, 16, BRONZE_HI, maxf(1.0, r * 0.12), true)
+		draw_circle(c, r * 0.8, Color(0.02, 0.035, 0.06))
+		var col := BLUE.lerp(WARN, 1.0 if low > 0.0 else 0.0)
+		var k := 0.18 + 0.82 * clampf(lit * 1.6, 0.0, 1.0) if lit > 0.001 else 0.12
+		if low > 0.0: # (lit hot, beating with the band: bright to brighter)
+			k = 1.0
+			col = WARN.lerp(HOT_HI, 0.25 + 0.5 * beat)
+		col = Color(col.r * k, col.g * k, col.b * k).lerp(Color.WHITE, hit * 0.7)
+		draw_circle(c, r * 0.72, Color(col, 0.12 if low <= 0.0 else 0.4 + 0.25 * beat)) # (a glow in the glass)
+		# the ship viewer's shield (Icon "hull"), drawn here at the badge's size
+		var sz := r * 1.15
+		var o := c - Vector2(sz, sz) * 0.5
+		var pts := PackedVector2Array()
+		for q in [[0.5, 0.08], [0.86, 0.22], [0.8, 0.6], [0.5, 0.92], [0.2, 0.6], [0.14, 0.22]]:
+			pts.append(o + Vector2(q[0], q[1]) * sz)
+		draw_colored_polygon(pts, col)
+		var inner := PackedVector2Array()
+		for q in [[0.5, 0.2], [0.74, 0.3], [0.7, 0.56], [0.5, 0.78]]:
+			inner.append(o + Vector2(q[0], q[1]) * sz)
+		draw_colored_polygon(inner, Color(0.02, 0.035, 0.06).lerp(col, 0.45))

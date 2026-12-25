@@ -129,9 +129,6 @@ func _draw() -> void:
 	_s = minf(size.x, size.y)
 	_o = (size - Vector2(_s, _s)) * 0.5
 	var c := tint
-	if kind.begins_with("desk_"): # the trade desk's inlay symbols (DeskGlyphs)
-		DeskGlyphs.draw(self, kind.substr(5), Rect2(_o, Vector2(_s, _s)), c)
-		return
 	match kind:
 		"fuel": # spice as fuel: a glowing vial of grains (the tank, the tow card, the tank upgrade)
 			var sp := Data.good_color(Data.SPICE)

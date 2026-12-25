@@ -21,9 +21,19 @@ shader through small orthographic views that redraw only on a change.
   it, red while a pending deal costs more than you have.
 - **The spice globe** is the console's `FuelBubble` over the trade key: a spice card dragged onto it dissolves into
   the tank; a tap opens burning.
-- **Symbols**: `scripts/ui/desk_glyphs.gd` (`DeskGlyphs`, Icon kinds `desk_*`), inlays from the sheet the user
-  approved (`art/concept/desk_icons/desk_icons_v1_gemini.jpeg`, without its green disc and ring, with their
-  changes); leave keeps its arrow. Sheet `tools/desk_glyph_sheet.gd`.
+- **Symbols** (**Now**, 2026-12-24, the user on the live build: "the buttons icons seem like you srent using the
+  actual concept icons you made"; the coordinator's brief: use the picture's own artwork, don't redraw): the six
+  medallions of the picture the user approved (`art/concept/desk_icons/desk_icons_v1_gemini.jpeg`, only on this PC)
+  cut out whole, teal glyph, green disc and bronze frame with its four points, by `tools/cut_desk_medals.gd` into one
+  atlas `assets/ui/desk_medals.png` (7 cells of 256 px: yard, trade, ships, accept, sets, sort and a blank disc
+  and frame; lossy, mipmaps; ~2.4 MB of GPU memory). Drawn by `scripts/ui/desk_medal.gd` (`DeskMedal`). On the
+  round keys (leave, accept, sets, sort) the medallion is the key's face, its frame on the key's bronze rim
+  (`TradeDesk.medal_side`, `ROUND_RIM`, `DeskMedal.FRAME_K`); on the page keys as big as the key allows
+  (`SYMBOL_K`: about 125 units, ~190 px on a 3x phone). Leave keeps its arrow (Icon "leave") on the blank one; the
+  shipyard's ship key (`YardDesk._Arrow` with a symbol) is the blank one with its ship symbol. Lit, pressed and off by
+  brightness only (`OFF_K` 0.62 off, 0.82 pressed). The earlier inlays drawn in code without disc and ring
+  (`DeskGlyphs`, a190's, Claude's reading of the picture) are retired in `scripts/ui/retired/desk_glyphs.gd.txt` and
+  `tools/retired/desk_glyph_sheet.gd.txt`. Stills: `tools/desk_medal_shots.gd` (MEDAL lines give the sizes).
 - **The hook**: `DeskHook` takes the touches, lays the desk out only when something it lays from changes, and leaves
   the old tray, header and tabs built but see-through and deaf. `-- --no-desk` shows them. Layouts of no size or not
   finite are refused and laid again until a real one comes (held sideways, the port's first frames gave a tray of no
@@ -50,7 +60,7 @@ Claude's). Behind `YardDesk.ON`; off gives the old `scripts/ui/parts_page.gd` an
 - Hull models load on a loader thread with their neighbours (a first load was ~30 ms).
 - Component levels (hold, shield, engine, guns, tank): the shipyard's ship key (top right of the hologram, a round
   bronze-rimmed key, the old parts page's "ship" symbol) opens the ship viewer, which sells them (`ships.md` "The ship
-  viewer"; lost in release 5, back 2026-12-24). Not at stations (they trade only; their yard keys are bare).
+  viewer"; lost in release 5, fixed in release 5b, 2026-12-24). Not at stations (they trade only; their yard keys are bare).
 - Also brought back from the old pages: a side that won't sell you parts says so on the line ("Nacre won't sell you
   parts", `RunState.rep_open`), and a hull your cards would not fit in shows its hold in red instead of a price
   (accept stays dark, `can_change_hull`). Not on these pages by design: repair and the hull (gone 2026-12-23), fuel
@@ -127,7 +137,13 @@ money counts, sold cards sink into the planet and bought ones settle where they 
 `card_trade_shots.gd --pending`, `--clip` (5 s of fake thumbs, `--fixed-fps 30`). The value builds step by step on the
 line (each multiplier a chip flying in), the side a sale helps on the map shown as its emblem with a rising
 chevron (`quote().sway`, no number). Only the top card of an overlap carries its hologram (a card going out
-whose right neighbour stays in counts as on top). Goods names come from the data (`Cards.name_of`; the
+whose right neighbour stays in counts as on top). **No hologram over a card that covers it** (the user, 2026-12-24,
+on an iPhone: "The planets cards models show through on top of the cards im selling"; the stage is at z 20, over
+every card): each frame `_place_models` checks each model's box against every card drawn over its card (draw order
+from z and tree order, `_draw_z`; sold cards over the table, overlapped hands, dragged and flying cards alike); a
+covered model shrinks out in ~0.1 s and grows back when clear (`COVER_RATE`); a card over only its foot or edge
+leaves it. The table's hint mark is left off where a card lies over it (`_covered_at`). Check
+`tools/holo_cover_check.gd` (the user's case, a card held over the table, cards flying after the seal; "COVER fails 0"). Goods names come from the data (`Cards.name_of`; the
 holograms from `Cards.good` of each rank, so retired goods never load). **Orders**: `DemandLetter`s by the
 planet's name open a `DemandCard` (also the chart's): who asks, the set's name ("Pair of Silk"), the set as
 small goods cards (blank faces with a mark or emblem where any card will do, the ones your hand holds lit in

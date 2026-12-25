@@ -45,9 +45,8 @@ func _ready() -> void:
 	ex.drop_globe = desk.bubble
 	ex.desk_on = true # (the line over the desk, the crest under it)
 	for k in ["KeySets", "KeySort"]:
-		var m: Control = Icon.make("desk_sets" if k == "KeySets" else "desk_sort", 8.0, TradeDesk.TEAL) # (the user's approved desk symbols, a190's DeskGlyphs)
+		var m: Control = DeskMedal.make("sets" if k == "KeySets" else "sort") # (the medallions of the user's approved picture: the key's face)
 		m.name = "Mark" + k
-		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		desk.add_child(m)
 		_marks[k] = m
 
@@ -123,13 +122,14 @@ func _place_marks() -> void:
 		m.visible = port.tab == 0 and at.is_finite() and ex.is_visible_in_tree()
 		if not m.visible:
 			continue
-		var sz := 0.6 * desk._key_u(k) * Vector2.ONE
+		var sz := desk.medal_side(k) * Vector2.ONE
 		var sunk := Vector2(0.0, 0.04 * desk._key_u(k)) if _down == k else Vector2.ZERO
 		if m.size != sz:
 			m.size = sz
 		m.position = at - sz * 0.5 + sunk
 		var lit: bool = ex._sets_panel.visible if k == "KeySets" else ex.sort_by_suit
-		m.modulate = Color(1.25, 1.25, 1.25) if lit else Color(1, 1, 1, 0.8)
+		m.modulate = Color(1.15, 1.15, 1.15) if lit else Color(0.85, 0.85, 0.85)
+		m.self_modulate = Color(0.82, 0.82, 0.82) if _down == k else Color.WHITE
 
 
 func _lay() -> void:
