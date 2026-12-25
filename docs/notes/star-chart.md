@@ -156,3 +156,18 @@ emblem where the page has room, and a key that frames its territory on the chart
 two columns. Reads `RunState.rep_view(f)` and `run.side` (made-up values without them); takes
 `run.step_changes` each frame and passes a note (emblem, caret, new moon) through the HUD's toasts. Look and
 symbols Claude's.
+
+**The lore page** (the user, 2026-12-25: "make it so when you click on a planet it opens up its lore page", then "The
+lore page should looke like the video we made"): `scripts/ui/planet_page.gd` (`PlanetPage`, `Hud.open_planet(i)`), from
+a tap on a planet or moon on the chart (`MapUI._tap`; systems and stations keep the card alone). It is the Guild Archive
+video's terminal (`FrontRangeInstituteGames/GuildArchive`) live: the world building up in a ticked ring, the heading and
+log in Guild script turned into English by a cyan scan line, the system's worlds as the list on the left, the lines and
+words through its CRT shader. The words are `scripts/lore.gd`, one entry a world, Claude's, to be changed there. Below
+the log are the chart card's days, spice, toll and set-course key, so the tap still leads to a course. Built on opening,
+freed on closing; the tree is paused and the chart behind drawn at alpha 0 (hiding it would give its camera back).
+Not as the video: quicker, the script never turns back, no place callouts (none are named for these maps), no screen
+bulge or bloom (they need a copy of the screen), half the glow's taps, and the log is hardly fringed so it reads at
+phone size. **Decision: five more shader programs** (`shaders/archive/`: planet, clouds, air, globe, crt), against the
+rule of reusing the game's, because the video's look is those shaders; they compile the first time a page opens.
+Layout, timing and that trade Claude's. Its three faces (`Fonts.archive_*`) are used nowhere else.
+Check and stills: `tools/planet_page_check.gd`.

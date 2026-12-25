@@ -875,8 +875,8 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
 ### Houses (the user's ask; names, traits and looks Claude's picks)
 The user (2026-12-21): "We should make up some of the great houses and have concept art so they can have unique
 identity in their ships and buildings etc." Twelve great houses, each holding one system, plus the imperial throne;
-our own Solar System is apart from them. Which real star each house holds: see The map above (Claude's pick). Lore lives here,
-not on screen. Concept sheets: `art/concept/houses/`. Every name is original (no film or book names).
+our own Solar System is apart from them. Which real star each house holds: see The map above (Claude's pick). The worlds' lore is
+on screen since 2026-12-25 (`scripts/lore.gd`, a page per planet from the chart); the houses' table lives here. Concept sheets: `art/concept/houses/`. Every name is original (no film or book names).
 
 | House | Character | Colours | Emblem | Ships (hull, material, engine glow) | Architecture |
 | --- | --- | --- | --- | --- | --- |

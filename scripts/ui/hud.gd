@@ -27,6 +27,7 @@ var toasts: VBoxContainer
 var port: PortUI
 var popup: PopupUI
 var map: MapUI
+var planet_page: PlanetPage # a world's lore page, only while it is open
 var overlay: FlightOverlay # trade routes and territory in the world while flying (the console's overlay key, O)
 var title: Control
 var best_label: Label
@@ -294,6 +295,8 @@ func _hide_all() -> void:
 		market.close()
 	if rep and rep.visible:
 		rep.close()
+	if is_instance_valid(planet_page):
+		planet_page.close()
 	stick.release()
 	fire_btn.release()
 	if console:
@@ -358,3 +361,11 @@ func open_market(g := -1) -> void:
 ## Opens the factions' reputation screen (f a side's page, -1 the race), over the star chart like the market.
 func open_rep(f := -1) -> void:
 	rep.open(f)
+
+
+## Planet i's lore page, over the star chart (built on opening, freed on closing).
+func open_planet(i: int) -> void:
+	if is_instance_valid(planet_page):
+		planet_page.close()
+	planet_page = PlanetPage.new(main, i)
+	root.add_child(planet_page)

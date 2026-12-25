@@ -791,6 +791,8 @@ func _tap(at: Vector2) -> void:
 		zoom(s["i"]) # a second tap on a picked system zooms to it
 		return
 	_pick(s, true)
+	if String(s["kind"]) == "planet": # a world: its lore page, over the chart (the user, 2026-12-25)
+		main.hud.open_planet(int(s["i"]))
 
 
 # ---------------------------------------------------------------- picking and routes
