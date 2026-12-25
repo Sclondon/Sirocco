@@ -688,8 +688,10 @@ func _has_projector() -> bool:
 	return con != null and con.has_method("project")
 
 
+# (off always goes through: with the last light at 0.0003, off was taken for no change, and the radar stayed black
+# till the next box)
 func _project(amount: float) -> void:
-	if absf(amount - _projected) < 0.001:
+	if amount == _projected or (amount > 0.0 and absf(amount - _projected) < 0.001):
 		return
 	_projected = amount
 	var con := _console()

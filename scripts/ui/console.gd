@@ -705,7 +705,7 @@ func _box_projection() -> float:
 
 func _step_proj(delta: float) -> void:
 	var live := _box_projection()
-	if absf(live - _proj) > 0.001:
+	if absf(live - _proj) > 0.001 or (live == 0.0 and _proj != 0.0): # (any light left, however faint, is put out: it kept the glass black)
 		_proj = live
 		var c = main.talk.get("_holo") if live > 0.0 else null
 		if c is Color:
