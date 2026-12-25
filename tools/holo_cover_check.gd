@@ -72,7 +72,9 @@ func _box(c: Control, r: Rect2) -> Rect2:
 	return b
 
 
-## Every model on the stage against every card drawn over its own card.
+## Every model on the stage against every card drawn over its own card. A model found covered is looked at again two
+## frames later: one already shrinking away (TradeExchange._cov, ~0.11 s) is as it should be, after a sale above all, when
+## the cards fly over the others; it fails only if it is still there and no smaller.
 func _check(what: String) -> void:
 	if not ("_placed" in ex):
 		print("COVER (old trade page: no check) ", what)
@@ -81,6 +83,7 @@ func _check(what: String) -> void:
 	var sx := st.get_global_transform()
 	var shown := 0
 	var bad := 0
+	var met: Array = [] # [slot, card, its size now, the card over it]
 	for slot: int in ex._placed:
 		var c: GoodsCard = ex._placed[slot]
 		var spot: Array = st._spots[slot]
@@ -103,9 +106,15 @@ func _check(what: String) -> void:
 				continue
 			var oz := _dz(o)
 			if (oz > cz or (oz == cz and o.is_greater_than(c))) and _box(o, Rect2(Vector2.ZERO, o.size)).intersects(mr):
-				bad += 1
-				print("COVER FAIL %s: %s's model under %s" % [what, c.kind, o.kind])
+				met.append([slot, c, s, o.kind])
 				break
+	if not met.is_empty():
+		await _frames(2)
+	for m: Array in met:
+		var still: bool = ex._placed.get(m[0]) == m[1] and float(st._spots[m[0]][1]) >= float(m[2]) * 0.995
+		if still:
+			bad += 1
+			print("COVER FAIL %s: %s's model under %s" % [what, m[1].kind, m[3]])
 	print("COVER %s %s models shown %d, over a covering card %d" % ["ok  " if bad == 0 else "FAIL", what, shown, bad])
 	fails += 1 if bad > 0 else 0
 
@@ -143,7 +152,7 @@ func _run() -> void:
 	await _wait(1.0)
 	ex._finish_build()
 	await _wait(0.4)
-	_check("the user's case: a pair sold over the marble")
+	await _check("the user's case: a pair sold over the marble")
 	await _shot("cover_pair")
 	ex.clear()
 	await _wait(0.6)
@@ -156,7 +165,7 @@ func _run() -> void:
 		_drag(a.lerp(b, (k + 1.0) / 14.0))
 		await _frames(1)
 	await _wait(0.4)
-	_check("a hand card held over the table")
+	await _check("a hand card held over the table")
 	await _shot("cover_drag")
 	_touch(b, false)
 	await _wait(0.8)
@@ -169,7 +178,7 @@ func _run() -> void:
 	ex.approve()
 	for k in 8: # cards flying after the seal
 		await _frames(3)
-		_check("flying after the seal %d" % k)
+		await _check("flying after the seal %d" % k)
 	print("COVER fails %d" % fails)
 	print("DONE")
 	quit()
