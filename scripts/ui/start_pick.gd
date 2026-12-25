@@ -710,7 +710,7 @@ func _view_rect() -> Rect2:
 	if page == 1:
 		if _portrait():
 			return Rect2(Vector2(0, 120.0 * s), Vector2(size.x, size.y * 0.46))
-		return Rect2(Vector2(0, 90.0 * s), Vector2(size.x * 0.56, size.y - 120.0 * s))
+		return Rect2(Vector2(0, 90.0 * s), Vector2(size.x * 0.56, size.y - 174.0 * s)) # (held sideways: room under it for the dots and the line of what it is good at, 2026-12-24; it was 120 and the line fell off the screen)
 	if _portrait():
 		var d := minf(size.x * 0.7, size.y * 0.36)
 		return Rect2(Vector2(size.x * 0.5 - d * 0.5, maxf(150.0 * s, size.y * 0.33 - d * 0.5)), Vector2(d, d))

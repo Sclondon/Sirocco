@@ -143,7 +143,12 @@ every card): each frame `_place_models` checks each model's box against every ca
 from z and tree order, `_draw_z`; sold cards over the table, overlapped hands, dragged and flying cards alike); a
 covered model shrinks out in ~0.1 s and grows back when clear (`COVER_RATE`); a card over only its foot or edge
 leaves it. The table's hint mark is left off where a card lies over it (`_covered_at`). Check
-`tools/holo_cover_check.gd` (the user's case, a card held over the table, cards flying after the seal; "COVER fails 0"). Goods names come from the data (`Cards.name_of`; the
+`tools/holo_cover_check.gd` (the user's case, a card held over the table, cards flying after the seal, a hand and table full of Ore; "COVER fails 0").
+**Slots**: the stage starts with 3 holograms of each good (`COPIES`); a card keeps last frame's slot, uncovered cards
+are served first, and when every copy of a good is in use one more is made on the spot (`HoloStage.add_copy`, one a
+frame, ~2 ms on the desktop: an instance of the loaded model, its meshes shared, its few materials of the same
+shader), kept while docked and let go on leaving (`_trim_models`). A model shrinking out under a card never takes a new
+one. Before (the release check, 2026-12-24) a hand of two Ore under a table of five showed no model on one of them. Goods names come from the data (`Cards.name_of`; the
 holograms from `Cards.good` of each rank, so retired goods never load). **Orders**: `DemandLetter`s by the
 planet's name open a `DemandCard` (also the chart's): who asks, the set's name ("Pair of Silk"), the set as
 small goods cards (blank faces with a mark or emblem where any card will do, the ones your hand holds lit in

@@ -226,6 +226,7 @@ var _join_flash := {} # table index -> colour: the joined table cards flashing a
 var _flash_t := -1.0 # 0..1 through JOIN_FLASH, -1 off
 var _cov := {} # card instance id -> its model shown 0..1 (covered by a card over it: shrinks out, _place_models)
 var _cov_at := 0
+var _slot_of := {} # card instance id -> its stage slot last frame
 var _placed := {} # stage slot -> the card its model stands on this frame (tools/holo_cover_check.gd)
 const COVER_RATE := 9.0 # per s: a covered model is gone in ~0.11 s, back as quickly
 # Pending cards lie on the other side of the line at once (the user, 2026-12-23: "The cards should move to other side
@@ -332,6 +333,17 @@ func _build_stage_rest() -> void:
 
 ## The goods with a hologram: every good a card can be (Cards.good of each rank, from the data), and the crate for the
 ## rest (GoodsCard.model_name falls back to it).
+## Lets go of the extra holograms made while docked (HoloStage.add_copy), back to COPIES of each good.
+func _trim_models() -> void:
+	if _stage == null:
+		return
+	var n := _model_names().size() * COPIES
+	_stage.trim(n)
+	for nm: String in _slots:
+		_slots[nm] = (_slots[nm] as Array).filter(func(i: int) -> bool: return i < n)
+	_slot_of.clear()
+
+
 static func _model_names() -> Array:
 	var names: Array = []
 	for r in Cards.RANKS.size():
@@ -2520,6 +2532,7 @@ func _place_models() -> void:
 	var dt := clampf((now - _cov_at) / 1000.0, 0.0, 0.1)
 	_cov_at = now
 	var seen := {}
+	var due: Array = [] # [card, shown 0..1, covered, model centre, size, transform]
 	for c: GoodsCard in want:
 		if c.modulate.a < 0.05 or not c.is_visible_in_tree():
 			continue
@@ -2546,20 +2559,52 @@ func _place_models() -> void:
 		var k: float = _cov.get(id, 0.0 if hid else 1.0)
 		k = move_toward(k, 0.0 if hid else 1.0, dt * COVER_RATE)
 		_cov[id] = k
-		if k <= 0.0:
+		if k > 0.0:
+			due.append([c, k, hid, mc, s, xf])
+	# slots: a card keeps last frame's slot (no jump in its turn), uncovered cards come first, and a good whose copies
+	# are all in use gets another (HoloStage.add_copy, kept till you leave: _trim_models); a covered model shrinking
+	# out only takes a slot that is left over (the release check, 2026-12-24: one of two Ore in the hand had none)
+	due.sort_custom(func(a: Array, b: Array) -> bool: return (not a[2] and b[2]) or (a[2] == b[2] and float(a[1]) > float(b[1])))
+	var slot_of := {}
+	var grew := false
+	for e: Array in due:
+		var c: GoodsCard = e[0]
+		var was: int = _slot_of.get(c.get_instance_id(), -1)
+		if was >= 0 and not used.has(was) and (_slots.get(c.model_name(), _slots["crate"]) as Array).has(was):
+			used[was] = true
+			slot_of[c.get_instance_id()] = was
+	for e: Array in due:
+		var c: GoodsCard = e[0]
+		if slot_of.has(c.get_instance_id()):
 			continue
-		var pool: Array = _slots.get(c.model_name(), _slots["crate"])
+		var nm := c.model_name() if _slots.has(c.model_name()) else "crate"
+		var pool: Array = _slots[nm]
 		var slot := -1
 		for ps: int in pool:
 			if not used.has(ps):
 				slot = ps
 				break
+		if slot < 0 and not bool(e[2]) and not grew: # (one a frame: a copy is ~2 ms on the desktop)
+			slot = _stage.add_copy(nm)
+			grew = true
+			if slot >= 0:
+				pool.append(slot)
 		if slot < 0:
 			continue
 		used[slot] = true
+		slot_of[c.get_instance_id()] = slot
+	_slot_of = slot_of
+	for e: Array in due:
+		var c: GoodsCard = e[0]
+		if not slot_of.has(c.get_instance_id()):
+			continue
+		var slot: int = slot_of[c.get_instance_id()]
+		var k: float = e[1]
+		var xf: Transform2D = e[5]
+		var mc: Vector2 = e[3]
 		_placed[slot] = c
 		var kk := k * k * (3.0 - 2.0 * k)
-		_stage.place(slot, inv * (xf * mc), s * xf.get_scale().y / _stage.get_global_transform().get_scale().y * _holo_k(c) * kk, float(c.get_meta("dim", 1.0)))
+		_stage.place(slot, inv * (xf * mc), float(e[4]) * xf.get_scale().y / _stage.get_global_transform().get_scale().y * _holo_k(c) * kk, float(c.get_meta("dim", 1.0)))
 	for id: int in _cov.keys():
 		if not seen.has(id):
 			_cov.erase(id)
@@ -2601,7 +2646,9 @@ func enter(len := ENTER_TIME) -> void:
 
 func leave(then: Callable, len := LEAVE_TIME) -> void:
 	_u_rate = -1.0 / maxf(len, 0.01)
-	_u_then = then
+	_u_then = func() -> void:
+		_trim_models()
+		then.call()
 	_cued.clear()
 	_cue("leave")
 	show_sets(false)

@@ -12,7 +12,9 @@ able ro use your planers ship as an option, ans unlock it if you win with jt"). 
 - **planet**: the four sides' emblems, the chosen start world large and turning with its two sisters beside it
   (`tools/bake_start_planets.gd`), the side's trait and the cards it tends to deal;
 - **ship**: the world's own house ship first, the four basics, house ships won, Barge and Regent, then the
-  collection (`tools/bake_start_ships.gd`); locked ones are dark shapes with their goal;
+  collection (`tools/bake_start_ships.gd`); locked ones are dark shapes with their goal; held sideways the ship view stops 174 units above the
+  bottom, so its dots and the line of what the ship is good at show under it (it was 120 and the line fell off the
+  screen at 844x390, the release check, 2026-12-24);
 - **deal**: the hand comes out of the world and turns over in under 3 s (a tap skips) while the title glides down to
   the port.
 
