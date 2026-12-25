@@ -94,6 +94,8 @@ func _process(_delta: float) -> void:
 	_rect.visible = on
 	_copy.visible = on
 	if not on:
+		if main.get("state") == Main.S.PORT and _vp.size != Vector2i(16, 16): # (docked: the slope picture goes, 3 MB
+			_vp.size = Vector2i(16, 16) # held sideways; sized again the first frame there is a wake)
 		return
 	_warm = maxi(_warm - 1, 0)
 	_rect.position = box.position

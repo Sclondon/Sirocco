@@ -79,6 +79,39 @@ across: at 1x the goods view was 752x1024 for ~406x553 pixels). Web debug build,
 flight to Earth, Zahra and home, every port page, turned sideways and back while docked: GPU after the landings
 ~99-117 -> ~84-94 MB, the highest 112-123 -> 103, the game heap 253 -> 238 MB, Godot's own count 207 -> 184 MB.
 
+## Held sideways (the pass after release 5)
+
+Sideways at 844x390, 2x, the UI is 2770 units across 1688 pixels (0.61 px a unit; upright ~1), so anything sized in
+UI units costs 1.6 to 2.7 times the pixels it shows. What was held at the docking peak sideways and not upright,
+measured by texture size and SubViewport (route: start, Earth, Zahra, Kesh, home; tab 1 and 2 at each port):
+
+| Item | Sideways before | After |
+| --- | --- | --- |
+| Exchange's goods view (`HoloStage`), 1046x762 px shown | 1718x1252, 16.4 MB | 1361x991, 10.3 MB (`SUPER` 1.3) |
+| Shipyard / ships view (`YardDesk`), ~995x414 px shown, 2x MSAA | 1225x509, 14.6 MB | 997x423, 9.7 MB |
+| Gate portal picture (`Gates`) kept while docked | up to 1385x640, 6.8 MB | 2x2 while docked and no mouth live |
+| Start picker view, resized behind the port by a turn | 896x896 + MSAA, 6.1 MB | 2x2 until opened |
+| Wake slope picture (`WakeLens`) kept while docked | 914x422, 2.9 MB | 16x16 while docked and no wake |
+| Screen-sized buffers (colour, depth, copies) | +9 MB over upright | the same: the canvas is 1.32x the pixels |
+
+Debug web build, headless Chrome, GPU now / peak in MB, before -> after:
+
+| Point | Sideways 844x390 | Upright 390x638 |
+| --- | --- | --- |
+| First docking (home) | 127 / 136 -> 116 / 125 | 107 / 117 -> 104 / 114 |
+| 4th landing (home again) | 154 / 162 -> 132 / 143 | 124 / 134 -> 122 / 132 |
+| Shipyard | 145 / 153 -> 131 / 139 | 122 / 132 -> 120 / 130 |
+| Ships page | 146 / 154 -> 132 / 140 | 122 / 132 -> 120 / 130 |
+| Turned upright while docked | 136 / 154 -> 124 / 137 | |
+| Turned while flying | 112 / 114 -> 105 / 105 | |
+| Highest anywhere | 163 -> 143 | 135 -> 135 |
+
+Landing frame times unchanged (the worst frame of a landing varies 30-960 ms run to run, both builds alike). The
+hologram's scanlines are in the view's pixels (`FRAGCOORD`), so sideways they are now a little coarser on screen,
+nearer upright's; at 1:1 the yard and goods pictures before and after look the same, at 3x the goods' edges are a
+touch harder. `HoloStage.SUPER` 1.0 would save 4 MB more sideways with visibly jagged edges; YardDesk back at 0.75
+of a unit would cost 5 MB. Left: what the gap still is, the screen-sized buffers (the canvas is larger sideways).
+
 ## Mesh buffers
 
 **Mesh buffers** (2026-12-23, the coordinator's "what's in the 57 MB"): every planet, cloud shell, air shell,

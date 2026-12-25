@@ -307,13 +307,40 @@ func _fit_ship() -> void:
 ## A stretched view is sized in UI units (720 across), not pixels: on a 390-wide 1x screen (0.54 px a unit) the
 ## exchange's view was 752x1024, colour and depth 5.9 MB, for ~406x553 pixels shown. So it renders at a whole
 ## fraction of the units nearest the pixels (2 there: 376x512, 1.5 MB); at 1 px a unit or more (phones at 2-3x) as before.
+##
+## Over a plain Control (the exchange's holder) the fraction need not be whole: held sideways the UI is 2770 units
+## across 1688 pixels (0.61 px a unit at 844x390, 2x), where the whole fraction is 1 and the view was 1718x1252 for
+## 1046x762 pixels shown, colour and depth 16 MB, half the gap between sideways and upright while docked. There the
+## stage is sized to its holder times f and scaled back up by 1/f, f the pixels a unit times SUPER (the exchange
+## places the models through the stage's own transform every frame, so they stand where they did); never more
+## than the whole fraction, so upright (f 1, or 1/2 at 1x) nothing changes.
+const SUPER := 1.3 # view pixels per pixel shown (the models' edges are not multisampled: at 1 they came out visibly
+# more jagged than at the 1.64 they had sideways)
+var _par: Control
+
+
 func _fit_shrink() -> void:
 	if not is_inside_tree():
 		return
 	var ppu := maxf(get_viewport().get_final_transform().get_scale().x, 0.01)
 	var k := clampi(floori(1.0 / ppu + 0.2), 1, 4)
-	if stretch_shrink != k:
-		stretch_shrink = k
+	var par := get_parent() as Control
+	if par == null or par is Container:
+		if stretch_shrink != k:
+			stretch_shrink = k
+		return
+	if _par != par:
+		_par = par
+		par.resized.connect(_fit_shrink)
+		get_viewport().size_changed.connect(_fit_shrink)
+	var f := minf(1.0 / k, SUPER * maxf((get_viewport().get_final_transform() * par.get_global_transform_with_canvas()).get_scale().x, 0.05))
+	if stretch_shrink != 1:
+		stretch_shrink = 1
+	if anchor_right != 0.0 or anchor_bottom != 0.0:
+		set_anchors_preset(Control.PRESET_TOP_LEFT)
+	position = Vector2.ZERO
+	scale = Vector2.ONE / f
+	size = par.size * f
 
 
 func _layout() -> void:
