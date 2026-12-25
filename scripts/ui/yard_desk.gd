@@ -312,7 +312,10 @@ func _lay() -> void:
 		var sw := minf(vr.size.x * 1.05, vr.size.y * 2.2)
 		_shade.size = Vector2(sw, sw * 0.62)
 		_shade.position = vr.get_center() - _shade.size * 0.5 - Vector2(0, vr.size.y * 0.05)
-		var px := Vector2i(maxi(2, roundi(vr.size.x * 0.75)), maxi(2, roundi(vr.size.y * 0.75)))
+		# 0.75 of a unit, and never more than the pixels it covers: held sideways the page is laid out larger and scaled
+		# down (0.61 px a unit at 844x390), where 0.75 made a 1225x509 view with MSAA (14 MB) for ~995x414 pixels
+		var k := minf(0.75, (get_viewport().get_final_transform() * get_global_transform_with_canvas()).get_scale().x)
+		var px := Vector2i(maxi(2, roundi(vr.size.x * k)), maxi(2, roundi(vr.size.y * k)))
 		if _vp.size != px:
 			_vp.size = px
 		_fit()

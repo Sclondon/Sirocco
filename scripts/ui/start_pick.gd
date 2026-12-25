@@ -232,7 +232,7 @@ func setup(tv: TitleView) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_view = SubViewportContainer.new()
-	_view.stretch = true
+	_view.stretch = false # (true only while open: see close)
 	_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# the clear view holds colour already times its alpha (blended clouds at the limb, the added air), so it is laid
@@ -246,6 +246,7 @@ func setup(tv: TitleView) -> void:
 	_vp.transparent_bg = true
 	_vp.msaa_3d = Viewport.MSAA_2X
 	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_vp.size = Vector2i(2, 2) # (not the 512x512 a new one has, 3 MB with MSAA, until open)
 	_view.add_child(_vp)
 	var we := WorldEnvironment.new()
 	_env = Environment.new()
@@ -341,6 +342,7 @@ func open() -> void:
 	_fade = 1.0
 	modulate.a = 1.0
 	_load_portraits()
+	_view.stretch = true
 	_show_world()
 	show()
 	_set_page(0)
@@ -361,6 +363,10 @@ func close() -> void:
 		_crests.free()
 		_crests = null
 	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	# closed, the view holds no picture: stretched, it took the screen's new size when the phone turned behind it
+	# (896x896 with MSAA, 6 MB, after turning while docked)
+	_view.stretch = false
+	_vp.size = Vector2i(2, 2)
 	_drop_model()
 	_drop_world()
 	for c in _dealt:

@@ -1904,6 +1904,8 @@ func _process(delta: float) -> void:
 func _draw_portal() -> void:
 	if live < 0:
 		_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		if main.state == Main.S.PORT and _vp.size != Vector2i(2, 2): # (docked, no mouth drawn through: the picture goes,
+			_vp.size = Vector2i(2, 2) # up to 7 MB held sideways; it is drawn again at its size when a mouth is next live)
 		return
 	var cam := main.cam
 	var size := Vector2i((Vector2(get_viewport().get_visible_rect().size) * portal_scale).round())
