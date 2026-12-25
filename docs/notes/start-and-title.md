@@ -14,7 +14,8 @@ able ro use your planers ship as an option, ans unlock it if you win with jt"). 
 - **ship**: the world's own house ship first, the four basics, house ships won, Barge and Regent, then the
   collection (`tools/bake_start_ships.gd`); locked ones are dark shapes with their goal; held sideways the ship view stops 174 units above the
   bottom, so its dots and the line of what the ship is good at show under it (it was 120 and the line fell off the
-  screen at 844x390, the release check, 2026-12-24);
+  screen at 844x390, the release check, 2026-12-24); there a locked ship's padlock and goal stand under the bars,
+  clear of the ship (upright they stay under the ship);
 - **deal**: the hand comes out of the world and turns over in under 3 s (a tap skips) while the title glides down to
   the port.
 

@@ -1010,6 +1010,8 @@ func _draw_ship_page(s: float) -> void:
 	draw_string(FONT, Vector2(gc.x - gw * 0.5, vr.end.y + 54.0 * s), good, HORIZONTAL_ALIGNMENT_LEFT, -1, gs, Color(0.85, 1.0, 0.95, 0.6 if off else 1.0))
 	if off: # a padlock, the goal, its progress
 		var lc := gc + Vector2(0, vr.size.y * 0.3)
+		if not _portrait(): # (held sideways: under the bars, clear of the ship; over it the goal was hard to read, 2026-12-24)
+			lc = Vector2(_bars_rect().get_center().x, lerpf(_bars_rect().end.y, _next_rect().position.y, 0.35))
 		var pr := progress(h)
 		if pr.y > 0.0:
 			var prr := 30.0 * s
@@ -1019,8 +1021,8 @@ func _draw_ship_page(s: float) -> void:
 		var gtxt := goal(h)
 		var ts := int(38 * s)
 		var tw := FONT.get_string_size(gtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, ts).x
-		draw_string_outline(FONT, Vector2(gc.x - tw * 0.5, lc.y + 62.0 * s), gtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, ts, int(6 * s), Color(0, 0, 0, 0.7))
-		draw_string(FONT, Vector2(gc.x - tw * 0.5, lc.y + 62.0 * s), gtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, ts, Color(1, 0.9, 0.72))
+		draw_string_outline(FONT, Vector2(lc.x - tw * 0.5, lc.y + 62.0 * s), gtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, ts, int(6 * s), Color(0, 0, 0, 0.7))
+		draw_string(FONT, Vector2(lc.x - tw * 0.5, lc.y + 62.0 * s), gtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, ts, Color(1, 0.9, 0.72))
 	# the four bars against the best of all the ships on the page
 	var st := stats(h)
 	var top: Array[float] = [1.0, 1.0, 1.0, 1.0]
