@@ -567,10 +567,16 @@ func _frame_hull() -> void:
 	var vr := _view_rect()
 	var aspect := vr.size.x / maxf(vr.size.y, 1.0)
 	var tv := tan(deg_to_rad(_cam.fov * 0.5))
-	var dist := maxf(across / (tv * aspect) * 0.9, maxf(up, across * 0.45) / tv * 1.05) # (fills the width between the arrows at its widest turn)
+	# upright, a locked ship keeps above its padlock and goal (they stand in the view's lower part): its height fits the
+	# part above them and it is lifted into it (the Barge stood over its goal, 2026-12-24); held sideways they are beside it
+	var hf := 1.0
+	if locked() and _portrait():
+		hf = clampf((vr.size.y * 0.8 - 40.0 * _s()) / maxf(vr.size.y, 1.0), 0.4, 1.0)
+	var dist := maxf(across / (tv * aspect) * 0.9, maxf(up, across * 0.45) / (tv * hf) * 1.05) # (fills the width between the arrows at its widest turn)
 	var pitch := deg_to_rad(16.0)
 	_cam.position = Vector3(0, sin(pitch), cos(pitch)) * dist
 	_cam.look_at(Vector3.ZERO, Vector3.UP)
+	_cam.position -= _cam.global_basis.y * (1.0 - hf) * tv * dist
 	_cam.near = maxf(0.05, dist * 0.02)
 	_cam.far = dist * 4.0
 
