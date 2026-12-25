@@ -541,6 +541,7 @@ func launch() -> void:
 		if not _exchange.entering() or _exchange.phase(0.0, 1.0) >= 1.0:
 			_exchange.leave(func() -> void: main.undock()) # (the entrance played backwards, then up and away)
 	else:
+		_exchange._trim_models() # (from the shipyard or ships page: its leave() is not run, and the extra copies stayed)
 		main.undock()
 
 

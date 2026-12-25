@@ -179,6 +179,29 @@ func _add_good(i: int, nm: String, scene: PackedScene) -> void:
 	_spots.append([Vector2.ZERO, 0.0])
 
 
+## One more hologram of good nm (a slot index), made on the spot when every copy of it is in use (TradeExchange: many
+## cards of one good at once). The model file is already loaded, so this is an instance of it: its meshes are shared,
+## only its few materials are new (the same shader: no new program); ~1 ms. -1 before the goods are in.
+func add_copy(nm: String) -> int:
+	if _ship_mode or _palette == null or not goods_done():
+		return -1
+	var scene := load(_model_path(nm)) as PackedScene
+	if scene == null:
+		return -1
+	_add_good(_items.size(), nm, scene)
+	return _items.size() - 1
+
+
+## Lets go of every hologram from slot n on (the copies add_copy made), back to the first n.
+func trim(n: int) -> void:
+	while _items.size() > n and not _ship_mode:
+		var it: Node3D = _items.pop_back()
+		it.queue_free()
+		_mats.pop_back()
+		_spots.pop_back()
+		_dims.erase(_items.size())
+
+
 ## The projector's disc and beam: one mesh each for every good on every stage (they were made per good).
 static var _disc: PlaneMesh
 static var _beam: CylinderMesh

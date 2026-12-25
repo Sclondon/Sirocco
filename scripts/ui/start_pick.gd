@@ -567,10 +567,16 @@ func _frame_hull() -> void:
 	var vr := _view_rect()
 	var aspect := vr.size.x / maxf(vr.size.y, 1.0)
 	var tv := tan(deg_to_rad(_cam.fov * 0.5))
-	var dist := maxf(across / (tv * aspect) * 0.9, maxf(up, across * 0.45) / tv * 1.05) # (fills the width between the arrows at its widest turn)
+	# upright, a locked ship keeps above its padlock and goal (they stand in the view's lower part): its height fits the
+	# part above them and it is lifted into it (the Barge stood over its goal, 2026-12-24); held sideways they are beside it
+	var hf := 1.0
+	if locked() and _portrait():
+		hf = clampf((vr.size.y * 0.8 - 40.0 * _s()) / maxf(vr.size.y, 1.0), 0.4, 1.0)
+	var dist := maxf(across / (tv * aspect) * 0.9, maxf(up, across * 0.45) / (tv * hf) * 1.05) # (fills the width between the arrows at its widest turn)
 	var pitch := deg_to_rad(16.0)
 	_cam.position = Vector3(0, sin(pitch), cos(pitch)) * dist
 	_cam.look_at(Vector3.ZERO, Vector3.UP)
+	_cam.position -= _cam.global_basis.y * (1.0 - hf) * tv * dist
 	_cam.near = maxf(0.05, dist * 0.02)
 	_cam.far = dist * 4.0
 
@@ -710,7 +716,7 @@ func _view_rect() -> Rect2:
 	if page == 1:
 		if _portrait():
 			return Rect2(Vector2(0, 120.0 * s), Vector2(size.x, size.y * 0.46))
-		return Rect2(Vector2(0, 90.0 * s), Vector2(size.x * 0.56, size.y - 120.0 * s))
+		return Rect2(Vector2(0, 90.0 * s), Vector2(size.x * 0.56, size.y - 174.0 * s)) # (held sideways: room under it for the dots and the line of what it is good at, 2026-12-24; it was 120 and the line fell off the screen)
 	if _portrait():
 		var d := minf(size.x * 0.7, size.y * 0.36)
 		return Rect2(Vector2(size.x * 0.5 - d * 0.5, maxf(150.0 * s, size.y * 0.33 - d * 0.5)), Vector2(d, d))
@@ -1010,6 +1016,8 @@ func _draw_ship_page(s: float) -> void:
 	draw_string(FONT, Vector2(gc.x - gw * 0.5, vr.end.y + 54.0 * s), good, HORIZONTAL_ALIGNMENT_LEFT, -1, gs, Color(0.85, 1.0, 0.95, 0.6 if off else 1.0))
 	if off: # a padlock, the goal, its progress
 		var lc := gc + Vector2(0, vr.size.y * 0.3)
+		if not _portrait(): # (held sideways: under the bars, clear of the ship; over it the goal was hard to read, 2026-12-24)
+			lc = Vector2(_bars_rect().get_center().x, lerpf(_bars_rect().end.y, _next_rect().position.y, 0.35))
 		var pr := progress(h)
 		if pr.y > 0.0:
 			var prr := 30.0 * s
@@ -1019,8 +1027,8 @@ func _draw_ship_page(s: float) -> void:
 		var gtxt := goal(h)
 		var ts := int(38 * s)
 		var tw := FONT.get_string_size(gtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, ts).x
-		draw_string_outline(FONT, Vector2(gc.x - tw * 0.5, lc.y + 62.0 * s), gtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, ts, int(6 * s), Color(0, 0, 0, 0.7))
-		draw_string(FONT, Vector2(gc.x - tw * 0.5, lc.y + 62.0 * s), gtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, ts, Color(1, 0.9, 0.72))
+		draw_string_outline(FONT, Vector2(lc.x - tw * 0.5, lc.y + 62.0 * s), gtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, ts, int(6 * s), Color(0, 0, 0, 0.7))
+		draw_string(FONT, Vector2(lc.x - tw * 0.5, lc.y + 62.0 * s), gtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, ts, Color(1, 0.9, 0.72))
 	# the four bars against the best of all the ships on the page
 	var st := stats(h)
 	var top: Array[float] = [1.0, 1.0, 1.0, 1.0]
