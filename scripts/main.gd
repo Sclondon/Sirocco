@@ -390,7 +390,9 @@ func _scale_systems() -> void:
 		pt.position = c
 		pt.visible = p > 0.0
 		pt.scale = Vector3.ONE * cam.global_position.distance_to(c) * point_size
-		(pt.material_override as StandardMaterial3D).albedo_color = (Data.SYSTEMS[s]["col"] as Color) * (2.5 * p)
+		if p != float(pt.get_meta("p", -1.0)):
+			pt.set_meta("p", p)
+			(pt.material_override as StandardMaterial3D).albedo_color = (Data.SYSTEMS[s]["col"] as Color) * (2.5 * p)
 		if whole != bool(stars[s].get_meta("maps_on", false)): # its planets' maps: loaded only while it is a place
 			stars[s].set_meta("maps_on", whole)
 			var t0 := Time.get_ticks_usec()
@@ -516,7 +518,7 @@ func _build_zones() -> void:
 			r = minf(r, rs + maxf(dd - rs - ro, 0.0) * rs / maxf(rs + ro, 1.0) - zone_slack)
 		sys_zone.append(r)
 	# (zones were stretched out to take in their gate ends until 2026-12-23: the highliners move now, so a tube counts
-	# in its home system's zone by _by_gate while it is there instead)
+	# in its home system's zone by _gate_systems while it is there instead)
 	# never inside its own outer planets: where two systems truly overlap (Data has such pairs), their zones do too,
 	# and system_zone_at keeps the one the ship is in, else the nearer star
 	for s in n:
@@ -535,12 +537,14 @@ func system_zone_at(p: Vector3) -> int:
 	var core := -1 # among its own planets or by its station: that one wins, whatever was active (overlapping zones)
 	var cd := INF
 	var keep := false
+	var by_gate := _gate_systems(p)
 	for s in Data.SYSTEMS.size():
-		var d := Vector2(p.x - Data.system_pos(s).x, p.z - Data.system_pos(s).z).length()
+		var sp := Data.system_pos(s)
+		var d := Vector2(p.x - sp.x, p.z - sp.z).length()
 		if d < sys_outer[s] and d < cd:
 			cd = d
 			core = s
-		if d < minf(sys_zone[s], point_far) or _by_gate(p, s):
+		if d < minf(sys_zone[s], point_far) or by_gate.has(s):
 			if s == active_system:
 				keep = true
 			if d < bd:
@@ -608,25 +612,38 @@ func _prefetch_step(from: Vector3) -> void:
 ## Is p in or just round one of system s's gate tubes? Gate ends often sit past the zone (neighbours are close),
 ## so the tube is part of its home system's zone: coming out of a gate lands you in the system, drawn small (it grows
 ## as you fly in) since it is still far.
-func _by_gate(p: Vector3, s: int) -> bool:
+## The systems p is by a tube (or the capital's station) of, as keys: one walk over the stations and gates a frame
+## (it was one per system).
+func _gate_systems(p: Vector3) -> Dictionary:
+	var out := {}
 	if lanes != null: # (and its capital's station, which may sit past the system's reach)
-		for o in lanes.outposts:
-			if int(o["sys"]) == s and String(o["kind"]) == "station" \
-					and Vector2(p.x - (o["pos"] as Vector3).x, p.z - (o["pos"] as Vector3).z).length() < Lanes.STATION_R + 300.0:
-				return true
+		if _stations_of != lanes.outposts.size():
+			_stations_of = lanes.outposts.size()
+			_station_at.clear()
+			for o in lanes.outposts:
+				if String(o["kind"]) == "station":
+					_station_at.append(o)
+		for o in _station_at:
+			var q: Vector3 = o["pos"]
+			if Vector2(p.x - q.x, p.z - q.z).length() < Lanes.STATION_R + 300.0:
+				out[int(o["sys"])] = true
 	if gates == null:
-		return false
+		return out
 	for gi in gates.gates.size():
 		var g: Dictionary = gates.gates[gi]
-		if int(g["home"]) != s or not gates.here(gi):
+		if not gates.here(gi):
 			continue
 		var ax: Vector3 = g["axis"]
 		var rel: Vector3 = p - (g["pos"] as Vector3)
 		rel.y = 0.0
 		var along := clampf(rel.dot(ax), -Gates.HALF - 80.0, Gates.HALF + 80.0)
 		if (rel - ax * along).length() < Gates.OUTER + 80.0:
-			return true
-	return false
+			out[int(g["home"])] = true
+	return out
+
+
+var _stations_of := -1
+var _station_at: Array = []
 
 
 ## System s's shrink squeezed into its zone: x true size inside, y shrunk to shrink_min, z only a point beyond.
@@ -699,6 +716,8 @@ func _star_catchable(s: int) -> bool:
 	to.y = 0.0
 	if to.length() > 0.01 and rad_to_deg(ship.forward().angle_to(to.normalized())) > star_catch_aim:
 		return false
+	if ship.position.distance_to(c) > Data.star_radius(s) * maxf(star_big, star_min) + maxf(star_catch, orbit_floor() + 6.0) + 1.0:
+		return false # (out of its reach anyway: the caller only asks what may catch the ship here)
 	for i in planets.size():
 		if Data.planet_system(i) == s and ship.position.distance_to(Data.planet_pos(i)) - Data.planet_radius(i) < 2.0 * body_reach(i):
 			return false
@@ -1201,7 +1220,9 @@ func _orbit(delta: float) -> void:
 	if not fold.busy():
 		# the nearest body whose orbit has caught the ship (a moon inside its planet's reach, a planet by its star)
 		var best := INF
-		for b in planets.size() + stars.size() + wonders.count():
+		var bodies := PackedInt32Array(_nb_planets) if _nb(ship.position) and orbit_reach < NB_REACH * 0.2 else PackedInt32Array(range(planets.size()))
+		bodies.append_array(range(planets.size(), planets.size() + stars.size() + wonders.count()))
+		for b in bodies:
 			if b >= planets.size() + stars.size() and not wonders.orbitable(b - planets.size() - stars.size()):
 				continue # (only the black hole and the pulsar can be ridden)
 			if b >= planets.size() and b < planets.size() + stars.size() and b != _ride and not _star_catchable(b - planets.size()):
@@ -1519,7 +1540,7 @@ func _save_best() -> void:
 func _process(delta: float) -> void:
 	for pl in planets:
 		if pl.visible:
-			pl.get_node("Body").rotate_y(delta * 0.03)
+			(pl.get_node("Body") as Node3D).rotate_y(delta * 0.03)
 	match state:
 		S.TITLE:
 			if title_view != null:
@@ -1630,7 +1651,7 @@ func _fly(delta: float) -> void:
 
 	near_planet = -1 # the nearest port in orbit reach (worlds without one can be orbited, not docked at)
 	var near_best := INF
-	for i in planets.size():
+	for i: int in _nb_planets if orbit_reach < NB_REACH and _nb(ship.position) else PackedInt32Array(range(planets.size())):
 		var over := ship.position.distance_to(Data.planet_pos(i)) - Data.planet_radius(i)
 		if over < orbit_reach and over < near_best:
 			near_best = over
@@ -1760,6 +1781,8 @@ func _clear_console() -> void:
 ## p moved out of any planet drawn at true size, to pad above its surface (the camera never sits inside one).
 func _keep_out(p: Vector3, pad: float) -> Vector3:
 	for i in planets.size():
+		if not planets[i].visible: # (a system far off: a point, drawn or not)
+			continue
 		var d := p - planets[i].position
 		var m := Data.planet_radius(i) * planet_k[i] + pad
 		if d.length() < m and d.length() > 0.01:
@@ -1795,13 +1818,45 @@ func _sweep(was: Vector3) -> void:
 		at = ship.position
 
 
+## The planets, stars and stations whose surface may be within NB_REACH of a place, kept for places within NB_MOVE of
+## where the list was made: the ship's per-frame checks walk these few, not the whole galaxy (a fold on a slow phone
+## runs _push_out ten times a frame). Places never move; star sizes are re-read by whoever walks the list.
+const NB_MOVE := 400.0
+const NB_REACH := 1200.0
+var _nb_at := Vector3.INF
+var _nb_planets := PackedInt32Array()
+var _nb_stars := PackedInt32Array()
+var _nb_stations: Array[Dictionary] = []
+
+
+func _nb(p: Vector3) -> bool: # (true: the lists hold for p)
+	if ship != null and _nb_at.distance_to(ship.position) > NB_MOVE:
+		_nb_at = ship.position
+		_nb_planets.clear()
+		_nb_stars.clear()
+		_nb_stations.clear()
+		var reach := NB_MOVE + NB_REACH
+		for i in planets.size():
+			if _nb_at.distance_to(Data.planet_pos(i)) - Data.planet_radius(i) < reach:
+				_nb_planets.append(i)
+		for s in Data.SYSTEMS.size():
+			if _nb_at.distance_to(Data.system_pos(s)) - Data.star_radius(s) * maxf(maxf(star_big, star_min), 1.0) < reach:
+				_nb_stars.append(s)
+		if lanes != null:
+			for o in lanes.outposts:
+				if String(o["kind"]).ends_with("station") and _nb_at.distance_to(o["pos"]) - float(o["rim"]) < reach:
+					_nb_stations.append(o)
+	return _nb_at.distance_to(p) <= NB_MOVE
+
+
 func _push_out(n: Node3D, pad: float) -> void:
-	for i in planets.size():
+	var few := pad < NB_REACH * 0.5 and _nb(n.position)
+	for i: int in _nb_planets if few else PackedInt32Array(range(planets.size())):
 		var d := n.position - Data.planet_pos(i)
 		var m := Data.planet_radius(i) + pad
 		if d.length() < m:
 			n.position = Data.planet_pos(i) + d.normalized() * m
-	for s in Data.SYSTEMS.size():
+	for s: int in _nb_stars if few else PackedInt32Array(range(Data.SYSTEMS.size())):
 		var ds := n.position - Data.system_pos(s)
 		if n == ship and ship.sphere and _ride == planets.size() + s:
 			# riding this star: its surface is held at star_ride_radius, and the ship keeps pad over it
@@ -1817,7 +1872,7 @@ func _push_out(n: Node3D, pad: float) -> void:
 	if gates != null:
 		gates.push(n, pad) # off the gates' hulls
 	if lanes != null:
-		lanes.push(n, pad) # outside the stations
+		lanes.push(n, pad, _nb_stations if few else lanes.outposts) # outside the stations
 	if n.position.length() > Data.WORLD_EDGE:
 		n.position = n.position.normalized() * Data.WORLD_EDGE
 	if not (n == ship and ship.sphere): # riding a planet's sphere the ship leaves the plane

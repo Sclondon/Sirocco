@@ -288,7 +288,16 @@ func _draw_face() -> void:
 			_draw_base()
 			_draw_scan()
 			_draw_dock()
-	_glass()
+	if _dome == null: # (the glass never changes: its own layer over the page and under the icons, drawn once)
+		_dome = Control.new()
+		_dome.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_dome.size = Vector2(SIZE)
+		_dome.draw.connect(_glass)
+		face.add_child(_dome)
+		face.move_child(_dome, 0)
+
+
+var _dome: Control
 
 
 # The speed arc and, on the radar, its rings and sweep: nothing here reads the world but the ship's speed.
@@ -495,6 +504,9 @@ func _draw_dock() -> void:
 		Color(STATION.lerp(Color.WHITE, 0.35 * minf(1.0, dock_press * 3.0)), e), FlightGlyphs.loop(_land_t, 1.4))
 
 
+static var WEDGE := PackedInt32Array(range(42))
+
+
 # The radar's rings and its slow sweep (a fading wedge behind the bright line).
 func _sweep(c: Vector2, rad: float) -> void:
 	for k in 3:
@@ -503,9 +515,16 @@ func _sweep(c: Vector2, rad: float) -> void:
 	face.draw_line(c + Vector2(-rad, 0), c + Vector2(rad, 0), Color(INK, 0.12), 1.5)
 	# a slow sweep: a fading wedge behind the bright line
 	var a := fmod(Time.get_ticks_msec() * 0.0015, TAU)
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
 	for i in 14:
-		var pts := PackedVector2Array([c, c + Vector2.from_angle(a - 0.06 * (i + 1)) * rad, c + Vector2.from_angle(a - 0.06 * i) * rad])
-		face.draw_colored_polygon(pts, Color(INK, 0.16 * (1.0 - i / 14.0)))
+		var col := Color(INK, 0.16 * (1.0 - i / 14.0))
+		pts.append(c)
+		pts.append(c + Vector2.from_angle(a - 0.06 * (i + 1)) * rad)
+		pts.append(c + Vector2.from_angle(a - 0.06 * i) * rad)
+		for n in 3:
+			cols.append(col)
+	RenderingServer.canvas_item_add_triangle_array(face.get_canvas_item(), WEDGE, pts, cols)
 	face.draw_line(c, c + Vector2.from_angle(a) * rad, Color(INK, 0.7), 2.5, true)
 
 
@@ -519,15 +538,23 @@ func _scanner(c: Vector2, rad: float) -> void:
 		var rel := p - s.position
 		return Vector2(rel.dot(right), -rel.dot(fwd)) * k_px
 	# worlds as rings
+	var me := s.position
 	for i in Data.PLANETS.size():
-		var v: Vector2 = place.call(Data.planet_pos(i))
+		var pp := Data.planet_pos(i)
+		var reach := RANGE + Data.planet_radius(i)
+		if absf(pp.x - me.x) > reach or absf(pp.z - me.z) > reach: # (most of the map: not worth turning)
+			continue
+		var v: Vector2 = place.call(pp)
 		var r := Data.planet_radius(i) * k_px
 		if v.length() - r < rad:
 			face.draw_arc(c + v, maxf(r, 3.0), 0.0, TAU, 32, Color(INK, 0.45), 2.0)
 	# stations and gates
 	if main.lanes:
 		for o: Dictionary in main.lanes.outposts:
-			var v: Vector2 = place.call(o["pos"])
+			var op: Vector3 = o["pos"]
+			if absf(op.x - me.x) > RANGE or absf(op.z - me.z) > RANGE:
+				continue
+			var v: Vector2 = place.call(op)
 			if v.length() < rad:
 				face.draw_rect(Rect2(c + v - Vector2(6, 6), Vector2(12, 12)), STATION, false, 3.0)
 	if main.gates:
@@ -542,6 +569,9 @@ func _scanner(c: Vector2, rad: float) -> void:
 	# ships
 	if main.lanes:
 		for g: Dictionary in main.lanes.groups:
+			var gp: Vector3 = g["p"]
+			if absf(gp.x - me.x) > RANGE or absf(gp.z - me.z) > RANGE:
+				continue
 			var col := TRADER
 			match String(g["kind"]):
 				"convoy":
@@ -679,6 +709,7 @@ func _draw_hail() -> void:
 # Faint scanlines, the dome's light (a soft highlight up and left, a thin bright crescent along that edge) and its
 # shading (darker toward the rim, as a curved glass is).
 func _glass() -> void:
+	var face := _dome
 	var y := 0.0
 	while y < SIZE.y:
 		face.draw_line(Vector2(0, y), Vector2(SIZE.x, y), Color(0, 0, 0, 0.16), 1.5)

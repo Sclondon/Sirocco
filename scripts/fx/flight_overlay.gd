@@ -214,7 +214,7 @@ func _process(delta: float) -> void:
 		if not map.visible:
 			map._step_territory(0.25)
 		map._build_provinces()
-		if absf(map._shape_sig - _sig) > 0.0005:
+		if shows_territory() and absf(map._shape_sig - _sig) > 0.0005: # (laid only for curtains that show)
 			_lay_walls(map)
 		_note_crossing(map)
 		_take_war()
