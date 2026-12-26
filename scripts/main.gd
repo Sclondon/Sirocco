@@ -372,6 +372,7 @@ func _scale_systems() -> void:
 	active_system = system_zone_at(from)
 	gate_view = gates.view_system() if gates != null else -1
 	_prefetch_step(from)
+	var only: int = title_view.only_world() if title_view != null else -1 # (the title draws one world, alone)
 	for s in Data.SYSTEMS.size():
 		var c := Data.system_pos(s)
 		var d := gates.seen(from, c) if gates != null else from.distance_to(c) # (through a gate's mouth too)
@@ -393,13 +394,18 @@ func _scale_systems() -> void:
 		if p != float(pt.get_meta("p", -1.0)):
 			pt.set_meta("p", p)
 			(pt.material_override as StandardMaterial3D).albedo_color = (Data.SYSTEMS[s]["col"] as Color) * (2.5 * p)
-		if whole != bool(stars[s].get_meta("maps_on", false)): # its planets' maps: loaded only while it is a place
+		if whole != bool(stars[s].get_meta("maps_on", false)) or (whole and only != int(stars[s].get_meta("only", -1))): # its planets' maps: loaded only while it is a place
 			stars[s].set_meta("maps_on", whole)
+			stars[s].set_meta("only", only)
 			var t0 := Time.get_ticks_usec()
 			for i in planets.size():
 				if Data.planet_system(i) == s:
-					Models.set_maps(planets[i], whole)
-					if whole:
+					var on := whole and (only < 0 or i == only)
+					if on and planets[i].has_meta("shown"):
+						continue # (its maps are on: the title's world, as its sisters come)
+					planets[i].set_meta("shown", true if on else null)
+					Models.set_maps(planets[i], on)
+					if on:
 						_maps_fresh[i] = true # (its size is picked at once this frame: _map_detail)
 			if whole:
 				map_load_ms = (Time.get_ticks_usec() - t0) / 1000.0
@@ -431,7 +437,7 @@ func _scale_systems() -> void:
 		star_lights[s].visible = true
 	for i in planets.size():
 		var s := Data.planet_system(i)
-		var on := stars[s].visible
+		var on := stars[s].visible and (only < 0 or i == only)
 		if planets[i].visible != on:
 			planets[i].visible = on
 		if not on:
