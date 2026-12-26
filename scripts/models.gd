@@ -77,6 +77,14 @@ static func fleet(model_name: String) -> Node3D:
 	return root
 
 
+## The file a lane ship's model comes from (Lanes' names: "house:vael" or a fleet model).
+static func lane_path(model: String) -> String:
+	if model.begins_with("house:"):
+		return "res://assets/models/houses/%s.glb" % model.substr(6)
+	var r := ShipRig.row(model)
+	return "res://assets/models/ships/%s.glb" % (model if r.is_empty() else "%s_far" % r["glb"])
+
+
 ## A fleet model with its moving parts at rest (your ship, the viewers, a pirate in a fight); fleet() when it has none.
 static func fleet_parts(model_name: String) -> Node3D:
 	var r := ShipRig.row(model_name)

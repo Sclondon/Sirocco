@@ -370,6 +370,9 @@ func _mark_traders() -> void:
 ## Places lane trader g from its data: between ports at and to, (day - left) / (eta - left) of the way along its own
 ## leg (the straight way bent round solids like a lane, so it lifts off and lands like lane ships), hidden while in
 ## port. Its hand is the tow's. False when there is no data (it then flies its lane as before).
+var _legs_left := 1000 # (all of them at the start of a run)
+
+
 func _lane_trader(g: Dictionary) -> bool:
 	if main.run == null or main.run.traders == null or int(g["lt"]) >= main.run.traders.list.size():
 		return false
@@ -388,10 +391,18 @@ func _lane_trader(g: Dictionary) -> bool:
 		return true
 	var key := Vector3(a, b, float(t.left))
 	if g.get("leg_key", Vector3.INF) != key:
+		if _legs_left <= 0: # (a day begins with a dozen new legs: two a frame, the rest wait in port a moment)
+			g["away"] = true
+			g["leg_wait"] = true
+			return true
+		_legs_left -= 1
 		g["leg"] = _leg_route(a, b)
 		g["leg_key"] = key
 		g["met"] = false # (a new trip: it may hail again)
-	if g.get("away", false) and g["near"] and float(g["members"][0].get("dock", 1.0)) > 0.0 and u > 0.08:
+	var waited: bool = g.get("leg_wait", false) # (it was only waiting its turn above: not late)
+	if waited:
+		g.erase("leg_wait")
+	if not waited and g.get("away", false) and g["near"] and float(g["members"][0].get("dock", 1.0)) > 0.0 and u > 0.08:
 		return true # (became due in view: wait for the next leg rather than appear mid-way)
 	g["away"] = false
 	g["dir"] = 1.0
@@ -606,6 +617,7 @@ func _palette(s: int) -> String:
 ## Called by Main._fly (and on the title, so the sky is busy there too).
 func step(delta: float) -> void:
 	_trader_events()
+	_legs_left = 2
 	for g in groups:
 		if g.has("lt") and g["chase"] == null and _lane_trader(g):
 			continue
@@ -1211,6 +1223,8 @@ func _process(delta: float) -> void:
 				else:
 					_release(m)
 	_near_count = keep.size()
+	_read_wait = maxi(0, _read_wait - 1)
+	_read_ahead(delta)
 	for e in near:
 		var m: Dictionary = e[1]
 		var g: Dictionary = e[2]
@@ -1218,6 +1232,13 @@ func _process(delta: float) -> void:
 			continue
 		g["had"] = true
 		if m["node"] == null:
+			# a model not read yet is a long frame (100 ms on a slow phone; lifting off met six at once): one, then a
+			# few frames' rest. Until its turn a ship stays the light it was (_draw_lights).
+			if not _read(m["model"]):
+				if _read_wait > 0:
+					continue
+				_read_wait = READ_GAP
+				_held[m["model"]] = load(Models.lane_path(m["model"]))
 			m["node"] = _take(m["model"], m["col"])
 		var n: Node3D = m["node"]
 		n.position = m["dp"]
@@ -1248,6 +1269,35 @@ func _process(delta: float) -> void:
 	_draw_lights(cam_p, me)
 	_draw_outposts(delta)
 
+
+
+const READ_GAP := 5 # frames between two ship models read for the first time
+const AHEAD_SECS := 1.2 # docked, one of the models flying near is read each this often, before you lift off among them
+var _held := {} # model -> its scene, kept from its first reading (they are shared by every ship of the design)
+var _read_wait := 0
+var _ahead_t := 0.0
+
+
+func _read(model: String) -> bool:
+	return _held.has(model) or ResourceLoader.has_cached(Models.lane_path(model))
+
+
+func _read_ahead(delta: float) -> void:
+	if main.state != Main.S.PORT:
+		_ahead_t = 0.0
+		return
+	_ahead_t += delta
+	if _ahead_t < AHEAD_SECS * 2.0: # (not while the port's own pages come in)
+		return
+	for g in groups:
+		if not g["near"]:
+			continue
+		for m in g["members"]:
+			if not _read(m["model"]):
+				_held[m["model"]] = load(Models.lane_path(m["model"]))
+				_ahead_t = AHEAD_SECS
+				return
+	_ahead_t = AHEAD_SECS
 
 
 ## The heat streak of a ship going down through a planet's cloud layer: a glow round it and a plume trailing up

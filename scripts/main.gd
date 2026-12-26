@@ -446,8 +446,12 @@ func _scale_systems() -> void:
 
 ## Small, mid or full maps for each drawn body by how big it is on screen (Models.tier_tex, set_detail). The smaller
 ## two are decoded from the full map's own mip levels on the spot (a few ms); the full one loads in the background.
+var _detail_gap := 0
+
+
 func _map_detail() -> void:
 	var px := get_viewport().get_visible_rect().size.y / (2.0 * tan(deg_to_rad(cam.fov) * 0.5))
+	_detail_gap -= 1
 	var ups := 1 # (stepping up to mid: one body a frame, so two decodes never land in one frame)
 	for i in planets.size():
 		var p := planets[i]
@@ -477,10 +481,16 @@ func _map_detail() -> void:
 			_detail_wait.erase(i)
 			continue
 		if not _detail_wait.has(i) or int(_detail_wait[i][0]) != want:
-			var paths := Models.tier_paths(p)
-			for path in paths:
-				ResourceLoader.load_threaded_request(path)
-			_detail_wait[i] = [want, paths]
+			_detail_wait[i] = [want, Models.tier_paths(p), 0]
+		# one map asked for at a time, a few frames apart: a web page has no threads, so each is read on the spot (a
+		# full map is a long frame, and two bodies' surfaces and clouds came in one)
+		var asked: int = _detail_wait[i][2]
+		if asked < (_detail_wait[i][1] as PackedStringArray).size():
+			if _detail_gap <= 0:
+				_detail_gap = 4
+				ResourceLoader.load_threaded_request(_detail_wait[i][1][asked])
+				_detail_wait[i][2] = asked + 1
+			continue
 		var ready := true
 		for path: String in _detail_wait[i][1]:
 			if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:

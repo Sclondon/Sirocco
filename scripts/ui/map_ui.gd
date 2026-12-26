@@ -1469,15 +1469,43 @@ func _build_provinces() -> void:
 func _prov_points(s: int, inset_px := 0.0) -> PackedVector2Array:
 	var p: Dictionary = _prov[s]
 	var c: Vector2 = p["c"]
-	var y := 0.0
+	if not p.has("w"): # (its outline on the plane, worked out once)
+		var w := PackedVector2Array()
+		for n in PROV_N:
+			w.append(c + Vector2.from_angle(TAU * n / PROV_N) * float(p["r"][n]))
+		p["w"] = w
+	var out := _plane_points(p["w"])
+	if inset_px > 0.0:
+		var cs := _to_screen(Vector3(c.x, 0.0, c.y))
+		for n in out.size():
+			var d := out[n] - cs
+			out[n] = cs + d * maxf(0.0, 1.0 - inset_px / maxf(d.length(), 1.0))
+	return out
+
+
+## Many places on the flown plane (x, z) as they show on the chart, as _to_screen would give them one by one. While the
+## camera swoops the plane is seen at a slant: the camera's projection is read once and each point is a few sums.
+func _plane_points(w: PackedVector2Array) -> PackedVector2Array:
 	var out := PackedVector2Array()
-	var cs := _to_screen(Vector3(c.x, y, c.y))
-	for n in PROV_N:
-		var a := TAU * n / PROV_N
-		var q := _to_screen(Vector3(c.x, y, c.y) + Vector3(cos(a), 0.0, sin(a)) * float(p["r"][n]))
-		if inset_px > 0.0:
-			q = cs + (q - cs) * maxf(0.0, 1.0 - inset_px / maxf(q.distance_to(cs), 1.0))
-		out.append(q)
+	out.resize(w.size())
+	if not _mcam.engaged or _flat():
+		var k := _flat_k if _mcam.engaged else _vs
+		var o := _flat_o if _mcam.engaged else size * 0.5 - _vc * _vs
+		for i in w.size():
+			out[i] = o + w[i] * k
+		return out
+	var cam: Camera3D = main.cam
+	var m := cam.get_camera_projection() * Projection(cam.get_camera_transform().affine_inverse())
+	var vp := cam.get_viewport().get_visible_rect().size
+	_project(Vector3.ZERO) # (_inv for this frame)
+	for i in w.size():
+		var q := w[i]
+		var pw := m.x.w * q.x + m.z.w * q.y + m.w.w
+		if pw <= cam.near:
+			out[i] = Vector2(-1e5, -1e5) # (behind the camera, as _project)
+			continue
+		out[i] = _inv * Vector2(((m.x.x * q.x + m.z.x * q.y + m.w.x) / pw * 0.5 + 0.5) * vp.x,
+			(0.5 - (m.x.y * q.x + m.z.y * q.y + m.w.y) / pw * 0.5) * vp.y)
 	return out
 
 
@@ -1877,9 +1905,12 @@ func _draw_lanes(ci: float, span: float) -> void:
 				if ci <= 0.0:
 					continue
 				c = Color(INK, 0.12 * ci)
-		var pts := PackedVector2Array()
-		for p: Vector3 in r["pts"]:
-			pts.append(_to_screen(p))
+		if not r.has("flat"): # (lanes lie on the plane, and are bent only as they are built: their points once)
+			var w := PackedVector2Array()
+			for p: Vector3 in r["pts"]:
+				w.append(Vector2(p.x, p.z))
+			r["flat"] = w
+		var pts := _plane_points(r["flat"])
 		if bool(r.get("loop", false)) and pts.size() > 1:
 			pts.append(pts[0])
 		if pts.size() > 1:

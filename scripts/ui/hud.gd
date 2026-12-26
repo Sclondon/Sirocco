@@ -210,6 +210,14 @@ func _on_map_shown() -> void:
 		await get_tree().process_frame
 	for i in 6:
 		await get_tree().process_frame
+	# its goods' pictures first, one every other frame: reading all of them as it is built was a long frame on a phone
+	var pics: Array[Texture2D] = []
+	for g in Data.GOODS.size():
+		var path := MarketPanel.pic_path(g)
+		if path != "" and map.visible and market == null:
+			pics.append(load(path))
+			await get_tree().process_frame
+			await get_tree().process_frame
 	if map.visible:
 		market_panel()
 
