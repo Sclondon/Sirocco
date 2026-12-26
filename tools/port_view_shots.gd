@@ -13,6 +13,7 @@ var tab := 0
 var land := false
 var timing := false
 var ease := false
+var skip := false # (--skip: with --land, a tap part way down)
 var film := 0 # (--film=N: with --ease, every Nth frame of the landing and the lift-off saved into <out>/<label>/; run with --fixed-fps 30)
 var bare := false # (--bare: a second still with the port see-through to nothing, to check the horizon)
 var main: Main
@@ -35,6 +36,8 @@ func _initialize() -> void:
 			land = true
 		elif a.begins_with("--film="):
 			film = int(a.substr(7))
+		elif a == "--skip":
+			skip = true
 		elif a == "--time":
 			timing = true
 		elif a == "--list":
@@ -116,6 +119,8 @@ func _run() -> void:
 			main._into_orbit(p)
 			await _wait(2.5)
 			main._start_land(p, 1)
+			if skip:
+				create_timer(main.land_time * 0.45).timeout.connect(main.skip_land) # (as a tap does)
 			if ease:
 				await _track("land+ease in %s" % nm, main.land_time + 2.2)
 			else:
@@ -137,6 +142,8 @@ func _run() -> void:
 		if ease:
 			var drawn: Transform3D = main.cam.global_transform # (undock snaps the chase camera before anything is drawn)
 			main.undock()
+			if skip:
+				create_timer(main.land_time * 0.45).timeout.connect(main.skip_land)
 			await _track("lift-off+ease out %s" % nm, 3.0, drawn)
 		if timing:
 			print("TIME %s docked ms/frame %s" % [nm, await _ms(2.0)])
@@ -161,6 +168,8 @@ func _track(label: String, sec: float, from: Variant = null) -> void:
 		await RenderingServer.frame_post_draw # (the camera as drawn)
 		if film > 0 and steps.size() % film == 0:
 			root.get_texture().get_image().save_png("%s/f%03d.png" % [dir, steps.size()])
+		if film > 0:
+			_size_line(steps.size())
 		var now: Transform3D = main.cam.global_transform
 		var turn := rad_to_deg(last.basis.get_rotation_quaternion().angle_to(now.basis.get_rotation_quaternion()))
 		steps.append([now.origin.distance_to(last.origin), turn, main.state])
@@ -183,3 +192,18 @@ func _track(label: String, sec: float, from: Variant = null) -> void:
 		line += "%.1f/%.1f " % [steps[i][0], steps[i][1]]
 	print("EASE %s frames %d max move %.2f max turn %.2f cuts %d" % [label, steps.size(), mm, mt, cuts])
 	print("STEPS ", line)
+
+
+## The ship as drawn this frame: its longest side in pixels, where it is on screen (shares of the width and height), its height
+## over the ground (m) and whether it is drawn at all.
+func _size_line(n: int) -> void:
+	var sh := main.ship
+	var h := main.ship_half() * main.ship_draw_k
+	var vp := main.get_viewport().get_visible_rect().size
+	var win := Vector2(DisplayServer.window_get_size())
+	var d := maxf((sh.global_position - main.cam.global_position).dot(-main.cam.global_basis.z), 0.01)
+	var across := 2.0 * d * tan(deg_to_rad(main.cam.fov) * 0.5) # (portrait: the fov is across)
+	var p := main.cam.unproject_position(sh.global_position) / vp
+	var i := main._land if main._land >= 0 else main.docked_at
+	var alt := sh.position.distance_to(Data.planet_pos(i)) - Data.planet_radius(i) if i >= 0 else -1.0
+	print("SHIP %d px %.1f at %.2f,%.2f alt %.2f camd %.1f land %.2f shown %s%s" % [n, 2.0 * maxf(h.x, maxf(h.y, h.z)) / across * win.x, p.x, p.y, alt, d, main._land_t if main._land >= 0 else -1.0, sh.visible and sh.model.visible, " MISSED" if main._land >= 0 and (main.hud.port.get_node("PortView") as PortView).land_missed else ""])
