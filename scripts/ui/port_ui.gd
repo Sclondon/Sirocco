@@ -524,7 +524,7 @@ func _build_tabs() -> void:
 	# no launch key in the row (the user, 2026-12-23: "remove the bottom right leave button, thats what the x and check
 	# are for"): the trade page's deny key leaves when nothing is in the deal; on the other pages _leave_b stands in
 	# the same place. (_launch is kept, hidden, for tools that press it.)
-	_leave_b = Icon.button("leave", Vector2(96, 96))
+	_leave_b = Icon.button("back", Vector2(96, 96))
 	_leave_b.name = "Leave"
 	_leave_b.theme_type_variation = "RoundButton"
 	_leave_b.visible = false
