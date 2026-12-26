@@ -133,9 +133,12 @@ func _process(delta: float) -> void:
 			_roll = 0.0
 	if m._land >= 0 and m.state == Main.S.FLY and not m.bot:
 		_out = -1.0
+		_skip = -1.0 # (landing again already)
+		m.view_k = 1.0
 		m.cam.global_transform = _last # (land_place)
 		return
 	if _out < 0.0:
+		_skip_done(m)
 		_roll = 0.0
 		if m.state != Main.S.PORT:
 			_pose_up = Vector3.ZERO
@@ -144,16 +147,19 @@ func _process(delta: float) -> void:
 	if m.state != Main.S.FLY:
 		_out = -1.0
 		_roll = 0.0
+		_skip_done(m)
 		return
 	_out += delta
 	var e := _smoother(_out / EASE_OUT)
 	if e >= 1.0:
 		_out = -1.0
 		_roll = 0.0
+		_skip_done(m)
 		return
 	var from_roll := _out_roll
 	_roll = from_roll * (1.0 - e)
 	m.cam.global_transform = _rolled(_blend(m, _rolled(_last, -from_roll), m.cam.global_transform, e), _roll)
+	_skip_size(m, e)
 
 
 ## The landing, seen from space: one move of the camera from the chase view to the docked view, rolling half round on
@@ -189,7 +195,7 @@ func seen() -> Array:
 	return [_last, _roll]
 
 
-func skipped(was: Array) -> void:
+func skipped(was: Array, small := -1.0) -> void:
 	_last = was[0]
 	_roll = was[1]
 	var m := _main()
@@ -199,6 +205,36 @@ func skipped(was: Array) -> void:
 	if m.state == Main.S.FLY:
 		_out = 0.0
 		_out_roll = _roll
+		_skip = small
+		if small >= 0.0:
+			_skip_size(m, 0.0)
+			if m.hud != null and m.hud.markers != null:
+				m.hud.markers.visible = false # (their labels swept across with the view)
+
+
+var _skip := -1.0 # the ship's size on screen when a lift-off was skipped (its drawn share over its distance), -1 none
+
+
+## After a skipped lift-off the view swings back past the ship, close by: at full size it filled a third of a sideways
+## screen. Its size on screen goes evenly from what it was to what the chase view shows (_land_d0 off).
+func _skip_size(m: Main, e: float) -> void:
+	if _skip < 0.0 or m.ship.model == null:
+		return
+	var at := m.ship.global_position
+	var full := FlightScale.k(m.flight_stage())
+	var want := lerpf(_skip, full / maxf(_land_d0, 0.01), e)
+	m.view_k = clampf(want * m.cam.global_position.distance_to(at) / maxf(full, 0.001), 0.0, 1.0)
+	m._size_ship()
+
+
+func _skip_done(m: Main) -> void:
+	if _skip < 0.0:
+		return
+	_skip = -1.0
+	m.view_k = 1.0
+	m._size_ship()
+	if m.hud != null and m.hud.markers != null:
+		m.hud.markers.visible = true
 
 
 ## Works out the camera now (written in _process, after Main's) and returns the way up from the planet's centre to the ship,

@@ -120,6 +120,7 @@ var _land_ahead := Vector3.ZERO # and the way the ship heads there
 var _land_k := 1.0 # the ship's drawn size while landing or lifting off (FlightScale's place meanwhile)
 var _landed := false # docked on a planet's surface (drawn at the curve's ground end)
 var _land_fx: MeshInstance3D # heat glow on the way down through air
+var view_k := 1.0 # the ship drawn smaller while the view eases back from a skipped lift-off (PortView._skip_size)
 var _land_fade := 1.0 # times its drawn size while docked after a landing: 0, it is out of sight
 var orbit_cam_back := 16.0 # the orbit camera: how far behind the ship (portrait; times the hull's size)
 var orbit_cam_up := 15.0 # how far over it, along the body's radius
@@ -1038,10 +1039,11 @@ func skip_land() -> void:
 	if _land >= 0:
 		var pv := _port_view()
 		var seen := pv.seen() if pv != null else []
+		var small := ship_draw_k / maxf(cam.global_position.distance_to(ship.global_position), 0.01)
 		_land_t = 1.0
 		_land_step(0.0)
 		if pv != null:
-			pv.skipped(seen) # (the view eases on from where it was)
+			pv.skipped(seen, small) # (the view eases on from where it was, the ship from the size it had)
 			_size_ship()
 
 
@@ -1290,7 +1292,7 @@ func flight_stage() -> float:
 func _size_ship() -> void:
 	if ship == null or ship.model == null:
 		return
-	var k := maxf(_land_k if _land >= 0 else FlightScale.k(flight_stage()) * (_land_fade if _landed else 1.0), 0.0005)
+	var k := maxf(_land_k if _land >= 0 else FlightScale.k(flight_stage()) * (_land_fade if _landed else 1.0) * view_k, 0.0005)
 	ship.model.visible = k > 0.002 # (landed: too small to see)
 	if k != ship_draw_k or not is_equal_approx(ship.model.scale.x, Data.CARRIER_SCALE * k):
 		ship_draw_k = k

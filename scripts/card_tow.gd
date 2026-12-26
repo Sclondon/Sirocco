@@ -306,6 +306,8 @@ func _player(mm: MultiMesh, i: int, cam: Camera3D, delta: float) -> int:
 	if main._land >= 0:
 		var lt: float = main._land_t
 		shown *= 1.0 - smoothstep(0.0, 0.18, lt) if main._land_dir > 0 else smoothstep(0.85, 1.0, lt)
+	elif main.view_k < 1.0: # (a lift-off skipped: the ship is still growing back)
+		shown *= smoothstep(0.85, 1.0, main.view_k)
 	screen_cards.clear()
 	if shown <= 0.01:
 		return i
