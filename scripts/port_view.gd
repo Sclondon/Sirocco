@@ -193,7 +193,10 @@ func skipped(was: Array) -> void:
 	_last = was[0]
 	_roll = was[1]
 	var m := _main()
-	if m != null and m.state == Main.S.FLY:
+	if m == null:
+		return
+	m.cam.global_transform = _last
+	if m.state == Main.S.FLY:
 		_out = 0.0
 		_out_roll = _roll
 

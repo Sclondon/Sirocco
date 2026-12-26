@@ -1026,6 +1026,7 @@ func skip_land() -> void:
 		_land_step(0.0)
 		if pv != null:
 			pv.skipped(seen) # (the view eases on from where it was)
+			_size_ship()
 
 
 func undock() -> void:
