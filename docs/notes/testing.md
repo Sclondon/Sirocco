@@ -29,6 +29,7 @@ use it. A check prints its fails; watch the run and close it if the log stops or
 | Lore pages | `tools/planet_page_check.gd` (every world has a text and fits, opened, changed, closed and a course set by touch; stills) |
 | Card rules, balance | `tools/combo_check.gd`, `tools/variety_check.gd` (special parts, treated cards, port rules; `tools/variety_shots.gd` their screens), `tools/card_sim.gd`, `tools/territory_sim.gd`, `tools/start_check.gd`, `tools/stock_table.gd` |
 | A release | `tools/rc_check/README.md`: memory, frame times and errors, new build against live |
+| Speed on a phone | `tools/rc_check/phone/README.md`: a play route in Chrome with a slowed CPU, every freeze and its cause; script time by function |
 
 Films of play are made with fake thumbs only, a few seconds each. Balance runs are noisy: ~5-7 points between seeds.
 

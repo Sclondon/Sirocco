@@ -30,7 +30,7 @@ const SHINE := {"ceramic": 0.12, "bronze": 0.6, "glass": 0.8, "felt": 0.0}
 const FRONT := ["KeyTrade", "TradeTrim", "Claws"]
 const ROUND := {"KeyLeave": 3, "KeyAccept": 4, "KeySets": 5, "KeySort": 6} # own views (render layers)
 const PAGE_KEYS := ["KeyTrade", "KeyYard", "KeyShips"] # by PortUI's tab number
-## The keys' medallions (DeskMedal, cut whole from the user's approved picture; leave keeps its arrow on a blank one)
+## The keys' medallions (DeskMedal, cut whole from the user's approved picture; leave wears a back arrow on a blank one, the user, 2026-12-26: "should be like a back arrow")
 const SYMBOLS := {"KeyYard": "yard", "KeyTrade": "trade", "KeyShips": "ships", "KeyLeave": "blank", "KeyAccept": "accept"}
 ## Medallion sides in metres on the page keys (as big as each key allows); the round keys' medallions are their faces,
 ## the frame on the key's bronze rim (medal_side)
@@ -235,7 +235,7 @@ func _make_marks() -> void:
 	_glow.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_glow)
 	for k in SYMBOLS:
-		var ic := DeskMedal.make(SYMBOLS[k], "leave" if k == "KeyLeave" else "")
+		var ic := DeskMedal.make(SYMBOLS[k], "back" if k == "KeyLeave" else "")
 		add_child(ic)
 		_icons[k] = ic
 	for g in layout["glass"]:

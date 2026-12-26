@@ -593,9 +593,9 @@ func _build_strip() -> void:
 	_crest_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_crest_gap.visible = false
 	_strip.add_child(_crest_gap)
-	_clear_b = Icon.button("leave", Vector2(KEY, KEY))
+	_clear_b = Icon.button("back", Vector2(KEY, KEY))
 	_clear_b.name = "Clear"
-	_clear_face = "leave"
+	_clear_face = "back"
 	_clear_b.theme_type_variation = "RoundButton"
 	_clear_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_clear_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -1970,7 +1970,7 @@ func refresh() -> void:
 		_ok_icon.set_kind("check", pal["dim"])
 	else:
 		_ok_icon.set_kind("check", pal["buy_text"])
-	_set_deny_face("cross" if any() or _burning else "leave")
+	_set_deny_face("cross" if any() or _burning else "back")
 	_tray.queue_redraw()
 	_fitted.queue_redraw()
 	_lip.queue_redraw()
@@ -1979,13 +1979,13 @@ func refresh() -> void:
 	_marks.queue_redraw()
 
 
-## The deny key's face: the X while something is in the deal, the leave symbol when nothing is; a quick flip between.
+## The deny key's face: the X while something is in the deal, the back arrow when nothing is; a quick flip between.
 func _set_deny_face(k: String) -> void:
 	if k == _clear_face:
 		return
 	_clear_face = k
 	var ic := _clear_b.get_meta("icon") as Icon
-	_clear_b.tooltip_text = "Leave" if k == "leave" else ""
+	_clear_b.tooltip_text = "Leave" if k == "back" else ""
 	if not is_visible_in_tree() or _u < 1.0:
 		ic.set_kind(k, Icon.AMBER)
 		return

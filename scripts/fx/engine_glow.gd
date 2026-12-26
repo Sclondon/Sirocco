@@ -75,7 +75,8 @@ func setup(e: Dictionary) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	_apply()
+	if is_visible_in_tree(): # (ships waiting in the lanes' pool keep theirs)
+		_apply()
 
 
 func _apply() -> void:

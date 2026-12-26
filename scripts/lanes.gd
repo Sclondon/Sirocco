@@ -1276,6 +1276,8 @@ const AHEAD_SECS := 1.2 # docked, one of the models flying near is read each thi
 var _held := {} # model -> its scene, kept from its first reading (they are shared by every ship of the design)
 var _read_wait := 0
 var _ahead_t := 0.0
+var _ahead_n := 0
+const AHEAD_MOST := 4 # a docking (each model holds up to ~1 MB of GPU memory)
 
 
 func _read(model: String) -> bool:
@@ -1285,9 +1287,10 @@ func _read(model: String) -> bool:
 func _read_ahead(delta: float) -> void:
 	if main.state != Main.S.PORT:
 		_ahead_t = 0.0
+		_ahead_n = 0
 		return
 	_ahead_t += delta
-	if _ahead_t < AHEAD_SECS * 2.0: # (not while the port's own pages come in)
+	if _ahead_n >= AHEAD_MOST or _ahead_t < AHEAD_SECS * 2.0: # (not while the port's own pages come in)
 		return
 	for g in groups:
 		if not g["near"]:
@@ -1296,6 +1299,7 @@ func _read_ahead(delta: float) -> void:
 			if not _read(m["model"]):
 				_held[m["model"]] = load(Models.lane_path(m["model"]))
 				_ahead_t = AHEAD_SECS
+				_ahead_n += 1
 				return
 	_ahead_t = AHEAD_SECS
 

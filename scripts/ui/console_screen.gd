@@ -273,9 +273,7 @@ func _lay_out() -> void:
 # ---------------------------------------------------------------- drawing
 
 func _draw_face() -> void:
-	var c := Vector2(SIZE) * 0.5
-	face.draw_rect(Rect2(Vector2.ZERO, Vector2(SIZE)), Color(0.02, 0.016, 0.01))
-	face.draw_circle(c, 250.0, BG)
+	_still_layers()
 	if main != null and main.run != null:
 		if hailing and _hail.is_empty():
 			hailing = false # (never a hail page with no hail on it)
@@ -300,6 +298,55 @@ func _draw_face() -> void:
 
 
 var _dome: Control
+var _track: Control
+var _rings: Control
+
+
+# What never changes, each on a layer drawn once: the dark glass, the speed arc's track, the radar's rings under the page,
+# the dome over it.
+func _still_layers() -> void:
+	if _track == null:
+		var under: Array[Callable] = [_draw_under, _draw_track, _draw_rings]
+		var made: Array[Control] = []
+		for k in 3:
+			var l := Control.new()
+			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			l.show_behind_parent = true
+			l.size = Vector2(SIZE)
+			l.draw.connect(under[k])
+			face.add_child(l)
+			face.move_child(l, k)
+			made.append(l)
+		_under = made[0]
+		_track = made[1]
+		_rings = made[2]
+	var page := main != null and main.run != null and not (hailing and not _hail.is_empty())
+	_track.visible = page
+	_rings.visible = page and shown_page() == RADAR
+
+
+var _under: Control
+
+
+func _draw_under() -> void:
+	_under.draw_rect(Rect2(Vector2.ZERO, Vector2(SIZE)), Color(0.02, 0.016, 0.01))
+	_under.draw_circle(Vector2(SIZE) * 0.5, 250.0, BG)
+
+
+func _draw_track() -> void:
+	_track.draw_arc(Vector2(256, 256), 232.0, PI * 0.82, PI * 1.18, 24, Color(INK, 0.18), 10.0, true)
+
+
+func _draw_rings() -> void:
+	var c := SCAN_C
+	var rad := SCAN_R
+	for k in 3:
+		_b.arc(c, rad * (k + 1) / 3.0, 0.0, TAU, 64, Color(INK, 0.22 if k < 2 else 0.45), 2.0, true)
+	_b.line(PackedVector2Array([c + Vector2(0, -rad), c + Vector2(0, rad)]), Color(INK, 0.12), 1.5)
+	_b.line(PackedVector2Array([c + Vector2(-rad, 0), c + Vector2(rad, 0)]), Color(INK, 0.12), 1.5)
+	_b.flush(_rings)
+
+
 var _b := ShapeBatch.new()
 
 
@@ -308,7 +355,6 @@ func _draw_base() -> void:
 	var share := clampf(main.ship.speed / maxf(main.run.max_speed() * 1.15, 1.0), 0.0, 1.0)
 	var a0 := PI * 1.18
 	var a1 := PI * 0.82
-	_b.arc(Vector2(256, 256), 232.0, a1, a0, 24, Color(INK, 0.18), 10.0, true)
 	if share > 0.01:
 		_b.arc(Vector2(256, 256), 232.0, a1, lerpf(a1, a0, share), 24, INK, 10.0, true)
 	if shown_page() == RADAR:
@@ -513,10 +559,6 @@ static var WEDGE := PackedInt32Array(range(42))
 
 # The radar's rings and its slow sweep (a fading wedge behind the bright line).
 func _sweep(c: Vector2, rad: float) -> void:
-	for k in 3:
-		_b.arc(c, rad * (k + 1) / 3.0, 0.0, TAU, 64, Color(INK, 0.22 if k < 2 else 0.45), 2.0, true)
-	_b.line(PackedVector2Array([c + Vector2(0, -rad), c + Vector2(0, rad)]), Color(INK, 0.12), 1.5)
-	_b.line(PackedVector2Array([c + Vector2(-rad, 0), c + Vector2(rad, 0)]), Color(INK, 0.12), 1.5)
 	# a slow sweep: a fading wedge behind the bright line
 	var a := fmod(Time.get_ticks_msec() * 0.0015, TAU)
 	var pts := PackedVector2Array()
