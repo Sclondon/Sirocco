@@ -1,6 +1,6 @@
 # Sirocco notes: title and the start of a run
 
-Files: `scripts/ui/title_view.gd`, `scripts/ui/start_pick.gd`, `web/shell.html` (the loading screen).
+Files: `scripts/ui/title_view.gd`, `scripts/ui/title_ships.gd`, `scripts/ui/start_pick.gd`, `web/shell.html` (the loading screen).
 
 ## Picking a start world and ship
 
@@ -44,10 +44,29 @@ update compare it with the new template's page.
   Godot's page. 160 stars cost over a second. While the page was held up for 13 s the picture drew ~98 new frames a second.
 - Godot's page says nothing when the engine's file fails to download; ours shows its message.
 
+## A different world every time, with ships (2026-12-26)
+
+The user: "And the main menu should be a random planet every time, with ships coming and going". The rest is Claude's picks.
+- **World** (`TitleView.draw_world`): drawn each time the title shows, never the last one again (`user://title.cfg`), from
+  all but `LEFT_OUT`: Mercury, Moon, Io, Europa, Ganymede, Callisto, Sennet, Pell, Sleet, Tolt, Gorse, Scree (maps too soft this
+  close), Venus (blank from here), Aurel, Regalia, Crest, Bastion, Tamar (the galaxy's heart pales the sky behind the name).
+- **View**: laid out over a 60 m world and scaled to each, so all are framed alike. It looks toward the galaxy's core, but turned
+  until the star stands `star_off` to `star_off_max` degrees to one side: ahead, it glared behind the name; behind, half the
+  worlds showed their night. Satellites and the world's station are left out; the best score has a dark outline for pale worlds.
+- **Only that world is read and drawn** of its system (`only_world`, `Main._scale_systems`); its sisters come as play starts.
+- **Ships** (`TitleShips`): two fleet hulls and a house ship a visit, read one at a time after the menu is up. They take turns
+  leaving and arriving, 3 to 5 s apart, on a way laid out from the camera (in past the side under the name, bending over the
+  planet); their size on screen goes evenly to nothing over its face. Freed when the title closes, held while the start pick is open.
+  Your own ship no longer waits on the title: it is unseen until the glide.
+- Look and cost: `tools/title_worlds.gd`, `tools/title_perf.gd`; in Chrome `ROUTE=route_title.js` (`tools/rc_check/phone`).
+- Measured 2026-12-26 in Chrome (390x638 2x, CPU slowed 4 times), before and after: load 12.5 and 12.2 s, title 56 and 61 fps, frame
+  15.4 and 14.3 ms, GPU memory 101 and 104 MB. No shader is new and all nine worlds tried drew from `tools/web_shaders.json`.
+  Reading the ships costs a long frame each (130-190 ms there) in the first seconds of the menu.
+
 ## The title screen is a live scene
 
 **Now (checked in the code 2026-12-24):** the title art is v2 (`tools/bake_title.gd`, the Gust mark over the name),
-and play opens the start pick first.
+and play opens the start pick first. The world, the ships and the view's direction are the section above (2026-12-26).
 
 **The title screen is a live scene** (the user, 2026-12-22: "the title screen needs to look better"):
 `scripts/ui/title_view.gd` (`TitleView`, it is `Hud.title`; Main calls its `step()` on the title and while docked,
