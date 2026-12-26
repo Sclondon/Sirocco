@@ -286,7 +286,9 @@ func _draw_face() -> void:
 			# in, so whatever the marks and pages meet (a freed ship, an odd course), the sweep and the land key
 			# still draw and the player can always land (a158's release run, 2026-12-23: the glass went black).
 			_draw_base()
+			_b.flush(face)
 			_draw_scan()
+			_b.flush(face)
 			_draw_dock()
 	if _dome == null: # (the glass never changes: its own layer over the page and under the icons, drawn once)
 		_dome = Control.new()
@@ -298,6 +300,7 @@ func _draw_face() -> void:
 
 
 var _dome: Control
+var _b := ShapeBatch.new()
 
 
 # The speed arc and, on the radar, its rings and sweep: nothing here reads the world but the ship's speed.
@@ -305,9 +308,9 @@ func _draw_base() -> void:
 	var share := clampf(main.ship.speed / maxf(main.run.max_speed() * 1.15, 1.0), 0.0, 1.0)
 	var a0 := PI * 1.18
 	var a1 := PI * 0.82
-	face.draw_arc(Vector2(256, 256), 232.0, a1, a0, 24, Color(INK, 0.18), 10.0, true)
+	_b.arc(Vector2(256, 256), 232.0, a1, a0, 24, Color(INK, 0.18), 10.0, true)
 	if share > 0.01:
-		face.draw_arc(Vector2(256, 256), 232.0, a1, lerpf(a1, a0, share), 24, INK, 10.0, true)
+		_b.arc(Vector2(256, 256), 232.0, a1, lerpf(a1, a0, share), 24, INK, 10.0, true)
 	if shown_page() == RADAR:
 		_sweep(SCAN_C, SCAN_R)
 
@@ -327,6 +330,7 @@ func _draw_scan() -> void:
 			_draw_war()
 		_:
 			_scanner(SCAN_C, SCAN_R)
+			_b.flush(face)
 	_draw_swap()
 	_draw_dots()
 
@@ -510,9 +514,9 @@ static var WEDGE := PackedInt32Array(range(42))
 # The radar's rings and its slow sweep (a fading wedge behind the bright line).
 func _sweep(c: Vector2, rad: float) -> void:
 	for k in 3:
-		face.draw_arc(c, rad * (k + 1) / 3.0, 0.0, TAU, 64, Color(INK, 0.22 if k < 2 else 0.45), 2.0, true)
-	face.draw_line(c + Vector2(0, -rad), c + Vector2(0, rad), Color(INK, 0.12), 1.5)
-	face.draw_line(c + Vector2(-rad, 0), c + Vector2(rad, 0), Color(INK, 0.12), 1.5)
+		_b.arc(c, rad * (k + 1) / 3.0, 0.0, TAU, 64, Color(INK, 0.22 if k < 2 else 0.45), 2.0, true)
+	_b.line(PackedVector2Array([c + Vector2(0, -rad), c + Vector2(0, rad)]), Color(INK, 0.12), 1.5)
+	_b.line(PackedVector2Array([c + Vector2(-rad, 0), c + Vector2(rad, 0)]), Color(INK, 0.12), 1.5)
 	# a slow sweep: a fading wedge behind the bright line
 	var a := fmod(Time.get_ticks_msec() * 0.0015, TAU)
 	var pts := PackedVector2Array()
@@ -524,8 +528,9 @@ func _sweep(c: Vector2, rad: float) -> void:
 		pts.append(c + Vector2.from_angle(a - 0.06 * i) * rad)
 		for n in 3:
 			cols.append(col)
+	_b.flush(face)
 	RenderingServer.canvas_item_add_triangle_array(face.get_canvas_item(), WEDGE, pts, cols)
-	face.draw_line(c, c + Vector2.from_angle(a) * rad, Color(INK, 0.7), 2.5, true)
+	_b.line(PackedVector2Array([c, c + Vector2.from_angle(a) * rad]), Color(INK, 0.7), 2.5, true)
 
 
 # The radar's marks (its rings and sweep are _sweep's, drawn first).
@@ -547,7 +552,7 @@ func _scanner(c: Vector2, rad: float) -> void:
 		var v: Vector2 = place.call(pp)
 		var r := Data.planet_radius(i) * k_px
 		if v.length() - r < rad:
-			face.draw_arc(c + v, maxf(r, 3.0), 0.0, TAU, 32, Color(INK, 0.45), 2.0)
+			_b.arc(c + v, maxf(r, 3.0), 0.0, TAU, 32, Color(INK, 0.45), 2.0)
 	# stations and gates
 	if main.lanes:
 		for o: Dictionary in main.lanes.outposts:
@@ -556,15 +561,16 @@ func _scanner(c: Vector2, rad: float) -> void:
 				continue
 			var v: Vector2 = place.call(op)
 			if v.length() < rad:
-				face.draw_rect(Rect2(c + v - Vector2(6, 6), Vector2(12, 12)), STATION, false, 3.0)
+				_b.rect(Rect2(c + v - Vector2(6, 6), Vector2(12, 12)), STATION, false, 3.0)
 	if main.gates:
 		for gi in main.gates.gates.size():
 			var g: Dictionary = main.gates.gates[gi]
 			var v: Vector2 = place.call(g["pos"])
 			if v.length() < rad and main.gates.here(gi):
 				var q := c + v
-				face.draw_polyline(PackedVector2Array([q + Vector2(0, -9), q + Vector2(9, 0), q + Vector2(0, 9), q + Vector2(-9, 0), q + Vector2(0, -9)]), GATE, 3.0)
+				_b.line(PackedVector2Array([q + Vector2(0, -9), q + Vector2(9, 0), q + Vector2(0, 9), q + Vector2(-9, 0), q + Vector2(0, -9)]), GATE, 3.0)
 				# its toll beside it (red while shut to you: turned away, or more than you carry)
+				_b.flush(face)
 				_text(q + Vector2(13, 10), "%d" % main.gates.toll(gi), 30, Color(1.0, 0.4, 0.32) if main.gates.is_shut(gi) else Icon.GOLD)
 	# ships
 	if main.lanes:
@@ -607,9 +613,9 @@ func _scanner(c: Vector2, rad: float) -> void:
 			if v.length() > rad:
 				continue
 			var q := c + v
-			face.draw_arc(q, 9.0, 0.0, TAU, 16, Color(CONVOY, breath), 2.5, true)
-			face.draw_line(q + Vector2(-5, -5), q + Vector2(5, 5), Color(CONVOY, breath), 2.0, true)
-			face.draw_line(q + Vector2(5, -5), q + Vector2(-5, 5), Color(CONVOY, breath), 2.0, true)
+			_b.arc(q, 9.0, 0.0, TAU, 16, Color(CONVOY, breath), 2.5, true)
+			_b.line(PackedVector2Array([q + Vector2(-5, -5), q + Vector2(5, 5)]), Color(CONVOY, breath), 2.0, true)
+			_b.line(PackedVector2Array([q + Vector2(5, -5), q + Vector2(-5, 5)]), Color(CONVOY, breath), 2.0, true)
 	# the band that stole your hand (Piracy.stolen): a red mark with a small card behind it, on the rim when out of range
 	var pz = main.lanes.piracy if main.lanes and "piracy" in main.lanes else null
 	if pz != null and not pz.stolen.is_empty():
@@ -621,12 +627,13 @@ func _scanner(c: Vector2, rad: float) -> void:
 			if v.length() > rad - 14.0:
 				v = v.normalized() * (rad - 14.0)
 			var q := c + v
+			_b.flush(face)
 			face.draw_set_transform(q + Vector2(9, -6), 0.25, Vector2.ONE * 1.4)
 			face.draw_rect(Rect2(Vector2(-7, -10), Vector2(14, 20)), Color(0.95, 0.9, 0.8, 0.85))
 			face.draw_rect(Rect2(Vector2(-7, -10), Vector2(14, 20)), Color(PIRATE, 0.9), false, 2.0)
 			face.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			face.draw_circle(q, 17.0, Color(PIRATE, 0.3 * pulse))
-			face.draw_circle(q, 11.0, Color(PIRATE, pulse))
+			_b.circle(q, 17.0, Color(PIRATE, 0.3 * pulse))
+			_b.circle(q, 11.0, Color(PIRATE, pulse))
 	# the course, as an arrow on the rim
 	if _goal() != Vector3.INF:
 		var v: Vector2 = place.call(_goal())
@@ -635,12 +642,13 @@ func _scanner(c: Vector2, rad: float) -> void:
 			var d := v.normalized()
 			var tip := c + d * (rad + 4.0)
 			var n := Vector2(-d.y, d.x)
-			face.draw_colored_polygon(PackedVector2Array([tip, tip - d * 24.0 + n * 13.0, tip - d * 24.0 - n * 13.0]),
+			_b.poly(PackedVector2Array([tip, tip - d * 24.0 + n * 13.0, tip - d * 24.0 - n * 13.0]),
 				STATION if sos.is_empty() else MapUI.DISTRESS)
 		elif not sos.is_empty():
+			_b.flush(face)
 			MapUI.draw_beacon(face, c + v, 16.0, clampf(float(sos.get("left", 0.0)) / maxf(float(sos.get("life", 1.0)), 0.01), 0.0, 1.0))
 	# you: heading up
-	face.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -15), c + Vector2(11, 11), c + Vector2(0, 5), c + Vector2(-11, 11)]), Color.WHITE)
+	_b.poly(PackedVector2Array([c + Vector2(0, -15), c + Vector2(11, 11), c + Vector2(0, 5), c + Vector2(-11, 11)]), Color.WHITE)
 
 
 # Where the course leads now (the map's next gate mouth, the course world or a point), INF with no course.
@@ -651,8 +659,8 @@ func _goal() -> Vector3:
 func _blip(c: Vector2, v: Vector2, rad: float, col: Color, r: float) -> void:
 	if v.length() > rad:
 		return
-	face.draw_circle(c + v, r + 4.0, Color(col, 0.25))
-	face.draw_circle(c + v, r, col)
+	_b.circle(c + v, r + 4.0, Color(col, 0.25))
+	_b.circle(c + v, r, col)
 
 
 func _draw_hail() -> void:
@@ -709,26 +717,24 @@ func _draw_hail() -> void:
 # Faint scanlines, the dome's light (a soft highlight up and left, a thin bright crescent along that edge) and its
 # shading (darker toward the rim, as a curved glass is).
 func _glass() -> void:
-	var face := _dome
 	var y := 0.0
 	while y < SIZE.y:
-		face.draw_line(Vector2(0, y), Vector2(SIZE.x, y), Color(0, 0, 0, 0.16), 1.5)
+		_b.line(PackedVector2Array([Vector2(0, y), Vector2(SIZE.x, y)]), Color(0, 0, 0, 0.16), 1.5)
 		y += 5.0
 	var c := Vector2(256, 256)
 	for k in 8: # darker toward the rim, as the glass curves away
-		face.draw_arc(c, 250.0 - k * 8.0, 0.0, TAU, 96, Color(0, 0, 0, 0.08 + 0.045 * (7 - k)), 9.0, true)
+		_b.arc(c, 250.0 - k * 8.0, 0.0, TAU, 96, Color(0, 0, 0, 0.08 + 0.045 * (7 - k)), 9.0, true)
 	# the curved highlight along the upper left: a band following the rim, brightest in its middle, fading at its ends
 	for k in 7:
 		var w := 1.0 - absf(k - 3.0) / 3.5
 		var a0 := PI * (1.02 + 0.025 * absf(k - 3.0))
 		var a1 := PI * (1.48 - 0.025 * absf(k - 3.0))
-		face.draw_arc(c, 214.0 - k * 6.0, a0, a1, 40, Color(1, 0.97, 0.9, 0.05 + 0.09 * w), 7.0, true)
-	face.draw_arc(c, 226.0, PI * 1.1, PI * 1.4, 32, Color(1, 0.98, 0.92, 0.32), 4.0, true)
+		_b.arc(c, 214.0 - k * 6.0, a0, a1, 40, Color(1, 0.97, 0.9, 0.05 + 0.09 * w), 7.0, true)
+	_b.arc(c, 226.0, PI * 1.1, PI * 1.4, 32, Color(1, 0.98, 0.92, 0.32), 4.0, true)
 	for k in 4: # a soft glow inside the band
-		face.draw_set_transform(c + Vector2(-100, -112), -0.75, Vector2(1.0, 0.42))
-		face.draw_circle(Vector2.ZERO, 82.0 - k * 16.0, Color(1, 0.96, 0.88, 0.03 + 0.012 * k))
-	face.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		_b.circle(Vector2.ZERO, 82.0 - k * 16.0, Color(1, 0.96, 0.88, 0.03 + 0.012 * k), Transform2D(-0.75, Vector2(1.0, 0.42), 0.0, c + Vector2(-100, -112)))
 	# a soft reflection low on the right
 	for k in 4:
-		face.draw_arc(c, 218.0 - k * 7.0, PI * 0.12, PI * 0.36, 32, Color(0.85, 0.92, 1.0, 0.035 + 0.02 * (3 - absf(k - 1.5))), 7.0, true)
-	face.draw_arc(c, 250.0, 0.0, TAU, 96, Color(0, 0, 0, 0.55), 12.0, true)
+		_b.arc(c, 218.0 - k * 7.0, PI * 0.12, PI * 0.36, 32, Color(0.85, 0.92, 1.0, 0.035 + 0.02 * (3 - absf(k - 1.5))), 7.0, true)
+	_b.arc(c, 250.0, 0.0, TAU, 96, Color(0, 0, 0, 0.55), 12.0, true)
+	_b.flush(_dome)
