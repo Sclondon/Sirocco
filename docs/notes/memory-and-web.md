@@ -12,7 +12,8 @@ the tab: Emscripten's GL id tables all grow with one shared counter; since 2026-
 grow at most 8 MB past what is asked for, not 20% of its size: 265 -> 229 MB in flight, each grow at load ~1 ms in
 Chrome, none in flight, timings in `window.__grows`; the tool's header has the story, its master copy
 is GameCommon's `web/patch_web_gl.js` (without the heap step until it has shipped here); `tools/rc_check/serve.js`
-refuses a build missing either patch), commit `build/` with the
+refuses a build missing either patch; since 2026-12-26 it also makes shader programs only when drawn and the known ones during
+the download, and writes `index.shaders.json` beside `index.js`, which must ship with it: `docs/notes/phone-speed.md`), commit `build/` with the
 source, then bump `?v=` on SIROCCO_URL in the site's games.tsx (`arcade-publish` skill). Godot 4.8's export templates
 are in the Steam folder's `editor_data/export_templates/4.8.stable` (self-contained mode), not %APPDATA%.
 

@@ -65,7 +65,8 @@ node tools/patch_web_gl.js build/index.js                  # ALWAYS after an exp
 - Ships are made and removed only out of sight, and shrink with distance (`FarSize`): never pop.
 
 **Phones and the web**
-- Every new shader is a program the browser compiles (a freeze). Reuse Fx's materials, the galaxy's star shader and
+- Every new shader is a program the browser compiles (a freeze): record `tools/web_shaders.json` again after shader or material
+  changes (`docs/notes/phone-speed.md`). Reuse Fx's materials, the galaxy's star shader and
   the shared planet shaders; colour lives in textures and data. No GPU particles (not in Compatibility).
 - Anything timed by `TIME` runs a whole number of cycles an hour, or it jumps when Godot's clock wraps.
 - Memory is tight (`docs/notes/memory-and-web.md` has the numbers): lossy textures in the `.import`,
@@ -129,6 +130,7 @@ chart), `planet_page.gd` (a world's lore page, its words in `scripts/lore.gd`), 
 | Star chart, territory look, flight overlay, reputation | `docs/notes/star-chart.md` |
 | Title, picking a start | `docs/notes/start-and-title.md` |
 | Web export, memory, `.import` files | `docs/notes/memory-and-web.md` |
+| Frame rate and freezes on phones, shaders made ahead | `docs/notes/phone-speed.md` |
 | Which check to run, known failures | `docs/notes/testing.md` |
 | Who decided what | `docs/notes/whose-calls.md` |
 
