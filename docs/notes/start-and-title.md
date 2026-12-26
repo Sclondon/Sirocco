@@ -1,6 +1,6 @@
 # Sirocco notes: title and the start of a run
 
-Files: `scripts/ui/title_view.gd`, `scripts/ui/start_pick.gd`.
+Files: `scripts/ui/title_view.gd`, `scripts/ui/start_pick.gd`, `web/shell.html` (the loading screen).
 
 ## Picking a start world and ship
 
@@ -23,6 +23,26 @@ able ro use your planers ship as an option, ans unlock it if you win with jt"). 
 The last world and hull are kept in `user://start.cfg`. Worlds, odds, starters and unlocks are `RunState`'s
 (DESIGN.md "Starts"). Checks: `tools/start_check.gd`, `tools/start_touch.gd`; stills `tools/start_shots.gd`. Look,
 words and numbers Claude's.
+
+## The loading screen
+
+The user, 2026-12-26: "The loading screen should be a moving star field while the sirocco logo spins in the center".
+`web/shell.html` is the page around the game (export preset, `html/custom_html_shell`): Godot 4.8's own `godot.html` with
+only its picture and bar changed, so errors and missing browser features still show their message. After an engine
+update compare it with the new template's page.
+
+- **Stars**: 90 small dots at three depths, each flying on its own line toward you, past the edges and round again.
+  **Logo**: Gust alone, one flat turn in 9 s, thick ends leading so the thin ones trail. **Progress**: a thin gold line low
+  down. No words. All of it Claude's picks, on the game's boot colour.
+- **CSS only, and only `transform` and `opacity`**: the browser moves those itself, so the picture keeps going while the
+  game's start holds the page up for seconds. No canvas loop, no timer, no WebGL. The logo is in the page (25 KB webp of
+  `assets/ui/title/mark.png`, made smaller), so it shows with the page's first bytes.
+- **It stays over the game until the title is drawn**: `Main._title_drawn` waits for three drawn frames and calls the
+  page's `siroccoDrawn`, which fades it out in half a second. Godot's own boot splash is drawn underneath, never seen.
+  If the call never comes, the page goes 20 s after the engine has started.
+- **Cost** (desktop Chrome slowed 4 times, 40 Mbps, 390x638, three runs each): the title is drawn at 32.2 s against 31.5 s on
+  Godot's page. 160 stars cost over a second. While the page was held up for 13 s the picture drew ~98 new frames a second.
+- Godot's page says nothing when the engine's file fails to download; ours shows its message.
 
 ## The title screen is a live scene
 
