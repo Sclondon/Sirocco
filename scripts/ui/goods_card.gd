@@ -316,8 +316,14 @@ func good_name() -> String:
 
 ## The model's file name (assets/models/goods/<name>.glb), the crate for a good without one.
 func model_name() -> String:
-	var n := good_name().to_lower()
-	return n if ResourceLoader.exists("res://assets/models/goods/%s.glb" % n) else "crate"
+	var g := good_name()
+	if not _model_of.has(g): # (asked for every card, every frame: the file is looked for once)
+		var n := g.to_lower()
+		_model_of[g] = n if ResourceLoader.exists("res://assets/models/goods/%s.glb" % n) else "crate"
+	return _model_of[g]
+
+
+static var _model_of := {}
 
 
 ## The picture window in this card's own coordinates: stand the good's model in it.

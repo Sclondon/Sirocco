@@ -687,11 +687,24 @@ func _off_lanes(p: Vector3, axis: Vector3) -> bool:
 func _peek_next(p: int) -> Dictionary:
 	var sh := ships[p]
 	if not sh.has("peek") or int(sh["peek_n"]) != int(sh["n"]) + 1 or main.run == null:
-		var r := _rng(p, int(sh["n"]) + 1)
-		var park := r.randf_range(PARK_MIN, PARK_MAX)
-		sh["peek"] = _pick(p, int(sh["n"]) + 1, float(sh["until"]), r, park)
-		sh["peek_n"] = int(sh["n"]) + 1
+		# worked out over a few frames ({} meanwhile, as when nothing fits): all at once it froze the chart, zooming in
+		var n := int(sh["n"]) + 1
+		if int(sh.get("peek_pl_n", -1)) != n or main.run == null:
+			var r := _rng(p, n)
+			var park := r.randf_range(PARK_MIN, PARK_MAX)
+			sh["peek_pl"] = _pick_begin(p, n, float(sh["until"]), r, park)
+			sh["peek_pl_n"] = n
+			return {}
+		if not _pick_step(sh["peek_pl"], PEEK_USEC):
+			return {}
+		sh["peek"] = sh["peek_pl"]["st"]
+		sh["peek_n"] = n
+		sh.erase("peek_pl")
+		sh.erase("peek_pl_n")
 	return sh["peek"]
+
+
+const PEEK_USEC := 1500 # a frame's work on a peek
 
 
 ## Pair p comes in at its next stop: the ends and places are set, and those places count as visited.

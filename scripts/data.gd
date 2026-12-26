@@ -1002,6 +1002,15 @@ static func grade(g: int) -> int:
 
 ## The planet spice grade g is made on (-1 if none).
 static func spice_source(g: int) -> int:
+	if not _spice_from.has(g):
+		_spice_from[g] = _spice_source(g)
+	return _spice_from[g]
+
+
+static var _spice_from := {}
+
+
+static func _spice_source(g: int) -> int:
 	var named := String(GOODS[g].get("from", ""))
 	for i in PLANETS.size():
 		if String(PLANETS[i]["name"]) == named:
@@ -1182,11 +1191,19 @@ static func system_faction(s: int) -> int:
 
 ## Who held system s at the start (Data.FACTIONS), -1 nobody.
 static func start_faction(s: int) -> int:
-	var n := system_name(s)
-	for f in FACTIONS.size():
-		if (FACTIONS[f]["systems"] as Array).has(n):
-			return f
-	return -1
+	if _start_f.is_empty(): # (a fixed table, by name: read once)
+		for k in SYSTEMS.size():
+			var n := system_name(k)
+			var at := -1
+			for f in FACTIONS.size():
+				if (FACTIONS[f]["systems"] as Array).has(n):
+					at = f
+					break
+			_start_f.append(at)
+	return _start_f[s]
+
+
+static var _start_f := PackedInt32Array()
 
 
 static func planet_faction(i: int) -> int:
@@ -1203,12 +1220,29 @@ static func faction_name(s: int) -> String:
 
 ## Where planet (or moon) i is: round its star, or round its parent planet. True places; Main draws them shrunk.
 static func planet_pos(i: int) -> Vector3:
+	if i < _ppos.size() and i >= 0:
+		return _ppos[i]
 	if i >= PLANETS.size():
 		return station(i)["pos"]
+	if _ppos.is_empty() and not _ppos_busy: # (places never change: worked out once, asked for hundreds of times a frame)
+		_ppos_busy = true
+		var all := PackedVector3Array()
+		for k in PLANETS.size():
+			all.append(_planet_pos(k))
+		_ppos = all
+		return _ppos[i]
+	return _planet_pos(i)
+
+
+static var _ppos := PackedVector3Array()
+static var _ppos_busy := false
+
+
+static func _planet_pos(i: int) -> Vector3:
 	var d: Dictionary = PLANETS[i]
 	var a: float = deg_to_rad(float(d["angle"]))
 	if d.has("parent"):
-		return planet_pos(int(d["parent"])) + Vector3(cos(a), 0.0, sin(a)) * float(d["orbit"])
+		return _planet_pos(int(d["parent"])) + Vector3(cos(a), 0.0, sin(a)) * float(d["orbit"])
 	var s := int(d["system"])
 	return system_pos(s) + Vector3(cos(a), 0.0, sin(a)) * (float(d["orbit"]) + system_push(s))
 
@@ -1285,7 +1319,13 @@ static func stock(p: int) -> Array[int]:
 
 
 static func sells(p: int, g: int) -> bool:
-	return p >= 0 and (p < PLANETS.size() or is_station(p)) and g in stock(p)
+	return p >= 0 and (p < PLANETS.size() or is_station(p)) and g in (STATION_STOCK if p >= PLANETS.size() else _stock_of(p))
+
+
+static func _stock_of(p: int) -> Array: # (stock without a copy, to look in)
+	if _stock.size() != PLANETS.size():
+		_build_stock()
+	return _stock[p]
 
 
 static func port_dev(p: int) -> int:
@@ -1484,7 +1524,15 @@ static func _build_stations() -> void:
 
 ## How far system s's planets go from its star.
 static func system_reach(s: int) -> float:
-	return float(SYSTEMS[s].get("reach", SYSTEM_REACH)) + system_push(s)
+	if _reach.is_empty():
+		var all := PackedFloat64Array()
+		for k in SYSTEMS.size():
+			all.append(float(SYSTEMS[k].get("reach", SYSTEM_REACH)) + system_push(k))
+		_reach = all
+	return _reach[s]
+
+
+static var _reach := PackedFloat64Array()
 
 
 ## The real star a system is (shown small on the star chart).

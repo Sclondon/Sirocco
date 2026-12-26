@@ -240,6 +240,16 @@ func place(i: int, centre: Vector2, size_ui: float, dim := 1.0) -> void:
 		return
 	_dims[i] = dim
 	_spots[i] = [centre, size_ui]
+	if not _lay_due: # (the exchange places ~20 a frame: laid out once, after the last)
+		_lay_due = true
+		_lay_later.call_deferred()
+
+
+var _lay_due := false
+
+
+func _lay_later() -> void:
+	_lay_due = false
 	_layout()
 
 

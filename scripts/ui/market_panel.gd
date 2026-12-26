@@ -186,9 +186,9 @@ func _build_keys() -> Control:
 
 
 ## The good's baked picture (tools/bake_goods_icons.gd: its trade-screen model, front-on), else its coloured diamond.
-func _good_pic(g: int, px: float) -> Control:
-	var path := "res://assets/ui/goods/%s.png" % String(Data.GOODS[g]["name"]).to_lower()
-	if not ResourceLoader.exists(path):
+func _good_pic(g: int, px: float) -> Control: # (pic_path: "" when it has none)
+	var path := pic_path(g)
+	if path == "":
 		return Icon.make("good", px, Data.good_color(g))
 	var t := TextureRect.new()
 	t.texture = load(path)
@@ -197,6 +197,11 @@ func _good_pic(g: int, px: float) -> Control:
 	t.custom_minimum_size = Vector2(px, px)
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return t
+
+
+static func pic_path(g: int) -> String:
+	var path := "res://assets/ui/goods/%s.png" % String(Data.GOODS[g]["name"]).to_lower()
+	return path if ResourceLoader.exists(path) else ""
 
 
 func _key(icon: String, name_: String, c: Color, g := -1) -> Button:

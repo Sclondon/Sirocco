@@ -86,3 +86,17 @@ static func dsize(size: int) -> int:
 static func use_display(c: Control, size: int) -> void:
 	c.add_theme_font_override("font", display())
 	c.add_theme_font_size_override("font_size", dsize(size))
+
+
+## The lore page's faces, those of the Guild Archive film it copies (PlanetPage only; OFL-Archive.txt): the world's
+## name, the labels and figures, and the log's sentences.
+static func archive_name() -> Font:
+	return load("res://assets/fonts/Michroma-Regular.ttf")
+
+
+static func archive_label() -> Font:
+	return load("res://assets/fonts/ChakraPetch-Bold.ttf")
+
+
+static func archive_text() -> Font:
+	return load("res://assets/fonts/ChakraPetch-Medium.ttf")

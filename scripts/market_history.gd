@@ -35,9 +35,13 @@ func _init() -> void:
 func record(run: RunState) -> void:
 	var sums := PackedFloat32Array()
 	sums.resize(goods)
+	var mood: Array = run.mood
 	for k in ports.size():
+		var p := ports[k]
+		var lean := RunState.lean(p)
+		var row_now: Array = run.factors[p]
 		for g in goods:
-			var pr := run.price(ports[k], g)
+			var pr := maxi(1, roundi(lean[g] * float(row_now[g]) * float(mood[g]))) # (RunState.price, without the calls)
 			prices[k * goods + g].append(pr)
 			sums[g] += pr
 	for g in goods:

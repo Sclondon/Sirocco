@@ -176,6 +176,24 @@ func fire_interval() -> float:
 ## A good's price at port p (its lean there, drift and mood): the market panel's graphs, and every card of the good
 ## is priced from it.
 func price(p: int, g: int) -> int:
+	return maxi(1, roundi(lean(p)[g] * float(factors[p][g]) * mood[g]))
+
+
+## Every good's fixed part of its price at port p: its base times the port's lean. Never changes, so worked out once
+## (a run's start prices every good at every port 120 times, for the market's past).
+static var _lean := {}
+
+
+static func lean(p: int) -> PackedFloat64Array:
+	if not _lean.has(p):
+		var out := PackedFloat64Array()
+		for g in Data.GOODS.size():
+			out.append(_lean_of(p, g))
+		_lean[p] = out
+	return _lean[p]
+
+
+static func _lean_of(p: int, g: int) -> float:
 	var d: Dictionary = Data.PLANETS[p] if not Data.is_station(p) else STATION_ROW # (a station leans nowhere)
 	var m := 1.0
 	if Data.is_spice(g): # each grade cheap only on its own spice world, dearer the further from it (Data.spice_markup)
@@ -184,7 +202,7 @@ func price(p: int, g: int) -> int:
 		m = 0.55
 	elif (d["dear"] as Array).has(g):
 		m = 1.75
-	return maxi(1, roundi(Data.good_base(g) * m * float(factors[p][g]) * mood[g]))
+	return Data.good_base(g) * m
 
 
 func avg_paid(g: int) -> int:
@@ -1890,8 +1908,9 @@ func _deal() -> void:
 		for r in range(2, 15):
 			var c := Cards.make(s, r)
 			var n := maxi(1, roundi(int(Cards.COPIES[r - 2]) * k))
+			var w := _home_weights(c, ports) # (the same for every copy of the card)
 			for j in n:
-				var at := _home_for(c, ports)
+				var at := _home_pick(w, ports)
 				if Data.is_spice(Cards.good(c)) and _spice_world(at) and Data.spice_source(Cards.good(c)) != at and rng.randf() > SPICE_OTHER_K:
 					continue # (a spice world's other spices only now and then: the rest are not in this run's deck)
 				stocks[at].append(c)
@@ -1934,8 +1953,12 @@ static func table_size(p: int) -> int:
 
 ## A port for card c: one that deals in its good, mostly of its own suit.
 func _home_for(c: int, ports: Array) -> int:
+	return _home_pick(_home_weights(c, ports), ports)
+
+
+func _home_weights(c: int, ports: Array) -> PackedFloat64Array: # (one a port, then their sum)
 	var g := Cards.good(c)
-	var w: Array = []
+	var w := PackedFloat64Array()
 	var tot := 0.0
 	for p in ports:
 		var x := 0.0
@@ -1953,11 +1976,17 @@ func _home_for(c: int, ports: Array) -> int:
 				x = _station_weight(c)
 		w.append(x)
 		tot += x
+	w.append(tot)
+	return w
+
+
+func _home_pick(w: PackedFloat64Array, ports: Array) -> int:
+	var tot := w[ports.size()]
 	if tot <= 0.0:
 		return ports[rng.randi() % ports.size()]
 	var r := rng.randf() * tot
 	for i in ports.size():
-		r -= float(w[i])
+		r -= w[i]
 		if r <= 0.0:
 			return ports[i]
 	return ports[-1]
@@ -2270,10 +2299,9 @@ func advance(days: float) -> void:
 
 func _tick_markets() -> void:
 	for p in factors.size():
-		for g in Data.GOODS.size():
-			var f: float = factors[p][g]
-			f = lerpf(f, 1.0, 0.05) * (1.0 + rng.randf_range(-0.04, 0.04))
-			factors[p][g] = clampf(f, 0.4, 2.5)
+		var row: Array = factors[p]
+		for g in row.size():
+			row[g] = clampf(lerpf(row[g], 1.0, 0.05) * (1.0 + rng.randf_range(-0.04, 0.04)), 0.4, 2.5)
 	for g in mood.size():
 		mood[g] = clampf(lerpf(mood[g], 1.0, MOOD_PULL) * (1.0 + rng.randf_range(-MOOD_STEP, MOOD_STEP)), 0.65, 1.5)
 	if history != null:

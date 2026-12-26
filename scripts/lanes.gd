@@ -370,6 +370,9 @@ func _mark_traders() -> void:
 ## Places lane trader g from its data: between ports at and to, (day - left) / (eta - left) of the way along its own
 ## leg (the straight way bent round solids like a lane, so it lifts off and lands like lane ships), hidden while in
 ## port. Its hand is the tow's. False when there is no data (it then flies its lane as before).
+var _legs_left := 1000 # (all of them at the start of a run)
+
+
 func _lane_trader(g: Dictionary) -> bool:
 	if main.run == null or main.run.traders == null or int(g["lt"]) >= main.run.traders.list.size():
 		return false
@@ -386,12 +389,20 @@ func _lane_trader(g: Dictionary) -> bool:
 	if a == b or u >= 1.0:
 		g["away"] = true
 		return true
-	var key := "%d-%d-%.3f" % [a, b, float(t.left)]
-	if g.get("leg_key", "") != key:
+	var key := Vector3(a, b, float(t.left))
+	if g.get("leg_key", Vector3.INF) != key:
+		if _legs_left <= 0: # (a day begins with a dozen new legs: two a frame, the rest wait in port a moment)
+			g["away"] = true
+			g["leg_wait"] = true
+			return true
+		_legs_left -= 1
 		g["leg"] = _leg_route(a, b)
 		g["leg_key"] = key
 		g["met"] = false # (a new trip: it may hail again)
-	if g.get("away", false) and g["near"] and float(g["members"][0].get("dock", 1.0)) > 0.0 and u > 0.08:
+	var waited: bool = g.get("leg_wait", false) # (it was only waiting its turn above: not late)
+	if waited:
+		g.erase("leg_wait")
+	if not waited and g.get("away", false) and g["near"] and float(g["members"][0].get("dock", 1.0)) > 0.0 and u > 0.08:
 		return true # (became due in view: wait for the next leg rather than appear mid-way)
 	g["away"] = false
 	g["dir"] = 1.0
@@ -606,6 +617,7 @@ func _palette(s: int) -> String:
 ## Called by Main._fly (and on the title, so the sky is busy there too).
 func step(delta: float) -> void:
 	_trader_events()
+	_legs_left = 2
 	for g in groups:
 		if g.has("lt") and g["chase"] == null and _lane_trader(g):
 			continue
@@ -670,7 +682,11 @@ func _group_frame(g: Dictionary) -> Array:
 
 func _place_members() -> void:
 	var cam_p := main.cam.global_position if main.cam != null else Vector3.ZERO
-	for g in groups:
+	for gi in groups.size():
+		var g: Dictionary = groups[gi]
+		# far groups: a third of them a frame, the third whose lights are drawn next (_draw_lights)
+		if not g.get("near", true) and g["chase"] == null and g["free"] == Vector3.INF and (gi + _frame + 1) % 3 != 0:
+			continue
 		var fr := _group_frame(g)
 		var p: Vector3 = fr[0]
 		var f: Vector3 = fr[1]
@@ -699,7 +715,14 @@ func member_at(g: Dictionary, m: Dictionary, p: Vector3, f: Vector3) -> Vector3:
 
 ## Overtaking, near the player only: a group closing on a slower one ahead on its way swings out, and back after.
 func _overtake(delta: float) -> void:
+	var on_lane: Array = [] # (who may be ahead of whom: near, on its lane, no leg of its own)
 	for g in groups:
+		if g["near"] and g["free"] == Vector3.INF and not g.has("leg"):
+			on_lane.append(g)
+	for g in groups:
+		if not g["near"] and g["free"] == Vector3.INF and not g.has("dodge") and float(g.get("kr", 0.0)) == KEEP_RIGHT \
+				and float(g.get("pass", 0.0)) == 0.0:
+			continue # (far off and settled on its lane: most of them, every frame)
 		g["kr"] = move_toward(float(g.get("kr", KEEP_RIGHT)), KEEP_RIGHT if g["free"] == Vector3.INF else 0.0, 15.0 * delta) # (off its route it flies on its own line)
 		# a highliner on its way: the whole formation eases aside (Gates.nudge) and drifts back onto its lane after
 		var dg: Vector3 = g.get("dodge", Vector3.ZERO)
@@ -714,8 +737,8 @@ func _overtake(delta: float) -> void:
 				g["pass"] = 0.0
 			continue
 		var want := 0.0
-		for o in groups:
-			if o == g or not o["near"] or o["free"] != Vector3.INF or o["route"] != g["route"] or o.has("leg") or g.has("leg") or float(o["dir"]) != float(g["dir"]):
+		for o: Dictionary in on_lane if not g.has("leg") else []:
+			if o["route"] != g["route"] or is_same(o, g) or float(o["dir"]) != float(g["dir"]):
 				continue
 			var ahead := (float(o["d"]) - float(g["d"])) * float(g["dir"])
 			if ahead > -70.0 and ahead < 160.0 and float(g["speed"]) > float(o["speed"]):
@@ -1157,6 +1180,8 @@ func _process(delta: float) -> void:
 		var g: Dictionary = groups[gi]
 		if (gi + _frame) % 15 == 0 or not g.has("sys"):
 			g["sys"] = _sys_at(g["p"]) # (re-checked every 15 frames, a few at a time)
+		if not g["near"] and g.has("ke") and (gi + _frame) % 3 != 0:
+			continue # (far off: only the third drawn this frame; "away" below holds from its last turn)
 		_group_view(g)
 		if g.get("away", false):
 			g["ke"] = 0.0 # (turned on you: its lights hidden too)
@@ -1198,6 +1223,8 @@ func _process(delta: float) -> void:
 				else:
 					_release(m)
 	_near_count = keep.size()
+	_read_wait = maxi(0, _read_wait - 1)
+	_read_ahead(delta)
 	for e in near:
 		var m: Dictionary = e[1]
 		var g: Dictionary = e[2]
@@ -1205,6 +1232,13 @@ func _process(delta: float) -> void:
 			continue
 		g["had"] = true
 		if m["node"] == null:
+			# a model not read yet is a long frame (100 ms on a slow phone; lifting off met six at once): one, then a
+			# few frames' rest. Until its turn a ship stays the light it was (_draw_lights).
+			if not _read(m["model"]):
+				if _read_wait > 0:
+					continue
+				_read_wait = READ_GAP
+				_held[m["model"]] = load(Models.lane_path(m["model"]))
 			m["node"] = _take(m["model"], m["col"])
 		var n: Node3D = m["node"]
 		n.position = m["dp"]
@@ -1235,6 +1269,39 @@ func _process(delta: float) -> void:
 	_draw_lights(cam_p, me)
 	_draw_outposts(delta)
 
+
+
+const READ_GAP := 5 # frames between two ship models read for the first time
+const AHEAD_SECS := 1.2 # docked, one of the models flying near is read each this often, before you lift off among them
+var _held := {} # model -> its scene, kept from its first reading (they are shared by every ship of the design)
+var _read_wait := 0
+var _ahead_t := 0.0
+var _ahead_n := 0
+const AHEAD_MOST := 4 # a docking (each model holds up to ~1 MB of GPU memory)
+
+
+func _read(model: String) -> bool:
+	return _held.has(model) or ResourceLoader.has_cached(Models.lane_path(model))
+
+
+func _read_ahead(delta: float) -> void:
+	if main.state != Main.S.PORT:
+		_ahead_t = 0.0
+		_ahead_n = 0
+		return
+	_ahead_t += delta
+	if _ahead_n >= AHEAD_MOST or _ahead_t < AHEAD_SECS * 2.0: # (not while the port's own pages come in)
+		return
+	for g in groups:
+		if not g["near"]:
+			continue
+		for m in g["members"]:
+			if not _read(m["model"]):
+				_held[m["model"]] = load(Models.lane_path(m["model"]))
+				_ahead_t = AHEAD_SECS
+				_ahead_n += 1
+				return
+	_ahead_t = AHEAD_SECS
 
 
 ## The heat streak of a ship going down through a planet's cloud layer: a glow round it and a plume trailing up
@@ -1424,8 +1491,9 @@ func _draw_lights(cam_p: Vector3, me: Vector3) -> void:
 		var buf: PackedFloat32Array = b["buf"]
 		var list: Array = b["list"]
 		for j in list.size():
-			var g: Dictionary = list[j][0]
-			var m: Dictionary = list[j][1]
+			var e: Array = list[j]
+			var g: Dictionary = e[0]
+			var m: Dictionary = e[1]
 			var near: bool = g["near"]
 			if not near and (int(g["i"]) + _frame) % 3 != 0:
 				continue # far groups move little on screen: a third of them each frame
@@ -1773,7 +1841,7 @@ func _circle(o: Dictionary, t: float) -> void:
 ## a station why does it send you to a planet", "The stations are their own shop"): the dock key, docking, pirates
 ## holding off; -1 if none.
 func dock_market(p: Vector3) -> int:
-	for o in outposts:
+	for o: Dictionary in main._nb_stations if main._nb(p) else outposts:
 		if int(o.get("port", -1)) >= 0 and p.distance_to(o["pos"]) < float(o["rim"]) + 70.0:
 			return o["port"]
 	return -1
@@ -1796,10 +1864,10 @@ func _station_port(s: int) -> int:
 
 
 ## Main._push_out: keeps n outside every station's rim on the plane (the satellites are too small to matter).
-func push(n: Node3D, pad: float) -> void:
+func push(n: Node3D, pad: float, among := outposts) -> void:
 	if absf(n.position.y) > 60.0 or (n == main.ship and main.ship.sphere):
 		return
-	for o in outposts:
+	for o in among:
 		if not String(o["kind"]).ends_with("station"):
 			continue
 		var d: Vector3 = n.position - (o["pos"] as Vector3)

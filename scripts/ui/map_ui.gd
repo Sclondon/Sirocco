@@ -121,15 +121,17 @@ func _ready() -> void:
 	if OS.get_cmdline_user_args().has("--territory-test"):
 		territory_test = true
 	# the territory washes: added light under every mark (deep colours over dark space read as a glow, not a stain)
-	_terr_layer = Control.new()
-	_terr_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_terr_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_terr_layer = Node2D.new() # (not a Control: scaling one draws it anew)
 	_terr_layer.show_behind_parent = true
 	var add := CanvasItemMaterial.new()
 	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	_terr_layer.material = add
 	_terr_layer.draw.connect(func() -> void: _draw_territory(_terr_layer))
 	add_child(_terr_layer)
+	_line_layer = Node2D.new()
+	_line_layer.show_behind_parent = true # (over the washes, under every mark)
+	_line_layer.draw.connect(_draw_lines)
+	add_child(_line_layer)
 	visibility_changed.connect(func() -> void:
 		if not visible and main != null:
 			_mute_galaxy(0.0)
@@ -652,7 +654,35 @@ func _ease_to(c: Vector2, sc: float) -> void:
 func _to_screen(p: Vector3) -> Vector2:
 	if not _mcam.engaged:
 		return size * 0.5 + (Vector2(p.x, p.z) - _vc) * _vs
+	if absf(p.y) < 0.01 and _flat():
+		return _flat_o + Vector2(p.x, p.z) * _flat_k
 	return _project(p)
+
+
+## Looking straight down (the chart settled), the flown plane lands on the screen as a scale and a shift: read once a
+## frame off the camera itself, so thousands of points need no projecting of their own.
+var _flat_at := -1
+var _flat_ok := false
+var _flat_k := 1.0
+var _flat_o := Vector2.ZERO
+var _inv_at := -1
+var _inv := Transform2D.IDENTITY
+
+
+func _flat() -> bool:
+	var f := Engine.get_process_frames()
+	if _flat_at != f:
+		_flat_at = f
+		_flat_ok = _mcam.engaged and _mcam.dir == 0 and _mcam.t >= 1.0
+		if _flat_ok:
+			var c := Vector3(_vc.x, 0.0, _vc.y)
+			var a := _project(c)
+			var step := 0.25 * minf(size.x, size.y) / maxf(_vs, 1e-6)
+			var b := _project(c + Vector3(step, 0.0, 0.0))
+			_flat_k = (b.x - a.x) / step
+			_flat_o = a - Vector2(c.x, c.z) * _flat_k
+			_flat_ok = _flat_k > 0.0 and a.x > -9e4
+	return _flat_ok
 
 
 ## A point as drawn in the world (already at its height) onto the chart.
@@ -660,7 +690,11 @@ func _project(q: Vector3) -> Vector2:
 	var cam: Camera3D = main.cam
 	if cam.is_position_behind(q):
 		return Vector2(-1e5, -1e5)
-	return get_global_transform_with_canvas().affine_inverse() * cam.unproject_position(q)
+	var f := Engine.get_process_frames()
+	if _inv_at != f:
+		_inv_at = f
+		_inv = get_global_transform_with_canvas().affine_inverse()
+	return _inv * cam.unproject_position(q)
 
 
 func _to_world(sp: Vector2) -> Vector2:
@@ -678,9 +712,8 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	_step_territory(delta)
-	if _terr_layer != null:
-		_terr_layer.queue_redraw()
 	_swoop(delta)
+	_flat_at = -1 # (the camera has just been placed)
 	if not visible:
 		return
 	_legend_step()
@@ -696,7 +729,82 @@ func _process(delta: float) -> void:
 			_easing = false
 	var c := _close_in()
 	focus = Data.system_at(Vector3(_vc.x, 0.0, _vc.y)) if c > 0.5 else -1
+	_step_layers()
 	queue_redraw()
+
+
+# ---------------------------------------------------------------- the layers that stand still
+# The washes, and the borders and lanes, are pictures of the world that change only with the war or the legend. Each is
+# a layer of its own drawn once and then only moved: a drag shifts it, a pinch scales it (lines up to LINE_STRETCH
+# wider or thinner until the pinch rests or passes that, then drawn anew at their width). While the camera swoops
+# (not straight down yet) they are drawn every frame. Before (2026-12-26): both every frame, 25 ms of a desktop frame.
+const LINE_STRETCH := 1.2
+var _line_layer: Node2D
+var _terr_sig: Array = []
+var _line_sig: Array = []
+var _terr_k := 0.0 # the scale and shift each was drawn at
+var _terr_o := Vector2.ZERO
+var _line_k := 0.0
+var _line_o := Vector2.ZERO
+var _last_k := 0.0
+
+
+func _step_layers() -> void:
+	_build_provinces()
+	if not _flat():
+		_terr_sig = []
+		_line_sig = []
+		for l: Node2D in [_terr_layer, _line_layer]:
+			l.position = Vector2.ZERO
+			l.scale = Vector2.ONE
+			l.queue_redraw()
+		return
+	var still := absf(_flat_k - _last_k) <= _flat_k * 1e-5
+	_last_k = _flat_k
+	var ts: Array = [size, _shape_sig]
+	var ls: Array = [size, _k, _shape_sig, _shown("lane"), snappedf(_close_in(), 0.05), main.lanes.routes.size() if main.lanes != null else 0]
+	for s: int in _prov:
+		var e: Dictionary = _terr[s]
+		var f := int(_prov[s]["f"])
+		var on := _shown("f%d" % f)
+		ts.append([on, roundi(float(e["k"]) * 100.0), roundi(float(e["rk"]) * 100.0), (e["col"] as Color).to_rgba32(), (e["rc"] as Color).to_rgba32(), _fac(s)])
+		ls.append([f, on, roundi(float(e["k"]) * 50.0)])
+	if ts != _terr_sig:
+		_terr_sig = ts
+		_terr_k = _flat_k
+		_terr_o = _flat_o
+		_terr_layer.queue_redraw()
+	var k := _flat_k / maxf(_line_k, 1e-9)
+	var far := (_flat_o - _line_o * k + size * 0.5 * (k - 1.0)).abs() # (how far the drawn middle has gone)
+	if ls != _line_sig or k > LINE_STRETCH or k < 1.0 / LINE_STRETCH or (still and absf(k - 1.0) > 1e-4) \
+			or far.x > size.x * 0.8 or far.y > size.y * 0.8:
+		_line_sig = ls
+		_line_k = _flat_k
+		_line_o = _flat_o
+		k = 1.0
+		_line_layer.queue_redraw()
+	_terr_layer.scale = Vector2.ONE * (_flat_k / _terr_k)
+	_terr_layer.position = _flat_o - _terr_o * (_flat_k / _terr_k)
+	_line_layer.scale = Vector2.ONE * k
+	_line_layer.position = _flat_o - _line_o * k
+
+
+func _draw_lines() -> void:
+	if main == null or main.run == null:
+		return
+	RenderingServer.canvas_item_set_custom_rect(_line_layer.get_canvas_item(), true, Rect2(-1e6, -1e6, 2e6, 2e6)) # (a triangle array gives its item no box to
+	# cull by: moved up or left, the layer was gone; and a redraw forgets it, so it is set here)
+	_batching = true
+	_draw_borders()
+	_flush(_line_layer)
+	_draw_lanes(_close_in(), minf(size.x, size.y) / _vs)
+	_flush(_line_layer)
+	_batching = false
+
+
+## Near enough the chart to draw into a layer that may be dragged a screen's width before it is drawn again.
+func _by_screen(r: Rect2) -> bool:
+	return r.grow(4.0).intersects(Rect2(-size, size * 3.0))
 
 
 # ---------------------------------------------------------------- touches
@@ -791,6 +899,8 @@ func _tap(at: Vector2) -> void:
 		zoom(s["i"]) # a second tap on a picked system zooms to it
 		return
 	_pick(s, true)
+	if String(s["kind"]) == "planet": # a world: its lore page, over the chart (the user, 2026-12-25)
+		main.hud.open_planet(int(s["i"]))
 
 
 # ---------------------------------------------------------------- picking and routes
@@ -1168,7 +1278,7 @@ func _sys_kind(s: int) -> String:
 ## `-- --territory-test` (or setting this) shifts a few systems, to see the look before the rules exist.
 static var territory_test := false
 var _terr := {} # system -> {"col": Color, "k": 0..1, "rc": rival Color, "rk": 0..1}
-var _terr_layer: Control
+var _terr_layer: Node2D
 static var _glow_tex: GradientTexture2D
 
 
@@ -1273,8 +1383,12 @@ func _prov_wave(s: int, a: float) -> float:
 	return 1.0 + 0.07 * sin(3.0 * a + h) + 0.045 * sin(5.0 * a + h * 2.3) + 0.025 * sin(9.0 * a + h * 4.1)
 
 
+var _prov_was := {} # system -> [holder, contested, size] the outlines were made from
+
+
 func _build_provinces() -> void:
 	var sig := 0.0
+	var now := {}
 	var live: Array = []
 	for s in Data.SYSTEMS.size():
 		var e: Dictionary = _terr.get(s, {})
@@ -1286,8 +1400,19 @@ func _build_provinces() -> void:
 		var h := _holder(s)
 		sig += kk * (s + 1) * 1.37 + float(h["f"]) * (s + 3) * 0.11 + float(h["rival"]) * (s + 5) * 0.07
 		live.append([s, Vector2(Data.system_pos(s).x, Data.system_pos(s).z), _prov_r(s, kk), int(h["f"]), int(h["rival"]) >= 0])
-	if absf(sig - _shape_sig) < 0.0005:
+		now[s] = [int(h["f"]), int(h["rival"]) >= 0, kk]
+	# only when a holding changes or its size moves by a share anyone could see (a front's slow push moved it a hair a
+	# tick, and the outlines and the curtains with them, 13 ms on a desktop, were laid again four times a second)
+	var same := now.size() == _prov_was.size() and _shape_sig != -1.0
+	if same:
+		for s: int in now:
+			var w: Array = _prov_was.get(s, [])
+			if w.is_empty() or w[0] != now[s][0] or w[1] != now[s][1] or absf(float(w[2]) - float(now[s][2])) > 0.01:
+				same = false
+				break
+	if same:
 		return
+	_prov_was = now
 	# (Corith and Sol are the Emperor's provinces now; any other throne-like place would keep a little ground)
 	var keep: Array = []
 	for s in Data.SYSTEMS.size():
@@ -1344,15 +1469,43 @@ func _build_provinces() -> void:
 func _prov_points(s: int, inset_px := 0.0) -> PackedVector2Array:
 	var p: Dictionary = _prov[s]
 	var c: Vector2 = p["c"]
-	var y := 0.0
+	if not p.has("w"): # (its outline on the plane, worked out once)
+		var w := PackedVector2Array()
+		for n in PROV_N:
+			w.append(c + Vector2.from_angle(TAU * n / PROV_N) * float(p["r"][n]))
+		p["w"] = w
+	var out := _plane_points(p["w"])
+	if inset_px > 0.0:
+		var cs := _to_screen(Vector3(c.x, 0.0, c.y))
+		for n in out.size():
+			var d := out[n] - cs
+			out[n] = cs + d * maxf(0.0, 1.0 - inset_px / maxf(d.length(), 1.0))
+	return out
+
+
+## Many places on the flown plane (x, z) as they show on the chart, as _to_screen would give them one by one. While the
+## camera swoops the plane is seen at a slant: the camera's projection is read once and each point is a few sums.
+func _plane_points(w: PackedVector2Array) -> PackedVector2Array:
 	var out := PackedVector2Array()
-	var cs := _to_screen(Vector3(c.x, y, c.y))
-	for n in PROV_N:
-		var a := TAU * n / PROV_N
-		var q := _to_screen(Vector3(c.x, y, c.y) + Vector3(cos(a), 0.0, sin(a)) * float(p["r"][n]))
-		if inset_px > 0.0:
-			q = cs + (q - cs) * maxf(0.0, 1.0 - inset_px / maxf(q.distance_to(cs), 1.0))
-		out.append(q)
+	out.resize(w.size())
+	if not _mcam.engaged or _flat():
+		var k := _flat_k if _mcam.engaged else _vs
+		var o := _flat_o if _mcam.engaged else size * 0.5 - _vc * _vs
+		for i in w.size():
+			out[i] = o + w[i] * k
+		return out
+	var cam: Camera3D = main.cam
+	var m := cam.get_camera_projection() * Projection(cam.get_camera_transform().affine_inverse())
+	var vp := cam.get_viewport().get_visible_rect().size
+	_project(Vector3.ZERO) # (_inv for this frame)
+	for i in w.size():
+		var q := w[i]
+		var pw := m.x.w * q.x + m.z.w * q.y + m.w.w
+		if pw <= cam.near:
+			out[i] = Vector2(-1e5, -1e5) # (behind the camera, as _project)
+			continue
+		out[i] = _inv * Vector2(((m.x.x * q.x + m.z.x * q.y + m.w.x) / pw * 0.5 + 0.5) * vp.x,
+			(0.5 - (m.x.y * q.x + m.z.y * q.y + m.w.y) / pw * 0.5) * vp.y)
 	return out
 
 
@@ -1360,7 +1513,10 @@ func _prov_points(s: int, inset_px := 0.0) -> PackedVector2Array:
 ## border (a fan of triangles), a contested one leaning to its rival's colour by how far the rival has got. Hidden
 ## with its faction's legend row.
 func _draw_territory(ci: CanvasItem) -> void:
-	_build_provinces()
+	RenderingServer.canvas_item_set_custom_rect(ci.get_canvas_item(), true, Rect2(-1e6, -1e6, 2e6, 2e6)) # (as _draw_lines)
+	var vx := PackedVector2Array()
+	var vc := PackedColorArray()
+	var ix := PackedInt32Array()
 	for s: int in _prov:
 		var e: Dictionary = _terr[s]
 		var f := _fac(s)
@@ -1374,15 +1530,20 @@ func _draw_territory(ci: CanvasItem) -> void:
 		var pts := _prov_points(s)
 		var mid := Color(col, a * 0.75)
 		var rim := Color(col, a * 0.3)
+		var b := vx.size()
+		vx.append(c)
+		vc.append(mid)
+		vx.append_array(pts)
 		for n in PROV_N:
-			_c_primitive(ci, PackedVector2Array([c, pts[n], pts[(n + 1) % PROV_N]]),
-				PackedColorArray([mid, rim, rim]), PackedVector2Array())
+			vc.append(rim)
+			ix.append_array([b, b + 1 + n, b + 1 + (n + 1) % PROV_N])
+	if not ix.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), ix, vx, vc)
 
 
 ## The provinces' borders: a fine engraved double line in the faction's metal, left out where a province meets one
 ## of its own side (so a side's provinces read as one), dashed round a contested system. Under names, routes and marks.
 func _draw_borders() -> void:
-	_build_provinces()
 	for s: int in _prov:
 		var p: Dictionary = _prov[s]
 		var f := int(p["f"])
@@ -1390,7 +1551,10 @@ func _draw_borders() -> void:
 			continue
 		var c := _to_screen(Data.system_pos(s))
 		var outer := _prov_points(s)
-		if not _on_screen(c, c.distance_to(outer[0]) * 1.3):
+		var box := Rect2(c, Vector2.ZERO)
+		for q in outer:
+			box = box.expand(q)
+		if not _by_screen(box):
 			continue
 		var kk := float(_terr[s]["k"])
 		var col: Color = _faction_col(f)
@@ -1491,10 +1655,8 @@ func _draw() -> void:
 	for c: Control in [_close, _home, _locate, _market, _rep, _legend_key, _card, _legend]:
 		if c.visible:
 			_blocked.append(_local_rect(c).grow(6.0 * _k))
-	_draw_borders()
-	_flush()
-	_draw_lanes(ci, span)
-	_flush()
+	if _lanes_drawn and _shown("lane"): # (the borders and lanes: _line_layer)
+		_present["lane"] = true
 	_draw_gates(span)
 	_flush()
 	_draw_danger()
@@ -1653,12 +1815,19 @@ func _draw_mark(m: Dictionary, ci: float) -> void:
 
 ## Your side's best chances, at most FRONTS: systems where selling good hands would push it in
 ## (RunState.front_open), its pull there highest first (RunState.best_fronts when the rules rank them). Each frame.
+var _fronts_at := -INF
+var _fronts_kept: Array = []
+
+
 func _best_fronts() -> Array:
 	var run := main.run
 	if run == null or not run.has_method("front_open") or int(run.side) < 0:
 		return []
 	if run.has_method("best_fronts"):
-		return run.call("best_fronts", FRONTS)
+		if _t - _fronts_at > 0.5 or _t < _fronts_at: # (twice a second is plenty)
+			_fronts_at = _t
+			_fronts_kept = run.call("best_fronts", FRONTS)
+		return _fronts_kept
 	var out: Array = []
 	for s: int in run.territory:
 		if run.front_open(s):
@@ -1715,7 +1884,11 @@ func _draw_labels(marks: Array) -> void:
 
 
 ## Trade lanes thin and calm; spice routes in the spice colour; in-system ways only zoomed in.
+var _lanes_drawn := false
+
+
 func _draw_lanes(ci: float, span: float) -> void:
+	_lanes_drawn = false
 	if main.lanes == null or not _shown("lane"):
 		return
 	var calm := clampf((span - 2500.0) / 5000.0, 0.0, 1.0) # quieter pulled out
@@ -1732,13 +1905,21 @@ func _draw_lanes(ci: float, span: float) -> void:
 				if ci <= 0.0:
 					continue
 				c = Color(INK, 0.12 * ci)
-		var pts := PackedVector2Array()
-		for p: Vector3 in r["pts"]:
-			pts.append(_to_screen(p))
+		if not r.has("flat"): # (lanes lie on the plane, and are bent only as they are built: their points once)
+			var w := PackedVector2Array()
+			for p: Vector3 in r["pts"]:
+				w.append(Vector2(p.x, p.z))
+			r["flat"] = w
+		var pts := _plane_points(r["flat"])
 		if bool(r.get("loop", false)) and pts.size() > 1:
 			pts.append(pts[0])
 		if pts.size() > 1:
-			_present["lane"] = true
+			var box := Rect2(pts[0], Vector2.ZERO)
+			for q in pts:
+				box = box.expand(q)
+			if not _by_screen(box):
+				continue
+			_lanes_drawn = true
 			_c_polyline(self, pts, c, 1.4 * _k, true)
 
 
@@ -2186,7 +2367,20 @@ func _dashed(a: Vector2, b: Vector2, c: Color, w: float, dash: float) -> void:
 	var d := (b - a) / l
 	var s := 0.0
 	var n := 0
-	while s < l and n < 400:
+	# only the part on the chart (zoomed in, most of a long tie is far off it), the dashes where they would be anyway
+	var pad := w + 4.0
+	var l1 := l
+	for ax in 2:
+		if absf(d[ax]) < 1e-6:
+			if a[ax] < -pad or a[ax] > size[ax] + pad:
+				return
+			continue
+		var t0 := (-pad - a[ax]) / d[ax]
+		var t1 := (size[ax] + pad - a[ax]) / d[ax]
+		s = maxf(s, minf(t0, t1))
+		l1 = minf(l1, maxf(t0, t1))
+	s = floorf(s / (dash * 2.0)) * dash * 2.0
+	while s < l1 and n < 400:
 		_c_line(self, a + d * s, a + d * minf(s + dash, l), c, w, true)
 		s += dash * 2.0
 		n += 1
@@ -2629,15 +2823,15 @@ var _bcol := PackedColorArray()
 var _later: Array[Callable] = []
 
 
-func _flush() -> void:
-	if not _bv.is_empty():
-		var idx := PackedInt32Array()
-		idx.resize(_bv.size())
-		for i in _bv.size():
-			idx[i] = i
-		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, _bv, _bcol)
-		_bv = PackedVector2Array()
-		_bcol = PackedColorArray()
+var _bi := PackedInt32Array()
+
+
+func _flush(ci: CanvasItem = self) -> void:
+	if not _bi.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), _bi, _bv, _bcol)
+	_bv = PackedVector2Array()
+	_bcol = PackedColorArray()
+	_bi = PackedInt32Array()
 	var l := _later
 	_later = []
 	for c: Callable in l:
@@ -2645,49 +2839,59 @@ func _flush() -> void:
 
 
 func _tri(a: Vector2, b: Vector2, c: Vector2, ca: Color, cb: Color, cc: Color) -> void:
-	_bv.append(a)
-	_bv.append(b)
-	_bv.append(c)
-	_bcol.append(ca)
-	_bcol.append(cb)
-	_bcol.append(cc)
+	var n := _bv.size()
+	_bv.append_array([a, b, c])
+	_bcol.append_array([ca, cb, cc])
+	_bi.append_array([n, n + 1, n + 2])
 
 
 func _quad(a: Vector2, b: Vector2, c: Vector2, d: Vector2, ca: Color, cb: Color, cc: Color, cd: Color) -> void:
-	_tri(a, b, c, ca, cb, cc)
-	_tri(a, c, d, ca, cc, cd)
+	var n := _bv.size()
+	_bv.append_array([a, b, c, d])
+	_bcol.append_array([ca, cb, cc, cd])
+	_bi.append_array([n, n + 1, n + 2, n, n + 2, n + 3])
 
 
+## A line through pts: each point gives two points either side of it (mitred, capped so sharp turns don't spike) and,
+## antialiased, two more a pixel out at no alpha; the pieces share them. No calls inside the loop: the chart puts
+## thousands of points through here (it was a call a triangle, 40,000 a frame zoomed in: most of the chart's time).
 func _b_polyline(pts: PackedVector2Array, col: Color, width: float, aa: bool) -> void:
 	var n := pts.size()
 	if n < 2:
 		return
 	var w := maxf(width, 1.0) * 0.5
+	var o := w + 1.0
 	var clear := Color(col, 0.0)
-	# per point normals (mitred, capped so sharp turns don't spike)
-	var nor: Array[Vector2] = []
+	var cc := PackedColorArray([clear, col, col, clear] if aa else [col, col])
+	var base := _bv.size()
+	var d0 := Vector2.ZERO
 	for i in n:
-		var d0 := (pts[i] - pts[i - 1]).normalized() if i > 0 else Vector2.ZERO
-		var d1 := (pts[i + 1] - pts[i]).normalized() if i < n - 1 else Vector2.ZERO
-		var d := (d0 + d1)
+		var p := pts[i]
+		var d1 := (pts[i + 1] - p).normalized() if i < n - 1 else Vector2.ZERO
+		var d := d0 + d1
 		if d.length_squared() < 1e-6:
 			d = d1 if d1 != Vector2.ZERO else d0
 		d = d.normalized()
-		var m := Vector2(-d.y, d.x)
-		var ref := d1 if d1 != Vector2.ZERO else d0
-		var k := m.dot(Vector2(-ref.y, ref.x))
-		nor.append(m / clampf(absf(k), 0.5, 1.0) * signf(k if k != 0.0 else 1.0))
-	for i in n - 1:
-		var a := pts[i]
-		var b := pts[i + 1]
-		if a.distance_squared_to(b) < 1e-8:
-			continue
-		var na: Vector2 = nor[i]
-		var nb: Vector2 = nor[i + 1]
-		_quad(a + na * w, b + nb * w, b - nb * w, a - na * w, col, col, col, col)
+		var k := d.dot(d1 if d1 != Vector2.ZERO else d0)
+		var m := Vector2(-d.y, d.x) / clampf(absf(k), 0.5, 1.0) * (-1.0 if k < 0.0 else 1.0)
+		d0 = d1
 		if aa:
-			_quad(a + na * (w + 1.0), b + nb * (w + 1.0), b + nb * w, a + na * w, clear, clear, col, col)
-			_quad(a - na * w, b - nb * w, b - nb * (w + 1.0), a - na * (w + 1.0), col, col, clear, clear)
+			_bv.append(p + m * o)
+			_bv.append(p + m * w)
+			_bv.append(p - m * w)
+			_bv.append(p - m * o)
+		else:
+			_bv.append(p + m * w)
+			_bv.append(p - m * w)
+		_bcol.append_array(cc)
+	if aa:
+		for i in n - 1:
+			var a := base + i * 4
+			_bi.append_array([a, a + 4, a + 5, a, a + 5, a + 1, a + 1, a + 5, a + 6, a + 1, a + 6, a + 2, a + 2, a + 6, a + 7, a + 2, a + 7, a + 3])
+	else:
+		for i in n - 1:
+			var a := base + i * 2
+			_bi.append_array([a, a + 2, a + 3, a, a + 3, a + 1])
 
 
 func _b_arc_pts(c: Vector2, r: float, a0: float, a1: float, n: int) -> PackedVector2Array:
@@ -2704,17 +2908,22 @@ func _b_circle(c: Vector2, r: float, col: Color, filled: bool, width: float, aa:
 	if not filled:
 		_b_polyline(_b_arc_pts(c, r, 0.0, TAU, n + 1), col, width, aa)
 		return
-	var prev := c + Vector2(r, 0)
+	var base := _bv.size()
 	var clear := Color(col, 0.0)
-	for i in range(1, n + 1):
-		var a := TAU * i / n
-		var p := c + Vector2(cos(a), sin(a)) * r
-		_tri(c, prev, p, col, col, col)
+	_bv.append(c)
+	_bcol.append(col)
+	for i in n: # (the rim, and a pixel out at no alpha)
+		var d := Vector2.from_angle(TAU * i / n)
+		_bv.append(c + d * r)
+		_bv.append(c + d * (r + 1.0))
+		_bcol.append(col)
+		_bcol.append(clear)
+	for i in n:
+		var a := base + 1 + i * 2
+		var b := base + 1 + ((i + 1) % n) * 2
+		_bi.append_array([base, a, b])
 		if aa:
-			var po := c + (prev - c) * ((r + 1.0) / maxf(r, 0.001))
-			var pp := c + (p - c) * ((r + 1.0) / maxf(r, 0.001))
-			_quad(prev, po, pp, p, col, clear, clear, col)
-		prev = p
+			_bi.append_array([a, a + 1, b + 1, a, b + 1, b])
 
 
 func _b_poly(pts: PackedVector2Array, col: Color) -> void:
@@ -2729,7 +2938,8 @@ func _b_poly(pts: PackedVector2Array, col: Color) -> void:
 		_tri(pts[tris[i]], pts[tris[i + 1]], pts[tris[i + 2]], col, col, col)
 
 
-## The wrappers every chart drawing goes through: batched when drawing onto the chart in _draw, else drawn directly.
+## The wrappers every chart drawing goes through: batched when drawing onto the chart in _draw (or a layer of it in its
+## own draw: _layer), else drawn directly.
 func _c_circle(ci: CanvasItem, c: Vector2, r: float, col: Color, filled := true, width := -1.0, aa := false) -> void:
 	if ci == self and _batching:
 		_b_circle(c, r, col, filled, width, aa)
