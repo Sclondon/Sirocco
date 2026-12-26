@@ -75,6 +75,10 @@ var table_day: Array[float] = []
 var sated_until: Array[float] = [] # per planet: its want pays again from this day
 var wing := 0 # fighters aboard or out (not lost); a lost one is replaced at a port (restock)
 var parts: Array[String] = [] # fitted ship parts (Cards.PARTS ids), at most part_slots()
+var grown := {} # growing part id -> what it adds now (Cards.GROW); gone when the part is sold
+var port_rules := {} # port -> a Cards.RULES id, fixed for the run (_set_rules)
+var _rule_day := {} # port with the "one" rule -> the table_day its card was sold on (none again till a fresh table)
+var last_deal := {} # what the last approve did: {"burnt": [hand indices as quoted], "lost": gold, "treated": hand index now or -1}
 var demands: Array = [] # open great-house demands: {faction (-1 the throne), port, need, by, prize}
 var met: Array = [] # demands met: {faction, day, prize}
 var posted := 0 # demands posted this run
@@ -128,6 +132,7 @@ func _init(seed_ := 0, side_ := 0, start_ := -1, hull_ := -1) -> void:
 		_tick_markets()
 	_deal()
 	home = start_ if start_ >= 0 else home_port(side)
+	_set_rules()
 	gold = maxi(100, gold + int(START_ADJ.get(Data.planet_name(home), 0)))
 	_init_rep()
 	_start_hand(home)
@@ -219,7 +224,7 @@ func card_sell(p: int, c: int) -> int:
 		return 0
 	var g := Cards.good(c)
 	var b := float(Data.good_base(g))
-	return maxi(1, roundi(b * pow(float(price(p, g)) / b, LEAN_POW) * Cards.LOT))
+	return maxi(1, roundi(b * pow(float(price(p, g)) / b, LEAN_POW) * Cards.LOT * float(Cards.TREAT_PAY[Cards.treat(c)])))
 
 
 
@@ -237,7 +242,7 @@ func haul_k(p: int, i: int) -> float:
 
 ## What card c costs off port p's table.
 func card_price(p: int, c: int) -> int:
-	return maxi(1, roundi(card_sell(p, c) * BUY_K * (STATION_BUY_K if Data.is_station(p) else 1.0) * (Cards.HAGGLE_K if parts.has("haggler") else 1.0) * rep_price(p)))
+	return maxi(1, roundi(card_sell(p, Cards.plain(c)) * float(Cards.TREAT_COST[Cards.treat(c)]) * BUY_K * (STATION_BUY_K if Data.is_station(p) else 1.0) * (Cards.HAGGLE_K if parts.has("haggler") else 1.0) * rep_price(p)))
 
 
 ## The cards laid out at port p now.
@@ -319,13 +324,25 @@ func quote(p: int, take: Array, give: Array) -> Dictionary:
 		vals.append(sell_value(p, i))
 		if not can_sell_here(p, i):
 			why = "here"
-	var free := _free_table(p, take) if SELL_WITH_TABLE and not give.is_empty() else []
+	var rule := rule_at(p)
+	var free := _free_table(p, take) if SELL_WITH_TABLE and not give.is_empty() and rule != "own" and rule != "one" else []
 	var tcs: Array = []
 	var tvals: Array = []
 	for j: int in free:
 		tcs.append(tables[p][j])
 		tvals.append(card_sell(p, tables[p][j]))
-	var part := Cards.partition(cs, vals, want_now(p), mods(), tcs, tvals)
+	var md := mods()
+	md.given = give.size()
+	md.rule = rule
+	if md.has("kept_line"): # (the cold vault: what you keep, known only here)
+		for e: Array in md.line:
+			if e[1] == "hoard":
+				e[2] = Cards.HOARD_ADD * (hand.size() - give.size())
+	var part := Cards.partition(cs, vals, want_now(p), md, tcs, tvals)
+	if rule == "one" and (give.size() > 1 or (give.size() == 1 and not rule_ready(p))):
+		why = "one"
+		if not rule_ready(p):
+			part = {"gold": 0, "melds": []}
 	var wanted := false
 	for m: Dictionary in part.melds:
 		var idx: Array = []
@@ -337,6 +354,11 @@ func quote(p: int, take: Array, give: Array) -> Dictionary:
 			tix.append(free[k])
 		m.table = tix
 		wanted = wanted or bool(m.wanted)
+	var risk := 0 # (what the volatile cards going would not pay if every one burned)
+	for m: Dictionary in part.melds:
+		for k in m.cards.size():
+			if Cards.treat(hand[m.cards[k]]) == Cards.VOLT:
+				risk += _share_of(m, k)
 	var cost := 0
 	for i in take:
 		cost += card_price(p, tables[p][i])
@@ -353,23 +375,40 @@ func quote(p: int, take: Array, give: Array) -> Dictionary:
 			why = "empty"
 		elif space_after < 0:
 			why = "space"
-		elif gold_after < 0:
-			why = "gold"
-	return {"net": sale + prize - cost, "sale": sale, "cost": cost, "melds": part.melds, "wanted": wanted,
+		elif gold_after < 0 or (risk > 0 and not take.is_empty() and gold_after - risk < 0):
+			why = "gold" # (nothing bought with money a volatile card may not bring)
+	return {"risk": risk, "rule": rule, "net": sale + prize - cost, "sale": sale, "cost": cost, "melds": part.melds, "wanted": wanted,
 		"demand": dem, "prize": prize, "sway": sw,
 		"gold": gold_after, "space": space_after, "ok": why == "", "why": why}
 
 
-## Does a whole deal (quote) or nothing. Sold cards go to the port's back room, bought ones into the hand.
+## What the k-th of set m's own cards brings of its gold.
+static func _share_of(m: Dictionary, k: int) -> int:
+	return roundi(float(m.gold) * float(m.vals[k]) / maxf(1.0, float(m.base)))
+
+
+## Does a whole deal (quote) or nothing. A volatile card going may burn (Cards.BURN_CHANCE): it pays nothing and is
+## destroyed, its set stands for the others. last_deal says what burned and which card a met order treated. Sold cards go to the port's back room, bought ones into the hand.
 func approve(p: int, take: Array, give: Array) -> bool:
 	var q := quote(p, take, give)
 	if not q.ok:
 		return false
 	if p == first_port:
 		first_port = -1
-	if int(q.gold) > gold:
-		earned += int(q.gold) - gold
-	gold = int(q.gold)
+	var burnt: Array = []
+	var lost := 0
+	for m: Dictionary in q.melds:
+		for k in m.cards.size():
+			if Cards.treat(hand[m.cards[k]]) == Cards.VOLT and _treat_rng.randf() < Cards.BURN_CHANCE:
+				burnt.append(int(m.cards[k]))
+				lost += _share_of(m, k)
+	last_deal = {"burnt": burnt, "lost": lost, "treated": -1}
+	if int(q.gold) - lost > gold:
+		earned += int(q.gold) - lost - gold
+	gold = int(q.gold) - lost
+	if q.rule == "one" and not give.is_empty():
+		_rule_day[p] = table_day[p]
+	_grow_sold(q.melds)
 	if q.wanted:
 		sated_until[p] = day + Cards.SATED_DAYS
 	_sway(p, q)
@@ -390,7 +429,10 @@ func approve(p: int, take: Array, give: Array) -> bool:
 		var c := hand[i]
 		if not Cards.is_joker(c):
 			factors[p][Cards.good(c)] = float(factors[p][Cards.good(c)]) / CARD_STEP
-		stocks[p].append(c)
+		if burnt.has(i):
+			destroyed += 1
+		else:
+			stocks[p].append(c)
 		hand.remove_at(i)
 		hand_from.remove_at(i)
 	var ts := take.duplicate()
@@ -404,8 +446,100 @@ func approve(p: int, take: Array, give: Array) -> bool:
 		hand_from.append([p, day, pr])
 		if not Cards.is_joker(c):
 			factors[p][Cards.good(c)] = float(factors[p][Cards.good(c)]) * CARD_STEP
+	if int(q.demand) >= 0:
+		last_deal.treated = _treat_best(int(met[-1].faction), p)
 	_sync()
 	return true
+
+
+# ---------------------------------------------------------------- treated cards, port rules, growing parts
+# The user, 2026-12-26: "We need go add more interactive variety to the card game aspect like balatro", then of the
+# options "Lets do A B and E" (special parts, treated cards, planets with rules). The rules and numbers are Claude's,
+# tuned with tools/card_sim.gd. Each has a switch so the simulator can measure the game without it.
+static var TREATS_ON := true
+static var RULES_ON := true
+static var NEW_PARTS_ON := true
+static var TREAT_PORT := 0.03 # share of the cards dealt to planets' back rooms that carry a treatment ...
+static var TREAT_STATION := 0.15 # ... and to stations' (a crossroads: the place to look for them)
+const TREAT_ODDS := [Cards.GILD, Cards.GILD, Cards.WILD, Cards.WILD, Cards.VOLT]
+var _treat_rng := RandomNumberGenerator.new() # (its own draws, so the rest of a seed's galaxy is as it was)
+
+
+## A met order also treats the dearest plain card left in your hand: gilded by the throne, Ossuren and Nacre, made
+## wild by Vael and Karst. Returns its hand index, -1 none.
+func _treat_best(f: int, p: int) -> int:
+	if not TREATS_ON:
+		return -1
+	var best := -1
+	for i in hand.size():
+		if not Cards.is_joker(hand[i]) and Cards.treat(hand[i]) == 0 and (best < 0 or card_sell(p, hand[i]) > card_sell(p, hand[best])):
+			best = i
+	if best >= 0:
+		hand[best] = Cards.treated(hand[best], Cards.WILD if f == 1 or f == 2 else Cards.GILD)
+	return best
+
+
+## Which ports have a rule this run: one of the two ports in each unclaimed system, which rule by the seed, the kinds
+## spread evenly. So never a start, a seat, the Emperor's or a port near where a run begins, and the plain port of the
+## same system is always the next stop.
+func _set_rules() -> void:
+	port_rules.clear()
+	if not RULES_ON:
+		return
+	var r := RandomNumberGenerator.new()
+	r.seed = hash([rng.seed, "rules"])
+	var by := {}
+	for p in Data.markets():
+		var s := Data.planet_system(p)
+		if Data.start_faction(s) < 0 and not Data.imperial_system(s):
+			if not by.has(s):
+				by[s] = []
+			by[s].append(p)
+	var kinds: Array = []
+	for s in by:
+		if (by[s] as Array).size() < 2:
+			continue
+		if kinds.is_empty():
+			kinds = Cards.RULES.keys()
+		port_rules[by[s][r.randi() % by[s].size()]] = kinds.pop_at(r.randi() % kinds.size())
+
+
+## Port p's rule (a Cards.RULES id), "" none.
+func rule_at(p: int) -> String:
+	return String(port_rules.get(p, ""))
+
+
+## Can the "one" rule's card still be sold here (once a table)? True at every other port.
+func rule_ready(p: int) -> bool:
+	return rule_at(p) != "one" or not _rule_day.has(p) or float(_rule_day[p]) != table_day[p]
+
+
+func _grow(id: String) -> void:
+	if parts.has(id):
+		grown[id] = minf(float(grown.get(id, 0.0)) + float(Cards.GROW[id][0]), float(Cards.GROW[id][1]))
+
+
+## The growing parts after a sale: the ledger a step for each run, the streak a step for a sale all in sets, back to
+## nothing when a single card went.
+func _grow_sold(melds: Array) -> void:
+	var singles := false
+	for m: Dictionary in melds:
+		if String(m.kind) == "single":
+			singles = true
+		elif String(m.kind).begins_with("run"):
+			_grow("ledger")
+	if singles:
+		grown.erase("streak")
+	elif not melds.is_empty():
+		_grow("streak")
+
+
+## Moves the part in slot a to slot b (the others close up): slots count, left to right (Cards.meld, the relay).
+func move_part(a: int, b: int) -> void:
+	if a < 0 or a >= parts.size() or a == b:
+		return
+	var id: String = parts.pop_at(a)
+	parts.insert(clampi(b, 0, parts.size()), id)
 
 
 ## Consumes a spice card from the hand into the tank (the user, 2026-12-23: "The fuel gauge should be a little bubble
@@ -433,6 +567,7 @@ func consume_spice(i: int) -> float:
 	hand_from.remove_at(i)
 	destroyed += 1
 	spice_used += 1
+	_grow("furnace")
 	_sync()
 	return add
 
@@ -478,6 +613,8 @@ func offers(p: int) -> Array[String]:
 			continue
 		if row.has("faction") and Data.planet_faction(p) != int(row.faction):
 			continue
+		if row.has("new") and not NEW_PARTS_ON:
+			continue
 		pool.append(id)
 	var r := RandomNumberGenerator.new()
 	r.seed = hash([rng.seed, p, int(day) / OFFER_DAYS])
@@ -494,8 +631,18 @@ func buy_part(p: int, id: String) -> bool:
 	if not can_buy_part(p, id):
 		return false
 	gold -= part_price(id)
-	parts.append(id)
+	fit_part(id)
 	return true
+
+
+## Fits a part in the next slot; one that adds goes left of those that multiply, so a new part is never placed badly (you
+## can move it: move_part).
+func fit_part(id: String) -> void:
+	var at := parts.size()
+	if Cards.ADDS.has(id):
+		while at > 0 and Cards.COPIED.has(parts[at - 1]) and not Cards.ADDS.has(parts[at - 1]):
+			at -= 1
+	parts.insert(at, id)
 
 
 ## Sells a fitted part back (any port) for PART_BACK of its price. Returns the gold.
@@ -503,16 +650,22 @@ func sell_part(id: String) -> int:
 	if not parts.has(id):
 		return 0
 	parts.erase(id)
+	grown.erase(id)
 	var back := roundi(int(Cards.PARTS[id].price) * PART_BACK)
 	gold += back
 	return back
 
 
-## The fitted parts as Cards.meld reads them.
+## The fitted parts as Cards.meld reads them: flags by id for those that change what makes a set or what is paid, and
+## line, the parts with a step in the sum in slot order: [the part shown, what it does, its amount]. A relay stands in
+## the line as the part to its right.
 func mods() -> Dictionary:
 	var m := {}
 	var charters: Array = []
-	for id in parts:
+	var line: Array = []
+	for k in parts.size():
+		var id := parts[k]
+		var as_ := relayed(k)
 		match id:
 			"fence":
 				m.fence = Cards.FENCE_K
@@ -522,16 +675,53 @@ func mods() -> Dictionary:
 				m.berths = Cards.BERTH_ADD * space()
 			"patron":
 				m.patron = Cards.PATRON_K
-			"wheel", "collector", "mirror", "mill", "reliquary":
+			"wheel", "collector", "mirror", "mill", "reliquary", "gap", "ballast", "shill":
 				m[id] = true
 			_:
 				if id.begins_with("charter_"):
 					charters.append(int(id.substr(8)))
+		if as_ != "":
+			line.append([id, as_, part_amount(as_)])
+			if as_ == "hoard":
+				m.kept_line = true
 	if not charters.is_empty():
 		m.charters = charters
+	m.line = line
 	if my_trait() == "patron" and not m.has("patron"):
 		m.patron = NACRE_WANT_K
 	return m
+
+
+## What the part in slot k does in the sum: itself, for a relay the part to its right (through other relays); "" for a
+## part with no step of its own (or a relay beside one, or beside nothing).
+func relayed(k: int) -> String:
+	while k < parts.size() and parts[k] == "relay":
+		k += 1
+	return parts[k] if k < parts.size() and Cards.COPIED.has(parts[k]) else ""
+
+
+## A part's amount now: what it adds, or multiplies by.
+func part_amount(id: String) -> float:
+	match id:
+		"fence":
+			return Cards.FENCE_K
+		"broker":
+			return Cards.BROKER_ADD
+		"berths":
+			return Cards.BERTH_ADD * space()
+		"reliquary":
+			return 0.5
+		"mill":
+			return 1.5
+		"trio":
+			return Cards.TRIO_K
+		"finisher":
+			return Cards.FINISH_ADD
+		"hoard":
+			return Cards.HOARD_ADD * hand.size()
+		"ledger", "streak", "furnace":
+			return float(grown.get(id, 0.0))
+	return 1.3 if id.begins_with("charter_") else 0.0
 
 
 # ---------------------------------------------------------------- great-house demands
@@ -665,7 +855,7 @@ func toward(d: Dictionary, extra := -1) -> float:
 		"flush":
 			need = 4
 			for c in cs:
-				best += 1 if not Cards.is_joker(c) and Cards.suit(c) == int(d.faction) else 0
+				best += 1 if not Cards.is_joker(c) and Cards.is_suit(c, int(d.faction)) else 0
 		"run":
 			need = 4
 			var have := {}
@@ -721,7 +911,7 @@ static func _meets(d: Dictionary, kind: String, cs: Array) -> bool:
 			if not kind.begins_with("flush"):
 				return false
 			for c in cs:
-				if not Cards.is_joker(c) and Cards.suit(c) != int(d.faction):
+				if not Cards.is_joker(c) and not Cards.is_suit(c, int(d.faction)):
 					return false
 			return true
 		"spices":
@@ -1672,7 +1862,7 @@ func take_bribe() -> String:
 			_sync()
 		"part":
 			if parts.size() < part_slots():
-				parts.append(String(g.id))
+				fit_part(String(g.id))
 			else:
 				gold += int(Cards.PARTS[String(g.id)].price) / 2
 		"system":
@@ -1914,6 +2104,13 @@ func _deal() -> void:
 				if Data.is_spice(Cards.good(c)) and _spice_world(at) and Data.spice_source(Cards.good(c)) != at and rng.randf() > SPICE_OTHER_K:
 					continue # (a spice world's other spices only now and then: the rest are not in this run's deck)
 				stocks[at].append(c)
+	_treat_rng.seed = hash([rng.seed, "treats"])
+	if TREATS_ON:
+		for p in ports: # (a few of the cards dealt out carry a treatment, for good: Cards.treated)
+			var share := TREAT_STATION if Data.is_station(p) else TREAT_PORT
+			for j in stocks[p].size():
+				if _treat_rng.randf() < share:
+					stocks[p][j] = Cards.treated(stocks[p][j], TREAT_ODDS[_treat_rng.randi() % TREAT_ODDS.size()])
 	for p in ports:
 		table_day[p] = -float(p % RESTOCK_DAYS) # staggered, so ports don't all restock on one day
 		_lay(p)

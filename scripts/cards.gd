@@ -77,6 +77,17 @@ const PARTS := {
 	"broker": {"name": "Broker", "say": "+0.5 on every set", "price": 9000, "tier": 2},
 	"mill": {"name": "Spice Mill", "say": "Sets of spices x1.5", "price": 12000, "tier": 3},
 	"reliquary": {"name": "Reliquary", "say": "+0.5 on a set for each 10 in it", "price": 14000, "tier": 3},
+	# the special parts (the user, 2026-12-26: "Lets do A B and E", A: "parts that grow or change how you play"); names and numbers Claude's
+	"ledger": {"name": "Long Ledger", "say": "+0.1 on every set for each run you've sold", "price": 6000, "tier": 1, "new": true},
+	"streak": {"name": "Clean Streak", "say": "+0.15 a sale in a row with no single card", "price": 5000, "tier": 1, "new": true},
+	"furnace": {"name": "Hungry Furnace", "say": "+0.2 on every set for each spice you've burned", "price": 5000, "tier": 1, "new": true},
+	"ballast": {"name": "Low Ballast", "say": "2 to 5 pay x3", "price": 4000, "tier": 1, "new": true},
+	"trio": {"name": "Third Key", "say": "Sell exactly 3 cards: x1.4", "price": 7000, "tier": 2, "new": true},
+	"hoard": {"name": "Cold Vault", "say": "+0.1 on sets for each card you keep", "price": 7000, "tier": 2, "new": true},
+	"finisher": {"name": "Finisher", "say": "+0.5 on a set for each treated card in it", "price": 8000, "tier": 2, "new": true},
+	"gap": {"name": "Gap Bridge", "say": "Runs may skip one rank", "price": 9000, "tier": 2, "new": true},
+	"relay": {"name": "Relay", "say": "Copies the part to its right", "price": 12000, "tier": 2, "new": true},
+	"shill": {"name": "Shill", "say": "Sets with the planet's cards pay in full", "price": 20000, "tier": 3, "new": true},
 	"mirror": {"name": "Twin Mirror", "say": "Pairs pay as three of a kind", "price": 18000, "tier": 3},
 	"patron": {"name": "Patron's Ear", "say": "Wants pay x3", "price": 25000, "tier": 3},
 }
@@ -86,22 +97,91 @@ const BERTH_ADD := 0.25 # (hands of 7 to 10: empty berths are scarce)
 const HAGGLE_K := 0.85
 const FEEDER_K := 1.5
 const PATRON_K := 3.0
+const TRIO_K := 1.4
+const HOARD_ADD := 0.1
+const FINISH_ADD := 0.5
+const BALLAST_K := 3.0
+const BALLAST_TO := 5 # the highest rank the ballast lifts
+const GROW := {"ledger": [0.1, 2.0], "streak": [0.15, 1.5], "furnace": [0.2, 2.0]} # a growing part: what each step adds, and its most (RunState.grown)
+const ADDS := ["ledger", "streak", "furnace", "hoard", "finisher", "broker", "berths", "reliquary"] # parts that add to a set (put left of those that multiply)
+const COPIED := ["ledger", "streak", "furnace", "hoard", "finisher", "broker", "berths", "reliquary", "trio", "fence", "mill",
+	"charter_0", "charter_1", "charter_2", "charter_3"] # parts a relay can copy: those with a step of their own in the sum
+
+## Treated cards (the user, 2026-12-26: "Lets do A B and E", B: a lasting change to one card, seen on it: "Gilded pays
+## extra, Wild counts as any faction, Volatile pays triple but may burn up when sold"). A treatment is kept IN the card's
+## id: id = kind (0-52) + 64 x treatment, so a hand, a table, a back room, a tow, a trader's hand or a book of loose
+## cards (all plain lists of ids) carries it with no change of theirs. Read an id only through the functions below, never
+## with % 13 or / 13. Numbers Claude's.
+const GILD := 1
+const WILD := 2
+const VOLT := 3
+const TREATS := ["", "Gilded", "Wild", "Volatile"]
+const TREAT_SAY := ["", "Pays x1.5", "Any house", "Pays x3, 1 in 4 burns"]
+const TREAT_PAY := [1.0, 1.5, 1.0, 3.0] # its sale value x this
+const TREAT_COST := [1.0, 1.25, 1.3, 1.8] # its price on a table x this
+const TREAT_WORTH := [1.0, 1.5, 1.1, 2.25] # what it counts for in what you are worth (a volatile card's average)
+const BURN_CHANCE := 0.25 # a volatile card burns when sold: it pays nothing and is gone
+
+## Port rules (the user's E: "some ports twist the deal"): at most one a port, fixed for a run (RunState.port_rules).
+## Each bars something and pays more for the rest. "say" is the line shown, "short" the mark on the chart. Claude's.
+const RULES := {
+	"no_pairs": {"say": "No pairs. Other sets x1.5", "short": "x1.5"},
+	"one": {"say": "One card only, at x5", "short": "x5"},
+	"own": {"say": "Its cards won't join. Your sets x1.4", "short": "x1.4"},
+	"low": {"say": "2 to 6 pay x2.5, spices half", "short": "x2.5"},
+	"five": {"say": "Only sets of five, at x2", "short": "x2"},
+}
+const RULE_K := {"no_pairs": 1.5, "one": 5.0, "own": 1.4, "low": 2.5, "five": 2.0}
+const RULE_LOW_TO := 6
+const RULE_LOW_FACES := 0.5
 
 
 static func part_name(id: String) -> String:
 	return String(PARTS[id]["name"]) if PARTS.has(id) else id
 
 
+## The card without its treatment (0-51, JOKER).
+static func plain(c: int) -> int:
+	return c & 63
+
+
+## Its treatment: 0 none, GILD, WILD, VOLT.
+static func treat(c: int) -> int:
+	return c >> 6 if c >= 64 else 0
+
+
+static func treated(c: int, t: int) -> int:
+	return (c & 63) + 64 * t if c & 63 < JOKER else c
+
+
 static func suit(c: int) -> int:
-	return -1 if c >= JOKER else c / 13
+	return -1 if c & 63 >= JOKER else (c & 63) / 13
 
 
 static func rank(c: int) -> int:
-	return 0 if c >= JOKER else c % 13 + 2
+	return 0 if c & 63 >= JOKER else (c & 63) % 13 + 2
 
 
 static func is_joker(c: int) -> bool:
-	return c >= JOKER
+	return c & 63 == JOKER
+
+
+## Does card c count as suit s? A wild card counts as any.
+static func is_suit(c: int, s: int) -> bool:
+	return suit(c) == s or treat(c) == WILD
+
+
+## The one suit all these cards (no jokers) count as: 0-3, 4 when every one is wild (any suit), -1 none.
+static func one_suit_of(cs: Array) -> int:
+	var s := 4
+	for c: int in cs:
+		if c >> 6 != WILD:
+			var k := (c & 63) / 13
+			if s == 4:
+				s = k
+			elif s != k:
+				return -1
+	return s
 
 
 static func make(s: int, r: int) -> int:
@@ -109,16 +189,16 @@ static func make(s: int, r: int) -> int:
 
 
 static func label(c: int) -> String:
-	return "Joker" if c >= JOKER else RANKS[c % 13]
+	return "Joker" if c & 63 >= JOKER else RANKS[(c & 63) % 13]
 
 
 static func name_of(c: int) -> String:
-	return "Contraband" if c >= JOKER else String(Data.GOODS[good(c)]["name"])
+	return "Contraband" if c & 63 >= JOKER else String(Data.GOODS[good(c)]["name"])
 
 
 ## The good (Data.GOODS) card c is: its rank's commodity. A joker wears no good (-1).
 static func good(c: int) -> int:
-	return -1 if c >= JOKER else int(RANK_GOOD[c % 13])
+	return -1 if c & 63 >= JOKER else int(RANK_GOOD[(c & 63) % 13])
 
 
 static func rank_of_good(g: int) -> int:
@@ -128,12 +208,12 @@ static func rank_of_good(g: int) -> int:
 
 ## A card's worth at the base price (before a port's lean).
 static func base_value(c: int) -> float:
-	return 0.0 if c >= JOKER else Data.good_base(good(c)) * LOT
+	return 0.0 if c & 63 >= JOKER else Data.good_base(good(c)) * LOT * float(TREAT_WORTH[treat(c)])
 
 
 ## Tank units a card burns for (RunState.burn_card): only the spices, the face cards J, Q, K (Data.fuel_per).
 static func fuel_of(c: int) -> float:
-	if c >= JOKER:
+	if c & 63 >= JOKER:
 		return 0.0
 	return Data.fuel_per(good(c))
 
@@ -186,6 +266,9 @@ static func want_text(w: Dictionary) -> String:
 ## multiplies. A joker counts as the mean of the others.
 ## own_n: the first own_n cards are yours, the rest lie on the port's table (sell_with: they count for the kind and
 ## the want, and are not sold or paid for); -1 all yours. base is your cards' worth only.
+## mods: RunState.mods() (and what quote adds: given, kept, rule). mods.line is the fitted parts with a step in the sum, in
+## slot order: each does its step in its turn, so a part that adds is worth more left of one that multiplies.
+## The result's vals: what each of your cards adds to base, in cs' order (they sum to base: the screen counts them in).
 static func meld(cs: Array, vals: Array, want_: Dictionary, mods := {}, own_n := -1) -> Dictionary:
 	var n := cs.size()
 	if own_n < 0:
@@ -203,18 +286,22 @@ static func meld(cs: Array, vals: Array, want_: Dictionary, mods := {}, own_n :=
 			else:
 				return {} # (a joker on a table joins nothing)
 		else:
+			var kv := float(vals[k]) * _card_k(cs[k], mods)
 			nat.append(cs[k])
-			all_sum += float(vals[k])
+			all_sum += kv
 			if k < own_n:
-				sum += float(vals[k])
+				sum += kv
 	if nat.is_empty():
 		return {}
 	var base := roundi(sum + js * all_sum / nat.size())
-	var one_suit := true
+	var the_suit := one_suit_of(nat)
+	var one_suit := the_suit >= 0
 	var faces := true
 	var counts := {}
+	var treats := 0
+	var rule := String(mods.get("rule", ""))
 	for c in nat:
-		one_suit = one_suit and suit(c) == suit(nat[0])
+		treats += 1 if c >= 64 else 0
 		faces = faces and rank(c) >= FACE_RANK
 		counts[rank(c)] = int(counts.get(rank(c), 0)) + 1
 	var relics := int(counts.get(10, 0)) # (Relics are the 10s now)
@@ -233,12 +320,21 @@ static func meld(cs: Array, vals: Array, want_: Dictionary, mods := {}, own_n :=
 		var rs: Array = counts.keys()
 		rs.sort()
 		var low_ace := mods.has("wheel") and counts.has(14)
-		if int(rs[-1]) - int(rs[0]) <= n - 1 or (low_ace and int(rs[-2] if rs.size() > 1 else 1) - 1 <= n - 1):
+		var span := n if mods.has("gap") else n - 1 # (the gap bridge: one rank may be missing)
+		if int(rs[-1]) - int(rs[0]) <= span or (low_ace and int(rs[-2] if rs.size() > 1 else 1) - 1 <= span):
 			cands.append("run%d" % n)
 	if (n >= 4 or (n == 3 and mods.has("collector"))) and one_suit:
 		cands.append("flush%d" % n)
 	if n == 4 and counts.size() == 4 and counts.has(11) and counts.has(12) and counts.has(13) and counts.has(14):
 		cands.append("court") # all four spices
+	if rule == "no_pairs":
+		cands.erase("pair")
+		cands.erase("two_pair")
+	elif rule == "five" and n < 5:
+		cands = ["single"] if n == 1 else []
+	if cands.is_empty():
+		return {}
+	var line: Array = mods.line if mods.has("line") else _line_of(mods)
 	var best := {}
 	for kind in cands:
 		var row: Array = KINDS[kind]
@@ -248,36 +344,48 @@ static func meld(cs: Array, vals: Array, want_: Dictionary, mods := {}, own_n :=
 			m *= SUITED_K
 			label_ = "Straight flush" if n == 5 else "%s, one house" % label_
 		var steps: Array = [[label_, "=", m]]
-		if kind == "single" and mods.has("fence"):
-			steps.append([part_name("fence"), "x", float(mods.fence)])
-			m *= float(mods.fence)
 		if mods.has("haul") and (kind == "single" or kind == "pair"):
 			steps.append(["Ossuren", "x", float(mods.haul)])
 			m *= float(mods.haul)
 		if kind == "pair" and mods.has("mirror"):
 			m = 1.0 + (float(KINDS.three[0]) - 1.0) * KIND_K
 			steps.append([part_name("mirror"), "=", m])
-		if kind != "single":
-			if mods.has("broker"):
-				steps.append([part_name("broker"), "+", float(mods.broker)])
-				m += float(mods.broker)
-			if mods.has("berths") and float(mods.berths) > 0.0:
-				steps.append([part_name("berths"), "+", float(mods.berths)])
-				m += float(mods.berths)
-			if mods.has("reliquary") and relics > 0:
-				steps.append([part_name("reliquary"), "+", 0.5 * relics])
-				m += 0.5 * relics
-			if mods.has("mill") and faces:
-				steps.append([part_name("mill"), "x", 1.5])
-				m *= 1.5
-		if one_suit and (mods.get("charters", []) as Array).has(suit(nat[0])):
-			steps.append([part_name("charter_%d" % suit(nat[0])), "x", 1.3])
-			m *= 1.3
+		for e: Array in line: # (the fitted parts, slot by slot: [the part shown, what it does, its amount])
+			var add := 0.0
+			var by := 1.0
+			var set_: bool = String(kind) != "single"
+			match String(e[1]):
+				"broker", "berths", "hoard", "ledger", "streak", "furnace":
+					add = float(e[2]) if set_ else 0.0
+				"reliquary":
+					add = float(e[2]) * relics if set_ else 0.0
+				"finisher":
+					add = float(e[2]) * treats if set_ else 0.0
+				"fence":
+					by = 1.0 if set_ else float(e[2])
+				"mill":
+					by = float(e[2]) if set_ and faces else 1.0
+				"trio":
+					by = float(e[2]) if int(mods.get("given", n)) == 3 else 1.0
+				"charter_0", "charter_1", "charter_2", "charter_3":
+					by = float(e[2]) if the_suit == 4 or the_suit == int(String(e[1]).substr(8)) else 1.0
+			if add > 0.0:
+				steps.append([part_name(e[0]), "+", add])
+				m += add
+			elif by != 1.0:
+				steps.append([part_name(e[0]), "x", by])
+				m *= by
+		if kind != "single" and rule in ["no_pairs", "own", "five"]:
+			steps.append([RULE_STEP, "x", float(RULE_K[rule])])
+			m *= float(RULE_K[rule])
+		elif rule == "one":
+			steps.append([RULE_STEP, "x", float(RULE_K[rule])])
+			m *= float(RULE_K[rule])
 		var wanted := false
 		if n >= 2:
 			match String(want_.get("kind", "")):
 				"suit":
-					wanted = one_suit and suit(nat[0]) == int(want_.suit)
+					wanted = the_suit == 4 or the_suit == int(want_.suit)
 				"rank":
 					wanted = counts.has(int(want_.rank))
 				"runs", "sets":
@@ -288,7 +396,7 @@ static func meld(cs: Array, vals: Array, want_: Dictionary, mods := {}, own_n :=
 			var wk := float(mods.get("patron", WANT_K))
 			steps.append(["Wanted here", "x", wk])
 			m *= wk
-		if own_n < n and TABLE_POW > 0.0: # (cards off the table: the set's bonus is shared by all its cards, you are paid your cards' share)
+		if own_n < n and TABLE_POW > 0.0 and not mods.has("shill"): # (cards off the table: the set's bonus is shared by all its cards, you are paid your cards' share)
 			var share := pow(float(own_n) / n, TABLE_POW)
 			var m2 := 1.0 + (m - 1.0) * share
 			steps.append(["Your share", "x", m2 / m])
@@ -296,7 +404,50 @@ static func meld(cs: Array, vals: Array, want_: Dictionary, mods := {}, own_n :=
 		var g := roundi(base * m)
 		if best.is_empty() or g > int(best.gold):
 			best = {"kind": kind, "base": base, "mult": m, "gold": g, "wanted": wanted, "steps": steps}
+	if not best.is_empty():
+		var each: Array = [] # (rounded so they sum to base)
+		var run := 0.0
+		var had := 0
+		for k in own_n:
+			run += all_sum / nat.size() if is_joker(cs[k]) else float(vals[k]) * _card_k(cs[k], mods)
+			each.append(roundi(run) - had)
+			had = roundi(run)
+		if had != base:
+			each[-1] = int(each[-1]) + base - had
+		best.vals = each
 	return best
+
+
+const RULE_STEP := "The rule here" # the step's label for a port's rule
+
+
+## What a card's value is multiplied by before any set: the ballast's low cards, the "low" rule's.
+static func _card_k(c: int, mods: Dictionary) -> float:
+	var k := 1.0
+	var r := (c & 63) % 13 + 2
+	if mods.has("ballast") and r <= BALLAST_TO:
+		k *= BALLAST_K
+	if String(mods.get("rule", "")) == "low":
+		if r <= RULE_LOW_TO:
+			k *= float(RULE_K.low)
+		elif r >= FACE_RANK:
+			k *= RULE_LOW_FACES
+	return k
+
+
+## The parts' steps for mods written by hand (no "line"): the order they had before slots counted.
+static func _line_of(mods: Dictionary) -> Array:
+	var out: Array = []
+	for id in ["fence", "broker", "berths"]:
+		if mods.has(id):
+			out.append([id, id, float(mods[id])])
+	if mods.has("reliquary"):
+		out.append(["reliquary", "reliquary", 0.5])
+	if mods.has("mill"):
+		out.append(["mill", "mill", 1.5])
+	for s in mods.get("charters", []):
+		out.append(["charter_%d" % int(s), "charter_%d" % int(s), 1.3])
+	return out
 
 
 ## The best way to sell these cards at once: {gold, melds: [{cards (indices into cs), table (indices into tcs), kind,
@@ -306,11 +457,30 @@ static func meld(cs: Array, vals: Array, want_: Dictionary, mods := {}, own_n :=
 ## in Hold'em): a set has at least one of your cards and five at most, each table card joins one set at most, and
 ## only your cards are paid for (meld's own_n). Without tcs it is the old search over your cards alone.
 static func partition(cs: Array, vals: Array, want_: Dictionary, mods := {}, tcs := [], tvals := []) -> Dictionary:
+	if String(mods.get("rule", "")) == "one":
+		return _one(cs, vals, mods)
 	if not tcs.is_empty():
 		return _joint(cs, vals, tcs, tvals, want_, mods)
 	if cs.size() <= EXACT_UP_TO:
 		return _exact(cs, vals, want_, mods)
 	return _greedy(cs, vals, want_, mods)
+
+
+## The "one card" rule: the card that pays most, at the rule's multiplier; the others make nothing (RunState.quote refuses
+## a deal of more than one).
+static func _one(cs: Array, vals: Array, mods: Dictionary) -> Dictionary:
+	var out: Array = []
+	var best := {}
+	for k in cs.size():
+		var r := meld([cs[k]], [vals[k]], {}, mods)
+		if not r.is_empty() and (best.is_empty() or int(r.gold) > int(best.gold)):
+			r.cards = [k]
+			r.table = []
+			best = r
+	if best.is_empty():
+		return {"gold": 0, "melds": []}
+	out.append(best)
+	return {"gold": int(best.gold), "melds": out}
 
 
 static func _exact(cs: Array, vals: Array, want_: Dictionary, mods: Dictionary) -> Dictionary:
@@ -505,9 +675,11 @@ static func _joint_sets(pool: Array, n: int, mods: Dictionary) -> Array:
 		if not by_rank.has(rank(c)):
 			by_rank[rank(c)] = []
 		by_rank[rank(c)].append(k)
-		if not by_suit.has(suit(c)):
-			by_suit[suit(c)] = []
-		by_suit[suit(c)].append(k)
+		for s in 4:
+			if is_suit(c, s):
+				if not by_suit.has(s):
+					by_suit[s] = []
+				by_suit[s].append(k)
 	var add := func(idx: Array) -> void:
 		var m := 0
 		var mine := false
@@ -542,6 +714,10 @@ static func _joint_sets(pool: Array, n: int, mods: Dictionary) -> Array:
 	for L in range(3, 6):
 		for lo in range(2, 16 - L):
 			lines.append(range(lo, lo + L))
+		if mods.has("gap"): # (one rank missing inside)
+			for lo in range(2, 15 - L):
+				for skip in range(1, L):
+					lines.append(range(lo, lo + skip) + range(lo + skip + 1, lo + L + 1))
 		if mods.has("wheel"):
 			lines.append([14] + range(2, L + 1))
 	lines.append([11, 12, 13, 14]) # (the four spices, also a run of four)
@@ -637,9 +813,11 @@ static func _likely(cs: Array, vals: Array, left: Array) -> Array:
 		if not by_rank.has(rank(c)):
 			by_rank[rank(c)] = []
 		by_rank[rank(c)].append(k)
-		if not by_suit.has(suit(c)):
-			by_suit[suit(c)] = []
-		by_suit[suit(c)].append(k)
+		for s in 4:
+			if is_suit(c, s):
+				if not by_suit.has(s):
+					by_suit[s] = []
+				by_suit[s].append(k)
 	var dear := func(a: int, b: int) -> bool: return float(vals[a]) > float(vals[b])
 	var groups: Array = []
 	for r in by_rank:
@@ -671,7 +849,7 @@ static func _likely(cs: Array, vals: Array, left: Array) -> Array:
 				for r in range(start, start + n):
 					var pickk := -1
 					for k: int in by_rank.get(r, []):
-						if one_suit >= 0 and suit(cs[k]) != one_suit:
+						if one_suit >= 0 and not is_suit(cs[k], one_suit):
 							continue
 						if pickk < 0 or float(vals[k]) > float(vals[pickk]):
 							pickk = k
@@ -697,7 +875,7 @@ static func completes(hand: Array, c: int) -> String:
 			continue
 		if rank(h) == rank(c):
 			same_rank += 1
-		if suit(h) == suit(c):
+		if suit(h) == suit(c) or treat(h) == WILD or treat(c) == WILD:
 			same_suit += 1
 		ranks[rank(h)] = true
 	if same_rank >= 2:
