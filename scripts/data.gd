@@ -1002,6 +1002,15 @@ static func grade(g: int) -> int:
 
 ## The planet spice grade g is made on (-1 if none).
 static func spice_source(g: int) -> int:
+	if not _spice_from.has(g):
+		_spice_from[g] = _spice_source(g)
+	return _spice_from[g]
+
+
+static var _spice_from := {}
+
+
+static func _spice_source(g: int) -> int:
 	var named := String(GOODS[g].get("from", ""))
 	for i in PLANETS.size():
 		if String(PLANETS[i]["name"]) == named:
@@ -1310,7 +1319,13 @@ static func stock(p: int) -> Array[int]:
 
 
 static func sells(p: int, g: int) -> bool:
-	return p >= 0 and (p < PLANETS.size() or is_station(p)) and g in stock(p)
+	return p >= 0 and (p < PLANETS.size() or is_station(p)) and g in (STATION_STOCK if p >= PLANETS.size() else _stock_of(p))
+
+
+static func _stock_of(p: int) -> Array: # (stock without a copy, to look in)
+	if _stock.size() != PLANETS.size():
+		_build_stock()
+	return _stock[p]
 
 
 static func port_dev(p: int) -> int:
