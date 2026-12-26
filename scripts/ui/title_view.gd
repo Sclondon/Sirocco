@@ -39,9 +39,9 @@ var drift := 1.0 # the slow camera drift's size
 var sun_energy := 1.4 # a title-only light along the star's rays (the omni light alone left the day side dim), faded out on the glide
 
 ## The title is drawn from every world but these: maps too soft to stand this close to (the small moons, Mercury, Tolt,
-## Gorse, Scree), Venus (blank from here), and the throne's system (the black hole turns its sky white behind the name).
+## Gorse, Scree), Venus (blank from here), and the throne's system and Tamar (the galaxy's heart turns their sky pale behind the name).
 const LEFT_OUT: Array[String] = ["Mercury", "Moon", "Io", "Europa", "Ganymede", "Callisto", "Sennet", "Pell", "Sleet", "Tolt",
-	"Gorse", "Scree", "Venus", "Aurel", "Regalia", "Crest", "Bastion"]
+	"Gorse", "Scree", "Venus", "Aurel", "Regalia", "Crest", "Bastion", "Tamar"]
 const LAST_PATH := "user://title.cfg" # the last world shown, so it is never the same one twice running
 
 var main: Main
