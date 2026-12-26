@@ -224,6 +224,16 @@ func _ready() -> void:
 	show_title()
 	if bot:
 		start_run()
+	_title_drawn()
+
+
+## Tells the page (web/shell.html) the title is on the screen: it fades its loading screen out.
+func _title_drawn() -> void:
+	if not OS.has_feature("web"):
+		return
+	for i in 3:
+		await RenderingServer.frame_post_draw
+	JavaScriptBridge.eval("window.siroccoDrawn && window.siroccoDrawn()", true)
 
 
 # ---------------------------------------------------------------- setup
