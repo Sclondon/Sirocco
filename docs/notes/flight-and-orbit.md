@@ -107,7 +107,31 @@ stays on the plane. `_push_out` leaves the ship's y alone while
 **Now (checked in the code 2026-12-24):** at a wheel station the ship docks at the station itself
 (`scripts/station_dock.gd`), not by the planet's drop: see `highliners-and-stations.md`.
 
-**The ship's size runs on one curve from the ground to space** (the user, 2026-12-22: "you should get smaller
+**Now (2026-12-26): the landing is watched from space, and the ship shrinks to nothing over the planet's face.** This
+replaces the drop, dust, spot light, cloud streaks and counter-roll described below. The user, in order: "The landing
+animation is bad"; "The ship needs to properly shrink away and is flipped the wrong way"; "No scaling it down is fine but
+it stops shrinking and doesn't look like its "descending" it just flies in to the sphere and get a little smaller"; "No,
+it should not even touch the "ground" we're viewing from space so itd be way too tiny to see it actually land". They also
+turned down a nose-over dive to a touchdown.
+- What was wrong (filmed on Ochre, 390x844): 65 px for the first second, then a slide to the side (0.50 to 0.82 of the
+  width) as the camera left for the docked view, then stuck at 2.7 px from 0.9 of the landing (FlightScale's landed size)
+  and hidden with a pop a second later. The flip: PortView turned the ship's model back against the camera's roll, so it
+  stayed upright on screen under a planet overhead, its back to the ground.
+- Now: `PortView.land_place` makes one camera move from the chase view to the docked view, rolling half round about the
+  ship as it goes; the ship is not turned back, so ship and planet turn together and its belly faces the planet all the
+  way. The ship's place is set in the picture, a straight line to a spot inside the planet's edge (`LAND_IN`), and Main
+  puts it there at a falling height, its size on screen `Main.land_size()`: 1 to 0, no floor. Gone at `LAND_GONE` 0.94 of
+  `land_time` and not drawn while docked (`_land_fade` 0). Heat glow of the ship's own size on worlds with air. Gas
+  giants: the same, vanishing in the cloud tops. The towed cards fade out at once. The lift-off is the same backwards. A
+  tap skips either, and the view eases on from where it was.
+- On a very small moon (radius 9) the orbiting ship is already past the moon's edge in the picture; it comes in over the
+  face half way through and vanishes there.
+- Other ships that dock (`lanes.gd`, `FlightScale.k`) are unchanged: they still go down to `surface_k` 0.06 and are taken
+  to nothing over the last tenth.
+- See it: `tools/port_view_shots.gd --at=Ochre --ease --film=1` prints the ship's size on screen per frame; `--skip` taps.
+How it moves, the curve and the numbers are Claude's.
+
+**Before that:** **The ship's size runs on one curve from the ground to space** (the user, 2026-12-22: "you should get smaller
 when you go into orbit mode", then "a leaving the planet animation where the ships grow from tiny size, and a
 atmosphere entry one where they get small and land"): `FlightScale.k(stage)` (`scripts/flight_scale.gd`; stage 0
 on the ground, 1 riding an orbit, 2 open space), `surface_k` 0.06 and `orbit_k` 0.5, shared with other ships
