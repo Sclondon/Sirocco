@@ -3253,7 +3253,7 @@ class _Fitted extends Control:
 	var ex: TradeExchange
 
 	func _draw() -> void:
-		if ex == null or not ex.desk_on or not ex.stacked or ex.port == null or ex.port.main == null or ex.port.main.run == null:
+		if ex == null or not ex.desk_on or ex.port == null or ex.port.main == null or ex.port.main.run == null:
 			return
 		var parts: Array = ex._run().parts
 		if parts.is_empty():
@@ -3263,10 +3263,12 @@ class _Fitted extends Control:
 		var gap := ex._crest_gap.get_global_rect()
 		var c := Vector2(gap.get_center().x, gap.end.y + 4.0 * u)
 		var left := ceili(parts.size() / 2.0)
+		if not ex.stacked: # (sideways: in one row in the open space over the desk)
+			c = get_viewport().get_visible_rect().size * Vector2(0.81, 0.68)
 		var now := Time.get_ticks_msec()
 		var k0 := inv.get_scale().x * u
 		for k in parts.size():
-			var x := -(FROM + (left - 1 - k) * STEP) if k < left else FROM + (k - left) * STEP
+			var x := (k - (parts.size() - 1) * 0.5) * STEP if not ex.stacked else (-(FROM + (left - 1 - k) * STEP) if k < left else FROM + (k - left) * STEP)
 			var id := String(parts[k])
 			var lit := 0.0
 			if ex._lit_parts.has(id):

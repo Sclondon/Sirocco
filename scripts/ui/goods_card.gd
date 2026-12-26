@@ -539,24 +539,30 @@ func _draw() -> void:
 const LEAF := Color(1.0, 0.84, 0.42) # gold leaf
 
 
-## Two slanting bands of leaf over the face (under the frame's lines): light thrown off gold.
+## Gold leaf over the whole face, art and all (under the frame's lines, numeral and name): a warm wash, strongest at the
+## top left, and slanting bands of light with a bright middle. The rim alone was too easy to miss: a set's outline and the
+## hand's quiet marks are gold too.
 func _leaf(s: Vector2, dim: Color) -> void:
 	var k := s / Vector2(CARD)
 	var x0 := 9.0
 	var x1 := CARD.x - 9.0
-	for b: Array in [[70.0, 74.0, 0.42], [176.0, 26.0, 0.3], [318.0, 40.0, 0.24]]: # [middle at the left edge, half height, strength]
+	var g := Color(LEAF.r, LEAF.g, LEAF.b) * Color(dim.r, dim.g, dim.b)
+	var wash := PackedVector2Array([Vector2(x0, 9.0) * k, Vector2(x1, 9.0) * k, Vector2(x1, CARD.y - 9.0) * k, Vector2(x0, CARD.y - 9.0) * k])
+	draw_polygon(wash, PackedColorArray([Color(g, 0.42), Color(g, 0.2), Color(g, 0.36), Color(g, 0.18)]))
+	var top := func(v: float) -> float: return clampf(v, 9.0, CARD.y - 9.0)
+	var lift := 92.0
+	for b: Array in [[96.0, 46.0, 0.5, 0.75], [208.0, 22.0, 0.4, 0.6], [330.0, 34.0, 0.4, 0.55]]: # [middle at the left edge, half height, strength, its bright middle's]
 		var y: float = b[0]
-		var h: float = b[1]
-		var c := Color(LEAF.r, LEAF.g, LEAF.b, b[2]) * Color(dim.r, dim.g, dim.b, 1.0)
-		var e := Color(c, 0.0)
-		var lift := 92.0
-		var top := func(v: float) -> float: return clampf(v, 9.0, CARD.y - 9.0)
-		var pts := PackedVector2Array([Vector2(x0, top.call(y - h)), Vector2(x1, top.call(y - h - lift)), Vector2(x1, top.call(y - lift)), Vector2(x0, top.call(y)),
-			Vector2(x1, top.call(y + h - lift)), Vector2(x0, top.call(y + h))])
-		for i in pts.size():
-			pts[i] *= k
-		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), PackedInt32Array([0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5]), pts,
-			PackedColorArray([e, e, c, c, e, e]))
+		for part: Array in [[float(b[1]), float(b[2]), g], [float(b[1]) * 0.28, float(b[3]), g.lerp(Color.WHITE, 0.45)]]:
+			var h: float = part[0]
+			var c := Color(part[2], part[1])
+			var e := Color(c, 0.0)
+			var pts := PackedVector2Array([Vector2(x0, top.call(y - h)), Vector2(x1, top.call(y - h - lift)), Vector2(x1, top.call(y - lift)), Vector2(x0, top.call(y)),
+				Vector2(x1, top.call(y + h - lift)), Vector2(x0, top.call(y + h))])
+			for i in pts.size():
+				pts[i] *= k
+			RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), PackedInt32Array([0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5]), pts,
+				PackedColorArray([e, e, c, c, e, e]))
 
 
 ## The treated card's rim, just inside the card's edge: burnished gold catching the light at two corners; four houses'

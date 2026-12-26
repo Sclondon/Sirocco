@@ -28,10 +28,9 @@ symbol and rule below is Claude's. `tools/variety_check.gd` checks the rules, `t
   deal), Cold Vault (cards kept), Finisher (treated cards in the set), Low Ballast (2 to 5 pay x3), Gap Bridge (a run may
   miss one rank), Shill (no sharing with the planet's cards), Relay (does what the part to its right does).
 - **Slots count left to right.** `Cards.meld` walks `mods.line` in slot order, so a part that adds belongs left of one that
-  multiplies. `RunState.fit_part` puts a new adding part there by itself; `RunState.move_part(from, to)` moves one (no
-  screen for it here: the shipyard's). A relay copies only parts with a step of their own (`Cards.COPIED`); beside any
+  multiplies. `RunState.fit_part` puts a new adding part there by itself; `RunState.move_part(from, to)` moves one (a drag along the shipyard's slots). A relay copies only parts with a step of their own (`Cards.COPIED`); beside any
   other part, ship parts included, or beside nothing, it does nothing. The trade page shows the fitted parts either side
-  of the money (`TradeExchange._Fitted`): with the 3D desk on, the lip they used to stand on is covered.
+  of the money, sideways in a row over the desk (`TradeExchange._Fitted`): with the 3D desk on, the lip they used to stand on is covered.
 - **Decision: a treatment is part of the card's id** (Claude's pick). id = kind (0-52) + 64 x treatment. Why: every hand,
   table, back room, tow, trader's hand and book of loose cards is a plain list of ids, so all of them carry a treatment
   with no change. Card games usually give each card an object with its own fields, or pack fields into one number; objects
@@ -43,16 +42,22 @@ symbol and rule below is Claude's. `tools/variety_check.gd` checks the rules, `t
   the deck as dealt (3% at planets, 15% at stations, `TREAT_PORT`, `TREAT_STATION`), and a met order treats the dearest
   plain card left in your hand (gilded; wild from Vael and Karst). They cost more to buy (`TREAT_COST`).
 - **Looks**: a finish over the approved card (`GoodsCard.treat`, no shader, no picture). Gilded: burnished rim, gold numeral
-  and frame, bands of leaf. Wild and Volatile are placeholder rims until the user has seen the gilded one. Owed then: towed
+  and frame, and gold leaf over the whole face, art and all (the rim alone was too like a set's gold outline; the
+  coordinator's call, the user told, no answer yet). Wild and Volatile are placeholder rims until the user has seen the gilded one. Owed then: towed
   cards, `near_sets.gd` ghosts and demand cards show no treatment yet.
 - **Ports with a rule** (`Cards.RULES`, `RunState.port_rules`, fixed by the run's seed): one of the two ports in each
   unclaimed system, 11 of 53, so never a start, a seat, the Emperor's or the first port, and a plain port is always next
-  door. Each bars something and pays more for the rest. "One card only" takes one card until a fresh table. Lane traders
+  door. Each bars something and pays more for the rest. "One card" takes one card until a fresh table, at x5 but
+  never lifted past 2,000 (`Cards.ONE_MOST`; uncapped a Cerule paid 7,170) nor under its own worth. Lane traders
   ignore the rules. Shown (`RuleMark`) on the chart's card, at the head of the lore page, and by the name on the trade page,
   where it is said in words once on arrival and at a tap.
 - **Scoring** (`TradeExchange._start_build`): each card jumps and adds its worth, each part its step, the multiplier climbs
   beside the number, then the total lands. Quicker each time at one port and for long sums; a touch skips it.
-- **Measured** (`card_sim`, captain, 12 starts x 10 runs, day 20 / 40 / 85 / 150): without the three 4,580 / 5,605 /
+- **Measured with ship parts in** (2026-12-26, merged with the shipyard's work: one slot more on every hull, the captain
+  buying Shield Coil and Deep Hold; same 120 runs, day 20 / 40 / 85 / 150): 6,734 / 8,264 / 12,123 / 18,738; without the
+  three additions 6,352 / 8,354 / 12,546 / 19,459. So the three change little; the early lift over the lines below comes
+  with the shipyard's slot and Deep Hold (two cards more for 900). Fights by ship part: `tools/parts_fight.gd`, `ships.md`.
+- **Measured before that** (`card_sim`, captain, 12 starts x 10 runs, day 20 / 40 / 85 / 150): without the three 4,580 / 5,605 /
   9,774 / 16,013; with them 4,569 / 5,667 / 9,594 / 17,175; with one part slot fewer 4,569 / 5,672 / 10,329 / 16,898
   (without the three 4,571 / 5,622 / 9,906 / 16,167). Alone: parts 13,102 at day 150, treated cards 17,167, rules 16,641;
   the spread between runs is about that wide. (Cold Vault was +0.1 a card then.) What a build adds to the same 60 hands

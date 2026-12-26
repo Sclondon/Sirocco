@@ -3,10 +3,13 @@ extends SceneTree
 ## the lore page, played by fake touches, with checks (the value lands on the quote, a touch skips the scoring, a second
 ## card is refused at a one-card port).
 ## "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 --fixed-fps 30 -s res://tools/variety_shots.gd -- --out=<dir> [--clip]
+## --pages: only the stills of the trade and shipyard pages with six parts fitted, and the parts put in another order by
+## a drag along the shipyard's slots.
 ## --clip films one sale scoring and paying, frames at 30 fps into <out>/clip (under 5 s).
 
 var out := "user://variety_shots"
 var clip := false
+var pages := false
 var fails := 0
 var main: Main
 var port: PortUI
@@ -19,6 +22,8 @@ func _initialize() -> void:
 			out = a.substr(6)
 		elif a == "--clip":
 			clip = true
+		elif a == "--pages":
+			pages = true
 	DirAccess.make_dir_recursive_absolute(out + "/clip")
 	_run()
 
@@ -69,7 +74,7 @@ func _deal(cards: Array, table: Array, parts: Array, rule: String) -> void:
 	run.tables[port.planet] = table.duplicate()
 	run.used[port.planet] = {}
 	run.table_day[port.planet] = run.day
-	run.sated_until[port.planet] = 1e9
+	run.sated_until[port.planet] = run.day + 2.0 # (its want met: plain sums; the banner says 2 days)
 	run.demands.clear()
 	run.parts.assign(parts)
 	run.grown = {"ledger": 0.6}
@@ -106,6 +111,12 @@ func _run() -> void:
 	var run := main.run
 	run.gold = 5000
 	run.levels.hold = 1
+
+	if pages:
+		await _pages(c, tb)
+		print("FAILS %d" % fails)
+		quit()
+		return
 
 	# the finishes, and a rule said on arrival
 	await _deal([c.call(0, 8), c.call(0, 8, 1), c.call(1, 7), c.call(1, 7, 1), c.call(3, 13, 1), c.call(2, 9, 2), c.call(2, 4, 3)], tb, ["ledger", "relay", "trio"], "no_pairs")
@@ -179,7 +190,7 @@ func _run() -> void:
 	ex.undeal(0)
 	await _frames(40)
 	await _shot("one_card")
-	_check("... one goes, at x5", not ex._ok_b.disabled and int(ex._q.net) == run.sell_value(port.planet, 1) * 5)
+	_check("... one goes, up to the rule's most", not ex._ok_b.disabled and int(ex._q.net) == maxi(int(Cards.ONE_MOST), run.sell_value(port.planet, 1)), str(ex._q.net))
 	ex.clear()
 
 	# the chart's card and the lore page of a port with a rule
@@ -199,3 +210,50 @@ func _run() -> void:
 	await _shot("lore_rule")
 	print("FAILS %d" % fails)
 	quit()
+
+
+func _pages(c: Callable, tb: Array) -> void:
+	var run := main.run
+	run.kind = Data.hull_index("Barge") # (the most slots)
+	var six := ["ledger", "streak", "relay", "trio", "s_shield", "s_guns2"]
+	_check("a Barge has six slots", run.part_slots() == 6, str(run.part_slots()))
+	await _deal([c.call(0, 8), c.call(0, 8, 1), c.call(1, 7), c.call(1, 7, 1), c.call(3, 13, 1), c.call(2, 9, 2), c.call(2, 4, 3), c.call(1, 10), c.call(3, 5, 1)], tb, six, "no_pairs")
+	await _wait(TradeExchange.RULE_SAY + 0.5)
+	var tag := "%dx%d" % [DisplayServer.window_get_size().x, DisplayServer.window_get_size().y]
+	await _shot(tag + "_trade")
+	ex.deal_cards([0, 1])
+	ex._finish_build()
+	await _frames(20)
+	await _shot(tag + "_trade_set")
+	ex.clear()
+	port.show_tab(1)
+	await _wait(1.2)
+	await _shot(tag + "_shipyard")
+	var page: YardDesk = port._yards[0]
+	var at := page.slot_spots()
+	var seen: Rect2 = page.get_global_transform_with_canvas().affine_inverse() * root.get_visible_rect()
+	_check("six slots stand on the screen", at.size() == 6 and seen.encloses(Rect2(at[0] - Vector2.ONE * page.slot_r(), Vector2.ONE * page.slot_r() * 2.0)) \
+			and seen.encloses(Rect2(at[5] - Vector2.ONE * page.slot_r(), Vector2.ONE * page.slot_r() * 2.0)), "%s in %s" % [at, page.size])
+	var step: float = (at[1] as Vector2).distance_to(at[0])
+	_check("... clear of each other", step >= page.slot_r() * 2.0, "%.0f apart, %.0f wide" % [step, page.slot_r() * 2.0])
+	var xf := page.get_global_transform_with_canvas()
+	for d: Array in [[0, 5], [3, 1]]:
+		var was := Array(run.parts)
+		var want := was.duplicate()
+		want.insert(d[1], want.pop_at(d[0]))
+		var e := InputEventScreenTouch.new()
+		e.position = root.get_final_transform() * (xf * (at[d[0]] as Vector2))
+		e.pressed = true
+		Input.parse_input_event(e)
+		await _frames(2)
+		for i in 10:
+			var m := InputEventScreenDrag.new()
+			m.position = root.get_final_transform() * (xf * (at[d[0]] as Vector2).lerp(at[d[1]], (i + 1) / 10.0))
+			Input.parse_input_event(m)
+			await _frames(1)
+		e = InputEventScreenTouch.new()
+		e.position = root.get_final_transform() * (xf * (at[d[1]] as Vector2))
+		e.pressed = false
+		Input.parse_input_event(e)
+		await _frames(6)
+		_check("a drag moves slot %d to %d" % [d[0] + 1, d[1] + 1], Array(run.parts) == want, "%s" % [run.parts])

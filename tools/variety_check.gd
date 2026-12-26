@@ -106,6 +106,10 @@ func _init() -> void:
 	_check("relay copies the part to its right", is_equal_approx(float(run.quote(p, [], [0, 1, 2]).melds[0].mult), 3.8))
 	run.parts.assign(["broker", "relay"])
 	_check("... nothing with none there", is_equal_approx(float(run.quote(p, [], [0, 1, 2]).melds[0].mult), 3.3))
+	run.parts.assign(["relay", "s_shield", "broker"])
+	_check("... nothing beside a ship part", is_equal_approx(float(run.quote(p, [], [0, 1, 2]).melds[0].mult), 3.3))
+	run.parts.assign(["s_guns", "relay", "broker", "s_hold"])
+	_check("... and still copies among ship parts", is_equal_approx(float(run.quote(p, [], [0, 1, 2]).melds[0].mult), 3.8))
 	run.parts.assign(["relay", "haggler"])
 	_check("... nor one with no step", is_equal_approx(float(run.quote(p, [], [0, 1, 2]).melds[0].mult), 2.8))
 	run = _setup(p, [], [c.call(0, 5), c.call(1, 6), c.call(2, 8)], ["gap"])
@@ -153,7 +157,13 @@ func _init() -> void:
 	_check("five: three is no set, a full house x2", String(run.quote(p, [], [0, 1, 2]).melds[0].kind) == "single" and is_equal_approx(float(run.quote(p, [], [0, 1, 2, 3, 4]).melds[0].mult), 7.8))
 	run = _setup(p, [], [c.call(0, 5), c.call(1, 9), c.call(2, 9)], [], "one")
 	_check("one: two cards refused", not run.quote(p, [], [0, 1]).ok and run.quote(p, [], [0, 1]).why == "one")
-	_check("... one card at x5", int(run.quote(p, [], [1]).sale) == run.sell_value(p, 1) * 5 and run.approve(p, [], [1]))
+	_check("... one card at x5", int(run.quote(p, [], [1]).sale) == mini(run.sell_value(p, 1) * 5, int(Cards.ONE_MOST)) and run.approve(p, [], [1]))
+	run.hand.append(c.call(1, 13))
+	run.hand_from.append([-1, run.day, 0])
+	run._rule_day.clear()
+	var dear := run.hand.size() - 1
+	_check("... a dear spice no more than the rule's most", absi(int(run.quote(p, [], [dear]).sale) - maxi(int(Cards.ONE_MOST), run.sell_value(p, dear))) <= 1, str(run.quote(p, [], [dear]).sale))
+	run._rule_day[p] = run.table_day[p]
 	_check("... then none till a fresh table", not run.quote(p, [], [0]).ok)
 	run._lay(p)
 	run.table_day[p] = run.day + 3.0

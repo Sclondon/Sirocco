@@ -90,6 +90,18 @@ const PARTS := {
 	"shill": {"name": "Shill", "say": "Sets with the planet's cards pay in full", "price": 20000, "tier": 3, "new": true},
 	"mirror": {"name": "Twin Mirror", "say": "Pairs pay as three of a kind", "price": 18000, "tier": 3},
 	"patron": {"name": "Patron's Ear", "say": "Wants pay x3", "price": 25000, "tier": 3},
+	# SHIP PARTS (the user, 2026-12-26: "the only way to upgrade should be those parts"): what the retired component
+	# levels gave, as parts in the same slots. "ship": what each adds (RunState.ship_bonus), "at": the place on the ship it
+	# lights (ShipViewer.anchors_of), "heavy": the strong one, sold only at developed ports. Offered in their own row
+	# (RunState.ship_offers), never from the trading parts' pool. Names, effects and prices Claude's.
+	"s_shield": {"name": "Shield Coil", "say": "Shield +40", "price": 500, "tier": 1, "at": "shield", "ship": {"shield": 40.0, "regen": 2.5}},
+	"s_guns": {"name": "Long Guns", "say": "Guns +9, faster fire", "price": 600, "tier": 1, "at": "guns", "ship": {"guns": 9.0, "rate": 0.06}},
+	"s_engine": {"name": "Tuned Engine", "say": "Speed +14", "price": 700, "tier": 1, "at": "engine", "ship": {"engine": 14.0}},
+	"s_hold": {"name": "Deep Hold", "say": "Holds 2 more cards", "price": 900, "tier": 1, "at": "hold", "ship": {"hold": 2.0}},
+	"s_tank": {"name": "Spare Tank", "say": "Fuel tank +10", "price": 400, "tier": 1, "at": "tank", "ship": {"tank": 10.0}},
+	"s_shield2": {"name": "Heavy Coil", "say": "Shield +90", "price": 4000, "tier": 2, "at": "shield", "heavy": true, "ship": {"shield": 90.0, "regen": 5.5}},
+	"s_guns2": {"name": "Heavy Guns", "say": "Guns +20, much faster fire", "price": 4000, "tier": 2, "at": "guns", "heavy": true, "ship": {"guns": 20.0, "rate": 0.13}},
+	"s_engine2": {"name": "Racing Engine", "say": "Speed +27", "price": 4500, "tier": 2, "at": "engine", "heavy": true, "ship": {"engine": 27.0}},
 }
 const FENCE_K := 1.25
 const BROKER_ADD := 0.5
@@ -126,12 +138,13 @@ const BURN_CHANCE := 0.25 # a volatile card burns when sold: it pays nothing and
 ## Each bars something and pays more for the rest. "say" is the line shown, "short" the mark on the chart. Claude's.
 const RULES := {
 	"no_pairs": {"say": "No pairs. Other sets x1.5", "short": "x1.5"},
-	"one": {"say": "One card only, at x5", "short": "x5"},
+	"one": {"say": "One card at x5, up to 2000", "short": "x5"},
 	"own": {"say": "Its cards won't join. Your sets x1.4", "short": "x1.4"},
 	"low": {"say": "2 to 6 pay x2.5, spices half", "short": "x2.5"},
 	"five": {"say": "Only sets of five, at x2", "short": "x2"},
 }
 const RULE_K := {"no_pairs": 1.5, "one": 5.0, "own": 1.4, "low": 2.5, "five": 2.0}
+const ONE_MOST := 2000.0 # the one-card rule never lifts a card past this (a dear spice would pay 7,000 and more); never under its own worth
 const RULE_LOW_TO := 6
 const RULE_LOW_FACES := 0.5
 
@@ -379,8 +392,9 @@ static func meld(cs: Array, vals: Array, want_: Dictionary, mods := {}, own_n :=
 			steps.append([RULE_STEP, "x", float(RULE_K[rule])])
 			m *= float(RULE_K[rule])
 		elif rule == "one":
-			steps.append([RULE_STEP, "x", float(RULE_K[rule])])
-			m *= float(RULE_K[rule])
+			var k1 := clampf(ONE_MOST / maxf(1.0, base * m), 1.0, float(RULE_K[rule]))
+			steps.append([RULE_STEP, "x", k1])
+			m *= k1
 		var wanted := false
 		if n >= 2:
 			match String(want_.get("kind", "")):
