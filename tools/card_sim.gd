@@ -30,6 +30,7 @@ var derelicts := 0.0 # --derelicts=N: distress-signal cards picked up a run (Der
 var use_stations := true # --no_stations: the bots ignore the stations' tables (to compare)
 var station_stops := 0 # landings at a station, all styles
 var station_buys := 0 # cards bought off a station's table
+var fit_ship := ["s_shield", "s_hold"] # --fit=<ids>: a careful captain's ship parts, kept once fitted
 var lever := "" # --lever=<name>: a way to make the big hands reachable, tried in the sim (see _lever)
 
 
@@ -73,6 +74,10 @@ func _init() -> void:
 			Cards.KIND_K = float(a.substr(9))
 		elif a == "--solo":
 			RunState.SELL_WITH_TABLE = false # (the old rule: sets from your cards alone)
+		elif a.begins_with("--ship_slot="):
+			RunState.SHIP_SLOT = int(a.substr(12)) # part slots every hull has on top of its own (ship parts share them)
+		elif a.begins_with("--fit="):
+			fit_ship = Array(a.substr(6).split(",", false)) # the ship parts the captain buys when it sees them
 		elif a == "--no_stations":
 			use_stations = false
 		elif a.begins_with("--station_w="):
@@ -671,9 +676,11 @@ func _spend(st: String, run: RunState, p: int, ev: Dictionary, got: Dictionary) 
 		if run.parts.size() >= run.part_slots(): # full: swap the cheapest fitted part for a dearer one on offer
 			var low := ""
 			for id in run.parts:
+				if Cards.PARTS[id].has("ship"):
+					continue
 				if low == "" or int(Cards.PARTS[id].price) < int(Cards.PARTS[low].price):
 					low = id
-			for id in run.offers(p):
+			for id in run.offers(p) if low != "" else []:
 				var pr := int(Cards.PARTS[id].price)
 				if not run.parts.has(id) and pr > int(Cards.PARTS[low].price) * 2 and run.gold - pr > 1500 + pr * 0.3:
 					run.sell_part(low)
@@ -684,9 +691,13 @@ func _spend(st: String, run: RunState, p: int, ev: Dictionary, got: Dictionary) 
 				pick = id
 		if pick != "" and run.buy_part(p, pick):
 			ev["parts"].append(pick)
-	var c := run.upgrade_cost("hold")
-	if c > 0 and run.gold - c > keep + 300 and run.upgrade("hold"):
-		_event(ev, got, "upgrade", run.day)
+	if fit_ship.has("level") and int(run.levels.hold) < 1 and run.gold - 500 > keep + 300: # (--ship_slot=0 --fit=level: the rules before, one hold level)
+		run.gold -= 500
+		run.levels.hold = 1
+	for id in run.ship_offers(p): # (the levels it bought before 2026-12-26 are parts now)
+		if fit_ship.has(id) and run.gold - run.part_price(id) > keep + 300 and run.buy_part(p, id):
+			_event(ev, got, "upgrade", run.day)
+			ev["parts"].append(id)
 
 
 func _event(ev: Dictionary, got: Dictionary, k: String, day: float) -> void:

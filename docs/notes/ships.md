@@ -155,6 +155,12 @@ mix by hull name in `Data.WINGS` (`Data.wing_kind(h, slot)`). Stats (speed, hp, 
 
 ## The ship viewer
 
+**Now (2026-12-26):** the viewer sells nothing (the user: "the only way to upgrade should be those parts"). It opens in
+flight from the console's Ship key and shows your ship, lit, with its fitted parts in a row under it; a tap on one gives
+its name and what it does, and turns the ship to its place. Levels, markers and the docked way in are gone
+(`trade-desk-and-port.md` "Shipyard and ships pages"); the old viewer is `scripts/ui/retired/ship_viewer_v1.gd.txt`.
+What follows, to the next heading, describes that old one.
+
 **Now (checked in the code 2026-12-24):** the shipyard tab is `YardDesk` (`trade-desk-and-port.md`), not this
 viewer. Hull and repair are gone: the markers are engines, hold, shield and tank always, guns, fold and bay when
 fitted. Only the viewer sells component levels (`RunState.upgrade`), and only while docked. Release 5 lost its

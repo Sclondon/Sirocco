@@ -1076,7 +1076,7 @@ func plan(goal: Vector3) -> Dictionary:
 				var entry: Vector3 = main.gates.entry(i, sgn)
 				var exit: Vector3 = g["pos"] + main.gates.offset(i) + ax * sgn * (Gates.HALF + 60.0)
 				mouths.append([entry, g["pos"], exit, main.gates.toll(i), i, main.gates.stop_of(i), left])
-	var folds := ShipViewer.fitted(run).has("fold")
+	var folds := ShipModules.components(run).has("fold")
 	var cruise_u := Data.burn(1.0, false, run.kind, 0) / speed
 	var fold_mult := main.fold.speed_mult if main.fold != null else 8.0
 	var fold_u := Data.burn(0.0, true, run.kind, 0) / (speed * fold_mult)

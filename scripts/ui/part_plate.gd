@@ -14,6 +14,7 @@ const SYMBOLS := ["feeder", "wheel", "fence", "haggler", "collector", "charter",
 ## texels). The code-drawn engravings below are the stand-ins, kept for a name the atlas lacks.
 const BRONZE := Color(0.93, 0.7, 0.38)
 const INK := Color(1.0, 0.88, 0.62)
+const SHIP_INK := Color(0.62, 0.84, 1.0) # the ship parts' symbols (Cards.PARTS "ship"), apart from the trading parts at a glance
 var FONT: Font = Fonts.text() # (the line; the name in Fonts.display())
 
 var id := "" # a Cards.PARTS id, "" for an empty slot
@@ -84,7 +85,7 @@ static func draw_roundel(ci: CanvasItem, pid: String, c: Vector2, r: float, alph
 	ci.draw_circle(c, r, Color(0.03, 0.03, 0.06, 0.85 * alpha), true, -1.0, true)
 	ci.draw_arc(c, r - 1.5, 0.0, TAU, 48, ring, maxf(2.0, r * 0.07), true)
 	ci.draw_arc(c, r * 0.82, 0.0, TAU, 48, Color(ring, 0.35 * alpha), 1.5, true)
-	var ink := INK.lerp(Color.WHITE, lit)
+	var ink := SHIP_INK.lerp(Color.WHITE, lit * 0.3) if pid.begins_with("s_") else INK.lerp(Color.WHITE, lit)
 	ink.a = alpha
 	draw_symbol(ci, pid, c, r * 0.62, ink)
 
@@ -181,7 +182,35 @@ static func draw_symbol(ci: CanvasItem, pid: String, c: Vector2, s: float, col: 
 			ci.draw_polyline(PackedVector2Array([c + Vector2(-s * 0.6, -s * 0.45), c + Vector2(-s * 0.6, -s * 0.95),
 				c + Vector2(-s * 0.3, -s * 0.7), c + Vector2(0, -s * 1.0), c + Vector2(s * 0.3, -s * 0.7),
 				c + Vector2(s * 0.6, -s * 0.95), c + Vector2(s * 0.6, -s * 0.45), c + Vector2(-s * 0.6, -s * 0.45)]), col, w, true)
+		"s_shield", "s_shield2":
+			_shape(ci, [[-0.7, -0.75], [0.7, -0.75], [0.65, 0.1], [0, 0.9], [-0.65, 0.1], [-0.7, -0.75]], c, s, col, w)
+			if key.ends_with("2"):
+				_shape(ci, [[-0.36, -0.42], [0.36, -0.42], [0.33, 0.04], [0, 0.46], [-0.33, 0.04], [-0.36, -0.42]], c, s, col, w)
+		"s_guns", "s_guns2": # barrels, a muzzle band on each
+			for x: float in ([-0.55, 0.0, 0.55] if key.ends_with("2") else [-0.32, 0.32]):
+				_shape(ci, [[x - 0.17, 0.8], [x - 0.17, -0.8], [x + 0.17, -0.8], [x + 0.17, 0.8], [x - 0.17, 0.8]], c, s, col, w)
+				_shape(ci, [[x - 0.17, -0.45], [x + 0.17, -0.45]], c, s, col, w)
+		"s_engine", "s_engine2": # a nozzle and its flame
+			_shape(ci, [[-0.35, -0.85], [0.35, -0.85], [0.6, -0.15], [-0.6, -0.15], [-0.35, -0.85]], c, s, col, w)
+			_shape(ci, [[-0.32, 0.1], [0, 0.9], [0.32, 0.1]], c, s, col, w)
+			if key.ends_with("2"):
+				_shape(ci, [[-0.75, 0.1], [-0.6, 0.6], [-0.42, 0.45]], c, s, col, w)
+				_shape(ci, [[0.75, 0.1], [0.6, 0.6], [0.42, 0.45]], c, s, col, w)
+		"s_hold": # a card in an open hold
+			_shape(ci, [[-0.85, -0.05], [-0.85, 0.8], [0.85, 0.8], [0.85, -0.05]], c, s, col, w)
+			_shape(ci, [[-0.38, 0.5], [-0.38, -0.85], [0.38, -0.85], [0.38, 0.5], [-0.38, 0.5]], c, s, col, w)
+		"s_tank": # a round tank, half full
+			ci.draw_arc(c, s * 0.8, 0.0, TAU, 40, col, w, true)
+			ci.draw_arc(c, s * 0.42, 0.25, PI - 0.25, 20, col, w * 2.6, true)
+			_shape(ci, [[-0.78, 0.02], [0.78, 0.02]], c, s, col, w)
 		_: # an empty slot: a dashed ring
 			for k in 12:
 				var a0 := k * TAU / 12.0
 				ci.draw_arc(c, s * 0.75, a0, a0 + TAU / 24.0, 4, Color(col, col.a * 0.6), w, true)
+
+
+static func _shape(ci: CanvasItem, pts: Array, c: Vector2, s: float, col: Color, w: float) -> void:
+	var out := PackedVector2Array()
+	for q: Array in pts:
+		out.append(c + Vector2(q[0], q[1]) * s)
+	ci.draw_polyline(out, col, w, true)

@@ -142,7 +142,7 @@ func capacity() -> int:
 
 ## Hold size in cards hull h would have with the upgrades you own.
 func hull_capacity(h: int) -> int:
-	var n := int(HOLD_CARDS.get(String(Data.HULLS[h]["name"]), 7)) + HOLD_STEP * mini(int(levels["hold"]), HOLD_LEVELS)
+	var n := int(HOLD_CARDS.get(String(Data.HULLS[h]["name"]), 7)) + HOLD_STEP * mini(int(levels["hold"]), HOLD_LEVELS) + int(ship_bonus("hold"))
 	if my_trait() == "berth":
 		n += 1
 	return mini(n, HAND_MAX)
@@ -162,15 +162,15 @@ func max_hull() -> float:
 
 
 func max_speed() -> float:
-	return Data.hull_stat(kind, "speed") + 9.0 * int(levels["engine"])
+	return Data.hull_stat(kind, "speed") + 9.0 * int(levels["engine"]) + ship_bonus("engine")
 
 
 func gun_damage() -> float:
-	return Data.hull_stat(kind, "guns") + 6.0 * int(levels["guns"])
+	return Data.hull_stat(kind, "guns") + 6.0 * int(levels["guns"]) + ship_bonus("guns")
 
 
 func fire_interval() -> float:
-	return 0.32 - 0.04 * int(levels["guns"])
+	return maxf(0.13, 0.32 - 0.04 * int(levels["guns"]) - ship_bonus("rate"))
 
 
 ## A good's price at port p (its lean there, drift and mood): the market panel's graphs, and every card of the good
@@ -454,12 +454,76 @@ func burn_card(i: int) -> float:
 ## Part slots by hull (Claude's picks).
 const PART_SLOTS := {"Drifter": 3, "Veil": 3, "Lancer": 2, "Mantle": 2, "Regent": 5, "Barge": 5, "Wheel": 4,
 	"Ossuren": 2, "Rusk": 2, "Solenne": 3, "Vael": 2, "Rhime": 2, "Lirr": 3, "Karst": 2, "Sable": 2, "Astrel": 4, "Nacre": 4, "Verdane": 2, "Aurelline": 3}
+static var SHIP_SLOT := 1 # every hull's slots plus this, since ship parts share them (card_sim --ship_slot=)
 const OFFER_DAYS := 12 # a port's parts on offer change this often
 const PART_BACK := 0.5 # a part sells back for this share of its price
 
 
 func part_slots() -> int:
-	return int(PART_SLOTS.get(String(Data.HULLS[kind]["name"]), 2))
+	return int(PART_SLOTS.get(String(Data.HULLS[kind]["name"]), 2)) + SHIP_SLOT
+
+
+## What the fitted ship parts add to a stat ("shield", "regen", "guns", "rate", "engine", "hold", "tank").
+func ship_bonus(stat: String) -> float:
+	var v := 0.0
+	for id in parts:
+		var s: Dictionary = Cards.PARTS[id].get("ship", {})
+		v += float(s.get(stat, 0.0))
+	return v
+
+
+## The ship parts port p offers now, on top of its trading parts (offers): sold at every planet with a market, whatever
+## your standing, as the levels were. The first is always a shield or guns (fights depend on them), the second an engine, a
+## hold or a tank; at developed ports a share (HEAVY_AT) of the shields, guns and engines are the heavy ones, and a port
+## of development 3 sells only the first (its tray has three trading parts).
+const HEAVY_AT := [0.0, 0.0, 0.35, 0.65] # by development
+func ship_offers(p: int) -> Array[String]:
+	var out: Array[String] = []
+	if Data.is_station(p) or not Data.is_market(p):
+		return out
+	var dev := Data.port_dev(p)
+	var r := RandomNumberGenerator.new()
+	r.seed = hash([rng.seed, p, int(day) / OFFER_DAYS, "ship"])
+	var a := String(["s_shield", "s_guns"][r.randi() % 2])
+	var first := p == home and day < OFFER_DAYS
+	if first:
+		a = "s_shield" # (a run always starts beside a shield it can afford)
+	var b := String(["s_engine", "s_hold", "s_tank"][r.randi() % 3])
+	for id: String in ([a, b] if dev < 3 else [a]):
+		if Cards.PARTS.has(id + "2") and r.randf() < float(HEAVY_AT[dev]) and not first:
+			id += "2"
+		out.append(id)
+	return out
+
+
+## Every part port p sells now: its trading parts, then its ship parts.
+func all_offers(p: int) -> Array[String]:
+	return offers(p) + ship_offers(p)
+
+
+## Whether a fitted part can be sold back now: not a hold your cards need.
+func can_sell_part(id: String) -> bool:
+	var s: Dictionary = Cards.PARTS[id].get("ship", {}) if parts.has(id) else {}
+	return parts.has(id) and (not s.has("hold") or hand.size() <= capacity() - int(s.hold))
+
+
+## After a part came or went: a new shield comes charged, and nothing is over its new most.
+func _ship_fitted(id: String, on: bool) -> void:
+	var s: Dictionary = Cards.PARTS[id].get("ship", {})
+	if on and s.has("shield"):
+		shield += float(s.shield) * (SHIELD_BUILD_K if my_trait() == "build" else 1.0)
+	if not s.is_empty():
+		shield = minf(shield, shield_max())
+		fuel = minf(fuel, fuel_max())
+
+
+## Moves the part in slot a to slot b (the others close up): slots count, left to right. (The same as the card-variety
+## branch's, where the order matters: keep one when they merge.)
+func move_part(a: int, b: int) -> void:
+	if a < 0 or a >= parts.size() or a == b:
+		return
+	var id: String = parts.pop_at(a)
+	parts.insert(clampi(b, 0, parts.size()), id)
 
 
 ## The parts port p offers now: as many as its development (0-3), from the tiers it reaches (tier <= dev, at least
@@ -478,6 +542,8 @@ func offers(p: int) -> Array[String]:
 			continue
 		if row.has("faction") and Data.planet_faction(p) != int(row.faction):
 			continue
+		if row.has("ship"):
+			continue # (ship_offers)
 		pool.append(id)
 	var r := RandomNumberGenerator.new()
 	r.seed = hash([rng.seed, p, int(day) / OFFER_DAYS])
@@ -487,7 +553,7 @@ func offers(p: int) -> Array[String]:
 
 
 func can_buy_part(p: int, id: String) -> bool:
-	return offers(p).has(id) and not parts.has(id) and parts.size() < part_slots() and gold >= part_price(id)
+	return all_offers(p).has(id) and not parts.has(id) and parts.size() < part_slots() and gold >= part_price(id)
 
 
 func buy_part(p: int, id: String) -> bool:
@@ -495,14 +561,16 @@ func buy_part(p: int, id: String) -> bool:
 		return false
 	gold -= part_price(id)
 	parts.append(id)
+	_ship_fitted(id, true)
 	return true
 
 
 ## Sells a fitted part back (any port) for PART_BACK of its price. Returns the gold.
 func sell_part(id: String) -> int:
-	if not parts.has(id):
+	if not can_sell_part(id):
 		return 0
 	parts.erase(id)
+	_ship_fitted(id, false)
 	var back := roundi(int(Cards.PARTS[id].price) * PART_BACK)
 	gold += back
 	return back
@@ -2141,6 +2209,9 @@ func lose_cargo() -> void:
 	_sync()
 
 
+## RETIRED 2026-12-26 with upgrade() (the user: "the only way to upgrade should be those parts"): nothing in the game
+## buys levels any more, ship parts took their place (Cards.PARTS "ship"). `levels` still counts wherever it is not 0
+## (a run begun before, the tools), so nothing bought is lost.
 func upgrade_cost(k: String) -> int:
 	var lvl := int(levels[k])
 	var costs: Array = Data.UPGRADE_COSTS[k]
@@ -2197,7 +2268,7 @@ func restock() -> int:
 
 ## The tank's size: the hull's own plus the tank upgrades.
 func fuel_max() -> float:
-	return float(Data.hull_stat(kind, "tank") + Data.TANK_STEP * int(levels["tank"]))
+	return float(Data.hull_stat(kind, "tank") + Data.TANK_STEP * int(levels["tank"])) + ship_bonus("tank")
 
 
 ## Burns fuel for delta seconds of flight (Data.burn). Returns true while there is any left.
@@ -2354,11 +2425,11 @@ func my_trait() -> String:
 
 
 func shield_max() -> float:
-	return (Data.hull_stat(kind, "hull") * SHIELD_PER_HULL + SHIELD_STEP * int(levels.get("shield", 0))) * (SHIELD_BUILD_K if my_trait() == "build" else 1.0)
+	return (Data.hull_stat(kind, "hull") * SHIELD_PER_HULL + SHIELD_STEP * int(levels.get("shield", 0)) + ship_bonus("shield")) * (SHIELD_BUILD_K if my_trait() == "build" else 1.0)
 
 
 func shield_regen() -> float:
-	return SHIELD_REGEN + SHIELD_REGEN_STEP * int(levels.get("shield", 0))
+	return SHIELD_REGEN + SHIELD_REGEN_STEP * int(levels.get("shield", 0)) + ship_bonus("regen")
 
 
 ## Hit with the shield down (the user: "if you get hit without shields thats it"). by "pirate" (the hand goes to

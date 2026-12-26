@@ -79,6 +79,18 @@ const PARTS := {
 	"reliquary": {"name": "Reliquary", "say": "+0.5 on a set for each 10 in it", "price": 14000, "tier": 3},
 	"mirror": {"name": "Twin Mirror", "say": "Pairs pay as three of a kind", "price": 18000, "tier": 3},
 	"patron": {"name": "Patron's Ear", "say": "Wants pay x3", "price": 25000, "tier": 3},
+	# SHIP PARTS (the user, 2026-12-26: "the only way to upgrade should be those parts"): what the retired component
+	# levels gave, as parts in the same slots. "ship": what each adds (RunState.ship_bonus), "at": the place on the ship it
+	# lights (ShipViewer.anchors_of), "heavy": the strong one, sold only at developed ports. Offered in their own row
+	# (RunState.ship_offers), never from the trading parts' pool. Names, effects and prices Claude's.
+	"s_shield": {"name": "Shield Coil", "say": "Shield +40", "price": 500, "tier": 1, "at": "shield", "ship": {"shield": 40.0, "regen": 2.5}},
+	"s_guns": {"name": "Long Guns", "say": "Guns +9, faster fire", "price": 600, "tier": 1, "at": "guns", "ship": {"guns": 9.0, "rate": 0.06}},
+	"s_engine": {"name": "Tuned Engine", "say": "Speed +14", "price": 700, "tier": 1, "at": "engine", "ship": {"engine": 14.0}},
+	"s_hold": {"name": "Deep Hold", "say": "Holds 2 more cards", "price": 900, "tier": 1, "at": "hold", "ship": {"hold": 2.0}},
+	"s_tank": {"name": "Spare Tank", "say": "Fuel tank +10", "price": 400, "tier": 1, "at": "tank", "ship": {"tank": 10.0}},
+	"s_shield2": {"name": "Heavy Coil", "say": "Shield +90", "price": 4000, "tier": 2, "at": "shield", "heavy": true, "ship": {"shield": 90.0, "regen": 5.5}},
+	"s_guns2": {"name": "Heavy Guns", "say": "Guns +20, much faster fire", "price": 4000, "tier": 2, "at": "guns", "heavy": true, "ship": {"guns": 20.0, "rate": 0.13}},
+	"s_engine2": {"name": "Racing Engine", "say": "Speed +27", "price": 4500, "tier": 2, "at": "engine", "heavy": true, "ship": {"engine": 27.0}},
 }
 const FENCE_K := 1.25
 const BROKER_ADD := 0.5
