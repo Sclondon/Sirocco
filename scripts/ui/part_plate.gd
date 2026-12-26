@@ -181,6 +181,53 @@ static func draw_symbol(ci: CanvasItem, pid: String, c: Vector2, s: float, col: 
 			ci.draw_polyline(PackedVector2Array([c + Vector2(-s * 0.6, -s * 0.45), c + Vector2(-s * 0.6, -s * 0.95),
 				c + Vector2(-s * 0.3, -s * 0.7), c + Vector2(0, -s * 1.0), c + Vector2(s * 0.3, -s * 0.7),
 				c + Vector2(s * 0.6, -s * 0.95), c + Vector2(s * 0.6, -s * 0.45), c + Vector2(-s * 0.6, -s * 0.45)]), col, w, true)
+		# the special parts (2026-12-26), drawn in code (the baked symbols' atlas has no room)
+		"ledger": # an open book with rising lines
+			ci.draw_polyline(PackedVector2Array([c + Vector2(0, -s * 0.55), c + Vector2(-s * 0.9, -s * 0.75), c + Vector2(-s * 0.9, s * 0.6),
+				c + Vector2(0, s * 0.8), c + Vector2(s * 0.9, s * 0.6), c + Vector2(s * 0.9, -s * 0.75), c + Vector2(0, -s * 0.55), c + Vector2(0, s * 0.8)]), col, w, true)
+			for k in 3:
+				ci.draw_line(c + Vector2(s * (0.24 + 0.22 * k), s * 0.45), c + Vector2(s * (0.24 + 0.22 * k), s * (0.2 - 0.27 * k)), col, w, true)
+		"streak": # a chain of three links
+			for k in 3:
+				ci.draw_arc(c + Vector2((k - 1) * s * 0.55, (1 - k) * s * 0.3), s * 0.36, 0.0, TAU, 28, col, w * 1.2, true)
+		"furnace": # an arched mouth with a flame
+			ci.draw_arc(c + Vector2(0, -s * 0.05), s * 0.82, PI, TAU, 28, col, w, true)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-s * 0.82, -s * 0.05), c + Vector2(-s * 0.82, s * 0.8), c + Vector2(s * 0.82, s * 0.8),
+				c + Vector2(s * 0.82, -s * 0.05)]), col, w, true)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-s * 0.35, s * 0.8), c + Vector2(-s * 0.42, s * 0.25), c + Vector2(-s * 0.12, s * 0.42),
+				c + Vector2(s * 0.05, -s * 0.45), c + Vector2(s * 0.24, s * 0.3), c + Vector2(s * 0.42, s * 0.1), c + Vector2(s * 0.35, s * 0.8)]), col, w, true)
+		"ballast": # a weight on a ring
+			ci.draw_arc(c + Vector2(0, -s * 0.6), s * 0.27, 0.0, TAU, 24, col, w, true)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-s * 0.4, -s * 0.3), c + Vector2(s * 0.4, -s * 0.3), c + Vector2(s * 0.85, s * 0.8),
+				c + Vector2(-s * 0.85, s * 0.8), c + Vector2(-s * 0.4, -s * 0.3)]), col, w, true)
+		"trio": # a key with three teeth
+			ci.draw_arc(c + Vector2(-s * 0.55, 0), s * 0.36, 0.0, TAU, 28, col, w, true)
+			ci.draw_line(c + Vector2(-s * 0.19, 0), c + Vector2(s * 0.95, 0), col, w, true)
+			for k in 3:
+				ci.draw_line(c + Vector2(s * (0.36 + 0.28 * k), 0), c + Vector2(s * (0.36 + 0.28 * k), s * 0.42), col, w, true)
+		"hoard": # a vault door
+			ci.draw_rect(Rect2(c - Vector2(s, s) * 0.85, Vector2(s, s) * 1.7), col, false, w)
+			ci.draw_arc(c, s * 0.45, 0.0, TAU, 32, col, w, true)
+			for k in 4:
+				var d := Vector2.from_angle(k * PI * 0.5 + PI * 0.25)
+				ci.draw_line(c + d * s * 0.2, c + d * s * 0.68, col, w, true)
+		"finisher": # a brush stroke over a card
+			ci.draw_rect(Rect2(c + Vector2(-s * 0.7, -s * 0.85), Vector2(s * 1.0, s * 1.7)), col, false, w)
+			ci.draw_line(c + Vector2(-s * 0.35, s * 0.4), c + Vector2(s * 0.9, -s * 0.75), col, w * 2.4, true)
+		"gap": # a bridge over a gap
+			ci.draw_arc(c + Vector2(0, s * 0.45), s * 0.7, PI, TAU, 28, col, w, true)
+			ci.draw_line(c + Vector2(-s * 0.95, -s * 0.4), c + Vector2(s * 0.95, -s * 0.4), col, w, true)
+			for sx: float in [-1.0, 1.0]:
+				ci.draw_line(c + Vector2(sx * s * 0.95, s * 0.45), c + Vector2(sx * s * 0.6, s * 0.45), col, w * 1.6, true)
+		"relay": # a dish passing it on to the right
+			ci.draw_arc(c + Vector2(-s * 0.4, 0), s * 0.42, 0.0, TAU, 28, col, w, true)
+			ci.draw_circle(c + Vector2(-s * 0.4, 0), s * 0.14, col, true, -1.0, true)
+			for k in 2:
+				ci.draw_arc(c + Vector2(-s * 0.4, 0), s * (0.8 + 0.4 * k), -PI * 0.22, PI * 0.22, 14, col, w, true)
+		"shill": # two hands of cards meeting
+			for sx: float in [-1.0, 1.0]:
+				ci.draw_rect(Rect2(c + Vector2(sx * s * 0.42 - s * 0.34, -s * 0.6 + sx * s * 0.12), Vector2(s * 0.68, s * 1.1)), col, false, w)
+			ci.draw_circle(c, s * 0.2, col, true, -1.0, true)
 		_: # an empty slot: a dashed ring
 			for k in 12:
 				var a0 := k * TAU / 12.0

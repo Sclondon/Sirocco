@@ -170,6 +170,15 @@ var suit := -1:
 	set(v):
 		suit = v
 		queue_redraw()
+## A treated card's finish over the art (Cards.treat: 1 gilded, 2 wild, 3 volatile; the user, 2026-12-26: treated cards,
+## "you'd see it on the card"). The approved look stays under it: gilded has a burnished gold rim, a gold numeral and
+## frame and two bands of leaf across the face. Wild and volatile are PLACEHOLDERS (a rim in the four houses' colours;
+## an ember rim) until the user has seen the gilded one. No shader and no picture: coloured lines and polygons.
+var treat := 0:
+	set(v):
+		if v != treat:
+			treat = v
+			queue_redraw()
 var title := "": # a name in place of the good's (the joker's "Contraband")
 	set(v):
 		title = v
@@ -487,6 +496,8 @@ func _draw() -> void:
 	var sc := Color.WHITE.lerp(metal, 0.45 if suit < 0 else (0.0 if housed else 0.2)) * dim
 	if lit:
 		sc = sc * 1.2
+	if treat == 1:
+		sc = sc * Color(1.2, 1.02, 0.66)
 	sc.a = 1.0
 	var slot := SCENES.find(good_name())
 	if slot >= 0:
@@ -505,19 +516,84 @@ func _draw() -> void:
 	var fm := metal
 	if housed:
 		fm = COURT_GOLD if rank >= 11 else AGED_GOLD
+	if treat == 1:
+		fm = LEAF
+		_leaf(s, dim)
 	var lc := fm * dim * (1.45 if lit else 1.0)
 	lc.a = 1.0
 	draw_texture_rect_region(tex, Rect2(Vector2.ZERO, s), frame_rect(), lc)
 	if rank >= 11:
 		draw_texture_rect_region(tex, Rect2(s * CROWN_ON.position, s * CROWN_ON.size), crown_rect(rank - 11), lc)
+	if treat > 0:
+		_rim(s, dim)
 	_jewels(s, dim)
 	var nc := lc
 	if housed:
-		nc = IVORY * dim * (1.3 if lit else 1.0)
+		nc = (LEAF if treat == 1 else IVORY) * dim * (1.3 if lit else 1.0)
 		nc.a = 1.0
 	_marks(s, nc, dim * (1.25 if lit else 1.0))
 	if not bare:
 		_text(s, dim)
+
+
+const LEAF := Color(1.0, 0.84, 0.42) # gold leaf
+
+
+## Two slanting bands of leaf over the face (under the frame's lines): light thrown off gold.
+func _leaf(s: Vector2, dim: Color) -> void:
+	var k := s / Vector2(CARD)
+	var x0 := 9.0
+	var x1 := CARD.x - 9.0
+	for b: Array in [[70.0, 74.0, 0.42], [176.0, 26.0, 0.3], [318.0, 40.0, 0.24]]: # [middle at the left edge, half height, strength]
+		var y: float = b[0]
+		var h: float = b[1]
+		var c := Color(LEAF.r, LEAF.g, LEAF.b, b[2]) * Color(dim.r, dim.g, dim.b, 1.0)
+		var e := Color(c, 0.0)
+		var lift := 92.0
+		var top := func(v: float) -> float: return clampf(v, 9.0, CARD.y - 9.0)
+		var pts := PackedVector2Array([Vector2(x0, top.call(y - h)), Vector2(x1, top.call(y - h - lift)), Vector2(x1, top.call(y - lift)), Vector2(x0, top.call(y)),
+			Vector2(x1, top.call(y + h - lift)), Vector2(x0, top.call(y + h))])
+		for i in pts.size():
+			pts[i] *= k
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), PackedInt32Array([0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5]), pts,
+			PackedColorArray([e, e, c, c, e, e]))
+
+
+## The treated card's rim, just inside the card's edge: burnished gold catching the light at two corners; four houses'
+## colours (wild, placeholder); embers (volatile, placeholder).
+func _rim(s: Vector2, dim: Color) -> void:
+	var k := s / Vector2(CARD)
+	var r := Rect2(Vector2(4.5, 4.5), Vector2(CARD) - Vector2(9, 9))
+	var rad := 9.0
+	var cs := [Vector2(r.end.x - rad, r.position.y + rad), Vector2(r.end.x - rad, r.end.y - rad),
+			Vector2(r.position.x + rad, r.end.y - rad), Vector2(r.position.x + rad, r.position.y + rad)]
+	var pts := PackedVector2Array()
+	for c in 4:
+		var a0 := -PI * 0.5 + PI * 0.5 * c
+		for i in 5:
+			pts.append(cs[c] + Vector2.from_angle(a0 + PI * 0.5 * i / 4.0) * rad)
+		var next: Vector2 = cs[(c + 1) % 4] + Vector2.from_angle(a0 + PI * 0.5) * rad
+		for i in range(1, 6): # (points along the edge, for the colours to run)
+			pts.append((cs[c] + Vector2.from_angle(a0 + PI * 0.5) * rad).lerp(next, i / 6.0))
+	pts.append(pts[0])
+	var cols := PackedColorArray()
+	for q in pts:
+		var u := (q.x / CARD.x + q.y / CARD.y) * 0.5 # 0 top left .. 1 bottom right
+		var col := LEAF
+		match treat:
+			1:
+				col = Color(0.72, 0.48, 0.16).lerp(Color(1.35, 1.22, 0.86), pow(0.5 + 0.5 * cos(u * TAU * 2.0 + 0.5), 2.0))
+			2:
+				col = SUITS[(0 if q.x < CARD.x * 0.5 else 1) + (0 if q.y < CARD.y * 0.5 else 2)].metal
+			3:
+				col = Color(1.0, 0.24, 0.08).lerp(Color(1.3, 0.75, 0.25), 0.5 + 0.5 * cos(u * TAU * 5.0))
+		col = col * dim
+		col.a = 1.0
+		cols.append(col)
+	for i in pts.size():
+		pts[i] *= k
+	draw_polyline(pts, Color(0.02, 0.015, 0.02, 0.9), 12.0 * k.x, true)
+	draw_polyline_colors(pts, cols, 7.5 * k.x, true)
 
 
 ## The rank and faction in their niches: engraved numerals in the frame's metal (lit with it), the emblems in colour.

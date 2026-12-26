@@ -95,7 +95,7 @@ func _init() -> void:
 	_check("third key: x1.4 on exactly three", is_equal_approx(float(run.quote(p, [], [0, 1, 2]).melds[0].mult), 2.8 * 1.4))
 	_check("... not on two", is_equal_approx(float(run.quote(p, [], [0, 1]).melds[0].mult), 1.8))
 	run = _setup(p, [], trip + [c.call(0, 9), c.call(1, 12)], ["hoard"])
-	_check("cold vault: +0.1 for each card kept", is_equal_approx(float(run.quote(p, [], [0, 1, 2]).melds[0].mult), 3.0))
+	_check("cold vault: +0.2 for each card kept", is_equal_approx(float(run.quote(p, [], [0, 1, 2]).melds[0].mult), 3.2))
 	run = _setup(p, [], trip, ["broker", "charter_0"])
 	run.parts.assign(["broker", "trio"])
 	var a := float(run.quote(p, [], [0, 1, 2]).melds[0].mult)
@@ -213,5 +213,33 @@ func _init() -> void:
 			if run.gold != g0 + int(q.net) - int(run.last_deal.lost):
 				bad += 1
 	_check("600 random deals: steps, shares and money agree", bad == 0, "%d bad; slowest quote %.1f ms" % [bad, slow / 1000.0])
+	# what a build is worth: 60 hands of 7 (cards by Cards.COPIES) and a table of 5, sold whole or their best set alone,
+	# whichever pays more, against the same hands with no parts
+	var base := 0.0
+	for b2: Array in [[], ["broker"], ["broker", "fence", "collector"], ["broker", "reliquary", "berths", "mirror", "mill"], ["trio"], ["hoard"], ["gap"], ["ballast"],
+			["shill"], ["ledger"], ["ledger", "relay", "trio"], ["ledger", "streak", "trio"], ["ledger", "streak", "furnace", "relay", "trio"]]:
+		var tot2 := 0.0
+		rng.seed = 77
+		for i in 60:
+			var cs: Array = []
+			for k in 12:
+				var r2 := rng.randi() % 56
+				var rk := 2
+				for j in Cards.COPIES.size():
+					r2 -= int(Cards.COPIES[j])
+					if r2 < 0:
+						rk = j + 2
+						break
+				cs.append(c.call(rng.randi() % 4, rk))
+			run = _setup(p, cs.slice(0, 5), cs.slice(5), b2)
+			run.grown = {"ledger": 1.0, "streak": 0.75, "furnace": 0.6} # (about what a run that plays to them has late on)
+			var qa := run.quote(p, [], range(7))
+			var top := int(qa.sale)
+			for m: Dictionary in qa.melds:
+				top = maxi(top, int(run.quote(p, [], m.cards).sale))
+			tot2 += top
+		if b2.is_empty():
+			base = tot2
+		print("POWER x%.2f  %s" % [tot2 / base, b2])
 	print("FAILS %d" % fails)
 	quit()

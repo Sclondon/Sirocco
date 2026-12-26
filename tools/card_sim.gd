@@ -30,6 +30,7 @@ var derelicts := 0.0 # --derelicts=N: distress-signal cards picked up a run (Der
 var use_stations := true # --no_stations: the bots ignore the stations' tables (to compare)
 var station_stops := 0 # landings at a station, all styles
 var station_buys := 0 # cards bought off a station's table
+var slots_less := 0 # --slots_less=1: this many slots left empty of trading parts (ship parts take them)
 var ev_rules := {} # rule -> landings at a port with it, holding cards
 var ev_treats := {} # treatment -> cards sold with it
 var fit: Array = []
@@ -82,6 +83,8 @@ func _init() -> void:
 			RunState.RULES_ON = false
 		elif a == "--no_new_parts":
 			RunState.NEW_PARTS_ON = false
+		elif a.begins_with("--slots_less="):
+			slots_less = int(a.substr(13))
 		elif a.begins_with("--fit="): # fit these parts free on day 1 (to see what a build is worth)
 			fit = Array(a.substr(6).split(","))
 		elif a == "--no_stations":
@@ -700,7 +703,8 @@ func _spend(st: String, run: RunState, p: int, ev: Dictionary, got: Dictionary) 
 			_event(ev, got, n, run.day)
 	if st == "captain":
 		var pick := ""
-		if run.parts.size() >= run.part_slots(): # full: swap the cheapest fitted part for a dearer one on offer
+		var slots := maxi(1, run.part_slots() - slots_less)
+		if run.parts.size() >= slots: # full: swap the cheapest fitted part for a dearer one on offer
 			var low := ""
 			for id in run.parts:
 				if low == "" or int(Cards.PARTS[id].price) < int(Cards.PARTS[low].price):
@@ -712,7 +716,7 @@ func _spend(st: String, run: RunState, p: int, ev: Dictionary, got: Dictionary) 
 					break
 		for id in run.offers(p):
 			var pr := int(Cards.PARTS[id].price)
-			if run.can_buy_part(p, id) and run.gold - pr > 1500 + pr * 0.3 and (pick == "" or pr > int(Cards.PARTS[pick].price)):
+			if run.parts.size() < slots and run.can_buy_part(p, id) and run.gold - pr > 1500 + pr * 0.3 and (pick == "" or pr > int(Cards.PARTS[pick].price)):
 				pick = id
 		if pick != "" and run.buy_part(p, pick):
 			ev["parts"].append(pick)

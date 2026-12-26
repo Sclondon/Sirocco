@@ -83,7 +83,7 @@ const PARTS := {
 	"furnace": {"name": "Hungry Furnace", "say": "+0.2 on every set for each spice you've burned", "price": 5000, "tier": 1, "new": true},
 	"ballast": {"name": "Low Ballast", "say": "2 to 5 pay x3", "price": 4000, "tier": 1, "new": true},
 	"trio": {"name": "Third Key", "say": "Sell exactly 3 cards: x1.4", "price": 7000, "tier": 2, "new": true},
-	"hoard": {"name": "Cold Vault", "say": "+0.1 on sets for each card you keep", "price": 7000, "tier": 2, "new": true},
+	"hoard": {"name": "Cold Vault", "say": "+0.2 on sets for each card you keep", "price": 7000, "tier": 2, "new": true},
 	"finisher": {"name": "Finisher", "say": "+0.5 on a set for each treated card in it", "price": 8000, "tier": 2, "new": true},
 	"gap": {"name": "Gap Bridge", "say": "Runs may skip one rank", "price": 9000, "tier": 2, "new": true},
 	"relay": {"name": "Relay", "say": "Copies the part to its right", "price": 12000, "tier": 2, "new": true},
@@ -98,7 +98,7 @@ const HAGGLE_K := 0.85
 const FEEDER_K := 1.5
 const PATRON_K := 3.0
 const TRIO_K := 1.4
-const HOARD_ADD := 0.1
+const HOARD_ADD := 0.2
 const FINISH_ADD := 0.5
 const BALLAST_K := 3.0
 const BALLAST_TO := 5 # the highest rank the ballast lifts

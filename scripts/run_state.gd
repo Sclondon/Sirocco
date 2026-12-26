@@ -534,12 +534,12 @@ func _grow_sold(melds: Array) -> void:
 		_grow("streak")
 
 
-## Moves the part in slot a to slot b (the others close up): slots count, left to right (Cards.meld, the relay).
-func move_part(a: int, b: int) -> void:
-	if a < 0 or a >= parts.size() or a == b:
+## Moves the fitted part in slot `from` to slot `to` (the others close up): slots count left to right (Cards.meld, the relay).
+func move_part(from: int, to: int) -> void:
+	if from < 0 or from >= parts.size() or from == to:
 		return
-	var id: String = parts.pop_at(a)
-	parts.insert(clampi(b, 0, parts.size()), id)
+	var id: String = parts.pop_at(from)
+	parts.insert(clampi(to, 0, parts.size()), id)
 
 
 ## Consumes a spice card from the hand into the tank (the user, 2026-12-23: "The fuel gauge should be a little bubble
@@ -640,8 +640,12 @@ func buy_part(p: int, id: String) -> bool:
 func fit_part(id: String) -> void:
 	var at := parts.size()
 	if Cards.ADDS.has(id):
-		while at > 0 and Cards.COPIED.has(parts[at - 1]) and not Cards.ADDS.has(parts[at - 1]):
-			at -= 1
+		for k in parts.size():
+			if Cards.COPIED.has(parts[k]) and not Cards.ADDS.has(parts[k]):
+				at = k
+				break
+		while at > 0 and at < parts.size() and parts[at - 1] == "relay":
+			at -= 1 # (never between a relay and the part it copies)
 	parts.insert(at, id)
 
 

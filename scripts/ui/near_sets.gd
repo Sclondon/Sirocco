@@ -100,7 +100,7 @@ static func find(hand: Array, mods := {}, most := MOST) -> Array:
 			# one faction across all four: a straight flush if the last card is of it too
 			var suit_k := -1
 			for s in 4:
-				if have.all(func(rr: int) -> bool: return (by_rank[rr] as Array).any(func(i: int) -> bool: return Cards.suit(hand[i]) == s)):
+				if have.all(func(rr: int) -> bool: return (by_rank[rr] as Array).any(func(i: int) -> bool: return Cards.is_suit(hand[i], s))):
 					suit_k = s
 					break
 			var g: Array = []
@@ -108,7 +108,7 @@ static func find(hand: Array, mods := {}, most := MOST) -> Array:
 				var pick: int = by_rank[rr][0]
 				if suit_k >= 0:
 					for i: int in by_rank[rr]:
-						if Cards.suit(hand[i]) == suit_k:
+						if Cards.is_suit(hand[i], suit_k):
 							pick = i
 				g.append(pick)
 			var need: Array = []
@@ -160,7 +160,7 @@ static func _add(out: Array, hand: Array, g: Array, need: Array, show: Dictionar
 
 static func _other_suit(hand: Array, g: Array) -> int:
 	for s in 4:
-		if not g.any(func(i: int) -> bool: return Cards.suit(hand[i]) == s):
+		if not g.any(func(i: int) -> bool: return Cards.is_suit(hand[i], s)):
 			return s
 	return 0
 
@@ -171,7 +171,7 @@ static func completes(draws: Array, c: int) -> bool:
 		return false
 	for d: Dictionary in draws:
 		for n: Dictionary in d.need:
-			if (int(n.rank) == 0 or Cards.rank(c) == int(n.rank)) and (int(n.suit) < 0 or Cards.suit(c) == int(n.suit)):
+			if (int(n.rank) == 0 or Cards.rank(c) == int(n.rank)) and (int(n.suit) < 0 or Cards.is_suit(c, int(n.suit))):
 				return true
 	return false
 

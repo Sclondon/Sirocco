@@ -665,6 +665,11 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
     cards" (Flush of 3, x1.8); Ossuren / Vael / Karst / Nacre Charter 4,500 "<house> sets and singles x1.3"; Open Berths 8,000 "+0.25 on every set for each empty berth"; Broker 9,000 "+0.5 on every set"; Spice Mill 12,000
     "Sets of spices x1.5"; Reliquary 14,000 "+0.5 on a set for each 10 in it"; Twin Mirror 18,000 "Pairs pay as
     three of a kind"; Patron's Ear 25,000 "Wants pay x3". Each shows as a step in the sale's sum.
+  - **Card variety** (the user, 2026-12-26: "Lets do A B and E"; numbers Claude's; how and why in
+    `docs/notes/cards-and-goods.md`): ten special parts (Long Ledger 6,000, Clean Streak 5,000, Hungry Furnace 5,000, Low
+    Ballast 4,000, Third Key 7,000, Cold Vault 7,000, Finisher 8,000, Gap Bridge 9,000, Relay 12,000, Shill 20,000); slots
+    count left to right; treated cards (Gilded x1.5, Wild any house, Volatile x3 but 1 in 4 burns); 11 ports with a rule (no
+    pairs, others x1.5; one card at x5; your cards alone x1.4; 2 to 6 x2.5 and spices half; only sets of five x2).
   - **Great-house demands** (`RunState.demands`, `NEEDS`, `_tick_demands`, `demand_text`, `seat_port`): the four
     factions and the throne post up to 2 at once, one every 9 days (4 after one is met), each open 25 days: three of a
     kind, a pair or more of a named good, a run of 4, a flush of the faction's suit, a set of spices or a full house,
