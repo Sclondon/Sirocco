@@ -186,7 +186,7 @@ const HULLS := {
 			"Gun_*": [["slide", "fire", Vector3(0, 0, -1.45)], ["slide", "recoil", Vector3(0, 0, 0.16)]],
 			"Bell_*": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)], ["slide", "power", Vector3(0, 0, 0.05)]],
 			"BellC": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)], ["slide", "power", Vector3(0, 0, 0.05)]],
-			"Leg_C": [["slide", "land", Vector3(0, -0.62, 0), 0.2, 1.0]],
+			"Leg_C": [["slide", "land", Vector3(0, -0.59, 0), 0.2, 1.0]],
 			"Leg_*": [["slide", "land", Vector3(0, -0.75, 0), 0.2, 1.0]],
 		}},
 	# Rusk's hauler: its eight ball tanks swivel their vents to steer and drift off the furnace in a fold, when the front drum's

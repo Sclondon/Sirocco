@@ -5,7 +5,7 @@
 # writes art/ship/houses/solenne/v2/solenne.blend; then tools/bake_solenne.py paints and exports it. Metres, nose +Y, up +Z.
 # The petals stand either side of the centre line, so none is cut by it: seven a side, 1 at the nose.
 import math, os, sys
-from mathutils import Vector
+from mathutils import Matrix, Vector
 import bpy
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -16,7 +16,7 @@ from ship_sweep import sweep, bar
 
 ART = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "art", "ship", "houses", "solenne", "v2")
 sp.setup(0.01, 0.0, 0.0)
-SHEET = {"sheet": ((5.4, 20.5, 8.2), (0.35, 0.0, 0.1), (0, 0, 1), 39, (1344, 756))}
+SHEET = {"sheet": ((5.4, 20.5, 7.0), (0.35, 0.0, -0.1), (0, 0, 1), 39, (1344, 756))}
 STEP = 360.0 / 14
 HINGE = 2.95             # where a petal turns on the ring
 # a petal's outline: how far out from the tower's axis, half its width there
@@ -134,6 +134,17 @@ def foot(name, s):
     return ob
 
 
+def portal(s):
+    """The gilt work at the foot of the slit, fore (s 1) and aft: a tall door of ribs between the fins."""
+    out = []
+    y = lambda z: at(D, z)
+    for x0, x1, z0, z1, g in ((0.0, 0.165, 0.46, 1.30, 0.05), (0.0, 0.10, 1.28, 1.95, 0.045), (0.105, 0.150, 0.50, 1.42, 0.10), (0.03, 0.07, 0.50, 1.75, 0.10)):
+        for k in ((1,) if x0 == 0 else (1, -1)):
+            xs = (-x1, x1) if x0 == 0 else (x0 * k, x1 * k)
+            out.append(hull("gilt", [Vector((x, s * (y(z) + q), z)) for x in xs for z in (z0, z1) for q in (-0.03, g)] + ([Vector(((xs[0] + xs[1]) / 2, s * (y(z1) + g * 0.6), z1 + 0.12))] if x0 else []), "gold"))
+    return out
+
+
 def ring_(name, seg, r0, r1, z0, z1, mat="dark", cham=0.0, turn=0.0):
     rings = [[place(turn + 360.0 * (i + 0.5) / seg, r, 0, z) for r, z in ((r0, z0), (r1, z0), (r1, z1), (r0, z1))] for i in range(seg)]
     return sp.loft(name, rings, mat, False, 10)
@@ -172,9 +183,21 @@ def build():
     # the light in the slits: a slab through the tower fore and aft, and one across the foot
     def sheet(zs, rows, cross):
         return sweep("lit", [[Vector((y, x, z) if cross else (x, y, z)) for x, y in ((-0.05, -b), (0.05, -b), (0.05, b), (-0.05, b))] for z, b in zip(zs, rows)], "glow", 0, 20, 0.0)
-    join("Core", [sheet((0.40, 1.0, 3.0, 3.88), (0.98, 0.90, 0.64, 0.55), False), sheet((-3.60, -2.3, -0.5), (0.40, 0.66, 0.80), False), sheet((-3.60, -2.3, -0.5), (0.40, 0.66, 0.80), True)], 0)
-    for o in [petal(i) for i in range(1, 8)] + [tower(), foot("FootF_R", 1), foot("FootB_R", -1)]:
-        sp.mirror_tree(o)
+    join("Core", [sheet((0.40, 1.0, 3.0, 3.88), (0.98, 0.90, 0.64, 0.55), False), sheet((-3.60, -2.3, -0.5), (0.40, 0.66, 0.80), False), sheet((-3.60, -2.3, -0.5), (0.40, 0.66, 0.80), True)]
+        + portal(1) + portal(-1), 0.012)
+    # two petals painted, twelve standing (the two astern carry the engines and are their own); one tower half, one foot
+    sp.mirror_tree(petal(7))
+    two = petal(1), petal(2)
+    turn = lambda a: Matrix.Rotation(math.radians(a), 4, "Z")
+    for i in range(1, 7):
+        for k, side in ((1, "R"), (-1, "L")):
+            j = i % 2 if k < 0 else 1 - i % 2
+            if not (k > 0 and i < 3):
+                sw.again(two[j], "Petal%d_%s" % (i, side), turn(phi(j + 1) - k * phi(i)))
+    sw.again(tower(), "Tower_L", turn(180))
+    f = foot("FootF_R", 1)
+    for n, a in (("FootF_L", 90), ("FootB_L", 180), ("FootB_R", 270)):
+        sw.again(f, n, turn(a))
     gun()
     sp.root("Solenne")
 

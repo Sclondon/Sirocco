@@ -7,7 +7,7 @@
 # Places are (t, w, h): t along the arm from the middle (0) to the horn's tip (1), w across from the inner edge (0) to the
 # outer (1), h up in shares of the ship's half thickness there.
 import math, os, sys
-from mathutils import Vector
+from mathutils import Matrix, Vector
 import bpy
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -59,8 +59,8 @@ CORE = [(0.07, 0.30), (0.16, 0.56), (0.44, 0.56), (0.74, 0.22), (0.92, 0.12), (0
 
 def ribs(name, ts):
     """Curled bones from the inner edge over the crest and down across the trench to the keel."""
-    path = [(0.10, 0.36, 0.7), (-0.02, 0.42, 1.0), (-0.035, 0.66, 1.25), (0.05, 0.76, 1.1), (0.20, 0.72, 0.8), (0.37, 0.96, 1.0), (0.455, 1.0, 1.35), (0.53, 0.84, 1.0),
-            (0.60, 0.50, 0.8), (0.70, 0.34, 0.85), (0.775, 0.40, 1.15)]
+    path = [(0.08, 0.38, 0.8), (-0.02, 0.44, 1.12), (-0.03, 0.66, 1.42), (0.05, 0.75, 1.2), (0.20, 0.71, 0.84), (0.36, 0.92, 0.92), (0.445, 0.97, 1.45), (0.53, 0.82, 1.08),
+            (0.61, 0.48, 0.82), (0.70, 0.35, 0.82), (0.785, 0.38, 1.35)]     # (thick at the knuckles, thin in the shaft)
     obs = []
     for t in ts:
         ps = [at(t, w, h) for w, h, k in path]
@@ -69,12 +69,23 @@ def ribs(name, ts):
         for i, (p, (w, h, k)) in enumerate(zip(ps, path)):
             d = (ps[min(i + 1, len(ps) - 1)] - ps[max(i - 1, 0)]).normalized()
             up = across.cross(d).normalized()     # (turns with the bone, so its back stays outward round the curl)
-            a, b = across * 0.115 * k, up * 0.15 * k
-            loops.append([p - a - b * 0.6, p - a + b * 0.25, p - a * 0.45 + b, p + a * 0.45 + b, p + a + b * 0.25, p + a - b * 0.6])
-        obs.append(sweep("rib", loops, "tan", 0, 62, 0.02))
+            a, b = across * 0.150 * k, up * 0.135 * k
+            loops.append([p + a * math.cos(q) + b * math.sin(q) for q in (math.tau * (j + 0.5) / 6 for j in range(6))])
+        obs.append(sweep("rib", loops, "tan", 0, 100, 0.03))
     ob = join(name, obs, 0)
     pivot(ob, at(sum(ts) / len(ts), 0.775, 0.40))
     return ob
+
+
+def pose(t):
+    """The frame a pair of ribs stands in at t: along the arm, across it, up; grown with the arm's width."""
+    x = (at(t + 0.01, 0.4, 0) - at(t - 0.01, 0.4, 0)).normalized()
+    x.z = 0
+    x.normalize()
+    k = (at(t, 1, 0) - at(t, 0, 0)).length
+    z = Vector((0, 0, 1))
+    m = Matrix((x, z.cross(x), z)).transposed() * k
+    return Matrix.Translation(at(t, 0.775, 0.40)) @ m.to_4x4()
 
 
 def body():
@@ -99,8 +110,8 @@ def body():
         obs.append(plate("block", 0.605 * k, 0.695 * k, [(0.60, 0.62), (0.88, 0.56), (1.05, 0.20), (1.05, -0.40), (0.86, -0.78), (0.60, -0.8)], "dark", 0.05, step=0.05))
         for i in range(5):
             t = (0.614 + 0.0175 * i) * k
-            works.append(bar(at(t, 0.70, 0.66), at(t, 0.97, 0.46), 0.05, 0.10, (0, 0, 1)))
-            works.append(bar(at(t, 1.06, 0.20), at(t, 1.06, -0.36), 0.05, 0.08, (1, 0, 0)))
+            works.append(bar(at(t, 0.70, 0.66), at(t, 0.97, 0.46), 0.05, 0.10, (0, 0, 1), "steel", True))
+            works.append(bar(at(t, 1.06, 0.20), at(t, 1.06, -0.36), 0.05, 0.08, (1, 0, 0), "steel", True))
         for w, h in ((0.72, 0.42), (0.97, 0.12), (0.95, -0.38)):
             obs.append(bar(at(0.52 * k, w, h), at(0.62 * k, w, h), 0.10, 0.10, (0, 0, 1), "dark"))
         # the bone plates on its face, and those below
@@ -112,7 +123,7 @@ def body():
         t = 0.315
         while t < 0.60:
             works.append(bar(at(t * k, 0.52, 0.56), at(t * k, 0.80, 0.30), 0.055, 0.07, (0, 0, 1)))
-            t += 0.024
+            t += 0.027
         works.append(tube("pipe", [at(t * k, 0.60, 0.68 if 0.35 < t < 0.59 else 0.45) for t in stations(0.30, 0.62, 0.08)], 0.045, 6))
         obs.append(vessel(k))
         # the gold lining of the keel's open mouth, bulging into the gap before the block
@@ -161,8 +172,8 @@ def dorsal():
         l = 0.45 + 0.65 * g
         return [(-0.10, 0.50), (-0.13, 0.52 + 0.26 * l), (-0.04, 0.68 + 0.36 * l), (0.08, 0.72 + 0.28 * l), (0.12, 0.76), (0.05, 0.66)]
     obs = [plate("dorsal", 0.315, 0.615, sec, "tan", 0.028, step=0.04, jag=0.004, seed=41)]
-    for i in range(8):
-        t = 0.375 + i * 0.02
+    for i in range(5):
+        t = 0.375 + i * 0.032
         obs.append(bar(at(t, 0.0, 0.40), at(t, -0.01, 0.75), 0.05, 0.05, (0, 1, 0), "dark"))
     ob = join("Dorsal_R", obs, 0.01)
     pivot(ob, at(0.60, 0.05, 0.66))
@@ -179,7 +190,7 @@ def gun():
 
 
 def bell(name, x):
-    y = -3.26 if x == 0 else -3.20
+    y = -3.20
     c = Vector((x, y, -0.20))
     d = (y + 3.53) * 100
     obs = [lathe("bell", c, (0, -1, 0), [(-18, 40), (6, 40), (10, 36), (d, 33), (d, 27), (2, 20), (2, 0.4)], 14, "steel", 32),
@@ -199,12 +210,20 @@ def build():
     lit += [plate("lit", 0.690 * k, 0.702 * k, [(0.16, 0.60), (0.66, 0.60), (0.66, -0.6), (0.16, -0.6)], "glow", 0) for k in (1, -1)]
     join("VentGlow", lit, 0)
     ribs("Rib0", [0.0])
-    for n, ts in (("RibA_R", [0.046, 0.092]), ("RibB_R", [0.138, 0.184]), ("RibC_R", [0.230, 0.276])):
-        sp.mirror_tree(ribs(n, ts))
-    for o in (horn(), dorsal(), gun(), bell("Bell_R", 1.0), sw.leg("Leg_R", at(0.50, 0.52, -0.80), 0.75, r=0.10)):
+    # one pair of ribs stands six times; so do the mouths, guns and legs
+    pair = ribs("RibA_R", [0.046, 0.092])
+    home = pose(0.069).inverted()
+    for n, t in (("RibA_L", -0.069), ("RibB_R", 0.161), ("RibB_L", -0.161), ("RibC_R", 0.253), ("RibC_L", -0.253)):
+        sw.again(pair, n, pose(t) @ home)
+    for o in (horn(), dorsal()):
         sp.mirror_tree(o)
-    bell("BellC", 0.0)
-    sw.leg("Leg_C", at(0.0, 0.66, -0.86), 0.62, r=0.12)
+    b, g, l = bell("Bell_R", 1.0), gun(), sw.leg("Leg_R", at(0.50, 0.52, -0.80), 0.75, r=0.10)
+    sw.again(b, "Bell_L", Matrix.Translation((-2.0, 0, 0)))
+    sw.again(b, "BellC", Matrix.Translation((-1.0, 0, 0)))
+    sw.again(g, "Gun_L", Matrix.Translation((-9.1, 0, 0)))
+    p = at(0.50, 0.52, -0.80)
+    sw.again(l, "Leg_L", Matrix.Translation((-2 * p.x, 0, 0)))
+    sw.again(l, "Leg_C", Matrix.Translation(at(0.0, 0.66, -0.86) - p))
     sp.root("Ossuren")
 
 

@@ -120,8 +120,9 @@ def sweep(name, loops, mat="tan", cham=0.03, angle=32.0, end=None, first=None):
     return sp.soft(sp.link(bpy.data.objects.new(name, me)), angle)
 
 
-def bar(a, b, w, h, up, mat="steel"):
-    """A square bar from a to b, w wide, h high (up: roughly that way)."""
+def bar(a, b, w, h, up, mat="steel", ends=False):
+    """A square bar from a to b, w wide, h high (up: roughly that way). Its two end faces wear the spare role "glass" unless ends:
+    they stand in or against something, and the bakes leave them out (drop_ends)."""
     d = (b - a).normalized()
     x = d.cross(Vector(up)).normalized()
     y = x.cross(d).normalized() * h / 2
@@ -131,8 +132,8 @@ def bar(a, b, w, h, up, mat="steel"):
     for i in range(4):
         j = (i + 1) % 4
         bm.faces.new((v[0][i], v[0][j], v[1][j], v[1][i]))
-    bm.faces.new(v[0])
-    bm.faces.new(v[1])
+    for q in v:
+        bm.faces.new(q).material_index = 0 if ends else 1
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     if bm.calc_volume(signed=True) < 0:
         bmesh.ops.reverse_faces(bm, faces=bm.faces)
@@ -140,9 +141,16 @@ def bar(a, b, w, h, up, mat="steel"):
     bm.to_mesh(me)
     bm.free()
     me.materials.append(sp.role(mat))
+    if not ends:
+        me.materials.append(sp.role("glass"))
     ob = sp.link(bpy.data.objects.new("slat", me))      # (named so: join() leaves it unbevelled)
     ob["plain"] = 1
     return ob
+
+
+def drop_ends(name, p, n, role):
+    """For a bake's drop: bars' buried ends."""
+    return role == "glass"
 
 
 def tube(name, pts, r, seg=6, mat="steel", angle=50.0, radii=None):
@@ -163,8 +171,10 @@ def tube(name, pts, r, seg=6, mat="steel", angle=50.0, radii=None):
 def leg(name, at, drop, mat="dark", r=0.09):
     """A landing leg stowed inside at `at` (Vector: the hull's underside there), `drop` metres long when down."""
     st = sp.hull("strut", [at + Vector((x, y, z)) for z, k in ((0.1, r), (0.18 - drop, r * 0.75)) for x in (-k, k) for y in (-k, k)], mat)
-    pi = tube("piston", [at + Vector((0, 0, 0.24 - drop)), at + Vector((0, 0, 0.05 - drop))], r * 0.5)
+    pi = tube("piston", [at + Vector((0, 0, 0.24 - drop)), at + Vector((0, 0, 0.05 - drop))], r * 0.5, 5)
     ft = sp.hull("foot", [at + Vector((x * a, y * b, z)) for z, a, b in ((0.10 - drop, r * 1.1, r * 1.5), (-drop, r * 2.2, r * 3.2)) for x in (-1, 1) for y in (-1, 1)], "steel")
+    for o in (st, ft):
+        o["plain"] = 1        # (small and seldom seen: no cut edges)
     ob = sp.join(name, [st, pi, ft], 0.01)
     sp.pivot(ob, at)
     ob.location = at + Vector((0, 0, drop))
@@ -227,3 +237,13 @@ def look(out, cams={}, size=900, paint=False, hide=("Leg", "VentGlow"), span=Non
     for o in hid:
         o.hide_render = False
     print("LOOK", out)
+
+
+def again(src, name, m):
+    """One more of the part src, called name, moved by the world transform m: the same mesh, so it is painted and stored once
+    (tools/ship_bake.py reads copy_of)."""
+    bpy.context.view_layer.update()
+    c = sp.link(bpy.data.objects.new(name, src.data))
+    c.matrix_world = m @ src.matrix_world
+    c["copy_of"] = src.name
+    return c

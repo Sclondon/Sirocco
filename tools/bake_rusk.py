@@ -1,102 +1,119 @@
-# (Painted lighter and cooler than its sheet: the game's warm light browns it.)
 # Paints and exports House Rusk's ship (tools/build_rusk.py) with tools/ship_bake.py: plates patched from other ships, red
 # paint and yellow bands rubbed down to grey steel and rust, brown iron girders, a furnace burning in the middle.
 #   blender -b --factory-startup art/ship/houses/rusk/v2/rusk.blend --python tools/bake_rusk.py
-import os, sys
+import math, os, sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_rusk as br
 import ship_bake as sb
+import house_paint as hp
 from ship_bake import col
 
 
-def rnd(*a):
-    h = 0.0
-    for i, v in enumerate(a):
-        h = h + v * (12.9898, 78.233, 37.719, 9.151)[i]
-    return np.sin(h) * 43758.5453 % 1.0
-
-
 def look(c, img):
-    def lay(f, k):
-        f = np.clip(f, 0, 1)[..., None]
-        img[:] = img * (1 - f) + k * f
+    P = hp.Paint(c, img)
+    lay = P.lay
     y, x, z = -c.s, c.u, -c.z
     tan = c.on & np.isin(c.rid, [0, 6])
     iron = c.on & np.isin(c.rid, [5, 8])
     works = c.on & np.isin(c.rid, [1, 7])
-    # every plate's place: (long way, round) in plates, and how far to its nearest seam (cm)
-    pa, pb = np.zeros(c.s.shape), np.zeros(c.s.shape)
-    seam = np.full(c.s.shape, 99.0, np.float32)
-    yellow = np.zeros(c.s.shape, bool)
-    ang = np.degrees(np.arctan2(z, x))
+    ang = np.degrees(np.arctan2(z, x))          # 0 abeam, 90 on top
     r = np.hypot(x, z)
-    drum = tan & (c.is_obj("Shell") | (c.is_obj("Hull") & (y < -455) & (r < 210)))
+    # each plate's number, its nearest edge, how far down it a place is; flow: the way the rust runs, side: across that
+    tone, seam, run, flow, side = (np.full(c.s.shape, v) for v in (0.5, 99.0, 99.0, 0.0, 0.0))
+    yellow, edge_y = np.zeros(c.s.shape, bool), np.full(c.s.shape, 99.0)
 
-    def grid(m, a, b, da, db, ka, kb, kind):
-        """Seams every da and db of a and b, ka and kb centimetres to one of each."""
-        fa, fb = a / da, b / db
-        pa[m], pb[m] = np.floor(fa)[m] + kind * 17, np.floor(fb)[m]
-        d = np.minimum(np.abs(fa - np.rint(fa)) * da * ka, np.abs(fb - np.rint(fb)) * db * kb)
-        seam[m] = d[m]
-    grid(drum, y + 12, ang + 17, 118.0, 30.0, 1.0, 200 * 0.01745, 0)
-    yellow |= drum & (((y > 268) & (y < 385)) | ((y < -468) & (y > -545)))
-    long_ = tan & c.is_obj("Hull") & ~drum
-    a2 = np.degrees(np.arctan2(np.abs(z) - 294, x))
-    grid(long_, y + 30, a2, 105.0, 45.0, 1.0, 82 * 0.01745, 1)
-    for i, (n, (q, rad, d)) in enumerate(br.TANKS.items()):
-        m = tan & c.is_obj(n)
-        v = np.array(d) / np.linalg.norm(d)
-        e = np.cross(v, [0, 0, 1.0])
-        e /= np.linalg.norm(e)
-        f = np.cross(v, e)
-        px, py, pz = x / 100 - q[0], y / 100 - q[1], z / 100 - q[2]
-        h = np.clip((px * v[0] + py * v[1] + pz * v[2]) / rad, -1, 1)
-        lat = np.degrees(np.arccos(h))
-        lon = np.degrees(np.arctan2(px * e[0] + py * e[1] + pz * e[2], px * f[0] + py * f[1] + pz * f[2]))
-        grid(m, lat, lon + 180, 32.0, 45.0, rad * 1.745, rad * 1.745 * np.sin(np.radians(lat)), 2 + i)
-        yellow |= m & (lat > 97) & (lat < 129)
-    pick, shade = rnd(pa, pb, 1.0), rnd(pb, pa, 2.0)
-    n1, n2, n3 = c.fbm(40, 41, 5), c.fbm(14, 43, 5), c.fbm(60, 47, 3)
-    lay(np.where(tan, 0.5, 0) * (shade - 0.2), col(0.36, 0.37, 0.39))
-    # red paint on most plates, ragged at its edges
-    left = np.clip((n1 * 0.65 + n2 * 0.35 - 0.60 + 0.22 * pick) * 11, 0, 1)
-    red = col(0.49, 0.19, 0.135) * (0.78 + 0.45 * shade)[..., None]
-    lay(np.where(tan & ~yellow, left * 0.85, 0), red)
-    keep = np.clip((n1 * 0.6 + n2 * 0.4 - 0.40) * 11, 0, 1)
-    lay(np.where(yellow, keep * 0.95, 0), col(0.67, 0.52, 0.16) * (0.80 + 0.3 * shade)[..., None])
-    # pale old primer where the red has flaked; rust creeping out of the seams and down
-    lay(np.where(tan & (pick > 0.62), np.clip((c.fbm(15, 61, 4) - 0.56) * 9, 0, 1) * 0.45, 0), col(0.66, 0.645, 0.61))
-    rust = np.clip((n2 * 0.6 + c.fbm(24, 63, 4) * 0.4 - 0.50) * 7 + np.clip(1 - seam / 14, 0, 1) * 0.35, 0, 1)
-    lay(np.where(tan, rust * 0.60, 0), col(0.30, 0.145, 0.075))
-    run = np.clip((c.fbm(6, 67, 3) - 0.5) * 5, 0, 1) * np.clip((n3 - 0.45) * 5, 0, 1)
-    lay(np.where(tan, run * 0.45, 0), col(0.15, 0.10, 0.075))
-    # a brown film over all of it, thicker toward the seams, so the colours sit down into the iron
-    lay(np.where(tan, 0.11 + 0.26 * np.clip(c.fbm(28, 73, 4) * 2.6 - 0.85, 0, 1) + 0.12 * np.clip(1 - seam / 22, 0, 1), 0), col(0.27, 0.20, 0.165))
-    lay(np.where(tan, np.clip(1.9 - seam, 0, 1) * 0.62, 0), col(0.10, 0.07, 0.06))
-    lay(np.where(tan, np.clip(1 - np.abs(seam - 3.0) / 1.4, 0, 1) * 0.22, 0), col(0.62, 0.50, 0.42))
-    c.height[:] = np.where(tan, np.minimum(c.height, -0.014 * np.clip(3.0 - seam, 0, 1)), c.height)
-    # iron: brown, plated, flecked with the old red
-    for m, base, k in ((iron, col(0.335, 0.295, 0.275), 0.85), (works, col(0.125, 0.105, 0.095), 0.75)):
-        lay(np.where(m, k, 0), base * (0.72 + 0.56 * n2)[..., None])
-        lay(np.where(m, np.clip((n1 - 0.55) * 8, 0, 1) * 0.55, 0), col(0.36, 0.165, 0.095))
-    lay(np.where(c.on & (c.rid == 8), 0.35 * c.wear, 0), col(0.62, 0.52, 0.44))
+    def put(m, t, f, g):
+        tone[m], seam[m], run[m], flow[m], side[m] = t[0][m], t[1][m], t[2][m], f[m], g[m]
+    drum = tan & (c.is_obj("Shell") | (c.is_obj("Top") & (y < -455) & (r < 210)))
+    down = (90 - ang) * 0.01745 * 200           # from the crown round and down, in centimetres
+    put(drum, hp.courses(down, y + 800, [-20, 66, 142, 204, 270], 92, 3.0), down, y)
+    for a, b in ((268, 372), (-548, -468)):
+        yellow |= drum & (y > a) & (y < b)
+        edge_y = np.where(drum, np.minimum(edge_y, np.minimum(np.abs(y - a), np.abs(y - b))), edge_y)
+    long_ = tan & c.is_obj("Top") & ~drum
+    a2 = 90 - np.degrees(np.arctan2(z - 294, x))
+    put(long_, hp.courses(a2 * 0.01745 * 82, y + 700, [-10, 52, 118, 180, 270], 96, 5.0), a2 * 1.43, y)
+    q, rad, d = br.TANKS["TankA_R"]
+    m = tan & c.is_obj("Tank")
+    v = np.array(d) / np.linalg.norm(d)
+    e = np.cross(v, [0, 0, 1.0])
+    e /= np.linalg.norm(e)
+    f = np.cross(v, e)
+    px, py, pz = x / 100 - q[0], y / 100 - q[1], z / 100 - q[2]
+    h = np.clip((px * v[0] + py * v[1] + pz * v[2]) / rad, -1, 1)
+    lat = np.degrees(np.arccos(h))
+    lon = np.degrees(np.arctan2(px * e[0] + py * e[1] + pz * e[2], px * f[0] + py * f[1] + pz * f[2])) + 180
+    # (gores: joints by the degree, so they close round the tank and meet at its ends)
+    row = np.searchsorted([24, 52, 88, 96, 131, 158], lat)
+    gore = np.array([1, 5, 8, 8, 8, 5, 1])[row]
+    fl = lon / 360 * gore + 0.5 * (row % 2)
+    ds = np.abs(fl - np.rint(fl)) / gore * 360 * 0.01745 * 128 * np.sin(np.radians(lat))
+    dl = np.min([np.abs(lat - k) for k in (24, 52, 96, 131, 158)], axis=0) * 2.23
+    top_ = np.array([0, 24, 52, 88, 96, 131, 158])[row]
+    put(m, (hp.rnd(np.floor(fl) % gore, row, 7.0), np.minimum(ds, dl), (lat - top_) * 2.23), lat * 2.23, lon * 2.23 * np.maximum(np.sin(np.radians(lat)), 0.35))
+    yellow |= m & (lat > 96) & (lat < 131)
+    edge_y = np.where(m, np.minimum(np.abs(lat - 96), np.abs(lat - 131)) * 2.23, edge_y)
+
+    steel, red, gold = col(0.545, 0.565, 0.58), col(0.510, 0.180, 0.120), col(0.735, 0.560, 0.155)
+    dark, rust, deep, pale = col(0.075, 0.048, 0.036), col(0.42, 0.185, 0.075), col(0.215, 0.105, 0.06), col(0.80, 0.755, 0.69)
+    # bare plates of grey steel among red ones: the paint comes off in from the plates' edges, clean-edged, and along the runs
+    chip = 0.66 * hp.noise(flow / 13, side / 9, 41, 5) + 0.34 * hp.noise(flow / 40, side / 6, 42, 3) + 0.17 * np.exp(-seam / 7) + 0.16 * c.edge
+    painted = tan & ~yellow & (tone > 0.34)
+    film = 1 - hp.step(chip + 0.10 * (hp.rnd(tone, 3.0) - 0.5), 0.565, 14)
+    lay(np.where(tan & (tone <= 0.34), 0.9, 0), steel)
+    lay(np.where(painted, film * 0.96, 0), red)
+    lay(np.where(painted, film * hp.step(hp.noise(flow / 60, side / 17, 45, 3), 0.62, 6) * 0.35, 0), col(0.60, 0.30, 0.22))       # (sun-faded)
+    film_y = 1 - hp.step(chip + 0.12 * np.exp(-edge_y / 5), 0.635, 14)
+    lay(np.where(yellow, film_y * 0.96, 0), gold)
+    P.plates(tan, hp.rnd(tone, 9.0), 0.17)
+    lay(np.where(tan, 0.05 + 0.20 * hp.step(hp.noise(flow / 70, side / 34, 48, 4), 0.55, 4), 0), col(0.30, 0.20, 0.145))
+    # a rim of rust round every bare place, then fine runs of it down the plates
+    rim = np.clip(1 - np.abs(chip - np.where(yellow, 0.625, 0.555)) / 0.035, 0, 1)
+    lay(np.where(tan & (yellow | painted), rim * 0.62, 0), rust)
+    bare = np.where(yellow, 1 - film_y, np.where(painted, 1 - film, 0.62))
+    lay(np.where(tan, bare * hp.step(hp.noise(flow / 16, side / 9, 47, 4), 0.56, 8) * 0.62, 0), rust)
+    P.streaks(tan, flow, side, deep, None, 90, 1.6, 0.42, 51)
+    P.streaks(tan, flow, side, rust, col(0.62, 0.55, 0.49), 48, 1.4, 0.42, 57)
+    P.seams(tan, seam, run, side, dark, pale, 1.5, 0.86, 46, 0.68)
+    # iron: brown, rolled along its length, its edges rubbed to metal
+    iflow, iside = np.where(np.abs(c.ny) > 0.6, z, ang * 3.0 + y * 0.35), np.where(np.abs(c.ny) > 0.6, x, y)
+    for mm, base, k in ((iron, col(0.345, 0.295, 0.265), 0.9), (works, col(0.120, 0.098, 0.088), 0.8)):
+        lay(np.where(mm, k, 0), base)
+        P.streaks(mm, iflow, iside, base * 0.45, base * 1.7, 60, 2.2, 0.6, 61)
+        lay(np.where(mm, hp.step(hp.noise(iflow / 22, iside / 9, 63, 4), 0.60, 11) * 0.62, 0), col(0.36, 0.155, 0.065))
     hoop = iron & c.is_obj("Hull") & (r > 325) & (y > -225) & (y < -80)
-    pl = np.abs(((ang + 7.5) / 15) % 1 - 0.5) * 15 * 6.2
-    lay(np.where(hoop, np.clip(2.0 - pl, 0, 1) * 0.7, 0), col(0.06, 0.045, 0.04))
-    # the front face: spokes and rivet rings
+    pl = np.abs(((ang + 11) / 22.5) % 1 - 0.5)
+    lay(np.where(hoop & (pl > 0.36) & (np.abs(c.ny) < 0.5), 0.30, 0), col(0.46, 0.40, 0.36))
+    lay(np.where(hoop, np.clip(2.0 - np.abs(pl - 0.36) * 22.5 * 6.2, 0, 1) * 0.85, 0), dark)
+    # panels on the dark works
+    wt, ws, wr = hp.courses(np.where(r < 175, y, z) + 800, ang * 3.0 + 600, [0, 60, 96, 150, 190, 260, 300, 372, 420, 505, 560, 640, 700, 790, 850, 930, 1010, 1090, 1180, 1260, 1340, 1420, 1500, 1600], 46, 8.0)
+    P.plates(works, wt, 0.30)
+    lay(np.where(works, np.clip(1.9 - ws, 0, 1) * 0.8, 0), col(0.028, 0.022, 0.02))
+    lay(np.where(works, np.clip(1.3 - np.abs(ws - 3.2), 0, 1) * 0.35, 0), col(0.40, 0.34, 0.30))
+    # the front face: spokes and rings; the hatch's yellow bar
     face = works & (y > 672) & (r < 168)
-    sp_ = np.abs((np.degrees(np.arctan2(z, x)) / 15) % 1 - 0.5) * 15 * 0.01745 * r
-    lay(np.where(face & (r > 92), np.clip(1.6 - sp_, 0, 1) * 0.7, 0), col(0.045, 0.035, 0.03))
+    sp_ = np.abs((ang / 15) % 1 - 0.5) * 15 * 0.01745 * r
+    lay(np.where(face & (r > 92), np.clip(2.0 - sp_, 0, 1) * 0.8, 0), col(0.030, 0.024, 0.02))
     door = iron & c.is_obj("Door")
-    lay(np.where(door, np.clip(1.8 - np.minimum(np.abs(r - 52), np.abs(r - 28)), 0, 1) * 0.7, 0), col(0.05, 0.04, 0.035))
-    lay(np.where(door & (np.abs(z) < 7), 0.6, 0), col(0.60, 0.44, 0.13))
-    # soot round the vents
-    for n, (q, rad, d) in br.TANKS.items():
-        v = np.array(d) / np.linalg.norm(d)
-        h = ((x / 100 - q[0]) * v[0] + (y / 100 - q[1]) * v[1] + (z / 100 - q[2]) * v[2]) / rad
-        lay(np.where(c.is_obj(n) & tan, np.clip((h - 0.72) * 5, 0, 1) * 0.55, 0), col(0.075, 0.055, 0.045))
+    lay(np.where(door, np.clip(1.9 - np.minimum(np.abs(r - 52), np.abs(r - 28)), 0, 1) * 0.85, 0), dark)
+    lay(np.where(door & (np.abs(z) < 7), (1 - hp.step(hp.noise(x / 8, z / 5, 66, 3), 0.60, 12)) * 0.9, 0), gold)
+    lay(np.where(m, hp.step(h + 0.14 * (hp.noise(lon / 14, lat / 40, 69, 3) - 0.5), 0.86, 9) * 0.72, 0), col(0.045, 0.034, 0.03))      # (soot at the vent)
+    P.crevices(tan | iron, dark, 0.85)
+    P.crevices(works, col(0.02, 0.016, 0.014), 0.9)
+    P.worn(tan, col(0.70, 0.62, 0.55), deep, 0.85, flow, side)
+    P.worn(iron, col(0.52, 0.445, 0.385), None, 0.62)
+    P.worn(works, col(0.33, 0.28, 0.245), None, 0.6)
+
+
+def hidden(name, p, n, role):
+    """Under the shells nothing of the drums is ever seen (the fold's light lies between)."""
+    if role == "glass":
+        return True         # (bars' buried ends)
+    if name in ("ShellU", "Top") and p.z > 0.3 and math.hypot(p.x, p.z) < 1.9 and (n.x * p.x + n.z * p.z) < -0.5 and -6.9 < p.y < 6.3 and (p.y > 2.7 or p.y < -4.7):
+        return True         # (the shells' insides, but for the lips that stand clear)
+    return name == "Hull" and math.hypot(p.x, p.z) > 1.5 and math.hypot(p.x, p.z) < 1.75 and abs(n.y) < 0.3 and (p.y > 2.7 or p.y < -4.7) and abs(p.z) > 0.95
 
 
 def glow(c):
@@ -109,14 +126,14 @@ def glow(c):
     m = lit & c.is_obj("Bell")
     emi[m] = (col(1.0, 0.52, 0.20) * 0.95)[None]
     # embers showing in the furnace shaft and the drums' open sides
-    cell = rnd(np.floor(c.s / 13), np.floor(c.z / 9), 3.0)
+    cell = hp.rnd(np.floor(c.s / 13), np.floor(c.z / 9), 3.0)
     m = c.on & (c.rid == 1) & c.is_obj("Hull") & (cell > 0.88) & (np.abs(c.s / 13 % 1 - 0.5) < 0.34) & (np.abs(c.z / 9 % 1 - 0.5) < 0.24) & (c.nx > 0.2)
     emi[m] = col(1.0, 0.33, 0.07) * 0.8
     return emi
 
 
 sb.run({"name": "rusk", "uv_angle": 62, "art": br.ART, "seams": [], "plates": [], "glow": glow, "look": look,
-        "cull": ("Hull", "Works", "ShellU", "ShellD", "Barrel", "Bell_R", "BellU", "BellD", "TankA_R", "TankB_R", "TankC_R", "TankD_R"),
-        "sym": ("Hull", "Works", "ShellU", "ShellD", "Core", "VentGlow", "Barrel", "BellU", "BellD"), "rough": 0.62, "metallic": 0.15, "base": (0.485, 0.49, 0.495), "pale": (0.62, 0.52, 0.44),
-        "grime": (0.20, 0.15, 0.12), "chips": 0.6, "slab": 0.05, "ao": 0.6, "edge": 0.7, "glow_col": (0.34, 0.09, 0.03),
+        "cull": ("Hull", "Works", "Top", "ShellU", "Barrel", "Bell_R", "TankA_R"), "cull_with": ("Hull", "Works", "Top"), "drop": hidden,
+        "sym": ("Hull", "Works", "Top", "ShellU", "Core", "VentGlow", "Barrel"), "rough": 0.62, "metallic": 0.15, "base": (0.47, 0.465, 0.46), "pale": (0.62, 0.52, 0.44),
+        "grime": (0.20, 0.15, 0.12), "chips": 0.0, "slab": 0.06, "stain": 0.2, "grain": 0.0, "edges": 0.055, "ao": 0.6, "edge": 0.0, "edge2": 0.0, "glow_col": (0.34, 0.09, 0.03),
         "small": {"Leg": 0.4, "VentGlow": 0.22, "Core": 0.45, "Bell": 0.6, "Barrel": 0.45}, "role_small": {"dark": 0.55, "steel": 0.62}, "far_drop": ("Leg", "VentGlow", "Barrel", "Works")})

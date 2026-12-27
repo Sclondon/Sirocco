@@ -89,19 +89,28 @@ and judged from a camera set at the sheet's viewpoint (`--look`, `tools/house_co
 Claude's. Size, nozzles and hit box as before (hull half extents within 1%). Moves, paint and numbers Claude's picks. The old
 glbs stay in `assets/models/houses/`, out of the export; `-- --old-ships` flies them.
 
-- **Ossuren** (`ossuren`, sheet `houses/v3/02`; 9,006 triangles, 22 parts): built along the arm (t from the middle to the horn's
+- **Ossuren** (`ossuren`, sheet `houses/v3/02`; 9,130 triangles, 26 parts): built along the arm (t from the middle to the horn's
   tip, w across, h up). The ribs, in seven groups, breathe at rest; in a fold they lift like an opening cage over a gold light, the
   horns run out along the arm and close in, the back plates lift. The horns steer and kick in a dash; guns run out under the back
   plates; three legs. Both arms are alike and the ribs stand in the middle (the sheet's are off to one side).
-- **Rusk** (`rusk`, sheet `houses/v3/09`; 9,808 triangles, 25 parts): front drum and hatch from the sheet's far copy, the rest from the
+- **Rusk** (`rusk`, sheet `houses/v3/09`; 11,472 triangles, 31 parts: the ball tanks and hoops are round): front drum and hatch from the sheet's far copy, the rest from the
   near one. The eight ball tanks turn their vents to steer and drift out in a fold, when the front drum's shells part on
   the fire; the furnace brightens with power; the hatch slides open for a rotary gun; four long legs. The old model had
   a smooth torpedo nose the sheet never showed.
-- **Solenne** (`solenne`, sheet `houses/v2/08`; 6,744 triangles, 23 parts): fourteen petals as drawn (the old one had twelve), each its
+- **Solenne** (`solenne`, sheet `houses/v2/08`; 8,570 triangles, 27 parts): fourteen petals as drawn (the old one had twelve), each its
   own part on the ring. They dip and lift to steer, ripple in a dash, and close up from the nose in a fold while the split
   tower parts on its light; a lance runs out between the first two; it lands on the tower's foot, four prongs spread.
-- Painted paler and cooler than the sheets (the warm light browns them, as it did the dark ships).
-- **Weight**: imported, 820 / 818 / 741 KB each (both files and maps) against 465 / 505 / 533 before and the Drifter's 658.
+- **Second pass on the paint** (the coordinator, the same day: the first read as soft noise): `tools/house_paint.py` paints plates each its
+  own shade, thin joints with a lit lip, edges rubbed bright, dark crevices and streaks along the hull, from baked edge and
+  crevice pictures (`edges` in `ship_bake.py`). Compare in the ship viewer beside the Drifter and Lancer, and in play. Still
+  painted paler and cooler than the sheets (the warm light browns them).
+- **One mesh, many places**: parts that repeat (Rusk's tanks, mouths and legs; Solenne's petals, two painted, twelve standing; Ossuren's
+  ribs) are one mesh turned by its node (`ship_sweep.again`, the `copy_of` property): painted once, so sharper, and stored once.
+  Such parts' turned boxes reach past them, so `Main.refit_ship` measures them by their points (`_model_box(n, true)`).
+- **Weight** (imported, both files and their maps): 650 / 629 / 624 KB, the Drifter's is 658. `house_far.py --keep=0.65` thins the
+  one-mesh version. `SHIP_CACHE=<folder>` skips the baking when only paint changed.
+- **Shots leave the guns**: optional `"muzzles"` in a `ShipRig` row (model metres, the guns run out); without it, the bow's corners.
+- `tube_fit.gd --hulls=Ossuren,Rusk,Solenne` passes at rest and spread (at most 8.8 of the bore's 24.5), so nothing folds in there.
 
 ## The ships in play are the fleet
 

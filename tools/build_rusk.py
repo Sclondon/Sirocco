@@ -5,7 +5,7 @@
 #   blender -b --factory-startup --python tools/build_rusk.py -- [--look <dir>]
 # writes art/ship/houses/rusk/v2/rusk.blend; then tools/bake_rusk.py paints and exports it. Metres, nose +Y, up +Z.
 import math, os, sys
-from mathutils import Vector
+from mathutils import Matrix, Vector
 import bpy
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -51,9 +51,9 @@ def ball(name, c, r, d):
     prof = [p for p in prof if p[0] < -100 * r * math.cos(top) - 2] + [(-100 * r * math.cos(top), 100 * r * math.sin(top))]
     prof[0] = (prof[0][0], 0.02)
     z = 100 * r * math.cos(math.radians(23))
-    obs = [lathe("ball", c, d, prof, 12, "tan", 50),
+    obs = [lathe("ball", c, d, prof, 20, "tan", 50),
            lathe("vent", c, d, [(z - 5, 100 * r * 0.40), (z + 11, 100 * r * 0.38), (z + 11, 100 * r * 0.24), (z - 1, 100 * r * 0.17), (z - 1, 0.02)], 10, "steel", 30),
-           lathe("girdle", c, d, [(-13, 100 * r * 0.97), (-5, 100 * r * 1.05), (3, 100 * r * 0.97), (-13, 100 * r * 0.97)], 12, "steel", 30)]
+           lathe("girdle", c, d, [(-13, 100 * r * 0.97), (-5, 100 * r * 1.05), (3, 100 * r * 0.97), (-13, 100 * r * 0.97)], 20, "steel", 30)]
     ob = join(name, obs, 0.01)
     pivot(ob, c)
     return ob
@@ -81,10 +81,10 @@ def girder(pts, drop, deep, out):
 
 
 def body():
-    """The hull, and apart from it the small works that the one-mesh version leaves out."""
-    obs, works = [], []
+    """The hull; the small works that the one-mesh version leaves out; and what stands on its top and, turned over, under its keel."""
+    obs, works, top = [], [], []
     # the two drums' inner bodies, with the front face stepped round its hatch, and the furnace shaft between
-    front = lathe("drumF", Vector((0, 2.3, 0)), FWD, [(0, 168), (438, 168), (438, 150), (452, 146), (452, 118), (444, 114), (444, 92), (456, 88), (456, 0.02)], 18, "dark", 30)
+    front = lathe("drumF", Vector((0, 2.3, 0)), FWD, [(0, 168), (438, 168), (438, 150), (452, 146), (452, 118), (444, 114), (444, 92), (456, 88), (456, 0.02)], 24, "dark", 30)
     cut(front, lathe("cutter", Vector((0, 5.2, 0)), FWD, [(0, 78), (260, 78)], 20, "black", 40))
     obs.append(front)
     obs.append(lathe("drumB", Vector((0, -4.55, 0)), AFT, [(0, 168), (265, 168), (265, 0.02)], 18, "dark", 30))
@@ -94,16 +94,16 @@ def body():
     for y in (-2.6, -0.4):
         obs.append(shellring("cage", y, 1.30, 1.66, 0.22, 12))
     # the rear drum's shells, their skirts run out past it
-    for a0, a1 in ((17, 163), (197, 343)):
-        obs.append(shell("aft", [(-4.7, 1.96), (-6.6, 1.97), (-7.42, 1.84), (-7.42, 1.72), (-4.7, 1.72)], a0, a1, step=21))
+    for a0, a1 in ((17, 163),):
+        top.append(shell("aft", [(-4.7, 1.96), (-6.6, 1.97), (-7.42, 1.84), (-7.42, 1.72), (-4.7, 1.72)], a0, a1, step=14.6))
     # collars: a heavy ring with fins where the front drum meets the works, a plain one behind
-    obs.append(shellring("collar", 2.42, 1.6, 2.24, 0.42, 16))
-    obs.append(shellring("collar", -4.62, 1.6, 2.12, 0.26, 16))
+    obs.append(shellring("collar", 2.42, 1.6, 2.24, 0.42, 24))
+    obs.append(shellring("collar", -4.62, 1.6, 2.12, 0.26, 20))
     for a in (28, 58, 122, 152, 212, 238, 302, 328):
-        works.append(bar(rad(1.99, a, 2.55), rad(2.06, a, 3.15), 0.05, 0.30, rad(1, a + 90, 0)))
+        works.append(bar(rad(1.99, a, 2.55), rad(2.06, a, 3.15), 0.05, 0.30, rad(1, a + 90, 0), "steel", True))
     # the hoops, plated, tied by crossed bars
     for y in HOOPS:
-        obs.append(shellring("hoop", y, 3.30, 3.72, 0.26, 24))
+        obs.append(shellring("hoop", y, 3.30, 3.72, 0.26, 36))
         for k in (1, -1):
             obs.append(hull("clamp", [Vector((k * x, y + b, z)) for x, zz in ((3.24, 0.62), (3.76, 0.50)) for z in (zz, -zz) for b in (-0.19, 0.19)], "steel"))
     ya, yb = HOOPS[1] + 0.12, HOOPS[0] - 0.12
@@ -119,25 +119,25 @@ def body():
         for y in HOOPS[:1]:
             obs.append(bar(rad(1.2, a, y), rad(3.35, a, y), 0.15, 0.15, (0, 1, 0)))
     # the long tanks over and under, in their straps, with a ladder brace down to the collar
-    for k in (1, -1):
+    for k in (1,):
         c = Vector((0, -4.05, 2.94 * k))
         cap = [(0, 0.02), (10, 45), (36, 72), (70, 82), (560, 82), (594, 72), (620, 45), (630, 0.02)]
-        obs.append(lathe("long", c, FWD, cap, 12, "tan", 40))
+        top.append(lathe("long", c, FWD, cap, 16, "tan", 40))
         for y in (-3.0, 0.0, 1.2):
-            obs.append(lathe("strap", Vector((0, y, 2.94 * k)), FWD, [(-9, 78), (0, 90), (9, 78), (-9, 78)], 12, "steel", 30))
-        obs.append(hull("strapbox", [Vector((x, y, (3.72 + z) * k)) for x in (-0.4, 0.4) for y in (-2.35, -0.65) for z in (-0.1, 0.1)], "steel"))
+            top.append(lathe("strap", Vector((0, y, 2.94 * k)), FWD, [(-9, 78), (0, 90), (9, 78), (-9, 78)], 16, "steel", 30))
+        top.append(hull("strapbox", [Vector((x, y, (3.72 + z) * k)) for x in (-0.4, 0.4) for y in (-2.35, -0.65) for z in (-0.1, 0.1)], "steel"))
         for x in (-0.42, 0.42):
-            obs.append(bar(Vector((x, 2.62, 2.0 * k)), Vector((x, 1.72, 3.55 * k)), 0.12, 0.26, (0, 1, 0)))
-            obs.append(bar(Vector((x, 1.70, 1.2 * k)), Vector((x, 1.70, 3.5 * k)), 0.12, 0.14, (0, 1, 0)))
+            top.append(bar(Vector((x, 2.62, 2.0 * k)), Vector((x, 1.72, 3.55 * k)), 0.12, 0.26, (0, 1, 0)))
+            top.append(bar(Vector((x, 1.70, 1.2 * k)), Vector((x, 1.70, 3.5 * k)), 0.12, 0.14, (0, 1, 0)))
         for i in range(5):
             f = 0.12 + i * 0.19
             p = Vector((0, 2.62 - 0.9 * f, (2.0 + 1.55 * f) * k))
-            works.append(bar(p - Vector((0.42, 0, 0)), p + Vector((0.42, 0, 0)), 0.08, 0.10, (0, 1, 0)))
+            top.append(bar(p - Vector((0.42, 0, 0)), p + Vector((0.42, 0, 0)), 0.08, 0.10, (0, 1, 0)))
         # the works along the front drum's top and keel
-        obs.append(hull("spine", [Vector((x, y, z * k)) for x, z in ((-0.42, 1.7), (0.42, 1.7), (-0.34, 2.13), (0.34, 2.13)) for y in (2.9, 6.55)], "dark"))
+        top.append(hull("spine", [Vector((x, y, z * k)) for x, z in ((-0.42, 1.7), (0.42, 1.7), (-0.34, 2.13), (0.34, 2.13)) for y in (2.9, 6.55)], "dark"))
         for i in range(5):
             y = 3.2 + i * 0.75
-            works.append(bar(Vector((-0.40, y, 2.10 * k)), Vector((0.40, y, 2.10 * k)), 0.12, 0.12, (0, 0, 1)))
+            top.append(bar(Vector((-0.40, y, 2.10 * k)), Vector((0.40, y, 2.10 * k)), 0.12, 0.12, (0, 0, 1)))
     for k in (1, -1):
         # side girders from the front drum round the tanks to the rear drum, through the hoops
         obs += girder([(2.05 * k, 3.85), (3.42 * k, 1.05), (3.42 * k, -0.86)], 0.62, 0.42, k)
@@ -154,7 +154,10 @@ def body():
         # arms holding the ball tanks
         for z in (1, -1):
             works.append(bar(rad(2.15, 40 * z if k > 0 else 180 - 40 * z, 2.35), Vector((2.3 * k, 1.7, 1.7 * z)), 0.16, 0.12, (0, 0, 1)))
-    return obs, works
+    for o in obs + top:
+        if o.name.startswith(("clamp", "block", "strapbox", "spine")):
+            o["plain"] = 1        # (their edges are painted worn: the corners go to the tanks' roundness)
+    return obs, works, top
 
 
 def shellring(name, y, r0, r1, w, seg, c=Vector((0, 0, 0))):
@@ -165,7 +168,7 @@ def shellring(name, y, r0, r1, w, seg, c=Vector((0, 0, 0))):
 
 def bell(name, x, z):
     c = Vector((x, -7.16, z))
-    obs = [lathe("bell", c, AFT, [(-4, 46), (8, 48), (30, 44), (33, 44), (33, 36), (6, 27), (6, 0.02)], 11, "steel", 32), lathe("floor", c + Vector((0, -0.065, 0)), AFT, [(0, 26), (1.5, 26)], 8, "glow", 30)]
+    obs = [lathe("bell", c, AFT, [(-4, 46), (8, 48), (30, 44), (33, 44), (33, 36), (6, 27), (6, 0.02)], 12, "steel", 32), lathe("floor", c + Vector((0, -0.065, 0)), AFT, [(0, 26), (1.5, 26)], 10, "glow", 30)]
     ob = join(name, obs, 0.01)
     pivot(ob, c)
     return ob
@@ -191,25 +194,40 @@ def door():
 
 def build():
     sp.start()
-    obs, works = body()
+    over = Matrix.Rotation(math.pi, 4, "Y")
+    obs, works, top = body()
     join("Hull", obs, 0.02)
     join("Works", works, 0.01)
+    sw.again(join("Top", top, 0.02), "Keel", over)
     # the front drum's two shells, a bright band of yellow round their aft edge
-    for name, a0, a1 in (("ShellU", 17, 163), ("ShellD", 197, 343)):
-        ob = join(name, [shell("shell", [(7.42, 1.62), (7.42, 1.76), (6.6, 1.93), (5.2, 2.0), (2.70, 2.0), (2.70, 1.74), (6.3, 1.74)], a0, a1, step=15, slant=0.32)], 0.02)
-        pivot(ob, Vector((0, 3.0, 1.9 if a0 < 90 else -1.9)))
+    ob = join("ShellU", [shell("shell", [(7.42, 1.62), (7.42, 1.76), (6.6, 1.93), (5.2, 2.0), (2.70, 2.0), (2.70, 1.74), (6.3, 1.74)], 17, 163, step=12.2, slant=0.32)], 0.02)
+    pivot(ob, Vector((0, 3.0, 1.9)))
+    sw.again(ob, "ShellD", over)
     core = lathe("core", Vector((0, -2.5, 0)), FWD, [(0, 138), (200, 138)], 16, "glow", 40)
     join("Core", [core], 0)
     join("VentGlow", [lathe("lit", Vector((0, 2.8, 0)), FWD, [(0, 171), (360, 171)], 18, "glow", 40), lathe("lit", Vector((0, 5.18, 0)), FWD, [(0, 74), (6, 74)], 14, "glow", 40)], 0)
     gun()
-    for x, z, n in ((1.0, 0, "Bell_R"), (0, 1.2, "BellU"), (0, -1.2, "BellD")):
-        o = bell(n, x, z)
-        if x:
-            sp.mirror_tree(o)
+    # one engine mouth, one tank, one door and one leg, each standing where it is needed (painted once, one mesh in the file)
+    b = bell("Bell_R", 1.0, 0)
+    for n, x, z in (("Bell_L", -1.0, 0), ("BellU", 0, 1.2), ("BellD", 0, -1.2)):
+        sw.again(b, n, Matrix.Translation((x - 1.0, 0, z)))
+    c0, r0, d0 = TANKS["TankA_R"]
+    src = ball("TankA_R", c0, r0, d0)
+
+    def stand(c, r, d, turn):
+        z = Vector(d).normalized()
+        x = z.cross(Vector((0, 1, 0))).normalized()
+        return Matrix.Translation(c) @ (Matrix((x, z.cross(x), z)).transposed() @ Matrix.Rotation(math.radians(turn), 3, "Z") * r).to_4x4()
+    home, i = stand(c0, r0, d0, 0).inverted(), 0
     for n, (c, r, d) in TANKS.items():
-        sp.mirror_tree(ball(n, c, r, d))
-    for o in (door(), sw.leg("LegF_R", Vector((0.95, 5.0, -1.62)), 2.45, r=0.17), sw.leg("LegB_R", Vector((0.95, -6.1, -1.62)), 2.45, r=0.17)):
-        sp.mirror_tree(o)
+        for k, side in ((1, "R"), (-1, "L")):
+            if n[:-1] + side != "TankA_R":
+                i += 1      # (each turned about its vent, so no two show the same patches)
+                sw.again(src, n[:-1] + side, stand((c[0] * k, c[1], c[2]), r, (d[0] * k, d[1], d[2]), 100 * i) @ home)
+    sw.again(door(), "Door_L", over)
+    l = sw.leg("LegF_R", Vector((0.95, 5.0, -1.62)), 2.45, r=0.17)
+    for n, x, y in (("LegF_L", -0.95, 5.0), ("LegB_R", 0.95, -6.1), ("LegB_L", -0.95, -6.1)):
+        sw.again(l, n, Matrix.Translation((x - 0.95, y - 5.0, 0)))
     sp.root("Rusk")
 
 
