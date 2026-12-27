@@ -19,6 +19,8 @@ extends Node
 ##   "flare": [[part, Vector3 place in it, channel, colour, size m, from], ...]  a soft light that swells with the channel
 ##   "muzzles": [Vector3, ...]  where your shots leave it (model metres, the guns run out; may be left out: the bow's corners)
 ##   "fight": true          a pirate flies it: its model with parts only while it fights (arm)
+##   "box": AABB            the box the game plays with (hits, beam, height over the ground, the house hulls' fit), in model
+##                          metres; left out: the resting model's own. For a model that replaces one of other proportions.
 ##   "moves": {part: [move, ...]} }
 ## A part "Fin_*" stands for Fin_R and Fin_L: write the move for the right one; the left one gets its mirror image, except on
 ## the odd channels (turn, snap), where both go the same way about (rudders). A move is one of
@@ -171,10 +173,11 @@ const HULLS := {
 	# Nacre: in a fold the coils on its flanks stand out turn by turn, winding as they go, off the lit drum inside; the gills down
 	# the prow ripple with it and lean into a turn, the prow's two slabs part on its throat, which lights when it fires
 	"house:nacre": {"glb": "nacre",
+		"box": AABB(Vector3(-4.177, -3.535, -7.515), Vector3(8.337, 7.061, 15.021)), # (the first model's: play is unchanged)
 		"muzzles": [Vector3(0, 0, -7.6)],
 		"bells": ["Bell_L", "Bell_R", "Bell_C"],
 		"hide": {"LegF": "land", "LegB_*": "land"},
-		"glow": [[["Bell_*", "Bell_C"], 0.5, {"power": 1.4, "boost": 0.8}], [["Whorl_*", "Coil_*", "Hub_*"], 0.7, {"fold": 1.3, "idle": 0.4}],
+		"glow": [[["Bell_*", "Bell_C"], 0.5, {"power": 1.4, "boost": 0.8}], [["Whorl_*", "Coil_*", "Hub_*"], 0.85, {"fold": 1.0, "idle": 0.25}],
 			[["Throat"], 0.6, {"fold": 1.5, "fire": 2.4, "idle2": 0.3}]],
 		"flare": [["Throat", Vector3(0, 0, -1.25), "fire", Color(1.0, 0.35, 0.6), 2.6, 0.1]],
 		"moves": {
@@ -196,6 +199,7 @@ const HULLS := {
 	# Verdane: in a fold its husks lift off beside the garden, one pair after the other, over rows of green light; four engines on
 	# gimbals, the wedges at the stern roll it, two light guns slide out of the belt, the belly opens for its two fighters
 	"house:verdane": {"glb": "verdane",
+		"box": AABB(Vector3(-2.841, -2.092, -7.485), Vector3(5.675, 4.183, 14.988)), # (the first model's)
 		"muzzles": [Vector3(1.8, 0, -5.95), Vector3(-1.8, 0, -5.95)],
 		"bells": ["BellU_L", "BellU_R", "BellD_L", "BellD_R"],
 		"hide": {"LegF": "land", "LegB_*": "land", "VentGlow": "fold"},
@@ -214,6 +218,7 @@ const HULLS := {
 	# Aurelline: a bird. The wings beat slowly as it cruises, flex in a turn and sweep back into a dart in a fold, when the
 	# shoulders slide apart on a lit core; flaps in the gold edge roll it, the red plates under the engines trim it
 	"house:aurelline": {"glb": "aurelline",
+		"box": AABB(Vector3(-7.048, -1.421, -7.504), Vector3(14.096, 2.827, 15.003)), # (the first model's)
 		"muzzles": [Vector3(0.96, 0, -4.7), Vector3(-0.96, 0, -4.7)],
 		"bells": ["BellC_L", "BellB_L", "BellA_L", "BellA_R", "BellB_R", "BellC_R"],
 		"hide": {"LegF": "land", "LegB_*": "land", "VentGlow": "fold"},

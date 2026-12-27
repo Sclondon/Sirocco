@@ -816,7 +816,7 @@ func refit_ship() -> void:
 	ship.turn_rate = 1.7 / pow(ss, 0.35)
 	ship.accel = 28.0 / pow(ss, 0.3)
 	ship.bank = 0.55 / pow(ss, 0.5)
-	var box := _model_box(ship.model.get_child(0) as Node3D) # (the glb, not the engine glow)
+	var box := Models.hull_box(run.kind, ship.model.get_child(0) as Node3D) # (the glb, not the engine glow)
 	_beam = Vector2(box.size.x, box.size.y).length() * 0.5 * Data.CARRIER_SCALE
 	_half = box.size * 0.5 * Data.CARRIER_SCALE
 	_hull_box = box.grow(1.0 / Data.CARRIER_SCALE)
