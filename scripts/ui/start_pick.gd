@@ -991,9 +991,14 @@ func _draw_ship_page(s: float) -> void:
 	if is_house(h): # its house's emblem before the name, after it a star, filled once won
 		var cr := 22.0 * s
 		var cy := ny - fs * 0.3
-		if _crests == null:
-			_crests = MapUI.new()
-		_crests._crest_on(self, String(Data.HULLS[h].house), Vector2(nx - nw * 0.5 - cr - 16.0 * s, cy), cr, _metal(Data.start_side(planet())).lerp(Color.WHITE, 0.3))
+		var logo := Data.FACTIONS.find_custom(func(row: Dictionary) -> bool: return String(row.name) == String(Data.HULLS[h].house))
+		if logo >= 0: # (the four that lead a side wear its logo)
+			var lr := cr * 1.35
+			GoodsCard.draw_logo(self, Rect2(Vector2(nx - nw * 0.5 - lr - 14.0 * s, cy) - Vector2(lr, lr), Vector2(lr, lr) * 2.0), logo, true)
+		else:
+			if _crests == null:
+				_crests = MapUI.new()
+			_crests._crest_on(self, String(Data.HULLS[h].house), Vector2(nx - nw * 0.5 - cr - 16.0 * s, cy), cr, _metal(Data.start_side(planet())).lerp(Color.WHITE, 0.3))
 		_star(Vector2(nx + nw * 0.5 + cr + 16.0 * s, cy), cr, RunState.house_won(h))
 	# (upright, the collection's grid runs down past the view, so its dots go under the grid)
 	var dot_y := _bars_rect().end.y + 24.0 * s if h == COLLECTION and _portrait() else vr.end.y + 14.0 * s

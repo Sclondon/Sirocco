@@ -9,6 +9,12 @@ choosing a starting faction, you choose a starting planet"). Reading and details
 - **side** (`StartPick`, page 0): `FactionPick`'s arcana row, which the user had approved ("best cards yet"), with today's trait
   line, the fan of cards the side tends to deal and the crest on the key. Arrows, a swipe or a tap on a neighbour turn it. No world
   is named. Behind it is the side's seat; the title moves there under a 0.22 s dark once the row is nearly still.
+- **the cards' art** (2026-12-26, the user: "Do the faction cards use our new art for the factions?"; they did not, having been baked
+  before the logos were approved): each card holds its side's approved logo, traced from `art/logos/logos_v1_sheet.jpeg` without the
+  logo's own frame, in the card's colours; frame, plate, numeral, stars and gift symbol as before. To bake again:
+  `tools/bake_logos.gd -- --scenes`, `tools/bake_cards.gd -- --arcana`, `--import`. The old picture is
+  `assets/ui/cards/retired/arcana_v1.png` (not exported). The ship step's four leading house ships wear the logos too; the other eight
+  houses have only their stroke emblems (`MapUI._crest_on`).
 - **where it starts**: `RunState.home_port` (Zahra, Nefta, Siwa, Corvel), with the hand and gold that start had before
   (`START_ADJ`). A kept choice of another world (`user://start.cfg`) counts as its side's seat.
 - **house ships**: the eight other start worlds are no longer a choice, so each side offers all three of its own house ships from the
