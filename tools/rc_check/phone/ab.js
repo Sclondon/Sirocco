@@ -1,0 +1,23 @@
+// node ab.js <buildA> <buildB> <cpu slowdown> [rounds]   (srv.js running on PORT, default 8791)
+// Two builds open at once, only one running at a time, taking turns in the same scenes: the ratio holds on a busy PC, where
+// two runs one after the other do not.
+const {chromium}=require('C:/Projects/scareathon/trailer/node_modules/playwright-core');const fs=require('fs');
+const LIB=fs.readFileSync(__dirname+'/perf.js','utf8').match(/const LIB=`([\s\S]*?)`;/)[1];
+const [A,B,thr='4',R='6']=process.argv.slice(2);const sl=s=>new Promise(r=>setTimeout(r,s*1000));
+const open=async b=>{const ctx=await chromium.launchPersistentContext(require('os').tmpdir()+'/siro_ab_'+b+Date.now(),{executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true,viewport:{width:390,height:638},deviceScaleFactor:2,hasTouch:true,isMobile:true,args:['--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist','--mute-audio']});const p=ctx.pages()[0];const errs=[];p.on('console',m=>{if(m.type()==='error')errs.push(m.text().slice(0,200))});
+ await p.addInitScript(()=>{const raf=window.requestAnimationFrame.bind(window);let q=[];window.__hold=false;window.requestAnimationFrame=f=>raf(function g(t){if(window.__hold)raf(g);else f(t)})});
+ const c=await ctx.newCDPSession(p);await c.send('Emulation.setCPUThrottlingRate',{rate:+thr});await p.goto(`http://127.0.0.1:${process.env.PORT||8791}/${b}/index.html`);await p.waitForFunction(()=>window.__rec&&__rec.firstBusy>0,null,{timeout:120000});await sl(5);let id=0;
+ const G=async(body,to=90000)=>{id++;const code=LIB+'func go() -> Variant:\n'+body.split('\n').map(l=>'\t'+l).join('\n');return p.evaluate(([c,i,t])=>new Promise(res=>{(window.__q=window.__q||[]).push(c);const t0=performance.now();const h=setInterval(()=>{const r=window.__r&&window.__r[i];if(r!==undefined){clearInterval(h);res(r)}else if(performance.now()-t0>t){clearInterval(h);res('TIMEOUT')}},30)}),[code,id,to])};
+ const hold=on=>p.evaluate(v=>{window.__hold=v},on);
+ const m=async s=>{await p.evaluate(()=>{__cbs.length=0});await sl(s);return p.evaluate(()=>{const l=[...__cbs].filter(x=>x>0.5).sort((x,y)=>x-y);return[l[l.length>>1]||0,l[Math.floor(l.length*.95)]||0,l[l.length-1]||0,l.length]})};
+ const ctl=()=>p.evaluate(()=>{const t=performance.now();let x=0;for(let i=0;i<3e6;i++)x+=Math.sin(i);return performance.now()-t});
+ return{b,G,hold,m,ctl,errs,p,close:()=>ctx.close()}};
+const FF='freefly()\nmain.ship.position = Vector3(1800.0, 0.0, 1800.0)\nmain.ship.speed = 0.0\n';
+const S=[['title','return 1'],['sides','main.hud.title._open_pick()\nawait w(1.5)\nreturn 1'],['port','main.hud.title._close_pick()\nmain.start_run()\nmain.traffic.enabled = false\nawait w(6.0)\nmain.hud.port._exchange.show_sets(false)\nawait w(0.5)\nreturn 1'],['shipyard','main.hud.port.show_tab(1)\nawait w(1.5)\nreturn 1'],['ships','main.hud.port.show_tab(2)\nawait w(1.5)\nreturn 1'],
+ ['orbit','main.hud.port.show_tab(0)\nawait w(1.0)\nawait off()\nawait w(1.0)\nreturn 1'],['chart','freefly()\nmain.open_map()\nawait w(3.5)\nreturn 1'],['chart zoomed','main.hud.map.zoom(0)\nawait w(2.5)\nreturn 1'],['lore','main.hud.open_planet(pid("Saturn"))\nawait w(3.5)\nreturn 1'],['space','main.hud.planet_page.close()\nmain.close_map()\nawait w(2.5)\nif main.state == main.S.MAP:\n\tmain.close_map()\n'+FF+'await w(3.0)\nreturn main.state'],['cruise','Input.action_press("throttle_up")\nawait w(3.0)\nreturn 1']];
+(async()=>{const V=[await open(A),await open(B)];try{for(const v of V)await v.hold(true);const rows=[];
+ for(const [n,body] of S){for(const v of V){await v.hold(false);const r=await v.G('AudioServer.set_bus_mute(0, true)\n'+body);if(String(r).match(/FAIL|TIMEOUT/))console.log('!!',v.b,n,r);await v.hold(true)}
+  const got=[[],[]],c=[];for(let i=0;i<+R;i++)for(const k of i%2?[1,0]:[0,1]){const v=V[k];await v.hold(false);await sl(.3);const x=await v.m(1.6);await v.hold(true);got[k].push(x);c.push(await v.ctl())}
+  const med=a=>[...a].sort((x,y)=>x-y)[a.length>>1];const min=a=>Math.min(...a);const a=got[0].map(x=>x[0]),b=got[1].map(x=>x[0]);
+  console.log(n.padEnd(14),`${A} ${med(a).toFixed(1)} (${min(a).toFixed(1)}-${Math.max(...a).toFixed(1)})`.padEnd(30),`${B} ${med(b).toFixed(1)} (${min(b).toFixed(1)}-${Math.max(...b).toFixed(1)})`.padEnd(30),'ratio',(med(b)/med(a)).toFixed(2),'best',(min(b)/min(a)).toFixed(2),'worst frame',Math.round(Math.max(...got[0].map(x=>x[2]))),Math.round(Math.max(...got[1].map(x=>x[2]))),'control',min(c).toFixed(0)+'-'+Math.max(...c).toFixed(0))}
+ for(const v of V)console.log(v.b,'errs',JSON.stringify(v.errs).slice(0,300))}finally{for(const v of V)await v.close()}})().catch(e=>console.log('EXC',e));
