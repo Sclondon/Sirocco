@@ -1,6 +1,6 @@
 #!/bin/sh
 # Brings a rebuilt ship into the game after its bake (tools/ship_bake.py wrote <name>.glb and <name>_far.glb):
-#   sh tools/ship_import.sh <name>
+#   sh tools/ship_import.sh <name> [normal map px, 512; the house ships 256]
 # Sets the .import files (no shadow meshes; the maps lossy 0.8, colour 512, normal 512, glow 256), imports, copies the
 # 1024 colour map to full/ (the viewer's) and saves <name>.tres, the material the one-mesh version wears.
 N="$1"
@@ -14,7 +14,7 @@ for f in "$D/$N.glb" "$D/${N}_far.glb"; do
   sed -i 's|^meshes/create_shadow_meshes=.*|meshes/create_shadow_meshes=false|' "$f.import"
 done
 for m in color normal emit; do
-  s=512; [ $m = emit ] && s=256
+  s=512; [ $m = emit ] && s=256; [ $m = normal ] && s=${2:-512}
   sed -i -e 's|^compress/mode=.*|compress/mode=4|' -e 's|^compress/lossy_quality=.*|compress/lossy_quality=0.8|' \
     -e 's|^mipmaps/generate=.*|mipmaps/generate=true|' -e "s|^process/size_limit=.*|process/size_limit=$s|" \
     -e 's|^detect_3d/compress_to=.*|detect_3d/compress_to=0|' "$D/${N}_${N}_$m.jpg.import"

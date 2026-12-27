@@ -10,6 +10,8 @@
 #   mirror's source end in _R), seams [(mask fn, plane, lines)], plates [(mask fn, plane, (a0, a1, b0, b1), kind)],
 #   glow(ctx) -> emission picture, cull (names to drop hidden faces of), small {prefix: texture share}, look(ctx, img)
 #   for a last touch. ctx has s, u, z, nx, ny, nz, rid, obj, ao, on, is_obj, fbm, col.
+# Also: gloss ((part names), metallic, roughness), emission (strength of the glow), unroll(parts, uv per metre) to lay some faces out by hand, jpeg (quality of the maps in the .glb; without it Blender's 75), grain (how strong the fine bump is), far_small (metres: smaller loose bits are left off <name>_far.glb), ctx.x and
+# ctx.sx (place across and normal with their sides, for parts that are not mirrored).
 import bpy, bmesh, math, os, sys
 import numpy as np
 from mathutils import Vector
@@ -68,6 +70,37 @@ def cull(ob):
     n = sum(len(f.verts) - 2 for f in kill)
     bmesh.ops.delete(bm, geom=kill, context="FACES")
     bm.to_mesh(ob.data)
+    bm.free()
+    return n
+
+
+def drop_small(o, size, keep):
+    """Loose bodies whose longest side is under `size` metres go."""
+    if o.name.lower().startswith(tuple(keep)) if keep else False:
+        return 0
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    left, kill = set(bm.faces), []
+    at = {}
+    for f in bm.faces:                    # (split edges count as joined: bodies are found by place)
+        for v in f.verts:
+            at.setdefault(tuple(round(x, 4) for x in v.co), []).append(f)
+    while left:
+        st = [left.pop()]
+        piece = list(st)
+        while st:
+            for v in st.pop().verts:
+                for g in at[tuple(round(x, 4) for x in v.co)]:
+                    if g in left:
+                        left.discard(g)
+                        st.append(g)
+                        piece.append(g)
+        vs = [v.co for f in piece for v in f.verts]
+        if max(max(v[i] for v in vs) - min(v[i] for v in vs) for i in range(3)) < size:
+            kill += piece
+    n = sum(len(f.verts) - 2 for f in kill)
+    bmesh.ops.delete(bm, geom=kill, context="FACES")
+    bm.to_mesh(o.data)
     bm.free()
     return n
 
@@ -206,6 +239,15 @@ def run(T):
     bpy.ops.uv.select_all(action="SELECT")
     bpy.ops.uv.average_islands_scale()
     bpy.ops.object.mode_set(mode="OBJECT")
+    if "unroll" in T:                    # the ship's own layout for some faces, at the scale of the rest
+        a = b = 0.0
+        for o in parts:
+            uv = o.data.uv_layers[0].data
+            for p in o.data.polygons:
+                q = [uv[i].uv for i in p.loop_indices]
+                a += abs(sum(q[i].x * q[(i + 1) % len(q)].y - q[(i + 1) % len(q)].x * q[i].y for i in range(len(q)))) / 2
+                b += p.area
+        T["unroll"](parts, math.sqrt(a / b))
     for o in parts:
         k = 1.0
         for pre, v in T.get("small", {}).items():
@@ -305,6 +347,7 @@ def run(T):
     c = Ctx()
     c.s, c.u, c.z, c.rid, c.obj, c.ao, c.on, c.isl, c.col = s, u, z, rid, obj, ao, on, isl, col
     c.nx, c.ny, c.nz = np.abs(nor[:, :, 0]), nor[:, :, 1], nor[:, :, 2]
+    c.x, c.sx = pos[:, :, 0] / K, nor[:, :, 0]      # (with their sides, for parts that are not mirrored)
     c.up, c.down, c.belt = c.nz > 0.25, c.nz < -0.25, (np.abs(c.nz) <= 0.25) & (c.nx > 0.4)
     c.tan = np.isin(rid, [0, 6])
     c.dark = np.isin(rid, [1, 5, 7, 8])
@@ -480,7 +523,7 @@ def run(T):
     emit = save(name + "_emit", shrink(spread(emi, on), 8), 256)
 
     # ------------------------------------------------------------------ normal map: the seams and plates as a bump
-    h = height * KS + 0.0012 * (fine - 0.5) + 0.0016 * (mid - 0.5)
+    h = height * KS + T.get("grain", 1.0) * (0.0012 * (fine - 0.5) + 0.0016 * (mid - 0.5))
     h = np.where(np.isin(rid, [3, 4]), 0, h)
     hi = bpy.data.images.new("height", N, N, float_buffer=True)
     hi.colorspace_settings.name = "Non-Color"
@@ -528,7 +571,7 @@ def run(T):
     bs = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
     bs.inputs["Metallic"].default_value = T.get("metallic", 0.1)
     bs.inputs["Roughness"].default_value = T.get("rough", 0.8)
-    bs.inputs["Emission Strength"].default_value = 1.0
+    bs.inputs["Emission Strength"].default_value = T.get("emission", 1.0)
     for im, key in ((color, "Base Color"), (emit, "Emission Color"), (normal, None)):
         t = nt.nodes.new("ShaderNodeTexImage")
         t.image = im
@@ -538,11 +581,17 @@ def run(T):
             nmn = nt.nodes.new("ShaderNodeNormalMap")
             nt.links.new(t.outputs[0], nmn.inputs["Color"])
             nt.links.new(nmn.outputs[0], bs.inputs["Normal"])
+    gloss = None                         # parts that shine more than the rest (the same maps and program; one look afar)
+    if "gloss" in T:
+        gloss = m.copy()
+        gloss.name = name + "_gloss"
+        gb = next(n for n in gloss.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+        gb.inputs["Metallic"].default_value, gb.inputs["Roughness"].default_value = T["gloss"][1:]
     for o in parts:
         for p in o.data.polygons:
             p.material_index = 0
         o.data.materials.clear()
-        o.data.materials.append(m)
+        o.data.materials.append(gloss if gloss and o.name.startswith(T["gloss"][0]) else m)
     rt = next(o for o in sc.objects if o.type == "EMPTY" and o.parent is None)
     for o in [o for o in parts if o.name.endswith("_R") and o.parent == rt]:
         sp.mirror_tree(o, rt)
@@ -557,7 +606,7 @@ def run(T):
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(T["art"], name + "_painted.blend"))
     kw = dict(export_format="GLB", export_apply=False, export_normals=True, export_yup=True, export_animations=False)
     out = os.path.join(SHIPS, name + ".glb")
-    bpy.ops.export_scene.gltf(filepath=out, export_image_format="JPEG", export_jpeg_quality=92, **kw)
+    bpy.ops.export_scene.gltf(filepath=out, export_image_format="JPEG", export_jpeg_quality=92, **({"export_image_quality": T["jpeg"]} if "jpeg" in T else {}), **kw)
     print("EXPORT", out, os.path.getsize(out))
 
     # the one-mesh version: everything joined but what only shows when it moves
@@ -565,6 +614,9 @@ def run(T):
         if o.name.startswith(T.get("far_drop", ("Leg", "VentGlow"))):
             bpy.data.objects.remove(o)
     ms = [o for o in sc.objects if o.type == "MESH"]
+    if T.get("far_small"):               # bits smaller than this (m) are left off the version seen from afar
+        for o in ms:
+            print("FAR", o.name, drop_small(o, T["far_small"], [m.lower() for m in T.get("far_keep", ())]))
     bpy.context.view_layer.update()
     for o in ms:
         w = o.matrix_world.copy()
@@ -573,6 +625,8 @@ def run(T):
     bpy.ops.object.select_all(action="DESELECT")
     for o in ms:
         o.select_set(True)
+    for o in ms:
+        o.data.materials[0] = m
     bpy.context.view_layer.objects.active = next(o for o in ms if o.name == "Hull")
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     bpy.ops.object.join()
