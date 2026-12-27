@@ -206,6 +206,27 @@ const HULLS := {
 			"Bell_*": [["turn", "turn", Vector3.UP, 0.15], ["swell", "power", Vector3(0.06, 0.06, 0)]],
 			"Heart": [["spin", "on", Vector3.UP, 0.25], ["spin", "fold", Vector3.UP, 3.0]],
 		}},
+	# Astrel: in a fold the joints let go, the two inner rings draw in and all three tumble round the ball, which comes open
+	# along its seams on a violet heart; flying, the cage leans into a turn while the ball looks ahead; a lens runs out of
+	# the bow port to fire; two feet under the standing ring
+	"house:astrel": {"glb": "astrel",
+		"bells": ["Bell"],
+		"hide": {"LegF": "land", "LegB": "land"},
+		"glow": [[["Bell"], 0.4, {"power": 1.5, "boost": 0.8}], [["Hull"], 0.5, {"power": 0.3, "fold": 2.2}], [["Eye"], 0.7, {"fire": 1.8, "recoil": 1.0}]],
+		"flare": [["Eye", Vector3(0, 0, -2.6), "fire", Color(0.55, 0.42, 1.0), 1.6, 0.2]],
+		"moves": {
+			"RingA": [["whirl", "fold", Vector3.BACK, 1.7, 0.35, 1.0], ["turn", "turn", Vector3(0, 0.35, 1), -0.24], ["turn", "idle", Vector3(1, 0, 0.4), 0.025]],
+			"RingB": [["swell", "fold", Vector3(-0.14, -0.14, -0.14), 0.0, 0.7], ["whirl", "fold", Vector3.UP, -2.2, 0.35, 1.0], ["turn", "turn", Vector3(0, 0.35, 1), -0.24], ["turn", "idle", Vector3(1, 0, 0.4), 0.025]],
+			"RingC": [["swell", "fold", Vector3(-0.26, -0.26, -0.26), 0.0, 0.7], ["whirl", "fold", Vector3.RIGHT, 2.8, 0.35, 1.0], ["turn", "turn", Vector3(0, 0.35, 1), -0.24], ["turn", "idle", Vector3(1, 0, 0.4), 0.025]],
+			"OctTF_*": [["slide", "fold", Vector3(0.2, 0.2, -0.2), 0.3, 1.0], ["slide", "fire", Vector3(0.05, 0.05, 0)]],
+			"OctUF_*": [["slide", "fold", Vector3(0.2, -0.2, -0.2), 0.3, 1.0], ["slide", "fire", Vector3(0.05, -0.05, 0)]],
+			"OctTB_*": [["slide", "fold", Vector3(0.2, 0.2, 0.2), 0.3, 1.0]],
+			"OctUB_*": [["slide", "fold", Vector3(0.2, -0.2, 0.2), 0.3, 1.0]],
+			"Eye": [["slide", "fire", Vector3(0, 0, -0.75)], ["slide", "recoil", Vector3(0, 0, 0.35)]],
+			"Bell": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.07, 0.07, 0)], ["slide", "power", Vector3(0, 0, 0.05)]],
+			"LegF": [["slide", "land", Vector3(0, -0.7, 0), 0.1, 0.9]],
+			"LegB": [["slide", "land", Vector3(0, -0.7, 0), 0.2, 1.0]],
+		}},
 	# ---- end of Karst, Sable and Astrel ----
 }
 

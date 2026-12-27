@@ -10,7 +10,7 @@
 #   mirror's source end in _R), seams [(mask fn, plane, lines)], plates [(mask fn, plane, (a0, a1, b0, b1), kind)],
 #   glow(ctx) -> emission picture, cull (names to drop hidden faces of), small {prefix: texture share}, look(ctx, img)
 #   for a last touch. ctx has s, u, z, nx, ny, nz, rid, obj, ao, on, is_obj, fbm, col.
-# Also: unroll(parts, uv per metre) to lay some faces out by hand, grain (how strong the fine bump is), far_small (metres: smaller loose bits are left off <name>_far.glb), ctx.x and
+# Also: unroll(parts, uv per metre) to lay some faces out by hand, jpeg (quality of the maps in the .glb; without it Blender's 75), grain (how strong the fine bump is), far_small (metres: smaller loose bits are left off <name>_far.glb), ctx.x and
 # ctx.sx (place across and normal with their sides, for parts that are not mirrored).
 import bpy, bmesh, math, os, sys
 import numpy as np
@@ -600,7 +600,7 @@ def run(T):
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(T["art"], name + "_painted.blend"))
     kw = dict(export_format="GLB", export_apply=False, export_normals=True, export_yup=True, export_animations=False)
     out = os.path.join(SHIPS, name + ".glb")
-    bpy.ops.export_scene.gltf(filepath=out, export_image_format="JPEG", export_jpeg_quality=92, **kw)
+    bpy.ops.export_scene.gltf(filepath=out, export_image_format="JPEG", export_jpeg_quality=92, **({"export_image_quality": T["jpeg"]} if "jpeg" in T else {}), **kw)
     print("EXPORT", out, os.path.getsize(out))
 
     # the one-mesh version: everything joined but what only shows when it moves
