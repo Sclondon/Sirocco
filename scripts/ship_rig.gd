@@ -187,6 +187,24 @@ const HULLS := {
 			"Leg_C": [["slide", "land", Vector3(0, -0.62, 0), 0.2, 1.0]],
 			"Leg_*": [["slide", "land", Vector3(0, -0.75, 0), 0.2, 1.0]],
 		}},
+	# Solenne's crown: its fourteen petals dip and lift to steer and close up from the nose in a fold, when the split tower parts
+	# on its light; a lance runs out between the first two petals; it lands on the tower's foot, four prongs spread
+	"house:solenne": {"glb": "solenne",
+		"bells": ["Petal7_L", "Petal7_R"],
+		"glow": [[["Core"], 0.9, {"idle": 0.2, "power": 0.3, "fold": 1.5}]],
+		"moves": {
+			"Petal1_*": [["turn", "fold", Vector3(0.975, 0, 0.223), 0.78, 0.00, 0.65], ["turn", "turn", Vector3(0.975, 0, 0.223), -0.062], ["turn", "snap", Vector3(0.975, 0, 0.223), 0.22], ["turn", "idle", Vector3(0.975, 0, 0.223), 0.02]],
+			"Petal2_*": [["turn", "fold", Vector3(0.782, 0, 0.623), 0.72, 0.05, 0.70], ["turn", "turn", Vector3(0.782, 0, 0.623), -0.102], ["turn", "snap", Vector3(0.782, 0, 0.623), 0.34], ["turn", "idle2", Vector3(0.782, 0, 0.623), 0.02]],
+			"Petal3_*": [["turn", "fold", Vector3(0.434, 0, 0.901), 0.64, 0.10, 0.75], ["turn", "turn", Vector3(0.434, 0, 0.901), -0.130], ["turn", "snap", Vector3(0.434, 0, 0.901), 0.42], ["turn", "idle", Vector3(0.434, 0, 0.901), 0.02]],
+			"Petal4_*": [["turn", "fold", Vector3(0.000, 0, 1.000), 0.52, 0.15, 0.80], ["turn", "turn", Vector3(0.000, 0, 1.000), -0.140], ["turn", "snap", Vector3(0.000, 0, 1.000), 0.45], ["turn", "idle2", Vector3(0.000, 0, 1.000), 0.02]],
+			"Petal5_*": [["turn", "fold", Vector3(-0.434, 0, 0.901), 0.38, 0.20, 0.85], ["turn", "turn", Vector3(-0.434, 0, 0.901), -0.130], ["turn", "snap", Vector3(-0.434, 0, 0.901), 0.42], ["turn", "idle", Vector3(-0.434, 0, 0.901), 0.02]],
+			"Petal6_*": [["turn", "fold", Vector3(-0.782, 0, 0.623), 0.24, 0.25, 0.90], ["turn", "turn", Vector3(-0.782, 0, 0.623), -0.102], ["turn", "snap", Vector3(-0.782, 0, 0.623), 0.34], ["turn", "idle2", Vector3(-0.782, 0, 0.623), 0.02]],
+			"Petal7_*": [["turn", "fold", Vector3(-0.975, 0, 0.223), 0.06, 0.30, 0.95], ["turn", "turn", Vector3(-0.975, 0, 0.223), -0.062], ["turn", "snap", Vector3(-0.975, 0, 0.223), 0.22], ["turn", "idle", Vector3(-0.975, 0, 0.223), 0.02]],
+			"Tower_*": [["slide", "fold", Vector3(0.15, 0.12, 0)]],
+			"FootF_*": [["slide", "fold", Vector3(0.10, -0.12, -0.10)], ["turn", "land", Vector3(0.707, 0, 0.707), 0.20, 0.1, 1.0]],
+			"FootB_*": [["slide", "fold", Vector3(0.10, -0.12, 0.10)], ["turn", "land", Vector3(-0.707, 0, 0.707), 0.20, 0.1, 1.0]],
+			"Gun": [["slide", "fire", Vector3(0, 0, -1.6)], ["slide", "recoil", Vector3(0, 0, 0.25)]],
+		}},
 	# ---- (end of Ossuren, Rusk, Solenne)
 }
 
