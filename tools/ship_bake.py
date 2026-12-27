@@ -9,7 +9,8 @@
 #   name, art (folder), blend, base (sRGB of the hull colour), gun (sRGB of the dark parts), half (parts that are the
 #   mirror's source end in _R), seams [(mask fn, plane, lines)], plates [(mask fn, plane, (a0, a1, b0, b1), kind)],
 #   glow(ctx) -> emission picture, cull (names to drop hidden faces of), small {prefix: texture share}, look(ctx, img)
-#   for a last touch. ctx has s, u, z, nx, ny, nz, rid, obj, ao, on, is_obj, fbm, col.
+#   for a last touch; for a ship made of copies (bake_corith.py): prep(parts) before the layout, planes(ctx) -> more planes for
+#   the lines, copies(stage, parts) makes the rest of the ship ("ao": loose, names ending in _L; "ship": for good); far False: no one-mesh version. ctx has s, u, z, nx, ny, nz, rid, obj, ao, on, is_obj, fbm, col.
 # Also: gloss ((part names), metallic, roughness), emission (strength of the glow), unroll(parts, uv per metre) to lay some faces out by hand, jpeg (quality of the maps in the .glb; without it Blender's 75), grain (how strong the fine bump is), far_small (metres: smaller loose bits are left off <name>_far.glb), ctx.x and
 # ctx.sx (place across and normal with their sides, for parts that are not mirrored).
 import bpy, bmesh, math, os, sys
@@ -201,6 +202,9 @@ def run(T):
             print("CULL", o.name, cull(o))
             sp.face_normals(o)
 
+    if "prep" in T:
+        T["prep"](parts)
+
     # a part across the centre line, the same both sides: one half is laid out and painted, then mirrored back
     halves = [o for o in parts if o.name in T.get("sym", ())]
     for o in halves:
@@ -331,6 +335,8 @@ def run(T):
     for o in [o for o in parts if o.name.endswith("_R") and (o.parent is None or o.parent.type != "MESH")]:
         sp.mirror_tree(o)
     whole()
+    if "copies" in T:
+        T["copies"]("ao", parts)
     ao = bake("ao", 8)[:, :, 0]
     for o in list(sc.objects):
         if o.name.endswith("_L"):
@@ -359,6 +365,7 @@ def run(T):
                 m |= obj == i
         return m
     c.is_obj = is_obj
+    c.pos, c.nor = pos, nor
 
     def hash3(a, b, c, seed=0):
         h = (a * 374761393 + b * 668265263 + c * 2147483647 + seed * 1274126177) & 0xFFFFFFFF
@@ -390,7 +397,10 @@ def run(T):
 
 
     c.fbm = fbm
+    c.vnoise = vnoise
     plane = {"su": (s, u), "sz": (s, z), "uz": (u, z)}
+    if "planes" in T:
+        plane.update(T["planes"](c))
     KS = T.get("line", 1.0)      # how wide a seam is, in the Drifter's sheet pixels
     seam = np.zeros((N, N), np.float32)
     rimlit = np.zeros((N, N), np.float32)
@@ -601,6 +611,8 @@ def run(T):
         c.select_set(True)
         bpy.context.view_layer.objects.active = o
         bpy.ops.object.join()
+    if "copies" in T:
+        T["copies"]("ship", parts)
     tri = sum(len(p.vertices) - 2 for o in sc.objects if o.type == "MESH" for p in o.data.polygons)
     print("TRIS painted", tri)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(T["art"], name + "_painted.blend"))
@@ -609,6 +621,8 @@ def run(T):
     bpy.ops.export_scene.gltf(filepath=out, export_image_format="JPEG", export_jpeg_quality=92, **({"export_image_quality": T["jpeg"]} if "jpeg" in T else {}), **kw)
     print("EXPORT", out, os.path.getsize(out))
 
+    if not T.get("far", True):
+        return
     # the one-mesh version: everything joined but what only shows when it moves
     for o in list(sc.objects):
         if o.name.startswith(T.get("far_drop", ("Leg", "VentGlow"))):

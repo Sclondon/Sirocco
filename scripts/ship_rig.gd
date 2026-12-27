@@ -21,6 +21,7 @@ extends Node
 ##   "fight": true          a pirate flies it: its model with parts only while it fights (arm)
 ##   "box": AABB            the box the game plays with (hits, beam, height over the ground, the house hulls' fit), in model
 ##                          metres; left out: the resting model's own. For a model that replaces one of other proportions.
+##   "whole": true          one file only, its parts always there (the highliner)
 ##   "moves": {part: [move, ...]} }
 ## A part "Fin_*" stands for Fin_R and Fin_L: write the move for the right one; the left one gets its mirror image, except on
 ## the odd channels (turn, snap), where both go the same way about (rudders). A move is one of
@@ -41,6 +42,8 @@ extends Node
 ##   attack  0..1 a pirate in a fight: 0.35 with you in reach, 1 on its run at you
 ##   apart   0..1 folding, and on until every whirl of the ship is home again (what must keep clear of them)
 ##   idle, idle2  0..1 slow breathing out of step with each other, still in a fold      on  always 1 (steady spins)
+##   open, way, burn_f, burn_b  a highliner's: 1 its mouths open; 1 on its way; the engines at its bow and stern
+##   near, ajar, shut          and what of it is drawn: near by; the shutters moving; shut
 ## Code-driven, not clips, because all of it answers the player live (Claude's pick; numbers too).
 
 static var old := "--old-ships" in OS.get_cmdline_user_args()
@@ -238,13 +241,54 @@ const HULLS := {
 			"LegB": [["slide", "land", Vector3(0, -0.7, 0), 0.2, 1.0]],
 		}},
 	# ---- end of Karst, Sable and Astrel ----
+	# ---- Corith, the Emperor's, and the highliner ----
+	# Corith, the Emperor's (ships-others: Corith, the highliner): seen with its parts only while a patrol of his fights you.
+	# The towers' tops rise off lit necks, bow first, twin guns run out of the two bow towers' doors, the wheel in its
+	# gallery spins up and the ring under the wall comes down; that ring leans into a turn, the wheel always creeps round
+	"house:corith": {"glb": "corith", "fight": true,
+		"bells": ["Bell_L", "Bell_R"],
+		"glow": [[["Bell_*"], 0.5, {"power": 1.4}], [["Drum"], 0.7, {"attack": 1.6, "recoil": 0.8}], [["Skirt"], 0.15, {"attack": 1.6}]],
+		"flare": [["Hull", Vector3(0, -0.4, 0), "attack", Color(1.0, 0.78, 0.4), 8.5, 0.2]],
+		"moves": {
+			"CapF": [["slide", "attack", Vector3(0, 0.40, 0), 0.0, 0.6], ["slide", "idle", Vector3(0, 0.03, 0)], ["slide", "recoil", Vector3(0, 0.06, 0)]],
+			"CapM": [["slide", "attack", Vector3(0, 0.40, 0), 0.2, 0.8], ["slide", "idle2", Vector3(0, 0.03, 0)]],
+			"CapB": [["slide", "attack", Vector3(0, 0.40, 0), 0.4, 1.0], ["slide", "idle", Vector3(0, 0.03, 0)]],
+			"Gun_*": [["slide", "attack", Vector3(0.23, 0, -0.71), 0.3, 1.0], ["slide", "recoil", Vector3(-0.06, 0, 0.2)]],
+			"Drum": [["spin", "on", Vector3.UP, 0.12], ["spin", "attack", Vector3.UP, 1.4]],
+			"Skirt": [["slide", "attack", Vector3(0, -0.34, 0)], ["turn", "turn", Vector3.BACK, 0.05], ["turn", "power", Vector3.RIGHT, 0.02]],
+			"Bell_*": [["turn", "turn", Vector3.UP, 0.19], ["swell", "power", Vector3(0.06, 0.06, 0)]],
+		}},
+	# the highliner (Gates.tube, not a ship you fly): shutters close both mouths while it is on its way, sliding out of the
+	# walls; the wheels in its wide gaps turn and light up; the engines burn at the end it flies away from. Built shut
+	"spacing_guild": {"glb": "highliner", "whole": true,
+		# (drawn: the hull; near, the wheels; the shutters as one when shut, singly only as they move; the fires near by.
+		# Parked: 2 draws near, 1 far. On its way: 4 near, 2 far)
+		"hide": {"Belt": "near", "DoorF0": "ajar", "DoorF1": "ajar", "DoorF2": "ajar", "DoorF3": "ajar", "DoorB0": "ajar", "DoorB1": "ajar",
+			"DoorB2": "ajar", "DoorB3": "ajar", "Doors": "shut", "FireB": "burn_b", "FireF": "burn_f"},
+		"glow": [[["Belt"], 0.55, {"way": 1.5}], [["FireB"], 0.0, {"burn_b": 2.4}], [["FireF"], 0.0, {"burn_f": 2.4}]],
+		"moves": {
+			"DoorF0": [["slide", "open", Vector3(2.42, 0, 0), 0.0, 0.75]],
+			"DoorF1": [["slide", "open", Vector3(0, 2.42, 0), 0.25, 1.0]],
+			"DoorF2": [["slide", "open", Vector3(-2.42, 0, 0), 0.0, 0.75]],
+			"DoorF3": [["slide", "open", Vector3(0, -2.42, 0), 0.25, 1.0]],
+			"DoorB0": [["slide", "open", Vector3(2.42, 0, 0), 0.0, 0.75]],
+			"DoorB1": [["slide", "open", Vector3(0, 2.42, 0), 0.25, 1.0]],
+			"DoorB2": [["slide", "open", Vector3(-2.42, 0, 0), 0.0, 0.75]],
+			"DoorB3": [["slide", "open", Vector3(0, -2.42, 0), 0.25, 1.0]],
+			"Belt": [["spin", "on", Vector3.BACK, -0.09], ["spin", "way", Vector3.BACK, -0.5]],
+		}},
+	# ---- end of Corith and the highliner ----
 }
 
+const TUBE_NEAR := 900.0 # a highliner further than this (as seen: through a mouth too) drops its wheels and fires,
+const TUBE_SHUT := 1800.0 # and further than this its shutters: a few pixels
 const SNAP := 12.0 # the kick a dash gives (a second)
 const ODD := ["turn", "snap"]
 
 var main: Main
 var raider: Pirate # the pirate it sits on (null: the player's ship)
+var _tube_was: Array = [] # (its channels at the last pose)
+var tube := {} # the highliner it sits on (Gates.gates' row), or {}
 var _row := {}
 var _part := {} # part name -> Node3D
 var _rest := {} # part name -> its resting transform
@@ -322,6 +366,8 @@ static func arm(m: Main, p: Pirate) -> void:
 	var glb := parts.get_child(0)
 	parts.remove_child(glb)
 	parts.free()
+	for mi: MeshInstance3D in glb.find_children("*", "MeshInstance3D", true, false):
+		mi.set_surface_override_material(0, (was.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).get_active_material(0)) # (its side's tint)
 	model.remove_child(was)
 	was.queue_free()
 	model.add_child(glb)
@@ -329,6 +375,12 @@ static func arm(m: Main, p: Pirate) -> void:
 	model.remove_meta("one")
 	model.set_meta("hull", key)
 	_add(m, model, p.glow).raider = p
+
+
+## A highliner's model gets its rig (Gates.build). Nothing for the old model.
+static func fit_tube(m: Main, model: Node3D, g: Dictionary) -> void:
+	if model.has_meta("hull"):
+		_add(m, model, null).tube = g
 
 
 static var _kept := {} # glb -> its scene with parts, held
@@ -434,8 +486,13 @@ static func spring(s: Array, goal: float, k: float, z: float, dt: float) -> floa
 func _process(delta: float) -> void:
 	var dt := minf(delta, 0.1)
 	_t += dt
+	if not tube.is_empty() and not (get_parent() as Node3D).is_visible_in_tree():
+		return
 	var c := {"on": 1.0, "attack": 0.0, "recoil": 0.0, "fold": 0.0, "land": 0.0, "bay": 0.0, "fire": 0.0}
-	if raider != null:
+	if not tube.is_empty():
+		if not _read_tube(c):
+			return
+	elif raider != null:
 		if not is_instance_valid(raider) or raider.model != get_parent():
 			return
 		_read_raider(c, dt)
@@ -448,11 +505,12 @@ func _process(delta: float) -> void:
 	c.idle2 = (0.5 + 0.5 * sin(_t * 0.53 + 2.0)) * still
 	for s: String in ["R", "L", "C"]:
 		c["snap" + s] = spring(_snap[s], 0.0, 15.0, 0.32, dt)
-	for k: String in show:
-		c[k] = show[k]
+	if tube.is_empty():
+		for k: String in show:
+			c[k] = show[k]
 	c.apart = maxf(c.fold, _away)
 	_pose(c, dt)
-	if raider == null:
+	if raider == null and tube.is_empty():
 		var ghost: Ship = main.gates.get("_ghost") if main.gates != null else null
 		if ghost != null and ghost.visible and ghost.model != null and ghost.model.get_child_count() > 0:
 			_copy(ghost.model.get_child(0)) # (the half of the ship past a tube's plane)
@@ -482,6 +540,29 @@ func _read_player(c: Dictionary, dt: float) -> void:
 		if side <= 0.0:
 			_snap.L[1] -= SNAP * (0.55 if side == 0.0 else 1.0)
 		_snap.C[1] -= SNAP * side
+
+
+## False when nothing about it has changed and it is too far to see its wheels turn: nothing to pose.
+func _read_tube(c: Dictionary) -> bool:
+	var d := float(tube.get("seen", 0.0))
+	c.open = float(tube.get("open", 1.0))
+	var burn := float(tube.get("burn", 0.0))
+	c.way = maxf(float(tube.get("lit", 0.0)), burn)
+	var bow_first := (tube.get("dir", tube["axis"]) as Vector3).dot(tube.get("look", tube["axis"])) >= 0.0
+	c.burn_b = burn if bow_first else 0.0
+	c.burn_f = 0.0 if bow_first else burn
+	for k: String in show:
+		c[k] = show[k]
+	c.near = 1.0 if d < TUBE_NEAR else 0.0
+	c.ajar = 1.0 if c.open > 0.005 and c.open < 0.995 else 0.0
+	c.shut = 1.0 if c.open <= 0.005 and d < TUBE_SHUT else 0.0
+	c.burn_b *= c.near
+	c.burn_f *= c.near
+	var now := [c.near, c.ajar, c.shut, c.open, c.burn_b, c.burn_f]
+	if c.near == 0.0 and now == _tube_was:
+		return false
+	_tube_was = now
+	return true
 
 
 func _engines(c: Dictionary, goal: float, dt: float) -> void:
@@ -561,6 +642,8 @@ func _pose(c: Dictionary, dt: float) -> void:
 
 ## The engine glow's nozzles ride on the mouths (EngineGlow makes one child a nozzle).
 func _carry_glow() -> void:
+	if _nozzle.is_empty():
+		return
 	var g: EngineGlow = main.ship.glow if raider == null else raider.glow
 	if g == null or g.get_child_count() < _nozzle.size():
 		return

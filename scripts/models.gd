@@ -64,6 +64,9 @@ static func fleet(model_name: String) -> Node3D:
 	var root := Node3D.new()
 	var r := ShipRig.row(model_name)
 	if not r.is_empty():
+		if r.has("whole"): # (the highliner: one file, its parts always there)
+			root.free()
+			return fleet_parts(model_name)
 		root.set_meta("one", model_name)
 		var g := (load("res://assets/models/ships/%s_far.glb" % r["glb"]) as PackedScene).instantiate()
 		var m := load("res://assets/models/ships/%s.tres" % r["glb"]) as Material
@@ -223,11 +226,21 @@ static func hull_engine(h: int) -> Dictionary:
 	return e
 
 
-## A carrier's fighter of `kind` (Data.FIGHTER_KINDS: interceptor, bomber, drone, scout), from
-## assets/models/fighters/ (tools/build_fighter.py), its root scaled by Data.FIGHTER's scale so its glow follows.
+## A carrier's fighter of `kind` (Data.FIGHTER_KINDS: interceptor, bomber, drone, scout), one mesh, from the file all four share
+## (assets/models/fighters/fighters.glb: one set of maps; tools/build_fighters_v2.py, bake_fighters.py), its root scaled by
+## Data.FIGHTER's scale so its glow follows. `-- --old-ships` has the ones before.
 static func fighter(kind: String = "interceptor") -> Node3D:
 	var root := Node3D.new()
-	root.add_child((load("res://assets/models/fighters/%s.glb" % kind) as PackedScene).instantiate())
+	if ShipRig.old:
+		root.add_child((load("res://assets/models/fighters/%s.glb" % kind) as PackedScene).instantiate())
+	else:
+		var all := (load("res://assets/models/fighters/fighters.glb") as PackedScene).instantiate()
+		var one := all.find_child(kind, true, false) as Node3D
+		one.owner = null
+		one.get_parent().remove_child(one)
+		one.transform = Transform3D.IDENTITY
+		root.add_child(one)
+		all.free()
 	root.scale = Vector3.ONE * float(Data.FIGHTER["scale"])
 	return root
 
