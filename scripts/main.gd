@@ -1856,6 +1856,7 @@ func _fire_player() -> void:
 	var side := ship.right() * (1.0 if rng.randf() < 0.5 else -1.0)
 	# (from the carrier's bow, off to one side of its beam)
 	var from := ship.position + f * _half.z * 0.9 + side * _half.x * 0.6
+	from = ShipRig.muzzle(run.kind, ship.model, signf(side.dot(ship.right())), from) # (or from its own guns)
 	# aim help (Fight): led to the target within a wide cone of the nose, so the stick needs only rough aim
 	var aimed := lanes.piracy.fight.aim(from, shot_speed) if lanes != null and lanes.piracy != null else Vector3.ZERO
 	if aimed != Vector3.ZERO:

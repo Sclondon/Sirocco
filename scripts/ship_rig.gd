@@ -17,6 +17,7 @@ extends Node
 ##   "hide": {part: channel}  parts not drawn while that channel is at rest (stowed legs, a glow behind closed plates)
 ##   "glow": [[[part, ...], base, {channel: gain, ...}], ...]  parts whose lit texels follow the ship (base: at rest)
 ##   "flare": [[part, Vector3 place in it, channel, colour, size m, from], ...]  a soft light that swells with the channel
+##   "muzzles": [Vector3, ...]  where your shots leave it (model metres, the guns run out; may be left out: the bow's corners)
 ##   "fight": true          a pirate flies it: its model with parts only while it fights (arm)
 ##   "box": AABB            the box the game plays with (hits, beam, height over the ground, the house hulls' fit), in model
 ##                          metres; left out: the resting model's own. For a model that replaces one of other proportions.
@@ -38,6 +39,7 @@ extends Node
 ##   bay     0..1 while fighters are out or coming home
 ##   fire    0..1 while your guns fire                recoil  a kick at each shot (yours, or the pirate's it sits on)
 ##   attack  0..1 a pirate in a fight: 0.35 with you in reach, 1 on its run at you
+##   apart   0..1 folding, and on until every whirl of the ship is home again (what must keep clear of them)
 ##   idle, idle2  0..1 slow breathing out of step with each other, still in a fold      on  always 1 (steady spins)
 ## Code-driven, not clips, because all of it answers the player live (Claude's pick; numbers too).
 
@@ -176,6 +178,7 @@ const HULLS := {
 		"box": AABB(Vector3(-1.7945, -2.0816, -7.5047), Vector3(3.5905, 4.1597, 15.0075)), # (the first model's: play is unchanged)
 		"bells": ["Bell_L", "Bell_R"],
 		"hide": {"LegF_*": "land", "LegB_*": "land", "VentGlow_*": "fold"},
+		"muzzles": [Vector3(0, 0, -8.1)],
 		"glow": [[["Bell_*"], 0.4, {"power": 1.5, "boost": 0.8}], [["VentGlow_*"], 0.0, {"fold": 2.4}],
 			[["Hull"], 0.8, {"power": 0.5, "fold": 1.2, "idle": 0.15}], [["Stack_*"], 0.6, {"power": 0.5, "fold": 2.0}]],
 		"flare": [["Stack_R", Vector3(0, 0.62, 0), "fold", Color(1.0, 0.24, 0.05), 1.3, 0.3], ["Stack_L", Vector3(0, 0.62, 0), "fold", Color(1.0, 0.24, 0.05), 1.3, 0.3]],
@@ -197,7 +200,8 @@ const HULLS := {
 		"box": AABB(Vector3(-1.6433, -7.0024, -1.6446), Vector3(3.2862, 14.0038, 3.2917)), # (the first model's)
 		"bells": ["Bell_L", "Bell_R"],
 		"hide": {"VentGlow_*": "fold"},
-		"glow": [[["Bell_*"], 0.4, {"power": 1.5, "boost": 0.8}], [["Hull"], 0.85, {"power": 0.4, "fold": 1.6, "idle2": 0.35}],
+		"muzzles": [Vector3(1.5, 0, -1.85), Vector3(-1.5, 0, -1.85)],
+		"glow": [[["Bell_*"], 0.4, {"power": 1.5, "boost": 0.8}], [["Hull"], 1.7, {"power": 0.4, "fold": 2.6, "idle2": 0.4}],
 			[["VentGlow_*"], 0.0, {"fold": 2.2}], [["Heart"], 0.6, {"fold": 2.0}]],
 		"moves": {
 			"PilF_*": [["slide", "fold", Vector3(0.34, 0.12, -0.34)], ["slide", "turn", Vector3(0, 0.13, 0)], ["slide", "idle", Vector3(0, 0.05, 0)], ["slide", "snap", Vector3(-0.07, 0, 0)]],
@@ -217,12 +221,13 @@ const HULLS := {
 		"box": AABB(Vector3(-6.2361, -6.5, -5.5674), Vector3(12.4722, 13.0, 11.1348)), # (the first model's)
 		"bells": ["Bell"],
 		"hide": {"LegF": "land", "LegB": "land"},
-		"glow": [[["Bell"], 0.4, {"power": 1.5, "boost": 0.8}], [["Hull"], 0.5, {"power": 0.3, "fold": 2.2}], [["Eye"], 0.7, {"fire": 1.8, "recoil": 1.0}]],
+		"muzzles": [Vector3(0, 0, -3.45)],
+		"glow": [[["Bell"], 0.4, {"power": 1.5, "boost": 0.8}], [["Hull"], 0.5, {"power": 0.3, "fold": 2.2}], [["Eye"], 0.7, {"fire": 5.0, "recoil": 3.0}]],
 		"flare": [["Eye", Vector3(0, 0, -2.6), "fire", Color(0.55, 0.42, 1.0), 1.6, 0.2]],
 		"moves": {
-			"RingA": [["whirl", "fold", Vector3.BACK, 1.7, 0.35, 1.0], ["turn", "turn", Vector3(0, 0.35, 1), -0.24], ["turn", "idle", Vector3(1, 0, 0.4), 0.025]],
-			"RingB": [["swell", "fold", Vector3(-0.14, -0.14, -0.14), 0.0, 0.7], ["whirl", "fold", Vector3.UP, -2.2, 0.35, 1.0], ["turn", "turn", Vector3(0, 0.35, 1), -0.24], ["turn", "idle", Vector3(1, 0, 0.4), 0.025]],
-			"RingC": [["swell", "fold", Vector3(-0.26, -0.26, -0.26), 0.0, 0.7], ["whirl", "fold", Vector3.RIGHT, 2.8, 0.35, 1.0], ["turn", "turn", Vector3(0, 0.35, 1), -0.24], ["turn", "idle", Vector3(1, 0, 0.4), 0.025]],
+			"RingA": [["whirl", "fold", Vector3.BACK, 1.7, 0.55, 1.0], ["turn", "turn", Vector3(0, 0.35, 1), -0.24], ["turn", "idle", Vector3(1, 0, 0.4), 0.025]],
+			"RingB": [["swell", "apart", Vector3(-0.14, -0.14, -0.14), 0.0, 0.55], ["whirl", "fold", Vector3.UP, -2.2, 0.55, 1.0], ["turn", "turn", Vector3(0, 0.35, 1), -0.24], ["turn", "idle", Vector3(1, 0, 0.4), 0.025]],
+			"RingC": [["swell", "apart", Vector3(-0.19, -0.19, -0.19), 0.0, 0.55], ["whirl", "fold", Vector3.RIGHT, 2.8, 0.55, 1.0], ["turn", "turn", Vector3(0, 0.35, 1), -0.24], ["turn", "idle", Vector3(1, 0, 0.4), 0.025]],
 			"OctTF_*": [["slide", "fold", Vector3(0.2, 0.2, -0.2), 0.3, 1.0], ["slide", "fire", Vector3(0.05, 0.05, 0)]],
 			"OctUF_*": [["slide", "fold", Vector3(0.2, -0.2, -0.2), 0.3, 1.0], ["slide", "fire", Vector3(0.05, -0.05, 0)]],
 			"OctTB_*": [["slide", "fold", Vector3(0.2, 0.2, 0.2), 0.3, 1.0]],
@@ -250,6 +255,7 @@ var _nozzle: Array = [] # [part, its place at rest in the model], in the glow's 
 var _t := 0.0
 var _dash_seen := 0
 var _cool := 0.0
+var _away := 0.0 # how far the ship's whirls still are from home, 0..1 (channel apart)
 var _hot := 0.0 # s since the last shot, counted down
 # springs: [place, speed]
 var _s := {"turn": [0.0, 0.0], "power": [0.0, 0.0], "fold": [0.0, 0.0], "land": [0.0, 0.0], "attack": [0.0, 0.0],
@@ -260,6 +266,23 @@ var _snap := {"R": [0.0, 0.0], "L": [0.0, 0.0], "C": [0.0, 0.0]}
 ## The rebuilt hull's row for a fleet model name, {} when the model is still the old one.
 static func row(model: String) -> Dictionary:
 	return {} if old else HULLS.get(model, {})
+
+
+## Where the player's next shot leaves hull h's model, in the world: the row's muzzle on that side (1 right, -1 left; one
+## in the middle serves both). `at` unchanged when the row has none. Shots fly and hit on the ship's own plane, so
+## only the place along and across is the gun's, never its height.
+static func muzzle(h: int, model: Node3D, side: float, at: Vector3) -> Vector3:
+	var places: Array = row(String(Data.HULLS[h]["model"])).get("muzzles", [])
+	if places.is_empty() or model == null:
+		return at
+	var best: Vector3 = places[0]
+	for p: Vector3 in places:
+		if p.x * side > best.x * side:
+			best = p
+	var ship := model.get_parent() as Node3D
+	var up := ship.global_basis.y.normalized()
+	var from := model.global_transform * (best * Models.hull_fit(h))
+	return from - up * (from - ship.global_position).dot(up)
 
 
 ## A model with parts as it stands with no rig (the viewers, the start's choice): what the table hides is hidden.
@@ -427,6 +450,7 @@ func _process(delta: float) -> void:
 		c["snap" + s] = spring(_snap[s], 0.0, 15.0, 0.32, dt)
 	for k: String in show:
 		c[k] = show[k]
+	c.apart = maxf(c.fold, _away)
 	_pose(c, dt)
 	if raider == null:
 		var ghost: Ship = main.gates.get("_ghost") if main.gates != null else null
@@ -491,6 +515,7 @@ func _read_raider(c: Dictionary, dt: float) -> void:
 
 
 func _pose(c: Dictionary, dt: float) -> void:
+	var away := 0.0
 	for n: String in _moves:
 		var r: Transform3D = _rest[n]
 		var side := n.right(1) if n.ends_with("_R") or n.ends_with("_L") else "C"
@@ -509,12 +534,14 @@ func _pose(c: Dictionary, dt: float) -> void:
 					turned = turned * Basis(mv[2], mv[6])
 				"whirl": # (a spin that comes home the short way as its channel lets go)
 					mv[6] = wrapf(mv[6] + mv[3] * x * dt, -PI, PI) * exp(-5.0 * dt * clampf(1.0 - x, 0.0, 1.0))
+					away = maxf(away, absf(mv[6]))
 					turned = turned * Basis(mv[2], mv[6])
 				"slide":
 					moved += mv[2] * x
 				"swell":
 					grown += mv[2] * x
 		(_part[n] as Node3D).transform = Transform3D(turned * Basis.from_scale(grown) * r.basis, r.origin + moved)
+	_away = smoothstep(0.015, 0.2, away)
 	for key: String in _row.get("hide", {}):
 		var out: bool = c[_row["hide"][key]] > 0.02
 		for n: String in _names(key):

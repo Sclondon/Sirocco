@@ -94,15 +94,20 @@ version. Moves, numbers and paint Claude's picks. In game: `tools/rig_shots.gd -
   power; the belly fins steer; the great gun runs out between the slabs to fire; four legs. 15 m long as before, 3.1 wide
   (was 3.6: the generator had fattened it), 4.05 tall (was 4.16).
 - **Sable** (`sable`, sheet v2/06; 3,832 triangles, 20 parts): the standing tower comes apart in a fold, four pillars off a
-  turning violet heart, all slots lit; in a turn they slip past each other; the crown breathes; blades run out of the
+  turning violet heart, all slots lit (the strips fore and aft glow at rest as well); in a turn they slip past each other; the crown breathes; blades run out of the
   bow corners to fire; it lands on splayed feet. 14 m tall as before, 3.0 wide (was 3.3). The slots fore and aft are the lit
   ones (the painting shows one lit, one dark).
-- **Astrel** (`astrel`, sheet v3/12; 7,858 triangles, 16 parts): rings, clamps, blocks and the even fill light kept in idea
+- **Astrel** (`astrel`, sheet v3/12; 8,258 triangles, 16 parts): rings, clamps, blocks and the even fill light kept in idea
   from `build_house_scripted.py`; tilts and sizes now fitted to the painting (true circles: up to 90 px of 2688 off, since
   the painting's are not). In a fold the joints let go, the inner rings draw in and all three tumble round the ball, which
   opens in eight along its seams; the cage leans in a turn while the ball looks ahead; a lens runs out of the bow port to
-  fire; two feet. Its rings use the move `whirl`: a spin that comes home when its channel rests, so the joints meet again.
+  fire; two feet. Its rings use the move `whirl`, a spin that comes home when its channel rests, and the channel `apart`,
+  which keeps the inner rings drawn in until every whirl is home, so no joint arm passes through a ring. The ball shines
+  more than the stone (`gloss` in `ship_bake`: a second material on the same maps, not in the far version).
   12.6 wide, 12.4 long, 10.7 tall (was 12.5, 11.1, 13.0).
+- **The box the game plays with** (`"box"` in the row, read by `Models.hull_box` and `hull_fit`): all three keep their first
+  models' (the coordinator, 2026-12-26: how the ships play must not change), so hits, beam, height over the ground and the
+  scale as your hull are as before, whatever the new outline. `"muzzles"` puts the shots at the new guns.
 
 ## The ships in play are the fleet
 

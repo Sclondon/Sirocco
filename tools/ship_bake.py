@@ -10,7 +10,7 @@
 #   mirror's source end in _R), seams [(mask fn, plane, lines)], plates [(mask fn, plane, (a0, a1, b0, b1), kind)],
 #   glow(ctx) -> emission picture, cull (names to drop hidden faces of), small {prefix: texture share}, look(ctx, img)
 #   for a last touch. ctx has s, u, z, nx, ny, nz, rid, obj, ao, on, is_obj, fbm, col.
-# Also: unroll(parts, uv per metre) to lay some faces out by hand, jpeg (quality of the maps in the .glb; without it Blender's 75), grain (how strong the fine bump is), far_small (metres: smaller loose bits are left off <name>_far.glb), ctx.x and
+# Also: gloss ((part names), metallic, roughness), emission (strength of the glow), unroll(parts, uv per metre) to lay some faces out by hand, jpeg (quality of the maps in the .glb; without it Blender's 75), grain (how strong the fine bump is), far_small (metres: smaller loose bits are left off <name>_far.glb), ctx.x and
 # ctx.sx (place across and normal with their sides, for parts that are not mirrored).
 import bpy, bmesh, math, os, sys
 import numpy as np
@@ -571,7 +571,7 @@ def run(T):
     bs = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
     bs.inputs["Metallic"].default_value = T.get("metallic", 0.1)
     bs.inputs["Roughness"].default_value = T.get("rough", 0.8)
-    bs.inputs["Emission Strength"].default_value = 1.0
+    bs.inputs["Emission Strength"].default_value = T.get("emission", 1.0)
     for im, key in ((color, "Base Color"), (emit, "Emission Color"), (normal, None)):
         t = nt.nodes.new("ShaderNodeTexImage")
         t.image = im
@@ -581,11 +581,17 @@ def run(T):
             nmn = nt.nodes.new("ShaderNodeNormalMap")
             nt.links.new(t.outputs[0], nmn.inputs["Color"])
             nt.links.new(nmn.outputs[0], bs.inputs["Normal"])
+    gloss = None                         # parts that shine more than the rest (the same maps and program; one look afar)
+    if "gloss" in T:
+        gloss = m.copy()
+        gloss.name = name + "_gloss"
+        gb = next(n for n in gloss.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+        gb.inputs["Metallic"].default_value, gb.inputs["Roughness"].default_value = T["gloss"][1:]
     for o in parts:
         for p in o.data.polygons:
             p.material_index = 0
         o.data.materials.clear()
-        o.data.materials.append(m)
+        o.data.materials.append(gloss if gloss and o.name.startswith(T["gloss"][0]) else m)
     rt = next(o for o in sc.objects if o.type == "EMPTY" and o.parent is None)
     for o in [o for o in parts if o.name.endswith("_R") and o.parent == rt]:
         sp.mirror_tree(o, rt)
@@ -619,6 +625,8 @@ def run(T):
     bpy.ops.object.select_all(action="DESELECT")
     for o in ms:
         o.select_set(True)
+    for o in ms:
+        o.data.materials[0] = m
     bpy.context.view_layer.objects.active = next(o for o in ms if o.name == "Hull")
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     bpy.ops.object.join()

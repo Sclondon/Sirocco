@@ -37,6 +37,10 @@ def runs(c, x, cell, seed):
     return a * (1 - f) + b * f
 
 
+def mid(c):
+    return c.fbm(16, 201, 4, 3.0)
+
+
 def look(c, img):
     """Silver where the black has worn off: ragged bands along every edge, broad at the shoulders' corners."""
     h = -c.z
@@ -56,7 +60,7 @@ def look(c, img):
     d = np.minimum(np.where(notch, 1e3, edge) - 2.6 - rag * 0.3, lev - 2.6 - rag * 0.5) - 15 * corner * np.clip((n - 0.33) * 4, 0, 1)
     d = np.where((h > 863) & (h < 902), d - 5 - 15 * np.clip((n - 0.45) * 4, 0, 1), d)            # the shoulder, worn most
     k = (np.clip(0.6 - d / 1.6, 0, 1) * m)[..., None] * (0.72 + 0.28 * np.clip(f * 2 - 0.5, 0, 1))[..., None]
-    silver = c.col(0.43, 0.435, 0.455) * (0.68 + 0.62 * c.fine)[..., None]
+    silver = c.col(0.51, 0.515, 0.535) * (0.68 + 0.62 * c.fine)[..., None]
     rim = (np.clip(1 - np.abs(d - 1.4) / 1.1, 0, 1) * m * 0.6)[..., None]                          # the broken lip of the black
     img[:] = img * (1 - k) + silver * k
     img[:] = img * (1 - rim * (1 - k)) + c.col(0.05, 0.05, 0.06) * rim * (1 - k)
@@ -79,12 +83,15 @@ def look(c, img):
     img[:] = img * (1 - run) + c.col(0.30, 0.29, 0.29) * run
     inn = notch & m
     img[inn] = img[inn] * 0.75
+    # the strip itself is violet stuff, not a black slot with a light in it
+    strip = c.is_obj("Hull") & (np.abs(c.ny) > 0.7) & (np.abs(np.abs(c.s) - (w - 17)) < 5) & (c.u < 11.5)
+    img[strip] = (c.col(0.26, 0.14, 0.58) * (0.6 + 0.8 * mid(c))[..., None])[strip]
 
 
 def glow(c):
     h = -c.z
     emi = np.zeros(c.on.shape + (3,), np.float32)
-    flow = np.clip(0.45 + 1.5 * (c.fbm(16, 201, 4, 3.0) - 0.22), 0.3, 1.15)
+    flow = np.clip(0.78 + 2.4 * (c.fbm(16, 201, 4, 3.0) - 0.47), 0.42, 1.15)
     violet = c.col(0.40, 0.16, 1.0)
     w = np.interp(h, [l for l, _ in b.LEVELS], [v for _, v in b.LEVELS])
     a = c.is_obj("Hull") & (np.abs(c.ny) > 0.7) & (np.abs(np.abs(c.s) - (w - 17)) < 5) & (c.u < 11.5)
@@ -92,7 +99,7 @@ def glow(c):
     emi[a] = (violet * (flow * fade * np.clip((11.5 - c.u) / 2, 0, 1))[..., None])[a]
     # its light on the slot's walls, bow and stern
     a = (c.is_obj("Hull") | c.is_obj("Pil", "Foot")) & c.dark & (c.u < 27) & (np.abs(c.s) > w - 60) & (emi.sum(-1) == 0)
-    emi[a] = (violet * 0.10 * fade[..., None])[a]
+    emi[a] = (violet * 0.13 * fade[..., None])[a]
     v = c.is_obj("VentGlow")
     emi[v] = (violet * flow[..., None])[v]
     v = c.is_obj("Heart")
@@ -105,6 +112,6 @@ def glow(c):
 
 if __name__ == "__main__":
     sb.run(dict(name="sable", art=b.ART, seams=SEAMS, plates=[], glow=glow, look=look, cull=("Hull", "PilF_R", "PilB_R", "FootF_R", "FootB_R", "SpireF_R", "SpireB_R"), sym=("Hull", "Heart"),
-                small={"VentGlow": 0.25, "Bell": 0.5, "Heart": 0.4, "Spire": 0.6, "Lance": 0.8, "Hull": 0.8}, role_small={"dark": 0.55, "steel": 0.6}, base=(0.178, 0.186, 0.198), gun=(0.075, 0.075, 0.088),
+                small={"VentGlow": 0.25, "Bell": 0.5, "Heart": 0.4, "Spire": 0.6, "Lance": 0.8, "Hull": 0.8}, role_small={"dark": 0.55, "steel": 0.6}, base=(0.228, 0.233, 0.246), gun=(0.105, 0.105, 0.122),
                 pale=(0.50, 0.51, 0.54), seam_col=(0.03, 0.03, 0.035), grime=(0.8, 0.76, 0.74), chip_col=(0.10, 0.09, 0.09), chips=0.3, stain=0.8, line=1.5, ao=0.4, dust=0.0, slab=0.05,
-                glow_col=(0.16, 0.09, 0.36), grain=0.5, metallic=0.2, rough=0.6, edge=1.1))
+                glow_col=(0.26, 0.14, 0.58), emission=1.7, grain=0.5, metallic=0.2, rough=0.6, edge=1.1))

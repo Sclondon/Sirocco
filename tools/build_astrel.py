@@ -67,10 +67,10 @@ def near(k, th, lim):
 
 def section(k):
     """(out from the ring's middle line, along its axis), role of the strip that begins there; stone outside, bronze lips
-    along the inner edges, a dark channel between them."""
+    along the inner edges, a dark strip of works between them (flat: it is hardly seen)."""
     _, _, w, d = RINGS[k]
-    return [((d, -w), "tan"), ((d, w), "tan"), ((-d * 0.52, w), "gold"), ((-d, w + 3.0), "gold"), ((-d, w * 0.66), "gold"),
-            ((-d * 0.55, w * 0.62), "dark"), ((-d * 0.55, -w * 0.62), "gold"), ((-d, -w * 0.66), "gold"), ((-d, -w - 3.0), "gold"), ((-d * 0.52, -w), "tan")]
+    return [((d, -w), "tan"), ((d, w), "tan"), ((-d * 0.52, w), "gold"), ((-d, w + 3.0), "gold"), ((-d, w * 0.66), "dark"),
+            ((-d, -w * 0.66), "gold"), ((-d, -w - 3.0), "gold"), ((-d * 0.52, -w), "tan")]
 
 
 def band(k, n):
@@ -120,7 +120,7 @@ def arms(j, k, tj, tk):
     """From a joint's clamp on ring j in to ring k: a stub and two pairs of braces lying along ring k."""
     _, rj, wj, dj = RINGS[j]
     _, rk, wk, dk = RINGS[k]
-    lo, hi = rk - dk - 3, rj - dj + 6
+    lo, hi = rk + dk - 6, rj - dj + 6        # (they stop at its outer face, so the rings can tumble clear of them)
     obs = [block(k, tk, 44, lo, hi, -wk * 0.72, wk * 0.72, "gold", 3.0)]
     for s in (-1, 1):
         for z in (-wk * 0.55, wk * 0.55):
@@ -163,7 +163,7 @@ def ring(k, n, clamps):
 
 def octant(name, sy, sz):
     """An eighth of the ball (starboard): its curved face and three flat walls toward the seams, lit violet inside."""
-    n, g = 10, 2.6
+    n, g = 12, 2.6
     bm = bmesh.new()
     vs = {}
     for i in range(n + 1):
@@ -200,13 +200,24 @@ def tube(axis, prof, mat, seg=10):
     return sp.lathe("tube", Vector((0, 0, 0)), axis, prof, seg, mat, 35.0)
 
 
+def plug(axis, r, seg):
+    """A round port: a low dome standing a little proud of the ball, a groove round it, over the end of an axle."""
+    top = lambda a: math.sqrt(BALL * BALL - a * a)
+    p = [(top(r) - 22, r), (top(r) + 3.5, r), (top(r) + 5.0, r - 2.5), (top(r) + 0.5, r - 6.0), (top(r - 9) + 3.0, r - 9.5), (BALL + 6.0, 0)]
+    ax = Vector(axis)
+    side = Vector((0, 1, 0)) if abs(ax.y) < 0.5 else Vector((1, 0, 0))
+    up = ax.cross(side)
+    rod = hull("rod", [(ax * d + side * a + up * e) * K for d in (120, top(r) - 10) for a in (-13, 13) for e in (-13, 13)], "dark")
+    rod["plain"] = 1
+    return [sp.lathe("plug", Vector((0, 0, 0)), axis, p, seg, "steel", 28.0), rod]
+
+
 def frame_works():
-    """What the ball is built round: an axle to each port, the violet heart."""
-    obs = []
-    port = [(60, 24), (244, 34), (257, 34), (263, 31), (263, 26), (258, 24)]
-    for ax in ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1)):
-        obs.append(tube(ax, port, "steel"))
-    obs.append(tube((0, 1, 0), [(60, 24), (244, 34), (257, 34), (264, 31), (264, 25), (236, 23)], "steel"))
+    """What the ball is built round: an axle to each port, the violet heart. The ports abeam are the wide ones."""
+    obs = plug((1, 0, 0), 60, 24) + plug((-1, 0, 0), 60, 24) + plug((0, 0, 1), 36, 18) + plug((0, 0, -1), 36, 18)
+    t = math.sqrt(BALL * BALL - 36 * 36)
+    ring = [(t - 24, 36), (t + 3.5, 36), (t + 5.0, 33.5), (t + 1.0, 30), (t + 2.0, 25), (t - 24, 23.5), (t - 24, 36)]
+    obs.append(sp.lathe("plug", Vector((0, 0, 0)), (0, 1, 0), ring, 20, "steel", 28.0))
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=165 * K)
     h = bpy.context.object
     h.data.materials.append(sp.role("glow"))
@@ -216,7 +227,7 @@ def frame_works():
 
 def eye():
     """The gun: a lens on a barrel in the bow port."""
-    ob = join("Eye", [tube((0, 1, 0), [(150, 20), (247, 20), (252, 18), (252, 13), (246, 12)], "gold"), tube((0, 1, 0), [(244, 12.5), (248, 9), (249.5, 4)], "glow")], 0.0)
+    ob = join("Eye", [tube((0, 1, 0), [(170, 21), (260, 22.5), (264, 20), (263, 15.5)], "steel", 16), tube((0, 1, 0), [(262, 15), (266, 9), (267, 0)], "glow", 16)], 0.0)
     pivot(ob, Vector((0, 2.0, 0)))
     return ob
 

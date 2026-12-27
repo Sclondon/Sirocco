@@ -12,6 +12,7 @@ metallic = 0.2
 roughness = 0.6
 emission_enabled = true
 emission = Color(1, 1, 1, 1)
+emission_energy_multiplier = 1.7
 emission_operator = 1
 emission_texture = ExtResource("2_4mr32")
 normal_enabled = true

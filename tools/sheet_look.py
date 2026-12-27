@@ -23,10 +23,20 @@ def look(out, cam, s0, k, hide=("Leg",), paint=False, size=1.0):
     sh.color_type = "TEXTURE" if paint else "MATERIAL"
     sh.show_cavity = not paint
     sh.cavity_type = "BOTH"
-    if paint:
+    if paint:                       # its own maps under a high sun from the right and a sky, glow and sheen as they are
+        sc.render.engine = "BLENDER_EEVEE_NEXT"
         sc.view_settings.view_transform = "Standard"
-        sh.show_specular_highlight = False
-        sc.view_settings.exposure = 0.85
+        wo = bpy.data.worlds.new("look")
+        wo.use_nodes = True
+        next(n for n in wo.node_tree.nodes if n.type == "BACKGROUND").inputs[0].default_value = (0.62, 0.60, 0.56, 1)
+        sc.world = wo
+        cr = Matrix.Rotation(Vector(cam["rot"]).length, 3, Vector(cam["rot"]))
+        right, down, ahead = (Vector(v) for v in cr)
+        for d, e in ((right * 0.45 - down * 1.0 - ahead * 0.35, 3.2), (-right - ahead * 0.6, 0.9)):
+            la = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
+            la.data.energy = e
+            la.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
+            sc.collection.objects.link(la)
     sc.render.film_transparent = True
     co = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
     sc.collection.objects.link(co)
