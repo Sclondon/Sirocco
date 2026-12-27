@@ -302,10 +302,12 @@ func _player(mm: MultiMesh, i: int, cam: Camera3D, delta: float) -> int:
 	if gone_line:
 		shown = 0.0 # (at once: the hand has just flown off with the thief, so no ghost of it under the ship)
 	_trains[-4] = {"v": shown, "seen": _frame}
-	# landing: the line fades as the view rolls round to the docked view; lifting off it comes back after
+	# landing: the line fades at once (the cards keep their size while the ship shrinks); lifting off it comes back at the end
 	if main._land >= 0:
 		var lt: float = main._land_t
-		shown *= 1.0 - smoothstep(0.4, 0.8, lt) if main._land_dir > 0 else smoothstep(0.2, 0.6, lt)
+		shown *= 1.0 - smoothstep(0.0, 0.18, lt) if main._land_dir > 0 else smoothstep(0.85, 1.0, lt)
+	elif main.view_k < 1.0: # (a lift-off skipped: the ship is still growing back)
+		shown *= smoothstep(0.85, 1.0, main.view_k)
 	screen_cards.clear()
 	if shown <= 0.01:
 		return i

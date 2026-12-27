@@ -1,8 +1,8 @@
 class_name TitleView
 extends Control
-## The title screen as a live scene from the game: the home world huge in the lower view, your ship small in front
-## of it where the run starts, the galaxy and sky behind, its star just off the edge lighting it from the side; a
-## slow camera drift. Play glides the camera from this view to the start's dock view (no cut), then the port opens.
+## The title screen as a live scene from the game: a world huge in the lower view, a different one every time (the
+## user, 2026-12-26: "the main menu should be a random planet every time, with ships coming and going"; draw_world,
+## TitleShips), the galaxy and sky behind, its star just off the edge lighting it from the side; a slow camera drift. Play glides the camera from this view to the start's dock view (no cut), then the port opens.
 ## Built by Hud (it is Hud.title); Main calls step() on the title and while docked (main.title_view).
 ## Words on screen: none but the title art. Layout, framing and numbers are Claude's picks.
 
@@ -19,6 +19,9 @@ const PORT_FADE := 0.35 # s, the port fading in at the glide's end
 ## small instead (ship_k) and grows back to true size on the glide into play. Placed by the camera: a set distance
 ## down the view, so it sits at the same place on every screen.
 var spot_lean := 6.0 # degrees the camera's spot leans from the planet's top toward its star (the shadow line's place)
+var star_off := 42.0 # degrees the star stands off the view's middle at least (out of a portrait picture)
+var star_off_wide := 62.0 # (on a wide screen)
+var star_off_max := 78.0 # and at most (more, and the near face is dark)
 var cam_alt := 24.0 # the camera over the ground, m (portrait)
 var cam_alt_wide := 14.0 # (lower on a wide screen: its view is shallower, so the horizon must dip less to sit under the galaxy band)
 var look_pitch := 31.0 # degrees the camera looks down from level (portrait)
@@ -35,7 +38,15 @@ var title_night := 0.25 # the home world's dark side on the title, times its own
 var drift := 1.0 # the slow camera drift's size
 var sun_energy := 1.4 # a title-only light along the star's rays (the omni light alone left the day side dim), faded out on the glide
 
+## The title is drawn from every world but these: maps too soft to stand this close to (the small moons, Mercury, Tolt,
+## Gorse, Scree), Venus (blank from here), and the throne's system and Tamar (the galaxy's heart turns their sky pale behind the name).
+const LEFT_OUT: Array[String] = ["Mercury", "Moon", "Io", "Europa", "Ganymede", "Callisto", "Sennet", "Pell", "Sleet", "Tolt",
+	"Gorse", "Scree", "Venus", "Aurel", "Regalia", "Crest", "Bastion", "Tamar"]
+const LAST_PATH := "user://title.cfg" # the last world shown, so it is never the same one twice running
+
 var main: Main
+var world := 0 # the title's own world this time (home goes back to it when the choosing screen closes)
+var ships: TitleShips
 var home := 0 # the world the title stands over (the choosing screen moves it to each side's home world)
 var pick: StartPick # (FactionPick before 2026-12-23: retired, kept)
 var best_label: Label
@@ -79,19 +90,25 @@ func setup(m: Main) -> void:
 	best_label = Label.new()
 	best_label.add_theme_font_size_override("font_size", 36)
 	best_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.7, 0.85))
+	best_label.add_theme_constant_override("outline_size", 10) # (read over the pale worlds too)
+	best_label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.05, 0.6))
 	_best_row.add_child(best_label)
 	add_child(_best_row)
 	_sun = DirectionalLight3D.new()
 	_sun.light_cull_mask = 3 # (ships and planets)
 	_sun.light_color = (Data.SYSTEMS[Data.planet_system(home)]["col"] as Color).lerp(Color.WHITE, 0.45)
 	add_child(_sun)
+	ships = TitleShips.new()
+	ships.view = self
+	main.add_child(ships)
 	resized.connect(_layout)
 	visibility_changed.connect(func() -> void:
 		if is_visible_in_tree():
 			if _art.texture == null:
 				_art.texture = load(TITLE_ART_PATH)
-			open()
+			draw_world()
 		else:
+			ships.clear()
 			_art.texture = null)
 	_layout()
 
@@ -156,7 +173,32 @@ func _start_place() -> Array:
 	return [c + out * (Data.planet_radius(home) + 30.0), out, -rel.normalized()]
 
 
-## Shows the ship over the title spot and the camera on it.
+## Stands the title over another world than last time, with its own ships.
+func draw_world() -> void:
+	var cf := ConfigFile.new()
+	cf.load(LAST_PATH)
+	var last := String(cf.get_value("title", "world", ""))
+	var from: Array[int] = []
+	for i in Data.PLANETS.size():
+		var n := String(Data.PLANETS[i]["name"])
+		if n != last and n not in LEFT_OUT:
+			from.append(i)
+	world = from.pick_random()
+	cf.set_value("title", "world", String(Data.PLANETS[world]["name"]))
+	cf.save(LAST_PATH)
+	if home == world:
+		open()
+	else:
+		set_home(world)
+	ships.begin()
+
+
+## Main draws only this world of its system while the title shows (its sisters' maps are not read); -1 once it is gone.
+func only_world() -> int:
+	return home if main.state == Main.S.TITLE else -1
+
+
+## Puts the ship (unseen until the glide) over the title spot and the camera on it.
 func open() -> void:
 	if main == null:
 		return
@@ -164,7 +206,6 @@ func open() -> void:
 	var sp := _start_place()
 	main.ship.heading = atan2(-sp[1].x, -sp[1].z)
 	main.ship.speed = 0.0
-	main.ship.show()
 	step(0.0)
 
 
@@ -172,24 +213,32 @@ func open() -> void:
 func _title_pose(t: float) -> Array:
 	var c := Data.planet_pos(home)
 	var r := Data.planet_radius(home)
+	var sk := r / 60.0 # (the view is laid out over a 60 m world: every other is framed the same)
 	var to_star: Vector3 = _start_place()[2]
 	var u := (Vector3.UP * cos(deg_to_rad(spot_lean)) + to_star * sin(deg_to_rad(spot_lean))).normalized()
 	var core := Vector3(-c.x, 0.0, -c.z).normalized() # (Sagittarius A* is the map's origin)
 	var v := (core - u * core.dot(u)).normalized()
+	# turned from the core until the star stands off to one side: ahead it glared behind the name, behind us the face
+	# we look over was its night (Zahra's star stands about 50 degrees off)
+	var lit := (to_star - u * to_star.dot(u)).normalized()
+	var off := v.signed_angle_to(lit, u)
+	var wide := size.x >= size.y
+	var want := clampf(absf(off), deg_to_rad(star_off_wide if wide else star_off), deg_to_rad(star_off_max)) * (1.0 if off >= 0.0 else -1.0)
+	v = v.rotated(u, off - want)
 	# a very slow drift: the view turns a little about the spot and the camera eases up and down
 	v = v.rotated(u, sin(t * 0.045) * 0.05 * drift)
 	var side := v.cross(u).normalized()
-	var cp := c + u * (r + (cam_alt if size.y > size.x else cam_alt_wide) * (1.0 + sin(t * 0.06) * 0.04 * drift))
+	var cp := c + u * (r + sk * (cam_alt if size.y > size.x else cam_alt_wide) * (1.0 + sin(t * 0.06) * 0.04 * drift))
 	var pitch := deg_to_rad((look_pitch if size.y > size.x else look_pitch_wide) + sin(t * 0.031 + 1.3) * 0.8 * drift)
 	var fwd := v.rotated(side, -pitch)
 	var cb := Basis.looking_at(fwd, u)
-	var p := cp + v.rotated(side, -pitch + deg_to_rad(ship_rise)) * ship_dist + u * sin(t * 0.7) * 0.06
+	var p := cp + v.rotated(side, -pitch + deg_to_rad(ship_rise)) * ship_dist * sk + u * sin(t * 0.7) * 0.06
 	var f := v.rotated(u, deg_to_rad(ship_yaw + sin(t * 0.21) * 2.0))
-	var sb := Basis.looking_at(f, u).rotated(f, sin(t * 0.37) * 0.04).scaled(Vector3.ONE * ship_k)
+	var sb := Basis.looking_at(f, u).rotated(f, sin(t * 0.37) * 0.04).scaled(Vector3.ONE * ship_k * sk)
 	return [Transform3D(sb, p), Transform3D(cb, cp)]
 
 
-## The home world's satellites are left out of the title (one kept drifting through the frame beside the small
+## The home world's satellites and station are left out of the title (one kept drifting through the frame beside the small
 ## ship). Lanes shows them again each frame it finds them hidden, so this runs after it (process_priority) and
 ## stops when the title closes.
 func _process(_delta: float) -> void:
@@ -198,7 +247,7 @@ func _process(_delta: float) -> void:
 	var c := Data.planet_pos(home)
 	for o in main.lanes.outposts:
 		var n: Node3D = o.get("node")
-		if n != null and String(o.get("kind", "")) not in ["station", "waystation"] and (o["pos"] as Vector3).distance_to(c) < 400.0:
+		if n != null and (o["pos"] as Vector3).distance_to(c) < 400.0:
 			n.visible = false
 
 
@@ -221,6 +270,7 @@ func step(delta: float) -> void:
 	if main.state == Main.S.TITLE:
 		var pose := _title_pose(_t)
 		main.ship.transform = pose[0]
+		main.ship.visible = false # (TitleShips' come and go instead; yours flies in on the glide)
 		if main.ship.glow:
 			main.ship.glow.power = ship_glow
 		main.cam.global_transform = pose[1]
@@ -232,6 +282,8 @@ func step(delta: float) -> void:
 		_sun.visible = true
 		_sun.light_energy = sun_energy
 		_sun.global_basis = Basis.looking_at(-(_start_place()[2] as Vector3), Vector3.UP)
+		if ships.visible:
+			ships.step(delta)
 		return
 	if _glide < 0.0:
 		if _sun.visible: # (left the title some other way, e.g. the bot: put the home world back as it was)
@@ -244,7 +296,7 @@ func step(delta: float) -> void:
 	var e := u * u * u * (u * (u * 6.0 - 15.0) + 10.0) # (smootherstep: starts and ends at rest)
 	# the ship flies from the title spot to the start place, growing to its true size; the camera comes round with it
 	var sq := _ship_from.basis.get_rotation_quaternion().slerp(_ship_to.basis.get_rotation_quaternion(), e)
-	var k := lerpf(ship_k, 1.0, e)
+	var k := lerpf(_ship_from.basis.get_scale().x, 1.0, e)
 	main.ship.transform = Transform3D(Basis(sq).scaled(Vector3.ONE * k), _round(_ship_from.origin, _ship_to.origin, e))
 	main.cam.global_position = main._keep_out(_round(_from.origin, _to.origin, e), 2.0)
 	main.cam.fov = lerpf(_from_fov, _to_fov, e)
@@ -334,12 +386,14 @@ func _open_pick() -> void:
 	_art.hide()
 	_play.hide()
 	_best_row.hide()
+	ships.hide() # (held where they are till it closes)
 	pick.open()
 
 
 func _close_pick() -> void:
 	pick.close()
-	set_home(0)
+	set_home(world)
+	ships.show()
 	_art.show()
 	_play.show()
 	_best_row.show()

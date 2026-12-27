@@ -1,4 +1,7 @@
-// node record_shaders.js <perf json with .shaders> <out web_shaders.json>
-const fs=require('fs');const [a,out]=process.argv.slice(2);const j=JSON.parse(fs.readFileSync(a)).shaders;
-const keys=[...new Set(j.used)];const map=new Map,bits=[];const id=i=>{if(!map.has(i)){map.set(i,bits.length);bits.push(j.T[i])}return map.get(i)};
-const progs=keys.map(k=>k.split('|').map(p=>p.split(',').map(x=>id(+x))));fs.writeFileSync(out,JSON.stringify({bits,progs}));console.log('programs',progs.length,'of',j.used.length,'KB',Math.round(fs.statSync(out).size/1024),'gz',Math.round(require('zlib').gzipSync(fs.readFileSync(out)).length/1024));
+// node record_shaders.js <perf json with .shaders> <web_shaders.json> [--add]   (--add: keeps what the list holds already)
+const fs=require('fs');const [a,out,add]=process.argv.slice(2);const j=JSON.parse(fs.readFileSync(a)).shaders;
+const map=new Map,bits=[],progs=[],seen=new Set;const id=t=>{if(!map.has(t)){map.set(t,bits.length);bits.push(t)}return map.get(t)};
+const put=pair=>{const p=pair.map(s=>s.map(id)),k=JSON.stringify(p);if(!seen.has(k)){seen.add(k);progs.push(p)}};
+if(add==='--add'&&fs.existsSync(out)){const o=JSON.parse(fs.readFileSync(out));o.progs.forEach(q=>put(q.map(s=>s.map(i=>o.bits[i]))))}
+const had=progs.length;new Set(j.used).forEach(k=>put(k.split('|').map(p=>p.split(',').map(i=>j.T[+i]))));
+fs.writeFileSync(out,JSON.stringify({bits,progs}));console.log('programs',progs.length,'(new',progs.length-had+')');
