@@ -75,6 +75,20 @@ near black and cool on purpose (sRGB 0.10, 0.11, 0.16; the coordinator): the gam
   behind them; the fin is the rudder, the keel gun looks where it turns, the grey door under the prow lets the fighters
 out (`"bays"`), four legs. 14 m tall, 5.27 long, 3.14 wide (was 5.1, 3.2). GPU +0.3 MB in traffic, +0.8 when it is
   yours. Moves and paint Claude's picks.
+- **Corith** (`corith`, key `house:corith`, sheet `art/concept/houses/v3/13_corith.png`; 10,342 triangles, 10 parts; before
+  `houses/corith.glb`): `tools/build_corith.py`, `bake_corith.py`; sources `art/ship/houses/corith/v2/`. The ring is five times the
+  same 72 degrees, so only those are built and painted, and each stone gets five times the texture (`ship_bake.py`'s `copies`,
+  `planes` and `prep` hooks, for any ship made of copies). Nobody can fly it, so its parts are seen only while a patrol of the
+  Emperor's fights you (`fight`, as the pirates'): the towers' tops rise off lit necks bow first, twin guns run out of the bow towers'
+  doors, the wheel in the gallery spins up, the ring under the wall comes down. 14 m across as before, 4.4 tall (was 3.4), its two
+  engines in the stern towers' feet. `ShipRig.arm` now keeps a patrol's side tint. No fold, dash or landing moves: nothing it does.
+  Painted cooler than the sheet, or the warm light turns the stone to sand. `raider_shots.gd --model=house:corith` films it.
+- **The highliner** (`highliner`, key `spacing_guild`, sheet 08; 25,432 triangles, 12 parts, one file, no `_far`; before
+  `spacing_guild.glb`): `highliners-and-stations.md`, "The model".
+- **The fighters** (`assets/models/fighters/fighters.glb`, sheet `art/concept/fighters/01_carrier_fighters.png`; interceptor 2,428
+  triangles, bomber 2,980, drone 2,788, scout 3,154; were 3,500-4,500): `tools/build_fighters_v2.py`, `bake_fighters.py`; sources
+  `art/ship/fighters/v2/`. One mesh each and no moving parts (a few dozen pixels long in play), all four in one file with one set of maps
+  (colour 512, normal 256, glow 128), engines where `Data.FIGHTER_KINDS` has them. `tools/fighter_shots.gd` shows them close.
 - `tools/tube_fit.gd` flies hulls through a highliner tube at rest and spread as in a fold and measures their reach (fails 0:
   Mantle 8.8, Regent 7.3, Barge 18.2 of the bore's 24.5).
 
@@ -148,7 +162,7 @@ carrier, and fly home and dock when recalled or 2 s after the fight ends; a fold
 back aboard. Pirates shoot a fighter that is nearer them than the carrier; one shot down is lost (`RunState.wing`)
 and replaced on docking at `Data.FIGHTER.cost` each (`RunState.restock`, a gold toast). One steering rule for
 every mode (velocity turned toward a wanted one at a set rate), Main's ordinary bullets, at most six: cheap on
-phones. Models (26c4ed5): `assets/models/fighters/<kind>.glb` (interceptor, bomber, drone, scout; real size,
+phones. Models: `assets/models/fighters/fighters.glb`, a mesh a kind (interceptor, bomber, drone, scout; real size,
 nose -Z), loaded by `Models.fighter(kind)`; each kind's size and engine row in `Data.FIGHTER_KINDS`, each carrier's
 mix by hull name in `Data.WINGS` (`Data.wing_kind(h, slot)`). Stats (speed, hp, guns) are still shared in
 `Data.FIGHTER`. No bay upgrade yet (it would need a port tab).
@@ -191,7 +205,7 @@ code.
 ## History: how the fleet's first models were made
 
 **Now (checked in the code 2026-12-24):** retired for the seven rebuilt ships. The highliner (08, `spacing_guild`)
-still wears its model from here.
+wore its model from here until 2026-12-26.
 
 **The fleet** (2026-12-20; the user: "please create versions of these other ship art I made"): nine models from
 the user's turnaround sheets `art/concept/user_ships/00-08` (one row of five equal-scale views: front, left, top,
