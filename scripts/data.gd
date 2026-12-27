@@ -1072,7 +1072,7 @@ const HOUSE_SHIPS := {
 		"nozzles": [Vector3(-1.0, 0.0, 7.4), Vector3(1.0, 0.0, 7.4), Vector3(0.0, 1.2, 7.4), Vector3(0.0, -1.2, 7.4)]}},
 	"Astrel": {"model": "astrel", "engine": {"style": "pulse", "size": 0.5, "len": 2.0, "nozzles": [Vector3(0.0, 0.0, 3.2)]}},
 	"Corith": {"model": "corith", "engine": {"style": "pulse", "size": 0.4, "len": 2.5,
-		"nozzles": [Vector3(-1.8, -1.3, 6.7), Vector3(1.8, -1.3, 6.7)]}},
+		"nozzles": [Vector3(-2.09, -1.44, 6.95), Vector3(2.09, -1.44, 6.95)]}},
 	"Aurelline": {"model": "aurelline", "engine": {"style": "jet", "size": 0.25, "len": 3.5,
 		"nozzles": [Vector3(-1.7, 0.3, 7.1), Vector3(-1.02, 0.3, 7.25), Vector3(-0.34, 0.3, 7.4),
 			Vector3(0.34, 0.3, 7.4), Vector3(1.02, 0.3, 7.25), Vector3(1.7, 0.3, 7.1)]}},

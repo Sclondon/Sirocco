@@ -121,6 +121,7 @@ func build() -> void:
 		g["mat"] = mat
 		g["point"] = pt
 		g["k"] = 1.0
+		ShipRig.fit_tube(main, m, g) # (its shutters, wheels and engines)
 		g["beacons"] = _beacons(n, i)
 		_rig(g, n)
 	_ghost = Ship.new()
