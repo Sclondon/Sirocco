@@ -79,7 +79,7 @@ static func fleet(model_name: String) -> Node3D:
 
 ## The file a lane ship's model comes from (Lanes' names: "house:vael" or a fleet model).
 static func lane_path(model: String) -> String:
-	if model.begins_with("house:"):
+	if model.begins_with("house:") and ShipRig.row(model).is_empty():
 		return "res://assets/models/houses/%s.glb" % model.substr(6)
 	var r := ShipRig.row(model)
 	return "res://assets/models/ships/%s.glb" % (model if r.is_empty() else "%s_far" % r["glb"])
@@ -129,6 +129,8 @@ static func full_maps(root: Node) -> void:
 ## A great house's own warship (Data.HOUSE_SHIPS, e.g. "vael"), from assets/models/houses/ (tools/house_ships.py).
 ## Real size, nose -Z, like fleet(): the glb is child 0 so lanes can hang the engine glow on it.
 static func house_ship(model_name: String) -> Node3D:
+	if not ShipRig.row("house:" + model_name).is_empty(): # (rebuilt with moving parts: its one-mesh version)
+		return fleet("house:" + model_name)
 	var root := Node3D.new()
 	root.add_child((load("res://assets/models/houses/%s.glb" % model_name) as PackedScene).instantiate())
 	return root
@@ -143,7 +145,7 @@ static func hull_ship(h: int) -> Node3D:
 	var model := String(Data.HULLS[h]["model"])
 	var m: Node3D
 	if model.begins_with("house:"):
-		m = house_ship(model.substr(6))
+		m = house_ship(model.substr(6)) if ShipRig.row(model).is_empty() else fleet_parts(model)
 		var k := hull_fit(h)
 		for c in m.get_child(0).get_children():
 			if c is Node3D:
