@@ -202,6 +202,14 @@ var _fx: _Fx
 var _fly: Array = []
 var _pay_count: Array = []
 var _bld := {}
+var _seg := SEG_TIME # s a beat of the scoring now (_start_build)
+var _builds := 0 # scorings at this port: each is quicker
+var _fitted: _Fitted # the fitted parts beside the money, with the 3D desk on
+var _mult_l: Label # the running multiplier (_show_mult)
+var _rule: RuleMark # the port's rule, by its name (Cards.RULES); a tap says it in words
+var _rule_told := -1 # the port whose rule was said on arrival
+var _rule_until := 0 # msec: the words stay this long then
+var _tip_rule := false # the tip shows the rule, not the want
 var _melds_were := {}
 var _prize_was := -1
 var _lit_parts := {} # fitted part id -> msec it last added to the deal's value (its roundel on the rim lights)
@@ -500,6 +508,7 @@ func _build_shop() -> void:
 	_want.mouse_filter = Control.MOUSE_FILTER_STOP
 	_want.gui_input.connect(func(e: InputEvent) -> void:
 		if (e is InputEventMouseButton or e is InputEventScreenTouch) and e.is_pressed():
+			_tip_rule = false
 			_show_want_tip(not _want_tip.visible)
 			get_viewport().set_input_as_handled())
 	_flank_l = HBoxContainer.new()
@@ -524,6 +533,18 @@ func _build_shop() -> void:
 	_letters = HBoxContainer.new()
 	_letters.add_theme_constant_override("separation", 0)
 	_letters.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rule = RuleMark.new()
+	_rule.name = "Rule"
+	_rule.visible = false
+	_rule.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_rule.mouse_filter = Control.MOUSE_FILTER_STOP
+	_rule.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventScreenTouch and e.is_pressed(): # (touches only: a tap also makes a mouse press, which would put it away again)
+			_tip_rule = not (_want_tip.visible and _tip_rule)
+			_show_want_tip(_tip_rule)
+			_rule_until = 0
+			get_viewport().set_input_as_handled())
+	_flank_r.add_child(_rule)
 	_flank_r.add_child(_letters)
 	_fines = HBoxContainer.new()
 	_fines.add_theme_constant_override("separation", 6)
@@ -613,6 +634,11 @@ func _build_strip() -> void:
 			_chips.top_level = true
 			_chips.z_index = 25
 			_strip.add_child(_ign(_chips))
+			_fitted = _Fitted.new()
+			_fitted.ex = self
+			_fitted.top_level = true
+			_fitted.z_index = 22 # (over the desk's picture)
+			_strip.add_child(_ign(_fitted))
 	_ok_b = Button.new()
 	_ok_b.name = "Approve"
 	_ok_b.theme_type_variation = "Seal"
@@ -1314,7 +1340,7 @@ func approve() -> bool:
 	for i in give:
 		var k := _order.find(i)
 		if k >= 0:
-			sold.append([run.hand[i], _canvas(_hcards[k])])
+			sold.append([run.hand[i], _canvas(_hcards[k]), i])
 	var ts := take.duplicate()
 	ts.sort()
 	ts.reverse() # (RunState appends bought cards in this order)
@@ -1349,8 +1375,21 @@ func approve() -> bool:
 		if j < _tcards.size():
 			_tcards[j].scale = Vector2.ONE * 1.12
 	_seal_t = 0.0
+	var burnt: Array = run.last_deal.get("burnt", [])
 	for s in sold:
-		_launch_flyer(s[0], s[1], -1)
+		if burnt.has(s[2]): # (a volatile card burned: it never reaches the planet, and pays nothing)
+			_fx.burst(_fx_canvas((s[1] as Rect2).get_center()), Color(1.0, 0.45, 0.15), 44, 620.0)
+			_cue("burn")
+		else:
+			_launch_flyer(s[0], s[1], -1)
+	if int(run.last_deal.get("lost", 0)) > 0:
+		_seg = SEG_TIME
+		_drop_chip("-%d" % int(run.last_deal.lost), Color(1.0, 0.42, 0.3), true)
+	var made := int(run.last_deal.get("treated", -1)) # (a met order treated a card of yours: it lights and settles)
+	if made >= 0 and _order.has(made):
+		var tk := _hcards[_order.find(made)]
+		tk.scale = Vector2.ONE * 1.3
+		_fx.burst(_fx_canvas(_canvas(tk).get_center()), WANT_GOLD, 30, 420.0)
 	for j in bought.size():
 		_launch_flyer(bought[j][0], bought[j][1], base + j)
 	paid.emit(gold0, run.gold)
@@ -1454,8 +1493,12 @@ static func _meld_key(m: Dictionary) -> String:
 # multiplier drops in beside it one by one (the set's, then the port's want), quick, and the final number lands bigger,
 # green when you earn, red when it costs. The next touch skips to the end.
 
-## Segments [value after it, chip text, chip colour, part id ("" or the fitted part that adds it), big]: the new sets'
-## base, then each step of their multipliers in order (the set's own, a part's, the port's want), then a demand's
+## Scored one by one (the user, 2026-12-26, of Balatro's feel: "The cards would score one at a time, each part would jump
+## as it kicks in, and the multiplier would climb before the money lands" was offered and taken): each card of yours in a
+## new set jumps and adds its worth, then each step of the multiplier, the running multiplier beside the number. Quicker
+## each time at one port (_seg), a touch skips to the end, and the last number is always the quote's.
+## Segments [value after it, chip text, chip colour, part id ("" or the fitted part that adds it), big, hand index of the
+## card scored (-1 none), the multiplier so far (0 none)]: the new sets' cards, then each step of their multipliers in order (the set's own, a part's, the port's want), then a demand's
 ## prize last and biggest. Cards.meld's steps: "=" sets the multiplier, "x" multiplies it, "+" adds to it.
 func _start_build(old: int, now: Dictionary) -> void:
 	var fresh: Array = []
@@ -1469,14 +1512,13 @@ func _start_build(old: int, now: Dictionary) -> void:
 	for m: Dictionary in fresh:
 		v -= int(m.gold)
 	if fresh.is_empty() and prize == 0:
-		segs.append([net, "", Color.WHITE, "", false])
+		segs.append([net, "", Color.WHITE, "", false, -1, 0.0])
 	else:
 		var run_v := v
-		if not fresh.is_empty():
-			for m: Dictionary in fresh:
-				run_v += int(m.base)
-			segs.append([run_v, "", Color.WHITE, "", false])
 		for m: Dictionary in fresh:
+			for k in m.cards.size():
+				run_v += int(m.vals[k])
+				segs.append([run_v, "+%d" % int(m.vals[k]), Color(1.0, 0.95, 0.85), "", false, int(m.cards[k]), 0.0])
 			var mult := 1.0
 			for st: Array in m.steps:
 				var op := String(st[1])
@@ -1496,14 +1538,68 @@ func _start_build(old: int, now: Dictionary) -> void:
 					chip = "+" + _num(amt)
 				run_v += roundi(int(m.base) * mult) - before
 				if chip != "x1":
-					segs.append([run_v, chip, col, pid, false])
+					segs.append([run_v, chip, col, pid, false, -1, mult])
 		if prize > 0:
-			segs.append([run_v + prize, "+" + str(prize), WANT_GOLD, "", true])
+			segs.append([run_v + prize, "+" + str(prize), WANT_GOLD, "", true, -1, 0.0])
 		segs[-1][0] = net # (the sum is the quote's, whatever the rounding)
 	_prize_was = int(_q.get("demand", -1))
 	for c in _chips.get_children():
 		c.queue_free()
+	_mult_l = null
+	_seg = SEG_TIME / minf(1.0 + 0.3 * _builds, 2.2) / maxf(1.0, segs.size() / 7.0)
+	_builds += 1
 	_bld = {"segs": segs, "k": -1, "t": 0.0, "final": net, "from": old}
+
+
+## The running multiplier beside the deal's value, growing with each step; it goes with the chips.
+func _show_mult(m: float) -> void:
+	if m <= 0.0:
+		if _mult_l != null and is_instance_valid(_mult_l):
+			_mult_l.visible = false
+		return
+	if _mult_l == null or not is_instance_valid(_mult_l):
+		_mult_l = _label(50)
+		_mult_l.name = "Mult"
+		_mult_l.add_theme_constant_override("outline_size", 12)
+		_mult_l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+		_chips.add_child(_mult_l)
+	_mult_l.visible = true
+	_mult_l.text = "x" + _num(snappedf(m, 0.01))
+	_mult_l.add_theme_color_override("font_color", TEAL.lerp(WANT_GOLD, clampf((m - 2.0) / 6.0, 0.0, 1.0)))
+	_mult_l.reset_size()
+	var px := _chips.get_global_transform().affine_inverse()
+	var vr := _pay_l.get_global_rect()
+	_mult_l.position = px * Vector2(vr.position.x, vr.get_center().y) - Vector2(_mult_l.size.x + 22.0, _mult_l.size.y * 0.5)
+	_mult_l.pivot_offset = _mult_l.size * 0.5
+	_mult_l.scale = Vector2.ONE * 1.35
+	create_tween().tween_property(_mult_l, "scale", Vector2.ONE, _seg * 0.8).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Card i of the hand scores: it jumps and its worth flies off it into the number.
+func _score_card(i: int, t: String, col: Color) -> void:
+	var k := _order.find(i)
+	if k < 0 or k >= _hcards.size():
+		return
+	var card := _hcards[k]
+	card.pivot_offset = card.size * 0.5
+	card.scale = Vector2.ONE * 1.2 # (it eases back with the rest: _process)
+	var l := _label(42)
+	l.text = t
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_constant_override("outline_size", 12)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75))
+	_chips.add_child(l)
+	l.reset_size()
+	var px := _chips.get_global_transform().affine_inverse()
+	l.position = px * _canvas(card).get_center() - l.size * 0.5
+	l.pivot_offset = l.size * 0.5
+	l.scale = Vector2.ONE * 1.5
+	var into := px * _pay_l.get_global_rect().get_center() - l.size * 0.5
+	var tw := create_tween()
+	tw.tween_property(l, "scale", Vector2.ONE, _seg * 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "position", into, _seg * 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, _seg * 0.8).set_ease(Tween.EASE_IN)
+	tw.tween_callback(l.queue_free)
 
 
 ## The fitted part a meld step names (Cards.part_name), or "".
@@ -1530,13 +1626,17 @@ func _step_build(delta: float) -> void:
 	var segs: Array = _bld.segs
 	_bld.t = float(_bld.t) + delta
 	var n := segs.size()
-	var at := clampf(float(_bld.t) / SEG_TIME, 0.0, float(n))
+	var at := clampf(float(_bld.t) / _seg, 0.0, float(n))
 	var want_k := mini(int(at), n - 1)
 	var k := int(_bld.k)
 	while k < want_k:
 		k += 1
 		var s: Array = segs[k]
-		if String(s[1]) != "":
+		_show_mult(float(s[6]))
+		if int(s[5]) >= 0:
+			_score_card(int(s[5]), String(s[1]), s[2])
+			_cue("base")
+		elif String(s[1]) != "":
 			_drop_chip(String(s[1]), s[2], bool(s[4]))
 			_cue("prize" if bool(s[4]) else "mult")
 			if String(s[3]) != "":
@@ -1549,8 +1649,8 @@ func _step_build(delta: float) -> void:
 	var e := clampf(at - k, 0.0, 1.0)
 	var v := roundi(lerpf(float(from), float(segs[k][0]), 1.0 - pow(1.0 - minf(e * 1.6, 1.0), 3.0)))
 	var punch := 1.0 + 0.12 * maxf(0.0, 1.0 - e * 2.5)
-	if float(_bld.t) >= SEG_TIME * n:
-		var l := clampf((float(_bld.t) - SEG_TIME * n) / LAND_TIME, 0.0, 1.0)
+	if float(_bld.t) >= _seg * n:
+		var l := clampf((float(_bld.t) - _seg * n) / LAND_TIME, 0.0, 1.0)
 		if not _bld.has("landed"):
 			_bld.landed = true
 			_cue("total")
@@ -1561,7 +1661,7 @@ func _step_build(delta: float) -> void:
 		v = int(_bld.final)
 		punch = lerpf(1.55, 1.0, _back(l))
 	_show_value(v, punch)
-	if float(_bld.t) >= SEG_TIME * n + LAND_TIME:
+	if float(_bld.t) >= _seg * n + LAND_TIME:
 		_bld = {}
 		_show_value(v, 1.0)
 		var fade := create_tween()
@@ -1593,11 +1693,11 @@ func _drop_chip(t: String, col: Color, big := false) -> void:
 	l.scale = Vector2.ONE * 1.8
 	var tw := create_tween()
 	tw.tween_property(l, "modulate:a", 1.0, 0.05)
-	tw.parallel().tween_property(l, "scale", Vector2.ONE, SEG_TIME * 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(l, "position", at, SEG_TIME * 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(l, "position", into, SEG_TIME * 0.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN).set_delay(0.05 if not big else 0.25)
-	tw.parallel().tween_property(l, "scale", Vector2.ONE * 0.4, SEG_TIME * 0.4).set_delay(0.05 if not big else 0.25)
-	tw.parallel().tween_property(l, "modulate:a", 0.0, SEG_TIME * 0.4).set_delay(0.05 if not big else 0.25)
+	tw.parallel().tween_property(l, "scale", Vector2.ONE, _seg * 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(l, "position", at, _seg * 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "position", into, _seg * 0.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN).set_delay(0.05 if not big else 0.25)
+	tw.parallel().tween_property(l, "scale", Vector2.ONE * 0.4, _seg * 0.4).set_delay(0.05 if not big else 0.25)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, _seg * 0.4).set_delay(0.05 if not big else 0.25)
 	tw.tween_callback(l.queue_free)
 
 
@@ -1788,6 +1888,7 @@ func _sort_hand() -> void:
 
 
 static func _face(t: GoodsCard, c: int) -> void:
+	t.treat = Cards.treat(c)
 	if Cards.is_joker(c):
 		t.deal(GoodsCard.SUIT_JOKER, 0)
 	else:
@@ -1848,6 +1949,9 @@ func refresh() -> void:
 		# who holds the port: a station by its system, a waystation nobody, Sol and Corith the Emperor
 		var s := Data.planet_system(p)
 		_ban_side.set_side(-1 if s < 0 else Data.system_holder(s))
+	_rule.rule = run.rule_at(p)
+	_rule.visible = _rule.rule != ""
+	_rule.spent = not run.rule_ready(p)
 	if _want_tip.visible:
 		_show_want_tip(true)
 	_lay_hand()
@@ -1860,7 +1964,7 @@ func refresh() -> void:
 		_ok_icon.set_kind("coin", pal["dear"])
 	elif why == "space":
 		_ok_icon.set_kind("crate", pal["dear"])
-	elif why == "here":
+	elif why == "here" or why == "one":
 		_ok_icon.set_kind("warn", pal["dear"])
 	elif _ok_b.disabled:
 		_ok_icon.set_kind("check", pal["dim"])
@@ -1868,6 +1972,7 @@ func refresh() -> void:
 		_ok_icon.set_kind("check", pal["buy_text"])
 	_set_deny_face("cross" if any() or _burning else "back")
 	_tray.queue_redraw()
+	_fitted.queue_redraw()
 	_lip.queue_redraw()
 	_glows.queue_redraw()
 	_tglows.queue_redraw()
@@ -2063,7 +2168,7 @@ static func joins(hand: Array, c: int) -> Array:
 					out.append(i)
 		"flush":
 			for i in hand.size():
-				if not Cards.is_joker(hand[i]) and Cards.suit(hand[i]) == Cards.suit(c):
+				if not Cards.is_joker(hand[i]) and (Cards.is_suit(hand[i], Cards.suit(c)) or Cards.treat(c) == Cards.WILD):
 					out.append(i)
 		"run":
 			var r := Cards.rank(c)
@@ -2253,7 +2358,9 @@ func _want_cards_of(run: RunState, p: int) -> Array[int]:
 			vals.append(run.sell_value(p, i))
 	if cs.is_empty():
 		return out
-	var part := Cards.partition(cs, vals, Cards.want(p), run.mods())
+	var md := run.mods()
+	md.rule = run.rule_at(p)
+	var part := Cards.partition(cs, vals, Cards.want(p), md)
 	for m: Dictionary in part.get("melds", []):
 		if bool(m.get("wanted", false)) and String(m.get("kind", "")) != "single":
 			for q: int in m.cards:
@@ -2314,11 +2421,12 @@ func _build_want_tip() -> Control:
 func _show_want_tip(on: bool) -> void:
 	_want_tip.visible = on and port != null and port.planet >= 0
 	if not _want_tip.visible:
+		_tip_rule = false
 		return
 	var run := _run()
 	var p := port.planet
 	var l: Label = _want_tip.get_node("Line")
-	l.text = want_line(Cards.want(p), float(run.mods().get("patron", Cards.WANT_K)), _want.days)
+	l.text = String(Cards.RULES[run.rule_at(p)].say) if _tip_rule and run.rule_at(p) != "" else want_line(Cards.want(p), float(run.mods().get("patron", Cards.WANT_K)), _want.days)
 	l.reset_size()
 	var pad := 8.0 # (px of halo, as the notice cards)
 	var arch := 12.0
@@ -2359,6 +2467,7 @@ func _input(e: InputEvent) -> void:
 	if press and not _bld.is_empty():
 		_finish_build() # (the next touch skips the building number, and counts as the press it is)
 	if press and _want_tip.visible and not _want.get_global_rect().has_point(_press_at(e)) \
+			and not (_rule.visible and _tip_rule and _rule.get_global_rect().has_point(_press_at(e))) \
 			and not (_ban_want != null and _ban_want.visible and _ban_want.get_global_rect().has_point(_press_at(e))):
 		_want_tip.visible = false # (gone at the next tap; the tap counts as usual)
 	if _down_kind != "" and e is InputEventMouseMotion:
@@ -2453,9 +2562,12 @@ func _process(delta: float) -> void:
 	if not _want_cards.is_empty():
 		_want.queue_redraw()
 	_marks.queue_redraw()
+	if _u_rate != 0.0:
+		_fitted.queue_redraw()
 	if (_pulling and _down_kind == "table") or not _lit_parts.is_empty():
 		_tray.queue_redraw()
 		_lip.queue_redraw()
+		_fitted.queue_redraw()
 		for id: String in _lit_parts.keys():
 			if Time.get_ticks_msec() - int(_lit_parts[id]) > 1000:
 				_lit_parts.erase(id)
@@ -2621,6 +2733,8 @@ func _place_models() -> void:
 # (PortUI, 0.8-1).
 
 func enter(len := ENTER_TIME) -> void:
+	_builds = 0
+	_rule_told = -1
 	_u = 0.0
 	_u_rate = 1.0 / maxf(len, 0.01)
 	# the planet's cards rise face down and turn over (GoodsCard.flip, the card back); not on a quick tab return
@@ -2756,7 +2870,25 @@ func _holo_k(card: Control) -> float:
 	return 1.0
 
 
+## A port's rule is said in words once as you arrive (RULE_SAY s), then only its plaque stays.
+const RULE_SAY := 3.5
+
+func _step_rule() -> void:
+	if port == null or port.planet < 0 or _rule == null or not _rule.visible or _u < 1.0 or not is_visible_in_tree():
+		return
+	if _rule_told != port.planet:
+		_rule_told = port.planet
+		_rule_until = Time.get_ticks_msec() + int(RULE_SAY * 1000.0)
+		_tip_rule = true
+		_show_want_tip(true)
+	elif _rule_until > 0 and Time.get_ticks_msec() > _rule_until:
+		_rule_until = 0
+		if _tip_rule:
+			_show_want_tip(false)
+
+
 func _step_entrance(delta: float) -> void:
+	_step_rule()
 	if _u_rate == 0.0:
 		return
 	_u = clampf(_u + _u_rate * delta, 0.0, 1.0)
@@ -3028,7 +3160,8 @@ class _Tray extends Control:
 				var lit := 0.0
 				if ex._lit_parts.has(id):
 					lit = clampf(1.0 - float(now - int(ex._lit_parts[id])) / 900.0, 0.0, 1.0)
-				PartPlate.draw_roundel(self, id, Vector2(x0 - k * 64.0, y), 27.0, 1.0, lit)
+				var hop := sin(minf((1.0 - lit) * 4.0, 1.0) * PI) if lit > 0.0 else 0.0 # (it jumps as it kicks in)
+				PartPlate.draw_roundel(self, id, Vector2(x0 - (parts.size() - 1 - k) * 64.0, y - 16.0 * hop), 27.0 * (1.0 + 0.3 * hop), 1.0, lit)
 			var sd := int(run.get("side")) if run.get("side") != null else -1
 			if on_line and sd >= 0 and sd < 4 and GoodsCard.atlas() != null:
 				var e := 52.0
@@ -3107,7 +3240,41 @@ class _Lip extends Control:
 			var lit := 0.0
 			if ex._lit_parts.has(id):
 				lit = clampf(1.0 - float(now - int(ex._lit_parts[id])) / 900.0, 0.0, 1.0)
-			PartPlate.draw_roundel(self, id, Vector2(size.x - TRAY_PAD - pr - 4.0 - k * (pr * 2.0 + 6.0), y), pr, 1.0, lit)
+			var hop := sin(minf((1.0 - lit) * 4.0, 1.0) * PI) if lit > 0.0 else 0.0 # (it jumps as it kicks in)
+			PartPlate.draw_roundel(self, id, Vector2(size.x - TRAY_PAD - pr - 4.0 - (run.parts.size() - 1 - k) * (pr * 2.0 + 6.0), y - 14.0 * hop), pr * (1.0 + 0.6 * hop), 1.0, lit)
+
+
+## With the 3D desk on (it covers the lip): the fitted parts either side of the money, in slot order left to right, each
+## jumping and lit as its step drops into the deal's value.
+class _Fitted extends Control:
+	const R := 36.0 # UI units
+	const STEP := 84.0
+	const FROM := 150.0 # the money's half width, kept clear
+	var ex: TradeExchange
+
+	func _draw() -> void:
+		if ex == null or not ex.desk_on or ex.port == null or ex.port.main == null or ex.port.main.run == null:
+			return
+		var parts: Array = ex._run().parts
+		if parts.is_empty():
+			return
+		var u := ex._ui_px()
+		var inv := get_global_transform().affine_inverse()
+		var gap := ex._crest_gap.get_global_rect()
+		var c := Vector2(gap.get_center().x, gap.end.y + 4.0 * u)
+		var left := ceili(parts.size() / 2.0)
+		if not ex.stacked: # (sideways: in one row in the open space over the desk)
+			c = get_viewport().get_visible_rect().size * Vector2(0.81, 0.68)
+		var now := Time.get_ticks_msec()
+		var k0 := inv.get_scale().x * u
+		for k in parts.size():
+			var x := (k - (parts.size() - 1) * 0.5) * STEP if not ex.stacked else (-(FROM + (left - 1 - k) * STEP) if k < left else FROM + (k - left) * STEP)
+			var id := String(parts[k])
+			var lit := 0.0
+			if ex._lit_parts.has(id):
+				lit = clampf(1.0 - float(now - int(ex._lit_parts[id])) / 900.0, 0.0, 1.0)
+			var hop := sin(minf((1.0 - lit) * 4.0, 1.0) * PI) if lit > 0.0 else 0.0
+			PartPlate.draw_roundel(self, id, inv * (c + Vector2(x, -22.0 * hop) * u), R * (1.0 + 0.35 * hop) * k0, ex.phase(0.6, 1.0), lit)
 
 
 ## Under the hand: a soft glow behind each set being sold (the cards of a set light up together; gold when the port

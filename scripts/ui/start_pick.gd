@@ -1,23 +1,23 @@
 class_name StartPick
 extends Control
-## Choosing where and in what a run starts (the user, 2026-12-23: "Instead of choosing a starting faction, you choose
-## a starting planet (ergo faction as well), which also determines your starting hand (each planet has is own weighted
-## randkm starting hand). You should also be able to choose your starting ship out of the 4 basic, and unlock the
-## others as starters somehow", then "The starter ships should be comparable, the other ships should be the expensive
-## ones to buy", then "You should also be able ro use your planers ship as an option, ans unlock it if you win with
-## jt"). It replaced FactionPick (retired, kept; its arcana picture and card cuts are still read). Over the title scene,
-## dimmed:
-##   planet: the four sides' emblems across the top (the chosen one large, in its colour), the chosen start world large
-##     and turning in the middle, sunlit from the side (its own view), its two sisters as small baked portraits at its
-##     sides (tools/bake_start_planets.gd), the name and the side's trait under it, and the cards it tends to deal as a
-##     fan of faces, likeliest first, beside the side's arcana.
-##   ship: the world's own house ship first (its house emblem, a star filled once won), the four basics, house ships
-##     won, Barge and Regent, then the collection of house ships (tools/bake_start_ships.gd). The ship fills the width
-##     and turns; what it is good at in a few words (from its numbers against the Drifter's) and four bars; ships you
-##     can't take are dark shapes with a rim of light, a lock, the goal and its progress.
-##   deal: on launch the run's hand comes out of the world face down and turns over, under 3 s (a tap skips), while the
-##     title glides down to the port; then the screen fades away.
-## The last planet and hull are remembered (START_CFG), so a new run is two taps. The rules (the worlds, the odds,
+## Choosing your side and ship for a run (the user, 2026-12-26: "Rather than picking planet, it should just be faction".
+## It replaced their call of 2026-12-23, "Instead of choosing a starting faction, you choose a starting planet"; that
+## screen is retired/start_pick_worlds_v1.gd.txt). Of that day's words these stand: "You should also be able to choose
+## your starting ship out of the 4 basic, and unlock the others as starters somehow", "The starter ships should be
+## comparable, the other ships should be the expensive ones to buy", "You should also be able ro use your planers ship
+## as an option, ans unlock it if you win with jt". Over the title scene, dimmed:
+##   side: the four faction arcana, as FactionPick had them (the user then: "best cards yet"): one large, its neighbours
+##     peeking in, swiped, stepped or tapped, the row going round; the side's seat behind, moved to under a short dark;
+##     the side's trait in a line, and the cards it tends to deal as a fan of faces, likeliest first.
+##   ship: the seat's house ship first (its house emblem, a star filled once won), the four basics, the side's two other
+##     house ships, those of other sides won, Barge and Regent, then the collection of house ships
+##     (tools/bake_start_ships.gd). The ship fills the width and turns; what it is good at in a few words (from its
+##     numbers against the Drifter's) and four bars; ships you can't take are dark shapes with a rim of light, a lock,
+##     the goal and its progress.
+##   deal: on launch the run's hand comes out of the seat's world face down and turns over, under 3 s (a tap skips), while
+##     the title glides down to the port; then the screen fades away.
+## Nothing is drawn again while nothing changes (a page redrawn every frame was most of its cost on a phone).
+## The last side (as its seat) and hull are remembered (START_CFG), so a new run is two taps. The rules (the seats, the odds,
 ## the starters and unlocks, the traits) are RunState's / Data's (afd3's). Look, layout, words and numbers Claude's.
 
 signal chosen(planet: int, hull: int)
@@ -43,7 +43,6 @@ static func _soft_glow() -> Texture2D:
 	t.width = 128
 	t.height = 128
 	return t
-const PORTRAITS := "res://assets/ui/start/%s.png" # (by Data.planet_key)
 const SHIP_PICS := "res://assets/ui/start/ship_%s.png" # (by lower-case hull name)
 const SPIN := 0.45 # the hull's turn, radians a second
 const WORLD_SPIN := 0.12 # the world's
@@ -51,6 +50,8 @@ const SETTLE := 9.0
 const STAT_ICONS := ["crate", "engine", "hull", "fuel"]
 const COLLECTION := -2 # the ship page's last tile: the house ships, won ones lit
 const DIM := 0.55 # the title scene's darkening under the screen
+const SIDE_DIM := 0.3 # and on the side page, where the seat is seen
+const DARK := 0.22 # s, the dark coming and going while the title moves to another seat
 const DEAL_GAP := 0.09 # s between cards leaving the world
 const DEAL_FLY := 0.5 # s a card's flight
 const DEAL_HOLD := 0.5 # s the dealt hand stays after the last turns
@@ -58,12 +59,19 @@ const DEAL_FADE := 0.4 # s the screen's fade at the end
 const TURN_TIME := 0.3
 
 var title: TitleView
-var page := 0 # 0 planet, 1 ship, 2 the deal
+var page := 0 # 0 side, 1 ship, 2 the deal
 var side := 0
-var spot := 0 # which of the side's worlds
+var pos := 0.0 # the arcana row's place, a float while it moves
+var target := 0 # where it is going (the row goes round: both run on past 3 and below 0)
+var _shown := 0 # the side whose trait and cards are up: the nearest card's
+var _seat := -1 # the side whose seat the title stands over (-1 none yet)
+var _dark := 0.0 # 0 clear .. 1 dark
+var _leaving := false # back to the title once dark
+var _drag_from := 0.0
+var _vel := 0.0
+var _seal: Control # the side's crest on the key that takes it
 var hull_id := -1 # the hull shown (a Data.HULLS index, or COLLECTION)
 var _arcana: Texture2D
-var _portraits := {} # planet -> Texture2D (only the side shown)
 var _ship_pics := {} # house hull -> its small picture (only while the collection is shown)
 var _crests: MapUI # (only for its house emblems, MapUI._crest_on; never in the tree)
 var _back: Button
@@ -71,7 +79,6 @@ var _next: Button
 var _next_icon: Icon
 var _left: Button
 var _right: Button
-var _tabs: Array[Button] = []
 var _fan: Array[GoodsCard] = []
 var _stat_icons: Array[Icon] = []
 var _view: SubViewportContainer
@@ -96,9 +103,9 @@ var _fade := 1.0 # the whole screen's alpha in the deal's end
 
 # ---------------------------------------------------------------- the rules' calls (afd3's)
 
-## Side f's three start worlds, the seat first.
+## Where side f starts, its seat's port. (An array: the tools take the first.)
 static func starts(f: int) -> Array[int]:
-	return Data.starts(f)
+	return [RunState.home_port(f)]
 
 
 ## The ranks world p tends to deal, likeliest first (at most n).
@@ -110,8 +117,8 @@ static func odds(p: int, n := 4) -> Array[int]:
 	return out
 
 
-## The ship page from start world p: p's own house ship, the four basics, the other house ships won, Barge and
-## Regent, then the collection tile.
+## The ship page from start world p: p's own house ship, the four basics, its side's two other house ships, those of
+## other sides won, Barge and Regent, then the collection tile.
 static func hulls_for(p: int) -> Array[int]:
 	var out: Array[int] = []
 	var own := Data.house_hull(p)
@@ -120,7 +127,10 @@ static func hulls_for(p: int) -> Array[int]:
 	for n: String in Data.STARTER_HULLS:
 		out.append(Data.hull_index(n))
 	for h in Data.house_hulls():
-		if h != own and RunState.house_won(h):
+		if h != own and Data.house_side(h) == Data.start_side(p):
+			out.append(h)
+	for h in Data.house_hulls():
+		if not out.has(h) and RunState.house_won(h):
 			out.append(h)
 	for n: String in Data.BIG_HULLS:
 		out.append(Data.hull_index(n))
@@ -205,10 +215,11 @@ static func last() -> Vector2i:
 	return Vector2i(-1, -1)
 
 
-## The start world chosen last (the first side's first world before any choice).
+## Where the last run's side starts (the first side before any choice; a world kept from before 2026-12-26 counts as its
+## side's seat).
 static func last_planet() -> int:
 	var p := last().x
-	return p if p >= 0 else starts(0)[0]
+	return RunState.home_port(maxi(0, Data.start_side(p)) if p >= 0 else 0)
 
 
 ## The hull chosen last (the first basic before any choice).
@@ -277,19 +288,6 @@ func setup(tv: TitleView) -> void:
 	_cam.fov = 30.0
 	_cam.cull_mask = 0xFFFFF
 	_vp.add_child(_cam)
-	for f in 4:
-		var b := Button.new()
-		b.name = "Side%d" % f
-		b.focus_mode = Control.FOCUS_NONE
-		b.flat = true
-		var mark := Control.new()
-		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		mark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		mark.draw.connect(_draw_tab.bind(mark, f))
-		b.add_child(mark)
-		b.pressed.connect(func() -> void: pick_side(f))
-		add_child(b)
-		_tabs.append(b)
 	for k in 4:
 		var c := GoodsCard.new()
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -309,6 +307,10 @@ func setup(tv: TitleView) -> void:
 	add_child(_next)
 	_next_icon = Icon.make("right", 56, Color(0.85, 1.0, 0.95))
 	_next.add_child(_next_icon)
+	_seal = Control.new()
+	_seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_seal.draw.connect(func() -> void: GoodsCard.draw_logo(_seal, Rect2(Vector2.ZERO, _seal.size), _shown, true))
+	_next.add_child(_seal)
 	_left = Icon.button("left", Vector2(104, 104))
 	_left.pressed.connect(func() -> void: step(-1))
 	add_child(_left)
@@ -329,21 +331,18 @@ func open() -> void:
 		var img: Image = (load(FactionPick.ARCANA_PATH) as Image).duplicate()
 		img.generate_mipmaps()
 		_arcana = ImageTexture.create_from_image(img)
-	var lp := last_planet()
-	side = 0
-	spot = 0
-	for f in 4:
-		var i := starts(f).find(lp)
-		if i >= 0:
-			side = f
-			spot = i
+	side = maxi(0, Data.start_side(last_planet()))
+	target = side
+	pos = side
+	_shown = side
+	_seat = -1
+	_dark = 0.0
+	_leaving = false
 	hull_id = last_hull()
 	_deal_t = -1.0
 	_fade = 1.0
 	modulate.a = 1.0
-	_load_portraits()
 	_view.stretch = true
-	_show_world()
 	show()
 	_set_page(0)
 
@@ -357,7 +356,6 @@ func close() -> void:
 	if title.main.state == Main.S.TITLE or title.main.state == Main.S.PORT:
 		title.main.ship.visible = true
 	_arcana = null
-	_portraits.clear()
 	_ship_pics.clear()
 	if _crests != null:
 		_crests.free()
@@ -375,9 +373,9 @@ func close() -> void:
 	_deal_t = -1.0
 
 
+## Where the run would start: the side's seat.
 func planet() -> int:
-	var s := starts(side)
-	return s[clampi(spot, 0, s.size() - 1)]
+	return RunState.home_port(side)
 
 
 ## The ship page's list from the chosen world.
@@ -394,20 +392,21 @@ func locked() -> bool:
 	return is_locked(hull(), planet())
 
 
+## Turns the row to side f, the short way round.
 func pick_side(f: int) -> void:
-	if f == side or page != 0:
-		return
-	side = f
-	spot = 0
-	_load_portraits()
-	_show_world()
-	_layout()
+	if page == 0:
+		_turn_to(target + posmod(f - side + 1, 4) - 1)
+
+
+func _turn_to(t: int) -> void:
+	target = t
+	side = posmod(t, 4)
 
 
 func step(d: int) -> void:
 	if page == 0:
-		spot = posmod(spot + d, starts(side).size())
-		_show_world()
+		_turn_to(target + d)
+		return
 	elif page == 1:
 		var l := ships()
 		hull_id = l[posmod(l.find(hull()) + d, l.size())]
@@ -417,25 +416,33 @@ func step(d: int) -> void:
 
 func _set_page(p: int) -> void:
 	page = p
-	for b in _tabs:
-		b.visible = p == 0
-	_left.visible = p == 1
-	_right.visible = p == 1
+	_left.visible = p != 2
+	_right.visible = p != 2
+	_seal.visible = p == 0
 	_back.visible = p != 2
 	_next.visible = p != 2
-	_view.visible = true
+	_view.visible = p != 0
 	# the title's own ship would sit in front of what is chosen, and in the deal it glided across the world: shown
-	# again on close. Behind the choosing pages only the galaxy and stars stay; the deal glides down to the real world.
+	# again on close. Behind the ship only the galaxy and stars stay; the side page and the deal show the real seat.
 	title.main.ship.visible = false
-	title.hide_home(p != 2)
-	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	_next_icon.set_kind("right" if p == 0 else "launch", Color(0.85, 1.0, 0.95))
+	if p == 1:
+		pos = target
+		_shown = side
+		_dark = 0.0
+		_seat = side
+		title.set_home(planet())
+	title.hide_home(p == 1)
+	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED if p == 0 else SubViewport.UPDATE_ALWAYS
+	_next_icon.set_kind("check" if p == 0 else "launch", Color(0.85, 1.0, 0.95))
 	if p == 1:
 		_drop_world()
 		_show_hull()
-	else:
+	elif p == 2:
 		_drop_model()
 		_show_world()
+	else:
+		_drop_model()
+		_drop_world()
 	_refresh()
 	_layout()
 
@@ -452,18 +459,10 @@ func _on_back() -> void:
 	if page == 1:
 		_set_page(0)
 	elif page == 0:
-		back.emit()
+		_leaving = true # (the title comes back out of the dark, over its own world)
 
 
-func _load_portraits() -> void:
-	_portraits.clear()
-	for p in starts(side):
-		var path := PORTRAITS % Data.planet_key(p)
-		if ResourceLoader.exists(path):
-			_portraits[p] = load(path)
-
-
-## The chosen world: the title scene stands over it (the glide starts there) and it turns large in the view.
+## The seat's world for the deal: the title scene stands over it (the glide starts there) and it turns large in the view.
 func _show_world() -> void:
 	var p := planet()
 	title.set_home(p)
@@ -510,16 +509,15 @@ func _drop_model() -> void:
 		_model_h = -1
 
 
-## The fan, the tabs, the next key.
+## The fan, the crest, the next key.
 func _refresh() -> void:
-	var o := odds(planet(), _fan.size())
+	var o := odds(RunState.home_port(_shown), _fan.size())
 	for k in _fan.size():
 		var c := _fan[k]
 		c.visible = page == 0 and k < o.size()
 		if k < o.size():
-			c.deal(side, o[k])
-	for b in _tabs:
-		b.get_child(0).queue_redraw()
+			c.deal(_shown, o[k])
+	_seal.queue_redraw()
 	var off := page == 1 and locked()
 	_next.disabled = off
 	_next_icon.modulate.a = 0.35 if off else 1.0
@@ -613,7 +611,44 @@ func _process(delta: float) -> void:
 	_view.position.x = _view_rect().position.x + _slide * size.x * 0.18
 	if _deal_t >= 0.0:
 		_deal_step(delta)
-	queue_redraw()
+	if page == 0:
+		_side_step(delta)
+
+
+## The side page: the row easing onto its card, the trait and cards changing over with it, the title moved to the side's
+## seat in the dark once the row is nearly still.
+func _side_step(delta: float) -> void:
+	var was := Vector2(pos, _dark)
+	if not _drag:
+		pos = lerpf(pos, float(target), 1.0 - exp(-SETTLE * delta))
+		if absf(pos - target) < 0.002:
+			pos = target
+	var near := posmod(roundi(pos), 4)
+	if near != _shown:
+		_shown = near
+		_refresh()
+	var still := not _drag and absf(pos - target) < 0.2
+	if _leaving or (still and _seat != side):
+		_dark = minf(1.0, _dark + delta / DARK)
+		if _dark >= 1.0:
+			if _leaving:
+				_leaving = false
+				back.emit()
+				return
+			_seat = side
+			title.set_home(planet())
+	else:
+		_dark = maxf(0.0, _dark - delta / DARK)
+	if was != Vector2(pos, _dark):
+		var a := clampf(1.0 - absf(_off(_shown)) * 2.6, 0.0, 1.0)
+		for c in _fan:
+			c.modulate.a = a
+		queue_redraw()
+
+
+## How far side f's card is from the middle, the short way round the row (-2..2).
+func _off(f: int) -> float:
+	return fposmod(f - pos + 2.0, 4.0) - 2.0
 
 
 # ---------------------------------------------------------------- the deal
@@ -710,7 +745,7 @@ func _next_rect() -> Rect2:
 	return Rect2(Vector2(size.x * 0.77 - b * 1.05, size.y - b - 24.0 * s), Vector2(b * 2.1, b))
 
 
-## The 3D view: the world (planet page, the deal) or the ship (ship page).
+## The 3D view: the seat's world (the deal) or the ship (ship page).
 func _view_rect() -> Rect2:
 	var s := _s()
 	if page == 1:
@@ -724,23 +759,40 @@ func _view_rect() -> Rect2:
 	return Rect2(Vector2(size.x * 0.22 - d2 * 0.5, size.y * 0.5 - d2 * 0.5), Vector2(d2, d2))
 
 
-## The world's name and trait, under it (planet page).
+## The chosen arcana (side page): upright over the trait and the fan, held sideways at their left.
+func _card_box() -> Rect2:
+	var s := _s()
+	var k := float(FactionPick.CARD.y) / FactionPick.CARD.x
+	if _portrait():
+		var top := 128.0 * s
+		var h := minf(_next_rect().position.y - 20.0 * s - _fan_h() - 118.0 * s - top, size.x * 0.75 * k)
+		var room := _next_rect().position.y - 20.0 * s - _fan_h() - 118.0 * s - top
+		return Rect2(Vector2(size.x * 0.5 - h / k * 0.5, top + (room - h) * 0.5), Vector2(h / k, h))
+	var h2 := minf(size.y * 0.84, size.x * 0.3 * k)
+	return Rect2(Vector2(size.x * 0.27 - h2 / k * 0.5, size.y * 0.5 - h2 * 0.5), Vector2(h2 / k, h2))
+
+
+## The fan's height upright: what a short screen can spare.
+func _fan_h() -> float:
+	return clampf(size.y * 0.17, 150.0 * _s(), 230.0 * _s())
+
+
+## The side's trait, a line (side page).
 func _caption_y() -> float:
 	var s := _s()
 	if _portrait():
-		return _view_rect().end.y + 58.0 * s
-	return 214.0 * s # (under the tab row, which ends at 136)
+		return _card_box().end.y + 58.0 * s
+	return 150.0 * s
 
 
-## The fan of faces (planet page) and the dealt hand: the band they fill.
+## The fan of faces (side page): the band it fills.
 func _fan_rect() -> Rect2:
 	var s := _s()
 	var nr := _next_rect()
 	if _portrait():
-		var top := _caption_y() + 56.0 * s
-		return Rect2(Vector2(24.0 * s, top), Vector2(size.x - 48.0 * s, nr.position.y - 20.0 * s - top))
+		return Rect2(Vector2(24.0 * s, nr.position.y - 20.0 * s - _fan_h()), Vector2(size.x - 48.0 * s, _fan_h()))
 	var x0 := size.x * 0.52
-	var top2 := _caption_y() + 50.0 * s
+	var top2 := _caption_y() + 70.0 * s
 	return Rect2(Vector2(x0, top2), Vector2(size.x - x0 - 24.0 * s, nr.position.y - 16.0 * s - top2))
 
 
@@ -770,23 +822,15 @@ func _layout() -> void:
 	var s := _s()
 	_back.size = Vector2(88, 88) * s
 	_back.position = Vector2(24, 24) * s
-	# the tabs: the chosen one large, the rest small, centred across the top (the right column held sideways)
-	var big := 112.0 * s
-	var small := 70.0 * s
-	var gap := 16.0 * s
-	var row_w := big + small * 3 + gap * 3
-	var x := (size.x - row_w) * 0.5 if _portrait() else size.x * 0.52 + (size.x * 0.48 - row_w) * 0.5
-	x = maxf(x, 130.0 * s)
-	for f in 4:
-		var w := big if f == side else small
-		_tabs[f].size = Vector2(w, w)
-		_tabs[f].position = Vector2(x, 24.0 * s + (big - w) * 0.5)
-		x += w + gap
 	var nr := _next_rect()
 	_next.position = nr.position
 	_next.size = nr.size
 	_next_icon.size = Vector2(nr.size.y, nr.size.y) * 0.6
 	_next_icon.position = (nr.size - _next_icon.size) * 0.5
+	if page == 0: # (a tick beside the side's crest)
+		_next_icon.position.x = nr.size.x * 0.3 - _next_icon.size.x * 0.5
+		_seal.size = Vector2(nr.size.y, nr.size.y) * 0.66
+		_seal.position = Vector2(nr.size.x * 0.69, nr.size.y * 0.5) - _seal.size * 0.5
 	var vr := _view_rect()
 	_view.position = vr.position
 	_view.size = vr.size
@@ -795,13 +839,16 @@ func _layout() -> void:
 	_right.size = Vector2(w2, w2)
 	_left.position = Vector2(vr.position.x + 8.0 * s, vr.get_center().y - w2 * 0.5)
 	_right.position = Vector2(vr.end.x - w2 - 8.0 * s, vr.get_center().y - w2 * 0.5)
+	if page == 0: # (either side of the key that takes it)
+		_left.position = Vector2(nr.position.x - w2 - 28.0 * s, nr.get_center().y - w2 * 0.5)
+		_right.position = Vector2(nr.end.x + 28.0 * s, nr.get_center().y - w2 * 0.5)
 	if _model != null:
 		_frame_hull()
-	# the fan of faces: the arcana at its left, four faces overlapping a little
+	# the fan of faces, overlapping a little
 	var fr := _fan_rect()
 	var ch := minf(fr.size.y, 230.0 * s)
 	var cw := ch * 0.6
-	var ax := fr.position.x + cw * 0.95 + 26.0 * s
+	var ax := fr.position.x
 	var room := fr.end.x - ax
 	var step_x := minf(cw * 0.86, (room - cw) / 3.0)
 	var fx := ax + (room - (cw + step_x * 3.0)) * 0.5
@@ -859,12 +906,15 @@ func _cell(br: Rect2, k: int) -> Rect2:
 # ---------------------------------------------------------------- drawing
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.02, DIM))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.02, lerpf(SIDE_DIM, 1.0, _dark) if page == 0 else DIM))
 	var s := _s()
 	if page == 1:
 		_draw_ship_page(s)
-	else:
-		_draw_planet_page(s)
+	elif page == 0:
+		_draw_side_page(s)
+	else: # (the deal: a soft glow behind the world in the side's colour)
+		var vr := _view_rect()
+		draw_texture_rect(GLOW, Rect2(vr.get_center() - vr.size * 0.75, vr.size * 1.5), false, Color(_metal(side), 0.16))
 
 
 func _panel(r: Rect2) -> void:
@@ -878,88 +928,41 @@ func _metal(f: int) -> Color:
 	return GoodsCard.SUITS[f].metal if f >= 0 and f < 4 else Color(1, 0.9, 0.7)
 
 
-## A side's tab: its emblem in its colour; the chosen one large on a ring and a soft glow, the rest faint.
-func _draw_tab(mark: Control, f: int) -> void:
-	var sz := mark.size
-	var c := sz * 0.5
-	var m := _metal(f).lerp(Color.WHITE, 0.25)
-	var on := f == side
-	if on:
-		mark.draw_texture_rect(GLOW, Rect2(c - sz * 0.85, sz * 1.7), false, Color(m, 0.35))
-		mark.draw_circle(c, sz.x * 0.47, Color(0.02, 0.02, 0.05, 0.75), true, -1.0, true)
-		mark.draw_arc(c, sz.x * 0.47, 0.0, TAU, 48, m, maxf(2.0, sz.x * 0.035), true)
-	var e := sz.x * (0.66 if on else 0.8)
-	GoodsCard.draw_logo(mark, Rect2(c - Vector2(e, e) * 0.5, Vector2(e, e)), f, true, Color(1, 1, 1, 1.0 if on else 0.32)) # (the crest: in its own colours)
-
-
-func _draw_planet_page(s: float) -> void:
-	var p := planet()
-	var m := _metal(side)
-	var vr := _view_rect()
-	var gc := vr.get_center()
-	# a soft glow behind the world in the side's colour
-	draw_texture_rect(GLOW, Rect2(gc - vr.size * 0.75, vr.size * 1.5), false, Color(m, 0.16))
-	if page == 2:
-		return
-	# the two sisters, small at the world's lower sides; tap one to take it
-	var ps := starts(side)
-	for k in ps.size():
-		if k == spot:
-			continue
-		var at := _sister_at(k)
-		var d := _sister_d()
-		var tex: Texture2D = _portraits.get(ps[k])
-		if tex:
-			draw_texture_rect(tex, Rect2(at - Vector2(d, d) * 0.5, Vector2(d, d)), false, Color(1, 1, 1, 0.8))
-		draw_arc(at, d * 0.5 + 3.0 * s, 0.0, TAU, 48, Color(m, 0.45), 1.6 * s, true)
-	# name and trait
-	var cy := _caption_y()
+## The arcana row, far ones first, then the trait and four marks.
+func _draw_side_page(s: float) -> void:
+	var box := _card_box()
+	if _arcana != null:
+		var order := [0, 1, 2, 3]
+		order.sort_custom(func(a: int, b: int) -> bool: return absf(_off(a)) > absf(_off(b)))
+		for f: int in order:
+			var off := _off(f)
+			var u := clampf(absf(off), 0.0, 1.0)
+			var a := 1.0 - clampf((absf(off) - 1.0) * 1.6, 0.0, 1.0)
+			if a <= 0.0:
+				continue
+			var sz := box.size * lerpf(1.0, 0.8, u)
+			var c := box.get_center() + Vector2(off * box.size.x * 0.9, absf(off) * box.size.y * 0.04)
+			var l := lerpf(1.0, 0.5, u)
+			draw_texture_rect_region(_arcana, Rect2(c - sz * 0.5, sz), FactionPick.card_rect(f), Color(l, l, l, a))
 	var cx := size.x * 0.5 if _portrait() else size.x * 0.76
-	var room := size.x - 48.0 * s if _portrait() else size.x * 0.46
-	var name_ := Data.planet_name(p)
-	var fs := Fonts.dsize(int(76 * s))
-	var df := Fonts.display()
-	var nw := df.get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	while fs > 20 and nw > room: # (shrink rather than clip)
-		fs -= 2
-		nw = df.get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	draw_string_outline(df, Vector2(cx - nw * 0.5, cy), name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(8 * s), Color(0, 0, 0, 0.6))
-	draw_string(df, Vector2(cx - nw * 0.5, cy), name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, m.lerp(Color.WHITE, 0.55))
-	var line := trait_line(side)
-	var ls := int(34 * s)
+	var room := size.x - 28.0 * s if _portrait() else size.x * 0.44
+	var y := _caption_y()
+	var line := trait_line(_shown)
+	var ls := int(42 * s)
 	var lw := FONT.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, ls).x
 	if lw > room:
 		ls = int(ls * room / lw)
 		lw = FONT.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, ls).x
-	draw_string(FONT, Vector2(cx - lw * 0.5, cy + 40.0 * s), line, HORIZONTAL_ALIGNMENT_LEFT, -1, ls, Color(1, 0.94, 0.85, 0.85))
-	# the side's arcana, beside the fan
-	var fr := _fan_rect()
-	if _arcana and not _fan.is_empty():
-		var ch := _fan[0].size.y
-		var cw := ch * float(FactionPick.CARD.x) / FactionPick.CARD.y
-		var ar := Rect2(Vector2(fr.position.x, fr.position.y + (fr.size.y - ch) * 0.5), Vector2(cw, ch))
-		draw_texture_rect_region(_arcana, ar, FactionPick.card_rect(side))
-
-
-func _sister_d() -> float:
-	return _view_rect().size.x * 0.3
-
-
-## Where sister k sits: low beside the world (upright), or under it (held sideways).
-func _sister_at(k: int) -> Vector2:
-	var vr := _view_rect()
-	var ps := starts(side)
-	var others: Array[int] = []
-	for i in ps.size():
-		if i != spot:
-			others.append(i)
-	var j := others.find(k)
-	var d := _sister_d()
-	if _portrait():
-		var x := vr.position.x - d * 0.15 if j == 0 else vr.end.x + d * 0.15
-		x = clampf(x, d * 0.55, size.x - d * 0.55)
-		return Vector2(x, vr.end.y - d * 0.45)
-	return Vector2(vr.end.x + d * 0.55, vr.get_center().y + (-1.0 if j == 0 else 1.0) * d * 0.62) # (held sideways: stacked to its right)
+	var col := _metal(_shown).lerp(Color.WHITE, 0.7)
+	col.a = clampf(1.0 - absf(_off(_shown)) * 2.6, 0.0, 1.0)
+	draw_string_outline(FONT, Vector2(cx - lw * 0.5, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, ls, int(8 * s), Color(0, 0, 0, 0.6 * col.a))
+	draw_string(FONT, Vector2(cx - lw * 0.5, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, ls, col)
+	for k in 4:
+		var q := Vector2(cx + (k - 1.5) * 34.0 * s, y + 32.0 * s)
+		var r := (8.0 if k == _shown else 5.5) * s
+		var mc := _metal(k)
+		mc.a = 1.0 if k == _shown else 0.45
+		draw_colored_polygon(PackedVector2Array([q + Vector2(0, -r * 1.3), q + Vector2(r, 0), q + Vector2(0, r * 1.3), q + Vector2(-r, 0)]), mc)
 
 
 func _draw_ship_page(s: float) -> void:
@@ -988,9 +991,14 @@ func _draw_ship_page(s: float) -> void:
 	if is_house(h): # its house's emblem before the name, after it a star, filled once won
 		var cr := 22.0 * s
 		var cy := ny - fs * 0.3
-		if _crests == null:
-			_crests = MapUI.new()
-		_crests._crest_on(self, String(Data.HULLS[h].house), Vector2(nx - nw * 0.5 - cr - 16.0 * s, cy), cr, _metal(Data.start_side(planet())).lerp(Color.WHITE, 0.3))
+		var logo := Data.FACTIONS.find_custom(func(row: Dictionary) -> bool: return String(row.name) == String(Data.HULLS[h].house))
+		if logo >= 0: # (the four that lead a side wear its logo)
+			var lr := cr * 1.35
+			GoodsCard.draw_logo(self, Rect2(Vector2(nx - nw * 0.5 - lr - 14.0 * s, cy) - Vector2(lr, lr), Vector2(lr, lr) * 2.0), logo, true)
+		else:
+			if _crests == null:
+				_crests = MapUI.new()
+			_crests._crest_on(self, String(Data.HULLS[h].house), Vector2(nx - nw * 0.5 - cr - 16.0 * s, cy), cr, _metal(Data.start_side(planet())).lerp(Color.WHITE, 0.3))
 		_star(Vector2(nx + nw * 0.5 + cr + 16.0 * s, cy), cr, RunState.house_won(h))
 	# (upright, the collection's grid runs down past the view, so its dots go under the grid)
 	var dot_y := _bars_rect().end.y + 24.0 * s if h == COLLECTION and _portrait() else vr.end.y + 14.0 * s
@@ -1118,18 +1126,25 @@ func _gui_input(e: InputEvent) -> void:
 			_drag = true
 			_drag_x = at.x
 			_moved = 0.0
+			_drag_from = pos
+			_vel = 0.0
 		elif _drag:
 			_drag = false
-			if _moved > 60.0 * _s():
+			if page == 0:
+				if _moved > 12.0:
+					_turn_to(roundi(pos + clampf(_vel * 0.15, -0.6, 0.6)))
+				elif at.y < _card_box().end.y: # a tap on a neighbour turns to it
+					if at.x < _card_box().position.x:
+						step(-1)
+					elif at.x > _card_box().end.x and (_portrait() or at.x < size.x * 0.52):
+						step(1)
+			elif _moved > 60.0 * _s():
 				step(-1 if at.x > _drag_x else 1)
-			elif page == 0: # a tap on a sister takes it
-				var ps := starts(side)
-				for k in ps.size():
-					if k != spot and at.distance_to(_sister_at(k)) < _sister_d() * 0.6:
-						spot = k
-						_show_world()
-						break
 		accept_event()
 	elif (e is InputEventScreenDrag or e is InputEventMouseMotion) and _drag:
 		_moved = maxf(_moved, absf(e.position.x - _drag_x))
+		if page == 0:
+			var was := pos
+			pos = _drag_from - (e.position.x - _drag_x) / (_card_box().size.x * 0.9)
+			_vel = (pos - was) / maxf(get_process_delta_time(), 0.001)
 		accept_event()

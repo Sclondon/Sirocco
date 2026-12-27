@@ -7,9 +7,10 @@ const DAYS := 150
 const START_GOLD := 650
 const SIDE_GOLD := [0, 0, 0, 0] # (retired: the start planets carry it now, START_ADJ; was [200, 0, 100, 100])
 ## Gold added at each start planet, evening day-20 worth over the twelve (tools/card_sim.gd --start=all, captains in
-## the four basic ships, 32 runs a start; the old side gold folded in).
-const START_ADJ := {"Zahra": 500, "Ochre": -100, "Mirage": 100, "Nefta": -250, "Glacis": -50, "Cinder": 350,
-	"Siwa": 800, "Shroud": 200, "Vesper": 550, "Corvel": -300, "Lumen": -700, "Dakhla": -50}
+## the four basic ships, 32 runs a start; the old side gold folded in). The four seats (HOMES), the only starts since
+## 2026-12-26, tuned again with a bot that buys only what does something (--start=seats, 100 runs each).
+const START_ADJ := {"Zahra": 300, "Ochre": -100, "Mirage": 100, "Nefta": 250, "Glacis": -50, "Cinder": 350,
+	"Siwa": 700, "Shroud": 200, "Vesper": 550, "Corvel": 0, "Lumen": -700, "Dakhla": -50}
 const STEP := 1.025 # each card bought raises its good's price there by this much; each sold lowers it
 const CARD_STEP := 1.06 # a card is a lot of crates, so each one bought or sold moves its good's price there this much
 const MOOD_STEP := 0.035 # a good's galaxy-wide drift: up to this share a day ...
@@ -75,6 +76,10 @@ var table_day: Array[float] = []
 var sated_until: Array[float] = [] # per planet: its want pays again from this day
 var wing := 0 # fighters aboard or out (not lost); a lost one is replaced at a port (restock)
 var parts: Array[String] = [] # fitted ship parts (Cards.PARTS ids), at most part_slots()
+var grown := {} # growing part id -> what it adds now (Cards.GROW); gone when the part is sold
+var port_rules := {} # port -> a Cards.RULES id, fixed for the run (_set_rules)
+var _rule_day := {} # port with the "one" rule -> the table_day its card was sold on (none again till a fresh table)
+var last_deal := {} # what the last approve did: {"burnt": [hand indices as quoted], "lost": gold, "treated": hand index now or -1}
 var demands: Array = [] # open great-house demands: {faction (-1 the throne), port, need, by, prize}
 var met: Array = [] # demands met: {faction, day, prize}
 var posted := 0 # demands posted this run
@@ -128,6 +133,7 @@ func _init(seed_ := 0, side_ := 0, start_ := -1, hull_ := -1) -> void:
 		_tick_markets()
 	_deal()
 	home = start_ if start_ >= 0 else home_port(side)
+	_set_rules()
 	gold = maxi(100, gold + int(START_ADJ.get(Data.planet_name(home), 0)))
 	_init_rep()
 	_start_hand(home)
@@ -142,7 +148,7 @@ func capacity() -> int:
 
 ## Hold size in cards hull h would have with the upgrades you own.
 func hull_capacity(h: int) -> int:
-	var n := int(HOLD_CARDS.get(String(Data.HULLS[h]["name"]), 7)) + HOLD_STEP * mini(int(levels["hold"]), HOLD_LEVELS)
+	var n := int(HOLD_CARDS.get(String(Data.HULLS[h]["name"]), 7)) + HOLD_STEP * mini(int(levels["hold"]), HOLD_LEVELS) + int(ship_bonus("hold"))
 	if my_trait() == "berth":
 		n += 1
 	return mini(n, HAND_MAX)
@@ -162,15 +168,15 @@ func max_hull() -> float:
 
 
 func max_speed() -> float:
-	return Data.hull_stat(kind, "speed") + 9.0 * int(levels["engine"])
+	return Data.hull_stat(kind, "speed") + 9.0 * int(levels["engine"]) + ship_bonus("engine")
 
 
 func gun_damage() -> float:
-	return Data.hull_stat(kind, "guns") + 6.0 * int(levels["guns"])
+	return Data.hull_stat(kind, "guns") + 6.0 * int(levels["guns"]) + ship_bonus("guns")
 
 
 func fire_interval() -> float:
-	return 0.32 - 0.04 * int(levels["guns"])
+	return maxf(0.13, 0.32 - 0.04 * int(levels["guns"]) - ship_bonus("rate"))
 
 
 ## A good's price at port p (its lean there, drift and mood): the market panel's graphs, and every card of the good
@@ -219,7 +225,7 @@ func card_sell(p: int, c: int) -> int:
 		return 0
 	var g := Cards.good(c)
 	var b := float(Data.good_base(g))
-	return maxi(1, roundi(b * pow(float(price(p, g)) / b, LEAN_POW) * Cards.LOT))
+	return maxi(1, roundi(b * pow(float(price(p, g)) / b, LEAN_POW) * Cards.LOT * float(Cards.TREAT_PAY[Cards.treat(c)])))
 
 
 
@@ -237,7 +243,7 @@ func haul_k(p: int, i: int) -> float:
 
 ## What card c costs off port p's table.
 func card_price(p: int, c: int) -> int:
-	return maxi(1, roundi(card_sell(p, c) * BUY_K * (STATION_BUY_K if Data.is_station(p) else 1.0) * (Cards.HAGGLE_K if parts.has("haggler") else 1.0) * rep_price(p)))
+	return maxi(1, roundi(card_sell(p, Cards.plain(c)) * float(Cards.TREAT_COST[Cards.treat(c)]) * BUY_K * (STATION_BUY_K if Data.is_station(p) else 1.0) * (Cards.HAGGLE_K if parts.has("haggler") else 1.0) * rep_price(p)))
 
 
 ## The cards laid out at port p now.
@@ -319,13 +325,25 @@ func quote(p: int, take: Array, give: Array) -> Dictionary:
 		vals.append(sell_value(p, i))
 		if not can_sell_here(p, i):
 			why = "here"
-	var free := _free_table(p, take) if SELL_WITH_TABLE and not give.is_empty() else []
+	var rule := rule_at(p)
+	var free := _free_table(p, take) if SELL_WITH_TABLE and not give.is_empty() and rule != "own" and rule != "one" else []
 	var tcs: Array = []
 	var tvals: Array = []
 	for j: int in free:
 		tcs.append(tables[p][j])
 		tvals.append(card_sell(p, tables[p][j]))
-	var part := Cards.partition(cs, vals, want_now(p), mods(), tcs, tvals)
+	var md := mods()
+	md.given = give.size()
+	md.rule = rule
+	if md.has("kept_line"): # (the cold vault: what you keep, known only here)
+		for e: Array in md.line:
+			if e[1] == "hoard":
+				e[2] = Cards.HOARD_ADD * (hand.size() - give.size())
+	var part := Cards.partition(cs, vals, want_now(p), md, tcs, tvals)
+	if rule == "one" and (give.size() > 1 or (give.size() == 1 and not rule_ready(p))):
+		why = "one"
+		if not rule_ready(p):
+			part = {"gold": 0, "melds": []}
 	var wanted := false
 	for m: Dictionary in part.melds:
 		var idx: Array = []
@@ -337,6 +355,11 @@ func quote(p: int, take: Array, give: Array) -> Dictionary:
 			tix.append(free[k])
 		m.table = tix
 		wanted = wanted or bool(m.wanted)
+	var risk := 0 # (what the volatile cards going would not pay if every one burned)
+	for m: Dictionary in part.melds:
+		for k in m.cards.size():
+			if Cards.treat(hand[m.cards[k]]) == Cards.VOLT:
+				risk += _share_of(m, k)
 	var cost := 0
 	for i in take:
 		cost += card_price(p, tables[p][i])
@@ -353,23 +376,40 @@ func quote(p: int, take: Array, give: Array) -> Dictionary:
 			why = "empty"
 		elif space_after < 0:
 			why = "space"
-		elif gold_after < 0:
-			why = "gold"
-	return {"net": sale + prize - cost, "sale": sale, "cost": cost, "melds": part.melds, "wanted": wanted,
+		elif gold_after < 0 or (risk > 0 and not take.is_empty() and gold_after - risk < 0):
+			why = "gold" # (nothing bought with money a volatile card may not bring)
+	return {"risk": risk, "rule": rule, "net": sale + prize - cost, "sale": sale, "cost": cost, "melds": part.melds, "wanted": wanted,
 		"demand": dem, "prize": prize, "sway": sw,
 		"gold": gold_after, "space": space_after, "ok": why == "", "why": why}
 
 
-## Does a whole deal (quote) or nothing. Sold cards go to the port's back room, bought ones into the hand.
+## What the k-th of set m's own cards brings of its gold.
+static func _share_of(m: Dictionary, k: int) -> int:
+	return roundi(float(m.gold) * float(m.vals[k]) / maxf(1.0, float(m.base)))
+
+
+## Does a whole deal (quote) or nothing. A volatile card going may burn (Cards.BURN_CHANCE): it pays nothing and is
+## destroyed, its set stands for the others. last_deal says what burned and which card a met order treated. Sold cards go to the port's back room, bought ones into the hand.
 func approve(p: int, take: Array, give: Array) -> bool:
 	var q := quote(p, take, give)
 	if not q.ok:
 		return false
 	if p == first_port:
 		first_port = -1
-	if int(q.gold) > gold:
-		earned += int(q.gold) - gold
-	gold = int(q.gold)
+	var burnt: Array = []
+	var lost := 0
+	for m: Dictionary in q.melds:
+		for k in m.cards.size():
+			if Cards.treat(hand[m.cards[k]]) == Cards.VOLT and _treat_rng.randf() < Cards.BURN_CHANCE:
+				burnt.append(int(m.cards[k]))
+				lost += _share_of(m, k)
+	last_deal = {"burnt": burnt, "lost": lost, "treated": -1}
+	if int(q.gold) - lost > gold:
+		earned += int(q.gold) - lost - gold
+	gold = int(q.gold) - lost
+	if q.rule == "one" and not give.is_empty():
+		_rule_day[p] = table_day[p]
+	_grow_sold(q.melds)
 	if q.wanted:
 		sated_until[p] = day + Cards.SATED_DAYS
 	_sway(p, q)
@@ -390,7 +430,10 @@ func approve(p: int, take: Array, give: Array) -> bool:
 		var c := hand[i]
 		if not Cards.is_joker(c):
 			factors[p][Cards.good(c)] = float(factors[p][Cards.good(c)]) / CARD_STEP
-		stocks[p].append(c)
+		if burnt.has(i):
+			destroyed += 1
+		else:
+			stocks[p].append(c)
 		hand.remove_at(i)
 		hand_from.remove_at(i)
 	var ts := take.duplicate()
@@ -404,8 +447,100 @@ func approve(p: int, take: Array, give: Array) -> bool:
 		hand_from.append([p, day, pr])
 		if not Cards.is_joker(c):
 			factors[p][Cards.good(c)] = float(factors[p][Cards.good(c)]) * CARD_STEP
+	if int(q.demand) >= 0:
+		last_deal.treated = _treat_best(int(met[-1].faction), p)
 	_sync()
 	return true
+
+
+# ---------------------------------------------------------------- treated cards, port rules, growing parts
+# The user, 2026-12-26: "We need go add more interactive variety to the card game aspect like balatro", then of the
+# options "Lets do A B and E" (special parts, treated cards, planets with rules). The rules and numbers are Claude's,
+# tuned with tools/card_sim.gd. Each has a switch so the simulator can measure the game without it.
+static var TREATS_ON := true
+static var RULES_ON := true
+static var NEW_PARTS_ON := true
+static var TREAT_PORT := 0.03 # share of the cards dealt to planets' back rooms that carry a treatment ...
+static var TREAT_STATION := 0.15 # ... and to stations' (a crossroads: the place to look for them)
+const TREAT_ODDS := [Cards.GILD, Cards.GILD, Cards.WILD, Cards.WILD, Cards.VOLT]
+var _treat_rng := RandomNumberGenerator.new() # (its own draws, so the rest of a seed's galaxy is as it was)
+
+
+## A met order also treats the dearest plain card left in your hand: gilded by the throne, Ossuren and Nacre, made
+## wild by Vael and Karst. Returns its hand index, -1 none.
+func _treat_best(f: int, p: int) -> int:
+	if not TREATS_ON:
+		return -1
+	var best := -1
+	for i in hand.size():
+		if not Cards.is_joker(hand[i]) and Cards.treat(hand[i]) == 0 and (best < 0 or card_sell(p, hand[i]) > card_sell(p, hand[best])):
+			best = i
+	if best >= 0:
+		hand[best] = Cards.treated(hand[best], Cards.WILD if f == 1 or f == 2 else Cards.GILD)
+	return best
+
+
+## Which ports have a rule this run: one of the two ports in each unclaimed system, which rule by the seed, the kinds
+## spread evenly. So never a start, a seat, the Emperor's or a port near where a run begins, and the plain port of the
+## same system is always the next stop.
+func _set_rules() -> void:
+	port_rules.clear()
+	if not RULES_ON:
+		return
+	var r := RandomNumberGenerator.new()
+	r.seed = hash([rng.seed, "rules"])
+	var by := {}
+	for p in Data.markets():
+		var s := Data.planet_system(p)
+		if Data.start_faction(s) < 0 and not Data.imperial_system(s):
+			if not by.has(s):
+				by[s] = []
+			by[s].append(p)
+	var kinds: Array = []
+	for s in by:
+		if (by[s] as Array).size() < 2:
+			continue
+		if kinds.is_empty():
+			kinds = Cards.RULES.keys()
+		port_rules[by[s][r.randi() % by[s].size()]] = kinds.pop_at(r.randi() % kinds.size())
+
+
+## Port p's rule (a Cards.RULES id), "" none.
+func rule_at(p: int) -> String:
+	return String(port_rules.get(p, ""))
+
+
+## Can the "one" rule's card still be sold here (once a table)? True at every other port.
+func rule_ready(p: int) -> bool:
+	return rule_at(p) != "one" or not _rule_day.has(p) or float(_rule_day[p]) != table_day[p]
+
+
+func _grow(id: String) -> void:
+	if parts.has(id):
+		grown[id] = minf(float(grown.get(id, 0.0)) + float(Cards.GROW[id][0]), float(Cards.GROW[id][1]))
+
+
+## The growing parts after a sale: the ledger a step for each run, the streak a step for a sale all in sets, back to
+## nothing when a single card went.
+func _grow_sold(melds: Array) -> void:
+	var singles := false
+	for m: Dictionary in melds:
+		if String(m.kind) == "single":
+			singles = true
+		elif String(m.kind).begins_with("run"):
+			_grow("ledger")
+	if singles:
+		grown.erase("streak")
+	elif not melds.is_empty():
+		_grow("streak")
+
+
+## Moves the fitted part in slot `from` to slot `to` (the others close up): slots count left to right (Cards.meld, the relay).
+func move_part(from: int, to: int) -> void:
+	if from < 0 or from >= parts.size() or from == to:
+		return
+	var id: String = parts.pop_at(from)
+	parts.insert(clampi(to, 0, parts.size()), id)
 
 
 ## Consumes a spice card from the hand into the tank (the user, 2026-12-23: "The fuel gauge should be a little bubble
@@ -433,6 +568,7 @@ func consume_spice(i: int) -> float:
 	hand_from.remove_at(i)
 	destroyed += 1
 	spice_used += 1
+	_grow("furnace")
 	_sync()
 	return add
 
@@ -454,12 +590,67 @@ func burn_card(i: int) -> float:
 ## Part slots by hull (Claude's picks).
 const PART_SLOTS := {"Drifter": 3, "Veil": 3, "Lancer": 2, "Mantle": 2, "Regent": 5, "Barge": 5, "Wheel": 4,
 	"Ossuren": 2, "Rusk": 2, "Solenne": 3, "Vael": 2, "Rhime": 2, "Lirr": 3, "Karst": 2, "Sable": 2, "Astrel": 4, "Nacre": 4, "Verdane": 2, "Aurelline": 3}
+static var SHIP_SLOT := 1 # every hull's slots plus this, since ship parts share them (card_sim --ship_slot=)
 const OFFER_DAYS := 12 # a port's parts on offer change this often
 const PART_BACK := 0.5 # a part sells back for this share of its price
 
 
 func part_slots() -> int:
-	return int(PART_SLOTS.get(String(Data.HULLS[kind]["name"]), 2))
+	return int(PART_SLOTS.get(String(Data.HULLS[kind]["name"]), 2)) + SHIP_SLOT
+
+
+## What the fitted ship parts add to a stat ("shield", "regen", "guns", "rate", "engine", "hold", "tank").
+func ship_bonus(stat: String) -> float:
+	var v := 0.0
+	for id in parts:
+		var s: Dictionary = Cards.PARTS[id].get("ship", {})
+		v += float(s.get(stat, 0.0))
+	return v
+
+
+## The ship parts port p offers now, on top of its trading parts (offers): sold at every planet with a market, whatever
+## your standing, as the levels were. The first is always a shield or guns (fights depend on them), the second an engine, a
+## hold or a tank; at developed ports a share (HEAVY_AT) of the shields, guns and engines are the heavy ones, and a port
+## of development 3 sells only the first (its tray has three trading parts).
+const HEAVY_AT := [0.0, 0.0, 0.35, 0.65] # by development
+func ship_offers(p: int) -> Array[String]:
+	var out: Array[String] = []
+	if Data.is_station(p) or not Data.is_market(p):
+		return out
+	var dev := Data.port_dev(p)
+	var r := RandomNumberGenerator.new()
+	r.seed = hash([rng.seed, p, int(day) / OFFER_DAYS, "ship"])
+	var a := String(["s_shield", "s_guns"][r.randi() % 2])
+	var first := p == home and day < OFFER_DAYS
+	if first:
+		a = "s_shield" # (a run always starts beside a shield it can afford)
+	var b := String(["s_engine", "s_hold", "s_tank"][r.randi() % 3])
+	for id: String in ([a, b] if dev < 3 else [a]):
+		if Cards.PARTS.has(id + "2") and r.randf() < float(HEAVY_AT[dev]) and not first:
+			id += "2"
+		out.append(id)
+	return out
+
+
+## Every part port p sells now: its trading parts, then its ship parts.
+func all_offers(p: int) -> Array[String]:
+	return offers(p) + ship_offers(p)
+
+
+## Whether a fitted part can be sold back now: not a hold your cards need.
+func can_sell_part(id: String) -> bool:
+	var s: Dictionary = Cards.PARTS[id].get("ship", {}) if parts.has(id) else {}
+	return parts.has(id) and (not s.has("hold") or hand.size() <= capacity() - int(s.hold))
+
+
+## After a part came or went: a new shield comes charged, and nothing is over its new most.
+func _ship_fitted(id: String, on: bool) -> void:
+	var s: Dictionary = Cards.PARTS[id].get("ship", {})
+	if on and s.has("shield"):
+		shield += float(s.shield) * (SHIELD_BUILD_K if my_trait() == "build" else 1.0)
+	if not s.is_empty():
+		shield = minf(shield, shield_max())
+		fuel = minf(fuel, fuel_max())
 
 
 ## The parts port p offers now: as many as its development (0-3), from the tiers it reaches (tier <= dev, at least
@@ -478,6 +669,10 @@ func offers(p: int) -> Array[String]:
 			continue
 		if row.has("faction") and Data.planet_faction(p) != int(row.faction):
 			continue
+		if row.has("new") and not NEW_PARTS_ON:
+			continue
+		if row.has("ship"):
+			continue # (ship_offers)
 		pool.append(id)
 	var r := RandomNumberGenerator.new()
 	r.seed = hash([rng.seed, p, int(day) / OFFER_DAYS])
@@ -487,32 +682,79 @@ func offers(p: int) -> Array[String]:
 
 
 func can_buy_part(p: int, id: String) -> bool:
-	return offers(p).has(id) and not parts.has(id) and parts.size() < part_slots() and gold >= part_price(id)
+	if not all_offers(p).has(id) or parts.has(id) or gold < swap_price(id):
+		return false
+	return parts.size() < part_slots() if rival_part(id) == "" else bool(Cards.PARTS[id].get("heavy", false)) # (the heavy one takes the light one's slot; never the other way)
+
+
+## The fitted part that holds the same place on the ship as part id ("" none): one shield, one guns and one engine at a time
+## (Claude's call, 2026-12-26: all four shield and gun parts together ended every fight in seconds).
+const ONE_EACH := ["shield", "guns", "engine"]
+func rival_part(id: String) -> String:
+	var at := String(Cards.PARTS[id].get("at", ""))
+	if ONE_EACH.has(at):
+		for q in parts:
+			if q != id and String(Cards.PARTS[q].get("at", "")) == at:
+				return q
+	return ""
+
+
+## What part id costs you now: its price, less what the part it replaces sells back for.
+func swap_price(id: String) -> int:
+	var old := rival_part(id)
+	return part_price(id) - (roundi(int(Cards.PARTS[old].price) * PART_BACK) if old != "" else 0)
 
 
 func buy_part(p: int, id: String) -> bool:
 	if not can_buy_part(p, id):
 		return false
-	gold -= part_price(id)
-	parts.append(id)
+	gold -= swap_price(id)
+	var old := rival_part(id)
+	if old != "":
+		parts[parts.find(old)] = id # (in the same slot)
+		_ship_fitted(old, false)
+	else:
+		fit_part(id)
+	_ship_fitted(id, true)
 	return true
+
+
+## Fits a part in the next slot; one that adds goes left of those that multiply, so a new part is never placed badly (you
+## can move it: move_part).
+func fit_part(id: String) -> void:
+	var at := parts.size()
+	if Cards.ADDS.has(id):
+		for k in parts.size():
+			if Cards.COPIED.has(parts[k]) and not Cards.ADDS.has(parts[k]):
+				at = k
+				break
+		while at > 0 and at < parts.size() and parts[at - 1] == "relay":
+			at -= 1 # (never between a relay and the part it copies)
+	parts.insert(at, id)
 
 
 ## Sells a fitted part back (any port) for PART_BACK of its price. Returns the gold.
 func sell_part(id: String) -> int:
-	if not parts.has(id):
+	if not can_sell_part(id):
 		return 0
 	parts.erase(id)
+	grown.erase(id)
+	_ship_fitted(id, false)
 	var back := roundi(int(Cards.PARTS[id].price) * PART_BACK)
 	gold += back
 	return back
 
 
-## The fitted parts as Cards.meld reads them.
+## The fitted parts as Cards.meld reads them: flags by id for those that change what makes a set or what is paid, and
+## line, the parts with a step in the sum in slot order: [the part shown, what it does, its amount]. A relay stands in
+## the line as the part to its right.
 func mods() -> Dictionary:
 	var m := {}
 	var charters: Array = []
-	for id in parts:
+	var line: Array = []
+	for k in parts.size():
+		var id := parts[k]
+		var as_ := relayed(k)
 		match id:
 			"fence":
 				m.fence = Cards.FENCE_K
@@ -522,16 +764,53 @@ func mods() -> Dictionary:
 				m.berths = Cards.BERTH_ADD * space()
 			"patron":
 				m.patron = Cards.PATRON_K
-			"wheel", "collector", "mirror", "mill", "reliquary":
+			"wheel", "collector", "mirror", "mill", "reliquary", "gap", "ballast", "shill":
 				m[id] = true
 			_:
 				if id.begins_with("charter_"):
 					charters.append(int(id.substr(8)))
+		if as_ != "":
+			line.append([id, as_, part_amount(as_)])
+			if as_ == "hoard":
+				m.kept_line = true
 	if not charters.is_empty():
 		m.charters = charters
+	m.line = line
 	if my_trait() == "patron" and not m.has("patron"):
 		m.patron = NACRE_WANT_K
 	return m
+
+
+## What the part in slot k does in the sum: itself, for a relay the part to its right (through other relays); "" for a
+## part with no step of its own (or a relay beside one, or beside nothing).
+func relayed(k: int) -> String:
+	while k < parts.size() and parts[k] == "relay":
+		k += 1
+	return parts[k] if k < parts.size() and Cards.COPIED.has(parts[k]) else ""
+
+
+## A part's amount now: what it adds, or multiplies by.
+func part_amount(id: String) -> float:
+	match id:
+		"fence":
+			return Cards.FENCE_K
+		"broker":
+			return Cards.BROKER_ADD
+		"berths":
+			return Cards.BERTH_ADD * space()
+		"reliquary":
+			return 0.5
+		"mill":
+			return 1.5
+		"trio":
+			return Cards.TRIO_K
+		"finisher":
+			return Cards.FINISH_ADD
+		"hoard":
+			return Cards.HOARD_ADD * hand.size()
+		"ledger", "streak", "furnace":
+			return float(grown.get(id, 0.0))
+	return 1.3 if id.begins_with("charter_") else 0.0
 
 
 # ---------------------------------------------------------------- great-house demands
@@ -665,7 +944,7 @@ func toward(d: Dictionary, extra := -1) -> float:
 		"flush":
 			need = 4
 			for c in cs:
-				best += 1 if not Cards.is_joker(c) and Cards.suit(c) == int(d.faction) else 0
+				best += 1 if not Cards.is_joker(c) and Cards.is_suit(c, int(d.faction)) else 0
 		"run":
 			need = 4
 			var have := {}
@@ -721,7 +1000,7 @@ static func _meets(d: Dictionary, kind: String, cs: Array) -> bool:
 			if not kind.begins_with("flush"):
 				return false
 			for c in cs:
-				if not Cards.is_joker(c) and Cards.suit(c) != int(d.faction):
+				if not Cards.is_joker(c) and not Cards.is_suit(c, int(d.faction)):
 					return false
 			return true
 		"spices":
@@ -1326,16 +1605,20 @@ const LOCKED_STARTERS := {"Barge": "trade", "Regent": "throne"}
 const UNLOCKS := {"trade": {"need": 25000, "goal": "Earn 25,000 in a run"}, "throne": {"need": 0, "goal": "Win the throne"}}
 
 
+static var _ucfg: ConfigFile # read once and kept (the start screen asked for it some thirty times a frame, each a file read)
+
+
 static func _unlock_cfg() -> ConfigFile:
-	var cfg := ConfigFile.new()
-	cfg.load(UNLOCK_FILE)
-	return cfg
+	if _ucfg == null:
+		_ucfg = ConfigFile.new()
+		_ucfg.load(UNLOCK_FILE)
+	return _ucfg
 
 
 ## May hull h start a run?
 static func unlocked(h: int) -> bool:
 	var n := String(Data.HULLS[h].name)
-	if String(Data.HULLS[h].get("class", "")) == "house": # its own planet's start always (start_ok); anywhere once won with
+	if String(Data.HULLS[h].get("class", "")) == "house": # its own side's start always (start_ok); any side's once won with
 		return bool(_unlock_cfg().get_value("house", n, false))
 	if not LOCKED_STARTERS.has(n):
 		return Data.STARTER_HULLS.has(n)
@@ -1351,14 +1634,16 @@ static func unlock_progress(id: String) -> Vector2:
 	return Vector2(minf(need, float(cfg.get_value("best", id, 0))), need)
 
 
-## Has house hull h been won with (a throne won in a run begun in it)? Then it starts a run anywhere.
+## Has house hull h been won with (a throne won in a run begun in it)? Then it starts a run for any side.
 static func house_won(h: int) -> bool:
 	return bool(_unlock_cfg().get_value("house", String(Data.HULLS[h].name), false))
 
 
-## May hull h start a run at planet p? Its own house ship there always; otherwise unlocked().
+## May hull h start a run at planet p? The three house ships of p's side always (each was its own start world's until
+## 2026-12-26, when you came to pick a side and not a world); otherwise unlocked().
 static func start_ok(h: int, p: int) -> bool:
-	return h == Data.house_hull(p) or unlocked(h)
+	var f := Data.house_side(h)
+	return (f >= 0 and f == Data.start_side(p)) or unlocked(h)
 
 
 static func short_goal(id: String) -> String:
@@ -1672,7 +1957,7 @@ func take_bribe() -> String:
 			_sync()
 		"part":
 			if parts.size() < part_slots():
-				parts.append(String(g.id))
+				fit_part(String(g.id))
 			else:
 				gold += int(Cards.PARTS[String(g.id)].price) / 2
 		"system":
@@ -1914,6 +2199,13 @@ func _deal() -> void:
 				if Data.is_spice(Cards.good(c)) and _spice_world(at) and Data.spice_source(Cards.good(c)) != at and rng.randf() > SPICE_OTHER_K:
 					continue # (a spice world's other spices only now and then: the rest are not in this run's deck)
 				stocks[at].append(c)
+	_treat_rng.seed = hash([rng.seed, "treats"])
+	if TREATS_ON:
+		for p in ports: # (a few of the cards dealt out carry a treatment, for good: Cards.treated)
+			var share := TREAT_STATION if Data.is_station(p) else TREAT_PORT
+			for j in stocks[p].size():
+				if _treat_rng.randf() < share:
+					stocks[p][j] = Cards.treated(stocks[p][j], TREAT_ODDS[_treat_rng.randi() % TREAT_ODDS.size()])
 	for p in ports:
 		table_day[p] = -float(p % RESTOCK_DAYS) # staggered, so ports don't all restock on one day
 		_lay(p)
@@ -2141,6 +2433,9 @@ func lose_cargo() -> void:
 	_sync()
 
 
+## RETIRED 2026-12-26 with upgrade() (the user: "the only way to upgrade should be those parts"): nothing in the game
+## buys levels any more, ship parts took their place (Cards.PARTS "ship"). `levels` still counts wherever it is not 0
+## (a run begun before, the tools), so nothing bought is lost.
 func upgrade_cost(k: String) -> int:
 	var lvl := int(levels[k])
 	var costs: Array = Data.UPGRADE_COSTS[k]
@@ -2197,7 +2492,7 @@ func restock() -> int:
 
 ## The tank's size: the hull's own plus the tank upgrades.
 func fuel_max() -> float:
-	return float(Data.hull_stat(kind, "tank") + Data.TANK_STEP * int(levels["tank"]))
+	return float(Data.hull_stat(kind, "tank") + Data.TANK_STEP * int(levels["tank"])) + ship_bonus("tank")
 
 
 ## Burns fuel for delta seconds of flight (Data.burn). Returns true while there is any left.
@@ -2354,11 +2649,11 @@ func my_trait() -> String:
 
 
 func shield_max() -> float:
-	return (Data.hull_stat(kind, "hull") * SHIELD_PER_HULL + SHIELD_STEP * int(levels.get("shield", 0))) * (SHIELD_BUILD_K if my_trait() == "build" else 1.0)
+	return (Data.hull_stat(kind, "hull") * SHIELD_PER_HULL + SHIELD_STEP * int(levels.get("shield", 0)) + ship_bonus("shield")) * (SHIELD_BUILD_K if my_trait() == "build" else 1.0)
 
 
 func shield_regen() -> float:
-	return SHIELD_REGEN + SHIELD_REGEN_STEP * int(levels.get("shield", 0))
+	return SHIELD_REGEN + SHIELD_REGEN_STEP * int(levels.get("shield", 0)) + ship_bonus("regen")
 
 
 ## Hit with the shield down (the user: "if you get hit without shields thats it"). by "pirate" (the hand goes to

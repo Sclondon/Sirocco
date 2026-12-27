@@ -2,12 +2,37 @@
 
 Files: `scripts/ui/title_view.gd`, `scripts/ui/title_ships.gd`, `scripts/ui/start_pick.gd`, `web/shell.html` (the loading screen).
 
-## Picking a start world and ship
+## Picking your side and ship (2026-12-26)
+
+The user: "Rather than picking planet, it should just be faction". **This replaces their call of 2026-12-23** ("Instead of
+choosing a starting faction, you choose a starting planet"). Reading and details Claude's:
+- **side** (`StartPick`, page 0): `FactionPick`'s arcana row, which the user had approved ("best cards yet"), with today's trait
+  line, the fan of cards the side tends to deal and the crest on the key. Arrows, a swipe or a tap on a neighbour turn it. No world
+  is named. Behind it is the side's seat; the title moves there under a 0.22 s dark once the row is nearly still.
+- **the cards' art** (2026-12-26, the user: "Do the faction cards use our new art for the factions?"; they did not, having been baked
+  before the logos were approved): each card holds its side's approved logo, traced from `art/logos/logos_v1_sheet.jpeg` without the
+  logo's own frame, in the card's colours; frame, plate, numeral, stars and gift symbol as before. To bake again:
+  `tools/bake_logos.gd -- --scenes`, `tools/bake_cards.gd -- --arcana`, `--import`. The old picture is
+  `assets/ui/cards/retired/arcana_v1.png` (not exported). The ship step's four leading house ships wear the logos too; the other eight
+  houses have only their stroke emblems (`MapUI._crest_on`).
+- **where it starts**: `RunState.home_port` (Zahra, Nefta, Siwa, Corvel), with the hand and gold that start had before
+  (`START_ADJ`). A kept choice of another world (`user://start.cfg`) counts as its side's seat.
+- **house ships**: the eight other start worlds are no longer a choice, so each side offers all three of its own house ships from the
+  start, the seat's first (`Data.house_side`, `RunState.start_ok`). Winning in one still opens it to every side. Unlocks, the goal
+  on locked ships, the collection and where ships are sold are unchanged. `Data.starts` (all twelve) stays for the sims and checks.
+- **ship** and **deal** are as below.
+- **Speed**: the screen was redrawn every frame, and each redraw read `unlocks.cfg` from disk some thirty times. It is now read once
+  (`RunState._unlock_cfg`) and a page is drawn again only when something on it changes.
+  Chrome, 390x638 2x, CPU slowed 4 times (`ROUTE=route_start.js`): ship step 8.4 to 43.7 fps (frame 117 to 20 ms), the Barge 7.5 to
+  45.6, the collection 6.8 to 43.0. The PC was about 1.4 times slower in the first run (its title 29.6 against 43.4).
+- Kept, unused: `retired/start_pick_worlds_v1.gd.txt`, the start worlds' portraits (not exported), `tools/bake_start_planets.gd`.
+
+## Replaced: picking a start world
 
 `StartPick` (`scripts/ui/start_pick.gd`; the user, 2026-12-23: "Instead of choosing a starting faction, you choose a
 starting planet (ergo faction as well), which also determines your starting hand", "You should also be able to
 choose your starting ship out of the 4 basic, and unlock the others as starters somehow", then "You should also be
-able ro use your planers ship as an option, ans unlock it if you win with jt"). Play opens it over the title scene:
+able ro use your planers ship as an option, ans unlock it if you win with jt"). Play opened it over the title scene:
 
 - **planet**: the four sides' emblems, the chosen start world large and turning with its two sisters beside it
   (`tools/bake_start_planets.gd`), the side's trait and the cards it tends to deal;
@@ -86,7 +111,7 @@ place (`TitleView.style_button`). No saves, sound or settings controls exist, so
 best score. Measured (`tools/title_shots.gd`, 390x844, same tree): first picture ~2.6 s before and after; texture
 memory +1.6 MB (the art). The old title is kept, unused, as `Hud._build_title_v1`. Framing and look Claude's picks.
 
-## Retired: choosing only a side
+## The first faction screen (its cards are back, above)
 
 **Now (checked in the code 2026-12-24):** `FactionPick` was replaced by `StartPick` the same day. Its script stays
 for its arcana picture and card cuts. `tools/faction_shots.gd` and `tools/faction_flow_check.gd` are written for it

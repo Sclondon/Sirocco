@@ -15,6 +15,8 @@ extends SceneTree
 ## Check sheet art/concept/logos/logos_v2_sizes.png (git-ignored): crests at 160, 96, 64, 48 and figures at 48, 32,
 ## 24, 20, 16 on the cards' dark.
 ##   "$G" --audio-driver Dummy --position 400,1500 --resolution 640x480 --path . -s res://tools/bake_logos.gd   then   "$G" --headless --path . --import
+## With -- --scenes it only writes art/logos/scene_0..3.png for the faction cards (tools/bake_cards.gd --arcana): the traced
+## logo without its frame, stars and moons included, each texel its colour's place in PAL (0 nothing, 60 the first, 120 ...).
 
 const Art := preload("res://tools/logo_art.gd")
 const SHEET := "res://art/logos/logos_v1_sheet.jpeg"
@@ -39,6 +41,7 @@ const EDGE := 3 # the lighter edge's width, in sheet pixels
 
 var vp: SubViewport
 var painter: Painter
+var scenes := false
 var crests: Array[Image] = [] # premultiplied RGBAF at the sheet's size, square
 var figures: Array[Image] = []
 
@@ -64,9 +67,13 @@ func _initialize() -> void:
 func _run() -> void:
 	var sheet := Image.load_from_file(ProjectSettings.globalize_path(SHEET))
 	sheet.convert(Image.FORMAT_RGB8)
-	for k in 5:
+	scenes = "--scenes" in OS.get_cmdline_user_args()
+	for k in 4 if scenes else 5:
 		_trace(sheet, k)
 		print("TRACED ", k)
+	if scenes:
+		quit()
+		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://assets/ui/logos"))
 	var atlas := Image.create(GoodsCard.LOGO_ATLAS.x, GoodsCard.LOGO_ATLAS.y, false, Image.FORMAT_RGBA8)
 	atlas.fill(Color(0, 0, 0, 0))
@@ -198,7 +205,7 @@ func _trace(sheet: Image, k: int) -> void:
 		if largest < 0 or sizes[id] > sizes[largest]:
 			largest = id
 		keep[id] = true
-	if k == 3:
+	if k == 3 and not scenes:
 		keep = {largest: true}
 	# the colour of each drawn texel, with the lighter edge where it meets the background
 	var col := func(i: int) -> Color:
@@ -286,6 +293,27 @@ func _trace(sheet: Image, k: int) -> void:
 				var p := Vector2i(i % w, i / w)
 				fb = Rect2i(p, Vector2i.ONE) if first else fb.expand(p).expand(p + Vector2i.ONE)
 				first = false
+	if scenes:
+		if k == 2: # (a sliver of the frame's foot is left under the anvil's: up to the foot's full width)
+			var wide: Array[int] = []
+			for y in 40:
+				var n := 0
+				for x in fb.size.x:
+					n += int(in_fig.call((fb.end.y - 1 - y) * w + fb.position.x + x))
+				wide.append(n)
+			var y0 := 0
+			while wide[y0] < wide.max() * 0.93:
+				y0 += 1
+			fb.size.y -= y0
+		var y1 := fb.size.y * 0.535 # (Ossuren's foot rounded from here down, clear of the bites its frame takes out of the dunes)
+		var map := Image.create(fb.size.x, fb.size.y, false, Image.FORMAT_L8)
+		for y in fb.size.y:
+			for x in fb.size.x:
+				var i := (fb.position.y + y) * w + fb.position.x + x
+				var cut := k == 0 and Vector2(x / (fb.size.x * 0.5) - 1.0, maxf(y - y1, 0.0) / (fb.size.y - y1)).length() > 1.0
+				map.set_pixel(x, y, Color8((cls[i] + 1) * 60, 0, 0) if in_fig.call(i) and not cut else Color(0, 0, 0))
+		map.save_png(ProjectSettings.globalize_path("res://art/logos/scene_%d.png" % k))
+		return
 	# Ossuren: the dunes run into the frame's lower corners; round those off as a clean edge
 	var cr := fb.size.x * 0.3
 	var lc := Vector2(fb.position.x + cr, fb.end.y - cr)

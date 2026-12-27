@@ -376,7 +376,7 @@ func _fit() -> void:
 		_list_x = 110.0
 	else:
 		_log = Rect2(_x0, _go_r.position.y - 36.0 - lh, _x1 - _x0, lh)
-		var top := _name_y + 110.0
+		var top := _name_y + (190.0 if _rule() != "" else 110.0)
 		_c = Vector2(ox + 610.0, (top + _log.position.y) * 0.5)
 		_r = minf((_log.position.y - top) * 0.5 - 104.0, 318.0)
 		_list_x = ox + 116.0
@@ -428,6 +428,11 @@ func _fit() -> void:
 	go.position = _go_r.get_center() - Vector2(52, 52)
 	go.visible = true
 	_apply()
+
+
+## The port's rule here (Cards.RULES), "" none: its plaque and words stand under the name.
+func _rule() -> String:
+	return main.run.rule_at(planet) if main.run != null else ""
 
 
 func _is_course() -> bool:
@@ -651,6 +656,9 @@ func _draw_front() -> void:
 	_lore.draw(ci, SAND, _letter)
 	# the way there and the keys
 	var f := Fonts.archive_label()
+	if _rule() != "":
+		RuleMark.draw(ci, _rule(), Rect2(_x0, _name_y + 88.0, 84.0, 84.0))
+		ci.draw_string(f, Vector2(_x0 + 102.0, _name_y + 143.0), String(Cards.RULES[_rule()].say), HORIZONTAL_ALIGNMENT_LEFT, -1, 38, AMBER)
 	for e: Array in _way():
 		if e[1] != "":
 			ci.draw_string(f, (_icons[e[0]] as Icon).position + Vector2(88, 57), e[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 56, e[2])

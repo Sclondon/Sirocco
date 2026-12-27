@@ -28,3 +28,5 @@ DESIGN.md "Card trading" onwards.
   Sirocco and the planet names; 150 days at 4 s a day; the goods, prices and upgrade
   numbers; flight on a flat plane with a chase camera; the encounter set and odds; web/phone-first GL Compatibility
   (the user was asked web vs PC and did not answer).
+- The user's (2026-12-26): card variety "like balatro", and which of the five ways offered: special parts, treated cards,
+  planets with rules ("Lets do A B and E"). Their names, numbers, looks and rules are Claude's picks.
