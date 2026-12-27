@@ -124,9 +124,8 @@ turned down a nose-over dive to a touchdown.
   `land_time` and not drawn while docked (`_land_fade` 0). Heat glow of the ship's own size on worlds with air. Gas
   giants: the same, vanishing in the cloud tops. The towed cards fade out at once. The lift-off is the same backwards. A
   tap skips either, and the view eases on from where it was.
-- On a very small moon (radius 9) the orbiting ship is already past the moon's edge in the picture; it comes in over the
-  face half way through and vanishes there. Not built: hold the ship's place in the picture (`at` in `land_place`) inside the
-  moon's disc from about a quarter of the way.
+- The ship is kept over the planet (`PortView._on_disc`): from a quarter of the way in, never further out than `LAND_DISC` 0.9 of the disc.
+  A tiny moon (Moon, Europa: radius 8 to 9) swung out from under it as the view rolled, and held sideways so did every planet.
 - A skipped lift-off: the view swings back close past the ship, so its size on screen grows evenly from what it was
   (`PortView._skip_size`, `Main.view_k`; at full size it filled a third of a sideways screen), and its cards and the place labels
   wait until the view is back.
