@@ -59,6 +59,8 @@ node tools/patch_web_gl.js build/index.js                  # ALWAYS after an exp
 - One system at a time is a real place (`Main.active_system`); every other is a point of light.
 - **No hull and no repair**: the shield is all a ship has. `run.hull` is an old name for it. There is no top panel
   (`hud.top_bar` is always null).
+- **Parts are the only upgrades** (the user, 2026-12-26): no component levels; a ship part is a `Cards.PARTS` row with
+  "ship", read through `RunState.ship_bonus`.
 - Fuel is spice cards only; cruising burns none.
 - **No box opens during a fight**, and hails, patrols and envoys all ask `Traffic.may_hail` / `may_meet` /
   `may_stop`: use those for any new meeting. Every word said is in `scripts/encounter_lines.gd`.

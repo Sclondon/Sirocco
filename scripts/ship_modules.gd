@@ -5,7 +5,7 @@ extends RefCounted
 ##
 ## `components(run)` is THE list of what the ship has fitted: the console builds its controls from it and the ship
 ## viewer shows the same list. A component is a plain name: "fold" (the fold drive), "guns", "bay" (a fighter bay).
-## Upgrade levels (hold, hull, engine, guns) stay in `RunState.levels`: they make a part better, they don't add one.
+## Bought parts (Cards.PARTS, RunState.parts) are not in it: they make these better, they don't add a control.
 ##
 ## `LIST` is the component -> control table. Each row: id, needs (the component), socket (the kind of place it fits on
 ## the console: "lever", "button" or "key"), part (its node in console.glb, built at its socket by

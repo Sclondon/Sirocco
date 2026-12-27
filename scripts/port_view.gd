@@ -258,6 +258,7 @@ func land_place(m: Main, reach: float) -> Vector3:
 	var edge := 1.0 - _crest if FLIP else _crest
 	var y := maxf(edge - LAND_IN, 0.1) if FLIP else edge + LAND_IN
 	var at := _land_s0.lerp(Vector2(0.0, (1.0 - 2.0 * y) * tv), _smoother(s))
+	at = _on_disc(t, m.planets[_i].global_position, Data.planet_radius(_i) * m.planet_scale(_i), at, s)
 	var ray := (t.basis * Vector3(at.x, at.y, -1.0)).normalized()
 	var o := t.origin - m.planets[_i].global_position
 	var mid := -o.dot(ray)
@@ -266,6 +267,27 @@ func land_place(m: Main, reach: float) -> Vector3:
 	var p := o + ray * (mid - sqrt(maxf(under, 0.0)))
 	land_far = p.distance_to(o) / maxf(_land_d0, 0.01)
 	return p.normalized()
+
+
+## Keeps the ship's place in the picture (slopes from the view's middle) over the planet: a tiny moon swings out from under it
+## as the view rolls, and it hung beside the Moon for a third of the landing. From LAND_HOLD.x of the way it is drawn in to
+## within LAND_DISC of the disc's half width of its middle, wholly by LAND_HOLD.y. Where it is inside already (any planet but
+## the smallest moons) nothing changes.
+const LAND_HOLD := Vector2(0.05, 0.27)
+const LAND_DISC := 0.9
+
+
+func _on_disc(t: Transform3D, c: Vector3, r: float, at: Vector2, s: float) -> Vector2:
+	var v := t.affine_inverse() * c
+	var d := v.length()
+	if v.z >= -0.01 or d <= r:
+		return at
+	var mid := Vector2(v.x, v.y) / -v.z
+	var half := r / sqrt(d * d - r * r)
+	var off := at - mid
+	if off.length() <= half * LAND_DISC:
+		return at
+	return at.lerp(mid + off.normalized() * half * LAND_DISC, _smoother((s - LAND_HOLD.x) / (LAND_HOLD.y - LAND_HOLD.x)))
 
 
 ## A camera turned by a about its own view axis.

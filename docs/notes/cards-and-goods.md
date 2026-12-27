@@ -15,6 +15,64 @@ cards and at most five cards; each table card joins one set at most; the best pa
 card being bought joins nothing. Lane traders combo the same way and use nothing up. `tools/combo_check.gd` tests
 the rules (fails 0). Measurements: DESIGN.md "Sets".
 
+## Special parts, treated cards, ports with a rule, scoring card by card (2026-12-26)
+
+The user: "We need go add more interactive variety to the card game aspect like balatro"; offered five ways (A special
+parts, B treated cards, C one-use tools, D sets that level up, E planets with rules) they said "Lets do A B and E". C and
+D were not picked: not built. Offered with any of them, and so built: a sale scores card by card. Every name, number,
+symbol and rule below is Claude's. `tools/variety_check.gd` checks the rules, `tools/variety_shots.gd` the screens.
+
+- **Special parts** (`Cards.PARTS`, the block marked "new"; amounts `RunState.part_amount`): the Long Ledger and Hungry
+  Furnace grow (a run sold, a spice burned), the Clean Streak grows by sales without a single and falls to nothing at one
+  (`RunState.grown`, steps and most in `Cards.GROW`; gone when the part is sold), Third Key (exactly three of yours in the
+  deal), Cold Vault (cards kept), Finisher (treated cards in the set), Low Ballast (2 to 5 pay x3), Gap Bridge (a run may
+  miss one rank), Shill (no sharing with the planet's cards), Relay (does what the part to its right does).
+- **Slots count left to right.** `Cards.meld` walks `mods.line` in slot order, so a part that adds belongs left of one that
+  multiplies. `RunState.fit_part` puts a new adding part there by itself; `RunState.move_part(from, to)` moves one (a drag along the shipyard's slots). A relay copies only parts with a step of their own (`Cards.COPIED`); beside any
+  other part, ship parts included, or beside nothing, it does nothing. The trade page shows the fitted parts either side
+  of the money, sideways in a row over the desk (`TradeExchange._Fitted`): with the 3D desk on, the lip they used to stand on is covered.
+- **Decision: a treatment is part of the card's id** (Claude's pick). id = kind (0-52) + 64 x treatment. Why: every hand,
+  table, back room, tow, trader's hand and book of loose cards is a plain list of ids, so all of them carry a treatment
+  with no change. Card games usually give each card an object with its own fields, or pack fields into one number; objects
+  would have meant changing every list and comparison in the game. The cost: never read an id with `% 13` or `/ 13`, only
+  through `Cards.rank`, `suit`, `plain`, `treat`, `is_suit`. Runs are not saved, so no old save is affected.
+- **Treated cards**: Gilded pays x1.5; Wild counts as any house (`Cards.is_suit`, `one_suit_of`); Volatile pays x3 but one
+  in four burns when sold: it pays nothing and is destroyed, its set stands for the others. The quote shows the full sum;
+  `RunState.last_deal` says what burned. Nothing can be bought with money a volatile card might not bring. They come from
+  the deck as dealt (3% at planets, 15% at stations, `TREAT_PORT`, `TREAT_STATION`), and a met order treats the dearest
+  plain card left in your hand (gilded; wild from Vael and Karst). They cost more to buy (`TREAT_COST`).
+- **Looks** (Claude's; the user was shown the gilded one): a finish over the approved card (`GoodsCard.treat`), each with a
+  shape of its own so none leans on colour: Gilded slanting bands of leaf, a burnished rim and a gold numeral; Wild a
+  harlequin of lozenges in the four houses' colours and all four emblems where the one stood; Volatile the card cracked
+  through with embers, its rim in teeth. No new material. The towed cards' shader (`tow_card.gdshader`) draws the same
+  from the treatment in its instance data (rank + 16 x treatment): keep the two in step. An order card shows the finish of
+  your card that fills a place. A set hint's ghost stands for a card you do not have, so it has none; a wild card in the
+  hand counts toward every house's flush there.
+- **Ports with a rule** (`Cards.RULES`, `RunState.port_rules`, fixed by the run's seed): one of the two ports in each
+  unclaimed system, 11 of 53, so never a start, a seat, the Emperor's or the first port, and a plain port is always next
+  door. Each bars something and pays more for the rest. "One card" takes one card until a fresh table, at x5 but
+  never lifted past 2,000 (`Cards.ONE_MOST`; uncapped a Cerule paid 7,170) nor under its own worth. Lane traders
+  ignore the rules. Shown (`RuleMark`) on the chart's card, at the head of the lore page, and by the name on the trade page,
+  where it is said in words once on arrival and at a tap.
+- **Scoring** (`TradeExchange._start_build`): each card jumps and adds its worth, each part its step, the multiplier climbs
+  beside the number, then the total lands. Quicker each time at one port and for long sums; a touch skips it.
+- **Measured with ship parts in** (2026-12-26, same 120 runs, day 20 / 40 / 85 / 150): 6,734 / 8,264 / 12,123 / 18,738;
+  without the three additions 6,352 / 8,354 / 12,546 / 19,459. **The older day-20 figures (4,580 and before) were too low by
+  the bot's own waste**: it bought all four hold levels (8,100 gold) though only the first added a card. The rules before
+  with the one useful level (`--ship_slot=0 --fit=level`) give 6,361 / 8,101 / 11,925 / 19,082, with all four
+  (`--fit=levels`) 4,603 / 5,216 / 9,315 / 15,387. So ship parts and the extra slot lift day 20 by 6%: slot alone 6,834, Deep
+  Hold alone 6,765, neither 6,547. Nothing was repriced for it. The four seats' gold (`START_ADJ`) was tuned again
+  without the waste (day 20, 100 runs each, in the Drifter / in the seat's house ship): Zahra 5,976 / 5,654 to 5,891 / 5,850,
+  Nefta 5,327 / 4,734 to 5,672 / 5,387, Siwa 5,775 / 5,855 to 5,691 / 5,891, Corvel 5,161 / 5,138 to 5,514 / 5,497. The other
+  eight start worlds, no longer offered, keep their old gold.
+- **Measured before that** (`card_sim`, captain, 12 starts x 10 runs, day 20 / 40 / 85 / 150): without the three 4,580 / 5,605 /
+  9,774 / 16,013; with them 4,569 / 5,667 / 9,594 / 17,175; with one part slot fewer 4,569 / 5,672 / 10,329 / 16,898
+  (without the three 4,571 / 5,622 / 9,906 / 16,167). Alone: parts 13,102 at day 150, treated cards 17,167, rules 16,641;
+  the spread between runs is about that wide. (Cold Vault was +0.1 a card then.) What a build adds to the same 60 hands
+  (`variety_check.gd` POWER lines): Broker x1.13, the best five old parts x1.34, a grown Ledger with Streak and Third Key
+  x1.5, five of the new together x1.84. The bot buys the dearest part and does not play toward one, so a player who does
+  will do better than it.
+
 ## Goods cards are space tarot cards
 
 **Now (checked in the code 2026-12-24):** the emblems, colours and frames were changed after this was written: see

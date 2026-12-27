@@ -155,6 +155,12 @@ mix by hull name in `Data.WINGS` (`Data.wing_kind(h, slot)`). Stats (speed, hp, 
 
 ## The ship viewer
 
+**Now (2026-12-26):** the viewer sells nothing (the user: "the only way to upgrade should be those parts"). It opens in
+flight from the console's Ship key and shows your ship, lit, with its fitted parts in a row under it; a tap on one gives
+its name and what it does, and turns the ship to its place. Levels, markers and the docked way in are gone
+(`trade-desk-and-port.md` "Shipyard and ships pages"); the old viewer is `scripts/ui/retired/ship_viewer_v1.gd.txt`.
+What follows, to the next heading, describes that old one.
+
 **Now (checked in the code 2026-12-24):** the shipyard tab is `YardDesk` (`trade-desk-and-port.md`), not this
 viewer. Hull and repair are gone: the markers are engines, hold, shield and tank always, guns, fold and bay when
 fitted. Only the viewer sells component levels (`RunState.upgrade`), and only while docked. Release 5 lost its
@@ -214,3 +220,19 @@ The old player ship (v1: the generator mesh with the sheet projected on it, 6 m,
 plates, `build_player_ship_v2.py`) is in `art/ship/retired_v2/`; the user, of v2: "looks way less like the concept
 art than the first". Generator inputs for those: `tools/crop_ship_sheet.py`, `tools/prep_ship_views.py`,
 `art/ship/views*/`; `art/ship/ship_gen_raw.glb` is v1's raw shape (gitignored).
+
+## One shield, one guns, one engine; fights by ship parts (2026-12-26)
+
+**One of each at a time** (Claude's call; `RunState.ONE_EACH`, `rival_part`, `swap_price`): the heavy part takes the light
+one's slot, slots full or not, and the light one's half price comes off what you pay. A light part is not on offer beside its
+heavy one. The shipyard shows it without words: the old part small with two passing arrows on the plate, and lifted out over
+its slot. Why: with all four shield and gun parts together three raiders on day 120 took 6% of the shield in 3 s.
+
+`tools/parts_fight.gd`: the bot in a Drifter against raiders as strong as Traffic makes them that day, 8 fights a row. It flies
+straight at them and never dodges, so read the rows against each other. Lowest shield (median) and seconds:
+
+| | no parts | light shield and guns | heavy shield and guns |
+| --- | --- | --- | --- |
+| day 10, one raider | 94%, 2 s | 100%, 2 s | 100%, 1 s |
+| day 50, two | 77%, 7 s | 91%, 3 s | 97%, 2 s |
+| day 120, three | 3%, 14 s, 1 of 8 lost | 82%, 7 s | 88%, 6 s |

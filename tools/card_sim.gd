@@ -21,7 +21,7 @@ const AT := [5, 10, 20, 40, 85, 150]
 const REACH := 2600.0 # how far a bot looks for its next port
 var runs := 12
 var days := 150
-var by_start := false # --start=all|<planet>: sides are start planets (the user's pick of a start)
+var by_start := false # --start=all|seats|<planets, by commas>: sides are start planets (the user's pick of a start)
 var hull_k := -1 # --hull=<name>: the starting ship
 var _near := {}
 var planning := false # the "planner" style: a captain that keeps pairs and threes toward the big hands
@@ -30,6 +30,11 @@ var derelicts := 0.0 # --derelicts=N: distress-signal cards picked up a run (Der
 var use_stations := true # --no_stations: the bots ignore the stations' tables (to compare)
 var station_stops := 0 # landings at a station, all styles
 var station_buys := 0 # cards bought off a station's table
+var slots_less := 0 # --slots_less=1: this many slots left empty of trading parts (ship parts take them)
+var ev_rules := {} # rule -> landings at a port with it, holding cards
+var ev_treats := {} # treatment -> cards sold with it
+var free_parts: Array = []
+var fit_ship := ["s_shield", "s_hold"] # --fit=<ids>: a careful captain's ship parts, kept once fitted
 var lever := "" # --lever=<name>: a way to make the big hands reachable, tried in the sim (see _lever)
 
 
@@ -53,7 +58,7 @@ func _init() -> void:
 			sides = []
 			for f in 4:
 				for p in Data.starts(f):
-					if a.substr(8) == "all" or a.substr(8) == Data.planet_name(p):
+					if a.substr(8) == "all" or (a.substr(8) == "seats" and RunState.HOMES.has(Data.planet_name(p))) or a.substr(8).split(",").has(Data.planet_name(p)):
 						sides.append(p)
 		elif a.begins_with("--hull="):
 			hull_k = -2 if a.substr(7) == "house" else Data.hull_index(a.substr(7)) # house: each start's own house ship
@@ -73,6 +78,20 @@ func _init() -> void:
 			Cards.KIND_K = float(a.substr(9))
 		elif a == "--solo":
 			RunState.SELL_WITH_TABLE = false # (the old rule: sets from your cards alone)
+		elif a == "--no_treats": # (the user's A, B and E of 2026-12-26 measured one by one)
+			RunState.TREATS_ON = false
+		elif a == "--no_rules":
+			RunState.RULES_ON = false
+		elif a == "--no_new_parts":
+			RunState.NEW_PARTS_ON = false
+		elif a.begins_with("--slots_less="):
+			slots_less = int(a.substr(13))
+		elif a.begins_with("--free="): # fit these parts free on day 1 (to see what a build is worth)
+			free_parts = Array(a.substr(7).split(","))
+		elif a.begins_with("--ship_slot="):
+			RunState.SHIP_SLOT = int(a.substr(12)) # part slots every hull has on top of its own (ship parts share them)
+		elif a.begins_with("--fit="):
+			fit_ship = Array(a.substr(6).split(",", false)) # the ship parts the captain buys when it sees them
 		elif a == "--no_stations":
 			use_stations = false
 		elif a.begins_with("--station_w="):
@@ -208,6 +227,9 @@ func _style(st: String, sd: int) -> void:
 	for id in ev.parts:
 		pc[id] = int(pc.get(id, 0)) + 1
 	print("  parts bought (%d in %d runs): %s" % [ev.parts.size(), runs, pc])
+	print("  RULES landings (%d runs) %s; TREATED cards sold: gilded %d, wild %d, volatile %d" % [runs, ev_rules, int(ev_treats.get(1, 0)), int(ev_treats.get(2, 0)), int(ev_treats.get(3, 0))])
+	ev_rules = {}
+	ev_treats = {}
 	var ks: Array = sets.keys()
 	ks.sort_custom(func(a, b) -> bool: return int(sets[a][1]) > int(sets[b][1]))
 	var lands := maxf(1.0, float(sets.get("~any_mark", [0, 0])[0]))
@@ -245,6 +267,8 @@ func _play(st: String, seed_: int, sets: Dictionary, ev: Dictionary, sd := 0) ->
 		st = "captain"
 	var hk := Data.house_hull(sd) if hull_k == -2 else hull_k
 	var run := RunState.new(seed_, 0, sd, hk) if by_start else RunState.new(seed_, sd, -1, hk)
+	for id: String in free_parts:
+		run.fit_part(id)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_
 	var seen := {} # port -> the cards on its table when last there
@@ -524,6 +548,19 @@ func _sell(st: String, run: RunState, p: int, sets: Dictionary, rng: RandomNumbe
 			can.append(i)
 	if can.is_empty():
 		return
+	if run.rule_at(p) != "":
+		ev_rules[run.rule_at(p)] = int(ev_rules.get(run.rule_at(p), 0)) + 1
+	if run.rule_at(p) == "one": # (one card, or none until a fresh table: the one that pays most over what it cost)
+		if not run.rule_ready(p):
+			return
+		var top := -1
+		for i in can:
+			if top < 0 or run.sell_value(p, i) > run.sell_value(p, top):
+				top = i
+		if st == "clumsy" or not (_project(run) if planning else {}).has(Cards.rank(run.hand[top])):
+			can = [top]
+		else:
+			return
 	var late := run.day > RunState.days_total - 5
 	var give: Array = []
 	if st == "clumsy":
@@ -584,6 +621,9 @@ func _sell(st: String, run: RunState, p: int, sets: Dictionary, rng: RandomNumbe
 		if not (m.get("table", []) as Array).is_empty():
 			var kt := "~table" + ("1" if (m.cards as Array).size() == 1 else "n")
 			sets[kt] = [int(sets.get(kt, [0, 0])[0]) + 1, int(sets.get(kt, [0, 0])[1]) + int(m.gold)]
+	for i in give:
+		if Cards.treat(run.hand[i]) > 0:
+			ev_treats[Cards.treat(run.hand[i])] = int(ev_treats.get(Cards.treat(run.hand[i]), 0)) + 1
 	run.approve(p, [], give)
 
 
@@ -668,25 +708,36 @@ func _spend(st: String, run: RunState, p: int, ev: Dictionary, got: Dictionary) 
 			_event(ev, got, n, run.day)
 	if st == "captain":
 		var pick := ""
-		if run.parts.size() >= run.part_slots(): # full: swap the cheapest fitted part for a dearer one on offer
+		var slots := maxi(1, run.part_slots() - slots_less)
+		if run.parts.size() >= slots: # full: swap the cheapest fitted part for a dearer one on offer
 			var low := ""
 			for id in run.parts:
+				if Cards.PARTS[id].has("ship"):
+					continue
 				if low == "" or int(Cards.PARTS[id].price) < int(Cards.PARTS[low].price):
 					low = id
-			for id in run.offers(p):
+			for id in run.offers(p) if low != "" else []:
 				var pr := int(Cards.PARTS[id].price)
 				if not run.parts.has(id) and pr > int(Cards.PARTS[low].price) * 2 and run.gold - pr > 1500 + pr * 0.3:
 					run.sell_part(low)
 					break
 		for id in run.offers(p):
 			var pr := int(Cards.PARTS[id].price)
-			if run.can_buy_part(p, id) and run.gold - pr > 1500 + pr * 0.3 and (pick == "" or pr > int(Cards.PARTS[pick].price)):
+			if run.parts.size() < slots and run.can_buy_part(p, id) and run.gold - pr > 1500 + pr * 0.3 and (pick == "" or pr > int(Cards.PARTS[pick].price)):
 				pick = id
 		if pick != "" and run.buy_part(p, pick):
 			ev["parts"].append(pick)
-	var c := run.upgrade_cost("hold")
-	if c > 0 and run.gold - c > keep + 300 and run.upgrade("hold"):
-		_event(ev, got, "upgrade", run.day)
+	if fit_ship.has("level") and int(run.levels.hold) < 1 and run.gold - 500 > keep + 300: # (--ship_slot=0 --fit=level: the rules before, one hold level)
+		run.gold -= 500
+		run.levels.hold = 1
+	if fit_ship.has("levels"): # (--ship_slot=0 --fit=levels: as the bot really bought them before 2026-12-26, all four, of which only the first adds a card)
+		var c4 := run.upgrade_cost("hold")
+		if c4 > 0 and run.gold - c4 > keep + 300:
+			run.upgrade("hold")
+	for id in run.ship_offers(p): # (the levels it bought before 2026-12-26 are parts now)
+		if fit_ship.has(id) and run.gold - run.part_price(id) > keep + 300 and run.buy_part(p, id):
+			_event(ev, got, "upgrade", run.day)
+			ev["parts"].append(id)
 
 
 func _event(ev: Dictionary, got: Dictionary, k: String, day: float) -> void:

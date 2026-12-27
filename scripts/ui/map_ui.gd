@@ -50,6 +50,7 @@ var _card: PanelContainer
 var _card_glyph: Control
 var _card_name: Label
 var _card_fac: Control # the port's faction, its emblem (a picked system shows it in its glyph already)
+var _card_rule: RuleMark # the port's rule, if it has one
 var _card_want: Control # what the port wants, as symbols, once you have been there (Cards.want, RunState.want_ready)
 var _card_port := -1
 var _goods_tex := {}
@@ -334,6 +335,11 @@ func _build_card() -> void:
 	_card_want.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_card_want.draw.connect(func() -> void:
 		_want_on(_card_want, _card_port, Rect2(Vector2.ZERO, _card_want.size)))
+	_card_rule = RuleMark.new() # (a port with a rule says so before you fly there: Cards.RULES)
+	_card_rule.custom_minimum_size = Vector2(80, 80)
+	_card_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card_rule.hide()
+	r1.add_child(_card_rule)
 	r1.add_child(_card_want)
 	_toll_box = HBoxContainer.new()
 	_toll_box.add_theme_constant_override("separation", 8)
@@ -917,6 +923,8 @@ func _pick(s: Dictionary, _user: bool) -> void:
 		and _card_port < main.run.visited.size() and main.run.visited[_card_port]
 	_card_fac.queue_redraw()
 	_card_want.queue_redraw()
+	_card_rule.rule = main.run.rule_at(_card_port) if main.run != null and String(s["kind"]) != "system" else ""
+	_card_rule.visible = _card_rule.rule != ""
 	_days_l.text = str(route["days"])
 	var need := float(route["fuel"])
 	var have := main.run.fuel if main.run != null else 0.0
@@ -1076,7 +1084,7 @@ func plan(goal: Vector3) -> Dictionary:
 				var entry: Vector3 = main.gates.entry(i, sgn)
 				var exit: Vector3 = g["pos"] + main.gates.offset(i) + ax * sgn * (Gates.HALF + 60.0)
 				mouths.append([entry, g["pos"], exit, main.gates.toll(i), i, main.gates.stop_of(i), left])
-	var folds := ShipViewer.fitted(run).has("fold")
+	var folds := ShipModules.components(run).has("fold")
 	var cruise_u := Data.burn(1.0, false, run.kind, 0) / speed
 	var fold_mult := main.fold.speed_mult if main.fold != null else 8.0
 	var fold_u := Data.burn(0.0, true, run.kind, 0) / (speed * fold_mult)

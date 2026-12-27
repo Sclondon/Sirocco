@@ -7,7 +7,9 @@ extends Control
 ## projector's ring (fitted ones lit). The parts this port sells lie in the tray as plates (symbol, name, price; short
 ## of money: dimmed, the price red). A tap on one shows it on the ship (its roundel in the next free slot) with its one
 ## plain line on the deal line; accept buys it. A tap on a fitted roundel: its line and what it sells back for; accept
-## sells it.
+## sells it; a drag along the slots moves it (RunState.move_part). Parts are the only upgrades (the user, 2026-12-26: "the
+## only way to upgrade should be those parts"): the ship ones (pale blue symbols, Cards.PARTS "ship") light their place on
+## the hull, which turns to show it. A drag on the ship turns it.
 ## mode 2, ships: one hull at a time as a large hologram (arrows or a swipe for the next), its name on a cartouche, four
 ## gauges in the tray against yours (hold, shield, speed, guns), the price on the deal line; accept buys it. Hulls not
 ## sold here: a dark outline, with where they are sold.
@@ -46,7 +48,12 @@ var _tray: Control # the plates (shipyard) or gauges (ships), over the desk's tr
 var _plates: Array = [] # _Plate
 var _gauges: _Gauges
 var _over: _Over # drawn over the hologram: the slots' roundels, the cartouche, the line's words
-var _view_b: Button # shipyard: the ship key, to the ship viewer (component levels: hold, shield, engine, guns, tank)
+var _anchors := {} # (the _spin node's space) where each ship part sits on the hull shown
+var _turn_x := INF # shipyard: a finger turning the ship (its last x)
+var _turned := -99999 # when it was last turned by hand (ms): it stands still a while after
+var _grab := -1 # shipyard: the fitted slot under the finger ...
+var _grab_from := Vector2.ZERO
+var _grab_at := Vector2.ZERO # ... and where the finger is (local)
 var _prev_b: Button
 var _next_b: Button
 var _sel := "" # a part picked: "buy:<id>" or "sell:<id>"
@@ -168,15 +175,7 @@ func _build_over() -> void:
 	_over.page = self
 	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_over)
-	if mode == 1: # the ship key: the viewer sells the component levels (the old parts page's key, PartsPage)
-		_view_b = _Arrow.new(0, "ship")
-		_view_b.name = "Viewer"
-		_view_b.custom_minimum_size = Vector2(104, 104)
-		_view_b.size = _view_b.custom_minimum_size
-		add_child(_view_b)
-		_view_b.pressed.connect(func() -> void:
-			if port != null and port.main.hud != null and port.main.hud.viewer != null:
-				port.main.hud.open_viewer())
+	# (the ship key that stood here, to the ship viewer's levels, went 2026-12-26: parts are the only upgrades)
 	if mode == 2:
 		_prev_b = _Arrow.new(-1)
 		_next_b = _Arrow.new(1)
@@ -231,7 +230,11 @@ func _process(delta: float) -> void:
 	if mode == 2:
 		_spin.rotation.y = FACE + SWAY * sin(Time.get_ticks_msec() / 1000.0 * 0.45)
 	else:
-		_spin.rotation.y += delta * SPIN
+		var at := picked_anchor()
+		if at.is_finite() and _turn_x == INF and Time.get_ticks_msec() - _turned > 1500: # (its place turned to the front)
+			_spin.rotation.y = lerp_angle(_spin.rotation.y, 0.5 - atan2(at.x, at.z), minf(1.0, delta * 4.0))
+		elif _turn_x == INF and Time.get_ticks_msec() - _turned > 2500:
+			_spin.rotation.y += delta * SPIN
 	_lay()
 	if mode == 1: # the part picked glows on the hull: the ship's edge pulses in the confirming teal
 		var on := _sel != ""
@@ -329,8 +332,6 @@ func _lay() -> void:
 		_gauges.size = _tray.size
 	else:
 		_lay_plates()
-		_view_b.position = Vector2(_hx.y - _view_b.size.x - 10.0, _top + 10.0) # (top right of the hologram, clear of the desk)
-		_view_b.visible = not Data.is_station(port.planet)
 
 
 ## (canvas) Held sideways: the desk's tray stands here, a column on the left (where the trade page's hand stands).
@@ -421,6 +422,10 @@ func _fit() -> void:
 		k = minf(_cam.size * aspect * 0.4 / maxf(0.01, wx), _cam.size * 0.34 / maxf(0.01, box.size.y * 0.5))
 	_model.scale = Vector3.ONE * k
 	_model.position = -box.get_center() * k + Vector3(0, 0.15, 0)
+	if mode == 1:
+		_anchors = ShipViewer.anchors_of(box, _shown)
+		for a: String in _anchors:
+			_anchors[a] = _model.position + (_anchors[a] as Vector3) * k
 	var dr := minf(3.0, _cam.size * aspect * 0.5 * 0.86) # (the projector's disc inside the view on narrow screens)
 	for mi: MeshInstance3D in _pivot.get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D):
 		var beam := mi.position.y > -0.5
@@ -429,8 +434,31 @@ func _fit() -> void:
 		mi.position.y = foot + 1.15 if beam else maxf(-1.6, foot - 0.35)
 
 
+## (the _spin node's space) Where the part picked sits on the hull; INF for a trading part or none.
+func picked_anchor() -> Vector3:
+	var id := _sel.get_slice(":", 1)
+	if id == "" or not Cards.PARTS.has(id):
+		return Vector3.INF
+	return _anchors.get(String(Cards.PARTS[id].get("at", "")), Vector3.INF)
+
+
+## (local) The picked part's place on the hologram; the middle of the ship for a trading part.
+func picked_spot() -> Vector2:
+	var a := picked_anchor()
+	if not a.is_finite() or _vp.size.x < 4:
+		return _view.get_rect().get_center()
+	return _view.position + _cam.unproject_position(_spin.global_transform * a) * _view.size / Vector2(_vp.size)
+
+
 func _on_view_input(e: InputEvent) -> void:
-	if mode != 2:
+	if mode != 2: # the shipyard: a drag turns the ship
+		if e is InputEventMouseButton and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			_turn_x = (e as InputEventMouseButton).position.x if e.pressed else INF
+		elif e is InputEventMouseMotion and _turn_x != INF:
+			var x := (e as InputEventMouseMotion).position.x
+			_spin.rotation.y += (x - _turn_x) * 0.009
+			_turn_x = x
+			_turned = Time.get_ticks_msec()
 		return
 	if e is InputEventMouseButton and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
@@ -500,8 +528,8 @@ func _refresh() -> void:
 		return
 	_show_hull(run.kind, false)
 	var offers: Array = []
-	for id: String in run.offers(port.planet):
-		if not run.parts.has(id):
+	for id: String in run.all_offers(port.planet):
+		if not run.parts.has(id) and (run.rival_part(id) == "" or Cards.PARTS[id].has("heavy")): # (a light part is no use beside its heavy one)
 			offers.append(id)
 	while _plates.size() < offers.size():
 		var p := _Plate.new()
@@ -513,7 +541,8 @@ func _refresh() -> void:
 		p.visible = i < offers.size()
 		if p.visible:
 			p.id = offers[i]
-			p.price = run.part_price(p.id)
+			p.price = run.swap_price(p.id)
+			p.old = run.rival_part(p.id)
 			p.short = run.gold < p.price
 			p.picked = _sel == "buy:" + p.id
 			p.queue_redraw()
@@ -557,7 +586,7 @@ func can_accept() -> bool:
 		return h != run.kind and Data.for_sale_at(h, port.planet) and run.can_change_hull(h)
 	if _sel.begins_with("buy:"):
 		return run.can_buy_part(port.planet, _sel.substr(4))
-	return _sel.begins_with("sell:")
+	return _sel.begins_with("sell:") and run.can_sell_part(_sel.substr(5))
 
 
 func accept() -> void:
@@ -591,7 +620,7 @@ func leave() -> bool:
 ## (local) The part slots' roundels: a shallow arc under the hologram's ship, over its projector.
 func slot_spots() -> Array:
 	var run := _run()
-	var n := run.part_slots() if run != null else 0
+	var n := maxi(run.part_slots(), run.parts.size()) if run != null else 0 # (a smaller hull keeps what was fitted)
 	var out: Array = []
 	var c := Vector2(_mid_x, _view.position.y + _view.size.y + 40.0)
 	var step := minf(116.0, size.x * 0.8 / maxf(1.0, n))
@@ -608,23 +637,61 @@ func slot_r() -> float:
 func _input(e: InputEvent) -> void:
 	if mode != 1 or not built() or not is_visible_in_tree():
 		return
-	if port.main.hud != null and port.main.hud.viewer != null and port.main.hud.viewer.visible:
-		return # (the ship viewer is over the page)
-	if e is InputEventMouseButton and e.pressed and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
-		var at := get_global_transform_with_canvas().affine_inverse() * (e as InputEventMouseButton).position
-		var run := _run()
-		var spots := slot_spots()
-		for k in spots.size():
-			if at.distance_to(spots[k]) <= slot_r() * 1.2 and k < run.parts.size():
-				pick("sell:" + run.parts[k])
-				get_viewport().set_input_as_handled()
-				return
+	if not e is InputEventMouse:
+		return
+	var run := _run()
+	var at := get_global_transform_with_canvas().affine_inverse() * (e as InputEventMouse).position
+	if e is InputEventMouseMotion:
+		if _grab >= 0:
+			_grab_at = at
+			get_viewport().set_input_as_handled()
+		return
+	var b := e as InputEventMouseButton
+	if b == null or b.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if b.pressed:
+		var k := _slot_at(at)
+		if k >= 0 and run != null and k < run.parts.size():
+			_grab = k
+			_grab_from = at
+			_grab_at = at
+			get_viewport().set_input_as_handled()
+	elif _grab >= 0:
+		var k := _grab
+		_grab = -1
+		get_viewport().set_input_as_handled()
+		if run == null or k >= run.parts.size():
+			return
+		if not _dragged(at):
+			pick("sell:" + run.parts[k])
+			return
+		var to := _slot_at(at, true)
+		if to >= 0 and mini(to, run.parts.size() - 1) != k:
+			run.move_part(k, mini(to, run.parts.size() - 1))
+			Sound.play("key", -8.0)
+
+
+func _dragged(at: Vector2) -> bool:
+	return at.distance_to(_grab_from) > 26.0
+
+
+## The slot at a point (-1 none); near: the nearest within a slot and a half (a part let go).
+func _slot_at(at: Vector2, near := false) -> int:
+	var spots := slot_spots()
+	var best := -1
+	var d := slot_r() * (3.0 if near else 1.2)
+	for k in spots.size():
+		if at.distance_to(spots[k]) <= d:
+			d = at.distance_to(spots[k])
+			best = k
+	return best
 
 
 ## A part for sale in the tray: a solid plate in the desk's make (bronze rim, dark glass), its symbol, name and price.
 class _Plate extends Control:
 	var page: YardDesk
 	var id := ""
+	var old := "" # the fitted part it would replace (RunState.rival_part), shown going out; the price is what is left to pay
 	var price := 0
 	var short := false
 	var picked := false
@@ -664,6 +731,19 @@ class _Plate extends Control:
 		Icon.draw_coin(self, Vector2(x + 13.0, size.y * 0.72), 12.0, Color(1, 1, 1, a))
 		var pc := Color(1.0, 0.42, 0.34) if short else Color(1.0, 0.9, 0.72)
 		draw_string(tf, Vector2(x + 32.0, size.y * 0.72 + pfs * 0.34), str(price), HORIZONTAL_ALIGNMENT_LEFT, -1, pfs, pc)
+		if old != "":
+			var c := Vector2(size.x - 34.0, size.y * 0.69)
+			PartPlate.draw_roundel(self, old, c, 21.0, 0.75 * a, 0.0)
+			YardDesk.draw_swap(self, c - Vector2(42.0, 0.0), 11.0, a)
+
+
+## Two arrows passing: one part for another.
+static func draw_swap(ci: CanvasItem, c: Vector2, s: float, a := 1.0) -> void:
+	for k: float in [-1.0, 1.0]:
+		var y := c.y + k * s * 0.5
+		var col := Color(TEAL if k < 0.0 else BRONZE, a)
+		ci.draw_line(Vector2(c.x - s, y), Vector2(c.x + s, y), col, 3.0, true)
+		ci.draw_polyline(PackedVector2Array([Vector2(c.x - k * s * 0.4, y - s * 0.5), Vector2(c.x - k * s, y), Vector2(c.x - k * s * 0.4, y + s * 0.5)]), col, 3.0, true)
 
 
 ## Over the page: the part slots on the ship's projector (shipyard), the hull's cartouche (ships), the deal line and its
@@ -691,33 +771,47 @@ class _Over extends Control:
 		if p.mode == 1:
 			var spots := p.slot_spots()
 			var buy := p._sel.substr(4) if p._sel.begins_with("buy:") else ""
+			var out := run.rival_part(buy) if buy != "" else "" # (the part it replaces: lifted out over its slot, the new one in it)
+			var at := run.parts.find(out) if out != "" else run.parts.size()
 			for k in spots.size():
 				var id := run.parts[k] if k < run.parts.size() else ""
 				var lit := 1.0 if id != "" else 0.0
-				if id == "" and buy != "" and k == run.parts.size():
+				if buy != "" and k == at:
 					id = buy # (the picked part, shown where it would go)
 					lit = 0.6 + 0.4 * sin(Time.get_ticks_msec() / 200.0)
 				elif id != "" and p._sel == "sell:" + id:
 					lit = 0.6 + 0.4 * sin(Time.get_ticks_msec() / 200.0)
+				if k == p._grab and p._dragged(p._grab_at): # (lifted: its place shows empty, it follows the finger below)
+					id = ""
+					lit = 0.0
 				PartPlate.draw_roundel(self, id, spots[k], p.slot_r(), 1.0 if id != "" else 0.6, lit)
+			if p._grab >= 0 and p._grab < run.parts.size() and p._dragged(p._grab_at):
+				PartPlate.draw_roundel(self, run.parts[p._grab], p._grab_at - Vector2(0, 30), p.slot_r() * 1.15, 1.0, 0.5)
 			if buy != "":
 				words = String(Cards.PARTS[buy].say)
-				var sp: Vector2 = spots[mini(run.parts.size(), spots.size() - 1)] if not spots.is_empty() else Vector2.ZERO
-				_beam(sp, p._view.get_rect().get_center(), p.slot_r())
+				var sp: Vector2 = spots[mini(at, spots.size() - 1)] if not spots.is_empty() else Vector2.ZERO
+				if out != "" and not spots.is_empty():
+					var off := sp + Vector2(0, -p.slot_r() * 1.75)
+					PartPlate.draw_roundel(self, out, off, p.slot_r() * 0.6, 0.75, 0.0)
+					YardDesk.draw_swap(self, off + Vector2(p.slot_r() * 1.1, 0.0), 13.0)
+				_beam(sp, p.picked_spot(), p.slot_r())
 			elif p._sel == "":
 				var sold := p._plates.any(func(q: Control) -> bool: return q.visible)
 				words = "Slots for parts" if sold else "No parts sold here" # (your own still sell: tap a slot)
 				var fac := Data.planet_faction(p.port.planet)
-				if not sold and Data.port_dev(p.port.planet) > 0 and not run.rep_open(fac, "parts"):
-					words = ("%s won't sell you parts" % Data.FACTIONS[fac]["name"]) if fac >= 0 else "No parts for you here" # (the old page's refusal)
+				if Data.port_dev(p.port.planet) > 0 and not run.rep_open(fac, "parts"):
+					words = ("%s sells you ship parts only" % Data.FACTIONS[fac]["name"]) if fac >= 0 else "Only ship parts for you here" # (your standing shuts the trading parts)
 			elif p._sel.begins_with("sell:"):
 				var sid := p._sel.substr(5)
 				words = String(Cards.PARTS[sid].say)
 				price = -roundi(int(Cards.PARTS[sid].price) * RunState.PART_BACK)
 				price_col = Color(0.62, 0.95, 0.5)
+				if not run.can_sell_part(sid):
+					price = 0
+					words = "Your cards need this hold"
 				var k := run.parts.find(sid)
 				if k >= 0 and k < spots.size():
-					_beam(spots[k], p._view.get_rect().get_center(), p.slot_r())
+					_beam(spots[k], p.picked_spot(), p.slot_r())
 		else:
 			var h: int = p._hulls[p._at] if not p._hulls.is_empty() else run.kind
 			_cartouche(String(Data.HULLS[h]["name"]), Vector2(p._mid_x, p._top + 50.0))
@@ -770,6 +864,9 @@ class _Over extends Control:
 		var from := a + (b - a).normalized() * r
 		for w in [14.0, 6.0, 2.0]:
 			draw_line(from, b, Color(YardDesk.TEAL, (0.06 if w > 10.0 else (0.16 if w > 3.0 else 0.6)) * (0.6 + 0.4 * pulse)), w, true)
+		if page.picked_anchor().is_finite(): # (a ship part: its place on the hull)
+			draw_circle(b, 26.0 + 8.0 * pulse, Color(YardDesk.TEAL, 0.16), true, -1.0, true)
+			draw_circle(b, 9.0, Color(YardDesk.TEAL, 0.9), true, -1.0, true)
 
 	## A name on a cartouche: a dark glass plate with a bronze rim and pointed ends, in the display face.
 	func _cartouche(t: String, c: Vector2) -> void:
@@ -799,12 +896,14 @@ class _Gauges extends Control:
 	func set_hulls(run: RunState, h: int) -> void:
 		var lv: Dictionary = run.levels
 		var mine := run.kind
+		var sh := RunState.SHIELD_STEP * int(lv.get("shield", 0)) + run.ship_bonus("shield") # (your parts go with you)
+		var sp := 9 * int(lv["engine"]) + run.ship_bonus("engine")
+		var gn := 6 * int(lv["guns"]) + run.ship_bonus("guns")
 		vals = [
 			[Data.hull_stat(h, "hold") + 15 * int(lv["hold"]), Data.hull_stat(mine, "hold") + 15 * int(lv["hold"]), 150.0],
-			[Data.hull_stat(h, "hull") * RunState.SHIELD_PER_HULL + RunState.SHIELD_STEP * int(lv.get("shield", 0)),
-				Data.hull_stat(mine, "hull") * RunState.SHIELD_PER_HULL + RunState.SHIELD_STEP * int(lv.get("shield", 0)), 360.0 * RunState.SHIELD_PER_HULL],
-			[Data.hull_stat(h, "speed") + 9 * int(lv["engine"]), Data.hull_stat(mine, "speed") + 9 * int(lv["engine"]), 94.0],
-			[Data.hull_stat(h, "guns") + 6 * int(lv["guns"]), Data.hull_stat(mine, "guns") + 6 * int(lv["guns"]), 42.0],
+			[Data.hull_stat(h, "hull") * RunState.SHIELD_PER_HULL + sh, Data.hull_stat(mine, "hull") * RunState.SHIELD_PER_HULL + sh, 360.0 * RunState.SHIELD_PER_HULL],
+			[Data.hull_stat(h, "speed") + sp, Data.hull_stat(mine, "speed") + sp, 94.0],
+			[Data.hull_stat(h, "guns") + gn, Data.hull_stat(mine, "guns") + gn, 42.0],
 		]
 		queue_redraw()
 

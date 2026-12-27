@@ -35,7 +35,7 @@ giants like uranus and neptune".)
 - A run is 150 days. Days pass while flying (one day per 4 s of flight) and one day per dock. Score: net worth at
   the end (gold, cards at base value, the tank, half the hull's price), more if your side takes the throne ("Your
   side" below). Best score kept on the device.
-- Start docked at the world you pick, in the ship you pick, with a small hand of cards ("Starts" below; 650 gold,
+- Start docked at the seat of the side you pick, in the ship you pick, with a small hand of cards ("Starts" below; 650 gold,
   evened by start).
 
 ### The map: the Milky Way, twelve houses, the throne and Sol (2026-12-21)
@@ -213,11 +213,27 @@ constructed like the spore galaxy", then "still too low, and needs to be bigger"
 below the flight plane (was 2400, then 650). A yellow-white bulge, five spiral arms of blue-white
 stars, warmer and denser toward the core, coloured haze along the arms. Depth and brightness are on the dev panel.
 
-### Shipyard
-Component levels (`Data.UPGRADE_COSTS`): hold (+1 card, only the first level counts), shield (+25 and a faster recharge), engine (+9
-speed), guns (+6 damage, faster fire), tank (+6), four levels each; costs rise from about 400-600 to about
-3,400-4,800. There is no hull and no repair (2026-12-23). They are sold in the ship viewer while docked, opened
-from the shipyard page's ship key (missing in release 5, fixed in release 5b, 2026-12-24: `docs/notes/ships.md` "The ship viewer").
+### Shipyard: ship parts
+**Parts are the only upgrades** (the user, 2026-12-26: "the only way to upgrade should be those parts"). The component
+levels sold until then (hold, shield, engine, guns, tank, four each) are retired; ship parts take their place, in the same slots as the
+trading parts. There is no hull and no repair (2026-12-23). The parts, numbers and prices are Claude's:
+
+| Part | Gives | Price | Was, by level |
+| --- | --- | --- | --- |
+| Shield Coil | shield +40, recharge +2.5 a second | 500 | +25, +1.5 a level: 400 / 900 / 1,900 / 3,600 |
+| Heavy Coil | shield +90, recharge +5.5 | 4,000 | |
+| Long Guns | damage +9, 0.06 s less between shots | 600 | +6, 0.04 s a level: 450 / 1,000 / 2,100 / 3,900 |
+| Heavy Guns | damage +20, 0.13 s less (never under 0.13) | 4,000 | |
+| Tuned Engine | speed +14 | 700 | +9 a level: 600 / 1,300 / 2,600 / 4,800 |
+| Racing Engine | speed +27 | 4,500 | |
+| Deep Hold | 2 more cards | 900 | +1 card, once: 500 |
+| Spare Tank | tank +10 | 400 | +6 a level: 400 / 900 / 1,800 / 3,400 |
+
+A plain part and its heavy one add up if both are fitted (two slots). Every hull has one slot more than before
+(`RunState.SHIP_SLOT`), since levels took none. Worth on day
+150, captain, medians averaged over the four sides (card_sim, 24 runs a side, no fights in it): 19,300 with the levels
+(one hold level bought: `--ship_slot=0 --fit=level`), 17,900 with a Shield Coil and a Deep Hold fitted, 18,600 without the
+extra slot (within the noise). Where they are sold: `docs/notes/trade-desk-and-port.md`.
 
 ### Shipyard: modular ships (the user's ask, 2026-12-22; the system and every number Claude's pick)
 The user: "a separate system where we can build modular space ships (still in this style), with real components like
@@ -665,6 +681,11 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
     cards" (Flush of 3, x1.8); Ossuren / Vael / Karst / Nacre Charter 4,500 "<house> sets and singles x1.3"; Open Berths 8,000 "+0.25 on every set for each empty berth"; Broker 9,000 "+0.5 on every set"; Spice Mill 12,000
     "Sets of spices x1.5"; Reliquary 14,000 "+0.5 on a set for each 10 in it"; Twin Mirror 18,000 "Pairs pay as
     three of a kind"; Patron's Ear 25,000 "Wants pay x3". Each shows as a step in the sale's sum.
+  - **Card variety** (the user, 2026-12-26: "Lets do A B and E"; numbers Claude's; how and why in
+    `docs/notes/cards-and-goods.md`): ten special parts (Long Ledger 6,000, Clean Streak 5,000, Hungry Furnace 5,000, Low
+    Ballast 4,000, Third Key 7,000, Cold Vault 7,000, Finisher 8,000, Gap Bridge 9,000, Relay 12,000, Shill 20,000); slots
+    count left to right; treated cards (Gilded x1.5, Wild any house, Volatile x3 but 1 in 4 burns); 11 ports with a rule (no
+    pairs, others x1.5; one card at x5, up to 2,000; your cards alone x1.4; 2 to 6 x2.5 and spices half; only sets of five x2).
   - **Great-house demands** (`RunState.demands`, `NEEDS`, `_tick_demands`, `demand_text`, `seat_port`): the four
     factions and the throne post up to 2 at once, one every 9 days (4 after one is met), each open 25 days: three of a
     kind, a pair or more of a named good, a run of 4, a flush of the faction's suit, a set of spices or a full house,
@@ -702,7 +723,8 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   left alone the throne goes Ossuren 56, Vael 39, Karst 51, Nacre 54 of 200 (2026-12-23), so `ALONE_WIN` is [0.28,
   0.195, 0.255, 0.27]. A set sold pushes at `INF_K` 0.45 (was 0.05). Fronts: any system within `FRONT_DIST` (2,200) of one your side holds (2-5 at the start);
   `best_fronts(n)` ranks them for the chart.
-- **Starts: a planet and a ship** (the user, 2026-12-23: "Instead of choosing a starting faction, you choose a starting
+- **Starts: a side and a ship** (**Now**, the user, 2026-12-26: "Rather than picking planet, it should just be faction": you pick one of the four sides and start at its seat, Zahra, Nefta, Siwa or Corvel, with any of the side's three house ships open;
+  the twelve start worlds below are kept for the sims only. Before, the user, 2026-12-23: "Instead of choosing a starting faction, you choose a starting
   planet (ergo faction as well), which also determines your starting hand (each planet has is own weighted randkm
   starting hand). You should also be able to choose your starting ship out of the 4 basic, and unlock the others as
   starters somehow", then "The starter ships should be comparable, the other ships should be the expensive ones to
@@ -722,8 +744,8 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   ships**: each start planet's own house design (`class` "house", `Data.house_hull(p)`, `house_hulls()`), Drifter's
   numbers with one lean that fits the house (Ossuren a card more and slower, Rusk guns, Solenne tank, Vael shield,
   Rhime tank and shield, Lirr speed, Karst guns, Sable shield, Astrel parts, Nacre parts, Verdane fighters, Aurelline a
-  card more and frailer), sold only at its own system's ports (`for_sale_at`); always a start choice at its own planet
-  (`start_ok`), anywhere once won with. **Unlocks** kept between runs (`user://unlocks.cfg`, `note_unlocks()` once at a
+  card more and frailer), sold only at its own system's ports (`for_sale_at`); always a start choice for its own side
+  (`start_ok`), for any once won with. **Unlocks** kept between runs (`user://unlocks.cfg`, `note_unlocks()` once at a
   run's end, never from tools; `unlocked`, `unlock_progress`, `short_goal`, `house_won`): Barge by earning 25,000 from
   deals in a run (`run.earned`), Regent by your side taking the throne without switching, a house ship by taking the
   throne in a run begun in it (by the ship started in, the coordinator's pick). A big start scores without the
@@ -783,7 +805,7 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   are taken at Sol (`seat_port(-1)`, `takes(-1, p)`). No standing with the Emperor; a crime seen in its space adds
   0.5 to your bounty. Pirates don't sell there (`lawless_port`).
 - **Your side** (the user: "Yes backing a faction sounds fun", then "I think you should just pick a faction at the
-  beginning"; traits and numbers Claude's; since "Starts" above you pick a world and its side comes with it, so the
+  beginning"; traits and numbers Claude's; since "Starts" above has its own hand and gold, the
   start, hand and gold in this bullet are history): you start docked at the side's seat (Ossuren Zahra, Vael Nefta, Karst
   Siwa, Nacre Corvel) with the gentle two-card hand (its match at the nearest port of the seat's system, else the
   nearest port; Corvel's system has Brisk as a small second port since 2026-12-23). The first hand's match is now

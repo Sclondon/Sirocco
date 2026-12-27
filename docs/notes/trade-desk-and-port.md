@@ -58,9 +58,20 @@ Claude's). Behind `YardDesk.ON`; off gives the old `scripts/ui/parts_page.gd` an
   glow (hologram shader `glow_mix`, `lit_k`, `scan_k`; their defaults leave the goods as they were). On the ships
   page every hull stands three-quarter on, fitted by its length as seen, so all are the same width on screen.
 - Hull models load on a loader thread with their neighbours (a first load was ~30 ms).
-- Component levels (hold, shield, engine, guns, tank): the shipyard's ship key (top right of the hologram, a round
-  bronze-rimmed key, the old parts page's "ship" symbol) opens the ship viewer, which sells them (`ships.md` "The ship
-  viewer"; lost in release 5, fixed in release 5b, 2026-12-24). Not at stations (they trade only; their yard keys are bare).
+- **Parts are the only upgrades** (the user, 2026-12-26, first of the ship viewer: "this screen should be fused with the
+  ship parts upgrades", then "the only way to upgrade should be those parts"). The component levels are retired; what
+  they gave comes as **ship parts** in the same slots as the trading parts (`Cards.PARTS` rows with "ship"; their
+  numbers in DESIGN.md "Ship parts"). That reading, and every name, number and price, is Claude's.
+  - **Rules**: `RunState.ship_bonus(stat)` is added in `shield_max`, `shield_regen`, `gun_damage`, `fire_interval`,
+    `max_speed`, `hull_capacity` and `fuel_max`. `RunState.levels` still counts where it is not 0 (tools set it);
+    `upgrade()` and `Data.UPGRADE_COSTS` stay, unused. Runs are not saved, so none carries levels over.
+  - **On offer**: `ship_offers(p)` beside the trading parts (`offers`, unchanged), `all_offers` both: a shield or guns, and
+    an engine, hold or tank, at every planet whatever your standing (as the levels were); one only at development 3. A
+    start port sells the plain shield for the first 12 days.
+  - **On the page**: pale blue symbols against the trading parts' gold; a picked one lights its place on the hull
+    (`ShipViewer.anchors_of`), which turns to show it. A drag on the ship turns it. A drag along the slots moves a part
+    (`RunState.move_part`; the order matters once the card-variety parts are in). A hold your cards fill can't be sold.
+  - The ship key is gone. Check: `tools/yard_upgrade_check.gd`.
 - Also brought back from the old pages: a side that won't sell you parts says so on the line ("Nacre won't sell you
   parts", `RunState.rep_open`), and a hull your cards would not fit in shows its hold in red instead of a price
   (accept stays dark, `can_change_hull`). Not on these pages by design: repair and the hull (gone 2026-12-23), fuel

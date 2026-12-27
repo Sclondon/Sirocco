@@ -89,8 +89,10 @@ func open(run_: RunState, i: int, skin_: String, here_ := -1) -> void:
 	(_go.get_meta("icon") as Icon).set_kind("course", AMBER if not _go.disabled else Color(AMBER, 0.4))
 	_pat = pattern(d)
 	_have = roundi(run.toward(d) * _pat.size())
+	var used := {}
 	for k in _cards.size():
 		var c := _cards[k]
+		c.treat = 0
 		var p: Array = _pat[k] if k < _pat.size() else [0, -1]
 		_slots[k].visible = k < _pat.size() and int(p[0]) > 0 # (a place with no particular good is drawn blank, _draw)
 		if not _slots[k].visible:
@@ -98,6 +100,15 @@ func open(run_: RunState, i: int, skin_: String, here_ := -1) -> void:
 		c.deal(int(p[1]), int(p[0]))
 		c.kind = Cards.name_of(Cards.make(0, int(p[0]))) # (the good from the data, Cards.RANK_GOOD)
 		c.count = 0
+		if k < _have: # (the card of yours that fills this place, with its treatment)
+			for h in run.hand.size():
+				var hc: int = run.hand[h]
+				if not used.has(h) and not Cards.is_joker(hc) and (Cards.rank(hc) == int(p[0]) or (String(d.need) == "spices" and Cards.rank(hc) >= Cards.FACE_RANK)):
+					used[h] = true
+					c.deal(Cards.suit(hc), Cards.rank(hc))
+					c.kind = Cards.name_of(hc)
+					c.treat = Cards.treat(hc)
+					break
 		c.state = GoodsCard.PENDING if k < _have else GoodsCard.NORMAL
 		c.modulate = Color.WHITE if k < _have else Color(0.62, 0.62, 0.62, 0.85)
 	visible = true

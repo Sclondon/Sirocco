@@ -93,13 +93,13 @@ static func fake_hand(g: Dictionary) -> Array:
 	return out
 
 
-## The instance data for card c: [rank, suit (+10 dimmed), scene slot].
+## The instance data for card c: [rank (+16 x its treatment, Cards.treat), suit (+10 dimmed), scene slot].
 static func card_data(c: int, dim: bool) -> Vector3:
 	if Cards.is_joker(c):
 		return Vector3(15.0, 4.0 + (10.0 if dim else 0.0), float(GoodsCard.SCENES.find("Joker")))
 	var r := Cards.rank(c)
 	var slot := GoodsCard.SCENES.find(String(GoodsCard.RANK_GOODS.get(r, "")))
-	return Vector3(float(r), float(Cards.suit(c)) + (10.0 if dim else 0.0), float(maxi(slot, 0)))
+	return Vector3(float(r + 16 * Cards.treat(c)), float(Cards.suit(c)) + (10.0 if dim else 0.0), float(maxi(slot, 0)))
 
 
 func _length(model: String, n: Node3D) -> float:
