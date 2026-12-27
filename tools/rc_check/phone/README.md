@@ -7,6 +7,7 @@ It shows script time, freezes, shader compiles, loads and memory. It does not sh
 sh tools/rc_check/phone/export.sh <clean worktree> <builds>/b_new    # and b_live from the live commit's source
 node tools/rc_check/phone/srv.js 8791 <builds> &                     # stop it after
 node tools/rc_check/phone/perf.js b_new <out>/new 4                  # the play route, ~3 min; one run at a time, nothing else running
+node tools/rc_check/phone/ab.js b_live b_new 4                       # the two in turns: use this when the PC is busy
 sh tools/rc_check/phone/prof.sh <worktree> <out>/p port orbit chart  # which script function, natively
 ```
 
