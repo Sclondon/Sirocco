@@ -9,7 +9,8 @@
 #   name, art (folder), blend, base (sRGB of the hull colour), gun (sRGB of the dark parts), half (parts that are the
 #   mirror's source end in _R), seams [(mask fn, plane, lines)], plates [(mask fn, plane, (a0, a1, b0, b1), kind)],
 #   glow(ctx) -> emission picture, cull (names to drop hidden faces of), small {prefix: texture share}, look(ctx, img)
-#   for a last touch. ctx has s, u, z, nx, ny, nz, rid, obj, ao, on, is_obj, fbm, col.
+#   for a last touch (it may also cut into ctx.height, metres, for the normal map), far_cull: True leaves out of the one-mesh
+#   version what is hidden at rest. ctx has s, u, z, nx, ny, nz, rid, obj, ao, on, is_obj, fbm, col.
 import bpy, bmesh, math, os, sys
 import numpy as np
 from mathutils import Vector
@@ -70,6 +71,25 @@ def cull(ob):
     bm.to_mesh(ob.data)
     bm.free()
     return n
+
+
+def cull_far(ob):
+    """cull() for the joined, painted ship: the corners' own normals kept as they are."""
+    me = ob.data
+    ns = [[tuple(me.corner_normals[li].vector) for li in p.loop_indices] for p in me.polygons]
+    a = me.attributes.new("was", "INT", "FACE")
+    a.data.foreach_set("value", list(range(len(me.polygons))))
+    n = cull(ob)
+    me = ob.data
+    was = [0] * len(me.polygons)
+    me.attributes["was"].data.foreach_get("value", was)
+    out = [None] * len(me.loops)
+    for p in me.polygons:
+        for li, q in zip(p.loop_indices, ns[was[p.index]]):
+            out[li] = q
+    me.normals_split_custom_set(out)
+    me.attributes.remove(me.attributes["was"])
+    print("CULL far", n, "left", sum(len(p.vertices) - 2 for p in me.polygons))
 
 
 def segdist(px, py, line):
@@ -576,6 +596,8 @@ def run(T):
     bpy.context.view_layer.objects.active = next(o for o in ms if o.name == "Hull")
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     bpy.ops.object.join()
+    if T.get("far_cull"):       # (nothing on it ever moves: what is hidden at rest is left out)
+        cull_far(bpy.context.view_layer.objects.active)
     out = os.path.join(SHIPS, name + "_far.glb")
     bpy.ops.export_scene.gltf(filepath=out, use_selection=True, export_materials="NONE", **kw)
     print("EXPORT", out, os.path.getsize(out))

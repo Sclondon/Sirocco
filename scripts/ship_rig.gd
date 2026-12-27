@@ -166,6 +166,33 @@ const HULLS := {
 			"LegF_*": [["slide", "land", Vector3(0, -0.52, 0), 0.1, 0.9]],
 			"LegB_*": [["slide", "land", Vector3(0, -0.52, 0), 0.2, 1.0]],
 		}},
+	# ---- the house ships Nacre, Verdane and Aurelline
+	# Nacre: in a fold the coils on its flanks stand out turn by turn, winding as they go, off the lit drum inside; the gills down
+	# the prow ripple with it and lean into a turn, the prow's two slabs part on its throat, which lights when it fires
+	"house:nacre": {"glb": "nacre",
+		"muzzles": [Vector3(0, 0, -7.6)],
+		"bells": ["Bell_L", "Bell_R", "Bell_C"],
+		"hide": {"LegF": "land", "LegB_*": "land"},
+		"glow": [[["Bell_*", "Bell_C"], 0.5, {"power": 1.4, "boost": 0.8}], [["Whorl_*", "Coil_*", "Hub_*"], 0.7, {"fold": 1.3, "idle": 0.4}],
+			[["Throat"], 0.6, {"fold": 1.5, "fire": 2.4, "idle2": 0.3}]],
+		"flare": [["Throat", Vector3(0, 0, -1.25), "fire", Color(1.0, 0.35, 0.6), 2.6, 0.1]],
+		"moves": {
+			"Whorl_*": [["slide", "fold", Vector3(0.62, 0, 0)], ["turn", "fold", Vector3.RIGHT, 0.2], ["slide", "idle", Vector3(0.05, 0, 0)]],
+			"Coil_*": [["slide", "fold", Vector3(0.5, 0, 0), 0.15, 1.0], ["turn", "fold", Vector3.RIGHT, 0.3, 0.1, 1.0], ["slide", "idle", Vector3(0.04, 0, 0)]],
+			"Hub_*": [["slide", "fold", Vector3(0.36, 0, 0), 0.3, 1.0], ["turn", "fold", Vector3.RIGHT, 0.5, 0.2, 1.0], ["slide", "idle", Vector3(0.03, 0, 0)]],
+			"GillA_*": [["slide", "fold", Vector3(0.34, 0, 0.1), 0.0, 0.7], ["slide", "turn", Vector3(0.12, 0, 0)], ["slide", "idle", Vector3(0.03, 0, 0)]],
+			"GillB_*": [["slide", "fold", Vector3(0.34, 0, 0.1), 0.3, 1.0], ["slide", "turn", Vector3(0.12, 0, 0)], ["slide", "idle2", Vector3(0.03, 0, 0)]],
+			"JawU": [["turn", "fold", Vector3.RIGHT, 0.10], ["turn", "fire", Vector3.RIGHT, 0.06], ["turn", "recoil", Vector3.RIGHT, 0.05]],
+			"JawD": [["turn", "fold", Vector3.RIGHT, -0.10], ["turn", "fire", Vector3.RIGHT, -0.06], ["turn", "recoil", Vector3.RIGHT, -0.05]],
+			"Throat": [["slide", "fire", Vector3(0, 0, -0.3)], ["slide", "recoil", Vector3(0, 0, 0.2)]],
+			"VaneU_*": [["turn", "turn", Vector3.RIGHT, 0.12], ["turn", "snap", Vector3.RIGHT, 0.3], ["turn", "fold", Vector3.RIGHT, -0.17]],
+			"VaneD_*": [["turn", "turn", Vector3.RIGHT, 0.12], ["turn", "snap", Vector3.RIGHT, 0.3], ["turn", "fold", Vector3.RIGHT, 0.17], ["turn", "land", Vector3.RIGHT, 0.12]],
+			"Bell_*": [["turn", "turn", Vector3.UP, 0.14], ["swell", "power", Vector3(0.05, 0.05, 0)]],
+			"Bell_C": [["turn", "turn", Vector3.UP, 0.14], ["swell", "power", Vector3(0.05, 0.05, 0)]],
+			"LegF": [["turn", "land", Vector3.RIGHT, 1.605, 0.0, 0.9]],
+			"LegB_*": [["slide", "land", Vector3(0, -1.15, 0), 0.2, 1.0]],
+		}},
+	# ---- (end of Nacre, Verdane and Aurelline)
 }
 
 const SNAP := 12.0 # the kick a dash gives (a second)

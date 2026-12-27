@@ -1,0 +1,19 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/models/ships/nacre_nacre_color.jpg" id="1_kottr"]
+[ext_resource type="Texture2D" path="res://assets/models/ships/nacre_nacre_emit.jpg" id="2_ceh2v"]
+[ext_resource type="Texture2D" path="res://assets/models/ships/nacre_nacre_normal.jpg" id="3_nw1ri"]
+
+[resource]
+resource_name = "nacre"
+cull_mode = 2
+albedo_texture = ExtResource("1_kottr")
+metallic = 0.12
+roughness = 0.62
+emission_enabled = true
+emission = Color(1, 1, 1, 1)
+emission_operator = 1
+emission_texture = ExtResource("2_ceh2v")
+normal_enabled = true
+normal_texture = ExtResource("3_nw1ri")
+metadata/_gltf_primary_texture_coord = 0
