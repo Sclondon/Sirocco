@@ -188,6 +188,24 @@ const HULLS := {
 			"LegF_*": [["slide", "land", Vector3(0, -0.52, 0), 0.1, 0.9]],
 			"LegB_*": [["slide", "land", Vector3(0, -0.52, 0), 0.2, 1.0]],
 		}},
+	# Sable: the tower comes apart in a fold, its four pillars standing off a turning violet heart, every slot lit; flying
+	# they slip past each other as it turns, the feet lean as rudders, the crown's spires breathe; it lands on splayed feet
+	"house:sable": {"glb": "sable",
+		"bells": ["Bell_L", "Bell_R"],
+		"hide": {"VentGlow_*": "fold"},
+		"glow": [[["Bell_*"], 0.4, {"power": 1.5, "boost": 0.8}], [["Hull"], 0.85, {"power": 0.4, "fold": 1.6, "idle2": 0.35}],
+			[["VentGlow_*"], 0.0, {"fold": 2.2}], [["Heart"], 0.6, {"fold": 2.0}]],
+		"moves": {
+			"PilF_*": [["slide", "fold", Vector3(0.34, 0.12, -0.34)], ["slide", "turn", Vector3(0, 0.13, 0)], ["slide", "idle", Vector3(0, 0.05, 0)], ["slide", "snap", Vector3(-0.07, 0, 0)]],
+			"PilB_*": [["slide", "fold", Vector3(0.34, -0.12, 0.34), 0.12, 1.0], ["slide", "turn", Vector3(0, 0.13, 0)], ["slide", "idle2", Vector3(0, 0.05, 0)], ["slide", "snap", Vector3(-0.07, 0, 0)]],
+			"FootF_*": [["turn", "turn", Vector3.BACK, 0.05], ["turn", "fold", Vector3(1, 0, 1), 0.1, 0.3, 1.0], ["turn", "land", Vector3(1, 0, 1), 0.2]],
+			"FootB_*": [["turn", "turn", Vector3.BACK, 0.05], ["turn", "power", Vector3(-1, 0, 1), 0.03], ["turn", "fold", Vector3(-1, 0, 1), 0.1, 0.3, 1.0], ["turn", "land", Vector3(-1, 0, 1), 0.2]],
+			"SpireF_*": [["slide", "idle2", Vector3(0, 0.05, 0)], ["slide", "fold", Vector3(0, 0.3, 0), 0.4, 1.0], ["slide", "land", Vector3(0, -0.35, 0)]],
+			"SpireB_*": [["slide", "idle", Vector3(0, 0.05, 0)], ["slide", "fold", Vector3(0, 0.3, 0), 0.4, 1.0], ["slide", "land", Vector3(0, -0.35, 0)]],
+			"Lance_*": [["slide", "fire", Vector3(0.13, 0, -0.42)], ["slide", "recoil", Vector3(-0.05, 0, 0.16)]],
+			"Bell_*": [["turn", "turn", Vector3.UP, 0.15], ["swell", "power", Vector3(0.06, 0.06, 0)]],
+			"Heart": [["spin", "on", Vector3.UP, 0.25], ["spin", "fold", Vector3.UP, 3.0]],
+		}},
 	# ---- end of Karst, Sable and Astrel ----
 }
 
