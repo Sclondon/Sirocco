@@ -35,7 +35,7 @@ giants like uranus and neptune".)
 - A run is 150 days. Days pass while flying (one day per 4 s of flight) and one day per dock. Score: net worth at
   the end (gold, cards at base value, the tank, half the hull's price), more if your side takes the throne ("Your
   side" below). Best score kept on the device.
-- Start docked at the world you pick, in the ship you pick, with a small hand of cards ("Starts" below; 650 gold,
+- Start docked at the seat of the side you pick, in the ship you pick, with a small hand of cards ("Starts" below; 650 gold,
   evened by start).
 
 ### The map: the Milky Way, twelve houses, the throne and Sol (2026-12-21)
@@ -723,7 +723,8 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   left alone the throne goes Ossuren 56, Vael 39, Karst 51, Nacre 54 of 200 (2026-12-23), so `ALONE_WIN` is [0.28,
   0.195, 0.255, 0.27]. A set sold pushes at `INF_K` 0.45 (was 0.05). Fronts: any system within `FRONT_DIST` (2,200) of one your side holds (2-5 at the start);
   `best_fronts(n)` ranks them for the chart.
-- **Starts: a planet and a ship** (the user, 2026-12-23: "Instead of choosing a starting faction, you choose a starting
+- **Starts: a side and a ship** (**Now**, the user, 2026-12-26: "Rather than picking planet, it should just be faction": you pick one of the four sides and start at its seat, Zahra, Nefta, Siwa or Corvel, with any of the side's three house ships open;
+  the twelve start worlds below are kept for the sims only. Before, the user, 2026-12-23: "Instead of choosing a starting faction, you choose a starting
   planet (ergo faction as well), which also determines your starting hand (each planet has is own weighted randkm
   starting hand). You should also be able to choose your starting ship out of the 4 basic, and unlock the others as
   starters somehow", then "The starter ships should be comparable, the other ships should be the expensive ones to
@@ -743,8 +744,8 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   ships**: each start planet's own house design (`class` "house", `Data.house_hull(p)`, `house_hulls()`), Drifter's
   numbers with one lean that fits the house (Ossuren a card more and slower, Rusk guns, Solenne tank, Vael shield,
   Rhime tank and shield, Lirr speed, Karst guns, Sable shield, Astrel parts, Nacre parts, Verdane fighters, Aurelline a
-  card more and frailer), sold only at its own system's ports (`for_sale_at`); always a start choice at its own planet
-  (`start_ok`), anywhere once won with. **Unlocks** kept between runs (`user://unlocks.cfg`, `note_unlocks()` once at a
+  card more and frailer), sold only at its own system's ports (`for_sale_at`); always a start choice for its own side
+  (`start_ok`), for any once won with. **Unlocks** kept between runs (`user://unlocks.cfg`, `note_unlocks()` once at a
   run's end, never from tools; `unlocked`, `unlock_progress`, `short_goal`, `house_won`): Barge by earning 25,000 from
   deals in a run (`run.earned`), Regent by your side taking the throne without switching, a house ship by taking the
   throne in a run begun in it (by the ship started in, the coordinator's pick). A big start scores without the
@@ -804,7 +805,7 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   are taken at Sol (`seat_port(-1)`, `takes(-1, p)`). No standing with the Emperor; a crime seen in its space adds
   0.5 to your bounty. Pirates don't sell there (`lawless_port`).
 - **Your side** (the user: "Yes backing a faction sounds fun", then "I think you should just pick a faction at the
-  beginning"; traits and numbers Claude's; since "Starts" above you pick a world and its side comes with it, so the
+  beginning"; traits and numbers Claude's; since "Starts" above has its own hand and gold, the
   start, hand and gold in this bullet are history): you start docked at the side's seat (Ossuren Zahra, Vael Nefta, Karst
   Siwa, Nacre Corvel) with the gentle two-card hand (its match at the nearest port of the seat's system, else the
   nearest port; Corvel's system has Brisk as a small second port since 2026-12-23). The first hand's match is now
