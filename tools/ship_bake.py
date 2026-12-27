@@ -13,6 +13,10 @@
 #   the lines, copies(stage, parts) makes the rest of the ship ("ao": loose, names ending in _L; "ship": for good); far False: no one-mesh version. ctx has s, u, z, nx, ny, nz, rid, obj, ao, on, is_obj, fbm, col.
 # Also: gloss ((part names), metallic, roughness), emission (strength of the glow), unroll(parts, uv per metre) to lay some faces out by hand, jpeg (quality of the maps in the .glb; without it Blender's 75), grain (how strong the fine bump is), far_small (metres: smaller loose bits are left off <name>_far.glb), ctx.x and
 # ctx.sx (place across and normal with their sides, for parts that are not mirrored).
+# For ships whose parts repeat (Rusk, Solenne, Ossuren): an object with the property copy_of (another part's name) is one more of that
+# part, turned or grown by its own transform: painted once, one mesh in the file. And: edges (metres: bakes c.edge, 1 along
+# outward edges, and c.crev, 1 in crevices), cull_with (names: parts that never move, faces they hide from each other go),
+# drop(name, middle, normal, role) -> True to leave a face out, island_k(middle, normal) -> a face's share of the layout.
 import bpy, bmesh, math, os, sys
 import numpy as np
 from mathutils import Vector
@@ -35,10 +39,19 @@ def rect(a, b, c, d):
     return [(a, c), (b, c), (b, d), (a, d), (a, c)]
 
 
-def cull(ob):
+def cull(ob, others=()):
     bm = bmesh.new()
     bm.from_mesh(ob.data)
-    tree = BVHTree.FromBMesh(bm)
+    tb = bmesh.new()
+    tb.from_mesh(ob.data)
+    for o in others:                      # (they stand where ob does, unturned)
+        k = len(tb.verts)
+        tb.from_mesh(o.data)
+        tb.verts.ensure_lookup_table()
+        for v in tb.verts[k:]:
+            v.co += o.location - ob.location
+    tree = BVHTree.FromBMesh(tb)
+    tb.free()
     dirs = []
     for i in range(48):
         z = 1 - (i + 0.5) / 48
@@ -154,7 +167,7 @@ def save(name, a, size, noncolor=False):
 ART = [""]
 
 
-def scale_islands(o, k, role_k):
+def scale_islands(o, k, role_k, island_k=None):
     """Each piece of the layout scaled by the part's share and by what it is mostly made of (dark recesses need less)."""
     uv = o.data.uv_layers[0].data
     at = {}
@@ -177,9 +190,14 @@ def scale_islands(o, k, role_k):
         r = o.data.materials[p.material_index].name.replace("edge_", "")
         area.setdefault(find(p.index), {}).setdefault(r, 0.0)
         area[find(p.index)][r] += p.area
+    own = {}
+    for p in o.data.polygons if island_k else ():
+        a = own.setdefault(find(p.index), [0.0, 0.0])
+        a[0] += p.area * island_k(o.location + p.center, p.normal)
+        a[1] += p.area
     for p in o.data.polygons:
         a = area[find(p.index)]
-        kk = k * role_k.get(max(a, key=a.get), 1.0)
+        kk = k * role_k.get(max(a, key=a.get), 1.0) * (own[find(p.index)][0] / own[find(p.index)][1] if own and own[find(p.index)][1] > 1e-9 else 1.0)
         for li in p.loop_indices:
             uv[li].uv = uv[li].uv * kk
 
@@ -193,14 +211,39 @@ def run(T):
     ART[0] = T["art"]
     sc = bpy.context.scene
     K, S0, Z0 = sp.K, sp.S0, sp.Z0
+    copies = [(o.name, o["copy_of"], o.matrix_world.copy()) for o in sc.objects if o.get("copy_of")]
+    for n, src, w in copies:
+        bpy.data.objects.remove(bpy.data.objects[n])
+    many = {n for n, src, w in copies}
+
+    def again(parent=None):
+        """The copies, each the same mesh as its source."""
+        out = []
+        for n, src, w in copies:
+            c = sp.link(bpy.data.objects.new(n, bpy.data.objects[src].data))
+            c.parent = parent
+            c.matrix_world = w
+            out.append(c)
+        return out
     for o in list(sc.objects):
         if o.name.endswith("_L"):
             bpy.data.objects.remove(o)
     parts = sorted([o for o in sc.objects if o.type == "MESH"], key=lambda o: o.name)
     for o in parts:
         if o.name in T["cull"]:
-            print("CULL", o.name, cull(o))
+            still = T.get("cull_with", ())
+            print("CULL", o.name, cull(o, [q for q in parts if q.name in still and q is not o] if o.name in still else ()))
             sp.face_normals(o)
+        if "drop" in T:
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            kill = [f for f in bm.faces if T["drop"](o.name, o.location + f.calc_center_median(), f.normal, o.data.materials[f.material_index].name)]
+            bmesh.ops.delete(bm, geom=kill, context="FACES")
+            bm.to_mesh(o.data)
+            bm.free()
+            if kill:
+                print("DROP", o.name, len(kill))
+                sp.face_normals(o)
 
     if "prep" in T:
         T["prep"](parts)
@@ -239,7 +282,7 @@ def run(T):
     bpy.context.view_layer.objects.active = parts[0]
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(42), island_margin=0.0, area_weight=0.6, correct_aspect=False, scale_to_bounds=False)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(T.get("uv_angle", 42)), island_margin=0.0, area_weight=0.6, correct_aspect=False, scale_to_bounds=False)
     bpy.ops.uv.select_all(action="SELECT")
     bpy.ops.uv.average_islands_scale()
     bpy.ops.object.mode_set(mode="OBJECT")
@@ -258,7 +301,7 @@ def run(T):
             if o.name.startswith(pre):
                 k = v
         role_k = T.get("role_small", {})
-        scale_islands(o, k, role_k)
+        scale_islands(o, k, role_k, T.get("island_k"))
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.select_all(action="SELECT")
@@ -283,7 +326,22 @@ def run(T):
         o.pass_index = i + 1
     bpy.context.view_layer.update()
 
+    # (SHIP_CACHE=<folder> in the environment keeps these pictures there: painting the same shape again skips the baking)
+    keep = os.environ.get("SHIP_CACHE")
+    if keep:
+        import hashlib
+        hh = hashlib.md5(str((T.get("ao"), T.get("edges"), [m.name for m in bpy.data.materials])).encode())
+        for o in parts:
+            a = np.zeros(len(o.data.loops) * 2, np.float32)
+            o.data.uv_layers[0].data.foreach_get("uv", a)
+            b = np.zeros(len(o.data.vertices) * 3, np.float32)
+            o.data.vertices.foreach_get("co", b)
+            hh.update(np.round(a, 4).tobytes() + np.round(b, 4).tobytes())
+
     def bake(kind, samples=1):
+        f = os.path.join(keep, "%s_%s_%s.npy" % (name, hh.hexdigest()[:10], kind)) if keep else ""
+        if keep and os.path.exists(f):
+            return np.load(f)
         img = bpy.data.images.new("b_" + kind, N, N, alpha=True, float_buffer=True)
         img.colorspace_settings.name = "Non-Color"
         img.generated_color = (0, 0, 0, 0)
@@ -319,6 +377,13 @@ def run(T):
                 a.samples = 32
                 a.inputs["Distance"].default_value = T.get("ao", 0.45)
                 nt.links.new(a.outputs["AO"], em.inputs[0])
+            elif kind in ("edge", "crev"):
+                a = nt.nodes.new("ShaderNodeAmbientOcclusion")
+                a.samples = 32
+                a.inside = kind == "edge"
+                a.only_local = kind == "edge"
+                a.inputs["Distance"].default_value = T["edges"]
+                nt.links.new(a.outputs["AO"], em.inputs[0])
         sc.cycles.samples = samples
         bpy.ops.object.select_all(action="DESELECT")
         for o in parts:
@@ -327,7 +392,10 @@ def run(T):
         bpy.ops.object.bake(type="EMIT", margin=0, use_clear=False)
         a = np.zeros(N * N * 4, np.float32)
         img.pixels.foreach_get(a)
-        return a.reshape(N, N, 4)[::-1]        # rows top down
+        a = a.reshape(N, N, 4)[::-1]        # rows top down
+        if keep:
+            np.save(f, a)
+        return a
 
 
     pos, nor, ids = bake("pos"), bake("nor"), bake("id")
@@ -337,7 +405,14 @@ def run(T):
     whole()
     if "copies" in T:
         T["copies"]("ao", parts)
+    for o in again():
+        o.hide_select = True
     ao = bake("ao", 8)[:, :, 0]
+    edge = crev = np.zeros((N, N), np.float32)
+    if "edges" in T:
+        edge, crev = (np.clip((1 - bake(k, 8)[:, :, 0]) * 2.2, 0, 1) for k in ("edge", "crev"))
+    for n in many:
+        bpy.data.objects.remove(bpy.data.objects[n])
     for o in list(sc.objects):
         if o.name.endswith("_L"):
             bpy.data.objects.remove(o)
@@ -352,6 +427,7 @@ def run(T):
     z = Z0 - pos[:, :, 2] / K
     c = Ctx()
     c.s, c.u, c.z, c.rid, c.obj, c.ao, c.on, c.isl, c.col = s, u, z, rid, obj, ao, on, isl, col
+    c.edge, c.crev = edge, crev
     c.nx, c.ny, c.nz = np.abs(nor[:, :, 0]), nor[:, :, 1], nor[:, :, 2]
     c.x, c.sx = pos[:, :, 0] / K, nor[:, :, 0]      # (with their sides, for parts that are not mirrored)
     c.up, c.down, c.belt = c.nz > 0.25, c.nz < -0.25, (np.abs(c.nz) <= 0.25) & (c.nx > 0.4)
@@ -546,6 +622,7 @@ def run(T):
     for m in bpy.data.materials:
         if m.name not in sp.ROLES:
             continue
+        m.use_nodes = True
         nt = m.node_tree
         nt.nodes.clear()
         out = nt.nodes.new("ShaderNodeOutputMaterial")
@@ -603,7 +680,7 @@ def run(T):
         o.data.materials.clear()
         o.data.materials.append(gloss if gloss and o.name.startswith(T["gloss"][0]) else m)
     rt = next(o for o in sc.objects if o.type == "EMPTY" and o.parent is None)
-    for o in [o for o in parts if o.name.endswith("_R") and o.parent == rt]:
+    for o in [o for o in parts if o.name.endswith("_R") and o.parent == rt and o.name[:-1] + "L" not in many]:
         sp.mirror_tree(o, rt)
     for o, c in zip(halves, whole()):
         bpy.ops.object.select_all(action="DESELECT")
@@ -613,6 +690,8 @@ def run(T):
         bpy.ops.object.join()
     if "copies" in T:
         T["copies"]("ship", parts)
+    again(rt)
+    bpy.context.view_layer.update()
     tri = sum(len(p.vertices) - 2 for o in sc.objects if o.type == "MESH" for p in o.data.polygons)
     print("TRIS painted", tri)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(T["art"], name + "_painted.blend"))
@@ -633,6 +712,8 @@ def run(T):
             print("FAR", o.name, drop_small(o, T["far_small"], [m.lower() for m in T.get("far_keep", ())]))
     bpy.context.view_layer.update()
     for o in ms:
+        if o.data.users > 1:
+            o.data = o.data.copy()
         w = o.matrix_world.copy()
         o.parent = None
         o.matrix_world = w

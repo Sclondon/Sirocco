@@ -278,6 +278,75 @@ const HULLS := {
 			"Belt": [["spin", "on", Vector3.BACK, -0.09], ["spin", "way", Vector3.BACK, -0.5]],
 		}},
 	# ---- end of Corith and the highliner ----
+	# ---- house ships Ossuren, Rusk, Solenne (2026-12-26)
+	# Ossuren's crescent: its ribs breathe, and in a fold the cage opens over a gold light while the horns run out and close in;
+	# the horns steer, two guns run out under the back plates, three legs
+	"house:ossuren": {"glb": "ossuren",
+		"box": AABB(Vector3(-7.4976, -0.9926, -3.5348), Vector3(14.9937, 1.988, 7.069)), # (the first model's)
+		"bells": ["Bell_L", "Bell_R", "BellC"],
+		"hide": {"Leg_C": "land", "Leg_*": "land", "VentGlow": "fold"},
+		"muzzles": [Vector3(4.55, 0, -1.8), Vector3(-4.55, 0, -1.8)],
+		"glow": [[["Bell_*", "BellC"], 0.4, {"power": 1.5, "boost": 0.8}], [["VentGlow"], 0.0, {"fold": 2.4}], [["Hull"], 0.9, {"idle": 0.35, "fold": 1.0}]],
+		"moves": {
+			"Rib0": [["turn", "fold", Vector3.RIGHT, 0.62, 0.0, 0.7], ["turn", "idle", Vector3.RIGHT, 0.035]],
+			"RibA_*": [["turn", "fold", Vector3(0.98, 0, -0.17), 0.60, 0.1, 0.8], ["turn", "idle", Vector3(0.98, 0, -0.17), 0.03]],
+			"RibB_*": [["turn", "fold", Vector3(0.95, 0, -0.31), 0.55, 0.2, 0.9], ["turn", "idle2", Vector3(0.95, 0, -0.31), 0.03]],
+			"RibC_*": [["turn", "fold", Vector3(0.90, 0, -0.44), 0.48, 0.3, 1.0], ["turn", "idle2", Vector3(0.90, 0, -0.44), 0.02]],
+			"Horn_*": [["slide", "fold", Vector3(0.22, 0, -0.34)], ["turn", "fold", Vector3.UP, 0.20], ["turn", "turn", Vector3.UP, -0.12], ["turn", "snap", Vector3.UP, 0.35],
+				["slide", "recoil", Vector3(-0.03, 0, 0.05)]],
+			"Dorsal_*": [["turn", "fold", Vector3(0.75, 0, 0.66), -0.16, 0.1, 1.0], ["turn", "land", Vector3(0.75, 0, 0.66), -0.10, 0.0, 0.5]],
+			"Gun_*": [["slide", "fire", Vector3(0, 0, -1.45)], ["slide", "recoil", Vector3(0, 0, 0.16)]],
+			"Bell_*": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)], ["slide", "power", Vector3(0, 0, 0.05)]],
+			"BellC": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)], ["slide", "power", Vector3(0, 0, 0.05)]],
+			"Leg_C": [["slide", "land", Vector3(0, -0.59, 0), 0.2, 1.0]],
+			"Leg_*": [["slide", "land", Vector3(0, -0.75, 0), 0.2, 1.0]],
+		}},
+	# Rusk's hauler: its eight ball tanks swivel their vents to steer and drift off the furnace in a fold, when the front drum's
+	# shells part too; firing, the round hatch slides open and a rotary gun runs out; four long legs
+	"house:rusk": {"glb": "rusk",
+		"box": AABB(Vector3(-3.7598, -3.8936, -7.4951), Vector3(7.5141, 7.7602, 15.011)), # (the first model's)
+		"bells": ["Bell_L", "Bell_R", "BellU", "BellD"],
+		"hide": {"LegF_*": "land", "LegB_*": "land", "VentGlow": "fold"},
+		"glow": [[["Bell_*", "BellU", "BellD"], 0.35, {"power": 1.5, "boost": 0.8}], [["VentGlow"], 0.0, {"fold": 2.0}],
+			[["Core"], 0.9, {"power": 0.5, "idle": 0.25, "fold": 1.4}]],
+		"muzzles": [Vector3(0, 0, -7.7)],
+		"flare": [["Hull", Vector3(0, 0, -7.0), "fire", Color(1.0, 0.42, 0.12), 2.2, 0.3]],
+		"moves": {
+			"ShellU": [["slide", "fold", Vector3(0, 0.34, 0.0)]],
+			"ShellD": [["slide", "fold", Vector3(0, -0.34, 0.0)]],
+			"TankA_*": [["slide", "fold", Vector3(0.36, 0.26, -0.10), 0.0, 0.8], ["turn", "turn", Vector3.UP, 0.55], ["turn", "snap", Vector3.UP, 1.3], ["turn", "idle", Vector3.UP, 0.08]],
+			"TankB_*": [["slide", "fold", Vector3(0.36, -0.26, -0.10), 0.1, 0.9], ["turn", "turn", Vector3.UP, 0.55], ["turn", "snap", Vector3.UP, 1.3], ["turn", "idle2", Vector3.UP, 0.08]],
+			"TankC_*": [["slide", "fold", Vector3(0.34, 0.24, 0.14), 0.1, 0.9], ["turn", "turn", Vector3.UP, -0.45], ["turn", "snap", Vector3.UP, 1.3], ["turn", "idle2", Vector3.UP, -0.08]],
+			"TankD_*": [["slide", "fold", Vector3(0.34, -0.24, 0.14), 0.2, 1.0], ["turn", "turn", Vector3.UP, -0.45], ["turn", "snap", Vector3.UP, 1.3], ["turn", "idle", Vector3.UP, -0.08]],
+			"Door_*": [["slide", "fire", Vector3(0.80, 0, 0), 0.0, 0.5]],
+			"Barrel": [["slide", "fire", Vector3(0, 0, -1.15), 0.3, 1.0], ["slide", "recoil", Vector3(0, 0, 0.14)], ["spin", "fire", Vector3.BACK, 24.0]],
+			"Bell_*": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)]],
+			"BellU": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)]],
+			"BellD": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)]],
+			"LegF_*": [["slide", "land", Vector3(0, -2.45, 0), 0.1, 0.9]],
+			"LegB_*": [["slide", "land", Vector3(0, -2.45, 0), 0.2, 1.0]],
+		}},
+	# Solenne's crown: its fourteen petals dip and lift to steer and close up from the nose in a fold, when the split tower parts
+	# on its light; a lance runs out between the first two petals; it lands on the tower's foot, four prongs spread
+	"house:solenne": {"glb": "solenne",
+		"box": AABB(Vector3(-6.0042, -3.9663, -5.9828), Vector3(12.0033, 7.9372, 11.9705)), # (the first model's)
+		"bells": ["Petal7_L", "Petal7_R"],
+		"muzzles": [Vector3(0, 0, -6.4)],
+		"glow": [[["Core"], 0.9, {"idle": 0.2, "power": 0.3, "fold": 1.5}]],
+		"moves": {
+			"Petal1_*": [["turn", "fold", Vector3(0.975, 0, 0.223), 0.78, 0.00, 0.65], ["turn", "turn", Vector3(0.975, 0, 0.223), -0.062], ["turn", "snap", Vector3(0.975, 0, 0.223), 0.22], ["turn", "idle", Vector3(0.975, 0, 0.223), 0.02]],
+			"Petal2_*": [["turn", "fold", Vector3(0.782, 0, 0.623), 0.72, 0.05, 0.70], ["turn", "turn", Vector3(0.782, 0, 0.623), -0.102], ["turn", "snap", Vector3(0.782, 0, 0.623), 0.34], ["turn", "idle2", Vector3(0.782, 0, 0.623), 0.02]],
+			"Petal3_*": [["turn", "fold", Vector3(0.434, 0, 0.901), 0.64, 0.10, 0.75], ["turn", "turn", Vector3(0.434, 0, 0.901), -0.130], ["turn", "snap", Vector3(0.434, 0, 0.901), 0.42], ["turn", "idle", Vector3(0.434, 0, 0.901), 0.02]],
+			"Petal4_*": [["turn", "fold", Vector3(0.000, 0, 1.000), 0.52, 0.15, 0.80], ["turn", "turn", Vector3(0.000, 0, 1.000), -0.140], ["turn", "snap", Vector3(0.000, 0, 1.000), 0.45], ["turn", "idle2", Vector3(0.000, 0, 1.000), 0.02]],
+			"Petal5_*": [["turn", "fold", Vector3(-0.434, 0, 0.901), 0.38, 0.20, 0.85], ["turn", "turn", Vector3(-0.434, 0, 0.901), -0.130], ["turn", "snap", Vector3(-0.434, 0, 0.901), 0.42], ["turn", "idle", Vector3(-0.434, 0, 0.901), 0.02]],
+			"Petal6_*": [["turn", "fold", Vector3(-0.782, 0, 0.623), 0.24, 0.25, 0.90], ["turn", "turn", Vector3(-0.782, 0, 0.623), -0.102], ["turn", "snap", Vector3(-0.782, 0, 0.623), 0.34], ["turn", "idle2", Vector3(-0.782, 0, 0.623), 0.02]],
+			"Petal7_*": [["turn", "fold", Vector3(-0.975, 0, 0.223), 0.06, 0.30, 0.95], ["turn", "turn", Vector3(-0.975, 0, 0.223), -0.062], ["turn", "snap", Vector3(-0.975, 0, 0.223), 0.22], ["turn", "idle", Vector3(-0.975, 0, 0.223), 0.02]],
+			"Tower_*": [["slide", "fold", Vector3(0.15, 0.12, 0)]],
+			"FootF_*": [["slide", "fold", Vector3(0.10, -0.12, -0.10)], ["turn", "land", Vector3(0.707, 0, 0.707), 0.20, 0.1, 1.0]],
+			"FootB_*": [["slide", "fold", Vector3(0.10, -0.12, 0.10)], ["turn", "land", Vector3(-0.707, 0, 0.707), 0.20, 0.1, 1.0]],
+			"Gun": [["slide", "fire", Vector3(0, 0, -2.7)], ["slide", "recoil", Vector3(0, 0, 0.25)]],
+		}},
+	# ---- (end of Ossuren, Rusk, Solenne)
 }
 
 const TUBE_NEAR := 900.0 # a highliner further than this (as seen: through a mouth too) drops its wheels and fires,
