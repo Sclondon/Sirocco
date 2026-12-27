@@ -61,8 +61,10 @@ symbol and rule below is Claude's. `tools/variety_check.gd` checks the rules, `t
   the bot's own waste**: it bought all four hold levels (8,100 gold) though only the first added a card. The rules before
   with the one useful level (`--ship_slot=0 --fit=level`) give 6,361 / 8,101 / 11,925 / 19,082, with all four
   (`--fit=levels`) 4,603 / 5,216 / 9,315 / 15,387. So ship parts and the extra slot lift day 20 by 6%: slot alone 6,834, Deep
-  Hold alone 6,765, neither 6,547. Nothing was repriced for it. The start planets' gold (`START_ADJ`) was tuned on the
-  wasteful bot and has not been tuned again.
+  Hold alone 6,765, neither 6,547. Nothing was repriced for it. The four seats' gold (`START_ADJ`) was tuned again
+  without the waste (day 20, 100 runs each, in the Drifter / in the seat's house ship): Zahra 5,976 / 5,654 to 5,891 / 5,850,
+  Nefta 5,327 / 4,734 to 5,672 / 5,387, Siwa 5,775 / 5,855 to 5,691 / 5,891, Corvel 5,161 / 5,138 to 5,514 / 5,497. The other
+  eight start worlds, no longer offered, keep their old gold.
 - **Measured before that** (`card_sim`, captain, 12 starts x 10 runs, day 20 / 40 / 85 / 150): without the three 4,580 / 5,605 /
   9,774 / 16,013; with them 4,569 / 5,667 / 9,594 / 17,175; with one part slot fewer 4,569 / 5,672 / 10,329 / 16,898
   (without the three 4,571 / 5,622 / 9,906 / 16,167). Alone: parts 13,102 at day 150, treated cards 17,167, rules 16,641;

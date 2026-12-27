@@ -7,9 +7,10 @@ const DAYS := 150
 const START_GOLD := 650
 const SIDE_GOLD := [0, 0, 0, 0] # (retired: the start planets carry it now, START_ADJ; was [200, 0, 100, 100])
 ## Gold added at each start planet, evening day-20 worth over the twelve (tools/card_sim.gd --start=all, captains in
-## the four basic ships, 32 runs a start; the old side gold folded in).
-const START_ADJ := {"Zahra": 500, "Ochre": -100, "Mirage": 100, "Nefta": -250, "Glacis": -50, "Cinder": 350,
-	"Siwa": 800, "Shroud": 200, "Vesper": 550, "Corvel": -300, "Lumen": -700, "Dakhla": -50}
+## the four basic ships, 32 runs a start; the old side gold folded in). The four seats (HOMES), the only starts since
+## 2026-12-26, tuned again with a bot that buys only what does something (--start=seats, 100 runs each).
+const START_ADJ := {"Zahra": 300, "Ochre": -100, "Mirage": 100, "Nefta": 250, "Glacis": -50, "Cinder": 350,
+	"Siwa": 700, "Shroud": 200, "Vesper": 550, "Corvel": 0, "Lumen": -700, "Dakhla": -50}
 const STEP := 1.025 # each card bought raises its good's price there by this much; each sold lowers it
 const CARD_STEP := 1.06 # a card is a lot of crates, so each one bought or sold moves its good's price there this much
 const MOOD_STEP := 0.035 # a good's galaxy-wide drift: up to this share a day ...
