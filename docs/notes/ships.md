@@ -13,7 +13,8 @@ the Drifter). Loading: `scripts/models.gd`. Moving parts: `scripts/ship_rig.gd`.
 | `imperial` | Regent | regent | `tools/build_regent.py`, `tools/bake_regent.py` |
 | `harkonnen` | the pirates' ship | raider | `tools/build_raider.py`, `tools/bake_raider.py` |
 
-All seven were rebuilt with moving parts on 2026-12-23. `-- --old-ships` on a run flies the old models (kept on
+All seven were rebuilt with moving parts on 2026-12-23.
+The house ships Nacre, Verdane and Aurelline: their own section below. `-- --old-ships` on a run flies the old models (kept on
 disk, out of the export).
 
 ## Ships rebuilt with moving parts
@@ -77,6 +78,37 @@ out (`"bays"`), four legs. 14 m tall, 5.27 long, 3.14 wide (was 5.1, 3.2). GPU +
   yours. Moves and paint Claude's picks.
 - `tools/tube_fit.gd` flies hulls through a highliner tube at rest and spread as in a fold and measures their reach (fails 0:
   Mantle 8.8, Regent 7.3, Barge 18.2 of the bore's 24.5).
+
+## Nacre, Verdane and Aurelline rebuilt
+
+**The house ships Nacre, Verdane and Aurelline** (the user, 2026-12-26, of the ships not yet rebuilt: "Just do all of them";
+branch `ships-nacre`): to the standard of the seven above and with the same tools, two files a ship in `assets/models/ships/`, rows
+`house:<model>` in `ShipRig.HULLS`. The old `assets/models/houses/<name>.glb` stay on disk, out of the export; `-- --old-ships`
+flies them. Same size (15 m, fitted to 7 as your hull). Shapes, moves, paint and numbers Claude's picks.
+- **Their sheets are one painted scene each, not turnarounds**: `tools/scene_look.py` stands a camera where the painter stood
+  (`VIEWS`) and adds the sides, `tools/scene_compare.py` lays them beside the sheet. What the painting hides (the far
+  side, the belly, the stern of Nacre) is made up to suit. `tools/ship_tiles.py`: courses of tiles and plates for the painters.
+- **Nacre** (`nacre`, v2 sheet 11; 9,526 triangles, 24 parts): `tools/build_nacre.py`, `bake_nacre.py`; sources
+  `art/ship/houses/nacre/v2/`. The shell is one log spiral worked out in code (`R`, `X`, `section`): the outer turn is the hull, the
+  next three stand on each flank inside one another. In a fold they stand out like a telescope, winding as they go, off lit
+  grooves; the gills down the prow ripple with it and lean into a turn, the prow's slabs part on a pink throat that lights when
+  it fires, the split tail rolls it, three legs. A turn wound far against the next opens a hole at the spiral's step: keep the
+  `fold` turns small. Painted paler and cooler than the sheet: its own sand came out as brown wood in the game's warm light.
+- **Verdane** (`verdane`, v4 sheet 05; 7,046 triangles, 19 parts): `tools/build_verdane.py`, `bake_verdane.py`; sources
+  `art/ship/houses/verdane/v2/`. Everything lies on one hull curve at an angle round from the top (`skin`). The garden is paint, on the
+  glass and on low banks of leaves along the kerb: nothing is see-through, so no new material. In a fold the red husks beside
+  the garden lift off, one pair after the other, over green light; two belly doors for the fighters (`"bays"` in its Data
+  row), four engines on gimbals, stern wedges that roll it, two light guns out of the belt, three legs. Its engines stand wider than
+  the old model's: the nozzles in `Data.HOUSE_SHIPS` moved 0.26 m out and 0.07 m up or down to stay in the mouths.
+- **Aurelline** (`aurelline`, v4 sheet 03; 5,620 triangles, 21 parts): `tools/build_aurelline.py`, `bake_aurelline.py`; sources
+  `art/ship/houses/aurelline/v2/`. A bird: the wings beat slowly at cruise, flex in a turn and sweep back in a fold while the
+  shoulders slide apart on a lit core; flaps in the gold edge, red plates under the engines that trim, two guns out of the red works
+  under the beak, three legs. The wing's root runs a metre into the hull so that the sweep opens no gap. Six engines, as in
+  `Data` and on the sheet's far ship; the near one has eight.
+- Imported size, both files and maps (the Drifter 675 KB): Nacre 850, Verdane 711, Aurelline 648 KB (the old one-file models
+  533, 487, 482). Normal maps at 256 px, Nacre's glow map at 128 (`NS=256 ES=128 sh tools/ship_import.sh nacre`), and
+  `far_cull` in the bake leaves what is hidden at rest out of the one-mesh version. Shots leave their guns by the row's `"muzzles"`
+  (the code is on branch `ships-ossuren`; without it they leave the bow's corners as before).
 
 ## The ships in play are the fleet
 

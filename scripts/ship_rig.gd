@@ -210,6 +210,26 @@ const HULLS := {
 			"LegF": [["slide", "land", Vector3(0, -1.3, 0), 0.1, 0.9]],
 			"LegB_*": [["slide", "land", Vector3(0, -1.3, 0), 0.2, 1.0]],
 		}},
+	# Aurelline: a bird. The wings beat slowly as it cruises, flex in a turn and sweep back into a dart in a fold, when the
+	# shoulders slide apart on a lit core; flaps in the gold edge roll it, the red plates under the engines trim it
+	"house:aurelline": {"glb": "aurelline",
+		"muzzles": [Vector3(0.96, 0, -4.7), Vector3(-0.96, 0, -4.7)],
+		"bells": ["BellC_L", "BellB_L", "BellA_L", "BellA_R", "BellB_R", "BellC_R"],
+		"hide": {"LegF": "land", "LegB_*": "land", "VentGlow": "fold"},
+		"glow": [[["BellA_*", "BellB_*", "BellC_*"], 0.45, {"power": 1.3, "boost": 0.8}], [["VentGlow"], 0.0, {"fold": 2.0}]],
+		"moves": {
+			"Wing_*": [["turn", "fold", Vector3.UP, -0.27], ["turn", "fold", Vector3.BACK, -0.09], ["turn", "idle", Vector3.BACK, 0.055], ["turn", "turn", Vector3.BACK, -0.05],
+				["turn", "snap", Vector3.BACK, -0.16], ["turn", "land", Vector3.BACK, 0.06]],
+			"Flap_*": [["turn", "turn", Vector3(0.88, 0, -0.47), -0.3], ["turn", "snap", Vector3(0.88, 0, -0.47), -0.8], ["turn", "land", Vector3(0.88, 0, -0.47), -0.45, 0.0, 0.5]],
+			"Cowl_*": [["slide", "fold", Vector3(0.05, 0.05, 0.42)]],
+			"Lip_*": [["turn", "power", Vector3.RIGHT, 0.10], ["turn", "turn", Vector3.RIGHT, 0.12], ["turn", "land", Vector3.RIGHT, 0.45]],
+			"Gun_*": [["slide", "fire", Vector3(0.12, 0, -0.75)], ["slide", "recoil", Vector3(0, 0, 0.22)]],
+			"BellA_*": [["turn", "turn", Vector3.UP, 0.15], ["swell", "power", Vector3(0.05, 0.05, 0)]],
+			"BellB_*": [["turn", "turn", Vector3.UP, 0.15], ["swell", "power", Vector3(0.05, 0.05, 0)]],
+			"BellC_*": [["turn", "turn", Vector3.UP, 0.15], ["swell", "power", Vector3(0.05, 0.05, 0)]],
+			"LegF": [["slide", "land", Vector3(0, -1.2, 0), 0.1, 0.9]],
+			"LegB_*": [["slide", "land", Vector3(0, -1.2, 0), 0.2, 1.0]],
+		}},
 	# ---- (end of Nacre, Verdane and Aurelline)
 }
 

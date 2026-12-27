@@ -1,0 +1,19 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/models/ships/aurelline_aurelline_color.jpg" id="1_26fjw"]
+[ext_resource type="Texture2D" path="res://assets/models/ships/aurelline_aurelline_emit.jpg" id="2_36anx"]
+[ext_resource type="Texture2D" path="res://assets/models/ships/aurelline_aurelline_normal.jpg" id="3_kknhh"]
+
+[resource]
+resource_name = "aurelline"
+cull_mode = 2
+albedo_texture = ExtResource("1_26fjw")
+metallic = 0.18
+roughness = 0.55
+emission_enabled = true
+emission = Color(1, 1, 1, 1)
+emission_operator = 1
+emission_texture = ExtResource("2_36anx")
+normal_enabled = true
+normal_texture = ExtResource("3_kknhh")
+metadata/_gltf_primary_texture_coord = 0
