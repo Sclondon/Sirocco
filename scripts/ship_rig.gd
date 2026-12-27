@@ -26,6 +26,7 @@ extends Node
 ##   ["slide", channel, Vector3 metres, from, to]
 ##   ["swell", channel, Vector3 share, from, to]   grown by this share of its size
 ##   ["spin", channel, axis, radians a second]     goes on turning, faster with the channel
+##   ["whirl", channel, axis, radians a second]    the same, but home again when the channel rests (rings that must meet)
 ## from, to (may be left out): the part of the channel's way this move uses, eased: staggers parts that follow each other.
 ## A part may have any number of moves (they add up); its children ride with it.
 ## CHANNELS, each a damped spring, so any may run at once and none jumps:
@@ -166,6 +167,28 @@ const HULLS := {
 			"LegF_*": [["slide", "land", Vector3(0, -0.52, 0), 0.1, 0.9]],
 			"LegB_*": [["slide", "land", Vector3(0, -0.52, 0), 0.2, 1.0]],
 		}},
+	# ---- the great houses Karst, Sable and Astrel (rebuilt 2026-12-26; "house:<model>", their files beside the hulls') ----
+	# Karst: the prow opens like a press in a fold, upper slabs up and lower ones down off a furnace; the two armoured
+	# collars lift on their hinges with power, the stacks rise lit; the great gun runs out between the slabs; belly fins steer
+	"house:karst": {"glb": "karst",
+		"bells": ["Bell_L", "Bell_R"],
+		"hide": {"LegF_*": "land", "LegB_*": "land", "VentGlow_*": "fold"},
+		"glow": [[["Bell_*"], 0.4, {"power": 1.5, "boost": 0.8}], [["VentGlow_*"], 0.0, {"fold": 2.4}],
+			[["Hull"], 0.8, {"power": 0.5, "fold": 1.2, "idle": 0.15}], [["Stack_*"], 0.6, {"power": 0.5, "fold": 2.0}]],
+		"flare": [["Stack_R", Vector3(0, 0.62, 0), "fold", Color(1.0, 0.24, 0.05), 1.3, 0.3], ["Stack_L", Vector3(0, 0.62, 0), "fold", Color(1.0, 0.24, 0.05), 1.3, 0.3]],
+		"moves": {
+			"Upper_*": [["slide", "fold", Vector3(0.17, 0.3, 0)], ["turn", "fold", Vector3.BACK, -0.07], ["slide", "snap", Vector3(-0.04, 0, 0)]],
+			"Lower_*": [["slide", "fold", Vector3(0.09, -0.2, 0), 0.15, 1.0]],
+			"CowlA_*": [["turn", "power", Vector3.BACK, 0.06], ["turn", "fold", Vector3.BACK, 0.27], ["turn", "land", Vector3.BACK, 0.2, 0.3, 1.0]],
+			"CowlB_*": [["turn", "power", Vector3.BACK, 0.06], ["turn", "fold", Vector3.BACK, 0.27, 0.25, 1.0], ["turn", "turn", Vector3.BACK, 0.08]],
+			"Stack_*": [["slide", "fold", Vector3(0, 0.4, 0), 0.2, 1.0], ["slide", "idle", Vector3(0, 0.015, 0)], ["slide", "land", Vector3(0, -0.3, 0), 0.0, 0.6]],
+			"Fin_*": [["turn", "turn", "span", 0.36], ["turn", "snap", "span", 0.9]],
+			"Bell_*": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.07, 0.07, 0)], ["slide", "power", Vector3(0, 0, 0.06)]],
+			"Gun": [["slide", "fire", Vector3(0, 0, -0.85)], ["slide", "recoil", Vector3(0, 0, 0.35)]],
+			"LegF_*": [["slide", "land", Vector3(0, -0.52, 0), 0.1, 0.9]],
+			"LegB_*": [["slide", "land", Vector3(0, -0.52, 0), 0.2, 1.0]],
+		}},
+	# ---- end of Karst, Sable and Astrel ----
 }
 
 const SNAP := 12.0 # the kick a dash gives (a second)
@@ -299,7 +322,7 @@ func _ready_move(mv: Array, n: String, left: bool) -> Array:
 	var v := Vector3.ZERO
 	var k := 1.0
 	var at := 3
-	if kind == "turn" or kind == "spin":
+	if kind == "turn" or kind == "spin" or kind == "whirl":
 		k = float(mv[3])
 		at = 4
 		if mv[2] is Vector3:
@@ -439,6 +462,9 @@ func _pose(c: Dictionary, dt: float) -> void:
 					turned = turned * Basis(mv[2], mv[3] * x)
 				"spin":
 					mv[6] = wrapf(mv[6] + mv[3] * x * dt, -PI, PI)
+					turned = turned * Basis(mv[2], mv[6])
+				"whirl": # (a spin that comes home the short way as its channel lets go)
+					mv[6] = wrapf(mv[6] + mv[3] * x * dt, -PI, PI) * exp(-5.0 * dt * clampf(1.0 - x, 0.0, 1.0))
 					turned = turned * Basis(mv[2], mv[6])
 				"slide":
 					moved += mv[2] * x

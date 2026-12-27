@@ -1,0 +1,19 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/models/ships/karst_karst_color.jpg" id="1_bo5dr"]
+[ext_resource type="Texture2D" path="res://assets/models/ships/karst_karst_emit.jpg" id="2_xbkjg"]
+[ext_resource type="Texture2D" path="res://assets/models/ships/karst_karst_normal.jpg" id="3_j456m"]
+
+[resource]
+resource_name = "karst"
+cull_mode = 2
+albedo_texture = ExtResource("1_bo5dr")
+metallic = 0.25
+roughness = 0.72
+emission_enabled = true
+emission = Color(1, 1, 1, 1)
+emission_operator = 1
+emission_texture = ExtResource("2_xbkjg")
+normal_enabled = true
+normal_texture = ExtResource("3_j456m")
+metadata/_gltf_primary_texture_coord = 0
