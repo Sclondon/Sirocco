@@ -1,4 +1,5 @@
 extends SceneTree
+## Retired 2026-12-26 with the start worlds (StartPick picks a side now); its pictures are kept, unused, not exported.
 ## Round portraits of the twelve start worlds (Data.starts) for the start screen's row (StartPick.PORTRAITS):
 ## each planet as the game draws it, lit three-quarters by its own star, on clear, 192 px.
 ##   "$G" --audio-driver Dummy --position 400,1500 --resolution 640x480 --path . -s res://tools/bake_start_planets.gd

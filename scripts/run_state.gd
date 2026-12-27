@@ -1326,16 +1326,20 @@ const LOCKED_STARTERS := {"Barge": "trade", "Regent": "throne"}
 const UNLOCKS := {"trade": {"need": 25000, "goal": "Earn 25,000 in a run"}, "throne": {"need": 0, "goal": "Win the throne"}}
 
 
+static var _ucfg: ConfigFile # read once and kept (the start screen asked for it some thirty times a frame, each a file read)
+
+
 static func _unlock_cfg() -> ConfigFile:
-	var cfg := ConfigFile.new()
-	cfg.load(UNLOCK_FILE)
-	return cfg
+	if _ucfg == null:
+		_ucfg = ConfigFile.new()
+		_ucfg.load(UNLOCK_FILE)
+	return _ucfg
 
 
 ## May hull h start a run?
 static func unlocked(h: int) -> bool:
 	var n := String(Data.HULLS[h].name)
-	if String(Data.HULLS[h].get("class", "")) == "house": # its own planet's start always (start_ok); anywhere once won with
+	if String(Data.HULLS[h].get("class", "")) == "house": # its own side's start always (start_ok); any side's once won with
 		return bool(_unlock_cfg().get_value("house", n, false))
 	if not LOCKED_STARTERS.has(n):
 		return Data.STARTER_HULLS.has(n)
@@ -1351,14 +1355,16 @@ static func unlock_progress(id: String) -> Vector2:
 	return Vector2(minf(need, float(cfg.get_value("best", id, 0))), need)
 
 
-## Has house hull h been won with (a throne won in a run begun in it)? Then it starts a run anywhere.
+## Has house hull h been won with (a throne won in a run begun in it)? Then it starts a run for any side.
 static func house_won(h: int) -> bool:
 	return bool(_unlock_cfg().get_value("house", String(Data.HULLS[h].name), false))
 
 
-## May hull h start a run at planet p? Its own house ship there always; otherwise unlocked().
+## May hull h start a run at planet p? The three house ships of p's side always (each was its own start world's until
+## 2026-12-26, when you came to pick a side and not a world); otherwise unlocked().
 static func start_ok(h: int, p: int) -> bool:
-	return h == Data.house_hull(p) or unlocked(h)
+	var f := Data.house_side(h)
+	return (f >= 0 and f == Data.start_side(p)) or unlocked(h)
 
 
 static func short_goal(id: String) -> String:

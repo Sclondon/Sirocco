@@ -799,7 +799,7 @@ const HULLS := [
 	# HOUSE SHIPS as hulls (the user, 2026-12-23: "You should also be able ro use your planers ship as an option, ans
 	# unlock it if you win with jt"): one per start planet, its house's design (HOUSE_SHIPS), comparable with the basic
 	# four (Drifter's numbers, one lean each that fits its house). "class": "house", "house": the system it is from.
-	# Bought only at that system's ports (for_sale_at); a start choice at its own planet, anywhere once unlocked
+	# Bought only at that system's ports (for_sale_at); a start choice for its own side, for any once unlocked
 	# (RunState.unlocked). "engine" here is a stand-in: the flight uses the house's own row in HOUSE_SHIPS. Leans Claude's.
 	{"name": "Ossuren", "house": "Ossuren", "class": "house", "model": "house:ossuren", "size": 7.0, "hold": 20, "tank": 10, "hull": 100, "speed": 36, "guns": 10, "price": 1500,
 		"engine": {"style": "pulse", "col": Color(0.95, 0.75, 0.36), "core": Color(1.0, 0.95, 0.8), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
@@ -931,6 +931,14 @@ static func house_hulls() -> Array[int]:
 			if house_hull(p) >= 0:
 				out.append(house_hull(p))
 	return out
+
+
+## The side house hull h belongs to (its house's system in FACTIONS), or -1.
+static func house_side(h: int) -> int:
+	for f in 4:
+		if FACTIONS[f].systems.has(String(HULLS[h].get("house", ""))):
+			return f
+	return -1
 
 
 ## The house ship of start planet p (its system's design), or -1.

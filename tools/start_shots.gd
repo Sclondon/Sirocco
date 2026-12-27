@@ -1,5 +1,5 @@
 extends SceneTree
-## Stills of the start screen (StartPick): the planet page for each side, the ship page for every entry of the last
+## Stills of the start screen (StartPick): the side page for each side, the ship page for every entry of the last
 ## side's seat, then launch in the Drifter and two frames of the deal. (Launching saves the choice to user://start.cfg.)
 ##   "$G" --audio-driver Dummy --position 400,1500 --resolution 390x844 --path . -s res://tools/start_shots.gd -- --out=<dir>
 
@@ -27,7 +27,7 @@ func _process(_d: float) -> bool:
 		for s in 4:
 			at += 70
 			steps.append([at, func() -> void: pick.pick_side(s)])
-			steps.append([at + 60, _save.bind("planet_%d" % s)])
+			steps.append([at + 60, _save.bind("side_%d" % s)])
 		at += 70
 		steps.append([at, func() -> void: pick._set_page(1)])
 		for k in StartPick.hulls_for(pick.planet()).size():

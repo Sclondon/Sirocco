@@ -778,7 +778,7 @@ func restart() -> void:
 
 func start_run() -> void:
 	_clear_space()
-	run = RunState.new(0, 0, StartPick.last_planet(), StartPick.last_hull()) # the start world and hull picked on the title (StartPick; the side is the world's)
+	run = RunState.new(0, 0, StartPick.last_planet(), StartPick.last_hull()) # the side's seat and the hull picked on the title (StartPick)
 	course = -1
 	course_via.clear()
 	course_goal = Vector3.INF
