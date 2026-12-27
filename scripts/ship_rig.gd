@@ -347,6 +347,73 @@ const HULLS := {
 			"Gun": [["slide", "fire", Vector3(0, 0, -2.7)], ["slide", "recoil", Vector3(0, 0, 0.25)]],
 		}},
 	# ---- (end of Ossuren, Rusk, Solenne)
+	# ---- the house ships Vael, Rhime and Lirr (2026-12-26)
+	# Vael: a fold opens it like a beetle, the wing cases lifting off the lit core, the nose and the chin parting; the tail is
+	# its rudder and swings whole, its two halves gaping in a fold; guns out of the gap; it stands on three pebbles
+	"house:vael": {"glb": "vael",
+		"bells": ["Bell"],
+		"muzzles": [Vector3(1.67, -0.41, -3.94), Vector3(-1.67, -0.41, -3.94)],
+		"box": AABB(Vector3(-1.6271, -1.2666, -7.0072), Vector3(3.2527, 2.5372, 14.0098)), # (the first model's: the belly hangs 0.6 m under it)
+		"hide": {},
+		"glow": [[["Bell"], 0.5, {"power": 1.4, "boost": 0.8}], [["Hull", "Tail"], 1.3, {"power": 0.4, "fold": 1.3, "idle": 0.2, "recoil": 0.3}]],
+		"moves": {
+			"Nose": [["slide", "fold", Vector3(0, 0.12, -0.3)], ["turn", "fold", Vector3.RIGHT, 0.05]],
+			"Chin": [["turn", "fold", Vector3.RIGHT, -0.08], ["slide", "fold", Vector3(0, -0.06, -0.2)], ["turn", "land", Vector3.RIGHT, -0.1, 0.4, 1.0], ["turn", "idle", Vector3.RIGHT, -0.006]],
+			"Case_*": [["turn", "fold", Vector3.BACK, 0.5, 0.1, 1.0], ["turn", "fold", Vector3.UP, 0.13], ["slide", "fold", Vector3(0.16, 0.1, 0.05)],
+				["slide", "snap", Vector3(-0.12, 0, 0)], ["slide", "idle", Vector3(0.012, 0.008, 0)]],
+			"Tail": [["turn", "turn", Vector3.UP, 0.1], ["turn", "snap", Vector3.UP, 0.2], ["turn", "idle2", Vector3.UP, 0.012]],
+			"TailUp": [["turn", "fold", Vector3.RIGHT, -0.07, 0.2, 1.0], ["turn", "power", Vector3.RIGHT, -0.012]],
+			"TailLo": [["turn", "fold", Vector3.RIGHT, 0.08, 0.2, 1.0], ["turn", "power", Vector3.RIGHT, 0.014], ["turn", "land", Vector3.RIGHT, 0.05]],
+			"Bell": [["turn", "turn", Vector3.UP, 0.1], ["swell", "power", Vector3(0.08, 0.08, 0)], ["slide", "power", Vector3(0, 0, 0.06)]],
+			"Gun_*": [["slide", "fire", Vector3(0.3, 0, -0.5)], ["slide", "recoil", Vector3(0, 0, 0.22)]],
+			"Foot_F": [["slide", "land", Vector3(0, -0.69, 0), 0.1, 0.9]],
+			"Foot_*": [["slide", "land", Vector3(0, -0.46, 0), 0.2, 1.0]],
+		}},
+	# Rhime: the four bow slabs break apart on the light in a fold; the side decks bank it, the bridge is a turret looking where
+	# it turns, its two prongs the guns; slow and heavy, four legs
+	"house:rhime": {"glb": "rhime",
+		"bells": ["Bell_L", "Bell_R"],
+		"muzzles": [Vector3(0.31, 1.78, -0.35), Vector3(-0.31, 1.78, -0.35)],
+		"hide": {"LegF_*": "land", "LegB_*": "land", "VentGlow": "fold"},
+		"glow": [[["Bell_*"], 0.45, {"power": 1.4, "boost": 0.8}], [["VentGlow"], 0.0, {"fold": 2.0}], [["Hull"], 1.1, {"power": 0.3, "fold": 0.9, "idle": 0.15}],
+			[["Prongs"], 0.8, {"fire": 1.4, "recoil": 1.2}]],
+		"moves": {
+			"Top_*": [["slide", "fold", Vector3(0.36, 0.22, -0.2)], ["turn", "fold", Vector3.UP, -0.03], ["slide", "snap", Vector3(-0.05, 0, 0)]],
+			"Keel_*": [["slide", "fold", Vector3(0.32, -0.24, -0.08), 0.15, 1.0], ["turn", "fold", Vector3.UP, -0.045, 0.15, 1.0]],
+			"Wing_*": [["turn", "turn", Vector3.BACK, 0.09], ["turn", "snap", Vector3.BACK, 0.2], ["turn", "fold", Vector3.BACK, 0.16], ["turn", "land", Vector3.BACK, -0.06], ["turn", "idle", Vector3.BACK, 0.008]],
+			"TailU_*": [["slide", "fold", Vector3(0.12, 0.06, 0.22)], ["turn", "turn", Vector3.UP, 0.03]],
+			"Bridge": [["turn", "turn", Vector3.UP, -0.42], ["turn", "idle2", Vector3.UP, 0.05]],
+			"Prongs": [["slide", "fire", Vector3(0, 0, -0.42)], ["slide", "recoil", Vector3(0, 0, 0.3)]],
+			"Bell_*": [["turn", "turn", Vector3.UP, 0.15], ["swell", "power", Vector3(0.05, 0.05, 0)], ["slide", "power", Vector3(0, 0, 0.07)]],
+			"LegF_*": [["slide", "land", Vector3(0, -1.06, 0), 0.1, 0.9]],
+			"LegB_*": [["slide", "land", Vector3(0, -1.42, 0), 0.2, 1.0]],
+		}},
+	# Lirr: in a fold the four crystals rise out of their cradles and blaze, front to back, and the copper ribs lift like gills;
+	# the ribs and the stern's flaps steer, the domes lift off a lance each while it fires
+	"house:lirr": {"glb": "lirr",
+		"bells": ["Bell_L", "Bell_R", "BellC"],
+		"muzzles": [Vector3(1.84, 0.3, -0.6), Vector3(-1.84, 0.3, -0.6)],
+		"hide": {"LegF_*": "land", "LegB_*": "land"},
+		"glow": [[["Bell_*", "BellC"], 0.5, {"power": 1.4, "boost": 0.8}], [["CrysA", "CrysB"], 0.4, {"fold": 1.6, "fire": 0.6, "recoil": 0.9, "idle": 0.35}],
+			[["CrysC", "CrysD"], 0.4, {"fold": 1.6, "power": 0.3, "idle2": 0.35}], [["Gun_*"], 0.6, {"recoil": 2.5}]],
+		"moves": {
+			"CrysA": [["slide", "fold", Vector3(0, 0.3, -0.12), 0.0, 0.7], ["slide", "recoil", Vector3(0, 0, 0.12)]],
+			"CrysB": [["slide", "fold", Vector3(0, 0.32, 0), 0.12, 0.82], ["slide", "idle", Vector3(0, 0.02, 0)]],
+			"CrysC": [["slide", "fold", Vector3(0, 0.36, 0), 0.24, 0.94], ["slide", "idle2", Vector3(0, 0.02, 0)]],
+			"CrysD": [["slide", "fold", Vector3(0, 0.26, 0.05), 0.3, 1.0]],
+			"Ribs_*": [["turn", "fold", Vector3.BACK, 0.2, 0.1, 1.0], ["turn", "turn", Vector3.BACK, 0.07], ["turn", "snap", Vector3.BACK, 0.22], ["turn", "power", Vector3.BACK, 0.03]],
+			"RibsB_*": [["turn", "fold", Vector3.BACK, 0.16, 0.25, 1.0], ["turn", "idle", Vector3.BACK, 0.012]],
+			"Bow_*": [["slide", "fold", Vector3(0.1, 0.04, -0.14)]],
+			"BowLo_*": [["slide", "fold", Vector3(0.12, -0.1, -0.06), 0.1, 1.0]],
+			"Flap_*": [["turn", "turn", Vector3(0.0, 0.0, 1.0), -0.07], ["turn", "land", Vector3.BACK, 0.12], ["turn", "fold", Vector3.BACK, 0.1]],
+			"Dome_*": [["turn", "fire", Vector3.RIGHT, 0.28], ["slide", "fire", Vector3(0, 0.14, 0.06)], ["turn", "recoil", Vector3.RIGHT, 0.05]],
+			"Gun_*": [["slide", "fire", Vector3(0, 0.05, -0.75)], ["slide", "recoil", Vector3(0, 0, 0.3)]],
+			"Bell_*": [["turn", "turn", Vector3.UP, 0.16], ["swell", "power", Vector3(0.05, 0.05, 0)], ["slide", "power", Vector3(0, 0, 0.06)]],
+			"BellC": [["turn", "turn", Vector3.UP, 0.16], ["swell", "power", Vector3(0.05, 0.05, 0)], ["slide", "power", Vector3(0, 0, 0.06)]],
+			"LegF_*": [["slide", "land", Vector3(0, -1.0, 0), 0.1, 0.9]],
+			"LegB_*": [["slide", "land", Vector3(0, -1.24, 0), 0.2, 1.0]],
+		}},
+	# ---- (end of Vael, Rhime and Lirr)
 }
 
 const TUBE_NEAR := 900.0 # a highliner further than this (as seen: through a mouth too) drops its wheels and fires,
