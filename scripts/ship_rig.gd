@@ -166,6 +166,28 @@ const HULLS := {
 			"LegF_*": [["slide", "land", Vector3(0, -0.52, 0), 0.1, 0.9]],
 			"LegB_*": [["slide", "land", Vector3(0, -0.52, 0), 0.2, 1.0]],
 		}},
+	# ---- house ships Ossuren, Rusk, Solenne (2026-12-26)
+	# Ossuren's crescent: its ribs breathe, and in a fold the cage opens over a gold light while the horns run out and close in;
+	# the horns steer, two guns run out under the back plates, three legs
+	"house:ossuren": {"glb": "ossuren",
+		"bells": ["Bell_L", "Bell_R", "BellC"],
+		"hide": {"Leg_C": "land", "Leg_*": "land", "VentGlow": "fold"},
+		"glow": [[["Bell_*", "BellC"], 0.4, {"power": 1.5, "boost": 0.8}], [["VentGlow"], 0.0, {"fold": 2.4}], [["Hull"], 0.9, {"idle": 0.35, "fold": 1.0}]],
+		"moves": {
+			"Rib0": [["turn", "fold", Vector3.RIGHT, 0.62, 0.0, 0.7], ["turn", "idle", Vector3.RIGHT, 0.035]],
+			"RibA_*": [["turn", "fold", Vector3(0.98, 0, -0.17), 0.60, 0.1, 0.8], ["turn", "idle", Vector3(0.98, 0, -0.17), 0.03]],
+			"RibB_*": [["turn", "fold", Vector3(0.95, 0, -0.31), 0.55, 0.2, 0.9], ["turn", "idle2", Vector3(0.95, 0, -0.31), 0.03]],
+			"RibC_*": [["turn", "fold", Vector3(0.90, 0, -0.44), 0.48, 0.3, 1.0], ["turn", "idle2", Vector3(0.90, 0, -0.44), 0.02]],
+			"Horn_*": [["slide", "fold", Vector3(0.22, 0, -0.34)], ["turn", "fold", Vector3.UP, 0.20], ["turn", "turn", Vector3.UP, -0.12], ["turn", "snap", Vector3.UP, 0.35],
+				["slide", "recoil", Vector3(-0.03, 0, 0.05)]],
+			"Dorsal_*": [["turn", "fold", Vector3(0.75, 0, 0.66), -0.16, 0.1, 1.0], ["turn", "land", Vector3(0.75, 0, 0.66), -0.10, 0.0, 0.5]],
+			"Gun_*": [["slide", "fire", Vector3(0, 0, -1.0)], ["slide", "recoil", Vector3(0, 0, 0.16)]],
+			"Bell_*": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)], ["slide", "power", Vector3(0, 0, 0.05)]],
+			"BellC": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)], ["slide", "power", Vector3(0, 0, 0.05)]],
+			"Leg_C": [["slide", "land", Vector3(0, -0.62, 0), 0.2, 1.0]],
+			"Leg_*": [["slide", "land", Vector3(0, -0.75, 0), 0.2, 1.0]],
+		}},
+	# ---- (end of Ossuren, Rusk, Solenne)
 }
 
 const SNAP := 12.0 # the kick a dash gives (a second)
