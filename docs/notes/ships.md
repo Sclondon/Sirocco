@@ -13,7 +13,8 @@ the Drifter). Loading: `scripts/models.gd`. Moving parts: `scripts/ship_rig.gd`.
 | `imperial` | Regent | regent | `tools/build_regent.py`, `tools/bake_regent.py` |
 | `harkonnen` | the pirates' ship | raider | `tools/build_raider.py`, `tools/bake_raider.py` |
 
-All seven were rebuilt with moving parts on 2026-12-23. `-- --old-ships` on a run flies the old models (kept on
+All seven were rebuilt with moving parts on 2026-12-23.
+The house ships Nacre, Verdane and Aurelline: their own section below. `-- --old-ships` on a run flies the old models (kept on
 disk, out of the export).
 
 ## Ships rebuilt with moving parts
@@ -140,8 +141,8 @@ version. Moves, numbers and paint Claude's picks. In game: `tools/rig_shots.gd -
   which keeps the inner rings drawn in until every whirl is home, so no joint arm passes through a ring. The ball shines
   more than the stone (`gloss` in `ship_bake`: a second material on the same maps, not in the far version).
   12.6 wide, 12.4 long, 10.7 tall (was 12.5, 11.1, 13.0).
-- **The box the game plays with** (`"box"` in the row, read by `Models.hull_box` and `hull_fit`): Karst, Sable and Astrel (and Ossuren,
-  Rusk and Solenne, below) keep their first models' (the coordinator, 2026-12-26: how the ships play must not change), so hits, beam, height over the ground and the
+- **The box the game plays with** (`"box"` in the row, read by `Models.hull_box` and `hull_fit`): all the flyable house ships but Rhime and Lirr
+  (whose new models measure the same) keep their first models' (the coordinator, 2026-12-26: how the ships play must not change), so hits, beam, height over the ground and the
   scale as your hull are as before, whatever the new outline. `"muzzles"` puts the shots at the new guns.
 
 ### Ossuren, Rusk and Solenne rebuilt (2026-12-26)
@@ -178,6 +179,42 @@ glbs stay in `assets/models/houses/`, out of the export; `-- --old-ships` flies 
   one-mesh version. `SHIP_CACHE=<folder>` skips the baking when only paint changed.
 - **Shots leave the guns**: optional `"muzzles"` in a `ShipRig` row (model metres, the guns run out); without it, the bow's corners.
 - `tube_fit.gd --hulls=Ossuren,Rusk,Solenne` passes at rest and spread (at most 8.8 of the bore's 24.5), so nothing folds in there.
+
+## Nacre, Verdane and Aurelline rebuilt
+
+**The house ships Nacre, Verdane and Aurelline** (the user, 2026-12-26, of the ships not yet rebuilt: "Just do all of them";
+branch `ships-nacre`): to the standard of the seven above and with the same tools, two files a ship in `assets/models/ships/`, rows
+`house:<model>` in `ShipRig.HULLS`. The old `assets/models/houses/<name>.glb` stay on disk, out of the export; `-- --old-ships`
+flies them. Same size (15 m, fitted to 7 as your hull). Shapes, moves, paint and numbers Claude's picks.
+- **Their sheets are one painted scene each, not turnarounds**: `tools/scene_look.py` stands a camera where the painter stood
+  (`VIEWS`) and adds the sides, `tools/scene_compare.py` lays them beside the sheet. What the painting hides (the far
+  side, the belly, the stern of Nacre) is made up to suit. `tools/ship_tiles.py`: courses of tiles and plates for the painters.
+- **Nacre** (`nacre`, v2 sheet 11; 9,494 triangles, 24 parts; second pass the same day after the coordinator's look: "brown
+  brick", "boxy"): `tools/build_nacre.py`, `bake_nacre.py`; sources `art/ship/houses/nacre/v2/`. The shell is one log spiral worked
+  out in code (`R`, `X`, `over`, `outer`, `section`): the outer turn is the hull, round in section, its plates swelling between ribs
+  that lag over the back (`SWEEP`); the next three stand on each flank inside one another, seen from behind too. In a fold they
+  stand out like a telescope, winding as they go, off grooves that are lit at rest; the gills down the prow ripple with it and lean
+  into a turn, the prow's slabs part on a pink throat that lights when it fires, the split tail rolls it, three legs. A turn wound
+  far against the next opens a hole at the spiral's step: keep the `fold` turns small. Paint: large uneven plates with growth lines
+  (`slabs`, `shell`), cream with drifts of rose, lilac, teal and mint. **What keeps it pearl in the game's warm light is a faint
+  cool glow of its own** in the glow map (as Astrel and Corith had); without it the unlit back goes brown. The one-mesh version
+  keeps 44% of its triangles (`far_ratio`).
+- **Verdane** (`verdane`, v4 sheet 05; 7,046 triangles, 19 parts): `tools/build_verdane.py`, `bake_verdane.py`; sources
+  `art/ship/houses/verdane/v2/`. Everything lies on one hull curve at an angle round from the top (`skin`). The garden is paint, on the
+  glass and on low banks of leaves along the kerb: nothing is see-through, so no new material. In a fold the red husks beside
+  the garden lift off, one pair after the other, over green light; two belly doors for the fighters (`"bays"` in its Data
+  row), four engines on gimbals, stern wedges that roll it, two light guns out of the belt, three legs. Its engines stand wider than
+  the old model's: the nozzles in `Data.HOUSE_SHIPS` moved 0.26 m out and 0.07 m up or down to stay in the mouths.
+- **Aurelline** (`aurelline`, v4 sheet 03; 5,620 triangles, 21 parts): `tools/build_aurelline.py`, `bake_aurelline.py`; sources
+  `art/ship/houses/aurelline/v2/`. A bird: the wings beat slowly at cruise, flex in a turn and sweep back in a fold while the
+  shoulders slide apart on a lit core; flaps in the gold edge, red plates under the engines that trim, two guns out of the red works
+  under the beak, three legs. The ivory has a breath of the same cool light; the gold is painted as
+  metal (`metal`: a bright band, dark joints, rubbed edges). The wing's root runs a metre into the hull so that the sweep opens no gap. Six engines, as in
+  `Data` and on the sheet's far ship; the near one has eight.
+- Imported size, both files and maps (the Drifter 675 KB): Nacre 740, Verdane 711, Aurelline 658 KB (the old one-file models
+  533, 487, 482). `NS=256 ES=128 RDO=4 sh tools/ship_import.sh nacre`, `NS=256` for the other two; `far_cull` and `far_ratio` in the
+  bake lighten the one-mesh version. Shots leave their guns by the row's `"muzzles"`; the row's `"box"` is the first model's, so
+  hits, beam and fit are as they were.
 
 ## The ships in play are the fleet
 
@@ -227,7 +264,7 @@ beside a patrol of the same house and in the viewer; fails 0). Fit, colour and c
 
 ## House ships
 
-**Now (2026-12-26):** all of them but Nacre, Verdane and Aurelline are rebuilt with moving parts (above); what follows is
+**Now (2026-12-26):** all thirteen are rebuilt with moving parts (above); what follows is
 how their first models were made.
 
 **House ships** (bb634a2): one model per approved v2 house sheet, flown by that house's patrols and escorts; glbs in

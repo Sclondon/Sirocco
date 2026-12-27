@@ -17,6 +17,9 @@
 # part, turned or grown by its own transform: painted once, one mesh in the file. And: edges (metres: bakes c.edge, 1 along
 # outward edges, and c.crev, 1 in crevices), cull_with (names: parts that never move, faces they hide from each other go),
 # drop(name, middle, normal, role) -> True to leave a face out, island_k(middle, normal) -> a face's share of the layout.
+# And: far_cull (True leaves out of the one-mesh version what is hidden at rest), far_ratio (the share of its triangles it keeps), uv_angle
+# (how far a piece of the layout may bend, degrees; more: fewer pieces, fewer split points, a smaller file); look may also cut into
+# ctx.height (metres, for the normal map).
 import bpy, bmesh, math, os, sys
 import numpy as np
 from mathutils import Vector
@@ -117,6 +120,54 @@ def drop_small(o, size, keep):
     bm.to_mesh(o.data)
     bm.free()
     return n
+
+
+def cull_far(ob):
+    """cull() for the joined, painted ship: the corners' own normals kept as they are."""
+    me = ob.data
+    ns = [[tuple(me.corner_normals[li].vector) for li in p.loop_indices] for p in me.polygons]
+    a = me.attributes.new("was", "INT", "FACE")
+    a.data.foreach_set("value", list(range(len(me.polygons))))
+    n = cull(ob)
+    me = ob.data
+    was = [0] * len(me.polygons)
+    me.attributes["was"].data.foreach_get("value", was)
+    out = [None] * len(me.loops)
+    for p in me.polygons:
+        for li, q in zip(p.loop_indices, ns[was[p.index]]):
+            out[li] = q
+    me.normals_split_custom_set(out)
+    me.attributes.remove(me.attributes["was"])
+    print("CULL far", n, "left", sum(len(p.vertices) - 2 for p in me.polygons))
+
+
+def thin_far(ob, ratio):
+    """The one-mesh version with this share of its triangles, the shading taken over from the full one."""
+    full = ob.copy()
+    full.data = ob.data.copy()
+    sp.link(full)
+    m = ob.modifiers.new("thin", "DECIMATE")
+    m.ratio = ratio
+    t = ob.modifiers.new("shade", "DATA_TRANSFER")
+    t.object = full
+    t.use_loop_data = True
+    t.data_types_loops = {"CUSTOM_NORMAL"}
+    t.loop_mapping = "POLYINTERP_LNORPROJ"
+    for q in (m.name, t.name):
+        bpy.ops.object.modifier_apply(modifier=q)
+    bpy.data.objects.remove(full)
+    # (taken over corner by corner they differ by a hair, and every corner would be a point of its own in the file)
+    me = ob.data
+    at = {}
+    for p in me.polygons:
+        for li in p.loop_indices:
+            at.setdefault(me.loops[li].vertex_index, []).append((li, me.corner_normals[li].vector.copy()))
+    out = [None] * len(me.loops)
+    for ls in at.values():
+        for li, n in ls:
+            out[li] = tuple(sum((q for _, q in ls if q.dot(n) > 0.94), Vector()).normalized())
+    me.normals_split_custom_set(out)
+    print("THIN far", sum(len(p.vertices) - 2 for p in ob.data.polygons))
 
 
 def segdist(px, py, line):
@@ -725,6 +776,10 @@ def run(T):
     bpy.context.view_layer.objects.active = next(o for o in ms if o.name == "Hull")
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     bpy.ops.object.join()
+    if T.get("far_cull"):       # (nothing on it ever moves: what is hidden at rest is left out)
+        cull_far(bpy.context.view_layer.objects.active)
+    if T.get("far_ratio"):
+        thin_far(bpy.context.view_layer.objects.active, T["far_ratio"])
     out = os.path.join(SHIPS, name + "_far.glb")
     bpy.ops.export_scene.gltf(filepath=out, use_selection=True, export_materials="NONE", **kw)
     print("EXPORT", out, os.path.getsize(out))

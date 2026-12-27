@@ -414,6 +414,74 @@ const HULLS := {
 			"LegB_*": [["slide", "land", Vector3(0, -1.24, 0), 0.2, 1.0]],
 		}},
 	# ---- (end of Vael, Rhime and Lirr)
+	# ---- the house ships Nacre, Verdane and Aurelline
+	# Nacre: in a fold the coils on its flanks stand out turn by turn, winding as they go, off the lit drum inside; the gills down
+	# the prow ripple with it and lean into a turn, the prow's two slabs part on its throat, which lights when it fires
+	"house:nacre": {"glb": "nacre",
+		"box": AABB(Vector3(-4.177, -3.535, -7.515), Vector3(8.337, 7.061, 15.021)), # (the first model's: play is unchanged)
+		"muzzles": [Vector3(0, 0, -7.6)],
+		"bells": ["Bell_L", "Bell_R", "Bell_C"],
+		"hide": {"LegF": "land", "LegB_*": "land"},
+		"glow": [[["Bell_*", "Bell_C"], 0.5, {"power": 1.4, "boost": 0.8}], [["Whorl_*", "Coil_*", "Hub_*"], 0.85, {"fold": 1.0, "idle": 0.25}],
+			[["Throat"], 0.6, {"fold": 1.5, "fire": 2.4, "idle2": 0.3}]],
+		"flare": [["Throat", Vector3(0, 0, -1.25), "fire", Color(1.0, 0.35, 0.6), 2.6, 0.1]],
+		"moves": {
+			"Whorl_*": [["slide", "fold", Vector3(0.62, 0, 0)], ["turn", "fold", Vector3.RIGHT, 0.2], ["slide", "idle", Vector3(0.05, 0, 0)]],
+			"Coil_*": [["slide", "fold", Vector3(0.5, 0, 0), 0.15, 1.0], ["turn", "fold", Vector3.RIGHT, 0.3, 0.1, 1.0], ["slide", "idle", Vector3(0.04, 0, 0)]],
+			"Hub_*": [["slide", "fold", Vector3(0.36, 0, 0), 0.3, 1.0], ["turn", "fold", Vector3.RIGHT, 0.5, 0.2, 1.0], ["slide", "idle", Vector3(0.03, 0, 0)]],
+			"GillA_*": [["slide", "fold", Vector3(0.34, 0, 0.1), 0.0, 0.7], ["slide", "turn", Vector3(0.12, 0, 0)], ["slide", "idle", Vector3(0.03, 0, 0)]],
+			"GillB_*": [["slide", "fold", Vector3(0.34, 0, 0.1), 0.3, 1.0], ["slide", "turn", Vector3(0.12, 0, 0)], ["slide", "idle2", Vector3(0.03, 0, 0)]],
+			"JawU": [["turn", "fold", Vector3.RIGHT, 0.10], ["turn", "fire", Vector3.RIGHT, 0.06], ["turn", "recoil", Vector3.RIGHT, 0.05]],
+			"JawD": [["turn", "fold", Vector3.RIGHT, -0.10], ["turn", "fire", Vector3.RIGHT, -0.06], ["turn", "recoil", Vector3.RIGHT, -0.05]],
+			"Throat": [["slide", "fire", Vector3(0, 0, -0.3)], ["slide", "recoil", Vector3(0, 0, 0.2)]],
+			"VaneU_*": [["turn", "turn", Vector3.RIGHT, 0.12], ["turn", "snap", Vector3.RIGHT, 0.3], ["turn", "fold", Vector3.RIGHT, -0.17]],
+			"VaneD_*": [["turn", "turn", Vector3.RIGHT, 0.12], ["turn", "snap", Vector3.RIGHT, 0.3], ["turn", "fold", Vector3.RIGHT, 0.17], ["turn", "land", Vector3.RIGHT, 0.12]],
+			"Bell_*": [["turn", "turn", Vector3.UP, 0.14], ["swell", "power", Vector3(0.05, 0.05, 0)]],
+			"Bell_C": [["turn", "turn", Vector3.UP, 0.14], ["swell", "power", Vector3(0.05, 0.05, 0)]],
+			"LegF": [["turn", "land", Vector3.RIGHT, 1.605, 0.0, 0.9]],
+			"LegB_*": [["slide", "land", Vector3(0, -1.15, 0), 0.2, 1.0]],
+		}},
+	# Verdane: in a fold its husks lift off beside the garden, one pair after the other, over rows of green light; four engines on
+	# gimbals, the wedges at the stern roll it, two light guns slide out of the belt, the belly opens for its two fighters
+	"house:verdane": {"glb": "verdane",
+		"box": AABB(Vector3(-2.841, -2.092, -7.485), Vector3(5.675, 4.183, 14.988)), # (the first model's)
+		"muzzles": [Vector3(1.8, 0, -5.95), Vector3(-1.8, 0, -5.95)],
+		"bells": ["BellU_L", "BellU_R", "BellD_L", "BellD_R"],
+		"hide": {"LegF": "land", "LegB_*": "land", "VentGlow": "fold"},
+		"glow": [[["BellU_*", "BellD_*"], 0.5, {"power": 1.3, "boost": 0.8}], [["VentGlow"], 0.0, {"fold": 2.4}]],
+		"moves": {
+			"PetalA_*": [["turn", "fold", Vector3.BACK, -0.62, 0.0, 0.75], ["slide", "fold", Vector3(0.12, 0, 0)], ["turn", "snap", Vector3.BACK, 0.1]],
+			"PetalB_*": [["turn", "fold", Vector3.BACK, -0.62, 0.25, 1.0], ["slide", "fold", Vector3(0.12, 0, 0)]],
+			"Door_*": [["turn", "bay", Vector3.BACK, 1.05], ["turn", "land", Vector3.BACK, 0.2, 0.4, 1.0]],
+			"Fin_*": [["turn", "turn", Vector3.RIGHT, 0.2], ["turn", "snap", Vector3.RIGHT, 0.6], ["slide", "fold", Vector3(0.16, 0, 0)]],
+			"Gun_*": [["slide", "fire", Vector3(0.2, 0, -0.42)], ["slide", "recoil", Vector3(0, 0, 0.18)]],
+			"BellU_*": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.05, 0.05, 0)], ["slide", "power", Vector3(0, 0, 0.05)], ["turn", "land", Vector3.RIGHT, -0.25]],
+			"BellD_*": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.05, 0.05, 0)], ["slide", "power", Vector3(0, 0, 0.05)], ["turn", "land", Vector3.RIGHT, -0.25]],
+			"LegF": [["slide", "land", Vector3(0, -1.3, 0), 0.1, 0.9]],
+			"LegB_*": [["slide", "land", Vector3(0, -1.3, 0), 0.2, 1.0]],
+		}},
+	# Aurelline: a bird. The wings beat slowly as it cruises, flex in a turn and sweep back into a dart in a fold, when the
+	# shoulders slide apart on a lit core; flaps in the gold edge roll it, the red plates under the engines trim it
+	"house:aurelline": {"glb": "aurelline",
+		"box": AABB(Vector3(-7.048, -1.421, -7.504), Vector3(14.096, 2.827, 15.003)), # (the first model's)
+		"muzzles": [Vector3(0.96, 0, -4.7), Vector3(-0.96, 0, -4.7)],
+		"bells": ["BellC_L", "BellB_L", "BellA_L", "BellA_R", "BellB_R", "BellC_R"],
+		"hide": {"LegF": "land", "LegB_*": "land", "VentGlow": "fold"},
+		"glow": [[["BellA_*", "BellB_*", "BellC_*"], 0.45, {"power": 1.3, "boost": 0.8}], [["VentGlow"], 0.0, {"fold": 2.0}]],
+		"moves": {
+			"Wing_*": [["turn", "fold", Vector3.UP, -0.27], ["turn", "fold", Vector3.BACK, -0.09], ["turn", "idle", Vector3.BACK, 0.055], ["turn", "turn", Vector3.BACK, -0.05],
+				["turn", "snap", Vector3.BACK, -0.16], ["turn", "land", Vector3.BACK, 0.06]],
+			"Flap_*": [["turn", "turn", Vector3(0.88, 0, -0.47), -0.3], ["turn", "snap", Vector3(0.88, 0, -0.47), -0.8], ["turn", "land", Vector3(0.88, 0, -0.47), -0.45, 0.0, 0.5]],
+			"Cowl_*": [["slide", "fold", Vector3(0.05, 0.05, 0.42)]],
+			"Lip_*": [["turn", "power", Vector3.RIGHT, 0.10], ["turn", "turn", Vector3.RIGHT, 0.12], ["turn", "land", Vector3.RIGHT, 0.45]],
+			"Gun_*": [["slide", "fire", Vector3(0.12, 0, -0.75)], ["slide", "recoil", Vector3(0, 0, 0.22)]],
+			"BellA_*": [["turn", "turn", Vector3.UP, 0.15], ["swell", "power", Vector3(0.05, 0.05, 0)]],
+			"BellB_*": [["turn", "turn", Vector3.UP, 0.15], ["swell", "power", Vector3(0.05, 0.05, 0)]],
+			"BellC_*": [["turn", "turn", Vector3.UP, 0.15], ["swell", "power", Vector3(0.05, 0.05, 0)]],
+			"LegF": [["slide", "land", Vector3(0, -1.2, 0), 0.1, 0.9]],
+			"LegB_*": [["slide", "land", Vector3(0, -1.2, 0), 0.2, 1.0]],
+		}},
+	# ---- (end of Nacre, Verdane and Aurelline)
 }
 
 const TUBE_NEAR := 900.0 # a highliner further than this (as seen: through a mouth too) drops its wheels and fires,
