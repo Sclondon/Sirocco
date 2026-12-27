@@ -21,7 +21,7 @@ const AT := [5, 10, 20, 40, 85, 150]
 const REACH := 2600.0 # how far a bot looks for its next port
 var runs := 12
 var days := 150
-var by_start := false # --start=all|<planet>: sides are start planets (the user's pick of a start)
+var by_start := false # --start=all|seats|<planets, by commas>: sides are start planets (the user's pick of a start)
 var hull_k := -1 # --hull=<name>: the starting ship
 var _near := {}
 var planning := false # the "planner" style: a captain that keeps pairs and threes toward the big hands
@@ -58,7 +58,7 @@ func _init() -> void:
 			sides = []
 			for f in 4:
 				for p in Data.starts(f):
-					if a.substr(8) == "all" or a.substr(8) == Data.planet_name(p):
+					if a.substr(8) == "all" or (a.substr(8) == "seats" and RunState.HOMES.has(Data.planet_name(p))) or a.substr(8).split(",").has(Data.planet_name(p)):
 						sides.append(p)
 		elif a.begins_with("--hull="):
 			hull_k = -2 if a.substr(7) == "house" else Data.hull_index(a.substr(7)) # house: each start's own house ship
