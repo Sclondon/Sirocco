@@ -192,6 +192,24 @@ const HULLS := {
 			"LegF": [["turn", "land", Vector3.RIGHT, 1.605, 0.0, 0.9]],
 			"LegB_*": [["slide", "land", Vector3(0, -1.15, 0), 0.2, 1.0]],
 		}},
+	# Verdane: in a fold its husks lift off beside the garden, one pair after the other, over rows of green light; four engines on
+	# gimbals, the wedges at the stern roll it, two light guns slide out of the belt, the belly opens for its two fighters
+	"house:verdane": {"glb": "verdane",
+		"muzzles": [Vector3(1.8, 0, -5.95), Vector3(-1.8, 0, -5.95)],
+		"bells": ["BellU_L", "BellU_R", "BellD_L", "BellD_R"],
+		"hide": {"LegF": "land", "LegB_*": "land", "VentGlow": "fold"},
+		"glow": [[["BellU_*", "BellD_*"], 0.5, {"power": 1.3, "boost": 0.8}], [["VentGlow"], 0.0, {"fold": 2.4}]],
+		"moves": {
+			"PetalA_*": [["turn", "fold", Vector3.BACK, -0.62, 0.0, 0.75], ["slide", "fold", Vector3(0.12, 0, 0)], ["turn", "snap", Vector3.BACK, 0.1]],
+			"PetalB_*": [["turn", "fold", Vector3.BACK, -0.62, 0.25, 1.0], ["slide", "fold", Vector3(0.12, 0, 0)]],
+			"Door_*": [["turn", "bay", Vector3.BACK, 1.05], ["turn", "land", Vector3.BACK, 0.2, 0.4, 1.0]],
+			"Fin_*": [["turn", "turn", Vector3.RIGHT, 0.2], ["turn", "snap", Vector3.RIGHT, 0.6], ["slide", "fold", Vector3(0.16, 0, 0)]],
+			"Gun_*": [["slide", "fire", Vector3(0.2, 0, -0.42)], ["slide", "recoil", Vector3(0, 0, 0.18)]],
+			"BellU_*": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.05, 0.05, 0)], ["slide", "power", Vector3(0, 0, 0.05)], ["turn", "land", Vector3.RIGHT, -0.25]],
+			"BellD_*": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.05, 0.05, 0)], ["slide", "power", Vector3(0, 0, 0.05)], ["turn", "land", Vector3.RIGHT, -0.25]],
+			"LegF": [["slide", "land", Vector3(0, -1.3, 0), 0.1, 0.9]],
+			"LegB_*": [["slide", "land", Vector3(0, -1.3, 0), 0.2, 1.0]],
+		}},
 	# ---- (end of Nacre, Verdane and Aurelline)
 }
 

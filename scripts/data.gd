@@ -821,7 +821,7 @@ const HULLS := [
 		"engine": {"style": "pulse", "col": Color(0.78, 0.3, 0.33), "core": Color(1.0, 0.6, 0.5), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
 	{"name": "Nacre", "house": "Nacre", "class": "house", "model": "house:nacre", "size": 7.0, "hold": 20, "tank": 10, "hull": 100, "speed": 40, "guns": 8, "price": 1500,
 		"engine": {"style": "pulse", "col": Color(0.62, 0.4, 0.9), "core": Color(0.95, 0.9, 1.0), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
-	{"name": "Verdane", "house": "Verdane", "class": "house", "model": "house:verdane", "size": 7.0, "bay": 2, "hold": 20, "tank": 10, "hull": 100, "speed": 36, "guns": 8, "price": 1500,
+	{"name": "Verdane", "house": "Verdane", "class": "house", "model": "house:verdane", "size": 7.0, "bay": 2, "bays": [Vector3(0.45, -0.75, -0.86)], "hold": 20, "tank": 10, "hull": 100, "speed": 36, "guns": 8, "price": 1500,
 		"engine": {"style": "jet", "col": Color(0.62, 0.4, 0.9), "core": Color(0.95, 0.9, 1.0), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
 	{"name": "Aurelline", "house": "Aurelline", "class": "house", "model": "house:aurelline", "size": 7.0, "hold": 20, "tank": 10, "hull": 80, "speed": 40, "guns": 10, "price": 1500,
 		"engine": {"style": "jet", "col": Color(0.62, 0.4, 0.9), "core": Color(0.95, 0.9, 1.0), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
@@ -1077,7 +1077,7 @@ const HOUSE_SHIPS := {
 		"nozzles": [Vector3(-1.7, 0.3, 7.1), Vector3(-1.02, 0.3, 7.25), Vector3(-0.34, 0.3, 7.4),
 			Vector3(0.34, 0.3, 7.4), Vector3(1.02, 0.3, 7.25), Vector3(1.7, 0.3, 7.1)]}},
 	"Verdane": {"model": "verdane", "engine": {"style": "jet", "size": 0.35, "len": 3.5,
-		"nozzles": [Vector3(-0.6, 0.55, 7.45), Vector3(0.6, 0.55, 7.45), Vector3(-0.6, -0.55, 7.45), Vector3(0.6, -0.55, 7.45)]}},
+		"nozzles": [Vector3(-0.86, 0.62, 7.42), Vector3(0.86, 0.62, 7.42), Vector3(-0.86, -0.62, 7.42), Vector3(0.86, -0.62, 7.42)]}},
 }
 
 
