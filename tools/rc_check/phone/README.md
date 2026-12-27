@@ -12,5 +12,5 @@ sh tools/rc_check/phone/prof.sh <worktree> <out>/p port orbit chart  # which scr
 
 **The list of shaders made ahead** (`tools/web_shaders.json`, used by `tools/patch_web_gl.js`): record it again when a
 shader or a material's kind changes, else those shaders freeze the game once on first use:
-`ROUTE=route_record.js node perf.js b_new <out>/rec 1`, then `node record_shaders.js <out>/rec.json tools/web_shaders.json`.
+`ROUTE=route_record.js node perf.js b_new <out>/rec 1`, then `node record_shaders.js <out>/rec.json tools/web_shaders.json` (`--add` keeps what the list holds).
 `m` in the `shaders` line is what Godot asked for that was not in the list; `made` is how many of those were drawn.

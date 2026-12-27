@@ -115,14 +115,13 @@ var land_time := 2.5 # seconds for the drop from orbit to the city, and for the 
 var _land := -1 # the planet being landed on or lifted off from, -1 when neither
 var _land_dir := 0 # 1 landing, -1 lifting off
 var _land_t := 0.0
-var _land_from := Vector3.ZERO # landing: the way up over the spot the drop began from (unit)
-var _land_to := Vector3.ZERO # landing: the way up over the ground the docked view looks at, the crest overhead (PortView)
+var _land_from := Vector3.ZERO # the way up over the planet where the landing began (or the lift-off ends)
+var _land_ahead := Vector3.ZERO # and the way the ship heads there
+var _land_k := 1.0 # the ship's drawn size while landing or lifting off (FlightScale's place meanwhile)
 var _landed := false # docked on a planet's surface (drawn at the curve's ground end)
-var _land_fx: MeshInstance3D # heat glow on the way through the air, or a dust puff on an airless world
-var _land_trail: Node3D # with air, a heat trail streaming up behind the falling ship (bright engines on the way up)
-var _land_wisps: Array[MeshInstance3D] = [] # on a world with clouds, two wisps sweep past the lens (children of the camera)
-var _land_spot: MeshInstance3D # the landing spot's light (and on the way up, the engines' bright point), steady on screen
-var _land_fade := 1.0 # a gas giant has no ground: the ship fades into the cloud tops (times its drawn size)
+var _land_fx: MeshInstance3D # heat glow on the way down through air
+var view_k := 1.0 # the ship drawn smaller while the view eases back from a skipped lift-off (PortView._skip_size)
+var _land_fade := 1.0 # times its drawn size while docked after a landing: 0, it is out of sight
 var orbit_cam_back := 16.0 # the orbit camera: how far behind the ship (portrait; times the hull's size)
 var orbit_cam_up := 15.0 # how far over it, along the body's radius
 var orbit_cam_pitch := 30.0 # how far it looks down, degrees (landscape: 10 less, lower and further back). Close to the
@@ -224,6 +223,16 @@ func _ready() -> void:
 	show_title()
 	if bot:
 		start_run()
+	_title_drawn()
+
+
+## Tells the page (web/shell.html) the title is on the screen: it fades its loading screen out.
+func _title_drawn() -> void:
+	if not OS.has_feature("web"):
+		return
+	for i in 3:
+		await RenderingServer.frame_post_draw
+	JavaScriptBridge.eval("window.siroccoDrawn && window.siroccoDrawn()", true)
 
 
 # ---------------------------------------------------------------- setup
@@ -372,6 +381,7 @@ func _scale_systems() -> void:
 	active_system = system_zone_at(from)
 	gate_view = gates.view_system() if gates != null else -1
 	_prefetch_step(from)
+	var only: int = title_view.only_world() if title_view != null else -1 # (the title draws one world, alone)
 	for s in Data.SYSTEMS.size():
 		var c := Data.system_pos(s)
 		var d := gates.seen(from, c) if gates != null else from.distance_to(c) # (through a gate's mouth too)
@@ -393,13 +403,18 @@ func _scale_systems() -> void:
 		if p != float(pt.get_meta("p", -1.0)):
 			pt.set_meta("p", p)
 			(pt.material_override as StandardMaterial3D).albedo_color = (Data.SYSTEMS[s]["col"] as Color) * (2.5 * p)
-		if whole != bool(stars[s].get_meta("maps_on", false)): # its planets' maps: loaded only while it is a place
+		if whole != bool(stars[s].get_meta("maps_on", false)) or (whole and only != int(stars[s].get_meta("only", -1))): # its planets' maps: loaded only while it is a place
 			stars[s].set_meta("maps_on", whole)
+			stars[s].set_meta("only", only)
 			var t0 := Time.get_ticks_usec()
 			for i in planets.size():
 				if Data.planet_system(i) == s:
-					Models.set_maps(planets[i], whole)
-					if whole:
+					var on := whole and (only < 0 or i == only)
+					if on and planets[i].has_meta("shown"):
+						continue # (its maps are on: the title's world, as its sisters come)
+					planets[i].set_meta("shown", true if on else null)
+					Models.set_maps(planets[i], on)
+					if on:
 						_maps_fresh[i] = true # (its size is picked at once this frame: _map_detail)
 			if whole:
 				map_load_ms = (Time.get_ticks_usec() - t0) / 1000.0
@@ -431,7 +446,7 @@ func _scale_systems() -> void:
 		star_lights[s].visible = true
 	for i in planets.size():
 		var s := Data.planet_system(i)
-		var on := stars[s].visible
+		var on := stars[s].visible and (only < 0 or i == only)
 		if planets[i].visible != on:
 			planets[i].visible = on
 		if not on:
@@ -918,180 +933,118 @@ func dock_near() -> void:
 		_dock(near_planet, true)
 
 
-## How far down the drop is, 0 in orbit .. 1 on the ground (eased; the lift-off plays it backwards). The landing
-## rolls over first (land_roll) and then goes down; the lift-off comes up first and then rolls back.
-func _land_down() -> float:
-	if _land_dir > 0:
-		return smoothstep(LAND_DOWN_FROM, 1.0, _land_t)
-	return 1.0 - smoothstep(0.0, 1.0 - LAND_DOWN_FROM, _land_t)
+## Landing and lift-off are seen from space (the user, 2026-12-26: "The ship needs to properly shrink away and is flipped
+## the wrong way"; "it stops shrinking and doesn't look like its "descending""; "it should not even touch the "ground"
+## we're viewing from space so itd be way too tiny to see it actually land"): the ship sinks toward the planet, shrinking
+## from the first frame until it is too small to see, still over the planet's face. The lift-off is the same backwards.
+const LAND_GONE := 0.94 # the share of land_time at which the ship is gone (the view finishes settling after)
+const LAND_SHRINK := 1.6 # the curve of its size on screen: 1 even, more = faster at first
 
 
-## How far the ship and the view have rolled over together, 0 .. 1 (half a turn): the landing's first part, the
-## lift-off's last (the user, 2026-12-23: "your ship should flip upside down as well in time with the rotating planet
-## (or rather the camera should rotate with the ship)"). PortView turns the camera and the ship by it.
-func land_roll() -> float:
+## How far through the landing the picture is, 0 in orbit .. 1 docked (the lift-off runs it backwards).
+func land_share() -> float:
 	if _land < 0:
 		return 0.0
-	if _land_dir > 0:
-		return PortView.smoother((_land_t - LAND_ROLL_FROM) / LAND_ROLL_LEN)
-	return 1.0 - PortView.smoother((_land_t - (1.0 - LAND_ROLL_FROM - LAND_ROLL_LEN)) / LAND_ROLL_LEN)
+	return _land_t if _land_dir > 0 else 1.0 - _land_t
 
 
-const LAND_ROLL_FROM := 0.06 # the landing's share of time before the roll starts (a small lead-in)
-const LAND_ROLL_LEN := 0.5 # the roll's share of the landing's time
-const LAND_DOWN_FROM := 0.4 # the drop starts as the roll is near done (overlapping a little, so it flows)
+## The ship's size on screen as a share of what it was in orbit, 1 .. 0: always falling, no floor, no level stretch.
+## Its height over the planet goes with it.
+func land_size() -> float:
+	return pow(1.0 - pow(clampf(land_share() / LAND_GONE, 0.0, 1.0), 1.25), LAND_SHRINK)
 
 
 func _start_land(i: int, dir: int) -> void:
+	_land = -1
+	_land_fade = 1.0
+	var c := Data.planet_pos(i)
+	_land_from = (ship.position - c).normalized()
+	_land_ahead = _along(ship.dir, _land_from)
+	if dir < 0:
+		# the view the lift-off ends in: the chase camera behind the ship riding its orbit again
+		_size_ship()
+		_follow_cam(1.0, true)
+	var pv := _port_view()
+	if pv != null:
+		pv.land_begin(self, i, dir)
 	_land = i
 	_land_dir = dir
 	_land_t = 0.0
-	_land_to = Vector3.ZERO
 	ship.speed = 0.0
 	var look: Dictionary = Data.PLANETS[i]["look"]
-	var air := float(look.get("atmo_k", 0.0)) > 0.0
-	var giant := String((look.get("gen", {}) as Dictionary).get("type", look.get("kind", ""))) == "giant"
-	_land_fx = Fx.sprite("glow", Color(1.0, 0.55, 0.2) * 2.2 if air else Color(0.75, 0.66, 0.52) * 1.2, 1.0)
-	_land_fx.set_meta("air", air)
-	_land_fx.set_meta("giant", giant)
+	_land_fx = Fx.sprite("glow", Color(1.0, 0.55, 0.2) * 1.6, 1.0)
+	_land_fx.set_meta("air", float(look.get("atmo_k", 0.0)) > 0.0)
+	_land_fx.set_meta("giant", String((look.get("gen", {}) as Dictionary).get("type", look.get("kind", ""))) == "giant")
 	ship.add_child(_land_fx)
-	if float(look.get("clouds", 0.0)) > 0.0 and not giant:
-		var cc: Color = look.get("cloud_col", Color(0.95, 0.95, 1.0))
-		for w in 3:
-			# torn streaks of the clouds' own wisp picture (the shared cloud_detail.png), soft and see-through
-			var wisp := Fx.sprite("glow", cc * 0.4, 1.0)
-			var wm := (wisp.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
-			# the soft glow keeps the edges soft; the wisp picture multiplied in (the material's detail layer) tears it
-			wm.detail_enabled = true
-			wm.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
-			wm.detail_albedo = load("res://assets/planets/cloud_detail.png")
-			wm.detail_mask = load("res://assets/planets/cloud_detail.png")
-			wisp.material_override = wm
-			wisp.visible = false
-			cam.add_child(wisp)
-			_land_wisps.append(wisp)
 	if hud != null and hud.markers != null:
 		hud.markers.visible = false # (no place labels over the ground while landing or lifting off)
-	_land_spot = Fx.sprite("glow", Color(1.0, 0.8, 0.5) * 2.5 if dir > 0 else Color(1.0, 0.95, 0.85) * 4.0, 1.0)
-	_land_spot.visible = false
-	ship.get_parent().add_child(_land_spot)
-	if air:
-		_land_trail = Node3D.new()
-		_land_trail.add_child(Fx.plume("comet_tail", Color(1.0, 0.5, 0.2) * 1.8, 1.0, 1.0))
-		ship.get_parent().add_child(_land_trail)
 	_land_step(0.0)
 
 
-## The drop (or lift-off): straight down (up) under the ship to the surface, the nose tipping over and back, the size
-## down (up) the one curve; with air, a heat glow round the ship through the cloud layer; without, a puff of dust
-## at the ground. No steering here (it is short and a tap skips it); the camera follows as usual.
+## A step of the landing or lift-off. PortView.land_place works out the view and where in it the ship is; the ship keeps
+## its belly to the planet and its heading over the ground, sinks and shrinks (land_size); with air, a heat glow of its own
+## size on the way down. No steering here (it is short and a tap skips it).
 func _land_step(delta: float) -> void:
 	_land_t = minf(1.0, _land_t + delta / maxf(land_time, 0.05))
-	var e := _land_down()
 	var c := Data.planet_pos(_land)
 	var r := Data.planet_radius(_land)
-	var up := ship.position - c
-	up = up.normalized() if up.length() > 0.01 else Vector3.UP
-	if _land_dir > 0:
-		# down on a gentle curve to the middle of the ground the docked view looks at, so the eye can follow the
-		# ship all the way to touchdown (the coordinator, 2026-12-23: it drifted off to the side and was gone)
-		if _land_to == Vector3.ZERO:
-			_land_from = up
-			var pv: PortView = hud.port.get_node_or_null("PortView") if hud != null and hud.port != null else null
-			_land_to = pv.land_target(self, _land, up) if pv != null else up
-		var was := up
-		up = _land_from.slerp(_land_to, smoothstep(0.0, 1.0, e)) if _land_from.angle_to(_land_to) > 0.001 else _land_from
-		if ship.sphere and was.angle_to(up) > 1e-6:
-			# (the ship's frame carried along with it, so it lands level and the lift-off's camera matches flight's)
-			ship.dir = (Quaternion(was, up) * ship.dir).normalized()
-			ship.up = up
-			if absf(ship.dir.dot(up)) < 0.999:
-				ship.basis = Basis.looking_at(ship.dir, up)
 	var giant: bool = _land_fx != null and bool(_land_fx.get_meta("giant"))
-	ship.position = c + up * (r + lerpf(_hold, r * Models.CLOUD_HIGH * 0.5 if giant else 0.25, e))
+	var left := land_size()
+	var alt := lerpf(r * Models.CLOUD_HIGH * 0.5 if giant else 0.25, _hold, left)
+	var pv := _port_view()
+	var up := _land_from
+	_land_k = FlightScale.orbit_k * left
+	if pv != null:
+		up = pv.land_place(self, r + alt)
+		_land_k *= pv.land_far # (the view draws back meanwhile: the size is the one on screen)
+	ship.position = c + up * (r + alt)
 	ship.speed = 0.0
-	_land_fade = 1.0 - smoothstep(0.75, 1.0, e) if giant else 1.0 # into the cloud tops, no ground
-	ship.glow_extra = 1.2 * (1.0 - e) * sin(PI * minf(_land_t * 1.5, 1.0)) if _land_dir < 0 else 0.0 # engines bright on the way up
-	if ship.model != null:
-		ship.model.rotation.x = -0.45 * sin(PI * e) * float(_land_dir) # nose down falling, up climbing
-	var size := ship_size() * FlightScale.k(1.0 - e) * 6.0
+	ship.up = up
+	ship.dir = ((Quaternion(_land_from, up) if _land_from.angle_to(up) > 1e-5 else Quaternion.IDENTITY) * _land_ahead).normalized()
+	ship.basis = Basis.looking_at(ship.dir, up)
+	if Vector2(ship.dir.x, ship.dir.z).length() > 0.01:
+		ship.heading = atan2(-ship.dir.x, -ship.dir.z)
+	ship.glow_extra = 1.2 * smoothstep(0.0, 0.15, _land_t) * (1.0 - smoothstep(0.6, 1.0, _land_t)) if _land_dir < 0 else 0.0 # engines bright on the way up
 	if _land_fx != null:
-		_land_fx.position = Vector3.ZERO
-		if bool(_land_fx.get_meta("air")):
-			_land_fx.scale = Vector3.ONE * maxf(size * pow(sin(PI * e), 2.0) * _land_fade, 0.001) # brightest in the cloud layer, mid-fall
-		else:
-			_land_fx.scale = Vector3.ONE * maxf(size * 4.0 * smoothstep(0.7, 1.0, e) * (1.0 - smoothstep(0.97, 1.0, e) * 0.5), 0.001)
-	# streaks of cloud rushing past the lens while the ship is in the cloud layer: up the view falling, down it
-	# climbing, stretched along the way of travel
-	var alt := lerpf(_hold, 0.25, e)
-	var band := clampf((r * Models.CLOUD_HIGH * 1.5 - alt) / maxf(r * Models.CLOUD_HIGH * 1.5 - r * Models.CLOUD_LOW * 0.4, 0.01), 0.0, 1.0)
-	for w in _land_wisps.size():
-		var wisp := _land_wisps[w]
-		var u := clampf(band * 1.6 - 0.3 * w, 0.0, 1.0)
-		wisp.visible = u > 0.0 and u < 1.0
-		if wisp.visible:
-			var a := sin(PI * u)
-			wisp.position = Vector3([0.8, -0.9, 0.1][w], lerpf(-3.4, 3.4, u) * float(_land_dir), -2.4)
-			wisp.scale = Vector3(2.2 + 0.6 * w, 7.0 + 2.0 * w, 1.0) * a
-	# the landing spot's light: a point of steady size on screen, the ship settling onto it; on the way up it is
-	# the engines' bright point leaving the surface, then it fades as the ship grows back into view
-	if _land_spot != null:
-		var cd := cam.global_position.distance_to(ship.position)
-		var lit := smoothstep(0.55, 0.95, e) if _land_dir > 0 else smoothstep(0.3, 0.9, e)
-		_land_spot.visible = lit > 0.01
-		if _land_dir > 0:
-			_land_spot.position = c + up * (r + 0.3) if not giant else ship.position
-		else:
-			# the engines' glow under and behind the ship (its keel and stern as drawn), not round it
-			var hh := _half * ship_draw_k
-			_land_spot.position = ship.position - up * hh.y * 0.8 - ship.forward() * hh.z * 0.9
-		_land_spot.scale = Vector3.ONE * maxf(cd * lit * (0.07 if _land_dir < 0 else 0.1), 0.001)
-	if _land_trail != null:
-		# a streak up from the ship, longest and brightest through the air mid-fall; on the way up, a short glow under it
-		var heat := pow(sin(PI * e), 1.5) * _land_fade
-		_land_trail.position = ship.position
-		_land_trail.look_at(ship.position - up, up.cross(Vector3.RIGHT) if absf(up.dot(Vector3.RIGHT)) < 0.9 else up.cross(Vector3.FORWARD))
-		if _land_dir < 0:
-			_land_trail.look_at(ship.position + up, up.cross(Vector3.RIGHT) if absf(up.dot(Vector3.RIGHT)) < 0.9 else up.cross(Vector3.FORWARD))
-		# (never as long as the way to the camera: a falling ship's trail points up at it, and reaching it, the
-		# plume's plane split the view down the middle)
-		var reach := cam.global_position.distance_to(ship.position) * 0.35
-		_land_trail.scale = Vector3(size * 0.5, size * 0.5, maxf(minf(size * 2.5, reach) * heat, 0.001))
-		_land_trail.visible = heat > 0.02
+		var heat := smoothstep(0.15, 0.4, land_share()) if _land_dir > 0 and bool(_land_fx.get_meta("air")) else 0.0
+		_land_fx.scale = Vector3.ONE * maxf(ship_size() * 6.0 * _land_k * 1.3 * heat, 0.0001)
+		_land_fx.visible = heat > 0.01 and _land_k > 0.002
 	if _land_t < 1.0:
 		return
 	var i := _land
 	var dir := _land_dir
 	_land = -1
 	if ship.model != null:
-		ship.model.rotation = Vector3.ZERO # (the pitch and PortView's roll; the bank comes back with flight)
+		ship.model.rotation = Vector3.ZERO # (the bank comes back with flight)
 	if _land_fx != null:
 		_land_fx.queue_free()
 		_land_fx = null
-	if _land_trail != null:
-		_land_trail.queue_free()
-		_land_trail = null
 	if hud != null and hud.markers != null:
 		hud.markers.visible = true
-	for wisp in _land_wisps:
-		wisp.queue_free()
-	_land_wisps.clear()
-	if _land_spot != null:
-		_land_spot.queue_free()
-		_land_spot = null
 	ship.glow_extra = 0.0
-	if dir < 0:
-		_land_fade = 1.0
 	if dir > 0:
+		_land_fade = 0.0 # gone: nothing of it is drawn while docked (_size_ship)
 		_landed = true
 		_dock(i, true)
+
+
+func _port_view() -> PortView:
+	if Skins.use_v1 or hud == null or hud.port == null:
+		return null
+	return hud.port.get_node_or_null("PortView") as PortView
 
 
 ## Skips a landing or lift-off in progress (a tap anywhere).
 func skip_land() -> void:
 	if _land >= 0:
+		var pv := _port_view()
+		var seen := pv.seen() if pv != null else []
+		var small := ship_draw_k / maxf(cam.global_position.distance_to(ship.global_position), 0.01)
 		_land_t = 1.0
 		_land_step(0.0)
+		if pv != null:
+			pv.skipped(seen, small) # (the view eases on from where it was, the ship from the size it had)
+			_size_ship()
 
 
 func undock() -> void:
@@ -1108,12 +1061,13 @@ func undock() -> void:
 	state = S.FLY
 	near_planet = -1
 	var lift := _landed
+	_land_fade = 1.0
 	_landed = false
-	if not lift:
-		_land_fade = 1.0
 	_into_orbit(docked_at)
 	if lift and ship.sphere and not bot and land_time > 0.0:
+		hud.show_flight() # (first: the view the lift-off ends in keeps the ship clear of the console)
 		_start_land(docked_at, -1) # the lift-off from the city back up to the orbit
+		return
 	_follow_cam(1.0, true)
 	hud.show_flight()
 
@@ -1327,7 +1281,7 @@ func _turn(a: Vector3, b: Vector3, t: float) -> Vector3:
 ## The ship's size from FlightScale's one curve: stage 0 on the ground, 1 riding the orbit, 2 open space.
 func flight_stage() -> float:
 	if _land >= 0:
-		return 1.0 - _land_down()
+		return land_size()
 	if state == S.PORT and _landed:
 		return 0.0
 	if _ride >= 0:
@@ -1338,8 +1292,8 @@ func flight_stage() -> float:
 func _size_ship() -> void:
 	if ship == null or ship.model == null:
 		return
-	var k := maxf(FlightScale.k(flight_stage()) * (_land_fade if (_land >= 0 or _landed) else 1.0), 0.0005)
-	ship.model.visible = k > 0.002 # (faded into a gas giant's clouds)
+	var k := maxf(_land_k if _land >= 0 else FlightScale.k(flight_stage()) * (_land_fade if _landed else 1.0) * view_k, 0.0005)
+	ship.model.visible = k > 0.002 # (landed: too small to see)
 	if k != ship_draw_k or not is_equal_approx(ship.model.scale.x, Data.CARRIER_SCALE * k):
 		ship_draw_k = k
 		ship.model.scale = Vector3.ONE * Data.CARRIER_SCALE * k
@@ -1565,7 +1519,8 @@ func _process(delta: float) -> void:
 			else:
 				_fly(delta)
 			gates.cam_in() # a gate's far side: the camera follows the ship from its own side (scripts/gates.gd)
-			_follow_cam(delta, false)
+			if _land < 0 or _port_view() == null: # (else PortView places it)
+				_follow_cam(delta, false)
 			gates.cam_out()
 		S.PORT:
 			if title_view != null:
@@ -1711,12 +1666,6 @@ func _follow_cam(delta: float, snap: bool) -> void:
 		var ob := (orbit_cam_back if portrait else orbit_cam_back * 1.3) * k
 		var ou := (orbit_cam_up if portrait else orbit_cam_up * 0.6) * k
 		var p := deg_to_rad(orbit_cam_pitch if portrait else orbit_cam_pitch - 10.0)
-		# landing (or lifting off): the camera follows the ship part of the way down, closer and lower, looking
-		# further down, so the ground swells toward you (eased with the drop; pulled back up the same way)
-		var ld := smoothstep(0.0, 1.0, _land_down()) if _land >= 0 else (1.0 if state == S.PORT and _landed else 0.0)
-		ob *= lerpf(1.0, 0.3, ld)
-		ou *= lerpf(1.0, 0.22, ld)
-		p += deg_to_rad(28.0) * ld
 		var ow := ship.position - f * ob + cu * ou
 		want = want.lerp(ow, o)
 		look = look.lerp(ow + (f * cos(p) - cu * sin(p)) * 30.0, o)
