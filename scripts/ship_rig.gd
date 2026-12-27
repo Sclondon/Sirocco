@@ -194,7 +194,7 @@ const HULLS := {
 			"Fin_*": [["turn", "turn", "span", 0.36], ["turn", "snap", "span", 0.9]],
 			"Bell_*": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.07, 0.07, 0)], ["slide", "power", Vector3(0, 0, 0.06)]],
 			"Gun": [["slide", "fire", Vector3(0, 0, -0.85)], ["slide", "recoil", Vector3(0, 0, 0.35)]],
-			"LegF_*": [["slide", "land", Vector3(0, -0.52, 0), 0.1, 0.9]],
+			"LegF_*": [["slide", "land", Vector3(0, -0.52, 0), 0.1, 0.9], ["swell", "land", Vector3(0, 0.8, 0), 0.3, 1.0]],
 			"LegB_*": [["slide", "land", Vector3(0, -0.52, 0), 0.2, 1.0]],
 		}},
 	# Sable: the tower comes apart in a fold, its four pillars standing off a turning violet heart, every slot lit; flying
