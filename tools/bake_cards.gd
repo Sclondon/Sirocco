@@ -1633,7 +1633,10 @@ func _symbol(p: Painter, part: String, layer: int) -> void:
 # ---------------------------------------------------------------- the four faction arcana (FactionPick)
 
 ## The faction cards for the choosing screen into their own picture (FactionPick.ARCANA_PATH), in full colour: each
-## faction's emblem grown into a scene in a pointed arch, its numeral, its name, and its trait's symbol.
+## faction's logo large in a pointed arch under the stars, its numeral, its name, and its trait's symbol. The logo is
+## the one the user approved (art/logos/logos_v1_sheet.jpeg), its shapes traced by tools/bake_logos.gd -- --scenes and
+## painted here in the card's colours (2026-12-26, the user: "Do the faction cards use our new art for the factions?").
+## The scenes drawn by hand before the logos were approved are _arc_scene_v1, kept, not baked.
 func _arcana_run() -> void:
 	var c := FactionPick.CARD
 	var sheet := Image.create(c.x * 2, c.y * 2, false, Image.FORMAT_RGBA8)
@@ -1646,6 +1649,7 @@ func _arcana_run() -> void:
 	for f in 4:
 		var card: Image = await _render(c.x, c.y, _arc_ground.bind(f))
 		var sc: Image = await _render(c.x, c.y, _arc_scene.bind(f))
+		_logo_scene(sc, f)
 		_keep_inside(sc, _arc_window(-1.5))
 		card.blend_rect(sc, Rect2i(Vector2i.ZERO, c), Vector2i.ZERO)
 		var fr: Image = await _render(c.x, c.y, _arc_frame.bind(f))
@@ -1816,8 +1820,68 @@ func _trait(p: Painter, f: int, c: Vector2, s: float, L: Color, a: Color) -> voi
 				p.draw_line(c + dir * 10.0, c + dir * (14.5 if k % 2 == 0 else 12.5), L, 1.6, true)
 
 
-## The faction's emblem grown into a scene (card texels; masked to the arch afterwards).
+const LOGO_BOX := Rect2(37, 96, 214, 236) # the room a logo fills in the arch, card texels: as large as fits, on its floor
+
+
+## The sky's stars behind the logo.
 func _arc_scene(p: Painter, f: int) -> void:
+	var L: Color = _arc_cols(f)[0]
+	rng.seed = 77 + f
+	for i in 40:
+		var q := Vector2(rng.randf_range(34, 254), rng.randf_range(66, 250))
+		p.draw_circle(q, rng.randf_range(0.5, 1.2), Color(L, rng.randf_range(0.3, 0.8)), true, -1.0, true)
+
+
+## Lays faction f's traced logo over img in the card's colours, with a little dark round it to clear the stars.
+func _logo_scene(img: Image, f: int) -> void:
+	var cl: Array = _arc_cols(f)
+	var L: Color = cl[0]
+	var d: Color = cl[1]
+	var a: Color = cl[2]
+	var pal: Array = [[L], [L, a.lerp(Color.WHITE, 0.4)], [d.lerp(L, 0.3), L, a], [d.lerp(L, 0.25), Color.WHITE.lerp(L, 0.25)]][f]
+	var map := Image.load_from_file(ProjectSettings.globalize_path("res://art/logos/scene_%d.png" % f))
+	var w := map.get_width()
+	var h := map.get_height()
+	var k := minf(LOGO_BOX.size.x / w, LOGO_BOX.size.y / h)
+	var pad := ceili(6.0 / k)
+	var src := Image.create(w + pad * 2, h + pad * 2, false, Image.FORMAT_RGBAF)
+	src.fill(Color(0, 0, 0, 0))
+	for y in h:
+		for x in w:
+			var i := roundi(map.get_pixel(x, y).r * 255.0 / 60.0) - 1
+			if i >= 0:
+				src.set_pixel(x + pad, y + pad, pal[mini(i, pal.size() - 1)])
+	for pass_ in 2: # (the sorted texels' stair steps smoothed out before it is made smaller)
+		var hard := src.duplicate() as Image
+		for y in range(1, src.get_height() - 1):
+			for x in range(1, src.get_width() - 1):
+				var sum := hard.get_pixel(x, y) * 4.0
+				sum += (hard.get_pixel(x - 1, y) + hard.get_pixel(x + 1, y) + hard.get_pixel(x, y - 1) + hard.get_pixel(x, y + 1)) * 2.0
+				sum += hard.get_pixel(x - 1, y - 1) + hard.get_pixel(x + 1, y - 1) + hard.get_pixel(x - 1, y + 1) + hard.get_pixel(x + 1, y + 1)
+				src.set_pixel(x, y, sum / 16.0)
+	src.resize(roundi(src.get_width() * k), roundi(src.get_height() * k), Image.INTERPOLATE_LANCZOS)
+	var soft := src.duplicate() as Image # (the same shape spread: the dark round it)
+	soft.resize(maxi(1, src.get_width() / 7), maxi(1, src.get_height() / 7), Image.INTERPOLATE_BILINEAR)
+	soft.resize(src.get_width(), src.get_height(), Image.INTERPOLATE_CUBIC)
+	var o := Vector2i(roundi(LOGO_BOX.get_center().x - src.get_width() * 0.5), roundi(LOGO_BOX.end.y + 6.0 - src.get_height()))
+	for y in src.get_height():
+		for x in src.get_width():
+			var q := o + Vector2i(x, y)
+			if not Rect2i(Vector2i.ZERO, img.get_size()).has_point(q):
+				continue
+			var c := src.get_pixel(x, y)
+			var al := clampf(c.a, 0.0, 1.0)
+			var under := img.get_pixelv(q)
+			under.a *= 1.0 - clampf(soft.get_pixel(x, y).a * 1.6, 0.0, 1.0)
+			if al > 0.004:
+				var top := Color(clampf(c.r / al, 0, 1), clampf(c.g / al, 0, 1), clampf(c.b / al, 0, 1), al)
+				img.set_pixelv(q, under.blend(top))
+			else:
+				img.set_pixelv(q, under)
+
+
+## Retired 2026-12-26: the faction's emblem as a scene drawn by hand, before the logos (card texels; masked afterwards).
+func _arc_scene_v1(p: Painter, f: int) -> void:
 	var cl: Array = _arc_cols(f)
 	var L: Color = cl[0]
 	var d: Color = cl[1]
