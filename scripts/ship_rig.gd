@@ -18,6 +18,8 @@ extends Node
 ##   "glow": [[[part, ...], base, {channel: gain, ...}], ...]  parts whose lit texels follow the ship (base: at rest)
 ##   "flare": [[part, Vector3 place in it, channel, colour, size m, from], ...]  a soft light that swells with the channel
 ##   "fight": true          a pirate flies it: its model with parts only while it fights (arm)
+##   "box": AABB            the box the game plays with (hits, beam, height over the ground, the house hulls' fit), in model
+##                          metres; left out: the resting model's own. For a model that replaces one of other proportions.
 ##   "moves": {part: [move, ...]} }
 ## A part "Fin_*" stands for Fin_R and Fin_L: write the move for the right one; the left one gets its mirror image, except on
 ## the odd channels (turn, snap), where both go the same way about (rudders). A move is one of
@@ -171,6 +173,7 @@ const HULLS := {
 	# Karst: the prow opens like a press in a fold, upper slabs up and lower ones down off a furnace; the two armoured
 	# collars lift on their hinges with power, the stacks rise lit; the great gun runs out between the slabs; belly fins steer
 	"house:karst": {"glb": "karst",
+		"box": AABB(Vector3(-1.7945, -2.0816, -7.5047), Vector3(3.5905, 4.1597, 15.0075)), # (the first model's: play is unchanged)
 		"bells": ["Bell_L", "Bell_R"],
 		"hide": {"LegF_*": "land", "LegB_*": "land", "VentGlow_*": "fold"},
 		"glow": [[["Bell_*"], 0.4, {"power": 1.5, "boost": 0.8}], [["VentGlow_*"], 0.0, {"fold": 2.4}],
@@ -191,6 +194,7 @@ const HULLS := {
 	# Sable: the tower comes apart in a fold, its four pillars standing off a turning violet heart, every slot lit; flying
 	# they slip past each other as it turns, the feet lean as rudders, the crown's spires breathe; it lands on splayed feet
 	"house:sable": {"glb": "sable",
+		"box": AABB(Vector3(-1.6433, -7.0024, -1.6446), Vector3(3.2862, 14.0038, 3.2917)), # (the first model's)
 		"bells": ["Bell_L", "Bell_R"],
 		"hide": {"VentGlow_*": "fold"},
 		"glow": [[["Bell_*"], 0.4, {"power": 1.5, "boost": 0.8}], [["Hull"], 0.85, {"power": 0.4, "fold": 1.6, "idle2": 0.35}],
@@ -210,6 +214,7 @@ const HULLS := {
 	# along its seams on a violet heart; flying, the cage leans into a turn while the ball looks ahead; a lens runs out of
 	# the bow port to fire; two feet under the standing ring
 	"house:astrel": {"glb": "astrel",
+		"box": AABB(Vector3(-6.2361, -6.5, -5.5674), Vector3(12.4722, 13.0, 11.1348)), # (the first model's)
 		"bells": ["Bell"],
 		"hide": {"LegF": "land", "LegB": "land"},
 		"glow": [[["Bell"], 0.4, {"power": 1.5, "boost": 0.8}], [["Hull"], 0.5, {"power": 0.3, "fold": 2.2}], [["Eye"], 0.7, {"fire": 1.8, "recoil": 1.0}]],
