@@ -572,6 +572,16 @@ func _frame_hull() -> void:
 		hf = clampf((vr.size.y * 0.8 - 40.0 * _s()) / maxf(vr.size.y, 1.0), 0.4, 1.0)
 	var dist := maxf(across / (tv * aspect) * 0.9, maxf(up, across * 0.45) / (tv * hf) * 1.05) # (fills the width between the arrows at its widest turn)
 	var pitch := deg_to_rad(16.0)
+	# (never so near that the longest hull leaves the view side on: its own half length, square to the pivot. A hull of many
+	# parts measures smaller across, turned, than the same hull in one mesh, and Karst ran off both edges)
+	var turned := _pivot.rotation.y
+	_pivot.rotation.y = 0.0
+	var own := _bounds(_model)
+	_pivot.rotation.y = turned
+	var c := _pivot.global_position
+	var half := maxf(maxf(own.end.x - c.x, c.x - own.position.x), maxf(own.end.z - c.z, c.z - own.position.z))
+	var near := minf(minf(own.size.x, own.size.z) * 0.5, half * 0.25) # (its side toward the camera is that much nearer)
+	dist = maxf(dist, half / (tv * aspect) * 1.04 + near)
 	_cam.position = Vector3(0, sin(pitch), cos(pitch)) * dist
 	_cam.look_at(Vector3.ZERO, Vector3.UP)
 	_cam.position -= _cam.global_basis.y * (1.0 - hf) * tv * dist

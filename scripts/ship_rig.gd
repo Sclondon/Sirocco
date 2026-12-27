@@ -17,7 +17,11 @@ extends Node
 ##   "hide": {part: channel}  parts not drawn while that channel is at rest (stowed legs, a glow behind closed plates)
 ##   "glow": [[[part, ...], base, {channel: gain, ...}], ...]  parts whose lit texels follow the ship (base: at rest)
 ##   "flare": [[part, Vector3 place in it, channel, colour, size m, from], ...]  a soft light that swells with the channel
+##   "muzzles": [Vector3, ...]  where your shots leave it (model metres, the guns run out; may be left out: the bow's corners)
 ##   "fight": true          a pirate flies it: its model with parts only while it fights (arm)
+##   "box": AABB            the box the game plays with (hits, beam, height over the ground, the house hulls' fit), in model
+##                          metres; left out: the resting model's own. For a model that replaces one of other proportions.
+##   "whole": true          one file only, its parts always there (the highliner)
 ##   "moves": {part: [move, ...]} }
 ## A part "Fin_*" stands for Fin_R and Fin_L: write the move for the right one; the left one gets its mirror image, except on
 ## the odd channels (turn, snap), where both go the same way about (rudders). A move is one of
@@ -26,6 +30,7 @@ extends Node
 ##   ["slide", channel, Vector3 metres, from, to]
 ##   ["swell", channel, Vector3 share, from, to]   grown by this share of its size
 ##   ["spin", channel, axis, radians a second]     goes on turning, faster with the channel
+##   ["whirl", channel, axis, radians a second]    the same, but home again when the channel rests (rings that must meet)
 ## from, to (may be left out): the part of the channel's way this move uses, eased: staggers parts that follow each other.
 ## A part may have any number of moves (they add up); its children ride with it.
 ## CHANNELS, each a damped spring, so any may run at once and none jumps:
@@ -35,7 +40,10 @@ extends Node
 ##   bay     0..1 while fighters are out or coming home
 ##   fire    0..1 while your guns fire                recoil  a kick at each shot (yours, or the pirate's it sits on)
 ##   attack  0..1 a pirate in a fight: 0.35 with you in reach, 1 on its run at you
+##   apart   0..1 folding, and on until every whirl of the ship is home again (what must keep clear of them)
 ##   idle, idle2  0..1 slow breathing out of step with each other, still in a fold      on  always 1 (steady spins)
+##   open, way, burn_f, burn_b  a highliner's: 1 its mouths open; 1 on its way; the engines at its bow and stern
+##   near, ajar, shut          and what of it is drawn: near by; the shutters moving; shut
 ## Code-driven, not clips, because all of it answers the player live (Claude's pick; numbers too).
 
 static var old := "--old-ships" in OS.get_cmdline_user_args()
@@ -166,13 +174,325 @@ const HULLS := {
 			"LegF_*": [["slide", "land", Vector3(0, -0.52, 0), 0.1, 0.9]],
 			"LegB_*": [["slide", "land", Vector3(0, -0.52, 0), 0.2, 1.0]],
 		}},
+	# ---- the great houses Karst, Sable and Astrel (rebuilt 2026-12-26; "house:<model>", their files beside the hulls') ----
+	# Karst: the prow opens like a press in a fold, upper slabs up and lower ones down off a furnace; the two armoured
+	# collars lift on their hinges with power, the stacks rise lit; the great gun runs out between the slabs; belly fins steer
+	"house:karst": {"glb": "karst",
+		"box": AABB(Vector3(-1.7945, -2.0816, -7.5047), Vector3(3.5905, 4.1597, 15.0075)), # (the first model's: play is unchanged)
+		"bells": ["Bell_L", "Bell_R"],
+		"hide": {"LegF_*": "land", "LegB_*": "land", "VentGlow_*": "fold"},
+		"muzzles": [Vector3(0, 0, -8.1)],
+		"glow": [[["Bell_*"], 0.4, {"power": 1.5, "boost": 0.8}], [["VentGlow_*"], 0.0, {"fold": 2.4}],
+			[["Hull"], 0.8, {"power": 0.5, "fold": 1.2, "idle": 0.15}], [["Stack_*"], 0.6, {"power": 0.5, "fold": 2.0}]],
+		"flare": [["Stack_R", Vector3(0, 0.62, 0), "fold", Color(1.0, 0.24, 0.05), 1.3, 0.3], ["Stack_L", Vector3(0, 0.62, 0), "fold", Color(1.0, 0.24, 0.05), 1.3, 0.3]],
+		"moves": {
+			"Upper_*": [["slide", "fold", Vector3(0.17, 0.3, 0)], ["turn", "fold", Vector3.BACK, -0.07], ["slide", "snap", Vector3(-0.04, 0, 0)]],
+			"Lower_*": [["slide", "fold", Vector3(0.09, -0.2, 0), 0.15, 1.0]],
+			"CowlA_*": [["turn", "power", Vector3.BACK, 0.06], ["turn", "fold", Vector3.BACK, 0.27], ["turn", "land", Vector3.BACK, 0.2, 0.3, 1.0]],
+			"CowlB_*": [["turn", "power", Vector3.BACK, 0.06], ["turn", "fold", Vector3.BACK, 0.27, 0.25, 1.0], ["turn", "turn", Vector3.BACK, 0.08]],
+			"Stack_*": [["slide", "fold", Vector3(0, 0.4, 0), 0.2, 1.0], ["slide", "idle", Vector3(0, 0.015, 0)], ["slide", "land", Vector3(0, -0.3, 0), 0.0, 0.6]],
+			"Fin_*": [["turn", "turn", "span", 0.36], ["turn", "snap", "span", 0.9]],
+			"Bell_*": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.07, 0.07, 0)], ["slide", "power", Vector3(0, 0, 0.06)]],
+			"Gun": [["slide", "fire", Vector3(0, 0, -0.85)], ["slide", "recoil", Vector3(0, 0, 0.35)]],
+			"LegF_*": [["slide", "land", Vector3(0, -0.52, 0), 0.1, 0.9], ["swell", "land", Vector3(0, 0.8, 0), 0.3, 1.0]],
+			"LegB_*": [["slide", "land", Vector3(0, -0.52, 0), 0.2, 1.0]],
+		}},
+	# Sable: the tower comes apart in a fold, its four pillars standing off a turning violet heart, every slot lit; flying
+	# they slip past each other as it turns, the feet lean as rudders, the crown's spires breathe; it lands on splayed feet
+	"house:sable": {"glb": "sable",
+		"box": AABB(Vector3(-1.6433, -7.0024, -1.6446), Vector3(3.2862, 14.0038, 3.2917)), # (the first model's)
+		"bells": ["Bell_L", "Bell_R"],
+		"hide": {"VentGlow_*": "fold"},
+		"muzzles": [Vector3(1.5, 0, -1.85), Vector3(-1.5, 0, -1.85)],
+		"glow": [[["Bell_*"], 0.4, {"power": 1.5, "boost": 0.8}], [["Hull"], 1.7, {"power": 0.4, "fold": 2.6, "idle2": 0.4}],
+			[["VentGlow_*"], 0.0, {"fold": 2.2}], [["Heart"], 0.6, {"fold": 2.0}]],
+		"moves": {
+			"PilF_*": [["slide", "fold", Vector3(0.34, 0.12, -0.34)], ["slide", "turn", Vector3(0, 0.13, 0)], ["slide", "idle", Vector3(0, 0.05, 0)], ["slide", "snap", Vector3(-0.07, 0, 0)]],
+			"PilB_*": [["slide", "fold", Vector3(0.34, -0.12, 0.34), 0.12, 1.0], ["slide", "turn", Vector3(0, 0.13, 0)], ["slide", "idle2", Vector3(0, 0.05, 0)], ["slide", "snap", Vector3(-0.07, 0, 0)]],
+			"FootF_*": [["turn", "turn", Vector3.BACK, 0.05], ["turn", "fold", Vector3(1, 0, 1), 0.1, 0.3, 1.0], ["turn", "land", Vector3(1, 0, 1), 0.2]],
+			"FootB_*": [["turn", "turn", Vector3.BACK, 0.05], ["turn", "power", Vector3(-1, 0, 1), 0.03], ["turn", "fold", Vector3(-1, 0, 1), 0.1, 0.3, 1.0], ["turn", "land", Vector3(-1, 0, 1), 0.2]],
+			"SpireF_*": [["slide", "idle2", Vector3(0, 0.05, 0)], ["slide", "fold", Vector3(0, 0.3, 0), 0.4, 1.0], ["slide", "land", Vector3(0, -0.35, 0)]],
+			"SpireB_*": [["slide", "idle", Vector3(0, 0.05, 0)], ["slide", "fold", Vector3(0, 0.3, 0), 0.4, 1.0], ["slide", "land", Vector3(0, -0.35, 0)]],
+			"Lance_*": [["slide", "fire", Vector3(0.13, 0, -0.42)], ["slide", "recoil", Vector3(-0.05, 0, 0.16)]],
+			"Bell_*": [["turn", "turn", Vector3.UP, 0.15], ["swell", "power", Vector3(0.06, 0.06, 0)]],
+			"Heart": [["spin", "on", Vector3.UP, 0.25], ["spin", "fold", Vector3.UP, 3.0]],
+		}},
+	# Astrel: in a fold the joints let go, the two inner rings draw in and all three tumble round the ball, which comes open
+	# along its seams on a violet heart; flying, the cage leans into a turn while the ball looks ahead; a lens runs out of
+	# the bow port to fire; two feet under the standing ring
+	"house:astrel": {"glb": "astrel",
+		"box": AABB(Vector3(-6.2361, -6.5, -5.5674), Vector3(12.4722, 13.0, 11.1348)), # (the first model's)
+		"bells": ["Bell"],
+		"hide": {"LegF": "land", "LegB": "land"},
+		"muzzles": [Vector3(0, 0, -3.45)],
+		"glow": [[["Bell"], 0.4, {"power": 1.5, "boost": 0.8}], [["Hull"], 0.5, {"power": 0.3, "fold": 2.2}], [["Eye"], 0.7, {"fire": 5.0, "recoil": 3.0}]],
+		"flare": [["Eye", Vector3(0, 0, -2.6), "fire", Color(0.55, 0.42, 1.0), 1.6, 0.2]],
+		"moves": {
+			"RingA": [["whirl", "fold", Vector3.BACK, 1.7, 0.55, 1.0], ["turn", "turn", Vector3(0, 0.35, 1), -0.24], ["turn", "idle", Vector3(1, 0, 0.4), 0.025]],
+			"RingB": [["swell", "apart", Vector3(-0.14, -0.14, -0.14), 0.0, 0.55], ["whirl", "fold", Vector3.UP, -2.2, 0.55, 1.0], ["turn", "turn", Vector3(0, 0.35, 1), -0.24], ["turn", "idle", Vector3(1, 0, 0.4), 0.025]],
+			"RingC": [["swell", "apart", Vector3(-0.19, -0.19, -0.19), 0.0, 0.55], ["whirl", "fold", Vector3.RIGHT, 2.8, 0.55, 1.0], ["turn", "turn", Vector3(0, 0.35, 1), -0.24], ["turn", "idle", Vector3(1, 0, 0.4), 0.025]],
+			"OctTF_*": [["slide", "fold", Vector3(0.2, 0.2, -0.2), 0.3, 1.0], ["slide", "fire", Vector3(0.05, 0.05, 0)]],
+			"OctUF_*": [["slide", "fold", Vector3(0.2, -0.2, -0.2), 0.3, 1.0], ["slide", "fire", Vector3(0.05, -0.05, 0)]],
+			"OctTB_*": [["slide", "fold", Vector3(0.2, 0.2, 0.2), 0.3, 1.0]],
+			"OctUB_*": [["slide", "fold", Vector3(0.2, -0.2, 0.2), 0.3, 1.0]],
+			"Eye": [["slide", "fire", Vector3(0, 0, -0.75)], ["slide", "recoil", Vector3(0, 0, 0.35)]],
+			"Bell": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.07, 0.07, 0)], ["slide", "power", Vector3(0, 0, 0.05)]],
+			"LegF": [["slide", "land", Vector3(0, -0.7, 0), 0.1, 0.9]],
+			"LegB": [["slide", "land", Vector3(0, -0.7, 0), 0.2, 1.0]],
+		}},
+	# ---- end of Karst, Sable and Astrel ----
+	# ---- Corith, the Emperor's, and the highliner ----
+	# Corith, the Emperor's (ships-others: Corith, the highliner): seen with its parts only while a patrol of his fights you.
+	# The towers' tops rise off lit necks, bow first, twin guns run out of the two bow towers' doors, the wheel in its
+	# gallery spins up and the ring under the wall comes down; that ring leans into a turn, the wheel always creeps round
+	"house:corith": {"glb": "corith", "fight": true,
+		"bells": ["Bell_L", "Bell_R"],
+		"glow": [[["Bell_*"], 0.5, {"power": 1.4}], [["Drum"], 0.7, {"attack": 1.6, "recoil": 0.8}], [["Skirt"], 0.15, {"attack": 1.6}]],
+		"flare": [["Hull", Vector3(0, -0.4, 0), "attack", Color(1.0, 0.78, 0.4), 8.5, 0.2]],
+		"moves": {
+			"CapF": [["slide", "attack", Vector3(0, 0.40, 0), 0.0, 0.6], ["slide", "idle", Vector3(0, 0.03, 0)], ["slide", "recoil", Vector3(0, 0.06, 0)]],
+			"CapM": [["slide", "attack", Vector3(0, 0.40, 0), 0.2, 0.8], ["slide", "idle2", Vector3(0, 0.03, 0)]],
+			"CapB": [["slide", "attack", Vector3(0, 0.40, 0), 0.4, 1.0], ["slide", "idle", Vector3(0, 0.03, 0)]],
+			"Gun_*": [["slide", "attack", Vector3(0.23, 0, -0.71), 0.3, 1.0], ["slide", "recoil", Vector3(-0.06, 0, 0.2)]],
+			"Drum": [["spin", "on", Vector3.UP, 0.12], ["spin", "attack", Vector3.UP, 1.4]],
+			"Skirt": [["slide", "attack", Vector3(0, -0.34, 0)], ["turn", "turn", Vector3.BACK, 0.05], ["turn", "power", Vector3.RIGHT, 0.02]],
+			"Bell_*": [["turn", "turn", Vector3.UP, 0.19], ["swell", "power", Vector3(0.06, 0.06, 0)]],
+		}},
+	# the highliner (Gates.tube, not a ship you fly): shutters close both mouths while it is on its way, sliding out of the
+	# walls; the wheels in its wide gaps turn and light up; the engines burn at the end it flies away from. Built shut
+	"spacing_guild": {"glb": "highliner", "whole": true,
+		# (drawn: the hull; near, the wheels; the shutters as one when shut, singly only as they move; the fires near by.
+		# Parked: 2 draws near, 1 far. On its way: 4 near, 2 far)
+		"hide": {"Belt": "near", "DoorF0": "ajar", "DoorF1": "ajar", "DoorF2": "ajar", "DoorF3": "ajar", "DoorB0": "ajar", "DoorB1": "ajar",
+			"DoorB2": "ajar", "DoorB3": "ajar", "Doors": "shut", "FireB": "burn_b", "FireF": "burn_f"},
+		"glow": [[["Belt"], 0.55, {"way": 1.5}], [["FireB"], 0.0, {"burn_b": 2.4}], [["FireF"], 0.0, {"burn_f": 2.4}]],
+		"moves": {
+			"DoorF0": [["slide", "open", Vector3(2.42, 0, 0), 0.0, 0.75]],
+			"DoorF1": [["slide", "open", Vector3(0, 2.42, 0), 0.25, 1.0]],
+			"DoorF2": [["slide", "open", Vector3(-2.42, 0, 0), 0.0, 0.75]],
+			"DoorF3": [["slide", "open", Vector3(0, -2.42, 0), 0.25, 1.0]],
+			"DoorB0": [["slide", "open", Vector3(2.42, 0, 0), 0.0, 0.75]],
+			"DoorB1": [["slide", "open", Vector3(0, 2.42, 0), 0.25, 1.0]],
+			"DoorB2": [["slide", "open", Vector3(-2.42, 0, 0), 0.0, 0.75]],
+			"DoorB3": [["slide", "open", Vector3(0, -2.42, 0), 0.25, 1.0]],
+			"Belt": [["spin", "on", Vector3.BACK, -0.09], ["spin", "way", Vector3.BACK, -0.5]],
+		}},
+	# ---- end of Corith and the highliner ----
+	# ---- house ships Ossuren, Rusk, Solenne (2026-12-26)
+	# Ossuren's crescent: its ribs breathe, and in a fold the cage opens over a gold light while the horns run out and close in;
+	# the horns steer, two guns run out under the back plates, three legs
+	"house:ossuren": {"glb": "ossuren",
+		"box": AABB(Vector3(-7.4976, -0.9926, -3.5348), Vector3(14.9937, 1.988, 7.069)), # (the first model's)
+		"bells": ["Bell_L", "Bell_R", "BellC"],
+		"hide": {"Leg_C": "land", "Leg_*": "land", "VentGlow": "fold"},
+		"muzzles": [Vector3(4.55, 0, -1.8), Vector3(-4.55, 0, -1.8)],
+		"glow": [[["Bell_*", "BellC"], 0.4, {"power": 1.5, "boost": 0.8}], [["VentGlow"], 0.0, {"fold": 2.4}], [["Hull"], 0.9, {"idle": 0.35, "fold": 1.0}]],
+		"moves": {
+			"Rib0": [["turn", "fold", Vector3.RIGHT, 0.62, 0.0, 0.7], ["turn", "idle", Vector3.RIGHT, 0.035]],
+			"RibA_*": [["turn", "fold", Vector3(0.98, 0, -0.17), 0.60, 0.1, 0.8], ["turn", "idle", Vector3(0.98, 0, -0.17), 0.03]],
+			"RibB_*": [["turn", "fold", Vector3(0.95, 0, -0.31), 0.55, 0.2, 0.9], ["turn", "idle2", Vector3(0.95, 0, -0.31), 0.03]],
+			"RibC_*": [["turn", "fold", Vector3(0.90, 0, -0.44), 0.48, 0.3, 1.0], ["turn", "idle2", Vector3(0.90, 0, -0.44), 0.02]],
+			"Horn_*": [["slide", "fold", Vector3(0.22, 0, -0.34)], ["turn", "fold", Vector3.UP, 0.20], ["turn", "turn", Vector3.UP, -0.12], ["turn", "snap", Vector3.UP, 0.35],
+				["slide", "recoil", Vector3(-0.03, 0, 0.05)]],
+			"Dorsal_*": [["turn", "fold", Vector3(0.75, 0, 0.66), -0.16, 0.1, 1.0], ["turn", "land", Vector3(0.75, 0, 0.66), -0.10, 0.0, 0.5]],
+			"Gun_*": [["slide", "fire", Vector3(0, 0, -1.45)], ["slide", "recoil", Vector3(0, 0, 0.16)]],
+			"Bell_*": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)], ["slide", "power", Vector3(0, 0, 0.05)]],
+			"BellC": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)], ["slide", "power", Vector3(0, 0, 0.05)]],
+			"Leg_C": [["slide", "land", Vector3(0, -0.59, 0), 0.2, 1.0]],
+			"Leg_*": [["slide", "land", Vector3(0, -0.75, 0), 0.2, 1.0]],
+		}},
+	# Rusk's hauler: its eight ball tanks swivel their vents to steer and drift off the furnace in a fold, when the front drum's
+	# shells part too; firing, the round hatch slides open and a rotary gun runs out; four long legs
+	"house:rusk": {"glb": "rusk",
+		"box": AABB(Vector3(-3.7598, -3.8936, -7.4951), Vector3(7.5141, 7.7602, 15.011)), # (the first model's)
+		"bells": ["Bell_L", "Bell_R", "BellU", "BellD"],
+		"hide": {"LegF_*": "land", "LegB_*": "land", "VentGlow": "fold"},
+		"glow": [[["Bell_*", "BellU", "BellD"], 0.35, {"power": 1.5, "boost": 0.8}], [["VentGlow"], 0.0, {"fold": 2.0}],
+			[["Core"], 0.9, {"power": 0.5, "idle": 0.25, "fold": 1.4}]],
+		"muzzles": [Vector3(0, 0, -7.7)],
+		"flare": [["Hull", Vector3(0, 0, -7.0), "fire", Color(1.0, 0.42, 0.12), 2.2, 0.3]],
+		"moves": {
+			"ShellU": [["slide", "fold", Vector3(0, 0.34, 0.0)]],
+			"ShellD": [["slide", "fold", Vector3(0, -0.34, 0.0)]],
+			"TankA_*": [["slide", "fold", Vector3(0.36, 0.26, -0.10), 0.0, 0.8], ["turn", "turn", Vector3.UP, 0.55], ["turn", "snap", Vector3.UP, 1.3], ["turn", "idle", Vector3.UP, 0.08]],
+			"TankB_*": [["slide", "fold", Vector3(0.36, -0.26, -0.10), 0.1, 0.9], ["turn", "turn", Vector3.UP, 0.55], ["turn", "snap", Vector3.UP, 1.3], ["turn", "idle2", Vector3.UP, 0.08]],
+			"TankC_*": [["slide", "fold", Vector3(0.34, 0.24, 0.14), 0.1, 0.9], ["turn", "turn", Vector3.UP, -0.45], ["turn", "snap", Vector3.UP, 1.3], ["turn", "idle2", Vector3.UP, -0.08]],
+			"TankD_*": [["slide", "fold", Vector3(0.34, -0.24, 0.14), 0.2, 1.0], ["turn", "turn", Vector3.UP, -0.45], ["turn", "snap", Vector3.UP, 1.3], ["turn", "idle", Vector3.UP, -0.08]],
+			"Door_*": [["slide", "fire", Vector3(0.80, 0, 0), 0.0, 0.5]],
+			"Barrel": [["slide", "fire", Vector3(0, 0, -1.15), 0.3, 1.0], ["slide", "recoil", Vector3(0, 0, 0.14)], ["spin", "fire", Vector3.BACK, 24.0]],
+			"Bell_*": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)]],
+			"BellU": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)]],
+			"BellD": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)]],
+			"LegF_*": [["slide", "land", Vector3(0, -2.45, 0), 0.1, 0.9]],
+			"LegB_*": [["slide", "land", Vector3(0, -2.45, 0), 0.2, 1.0]],
+		}},
+	# Solenne's crown: its fourteen petals dip and lift to steer and close up from the nose in a fold, when the split tower parts
+	# on its light; a lance runs out between the first two petals; it lands on the tower's foot, four prongs spread
+	"house:solenne": {"glb": "solenne",
+		"box": AABB(Vector3(-6.0042, -3.9663, -5.9828), Vector3(12.0033, 7.9372, 11.9705)), # (the first model's)
+		"bells": ["Petal7_L", "Petal7_R"],
+		"muzzles": [Vector3(0, 0, -6.4)],
+		"glow": [[["Core"], 0.9, {"idle": 0.2, "power": 0.3, "fold": 1.5}]],
+		"moves": {
+			"Petal1_*": [["turn", "fold", Vector3(0.975, 0, 0.223), 0.78, 0.00, 0.65], ["turn", "turn", Vector3(0.975, 0, 0.223), -0.062], ["turn", "snap", Vector3(0.975, 0, 0.223), 0.22], ["turn", "idle", Vector3(0.975, 0, 0.223), 0.02]],
+			"Petal2_*": [["turn", "fold", Vector3(0.782, 0, 0.623), 0.72, 0.05, 0.70], ["turn", "turn", Vector3(0.782, 0, 0.623), -0.102], ["turn", "snap", Vector3(0.782, 0, 0.623), 0.34], ["turn", "idle2", Vector3(0.782, 0, 0.623), 0.02]],
+			"Petal3_*": [["turn", "fold", Vector3(0.434, 0, 0.901), 0.64, 0.10, 0.75], ["turn", "turn", Vector3(0.434, 0, 0.901), -0.130], ["turn", "snap", Vector3(0.434, 0, 0.901), 0.42], ["turn", "idle", Vector3(0.434, 0, 0.901), 0.02]],
+			"Petal4_*": [["turn", "fold", Vector3(0.000, 0, 1.000), 0.52, 0.15, 0.80], ["turn", "turn", Vector3(0.000, 0, 1.000), -0.140], ["turn", "snap", Vector3(0.000, 0, 1.000), 0.45], ["turn", "idle2", Vector3(0.000, 0, 1.000), 0.02]],
+			"Petal5_*": [["turn", "fold", Vector3(-0.434, 0, 0.901), 0.38, 0.20, 0.85], ["turn", "turn", Vector3(-0.434, 0, 0.901), -0.130], ["turn", "snap", Vector3(-0.434, 0, 0.901), 0.42], ["turn", "idle", Vector3(-0.434, 0, 0.901), 0.02]],
+			"Petal6_*": [["turn", "fold", Vector3(-0.782, 0, 0.623), 0.24, 0.25, 0.90], ["turn", "turn", Vector3(-0.782, 0, 0.623), -0.102], ["turn", "snap", Vector3(-0.782, 0, 0.623), 0.34], ["turn", "idle2", Vector3(-0.782, 0, 0.623), 0.02]],
+			"Petal7_*": [["turn", "fold", Vector3(-0.975, 0, 0.223), 0.06, 0.30, 0.95], ["turn", "turn", Vector3(-0.975, 0, 0.223), -0.062], ["turn", "snap", Vector3(-0.975, 0, 0.223), 0.22], ["turn", "idle", Vector3(-0.975, 0, 0.223), 0.02]],
+			"Tower_*": [["slide", "fold", Vector3(0.15, 0.12, 0)]],
+			"FootF_*": [["slide", "fold", Vector3(0.10, -0.12, -0.10)], ["turn", "land", Vector3(0.707, 0, 0.707), 0.20, 0.1, 1.0]],
+			"FootB_*": [["slide", "fold", Vector3(0.10, -0.12, 0.10)], ["turn", "land", Vector3(-0.707, 0, 0.707), 0.20, 0.1, 1.0]],
+			"Gun": [["slide", "fire", Vector3(0, 0, -2.7)], ["slide", "recoil", Vector3(0, 0, 0.25)]],
+		}},
+	# ---- (end of Ossuren, Rusk, Solenne)
+	# ---- the house ships Vael, Rhime and Lirr (2026-12-26)
+	# Vael: a fold opens it like a beetle, the wing cases lifting off the lit core, the nose and the chin parting; the tail is
+	# its rudder and swings whole, its two halves gaping in a fold; guns out of the gap; it stands on three pebbles
+	"house:vael": {"glb": "vael",
+		"bells": ["Bell"],
+		"muzzles": [Vector3(1.67, -0.41, -3.94), Vector3(-1.67, -0.41, -3.94)],
+		"box": AABB(Vector3(-1.6271, -1.2666, -7.0072), Vector3(3.2527, 2.5372, 14.0098)), # (the first model's: the belly hangs 0.6 m under it)
+		"hide": {},
+		"glow": [[["Bell"], 0.5, {"power": 1.4, "boost": 0.8}], [["Hull", "Tail"], 1.3, {"power": 0.4, "fold": 1.3, "idle": 0.2, "recoil": 0.3}]],
+		"moves": {
+			"Nose": [["slide", "fold", Vector3(0, 0.12, -0.3)], ["turn", "fold", Vector3.RIGHT, 0.05]],
+			"Chin": [["turn", "fold", Vector3.RIGHT, -0.08], ["slide", "fold", Vector3(0, -0.06, -0.2)], ["turn", "land", Vector3.RIGHT, -0.1, 0.4, 1.0], ["turn", "idle", Vector3.RIGHT, -0.006]],
+			"Case_*": [["turn", "fold", Vector3.BACK, 0.5, 0.1, 1.0], ["turn", "fold", Vector3.UP, 0.13], ["slide", "fold", Vector3(0.16, 0.1, 0.05)],
+				["slide", "snap", Vector3(-0.12, 0, 0)], ["slide", "idle", Vector3(0.012, 0.008, 0)]],
+			"Tail": [["turn", "turn", Vector3.UP, 0.1], ["turn", "snap", Vector3.UP, 0.2], ["turn", "idle2", Vector3.UP, 0.012]],
+			"TailUp": [["turn", "fold", Vector3.RIGHT, -0.07, 0.2, 1.0], ["turn", "power", Vector3.RIGHT, -0.012]],
+			"TailLo": [["turn", "fold", Vector3.RIGHT, 0.08, 0.2, 1.0], ["turn", "power", Vector3.RIGHT, 0.014], ["turn", "land", Vector3.RIGHT, 0.05]],
+			"Bell": [["turn", "turn", Vector3.UP, 0.1], ["swell", "power", Vector3(0.08, 0.08, 0)], ["slide", "power", Vector3(0, 0, 0.06)]],
+			"Gun_*": [["slide", "fire", Vector3(0.3, 0, -0.5)], ["slide", "recoil", Vector3(0, 0, 0.22)]],
+			"Foot_F": [["slide", "land", Vector3(0, -0.69, 0), 0.1, 0.9]],
+			"Foot_*": [["slide", "land", Vector3(0, -0.46, 0), 0.2, 1.0]],
+		}},
+	# Rhime: the four bow slabs break apart on the light in a fold; the side decks bank it, the bridge is a turret looking where
+	# it turns, its two prongs the guns; slow and heavy, four legs
+	"house:rhime": {"glb": "rhime",
+		"bells": ["Bell_L", "Bell_R"],
+		"muzzles": [Vector3(0.31, 1.78, -0.35), Vector3(-0.31, 1.78, -0.35)],
+		"hide": {"LegF_*": "land", "LegB_*": "land", "VentGlow": "fold"},
+		"glow": [[["Bell_*"], 0.45, {"power": 1.4, "boost": 0.8}], [["VentGlow"], 0.0, {"fold": 2.0}], [["Hull"], 1.1, {"power": 0.3, "fold": 0.9, "idle": 0.15}],
+			[["Prongs"], 0.8, {"fire": 1.4, "recoil": 1.2}]],
+		"moves": {
+			"Top_*": [["slide", "fold", Vector3(0.36, 0.22, -0.2)], ["turn", "fold", Vector3.UP, -0.03], ["slide", "snap", Vector3(-0.05, 0, 0)]],
+			"Keel_*": [["slide", "fold", Vector3(0.32, -0.24, -0.08), 0.15, 1.0], ["turn", "fold", Vector3.UP, -0.045, 0.15, 1.0]],
+			"Wing_*": [["turn", "turn", Vector3.BACK, 0.09], ["turn", "snap", Vector3.BACK, 0.2], ["turn", "fold", Vector3.BACK, 0.16], ["turn", "land", Vector3.BACK, -0.06], ["turn", "idle", Vector3.BACK, 0.008]],
+			"TailU_*": [["slide", "fold", Vector3(0.12, 0.06, 0.22)], ["turn", "turn", Vector3.UP, 0.03]],
+			"Bridge": [["turn", "turn", Vector3.UP, -0.42], ["turn", "idle2", Vector3.UP, 0.05]],
+			"Prongs": [["slide", "fire", Vector3(0, 0, -0.42)], ["slide", "recoil", Vector3(0, 0, 0.3)]],
+			"Bell_*": [["turn", "turn", Vector3.UP, 0.15], ["swell", "power", Vector3(0.05, 0.05, 0)], ["slide", "power", Vector3(0, 0, 0.07)]],
+			"LegF_*": [["slide", "land", Vector3(0, -1.06, 0), 0.1, 0.9]],
+			"LegB_*": [["slide", "land", Vector3(0, -1.42, 0), 0.2, 1.0]],
+		}},
+	# Lirr: in a fold the four crystals rise out of their cradles and blaze, front to back, and the copper ribs lift like gills;
+	# the ribs and the stern's flaps steer, the domes lift off a lance each while it fires
+	"house:lirr": {"glb": "lirr",
+		"bells": ["Bell_L", "Bell_R", "BellC"],
+		"muzzles": [Vector3(1.84, 0.3, -0.6), Vector3(-1.84, 0.3, -0.6)],
+		"hide": {"LegF_*": "land", "LegB_*": "land"},
+		"glow": [[["Bell_*", "BellC"], 0.5, {"power": 1.4, "boost": 0.8}], [["CrysA", "CrysB"], 0.4, {"fold": 1.6, "fire": 0.6, "recoil": 0.9, "idle": 0.35}],
+			[["CrysC", "CrysD"], 0.4, {"fold": 1.6, "power": 0.3, "idle2": 0.35}], [["Gun_*"], 0.6, {"recoil": 2.5}]],
+		"moves": {
+			"CrysA": [["slide", "fold", Vector3(0, 0.3, -0.12), 0.0, 0.7], ["slide", "recoil", Vector3(0, 0, 0.12)]],
+			"CrysB": [["slide", "fold", Vector3(0, 0.32, 0), 0.12, 0.82], ["slide", "idle", Vector3(0, 0.02, 0)]],
+			"CrysC": [["slide", "fold", Vector3(0, 0.36, 0), 0.24, 0.94], ["slide", "idle2", Vector3(0, 0.02, 0)]],
+			"CrysD": [["slide", "fold", Vector3(0, 0.26, 0.05), 0.3, 1.0]],
+			"Ribs_*": [["turn", "fold", Vector3.BACK, 0.2, 0.1, 1.0], ["turn", "turn", Vector3.BACK, 0.07], ["turn", "snap", Vector3.BACK, 0.22], ["turn", "power", Vector3.BACK, 0.03]],
+			"RibsB_*": [["turn", "fold", Vector3.BACK, 0.16, 0.25, 1.0], ["turn", "idle", Vector3.BACK, 0.012]],
+			"Bow_*": [["slide", "fold", Vector3(0.1, 0.04, -0.14)]],
+			"BowLo_*": [["slide", "fold", Vector3(0.12, -0.1, -0.06), 0.1, 1.0]],
+			"Flap_*": [["turn", "turn", Vector3(0.0, 0.0, 1.0), -0.07], ["turn", "land", Vector3.BACK, 0.12], ["turn", "fold", Vector3.BACK, 0.1]],
+			"Dome_*": [["turn", "fire", Vector3.RIGHT, 0.28], ["slide", "fire", Vector3(0, 0.14, 0.06)], ["turn", "recoil", Vector3.RIGHT, 0.05]],
+			"Gun_*": [["slide", "fire", Vector3(0, 0.05, -0.75)], ["slide", "recoil", Vector3(0, 0, 0.3)]],
+			"Bell_*": [["turn", "turn", Vector3.UP, 0.16], ["swell", "power", Vector3(0.05, 0.05, 0)], ["slide", "power", Vector3(0, 0, 0.06)]],
+			"BellC": [["turn", "turn", Vector3.UP, 0.16], ["swell", "power", Vector3(0.05, 0.05, 0)], ["slide", "power", Vector3(0, 0, 0.06)]],
+			"LegF_*": [["slide", "land", Vector3(0, -1.0, 0), 0.1, 0.9]],
+			"LegB_*": [["slide", "land", Vector3(0, -1.24, 0), 0.2, 1.0]],
+		}},
+	# ---- (end of Vael, Rhime and Lirr)
+	# ---- the house ships Nacre, Verdane and Aurelline
+	# Nacre: in a fold the coils on its flanks stand out turn by turn, winding as they go, off the lit drum inside; the gills down
+	# the prow ripple with it and lean into a turn, the prow's two slabs part on its throat, which lights when it fires
+	"house:nacre": {"glb": "nacre",
+		"box": AABB(Vector3(-4.177, -3.535, -7.515), Vector3(8.337, 7.061, 15.021)), # (the first model's: play is unchanged)
+		"muzzles": [Vector3(0, 0, -7.6)],
+		"bells": ["Bell_L", "Bell_R", "Bell_C"],
+		"hide": {"LegF": "land", "LegB_*": "land"},
+		"glow": [[["Bell_*", "Bell_C"], 0.5, {"power": 1.4, "boost": 0.8}], [["Whorl_*", "Coil_*", "Hub_*"], 0.85, {"fold": 1.0, "idle": 0.25}],
+			[["Throat"], 0.6, {"fold": 1.5, "fire": 2.4, "idle2": 0.3}]],
+		"flare": [["Throat", Vector3(0, 0, -1.25), "fire", Color(1.0, 0.35, 0.6), 2.6, 0.1]],
+		"moves": {
+			"Whorl_*": [["slide", "fold", Vector3(0.62, 0, 0)], ["turn", "fold", Vector3.RIGHT, 0.2], ["slide", "idle", Vector3(0.05, 0, 0)]],
+			"Coil_*": [["slide", "fold", Vector3(0.5, 0, 0), 0.15, 1.0], ["turn", "fold", Vector3.RIGHT, 0.3, 0.1, 1.0], ["slide", "idle", Vector3(0.04, 0, 0)]],
+			"Hub_*": [["slide", "fold", Vector3(0.36, 0, 0), 0.3, 1.0], ["turn", "fold", Vector3.RIGHT, 0.5, 0.2, 1.0], ["slide", "idle", Vector3(0.03, 0, 0)]],
+			"GillA_*": [["slide", "fold", Vector3(0.34, 0, 0.1), 0.0, 0.7], ["slide", "turn", Vector3(0.12, 0, 0)], ["slide", "idle", Vector3(0.03, 0, 0)]],
+			"GillB_*": [["slide", "fold", Vector3(0.34, 0, 0.1), 0.3, 1.0], ["slide", "turn", Vector3(0.12, 0, 0)], ["slide", "idle2", Vector3(0.03, 0, 0)]],
+			"JawU": [["turn", "fold", Vector3.RIGHT, 0.10], ["turn", "fire", Vector3.RIGHT, 0.06], ["turn", "recoil", Vector3.RIGHT, 0.05]],
+			"JawD": [["turn", "fold", Vector3.RIGHT, -0.10], ["turn", "fire", Vector3.RIGHT, -0.06], ["turn", "recoil", Vector3.RIGHT, -0.05]],
+			"Throat": [["slide", "fire", Vector3(0, 0, -0.3)], ["slide", "recoil", Vector3(0, 0, 0.2)]],
+			"VaneU_*": [["turn", "turn", Vector3.RIGHT, 0.12], ["turn", "snap", Vector3.RIGHT, 0.3], ["turn", "fold", Vector3.RIGHT, -0.17]],
+			"VaneD_*": [["turn", "turn", Vector3.RIGHT, 0.12], ["turn", "snap", Vector3.RIGHT, 0.3], ["turn", "fold", Vector3.RIGHT, 0.17], ["turn", "land", Vector3.RIGHT, 0.12]],
+			"Bell_*": [["turn", "turn", Vector3.UP, 0.14], ["swell", "power", Vector3(0.05, 0.05, 0)]],
+			"Bell_C": [["turn", "turn", Vector3.UP, 0.14], ["swell", "power", Vector3(0.05, 0.05, 0)]],
+			"LegF": [["turn", "land", Vector3.RIGHT, 1.605, 0.0, 0.9]],
+			"LegB_*": [["slide", "land", Vector3(0, -1.15, 0), 0.2, 1.0]],
+		}},
+	# Verdane: in a fold its husks lift off beside the garden, one pair after the other, over rows of green light; four engines on
+	# gimbals, the wedges at the stern roll it, two light guns slide out of the belt, the belly opens for its two fighters
+	"house:verdane": {"glb": "verdane",
+		"box": AABB(Vector3(-2.841, -2.092, -7.485), Vector3(5.675, 4.183, 14.988)), # (the first model's)
+		"muzzles": [Vector3(1.8, 0, -5.95), Vector3(-1.8, 0, -5.95)],
+		"bells": ["BellU_L", "BellU_R", "BellD_L", "BellD_R"],
+		"hide": {"LegF": "land", "LegB_*": "land", "VentGlow": "fold"},
+		"glow": [[["BellU_*", "BellD_*"], 0.5, {"power": 1.3, "boost": 0.8}], [["VentGlow"], 0.0, {"fold": 2.4}]],
+		"moves": {
+			"PetalA_*": [["turn", "fold", Vector3.BACK, -0.62, 0.0, 0.75], ["slide", "fold", Vector3(0.12, 0, 0)], ["turn", "snap", Vector3.BACK, 0.1]],
+			"PetalB_*": [["turn", "fold", Vector3.BACK, -0.62, 0.25, 1.0], ["slide", "fold", Vector3(0.12, 0, 0)]],
+			"Door_*": [["turn", "bay", Vector3.BACK, 1.05], ["turn", "land", Vector3.BACK, 0.2, 0.4, 1.0]],
+			"Fin_*": [["turn", "turn", Vector3.RIGHT, 0.2], ["turn", "snap", Vector3.RIGHT, 0.6], ["slide", "fold", Vector3(0.16, 0, 0)]],
+			"Gun_*": [["slide", "fire", Vector3(0.2, 0, -0.42)], ["slide", "recoil", Vector3(0, 0, 0.18)]],
+			"BellU_*": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.05, 0.05, 0)], ["slide", "power", Vector3(0, 0, 0.05)], ["turn", "land", Vector3.RIGHT, -0.25]],
+			"BellD_*": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.05, 0.05, 0)], ["slide", "power", Vector3(0, 0, 0.05)], ["turn", "land", Vector3.RIGHT, -0.25]],
+			"LegF": [["slide", "land", Vector3(0, -1.3, 0), 0.1, 0.9]],
+			"LegB_*": [["slide", "land", Vector3(0, -1.3, 0), 0.2, 1.0]],
+		}},
+	# Aurelline: a bird. The wings beat slowly as it cruises, flex in a turn and sweep back into a dart in a fold, when the
+	# shoulders slide apart on a lit core; flaps in the gold edge roll it, the red plates under the engines trim it
+	"house:aurelline": {"glb": "aurelline",
+		"box": AABB(Vector3(-7.048, -1.421, -7.504), Vector3(14.096, 2.827, 15.003)), # (the first model's)
+		"muzzles": [Vector3(0.96, 0, -4.7), Vector3(-0.96, 0, -4.7)],
+		"bells": ["BellC_L", "BellB_L", "BellA_L", "BellA_R", "BellB_R", "BellC_R"],
+		"hide": {"LegF": "land", "LegB_*": "land", "VentGlow": "fold"},
+		"glow": [[["BellA_*", "BellB_*", "BellC_*"], 0.45, {"power": 1.3, "boost": 0.8}], [["VentGlow"], 0.0, {"fold": 2.0}]],
+		"moves": {
+			"Wing_*": [["turn", "fold", Vector3.UP, -0.27], ["turn", "fold", Vector3.BACK, -0.09], ["turn", "idle", Vector3.BACK, 0.055], ["turn", "turn", Vector3.BACK, -0.05],
+				["turn", "snap", Vector3.BACK, -0.16], ["turn", "land", Vector3.BACK, 0.06]],
+			"Flap_*": [["turn", "turn", Vector3(0.88, 0, -0.47), -0.3], ["turn", "snap", Vector3(0.88, 0, -0.47), -0.8], ["turn", "land", Vector3(0.88, 0, -0.47), -0.45, 0.0, 0.5]],
+			"Cowl_*": [["slide", "fold", Vector3(0.05, 0.05, 0.42)]],
+			"Lip_*": [["turn", "power", Vector3.RIGHT, 0.10], ["turn", "turn", Vector3.RIGHT, 0.12], ["turn", "land", Vector3.RIGHT, 0.45]],
+			"Gun_*": [["slide", "fire", Vector3(0.12, 0, -0.75)], ["slide", "recoil", Vector3(0, 0, 0.22)]],
+			"BellA_*": [["turn", "turn", Vector3.UP, 0.15], ["swell", "power", Vector3(0.05, 0.05, 0)]],
+			"BellB_*": [["turn", "turn", Vector3.UP, 0.15], ["swell", "power", Vector3(0.05, 0.05, 0)]],
+			"BellC_*": [["turn", "turn", Vector3.UP, 0.15], ["swell", "power", Vector3(0.05, 0.05, 0)]],
+			"LegF": [["slide", "land", Vector3(0, -1.2, 0), 0.1, 0.9]],
+			"LegB_*": [["slide", "land", Vector3(0, -1.2, 0), 0.2, 1.0]],
+		}},
+	# ---- (end of Nacre, Verdane and Aurelline)
 }
 
+const TUBE_NEAR := 900.0 # a highliner further than this (as seen: through a mouth too) drops its wheels and fires,
+const TUBE_SHUT := 1800.0 # and further than this its shutters: a few pixels
 const SNAP := 12.0 # the kick a dash gives (a second)
 const ODD := ["turn", "snap"]
 
 var main: Main
 var raider: Pirate # the pirate it sits on (null: the player's ship)
+var _tube_was: Array = [] # (its channels at the last pose)
+var tube := {} # the highliner it sits on (Gates.gates' row), or {}
 var _row := {}
 var _part := {} # part name -> Node3D
 var _rest := {} # part name -> its resting transform
@@ -183,6 +503,7 @@ var _nozzle: Array = [] # [part, its place at rest in the model], in the glow's 
 var _t := 0.0
 var _dash_seen := 0
 var _cool := 0.0
+var _away := 0.0 # how far the ship's whirls still are from home, 0..1 (channel apart)
 var _hot := 0.0 # s since the last shot, counted down
 # springs: [place, speed]
 var _s := {"turn": [0.0, 0.0], "power": [0.0, 0.0], "fold": [0.0, 0.0], "land": [0.0, 0.0], "attack": [0.0, 0.0],
@@ -193,6 +514,23 @@ var _snap := {"R": [0.0, 0.0], "L": [0.0, 0.0], "C": [0.0, 0.0]}
 ## The rebuilt hull's row for a fleet model name, {} when the model is still the old one.
 static func row(model: String) -> Dictionary:
 	return {} if old else HULLS.get(model, {})
+
+
+## Where the player's next shot leaves hull h's model, in the world: the row's muzzle on that side (1 right, -1 left; one
+## in the middle serves both). `at` unchanged when the row has none. Shots fly and hit on the ship's own plane, so
+## only the place along and across is the gun's, never its height.
+static func muzzle(h: int, model: Node3D, side: float, at: Vector3) -> Vector3:
+	var places: Array = row(String(Data.HULLS[h]["model"])).get("muzzles", [])
+	if places.is_empty() or model == null:
+		return at
+	var best: Vector3 = places[0]
+	for p: Vector3 in places:
+		if p.x * side > best.x * side:
+			best = p
+	var ship := model.get_parent() as Node3D
+	var up := ship.global_basis.y.normalized()
+	var from := model.global_transform * (best * Models.hull_fit(h))
+	return from - up * (from - ship.global_position).dot(up)
 
 
 ## A model with parts as it stands with no rig (the viewers, the start's choice): what the table hides is hidden.
@@ -232,6 +570,8 @@ static func arm(m: Main, p: Pirate) -> void:
 	var glb := parts.get_child(0)
 	parts.remove_child(glb)
 	parts.free()
+	for mi: MeshInstance3D in glb.find_children("*", "MeshInstance3D", true, false):
+		mi.set_surface_override_material(0, (was.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).get_active_material(0)) # (its side's tint)
 	model.remove_child(was)
 	was.queue_free()
 	model.add_child(glb)
@@ -239,6 +579,12 @@ static func arm(m: Main, p: Pirate) -> void:
 	model.remove_meta("one")
 	model.set_meta("hull", key)
 	_add(m, model, p.glow).raider = p
+
+
+## A highliner's model gets its rig (Gates.build). Nothing for the old model.
+static func fit_tube(m: Main, model: Node3D, g: Dictionary) -> void:
+	if model.has_meta("hull"):
+		_add(m, model, null).tube = g
 
 
 static var _kept := {} # glb -> its scene with parts, held
@@ -299,7 +645,7 @@ func _ready_move(mv: Array, n: String, left: bool) -> Array:
 	var v := Vector3.ZERO
 	var k := 1.0
 	var at := 3
-	if kind == "turn" or kind == "spin":
+	if kind == "turn" or kind == "spin" or kind == "whirl":
 		k = float(mv[3])
 		at = 4
 		if mv[2] is Vector3:
@@ -344,8 +690,13 @@ static func spring(s: Array, goal: float, k: float, z: float, dt: float) -> floa
 func _process(delta: float) -> void:
 	var dt := minf(delta, 0.1)
 	_t += dt
+	if not tube.is_empty() and not (get_parent() as Node3D).is_visible_in_tree():
+		return
 	var c := {"on": 1.0, "attack": 0.0, "recoil": 0.0, "fold": 0.0, "land": 0.0, "bay": 0.0, "fire": 0.0}
-	if raider != null:
+	if not tube.is_empty():
+		if not _read_tube(c):
+			return
+	elif raider != null:
 		if not is_instance_valid(raider) or raider.model != get_parent():
 			return
 		_read_raider(c, dt)
@@ -358,10 +709,12 @@ func _process(delta: float) -> void:
 	c.idle2 = (0.5 + 0.5 * sin(_t * 0.53 + 2.0)) * still
 	for s: String in ["R", "L", "C"]:
 		c["snap" + s] = spring(_snap[s], 0.0, 15.0, 0.32, dt)
-	for k: String in show:
-		c[k] = show[k]
+	if tube.is_empty():
+		for k: String in show:
+			c[k] = show[k]
+	c.apart = maxf(c.fold, _away)
 	_pose(c, dt)
-	if raider == null:
+	if raider == null and tube.is_empty():
 		var ghost: Ship = main.gates.get("_ghost") if main.gates != null else null
 		if ghost != null and ghost.visible and ghost.model != null and ghost.model.get_child_count() > 0:
 			_copy(ghost.model.get_child(0)) # (the half of the ship past a tube's plane)
@@ -391,6 +744,29 @@ func _read_player(c: Dictionary, dt: float) -> void:
 		if side <= 0.0:
 			_snap.L[1] -= SNAP * (0.55 if side == 0.0 else 1.0)
 		_snap.C[1] -= SNAP * side
+
+
+## False when nothing about it has changed and it is too far to see its wheels turn: nothing to pose.
+func _read_tube(c: Dictionary) -> bool:
+	var d := float(tube.get("seen", 0.0))
+	c.open = float(tube.get("open", 1.0))
+	var burn := float(tube.get("burn", 0.0))
+	c.way = maxf(float(tube.get("lit", 0.0)), burn)
+	var bow_first := (tube.get("dir", tube["axis"]) as Vector3).dot(tube.get("look", tube["axis"])) >= 0.0
+	c.burn_b = burn if bow_first else 0.0
+	c.burn_f = 0.0 if bow_first else burn
+	for k: String in show:
+		c[k] = show[k]
+	c.near = 1.0 if d < TUBE_NEAR else 0.0
+	c.ajar = 1.0 if c.open > 0.005 and c.open < 0.995 else 0.0
+	c.shut = 1.0 if c.open <= 0.005 and d < TUBE_SHUT else 0.0
+	c.burn_b *= c.near
+	c.burn_f *= c.near
+	var now := [c.near, c.ajar, c.shut, c.open, c.burn_b, c.burn_f]
+	if c.near == 0.0 and now == _tube_was:
+		return false
+	_tube_was = now
+	return true
 
 
 func _engines(c: Dictionary, goal: float, dt: float) -> void:
@@ -424,6 +800,7 @@ func _read_raider(c: Dictionary, dt: float) -> void:
 
 
 func _pose(c: Dictionary, dt: float) -> void:
+	var away := 0.0
 	for n: String in _moves:
 		var r: Transform3D = _rest[n]
 		var side := n.right(1) if n.ends_with("_R") or n.ends_with("_L") else "C"
@@ -440,11 +817,16 @@ func _pose(c: Dictionary, dt: float) -> void:
 				"spin":
 					mv[6] = wrapf(mv[6] + mv[3] * x * dt, -PI, PI)
 					turned = turned * Basis(mv[2], mv[6])
+				"whirl": # (a spin that comes home the short way as its channel lets go)
+					mv[6] = wrapf(mv[6] + mv[3] * x * dt, -PI, PI) * exp(-5.0 * dt * clampf(1.0 - x, 0.0, 1.0))
+					away = maxf(away, absf(mv[6]))
+					turned = turned * Basis(mv[2], mv[6])
 				"slide":
 					moved += mv[2] * x
 				"swell":
 					grown += mv[2] * x
 		(_part[n] as Node3D).transform = Transform3D(turned * Basis.from_scale(grown) * r.basis, r.origin + moved)
+	_away = smoothstep(0.015, 0.2, away)
 	for key: String in _row.get("hide", {}):
 		var out: bool = c[_row["hide"][key]] > 0.02
 		for n: String in _names(key):
@@ -464,6 +846,8 @@ func _pose(c: Dictionary, dt: float) -> void:
 
 ## The engine glow's nozzles ride on the mouths (EngineGlow makes one child a nozzle).
 func _carry_glow() -> void:
+	if _nozzle.is_empty():
+		return
 	var g: EngineGlow = main.ship.glow if raider == null else raider.glow
 	if g == null or g.get_child_count() < _nozzle.size():
 		return

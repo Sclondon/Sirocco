@@ -1,6 +1,6 @@
 class_name Gates
 extends Node3D
-## Wheel gates: long open tubes (the Wheel's model, spacing_guild.glb) in linked pairs, shortcuts between far
+## Wheel gates: long open tubes (the Wheel's model, highliner.glb) in linked pairs, shortcuts between far
 ## systems (the user, 2026-12-21: "The wheel ship needs to be a much longer tube", "They should act as shortcuts
 ## between systems", "Rather than docking its a tube you fly through", then "It needs like a portal non euclidean
 ## feature get it?").
@@ -121,6 +121,7 @@ func build() -> void:
 		g["mat"] = mat
 		g["point"] = pt
 		g["k"] = 1.0
+		ShipRig.fit_tube(main, m, g) # (its shutters, wheels and engines)
 		g["beacons"] = _beacons(n, i)
 		_rig(g, n)
 	_ghost = Ship.new()
@@ -1882,6 +1883,7 @@ func _process(delta: float) -> void:
 		var d := seen(from, g["pos"])
 		var k := pow(clampf(gate_min, 0.001, 1.0), clampf((hull_dist(i, from) - gate_near) / maxf(gate_far - gate_near, 1.0), 0.0, 1.0))
 		g["k"] = k
+		g["seen"] = d # (how far it looks: ShipRig draws less of it far off)
 		var n: Node3D = g["node"]
 		n.scale = Vector3.ONE * maxf(k * float(g.get("fold", 1.0)), 0.0001)
 		var shown := true # (on its way too: it flies the whole way, a moving point of light far off)

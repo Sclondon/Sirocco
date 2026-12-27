@@ -2,10 +2,13 @@
 
 importer="image"
 type="Image"
+uid="uid://c6rgdmoq5qa0"
+path="res://.godot/imported/throne.png-329d511a98cfc5dcc3958e11af10c8c4.image"
 
 [deps]
 
 source_file="res://assets/ui/cards/throne.png"
+dest_files=["res://.godot/imported/throne.png-329d511a98cfc5dcc3958e11af10c8c4.image"]
 
 [params]
 

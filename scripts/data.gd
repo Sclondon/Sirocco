@@ -821,7 +821,7 @@ const HULLS := [
 		"engine": {"style": "pulse", "col": Color(0.78, 0.3, 0.33), "core": Color(1.0, 0.6, 0.5), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
 	{"name": "Nacre", "house": "Nacre", "class": "house", "model": "house:nacre", "size": 7.0, "hold": 20, "tank": 10, "hull": 100, "speed": 40, "guns": 8, "price": 1500,
 		"engine": {"style": "pulse", "col": Color(0.62, 0.4, 0.9), "core": Color(0.95, 0.9, 1.0), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
-	{"name": "Verdane", "house": "Verdane", "class": "house", "model": "house:verdane", "size": 7.0, "bay": 2, "hold": 20, "tank": 10, "hull": 100, "speed": 36, "guns": 8, "price": 1500,
+	{"name": "Verdane", "house": "Verdane", "class": "house", "model": "house:verdane", "size": 7.0, "bay": 2, "bays": [Vector3(0.45, -0.75, -0.86)], "hold": 20, "tank": 10, "hull": 100, "speed": 36, "guns": 8, "price": 1500,
 		"engine": {"style": "jet", "col": Color(0.62, 0.4, 0.9), "core": Color(0.95, 0.9, 1.0), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
 	{"name": "Aurelline", "house": "Aurelline", "class": "house", "model": "house:aurelline", "size": 7.0, "hold": 20, "tank": 10, "hull": 80, "speed": 40, "guns": 10, "price": 1500,
 		"engine": {"style": "jet", "col": Color(0.62, 0.4, 0.9), "core": Color(0.95, 0.9, 1.0), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
@@ -873,8 +873,8 @@ const PIRATE_MODEL := "harkonnen"
 const PIRATE_ENGINE := {"style": "jet", "col": Color(1.0, 0.26, 0.04), "core": Color(1.0, 0.72, 0.45), "size": 0.4, "len": 4.0,
 	"nozzles": [Vector3(-1.21, 0.68, 3.86), Vector3(1.21, 0.68, 3.86), Vector3(-1.21, -0.8, 3.86), Vector3(1.21, -0.8, 3.86)]}
 const TRADER_MODELS := ["flying_wing_dropship", "twin_hull_gunship", "imperial"]
-# The carriers' fighters (scripts/wing.gd). Shared numbers here; each kind's model is assets/models/fighters/<kind>.glb
-# (tools/build_fighter.py, from art/concept/fighters/01_carrier_fighters.png), drawn `scale` times its size (3-5 m).
+# The carriers' fighters (scripts/wing.gd). Shared numbers here; each kind's model is in assets/models/fighters/fighters.glb
+# (tools/build_fighters_v2.py, from art/concept/fighters/01_carrier_fighters.png), drawn `scale` times its size (3-5 m).
 # Numbers Claude's picks (2026-12-21).
 const FIGHTER := {"scale": 1.0, "speed": 72.0, "turn": 3.2, "hp": 14.0, "guns": 5.0,
 	"fire": 0.45, "range": 160.0, "cost": 180}
@@ -1080,12 +1080,12 @@ const HOUSE_SHIPS := {
 		"nozzles": [Vector3(-1.0, 0.0, 7.4), Vector3(1.0, 0.0, 7.4), Vector3(0.0, 1.2, 7.4), Vector3(0.0, -1.2, 7.4)]}},
 	"Astrel": {"model": "astrel", "engine": {"style": "pulse", "size": 0.5, "len": 2.0, "nozzles": [Vector3(0.0, 0.0, 3.2)]}},
 	"Corith": {"model": "corith", "engine": {"style": "pulse", "size": 0.4, "len": 2.5,
-		"nozzles": [Vector3(-1.8, -1.3, 6.7), Vector3(1.8, -1.3, 6.7)]}},
+		"nozzles": [Vector3(-2.09, -1.44, 6.95), Vector3(2.09, -1.44, 6.95)]}},
 	"Aurelline": {"model": "aurelline", "engine": {"style": "jet", "size": 0.25, "len": 3.5,
 		"nozzles": [Vector3(-1.7, 0.3, 7.1), Vector3(-1.02, 0.3, 7.25), Vector3(-0.34, 0.3, 7.4),
 			Vector3(0.34, 0.3, 7.4), Vector3(1.02, 0.3, 7.25), Vector3(1.7, 0.3, 7.1)]}},
 	"Verdane": {"model": "verdane", "engine": {"style": "jet", "size": 0.35, "len": 3.5,
-		"nozzles": [Vector3(-0.6, 0.55, 7.45), Vector3(0.6, 0.55, 7.45), Vector3(-0.6, -0.55, 7.45), Vector3(0.6, -0.55, 7.45)]}},
+		"nozzles": [Vector3(-0.86, 0.62, 7.42), Vector3(0.86, 0.62, 7.42), Vector3(-0.86, -0.62, 7.42), Vector3(0.86, -0.62, 7.42)]}},
 }
 
 
