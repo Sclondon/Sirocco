@@ -54,24 +54,27 @@ def edged(ob, w=0.03):
     return plain(ob)
 
 
-def strip(name, lines, a0=0.0, a1=45.0, steps=FACETS):
+def strip(name, lines, a0=0.0, a1=45.0, steps=FACETS, fine=None):
     """Sections (lists of (y, r, what the band to the next corner is made of)) swept round the axis from a0 to a1 degrees. Open
     at both ends of each section and at a0, a1: the neighbours close them. Smooth round the ring, sharp along it. Each section
-    runs so that the metal is on its right hand going along +Y outside, -Y inside."""
+    runs so that the metal is on its right hand going along +Y outside, -Y inside. fine(y, r): corners swept with twice
+    the facets (the rims, seen against the sky); a band between a fine and a plain corner is five-sided, so nothing gapes."""
     bm = bmesh.new()
     roles, ns = [], []
     for prof in lines:
         for _, _, m in prof[:-1]:
             if m not in roles:
                 roles.append(m)
-        rings = []
-        for i in range(steps + 1):
-            at = At(a0 + (a1 - a0) * i / steps)
-            rings.append([bm.verts.new(at(r, 0, y)) for y, r, _ in prof])
-        for i in range(steps):
-            for j in range(len(prof) - 1):
-                q = (rings[i][j], rings[i][j + 1], rings[i + 1][j + 1], rings[i + 1][j])
-                f = bm.faces.new(q)
+        rings = []           # by corner: {half step: vertex}
+        for y, r, _ in prof:
+            k = 1 if fine and fine(y, r) else 2
+            rings.append({i: bm.verts.new(At(a0 + (a1 - a0) * i / (2 * steps))(r, 0, y)) for i in range(0, 2 * steps + 1, k)})
+        for j in range(len(prof) - 1):
+            a, b = rings[j], rings[j + 1]
+            both = len(a) == len(b) > steps + 1
+            for i in range(0, 2 * steps, 1 if both else 2):
+                e = i + (1 if both else 2)
+                f = bm.faces.new([a[k] for k in range(i, e + 1) if k in a] + [b[k] for k in range(e, i - 1, -1) if k in b])
                 f.material_index = roles.index(prof[j][2])
                 dy, dr = prof[j + 1][0] - prof[j][0], prof[j + 1][1] - prof[j][1]
                 l = math.hypot(dy, dr)
@@ -158,7 +161,7 @@ def latch():
 
 def belt():
     """An eighth of the wheel that turns in the wide gap while the ship is on its way: engines between lit windows."""
-    s = strip("s", [[(2.34, 5.70, "dark"), (2.36, 6.10, "steel"), (2.80, 6.10, "dark"), (2.80, 5.94, "glow"), (3.20, 5.94, "dark"), (3.20, 6.10, "steel"), (3.64, 6.10, "dark"), (3.66, 5.70, "black"), (2.34, 5.70, "")]])
+    s = strip("s", [[(2.34, 5.70, "dark"), (2.36, 6.10, "steel"), (2.80, 6.10, "glow"), (3.20, 6.10, "steel"), (3.64, 6.10, "dark"), (3.66, 5.70, "black"), (2.34, 5.70, "")]])
     obs = []
     for i in range(3):
         at = At(7.5 + 15 * i)
@@ -191,7 +194,7 @@ def bow_rail():
         obs.append(plain(hull("arm", f(6.42, 34.2, 0.13) + f(6.02, 34.2, 0.13) + f(6.22, 35.46, 0.13) + f(5.96, 35.62, 0.13) + f(4.62, 35.62, 0.13) + f(4.62, 35.1, 0.13) + f(5.7, 34.7, 0.13), "gold")))
     obs.append(plain(hull("web", [at(r, t, y) for r, y in ((5.84, 35.5), (5.84, 34.8), (5.05, 35.5), (5.05, 34.8)) for t in (-0.72, 0.72)], "steel")))
     # the tongue down the flare
-    obs.append(edged(hull("tongue", [at(r, t * k, y) for r, y, k in ((4.70, 35.52, 1.0), (4.90, 35.2, 1.0), (3.80, 33.75, 0.62), (4.1, 33.75, 0.62), (3.84, 34.0, 0.68)) for t in (-0.78, 0.78)], "gold"), 0.025))
+    obs.append(plain(hull("tongue", [at(r, t * k, y) for r, y, k in ((4.70, 35.52, 1.0), (4.90, 35.2, 1.0), (3.80, 33.75, 0.62), (4.1, 33.75, 0.62), (3.84, 34.0, 0.68)) for t in (-0.78, 0.78)], "gold")))
     return join("BowRail", obs)
 
 
@@ -206,7 +209,7 @@ def stern_rail():
     obs.append(plain(at.box("tie", 6.1, 6.46, -0.6, 0.6, -32.4, -31.0, "tan", top=(-0.6, 0.6, -32.3, -31.1))))
     obs.append(plain(at.box("hatch", 6.3, 6.54, -0.36, 0.36, -32.05, -31.35, "steel", top=(-0.30, 0.30, -31.98, -31.42))))
     obs.append(plain(at.box("grille", 5.72, 5.98, -0.52, 0.52, -35.22, -34.5, "steel")))
-    obs.append(edged(hull("tongue", [at(r, t * k, -y) for r, y, k in ((4.36, 35.28, 1.0), (4.60, 35.0, 1.0), (3.80, 33.75, 0.62), (4.1, 33.75, 0.62), (3.84, 34.0, 0.68)) for t in (-0.74, 0.74)], "gold"), 0.025))
+    obs.append(plain(hull("tongue", [at(r, t * k, -y) for r, y, k in ((4.36, 35.28, 1.0), (4.60, 35.0, 1.0), (3.80, 33.75, 0.62), (4.1, 33.75, 0.62), (3.84, 34.0, 0.68)) for t in (-0.74, 0.74)], "gold")))
     return join("SternRail", obs)
 
 
@@ -222,10 +225,8 @@ def door():
     at = At(0)
     y0, y1 = 32.98, 33.30
     ang = [(1.42, -1.42), (2.77, -2.77), (3.62, -1.52), (3.94, 0), (3.62, 1.52), (2.77, 2.77), (1.42, 1.42)]
-    b = edged(hull("leaf", [at(r, t, y) for r, t in ang for y in (y0, y1)], "dark"), 0.03)
-    for y, s in ((y1, 1), (y0, -1)):
-        cut(b, hull("cutter", [at(r, t, y + d) for r, t in ((1.95, -1.35), (3.10, -2.05), (3.35, -1.2), (3.35, 1.2), (3.10, 2.05), (1.95, 1.35)) for d in (0.3, -0.3)] if False else
-                    [at(r, t, y + s * d) for r, t in ((1.95, -1.35), (3.10, -2.05), (3.35, -1.2), (3.35, 1.2), (3.10, 2.05), (1.95, 1.35)) for d in (0.3, -0.06)], "steel"))
+    b = plain(hull("leaf", [at(r, t, y) for r, t in ang for y in (y0, y1)], "dark"))
+    cut(b, hull("cutter", [at(r, t, y1 + d) for r, t in ((1.95, -1.35), (3.10, -2.05), (3.35, -1.2), (3.35, 1.2), (3.10, 2.05), (1.95, 1.35)) for d in (0.3, -0.06)], "steel"))
     lip = plain(at.box("lip", 1.40, 1.62, -1.36, 1.36, y0 - 0.05, y1 + 0.05, "gold"))
     return join("Door", [b, lip])
 
@@ -237,9 +238,16 @@ def bell(name, r, seg):
     """An engine mouth at the origin, looking -Y."""
     K = 100.0
     e = Vector((0, -1, 0))
-    body = sp.lathe("bell", Vector(), e, [(x * r * K, q * r * K) for x, q in ((0.0, 0.92), (1.10, 0.86), (1.55, 0.96), (1.60, 0.72), (0.75, 0.50), (0.0, 0.92))], seg, "steel", 34)
+    body = sp.lathe("bell", Vector(), e, [(x * r * K, q * r * K) for x, q in ((0.0, 0.88), (1.55, 0.96), (1.60, 0.74), (0.75, 0.50), (0.0, 0.88))], seg, "steel", 34)
     fl = sp.lathe("floor", e * r * 0.74, e, [(0.0, r * 0.55 * K), (r * 0.06 * K, r * 0.50 * K)], seg, "glow", 34)
     return join(name, [body, fl], 0.01)
+
+
+def fire(name, r):
+    """The light in an engine's throat, just over its floor: drawn only while that end burns."""
+    K = 100.0
+    e = Vector((0, -1, 0))
+    return join(name, [plain(sp.lathe("fire", e * r * 0.84, e, [(0.0, r * 0.52 * K), (r * 0.03 * K, r * 0.50 * K)], 10, "glow", 30))], 0.01)
 
 
 # ------------------------------------------------------------------ where every copy goes
@@ -259,22 +267,30 @@ def pieces():
     quarters = [turn(90 * k) for k in range(4)]
     go = lambda i: Matrix.Translation((0, -MID + i * LEN, 0))
     A, B = range(0, MODS, 2), range(1, MODS, 2)
-    for n, mods, ms in (("ShellA", A, eighths), ("ShellB", B, eighths), ("RailA", A, quarters), ("RailB", B, quarters), ("Latch", A, eighths)):
-        out[n] = [("Hull", go(i) @ m) for i in mods for m in ms]
+    # turned end for end here and there, a clasp left off, a boss put on: no stretch of the hull is quite like the next
+    turned = Matrix.Translation((0, LEN, 0)) @ AFT
+    end = lambda i: turned if i in (2, 3, 6, 7, 8) else Matrix()
+    out["ShellA"] = [("Hull", go(i) @ end(i) @ m) for i in A for m in eighths]
+    out["ShellB"] = [("Hull", go(i) @ end(i) @ m) for i in B for m in eighths]
+    out["RailA"] = [("Hull", go(i) @ (turned if (i // 2 + q) % 3 == 1 else Matrix()) @ m) for i in A for q, m in enumerate(quarters)]
+    out["RailB"] = [("Hull", go(i) @ m) for i in B for m in quarters]
+    out["Latch"] = [("Hull", go(i) @ end(i) @ m) for i in A for k, m in enumerate(eighths) if i == 0 or (i * 3 + k * 5) % 7 > 2]
     out["Wheel"] = [("Belt", go(i) @ turn(45 * k)) for i in B for k in range(8)]
     out["Bow"] = [("Hull", m) for m in eighths]
     out["Stern"] = [("Hull", m) for m in eighths]
     out["BowRail"] = [("Hull", m) for m in quarters]
     out["SternRail"] = [("Hull", m) for m in quarters]
     out["Lug"] = [("Hull", m) for m in quarters] + [("Hull", AFT @ m) for m in quarters]
-    out["Door"] = [("DoorF%d" % k, m) for k, m in enumerate(quarters)] + [("DoorB%d" % k, AFT @ m) for k, m in enumerate(quarters)]
+    out["Lug"] += [("Hull", Matrix.Translation((0, y - 31.6, 0)) @ turn(90 * k)) for y, k in ((-17.4, 1), (-16.0, 1), (-4.0, 0), (-4.0, 3), (7.6, 2), (19.9, 1), (20.9, 3), (8.8, 0))]
+    out["Door"] = [("DoorF%d" % k, m) for k, m in enumerate(quarters)] + [("DoorB%d" % k, AFT @ m) for k, m in enumerate(quarters)] + [("Doors", m) for m in quarters] + [("Doors", AFT @ m) for m in quarters]
     big, small, bow = [], [], []
     for k in range(8):
-        big.append(("BellsB", turn(45 * k) @ Matrix.Translation((5.21, -34.60, 0))))
+        big.append(("Hull", turn(45 * k) @ Matrix.Translation((5.21, -34.60, 0))))
         for a in (15.6, 29.4):
-            small.append(("BellsB", turn(45 * k + a) @ Matrix.Translation((5.21, -34.58, 0))))
-        bow.append(("BellsF", turn(45 * k + 22.5) @ Matrix.Translation((5.29, 34.93, 0)) @ Matrix.Rotation(math.pi, 4, "Z")))
+            small.append(("Hull", turn(45 * k + a) @ Matrix.Translation((5.21, -34.58, 0))))
+        bow.append(("Hull", turn(45 * k + 22.5) @ Matrix.Translation((5.29, 34.93, 0)) @ Matrix.Rotation(math.pi, 4, "Z")))
     out["BellBig"], out["BellSmall"], out["BellBow"] = big, small, bow
+    out["FireBig"], out["FireSmall"], out["FireBow"] = [("FireB", m) for _, m in big], [("FireB", m) for _, m in small], [("FireF", m) for _, m in bow]
     return out
 
 
@@ -371,11 +387,9 @@ def build():
     rail_b()
     latch()
     belt()
-    strip("Bow", [BOW])
-    s = strip("Stern", [[(y, r, m) for y, r, m in STERN]])
-    n = [tuple(x.vector) for x in s.data.corner_normals]
-    bpy.data.objects.remove(s)
-    s = strip("tmp", [[(y, r, m) for y, r, m in STERN]])
+    rim = lambda y, r: y > 33.0 and r != SLOT[2]
+    strip("Bow", [BOW], fine=rim)
+    s = strip("tmp", [STERN], fine=rim)
     t = placed(s, "Stern", AFT)
     bpy.data.objects.remove(s)
     t.name = t.data.name = "Stern"
@@ -383,9 +397,12 @@ def build():
     stern_rail()
     lug(31.6)
     door()
-    bell("BellBig", 0.62, 10)
-    bell("BellSmall", 0.42, 7)
-    bell("BellBow", 0.32, 6)
+    bell("BellBig", 0.62, 16)
+    bell("BellSmall", 0.42, 12)
+    bell("BellBow", 0.32, 12)
+    fire("FireBig", 0.62)
+    fire("FireSmall", 0.42)
+    fire("FireBow", 0.32)
     sp.root("Highliner")
 
 
@@ -431,11 +448,14 @@ def look(out, paint=False):
     os.makedirs(out, exist_ok=True)
     sc = bpy.context.scene
     for o in list(sc.objects):
-        if o.name.startswith("Door"):
+        if o.name.startswith("Door") and o.name != "Doors":
             k = int(o.name[-1])
             if o.name[4] == "F":
                 continue
             o.location = At(90 * k).o * SHUT
+    for o in list(sc.objects):
+        if o.name == "Doors":
+            o.hide_render = True
     sc.render.engine = "BLENDER_WORKBENCH"
     sh = sc.display.shading
     sh.light = "STUDIO"

@@ -38,6 +38,7 @@ extends Node
 ##   attack  0..1 a pirate in a fight: 0.35 with you in reach, 1 on its run at you
 ##   idle, idle2  0..1 slow breathing out of step with each other, still in a fold      on  always 1 (steady spins)
 ##   open, way, burn_f, burn_b  a highliner's: 1 its mouths open; 1 on its way; the engines at its bow and stern
+##   near, ajar, shut          and what of it is drawn: near by; the shutters moving; shut
 ## Code-driven, not clips, because all of it answers the player live (Claude's pick; numbers too).
 
 static var old := "--old-ships" in OS.get_cmdline_user_args()
@@ -187,7 +188,11 @@ const HULLS := {
 		# the highliner (Gates.tube, not a ship you fly): shutters close both mouths while it is on its way, sliding out of the
 		# walls; the wheels in its wide gaps turn and light up; the engines burn at the end it flies away from. Built shut
 		"spacing_guild": {"glb": "highliner", "whole": true,
-			"glow": [[["Belt"], 0.55, {"way": 1.5}], [["BellsB"], 0.3, {"burn_b": 3.0}], [["BellsF"], 0.3, {"burn_f": 3.0}]],
+			# (drawn: the hull; near, the wheels; the shutters as one when shut, singly only as they move; the fires near by.
+			# Parked: 2 draws near, 1 far. On its way: 4 near, 2 far)
+			"hide": {"Belt": "near", "DoorF0": "ajar", "DoorF1": "ajar", "DoorF2": "ajar", "DoorF3": "ajar", "DoorB0": "ajar", "DoorB1": "ajar",
+				"DoorB2": "ajar", "DoorB3": "ajar", "Doors": "shut", "FireB": "burn_b", "FireF": "burn_f"},
+			"glow": [[["Belt"], 0.55, {"way": 1.5}], [["FireB"], 0.0, {"burn_b": 2.4}], [["FireF"], 0.0, {"burn_f": 2.4}]],
 			"moves": {
 				"DoorF0": [["slide", "open", Vector3(2.42, 0, 0), 0.0, 0.75]],
 				"DoorF1": [["slide", "open", Vector3(0, 2.42, 0), 0.25, 1.0]],
@@ -198,16 +203,17 @@ const HULLS := {
 				"DoorB2": [["slide", "open", Vector3(-2.42, 0, 0), 0.0, 0.75]],
 				"DoorB3": [["slide", "open", Vector3(0, -2.42, 0), 0.25, 1.0]],
 				"Belt": [["spin", "on", Vector3.BACK, -0.09], ["spin", "way", Vector3.BACK, -0.5]],
-				"BellsB": [["slide", "burn_b", Vector3(0, 0, 0.05)]],
-				"BellsF": [["slide", "burn_f", Vector3(0, 0, -0.05)]],
 			}},
 }
 
+const TUBE_NEAR := 900.0 # a highliner further than this (as seen: through a mouth too) drops its wheels and fires,
+const TUBE_SHUT := 1800.0 # and further than this its shutters: a few pixels
 const SNAP := 12.0 # the kick a dash gives (a second)
 const ODD := ["turn", "snap"]
 
 var main: Main
 var raider: Pirate # the pirate it sits on (null: the player's ship)
+var _tube_was: Array = [] # (its channels at the last pose)
 var tube := {} # the highliner it sits on (Gates.gates' row), or {}
 var _row := {}
 var _part := {} # part name -> Node3D
@@ -392,7 +398,8 @@ func _process(delta: float) -> void:
 		return
 	var c := {"on": 1.0, "attack": 0.0, "recoil": 0.0, "fold": 0.0, "land": 0.0, "bay": 0.0, "fire": 0.0}
 	if not tube.is_empty():
-		_read_tube(c)
+		if not _read_tube(c):
+			return
 	elif raider != null:
 		if not is_instance_valid(raider) or raider.model != get_parent():
 			return
@@ -406,8 +413,9 @@ func _process(delta: float) -> void:
 	c.idle2 = (0.5 + 0.5 * sin(_t * 0.53 + 2.0)) * still
 	for s: String in ["R", "L", "C"]:
 		c["snap" + s] = spring(_snap[s], 0.0, 15.0, 0.32, dt)
-	for k: String in show:
-		c[k] = show[k]
+	if tube.is_empty():
+		for k: String in show:
+			c[k] = show[k]
 	_pose(c, dt)
 	if raider == null and tube.is_empty():
 		var ghost: Ship = main.gates.get("_ghost") if main.gates != null else null
@@ -441,13 +449,27 @@ func _read_player(c: Dictionary, dt: float) -> void:
 		_snap.C[1] -= SNAP * side
 
 
-func _read_tube(c: Dictionary) -> void:
+## False when nothing about it has changed and it is too far to see its wheels turn: nothing to pose.
+func _read_tube(c: Dictionary) -> bool:
+	var d := float(tube.get("seen", 0.0))
 	c.open = float(tube.get("open", 1.0))
 	var burn := float(tube.get("burn", 0.0))
 	c.way = maxf(float(tube.get("lit", 0.0)), burn)
 	var bow_first := (tube.get("dir", tube["axis"]) as Vector3).dot(tube.get("look", tube["axis"])) >= 0.0
 	c.burn_b = burn if bow_first else 0.0
 	c.burn_f = 0.0 if bow_first else burn
+	for k: String in show:
+		c[k] = show[k]
+	c.near = 1.0 if d < TUBE_NEAR else 0.0
+	c.ajar = 1.0 if c.open > 0.005 and c.open < 0.995 else 0.0
+	c.shut = 1.0 if c.open <= 0.005 and d < TUBE_SHUT else 0.0
+	c.burn_b *= c.near
+	c.burn_f *= c.near
+	var now := [c.near, c.ajar, c.shut, c.open, c.burn_b, c.burn_f]
+	if c.near == 0.0 and now == _tube_was:
+		return false
+	_tube_was = now
+	return true
 
 
 func _engines(c: Dictionary, goal: float, dt: float) -> void:

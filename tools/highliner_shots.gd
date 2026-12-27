@@ -82,4 +82,17 @@ func _run() -> void:
 		await _shot("shut_%d" % int(k * 100), Vector3(-45, 25, -h - 85), Vector3(0, 0, -h + 10))
 	ShipRig.show = {"open": 0.0, "way": 1.0, "burn_b": 1.0}
 	await _shot("way", Vector3(-120, 60, h + 90), Vector3(0, 0, h - 90))
+	# what one tube costs: draws with it and without, parked and on its way, near and far
+	for far in [false, true]:
+		main.ship.position = (g["pos"] as Vector3) + (g["axis"] as Vector3).cross(Vector3.UP) * (1100.0 if far else 190.0)
+		for way in [false, true]:
+			ShipRig.show = {"open": 0.0, "way": 1.0, "burn_b": 1.0} if way else {}
+			await _shot("cost_%s_%s" % ["far" if far else "near", "way" if way else "parked"], Vector3(-330, 130, -330) * (3.0 if far else 1.0), Vector3(0, 0, 0))
+			var n := 0
+			var tris := 0
+			for mi: MeshInstance3D in (g["spin"] as Node3D).find_children("*", "MeshInstance3D", true, false):
+				if mi.is_visible_in_tree():
+					n += 1
+					tris += mi.mesh.get_faces().size() / 3
+			print("COST %s %s draws %d tris %d" % ["far" if far else "near", "on its way" if way else "parked", n, tris])
 	quit()

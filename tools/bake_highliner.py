@@ -24,7 +24,7 @@ def prep(parts):
     vs, fs = [], []
     for part, obs in bh.assemble(srcs).items():
         for o in obs:
-            if not part.startswith("Door"):
+            if not part.startswith(("Door", "Fire")):
                 b = len(vs)
                 vs += [v.co.copy() for v in o.data.vertices]
                 fs += [tuple(b + i for i in p.vertices) for p in o.data.polygons]
@@ -36,10 +36,16 @@ def prep(parts):
         dirs.append(Vector((r * math.cos(a), r * math.sin(a), z)))
     tree = BVHTree.FromPolygons(vs, fs)
     bh.put_first(srcs)
+    # of the discs in the engines' throats only the face that looks out
     for o in srcs:
-        if o.name == "Wheel":           # (it turns: only its own back is never seen)
-            with_normals(o, lambda bm: bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(math.hypot(v.co.x, v.co.z) < 5.93 for v in f.verts)], context="FACES"))
-        elif o.name not in SHELL and o.name != "Door":
+        if o.name.startswith(("Bell", "Fire")):
+            lit = [m.name for m in o.data.materials].index("glow")
+            out = 1 if o.name.endswith("Bow") else -1
+            with_normals(o, lambda bm: bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == lit and f.normal.y * out < 0.9], context="FACES"))
+    for o in srcs:
+        if o.name == "Wheel":           # (it turns: only its own back and its rims, a hand from the walls of the gap, are never seen)
+            with_normals(o, lambda bm: bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(math.hypot(v.co.x, v.co.z) < 5.93 for v in f.verts) or (abs(f.normal.y) > 0.9 and min(math.hypot(v.co.x, v.co.z) for v in f.verts) < 5.8)], context="FACES"))
+        elif o.name not in SHELL and not o.name.startswith(("Door", "Fire")):
             seen_only(o, tree, dirs)
 
 
@@ -112,6 +118,9 @@ def look(c, img):
     n = np.clip((c.vnoise(c.y / 46.0, c.arc / 9.0, c.obj * 3.0) - 0.62) * 4, 0, 1) * np.clip((c.vnoise(c.y / 150.0, c.arc / 120.0, c.obj * 5.0 + 9) - 0.42) * 4, 0, 1)
     k = (n * 0.42 * hull)[..., None]
     img[:] = img * (1 - k) + c.col(0.27, 0.215, 0.18) * k
+    m, lit = floor(c)
+    img[m & (np.abs(c.y - 300) < 64)] = c.col(0.20, 0.205, 0.225)
+    img[lit] = c.col(0.52, 0.42, 0.80)
     # the ring of light
     img[ring(c)] = c.col(0.66, 0.52, 0.98)
     # windows, for the size of it: small lit slots in the hooded recesses
@@ -121,6 +130,12 @@ def look(c, img):
 def ring(c):
     m = c.is_obj("ShellA", "ShellB") & (c.r < 372) & (np.abs(c.y - 300) < 15)
     return m | (c.is_obj("Bow", "Stern") & (c.r < 374) & (np.abs(np.abs(c.y) - 2995) < 15))
+
+
+def floor(c):
+    """The wide gap's floor, painted as the wheel over it: what is seen of the wheel from afar, where it is not drawn."""
+    m = c.is_obj("ShellB") & (c.no > 0.5) & (c.rid == 2)
+    return m, m & (np.abs(c.y - 300) < 20) & (np.abs((c.arc / 164.4) % 1.0 - 0.5) > 0.23)
 
 
 def win(c):
@@ -145,7 +160,9 @@ def glow(c):
     emi = np.where(lin[..., None], np.maximum(c.col(0.50, 0.38, 1.0) * f[..., None], emi), emi)
     emi[ring(c)] = c.col(0.64, 0.48, 1.0)
     emi[win(c)] = c.col(1.0, 0.80, 0.50)
+    emi[floor(c)[1]] = c.col(0.52, 0.42, 0.74)
     emi[(c.rid == 4)] = c.col(0.70, 0.56, 1.0)
+    emi[(c.rid == 4) & c.is_obj("Bell")] = c.col(0.36, 0.28, 0.56)      # (cold engines; the Fire discs over them burn)
     return emi
 
 

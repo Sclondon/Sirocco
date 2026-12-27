@@ -11,13 +11,15 @@ D=assets/models/ships
 LOG="${TMPDIR:-/tmp}/ship_import_$N.log"
 run() { "$G" --headless --path . --audio-driver Dummy "$@" >"$LOG" 2>&1; grep -i "error" "$LOG" | grep -i "$N" | head -5; }
 run --import
+Q="${3:-0.8}"   # and its quality
 for f in "$D/$N.glb" "$D/${N}_far.glb"; do
   [ -f "$f.import" ] || continue
   sed -i 's|^meshes/create_shadow_meshes=.*|meshes/create_shadow_meshes=false|' "$f.import"
 done
 for m in color normal emit; do
   s=512; [ $m = emit ] && s=256; [ $m = color ] && s=$C
-  sed -i -e 's|^compress/mode=.*|compress/mode=4|' -e 's|^compress/lossy_quality=.*|compress/lossy_quality=0.8|' \
+  q=0.8; [ $m = color ] && q=$Q
+  sed -i -e 's|^compress/mode=.*|compress/mode=4|' -e "s|^compress/lossy_quality=.*|compress/lossy_quality=$q|" \
     -e 's|^mipmaps/generate=.*|mipmaps/generate=true|' -e "s|^process/size_limit=.*|process/size_limit=$s|" \
     -e 's|^detect_3d/compress_to=.*|detect_3d/compress_to=0|' "$D/${N}_${N}_$m.jpg.import"
 done

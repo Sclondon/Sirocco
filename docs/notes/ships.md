@@ -83,7 +83,7 @@ out (`"bays"`), four legs. 14 m tall, 5.27 long, 3.14 wide (was 5.1, 3.2). GPU +
   doors, the wheel in the gallery spins up, the ring under the wall comes down. 14 m across as before, 4.4 tall (was 3.4), its two
   engines in the stern towers' feet. `ShipRig.arm` now keeps a patrol's side tint. No fold, dash or landing moves: nothing it does.
   Painted cooler than the sheet, or the warm light turns the stone to sand. `raider_shots.gd --model=house:corith` films it.
-- **The highliner** (`highliner`, key `spacing_guild`, sheet 08; 25,432 triangles, 12 parts, one file, no `_far`; before
+- **The highliner** (`highliner`, key `spacing_guild`, sheet 08; 26,464 triangles, 13 parts, one file, no `_far`; before
   `spacing_guild.glb`): `highliners-and-stations.md`, "The model".
 - **The fighters** (`assets/models/fighters/fighters.glb`, sheet `art/concept/fighters/01_carrier_fighters.png`; interceptor 2,428
   triangles, bomber 2,980, drone 2,788, scout 3,154; were 3,500-4,500): `tools/build_fighters_v2.py`, `bake_fighters.py`; sources

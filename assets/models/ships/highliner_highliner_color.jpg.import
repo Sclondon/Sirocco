@@ -8,7 +8,7 @@ metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "299bb19c0ac3bfc45dfd45b273d9b1ce"
+"md5": "a2d93909945f4e921c597ed6897b3b05"
 }
 
 [deps]
@@ -21,7 +21,7 @@ dest_files=["res://.godot/imported/highliner_highliner_color.jpg-a647c1cbb09e632
 compress/mode=4
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.8
+compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

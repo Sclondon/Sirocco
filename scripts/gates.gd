@@ -1883,6 +1883,7 @@ func _process(delta: float) -> void:
 		var d := seen(from, g["pos"])
 		var k := pow(clampf(gate_min, 0.001, 1.0), clampf((hull_dist(i, from) - gate_near) / maxf(gate_far - gate_near, 1.0), 0.0, 1.0))
 		g["k"] = k
+		g["seen"] = d # (how far it looks: ShipRig draws less of it far off)
 		var n: Node3D = g["node"]
 		n.scale = Vector3.ONE * maxf(k * float(g.get("fold", 1.0)), 0.0001)
 		var shown := true # (on its way too: it flies the whole way, a moving point of light far off)
