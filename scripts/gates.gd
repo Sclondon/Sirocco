@@ -1,6 +1,6 @@
 class_name Gates
 extends Node3D
-## Wheel gates: long open tubes (the Wheel's model, spacing_guild.glb) in linked pairs, shortcuts between far
+## Wheel gates: long open tubes (the Wheel's model, highliner.glb) in linked pairs, shortcuts between far
 ## systems (the user, 2026-12-21: "The wheel ship needs to be a much longer tube", "They should act as shortcuts
 ## between systems", "Rather than docking its a tube you fly through", then "It needs like a portal non euclidean
 ## feature get it?").

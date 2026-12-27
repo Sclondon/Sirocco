@@ -83,6 +83,21 @@ the ship off the axis: the old flaky fails); `tools/toll_table.gd` prints tolls 
 system it leads to. The Wheel is out of the shipyard (`"retired"` in its `Data.HULLS` row, kept so hull numbers
 keep their places; `Data.for_sale`). Picture check: `tools/gate_shots.gd`. Numbers and places Claude's picks.
 
+## The model
+
+**The highliner's model** (2026-12-26, the user: "Just do all of them"): `tools/build_highliner.py`, `bake_highliner.py` ->
+`assets/models/ships/highliner.glb`; sources `art/ship/fleet/spacing_guild/v3/`; the ring of sheet 08 drawn out to 71 m. The build
+stops if it breaks what this file's code measures: half length 35.64, a clear way of 3.56 (it has 3.67), the wall under the portal's
+disc (3.95) at the middle, nothing past 6.6. Two 6 m lengths in turn, nine of them, an eighth of the ring each, mirrored: painted
+once and set out by `pieces()`, so one 1024 map gives ~2.7 times the texels a metre of the old one.
+It moves by `ShipRig` (row `spacing_guild`, `fit_tube`, `_read_tube`, channels open, way, burn_b, burn_f), read from the
+gate's own row: four shutters a mouth slide out of the wall as it closes (`open`), leaving a square hole in the middle; the wheels
+in its four wide gaps creep round and speed up and light on its way; the engines burn at whichever end trails. Shutters are only for
+looks: nothing collides with them, and they are inside the wall whenever the mouth is open.
+Cost against the old: 25,432 triangles against 15,000, 12 draws a tube against 1, the glow map a quarter of the size (GPU
+memory level). Not a level-of-detail pair: six tubes, rarely two in view. `tools/highliner_shots.gd` takes the stills.
+Shapes, moves and paint Claude's.
+
 ## The wheel stations
 
 **Decision: the wheel stations** (the user, 2026-12-23: "we need something that the players will instantly recognize
