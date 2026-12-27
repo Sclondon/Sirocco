@@ -9,7 +9,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_vael as bv
 import ship_bake as sb
-from ship_bake import col
+from ship_bake import col, segdist
 
 SHELLS = ("Nose", "Chin", "Case", "TailUp", "TailLo")
 
@@ -22,6 +22,11 @@ def path(up, pts, n=10):
 def off(up, *pts):
     """The same through places u out from the centre line."""
     return path(up, [(s, bv.out_at(s, u, up)) for s, u in pts])
+
+
+def heights(up, *pts):
+    """The same through (s, h) places, h as the shell stands."""
+    return path(up, [(s, bv.share(s, h - (bv.OPEN if up else -bv.OPEN), up)) for s, h in pts])
 
 
 def beside(edge, up, d, s0, s1, n=12):
@@ -40,11 +45,12 @@ SEAMS = [
     # the tail's cap
     path(True, [(1052, 0.2), (1040, 0.6), (1034, 1)]), path(True, [(1225, 0.15), (1218, 0.6), (1214, 1)]), beside(bv.EDGE_UP, True, 9, 890, 1040),
     # chin: the ring, the plate behind it, the line low along it
-    path(False, [(150, 0), (156, 0.3), (190, 0.62), (252, 0.76), (300, 0.8)]), path(False, [(190, 0.62), (150, 0.78), (90, 0.85)]), beside(bv.EDGE_LOW, False, 13, 392, 262),
-    path(False, [(262, 0.15), (256, 0.02)]), path(False, [(300, 0.8), (400, 0.86)]),
+    heights(False, (146, -49), (150, -73), (154, -101), (162, -123)), heights(False, (154, -101), (74, -69), (29, -48)), path(False, [(162, 0.75), (190, 1)]), beside(bv.EDGE_LOW, False, 13, 392, 262),
+    path(False, [(262, 0.15), (256, 0.02)]), path(False, [(162, 0.75), (250, 0.80), (350, 0.84)]),
     # the belly and the tail's foot: ribs down from the gap, long lines along the flank
-    path(False, [(640, 0), (628, 0.3), (640, 0.6), (690, 1)]), path(False, [(655, 0), (643, 0.3), (655, 0.6), (704, 1)]), path(False, [(530, 0.25), (540, 0.55), (610, 1)]),
-    path(False, [(760, 0), (752, 0.4), (770, 1)]), path(False, [(450, 0.72), (560, 0.62), (700, 0.55), (890, 0.52)]), path(False, [(690, 0.55), (560, 0.9), (520, 1)]),
+    heights(False, (691, 5), (685, -21), (668, -63), (652, -99), (630, -137), (600, -186)), heights(False, (704, 6), (698, -21), (681, -63), (665, -99), (643, -137), (613, -186)),
+    heights(False, (555, -2), (550, -52), (540, -80)), heights(False, (790, 0), (776, -60), (756, -120), (740, -178)),
+    heights(False, (446, -76), (561, -79), (696, -57), (890, -46)), heights(False, (690, -58), (636, -70), (524, -122), (470, -160)),
     path(False, [(1012, 0), (1002, 0.4), (1000, 1)]), path(False, [(1130, 0), (1120, 0.4), (1112, 1)]), path(False, [(1165, 0), (1155, 0.4), (1146, 1)]),
     path(False, [(912, 0.5), (1120, 0.5), (1330, 0.5)])]
 NOTCH = [path(True, [(405, 0.30), (404, 0.42)]), path(True, [(410, 0.30), (424, 0.24)]), path(True, [(148, 0.52), (149, 0.6)])]
@@ -157,9 +163,9 @@ def look(c, img):
 
 
 # where the sheet's lights glow in the gap: (s, h, half length, half height, strength)
-SPOTS = [(60, -34, 26, 6, 0.6), (205, -44, 34, 6, 0.95), (300, -50, 40, 6, 0.9), (430, -8, 30, 22, 1.0), (415, -96, 26, 20, 0.95), (500, 18, 34, 16, 0.8), (640, 30, 46, 14, 0.75),
-         (810, 28, 42, 14, 0.95), (1010, 24, 40, 12, 0.8), (1200, 18, 34, 9, 0.45)]
-BACK = [(200, 0.8), (330, 1.0), (520, 0.8), (640, 0.6)]      # (and along the slot on its back)
+SPOTS = [(60, -34, 30, 8, 0.7), (205, -44, 40, 9, 1.0), (312, -50, 46, 9, 1.0), (432, -4, 40, 34, 1.0), (374, -116, 26, 34, 1.0), (404, -72, 24, 26, 0.7), (514, 24, 44, 22, 1.0), (640, 30, 52, 16, 0.85),
+         (790, 30, 56, 16, 1.0), (1010, 24, 52, 14, 0.95), (1200, 18, 44, 11, 0.7)]
+BACK = [(190, 1.0), (330, 1.0), (500, 1.0), (650, 1.0)]      # (and along the slot on its back)
 
 
 def lights(c, m):
@@ -169,14 +175,29 @@ def lights(c, m):
     soft = np.zeros(c.s.shape, np.float32)
     for s, z, a, b, k in SPOTS:
         soft = np.maximum(soft, k * np.exp(-((c.s - s) / a) ** 2 - ((h - z) / b) ** 2))
-    slot = (c.u < 24) & (h > 40)
+    slot = (c.u < 24) & (h > 60) & (c.s < 735)
     for s, k in BACK:
-        soft = np.where(slot, np.maximum(soft, k * np.exp(-((c.s - s) / 34) ** 2 - (c.u / 16) ** 2)), soft)
+        soft = np.where(slot, np.maximum(soft, k * np.exp(-((c.s - s) / 62) ** 2 - (c.u / 15) ** 2)), soft)
     v = np.where(slot, c.u, h)
     dash = (cells(c.s, v, 13, 3.1, 21) > 0.80) & (np.mod(v + 100, 3.1) < 2.3) & (np.mod(c.s, 13) < 11)
     small = (cells(c.s, v, 5, 4.4, 22) > 0.955) & (np.mod(v + 100, 4.4) < 2.4)
     grain = 0.55 + 0.45 * cells(c.s, v, 21, 5.5, 23)
-    f = np.clip(soft * soft * 0.62 * grain + soft * dash * 0.95 + small * 0.55 * (c.s > 45), 0, 1)
+    # a line of light down the middle of every gap, broken here and there: round the side, down the S to the keel, along
+    # the slot on its back and round the front of the tail, so the gap reads from the chase camera
+    at = lambda e: np.interp(c.s, [p[0] for p in e], [p[1] for p in e])
+    low = np.where(c.s < 385, at(bv.EDGE_LOW), at(bv.EDGE_REAR))
+    middle = np.where(c.s < 400, -np.interp(c.s, [0, 60, 150, 330, 400], [24, 32, 38, 46, 30]), (at(bv.EDGE_UP) + np.maximum(low, -60)) / 2 + 2)
+    d = np.abs(h - middle)
+    sweep = [(440, -20), (428, -52), (414, -84), (396, -118), (368, -160)]      # (on the core, which stands deeper and shorter than the shells)
+    d = np.minimum(d, segdist(c.s, h, sweep) * 0.42)
+    d = np.where(slot, c.u * 0.42, d)
+    cross = np.interp(c.share, [p[0] for p in bv.CROSS], [p[1] for p in bv.CROSS]) + 8
+    over = (h > 44) & (c.s > 700)
+    d = np.where(over, np.abs(c.s - cross) * 0.40, d)
+    above = slot | over      # (what the chase camera sees: plain and bright)
+    tube = np.clip(1.5 - d / 3.4, 0, 1) * np.where(cells(c.s + h, h * 0, 37, 1e6, 29) > 0.24, 1, 0.2)
+    halo = np.exp(-(d / 11) ** 2) * 0.30
+    f = np.clip(soft * soft * 0.75 * grain + soft * dash * 0.95 + small * 0.55 * (c.s > 45) + np.where(above, tube + halo, tube * grain * 0.85 + halo * grain), 0, 1)
     c.lit = np.where(m, f, 0)[..., None] * col(0.24, 0.92, 0.86)
     return c.lit
 

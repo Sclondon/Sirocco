@@ -59,8 +59,9 @@ def shards(c):
             base = base * (1 - spark[:, None] * 0.9) + col(1.0, 0.97, 1.0) * spark[:, None] * 0.9
             heart = np.maximum(heart, spark)
         base = base * (1 - 0.6 * heart[:, None]) + col(0.66, 0.42, 1.0) * 0.6 * heart[:, None]
-        out[k] = np.clip(base, 0, 1)
-        lit[k] = np.clip(base * 0.20 + col(0.62, 0.40, 1.0) * heart[:, None] * 0.62 + edge * 0.10, 0, 1)
+        # (violet pressed into both, so the crystals keep it in the game's warm light and when they blaze in a fold)
+        out[k] = np.clip(base * col(0.80, 0.74, 1.0), 0, 1)
+        lit[k] = np.clip(col(0.40, 0.18, 0.95) * (0.10 + 0.16 * t[:, None] + heart[:, None] * 0.70) + edge * 0.05, 0, 1)
     c.shard = (m, out, lit)
     return c.shard
 

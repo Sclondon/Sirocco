@@ -19,6 +19,8 @@ extends Node
 ##   "flare": [[part, Vector3 place in it, channel, colour, size m, from], ...]  a soft light that swells with the channel
 ##   "muzzles": [Vector3, ...]  where your shots leave it (model metres, the guns run out; may be left out: the bow's corners)
 ##   "fight": true          a pirate flies it: its model with parts only while it fights (arm)
+##   "box": AABB            the box the game plays with (hits, beam, height over the ground, the house hulls' fit), in model
+##                          metres; left out: the resting model's own. For a model that replaces one of other proportions.
 ##   "moves": {part: [move, ...]} }
 ## A part "Fin_*" stands for Fin_R and Fin_L: write the move for the right one; the left one gets its mirror image, except on
 ## the odd channels (turn, snap), where both go the same way about (rudders). A move is one of
@@ -173,8 +175,9 @@ const HULLS := {
 	"house:vael": {"glb": "vael",
 		"bells": ["Bell"],
 		"muzzles": [Vector3(1.67, -0.41, -3.94), Vector3(-1.67, -0.41, -3.94)],
+		"box": AABB(Vector3(-1.6271, -1.2666, -7.0072), Vector3(3.2527, 2.5372, 14.0098)), # (the first model's: the belly hangs 0.6 m under it)
 		"hide": {},
-		"glow": [[["Bell"], 0.5, {"power": 1.4, "boost": 0.8}], [["Hull", "Tail"], 0.85, {"power": 0.35, "fold": 1.5, "idle": 0.2, "recoil": 0.3}]],
+		"glow": [[["Bell"], 0.5, {"power": 1.4, "boost": 0.8}], [["Hull", "Tail"], 1.3, {"power": 0.4, "fold": 1.3, "idle": 0.2, "recoil": 0.3}]],
 		"moves": {
 			"Nose": [["slide", "fold", Vector3(0, 0.12, -0.3)], ["turn", "fold", Vector3.RIGHT, 0.05]],
 			"Chin": [["turn", "fold", Vector3.RIGHT, -0.08], ["slide", "fold", Vector3(0, -0.06, -0.2)], ["turn", "land", Vector3.RIGHT, -0.1, 0.4, 1.0], ["turn", "idle", Vector3.RIGHT, -0.006]],
@@ -185,8 +188,8 @@ const HULLS := {
 			"TailLo": [["turn", "fold", Vector3.RIGHT, 0.08, 0.2, 1.0], ["turn", "power", Vector3.RIGHT, 0.014], ["turn", "land", Vector3.RIGHT, 0.05]],
 			"Bell": [["turn", "turn", Vector3.UP, 0.1], ["swell", "power", Vector3(0.08, 0.08, 0)], ["slide", "power", Vector3(0, 0, 0.06)]],
 			"Gun_*": [["slide", "fire", Vector3(0.3, 0, -0.5)], ["slide", "recoil", Vector3(0, 0, 0.22)]],
-			"Foot_F": [["slide", "land", Vector3(0, -0.5, 0), 0.1, 0.9]],
-			"Foot_*": [["slide", "land", Vector3(0, -0.72, 0), 0.2, 1.0]],
+			"Foot_F": [["slide", "land", Vector3(0, -0.69, 0), 0.1, 0.9]],
+			"Foot_*": [["slide", "land", Vector3(0, -0.46, 0), 0.2, 1.0]],
 		}},
 	# Rhime: the four bow slabs break apart on the light in a fold; the side decks bank it, the bridge is a turret looking where
 	# it turns, its two prongs the guns; slow and heavy, four legs

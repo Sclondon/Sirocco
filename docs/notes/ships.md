@@ -81,18 +81,20 @@ out (`"bays"`), four legs. 14 m tall, 5.27 long, 3.14 wide (was 5.1, 3.2). GPU +
   through it onto the hull. `tools/build_<name>.py -- --look <dir>` renders `p_sheet.png` from that camera, to lay beside
   the sheet. Files: rows `house:<name>` in `ShipRig.HULLS`, models in `assets/models/ships/`, sources in
   `art/ship/houses/<name>/v2/`. Box, size and engine places as the models they replace (14 and 15 m; the old ones in
-  `assets/models/houses/` are retired, out of the export). Download each, both files and maps: 816, 880 and 864 KB (the old one 456, 688, 635; the Drifter 794, the Lancer 959). Shots leave from their guns (`muzzles`). `lean_far` (`tools/bake_vael.py`) leaves every hidden face off the one-mesh versions.
+  `assets/models/houses/` are retired, out of the export). Download each, both files and maps: 883, 880 and 857 KB (the old one 456, 688, 635; the Drifter 794, the Lancer 959). Shots leave from their guns (`muzzles`). `lean_far` (`tools/bake_vael.py`) leaves every hidden face off the one-mesh versions.
   - **Painted cooler than the sheets**: the game's warm light turned Vael's own cream to sand. In Blender they look blue; judge
     them in `tools/house_hull_check.gd`.
-  - **Vael** (`tools/build_vael.py`, `bake_vael.py`; 7,938 triangles, 14 parts): thick ceramic shells over a dark core with teal
+  - **Vael** (`tools/build_vael.py`, `bake_vael.py`; 8,410 triangles, 14 parts): thick ceramic shells over a dark core with teal
     lights. A fold lifts its two wing cases like a beetle's and parts the nose, the chin and the two halves of the tail; the whole tail is
     its rudder and flicks in a dash; two guns slide out of the gap; it stands on three pebbles from the belly, the chin
-    lowered. The chin and belly are shallower than painted, to keep the hit box.
+    lowered. The belly hangs as deep as painted, 0.6 m (model) under the old model's box; the
+    game's sums keep the old box (`box` in its rig row, `Models.hull_box`; the coordinator: shots are judged on the ship's plane). The core
+    stands close under the shells and a line of light runs along every gap, so it reads from the chase camera.
   - **Rhime** (`tools/build_rhime.py`, `bake_rhime.py`; 5,526 triangles, 18 parts): an icebreaker of frosted slabs with icicles. The four bow
     slabs break apart on blue light in a fold; the side decks bank it; the bridge is a turret that looks where it turns, its two
     prongs the guns; four legs.
   - **Lirr** (`tools/build_lirr.py`, `bake_lirr.py`; 7,312 triangles, 26 parts): black stone with four crystals strapped along its back (opaque: their
-    facets are painted). In a fold they rise from their cradles one after another and blaze, and the copper ribs lift like
+    facets are painted, their glow pure violet: a white one burnt out in a fold). In a fold they rise from their cradles one after another and blaze, and the copper ribs lift like
     gills; ribs and stern flaps steer; the domes tip up off a lance each to fire; four legs.
 - `tools/tube_fit.gd` flies hulls through a highliner tube at rest and spread as in a fold and measures their reach (fails 0:
   Mantle 8.8, Regent 7.3, Barge 18.2 of the bore's 24.5).
