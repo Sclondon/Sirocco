@@ -125,7 +125,11 @@ turned down a nose-over dive to a touchdown.
   giants: the same, vanishing in the cloud tops. The towed cards fade out at once. The lift-off is the same backwards. A
   tap skips either, and the view eases on from where it was.
 - On a very small moon (radius 9) the orbiting ship is already past the moon's edge in the picture; it comes in over the
-  face half way through and vanishes there.
+  face half way through and vanishes there. Not built: hold the ship's place in the picture (`at` in `land_place`) inside the
+  moon's disc from about a quarter of the way.
+- A skipped lift-off: the view swings back close past the ship, so its size on screen grows evenly from what it was
+  (`PortView._skip_size`, `Main.view_k`; at full size it filled a third of a sideways screen), and its cards and the place labels
+  wait until the view is back.
 - Other ships that dock (`lanes.gd`, `FlightScale.k`) are unchanged: they still go down to `surface_k` 0.06 and are taken
   to nothing over the last tenth.
 - See it: `tools/port_view_shots.gd --at=Ochre --ease --film=1` prints the ship's size on screen per frame; `--skip` taps.
