@@ -163,7 +163,7 @@ def core():
         a = []
         b = []
         for h in (h0, h1):
-            w = half(h) - 34
+            w = half(h) - 17
             a += [(y, u, h) for y in (-w, w) for u in (-15, 15)]
             b += [(y, u, h) for y in (-15, 15) for u in (-w, w)]
         obs += [B(a, "dark", True), B(b, "dark", True)]
@@ -173,7 +173,7 @@ def core():
                 for swap in (False, True):
                     pts = []
                     for h in (h0, h1):
-                        w = half(h) - 30
+                        w = half(h) - 13
                         for x in (w - 14, w):
                             for y in (11, 15):
                                 pts.append((q * x, k * y, h) if not swap else (k * y, q * x, h))
@@ -196,7 +196,7 @@ def vent():
     for h0, h1 in ((20, 288), (295, 351), (356, 860), (866, 900), (905, 1188)):
         pts = []
         for h in (h0, h1):
-            w = half(h) - 34
+            w = half(h) - 17
             pts += [(y, x, h) for y in (-8, 8) for x in (w - 3, w + 1)]
         obs.append(B(pts, "glow", True))
     ob = join("VentGlow_R", obs, 0.0)

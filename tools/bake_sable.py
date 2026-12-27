@@ -28,6 +28,15 @@ SEAMS = [
 ]
 
 
+def runs(c, x, cell, seed):
+    """0..1 per texel: thin runs down the plates, steady along the height, drawn at random places across them."""
+    t = np.random.default_rng(seed).random(4096).astype(np.float32)
+    i = np.floor(x / cell)
+    f = x / cell - i
+    a, b = t[(i.astype(int)) % 4096], t[(i.astype(int) + 1) % 4096]
+    return a * (1 - f) + b * f
+
+
 def look(c, img):
     """Silver where the black has worn off: ragged bands along every edge, broad at the shoulders' corners."""
     h = -c.z
@@ -51,9 +60,23 @@ def look(c, img):
     rim = (np.clip(1 - np.abs(d - 1.4) / 1.1, 0, 1) * m * 0.6)[..., None]                          # the broken lip of the black
     img[:] = img * (1 - k) + silver * k
     img[:] = img * (1 - rim * (1 - k)) + c.col(0.05, 0.05, 0.06) * rim * (1 - k)
-    # the plates run from green-black to violet-black
+    # a breath of violet in the black, uneven
     tint = (np.clip((c.fbm(60, 161, 2) - 0.5) * 5, -1, 1) * m)[..., None] * (1 - k)
-    img[:] = img * (1 + tint * c.col(0.05, -0.03, 0.09))
+    img[:] = img * (1 + tint * c.col(0.02, -0.015, 0.045))
+    # smaller plates within the big ones, some browner, some paler, each with a fine dark outline; runs down the faces
+    r = np.floor((h + 13) / 61.0)
+    q = (a - 22) / 39.0 + 0.37 * (r % 3)
+    t = np.modf(np.abs(np.sin(r * 12.9898 + np.floor(q) * 78.233 + side * 5.1 + c.obj * 3.7) * 43758.5453))[0]
+    plate = m & ~notch
+    tone = np.where(t > 0.72, 1.10, np.where(t < 0.25, 0.89, 1.0))
+    img[plate] = (img * (1 + (tone[..., None] - 1) * (1 - k)))[plate]
+    b2 = ((t > 0.42) & (t < 0.56) & plate)[..., None] * 0.16 * (1 - k)
+    img[:] = img * (1 - b2) + c.col(0.21, 0.165, 0.15) * b2
+    line = np.minimum(np.abs((h + 13) % 61.0 - 0.5), np.abs(q % 1.0) * 39.0)
+    ln = (np.clip(1.3 - line, 0, 1) * plate * (np.abs(tone - 1) > 0.05) * 0.55)[..., None] * (1 - k)
+    img[:] = img * (1 - ln) + c.col(0.04, 0.04, 0.045) * ln
+    run = (np.clip((runs(c, a + 300 * side, 1.9, 5) - 0.60) * 4, 0, 1) * np.clip(1.1 - ((1207 - h) % 172) / (50 + 130 * runs(c, a, 7.0, 6)), 0, 1) * m * 0.30)[..., None] * (1 - k)
+    img[:] = img * (1 - run) + c.col(0.30, 0.29, 0.29) * run
     inn = notch & m
     img[inn] = img[inn] * 0.75
 
@@ -61,12 +84,12 @@ def look(c, img):
 def glow(c):
     h = -c.z
     emi = np.zeros(c.on.shape + (3,), np.float32)
-    flow = np.clip(0.25 + 1.5 * (c.fbm(16, 201, 4, 3.0) - 0.22), 0.12, 1.15)
+    flow = np.clip(0.45 + 1.5 * (c.fbm(16, 201, 4, 3.0) - 0.22), 0.3, 1.15)
     violet = c.col(0.40, 0.16, 1.0)
     w = np.interp(h, [l for l, _ in b.LEVELS], [v for _, v in b.LEVELS])
-    a = c.is_obj("Hull") & (np.abs(c.ny) > 0.7) & (np.abs(np.abs(c.s) - (w - 34)) < 5) & (c.u < 11)
+    a = c.is_obj("Hull") & (np.abs(c.ny) > 0.7) & (np.abs(np.abs(c.s) - (w - 17)) < 5) & (c.u < 11.5)
     fade = np.clip((1200 - h) / 60, 0, 1) * np.clip((h - 8) / 40, 0, 1)
-    emi[a] = (violet * (flow * fade * np.clip((11 - c.u) / 3, 0, 1))[..., None])[a]
+    emi[a] = (violet * (flow * fade * np.clip((11.5 - c.u) / 2, 0, 1))[..., None])[a]
     # its light on the slot's walls, bow and stern
     a = (c.is_obj("Hull") | c.is_obj("Pil", "Foot")) & c.dark & (c.u < 27) & (np.abs(c.s) > w - 60) & (emi.sum(-1) == 0)
     emi[a] = (violet * 0.10 * fade[..., None])[a]

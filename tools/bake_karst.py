@@ -56,6 +56,15 @@ PLATES = [
 STRIPE = (0.60, 0.30, 0.12)
 
 
+def runs(c, x, cell, seed):
+    """0..1 per texel: thin runs down the plates, steady along the height, drawn at random places across them."""
+    t = np.random.default_rng(seed).random(4096).astype(np.float32)
+    i = np.floor(x / cell)
+    f = x / cell - i
+    a, b = t[(i.astype(int)) % 4096], t[(i.astype(int) + 1) % 4096]
+    return a * (1 - f) + b * f
+
+
 def look(c, img):
     """Rust along the plates' feet and edges, blue-grey patches left of the old paint, the worn orange stripe."""
     h = -c.z
@@ -70,6 +79,12 @@ def look(c, img):
     img[steel] = (img * (1 - r) + brown * r)[steel]
     blue = (np.clip((c.fbm(27, 171, 3) - 0.55) * 10, 0, 1) * 0.5 * (1 - rust) * c.tan)[..., None]
     img[steel] = (img * (1 - blue) + c.col(0.255, 0.285, 0.325) * (0.85 + 0.3 * c.fine)[..., None] * blue)[steel]
+    # rain and rust run down from the plates' heads, each stopping at its own height
+    run = np.clip((runs(c, c.s, 2.6, 5) - 0.62) * 4, 0, 1) * np.clip(1.15 - ((300 - h) % 88) / (30 + 75 * runs(c, c.s, 9.0, 6)), 0, 1)
+    run = (run * up(c) * 0.42)[..., None]
+    img[:] = img * (1 - run) + c.col(0.12, 0.095, 0.085) * run
+    pale = (np.clip((runs(c, c.s, 3.4, 8) - 0.72) * 5, 0, 1) * np.clip((c.fbm(20, 211, 3) - 0.45) * 5, 0, 1) * c.tan * (np.abs(c.nz) < 0.6) * 0.16)[..., None]
+    img[:] = img * (1 - pale) + c.col(0.46, 0.46, 0.47) * pale
     mid = 282.5 - 5.0 * c.s / 655.0 + 0.0
     d = np.abs(h - mid - 0) / 4.6
     keep = np.clip((0.6 * c.fbm(15, 181, 4) + 0.4 * c.fine - 0.36) * 9, 0, 1)
@@ -121,5 +136,5 @@ def glow(c):
 if __name__ == "__main__":
     sb.run(dict(name="karst", art=b.ART, seams=SEAMS, plates=PLATES, glow=glow, look=look, cull=("Hull", "Upper_R", "Lower_R", "CowlA_R", "CowlB_R"), sym=("Hull", "Gun"),
                 small={"Leg": 0.35, "VentGlow": 0.1, "Bell": 0.6, "Gun": 0.6, "Upper": 1.15}, role_small={"black": 0.55, "steel": 0.5, "dark": 0.5}, base=(0.262, 0.282, 0.318), gun=(0.125, 0.128, 0.14),
-                pale=(0.47, 0.465, 0.455), seam_col=(0.07, 0.068, 0.07), grime=(0.62, 0.55, 0.50), chip_col=(0.19, 0.135, 0.105), chips=0.7, stain=1.0, line=1.7, ao=0.5, dust=0.06, slab=0.14,
+                pale=(0.47, 0.465, 0.455), seam_col=(0.07, 0.068, 0.07), grime=(0.62, 0.55, 0.50), chip_col=(0.19, 0.135, 0.105), chips=0.7, stain=1.0, line=1.7, ao=0.5, dust=0.06, slab=0.24, edge=1.2,
                 grain=0.35, far_small=0.42, metallic=0.25, rough=0.72))

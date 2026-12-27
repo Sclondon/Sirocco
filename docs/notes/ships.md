@@ -78,6 +78,32 @@ out (`"bays"`), four legs. 14 m tall, 5.27 long, 3.14 wide (was 5.1, 3.2). GPU +
 - `tools/tube_fit.gd` flies hulls through a highliner tube at rest and spread as in a fold and measures their reach (fails 0:
   Mantle 8.8, Regent 7.3, Barge 18.2 of the bore's 24.5).
 
+### House Karst, Sable and Astrel (rebuilt 2026-12-26)
+
+Asked for by the user ("Just do all of them", of the ships not yet as good as the starters). A row `"house:<model>"` in
+`ShipRig.HULLS` is all a house ship needs: it then flies `assets/models/ships/<model>.glb` (yours, the viewers) and
+`<model>_far.glb` (traffic, wrecks, the title), and the old model in `assets/models/houses/` is retired (kept, out of the
+export; `-- --old-ships` flies it). The house sheets are one painted view, so the painting's camera was worked out first
+(a fit on its corners, `CAM` in each build script), places read back through it, and the model laid over the painting:
+`--look <dir>`, then `tools/sheet_look.py <sheet> <dir>`. Sources `art/ship/houses/<name>/v2/`; normal maps 256
+(`sh tools/ship_import.sh <name> 256`). `ship_bake` options new here: `far_small` leaves bits under that size off the far
+version. Moves, numbers and paint Claude's picks. In game: `tools/rig_shots.gd --hull=Karst --clip=fold --near`.
+
+- **Karst** (`karst`, sheet v2/04; 6,854 triangles, 22 parts): in a fold the prow opens like a press, upper slabs up and
+  lower ones down off a lit furnace, and the two stacks rise glowing; the armoured collars lift on their hinges with
+  power; the belly fins steer; the great gun runs out between the slabs to fire; four legs. 15 m long as before, 3.1 wide
+  (was 3.6: the generator had fattened it), 4.05 tall (was 4.16).
+- **Sable** (`sable`, sheet v2/06; 3,832 triangles, 20 parts): the standing tower comes apart in a fold, four pillars off a
+  turning violet heart, all slots lit; in a turn they slip past each other; the crown breathes; blades run out of the
+  bow corners to fire; it lands on splayed feet. 14 m tall as before, 3.0 wide (was 3.3). The slots fore and aft are the lit
+  ones (the painting shows one lit, one dark).
+- **Astrel** (`astrel`, sheet v3/12; 7,858 triangles, 16 parts): rings, clamps, blocks and the even fill light kept in idea
+  from `build_house_scripted.py`; tilts and sizes now fitted to the painting (true circles: up to 90 px of 2688 off, since
+  the painting's are not). In a fold the joints let go, the inner rings draw in and all three tumble round the ball, which
+  opens in eight along its seams; the cage leans in a turn while the ball looks ahead; a lens runs out of the bow port to
+  fire; two feet. Its rings use the move `whirl`: a spin that comes home when its channel rests, so the joints meet again.
+  12.6 wide, 12.4 long, 10.7 tall (was 12.5, 11.1, 13.0).
+
 ## The ships in play are the fleet
 
 **Now (checked in the code 2026-12-24):** the start world and hull are picked on the title (`StartPick`), the
@@ -125,6 +151,9 @@ shown, freed with it; ~2.7 MB more download for all 13; colour only, normal and 
 beside a patrol of the same house and in the viewer; fails 0). Fit, colour and check Claude's.
 
 ## House ships
+
+**Now (2026-12-26):** Karst, Sable and Astrel are rebuilt with moving parts (above); what follows is how their first
+models were made.
 
 **House ships** (bb634a2): one model per approved v2 house sheet, flown by that house's patrols and escorts; glbs in
 `assets/models/houses/`, the house-to-model table `Data.HOUSE_SHIPS` (others fall back to `NAVY_FALLBACK`), loaded
