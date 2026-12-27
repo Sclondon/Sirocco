@@ -144,6 +144,28 @@ func _init() -> void:
 	run.fit_part("broker")
 	_check("a new part that adds goes left of one that multiplies", Array(run.parts) == ["broker", "trio"], str(run.parts))
 
+	# one shield, one guns, one engine: the heavy one takes the light one's slot
+	run = _setup(p, [], trip, ["trio", "s_shield", "relay"])
+	run.shield = run.shield_max()
+	run.gold = 9000
+	var at_ := -1
+	for q9 in Data.markets():
+		for d9 in 40:
+			run.day = 1.0 + d9 * 12.0
+			if at_ < 0 and run.ship_offers(q9).has("s_shield2"):
+				at_ = q9
+				break
+		if at_ >= 0:
+			break
+	var full := run.parts.size() >= run.part_slots()
+	run.kind = Data.hull_index("Mantle") # (three slots: full)
+	full = run.parts.size() >= run.part_slots()
+	var g9 := run.gold
+	_check("a heavy shield replaces the light one, slots full", full and run.can_buy_part(at_, "s_shield2") and run.buy_part(at_, "s_shield2") and Array(run.parts) == ["trio", "s_shield2", "relay"], str(run.parts))
+	_check("... half the old one's price back", g9 - run.gold == run.part_price("s_shield2") - 250, str(g9 - run.gold))
+	_check("... the light one is no rival to it", run.rival_part("s_shield") == "s_shield2" and not run.can_buy_part(at_, "s_shield"))
+	run.day = 1.0
+
 	# rules
 	run = _setup(p, [], [c.call(0, 5), c.call(1, 5), c.call(2, 5)], [], "no_pairs")
 	_check("no pairs: a pair goes as singles", run.quote(p, [], [0, 1]).melds.all(func(m: Dictionary) -> bool: return String(m.kind) == "single"))

@@ -10,6 +10,7 @@ extends SceneTree
 var out := "user://variety_shots"
 var clip := false
 var pages := false
+var towed := false
 var fails := 0
 var main: Main
 var port: PortUI
@@ -22,6 +23,8 @@ func _initialize() -> void:
 			out = a.substr(6)
 		elif a == "--clip":
 			clip = true
+		elif a == "--towed": # only the towed cards
+			towed = true
 		elif a == "--pages":
 			pages = true
 	DirAccess.make_dir_recursive_absolute(out + "/clip")
@@ -118,6 +121,11 @@ func _run() -> void:
 		quit()
 		return
 
+	if towed:
+		await _towed(c)
+		quit()
+		return
+
 	# the finishes, and a rule said on arrival
 	await _deal([c.call(0, 8), c.call(0, 8, 1), c.call(1, 7), c.call(1, 7, 1), c.call(3, 13, 1), c.call(2, 9, 2), c.call(2, 4, 3)], tb, ["ledger", "relay", "trio"], "no_pairs")
 	await _frames(20)
@@ -131,6 +139,37 @@ func _run() -> void:
 	await _tap(ex._rule.get_global_transform() * (ex._rule.size * 0.5))
 	await _frames(3)
 	_check("... and a second tap puts it away", not ex._want_tip.visible)
+
+	# the three finishes side by side, whole, by a plain card; an order card filled by treated cards; the towed hand
+	await _deal([c.call(1, 9), c.call(3, 9, 1), c.call(0, 9, 2), c.call(1, 9, 3)], [c.call(0, 4), c.call(1, 4, 1), c.call(2, 4, 2), c.call(3, 4, 3), c.call(0, 12, 2), c.call(2, 12, 3)], [], "")
+	await _frames(20)
+	await _shot("three_finishes")
+	run.demands.append({"faction": 0, "port": port.planet, "need": "pair_of", "rank": 9, "by": run.day + 18.0, "prize": 1500})
+	ex._demand_card.open(run, 0, port.skin, port.planet)
+	await _frames(20)
+	await _shot("order_card")
+	_check("an order card shows your cards' finishes", ex._demand_card._cards[0].treat + ex._demand_card._cards[1].treat > 0)
+	ex._demand_card.visible = false
+	run.demands.clear()
+	# a heavy part taking a light one's place
+	run.parts.assign(["trio", "s_shield", "s_guns"])
+	run.gold = 9000
+	for d9 in 60:
+		run.day = 1.0 + d9 * 12.0
+		if run.ship_offers(port.planet).has("s_shield2"):
+			break
+	port.show_tab(1)
+	await _wait(1.0)
+	var yard: YardDesk = port._yards[0]
+	yard.pick("buy:s_shield2")
+	await _wait(0.6)
+	await _shot("swap_part")
+	_check("the shipyard offers the swap, price less the old one", run.ship_offers(port.planet).has("s_shield2") and yard._plates.any(func(pl: Control) -> bool: return pl.visible and pl.id == "s_shield2" and pl.old == "s_shield" and pl.price == run.part_price("s_shield2") - 250))
+	yard.leave()
+	run.day = 1.0
+	run.gold = 5000
+	port.show_tab(0)
+	await _wait(0.8)
 
 	# one sale, scored
 	await _deal([c.call(0, 8, 1), c.call(1, 8), c.call(2, 8), c.call(1, 4), c.call(3, 11), c.call(2, 6)], tb, ["ledger", "relay", "trio"], "")
@@ -199,8 +238,7 @@ func _run() -> void:
 		if Data.planet_name(q) == "Cress":
 			there = q
 	run.port_rules = {there: "low"}
-	port.launch()
-	await _wait(2.5)
+	await _towed(c)
 	main.hud.map.visible = true
 	main.hud.map._pick(main.hud.map._sel_planet(there), true)
 	await _frames(6)
@@ -257,3 +295,21 @@ func _pages(c: Callable, tb: Array) -> void:
 		Input.parse_input_event(e)
 		await _frames(6)
 		_check("a drag moves slot %d to %d" % [d[0] + 1, d[1] + 1], Array(run.parts) == want, "%s" % [run.parts])
+
+
+## In flight: the hand towed, and loose cards close to the camera (the towed cards' own shader).
+func _towed(c: Callable) -> void:
+	var run := main.run
+	run.hand.assign([c.call(1, 9), c.call(3, 8, 1), c.call(0, 7, 2), c.call(1, 6, 3), c.call(2, 11, 1), c.call(0, 5, 2), c.call(3, 4, 3)])
+	run.hand_from = run.hand.map(func(_c: int) -> Array: return [-1, -10.0, 0])
+	run._sync()
+	port.launch()
+	await _wait(6.0)
+	await _shot("towed")
+	# the towed cards' shader close to: loose cards hung before the camera, faces to it
+	var loose := [c.call(1, 9), c.call(3, 9, 1), c.call(0, 9, 2), c.call(1, 9, 3)]
+	for i in loose.size():
+		var id := run.book_new("drift", [loose[i]])
+		main.lanes.tow.drift(id, main.cam.project_position(root.get_visible_rect().size * Vector2(0.28 + 0.44 * (i % 2), 0.2 + 0.24 * (i / 2)), 34.0))
+	await _frames(3)
+	await _shot("towed_close")

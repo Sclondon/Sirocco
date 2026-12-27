@@ -221,10 +221,18 @@ plates, `build_player_ship_v2.py`) is in `art/ship/retired_v2/`; the user, of v2
 art than the first". Generator inputs for those: `tools/crop_ship_sheet.py`, `tools/prep_ship_views.py`,
 `art/ship/views*/`; `art/ship/ship_gen_raw.glb` is v1's raw shape (gitignored).
 
-## Fights by ship parts (2026-12-26)
+## One shield, one guns, one engine; fights by ship parts (2026-12-26)
+
+**One of each at a time** (Claude's call; `RunState.ONE_EACH`, `rival_part`, `swap_price`): the heavy part takes the light
+one's slot, slots full or not, and the light one's half price comes off what you pay. A light part is not on offer beside its
+heavy one. The shipyard shows it without words: the old part small with two passing arrows on the plate, and lifted out over
+its slot. Why: with all four shield and gun parts together three raiders on day 120 took 6% of the shield in 3 s.
 
 `tools/parts_fight.gd`: the bot in a Drifter against raiders as strong as Traffic makes them that day, 8 fights a row. It flies
-straight at them and never dodges, so read the rows against each other. Lowest shield (median) and seconds: no parts, Shield Coil
-with Long Guns, both shields with both guns. Day 10, one raider: 94% 2 s; 100% 2 s; 100% 1 s. Day 50, two: 77% 7 s; 91% 3 s;
-98% 2 s. Day 120, three: 14% 14 s (7 of 8 won); 76% 7 s; 94% 3 s. Every other row won 8 of 8. The two cheap parts (1,100 gold)
-are enough to the end of a run; all four make fights trivial. Nothing was changed for it: the numbers are open.
+straight at them and never dodges, so read the rows against each other. Lowest shield (median) and seconds:
+
+| | no parts | light shield and guns | heavy shield and guns |
+| --- | --- | --- | --- |
+| day 10, one raider | 94%, 2 s | 100%, 2 s | 100%, 1 s |
+| day 50, two | 77%, 7 s | 91%, 3 s | 97%, 2 s |
+| day 120, three | 3%, 14 s, 1 of 8 lost | 82%, 7 s | 88%, 6 s |

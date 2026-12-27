@@ -172,8 +172,10 @@ var suit := -1:
 		queue_redraw()
 ## A treated card's finish over the art (Cards.treat: 1 gilded, 2 wild, 3 volatile; the user, 2026-12-26: treated cards,
 ## "you'd see it on the card"). The approved look stays under it: gilded has a burnished gold rim, a gold numeral and
-## frame and two bands of leaf across the face. Wild and volatile are PLACEHOLDERS (a rim in the four houses' colours;
-## an ember rim) until the user has seen the gilded one. No shader and no picture: coloured lines and polygons.
+## frame and slanting leaf over the face. Wild: a harlequin of lozenges in the four houses' colours over the face, and
+## all four houses' emblems where the one stood. Volatile: the card cracked through, embers in the cracks, its rim
+## broken into teeth. So each has its own shape (bands, lozenges, cracks) as well as its colour. No shader and no picture:
+## coloured lines and polygons. The towed cards' shader (tow_card.gdshader) draws the same: keep the two in step.
 var treat := 0:
 	set(v):
 		if v != treat:
@@ -519,6 +521,10 @@ func _draw() -> void:
 	if treat == 1:
 		fm = LEAF
 		_leaf(s, dim)
+	elif treat == 2:
+		_harlequin(s, dim)
+	elif treat == 3:
+		_cracks(s, dim)
 	var lc := fm * dim * (1.45 if lit else 1.0)
 	lc.a = 1.0
 	draw_texture_rect_region(tex, Rect2(Vector2.ZERO, s), frame_rect(), lc)
@@ -565,8 +571,44 @@ func _leaf(s: Vector2, dim: Color) -> void:
 				PackedColorArray([e, e, c, c, e, e]))
 
 
+const LOZENGE := Vector2(54, 72) # texels: four across, five down
+
+
+## Wild: lozenges over the face, each in a house's colour, a thin light line round each.
+func _harlequin(s: Vector2, dim: Color) -> void:
+	var k := s / Vector2(CARD)
+	for y in 5:
+		for x in 4:
+			var c := (Vector2(x, y) + Vector2(0.5, 0.5)) * LOZENGE
+			var h := LOZENGE * 0.5 - Vector2(1.5, 2.0)
+			var m: Color = SUITS[(x + y * 2 + y / 2) % 4].metal
+			var pts := PackedVector2Array([c + Vector2(0, -h.y), c + Vector2(h.x, 0), c + Vector2(0, h.y), c + Vector2(-h.x, 0)])
+			for i in 4:
+				pts[i] = pts[i].clamp(Vector2(9, 9), Vector2(CARD) - Vector2(9, 9)) * k
+			draw_colored_polygon(pts, Color(m.r * dim.r, m.g * dim.g, m.b * dim.b, 0.3))
+			pts.append(pts[0])
+			draw_polyline(pts, Color(m.lightened(0.35) * dim, 0.7), 1.6 * k.x, true)
+
+
+const CRACKS := [[Vector2(9, 150), Vector2(40, 172), Vector2(62, 156), Vector2(95, 198), Vector2(122, 186), Vector2(152, 230), Vector2(207, 212)],
+	[Vector2(62, 156), Vector2(72, 126), Vector2(104, 104), Vector2(98, 66), Vector2(124, 9)], [Vector2(40, 172), Vector2(26, 214), Vector2(46, 262), Vector2(30, 351)],
+	[Vector2(152, 230), Vector2(170, 268), Vector2(150, 306), Vector2(172, 351)]] # (texels; the shader has the same points)
+
+
+## Volatile: the card cracked through, embers glowing in the cracks.
+func _cracks(s: Vector2, dim: Color) -> void:
+	var k := s / Vector2(CARD)
+	for w: Array in [[11.0, Color(0.02, 0.0, 0.0, 0.85)], [6.5, Color(1.0, 0.3, 0.06, 0.95)], [2.4, Color(1.3, 1.0, 0.55, 1.0)]]:
+		for line: Array in CRACKS:
+			var pts := PackedVector2Array()
+			for q: Vector2 in line:
+				pts.append(q * k)
+			var c: Color = w[1]
+			draw_polyline(pts, Color(c.r * dim.r, c.g * dim.g, c.b * dim.b, c.a), float(w[0]) * k.x, true)
+
+
 ## The treated card's rim, just inside the card's edge: burnished gold catching the light at two corners; four houses'
-## colours (wild, placeholder); embers (volatile, placeholder).
+## colours a quarter each (wild); embers broken into teeth (volatile).
 func _rim(s: Vector2, dim: Color) -> void:
 	var k := s / Vector2(CARD)
 	var r := Rect2(Vector2(4.5, 4.5), Vector2(CARD) - Vector2(9, 9))
@@ -596,6 +638,9 @@ func _rim(s: Vector2, dim: Color) -> void:
 		col = col * dim
 		col.a = 1.0
 		cols.append(col)
+	if treat == 3:
+		for i in range(1, pts.size() - 1, 2): # (every other point bitten in toward the middle)
+			pts[i] += (Vector2(CARD) * 0.5 - pts[i]).sign() * (Vector2(7, 0) if pts[i].y > 14.0 and pts[i].y < CARD.y - 14.0 else Vector2(0, 7))
 	for i in pts.size():
 		pts[i] *= k
 	draw_polyline(pts, Color(0.02, 0.015, 0.02, 0.9), 12.0 * k.x, true)
@@ -619,8 +664,19 @@ func _marks(s: Vector2, lc: Color, ec: Color) -> void:
 				draw_rect(bed, Color(tint.r, tint.g, tint.b, tint.a * covered_k))
 			var sc := ec
 			sc.a = covered_k
-			draw_texture_rect_region(tex, Rect2(EMB_SMALL_ON.position * k, EMB_SMALL_ON.size * k), emblem_small_rect(suit), sc)
-		draw_texture_rect_region(tex, Rect2(EMB_ON.position * k, EMB_ON.size * k), emblem_rect(suit), ec)
+			_emblem(Rect2(EMB_SMALL_ON.position * k, EMB_SMALL_ON.size * k), true, sc)
+		_emblem(Rect2(EMB_ON.position * k, EMB_ON.size * k), false, ec)
+
+
+## The house's emblem; a wild card shows all four, its own first.
+func _emblem(r: Rect2, small: bool, col: Color) -> void:
+	if treat != 2 or suit >= SUIT_JOKER:
+		draw_texture_rect_region(atlas(), r, emblem_small_rect(suit) if small else emblem_rect(suit), col)
+		return
+	r = r.grow(r.size.x * 0.12)
+	for i in 4:
+		var q := Rect2(r.position + r.size * Vector2(0.5 * (i % 2), 0.5 * (i / 2)), r.size * 0.5)
+		draw_texture_rect_region(atlas(), q.grow(q.size.x * 0.06), emblem_small_rect((suit + i) % 4), col)
 
 
 ## The suit's wash: faint over the whole dark ground (inside its rounded edge), stronger in the name plate.

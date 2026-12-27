@@ -4,7 +4,7 @@ extends SceneTree
 ##   "$G" --headless --path . --audio-driver Dummy --fixed-fps 60 -s res://tools/parts_fight.gd -- [--n=6] [--day=120]
 ## The bot flies straight at its target and never dodges: compare the rows with each other, not with a player.
 
-const KITS := [[], ["s_shield", "s_guns"], ["s_shield", "s_shield2", "s_guns", "s_guns2"]]
+const KITS := [[], ["s_shield", "s_guns"], ["s_shield2", "s_guns2"]]
 const CASES := [[10.0, 1], [50.0, 2], [120.0, 3]] # [day, raiders]
 const LIMIT := 75.0 # s
 var n := 6

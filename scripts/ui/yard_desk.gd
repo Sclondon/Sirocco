@@ -529,7 +529,7 @@ func _refresh() -> void:
 	_show_hull(run.kind, false)
 	var offers: Array = []
 	for id: String in run.all_offers(port.planet):
-		if not run.parts.has(id):
+		if not run.parts.has(id) and (run.rival_part(id) == "" or Cards.PARTS[id].has("heavy")): # (a light part is no use beside its heavy one)
 			offers.append(id)
 	while _plates.size() < offers.size():
 		var p := _Plate.new()
@@ -541,7 +541,8 @@ func _refresh() -> void:
 		p.visible = i < offers.size()
 		if p.visible:
 			p.id = offers[i]
-			p.price = run.part_price(p.id)
+			p.price = run.swap_price(p.id)
+			p.old = run.rival_part(p.id)
 			p.short = run.gold < p.price
 			p.picked = _sel == "buy:" + p.id
 			p.queue_redraw()
@@ -690,6 +691,7 @@ func _slot_at(at: Vector2, near := false) -> int:
 class _Plate extends Control:
 	var page: YardDesk
 	var id := ""
+	var old := "" # the fitted part it would replace (RunState.rival_part), shown going out; the price is what is left to pay
 	var price := 0
 	var short := false
 	var picked := false
@@ -729,6 +731,19 @@ class _Plate extends Control:
 		Icon.draw_coin(self, Vector2(x + 13.0, size.y * 0.72), 12.0, Color(1, 1, 1, a))
 		var pc := Color(1.0, 0.42, 0.34) if short else Color(1.0, 0.9, 0.72)
 		draw_string(tf, Vector2(x + 32.0, size.y * 0.72 + pfs * 0.34), str(price), HORIZONTAL_ALIGNMENT_LEFT, -1, pfs, pc)
+		if old != "":
+			var c := Vector2(size.x - 34.0, size.y * 0.69)
+			PartPlate.draw_roundel(self, old, c, 21.0, 0.75 * a, 0.0)
+			YardDesk.draw_swap(self, c - Vector2(42.0, 0.0), 11.0, a)
+
+
+## Two arrows passing: one part for another.
+static func draw_swap(ci: CanvasItem, c: Vector2, s: float, a := 1.0) -> void:
+	for k: float in [-1.0, 1.0]:
+		var y := c.y + k * s * 0.5
+		var col := Color(TEAL if k < 0.0 else BRONZE, a)
+		ci.draw_line(Vector2(c.x - s, y), Vector2(c.x + s, y), col, 3.0, true)
+		ci.draw_polyline(PackedVector2Array([Vector2(c.x - k * s * 0.4, y - s * 0.5), Vector2(c.x - k * s, y), Vector2(c.x - k * s * 0.4, y + s * 0.5)]), col, 3.0, true)
 
 
 ## Over the page: the part slots on the ship's projector (shipyard), the hull's cartouche (ships), the deal line and its
@@ -756,10 +771,12 @@ class _Over extends Control:
 		if p.mode == 1:
 			var spots := p.slot_spots()
 			var buy := p._sel.substr(4) if p._sel.begins_with("buy:") else ""
+			var out := run.rival_part(buy) if buy != "" else "" # (the part it replaces: lifted out over its slot, the new one in it)
+			var at := run.parts.find(out) if out != "" else run.parts.size()
 			for k in spots.size():
 				var id := run.parts[k] if k < run.parts.size() else ""
 				var lit := 1.0 if id != "" else 0.0
-				if id == "" and buy != "" and k == run.parts.size():
+				if buy != "" and k == at:
 					id = buy # (the picked part, shown where it would go)
 					lit = 0.6 + 0.4 * sin(Time.get_ticks_msec() / 200.0)
 				elif id != "" and p._sel == "sell:" + id:
@@ -772,7 +789,11 @@ class _Over extends Control:
 				PartPlate.draw_roundel(self, run.parts[p._grab], p._grab_at - Vector2(0, 30), p.slot_r() * 1.15, 1.0, 0.5)
 			if buy != "":
 				words = String(Cards.PARTS[buy].say)
-				var sp: Vector2 = spots[mini(run.parts.size(), spots.size() - 1)] if not spots.is_empty() else Vector2.ZERO
+				var sp: Vector2 = spots[mini(at, spots.size() - 1)] if not spots.is_empty() else Vector2.ZERO
+				if out != "" and not spots.is_empty():
+					var off := sp + Vector2(0, -p.slot_r() * 1.75)
+					PartPlate.draw_roundel(self, out, off, p.slot_r() * 0.6, 0.75, 0.0)
+					YardDesk.draw_swap(self, off + Vector2(p.slot_r() * 1.1, 0.0), 13.0)
 				_beam(sp, p.picked_spot(), p.slot_r())
 			elif p._sel == "":
 				var sold := p._plates.any(func(q: Control) -> bool: return q.visible)

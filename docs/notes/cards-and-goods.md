@@ -41,10 +41,13 @@ symbol and rule below is Claude's. `tools/variety_check.gd` checks the rules, `t
   `RunState.last_deal` says what burned. Nothing can be bought with money a volatile card might not bring. They come from
   the deck as dealt (3% at planets, 15% at stations, `TREAT_PORT`, `TREAT_STATION`), and a met order treats the dearest
   plain card left in your hand (gilded; wild from Vael and Karst). They cost more to buy (`TREAT_COST`).
-- **Looks**: a finish over the approved card (`GoodsCard.treat`, no shader, no picture). Gilded: burnished rim, gold numeral
-  and frame, and gold leaf over the whole face, art and all (the rim alone was too like a set's gold outline; the
-  coordinator's call, the user told, no answer yet). Wild and Volatile are placeholder rims until the user has seen the gilded one. Owed then: towed
-  cards, `near_sets.gd` ghosts and demand cards show no treatment yet.
+- **Looks** (Claude's; the user was shown the gilded one): a finish over the approved card (`GoodsCard.treat`), each with a
+  shape of its own so none leans on colour: Gilded slanting bands of leaf, a burnished rim and a gold numeral; Wild a
+  harlequin of lozenges in the four houses' colours and all four emblems where the one stood; Volatile the card cracked
+  through with embers, its rim in teeth. No new material. The towed cards' shader (`tow_card.gdshader`) draws the same
+  from the treatment in its instance data (rank + 16 x treatment): keep the two in step. An order card shows the finish of
+  your card that fills a place. A set hint's ghost stands for a card you do not have, so it has none; a wild card in the
+  hand counts toward every house's flush there.
 - **Ports with a rule** (`Cards.RULES`, `RunState.port_rules`, fixed by the run's seed): one of the two ports in each
   unclaimed system, 11 of 53, so never a start, a seat, the Emperor's or the first port, and a plain port is always next
   door. Each bars something and pays more for the rest. "One card" takes one card until a fresh table, at x5 but
@@ -53,10 +56,13 @@ symbol and rule below is Claude's. `tools/variety_check.gd` checks the rules, `t
   where it is said in words once on arrival and at a tap.
 - **Scoring** (`TradeExchange._start_build`): each card jumps and adds its worth, each part its step, the multiplier climbs
   beside the number, then the total lands. Quicker each time at one port and for long sums; a touch skips it.
-- **Measured with ship parts in** (2026-12-26, merged with the shipyard's work: one slot more on every hull, the captain
-  buying Shield Coil and Deep Hold; same 120 runs, day 20 / 40 / 85 / 150): 6,734 / 8,264 / 12,123 / 18,738; without the
-  three additions 6,352 / 8,354 / 12,546 / 19,459. So the three change little; the early lift over the lines below comes
-  with the shipyard's slot and Deep Hold (two cards more for 900). Fights by ship part: `tools/parts_fight.gd`, `ships.md`.
+- **Measured with ship parts in** (2026-12-26, same 120 runs, day 20 / 40 / 85 / 150): 6,734 / 8,264 / 12,123 / 18,738;
+  without the three additions 6,352 / 8,354 / 12,546 / 19,459. **The older day-20 figures (4,580 and before) were too low by
+  the bot's own waste**: it bought all four hold levels (8,100 gold) though only the first added a card. The rules before
+  with the one useful level (`--ship_slot=0 --fit=level`) give 6,361 / 8,101 / 11,925 / 19,082, with all four
+  (`--fit=levels`) 4,603 / 5,216 / 9,315 / 15,387. So ship parts and the extra slot lift day 20 by 6%: slot alone 6,834, Deep
+  Hold alone 6,765, neither 6,547. Nothing was repriced for it. The start planets' gold (`START_ADJ`) was tuned on the
+  wasteful bot and has not been tuned again.
 - **Measured before that** (`card_sim`, captain, 12 starts x 10 runs, day 20 / 40 / 85 / 150): without the three 4,580 / 5,605 /
   9,774 / 16,013; with them 4,569 / 5,667 / 9,594 / 17,175; with one part slot fewer 4,569 / 5,672 / 10,329 / 16,898
   (without the three 4,571 / 5,622 / 9,906 / 16,167). Alone: parts 13,102 at day 150, treated cards 17,167, rules 16,641;

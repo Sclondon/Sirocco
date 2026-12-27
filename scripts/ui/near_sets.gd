@@ -29,10 +29,11 @@ static func find(hand: Array, mods := {}, most := MOST) -> Array:
 		if not by_rank.has(r):
 			by_rank[r] = []
 		by_rank[r].append(i)
-		var s := Cards.suit(c)
-		if not by_suit.has(s):
-			by_suit[s] = []
-		by_suit[s].append(i)
+		for s in 4:
+			if Cards.is_suit(c, s):
+				if not by_suit.has(s):
+					by_suit[s] = []
+				by_suit[s].append(i)
 	var dear := func(a: int, b: int) -> bool: return Cards.base_value(int(hand[a])) > Cards.base_value(int(hand[b]))
 	var out: Array = []
 	# three of a kind to four

@@ -730,6 +730,10 @@ func _spend(st: String, run: RunState, p: int, ev: Dictionary, got: Dictionary) 
 	if fit_ship.has("level") and int(run.levels.hold) < 1 and run.gold - 500 > keep + 300: # (--ship_slot=0 --fit=level: the rules before, one hold level)
 		run.gold -= 500
 		run.levels.hold = 1
+	if fit_ship.has("levels"): # (--ship_slot=0 --fit=levels: as the bot really bought them before 2026-12-26, all four, of which only the first adds a card)
+		var c4 := run.upgrade_cost("hold")
+		if c4 > 0 and run.gold - c4 > keep + 300:
+			run.upgrade("hold")
 	for id in run.ship_offers(p): # (the levels it bought before 2026-12-26 are parts now)
 		if fit_ship.has(id) and run.gold - run.part_price(id) > keep + 300 and run.buy_part(p, id):
 			_event(ev, got, "upgrade", run.day)

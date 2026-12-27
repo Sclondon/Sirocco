@@ -681,14 +681,39 @@ func offers(p: int) -> Array[String]:
 
 
 func can_buy_part(p: int, id: String) -> bool:
-	return all_offers(p).has(id) and not parts.has(id) and parts.size() < part_slots() and gold >= part_price(id)
+	if not all_offers(p).has(id) or parts.has(id) or gold < swap_price(id):
+		return false
+	return parts.size() < part_slots() if rival_part(id) == "" else bool(Cards.PARTS[id].get("heavy", false)) # (the heavy one takes the light one's slot; never the other way)
+
+
+## The fitted part that holds the same place on the ship as part id ("" none): one shield, one guns and one engine at a time
+## (Claude's call, 2026-12-26: all four shield and gun parts together ended every fight in seconds).
+const ONE_EACH := ["shield", "guns", "engine"]
+func rival_part(id: String) -> String:
+	var at := String(Cards.PARTS[id].get("at", ""))
+	if ONE_EACH.has(at):
+		for q in parts:
+			if q != id and String(Cards.PARTS[q].get("at", "")) == at:
+				return q
+	return ""
+
+
+## What part id costs you now: its price, less what the part it replaces sells back for.
+func swap_price(id: String) -> int:
+	var old := rival_part(id)
+	return part_price(id) - (roundi(int(Cards.PARTS[old].price) * PART_BACK) if old != "" else 0)
 
 
 func buy_part(p: int, id: String) -> bool:
 	if not can_buy_part(p, id):
 		return false
-	gold -= part_price(id)
-	fit_part(id)
+	gold -= swap_price(id)
+	var old := rival_part(id)
+	if old != "":
+		parts[parts.find(old)] = id # (in the same slot)
+		_ship_fitted(old, false)
+	else:
+		fit_part(id)
 	_ship_fitted(id, true)
 	return true
 
