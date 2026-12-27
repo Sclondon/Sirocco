@@ -107,8 +107,7 @@ flies them. Same size (15 m, fitted to 7 as your hull). Shapes, moves, paint and
   `Data` and on the sheet's far ship; the near one has eight.
 - Imported size, both files and maps (the Drifter 675 KB): Nacre 850, Verdane 711, Aurelline 648 KB (the old one-file models
   533, 487, 482). Normal maps at 256 px, Nacre's glow map at 128 (`NS=256 ES=128 sh tools/ship_import.sh nacre`), and
-  `far_cull` in the bake leaves what is hidden at rest out of the one-mesh version. Shots leave their guns by the row's `"muzzles"`
-  (the code is on branch `ships-ossuren`; without it they leave the bow's corners as before).
+  `far_cull` in the bake leaves what is hidden at rest out of the one-mesh version. Shots leave their guns by the row's `"muzzles"`.
 
 ## The ships in play are the fleet
 

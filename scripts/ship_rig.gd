@@ -17,6 +17,7 @@ extends Node
 ##   "hide": {part: channel}  parts not drawn while that channel is at rest (stowed legs, a glow behind closed plates)
 ##   "glow": [[[part, ...], base, {channel: gain, ...}], ...]  parts whose lit texels follow the ship (base: at rest)
 ##   "flare": [[part, Vector3 place in it, channel, colour, size m, from], ...]  a soft light that swells with the channel
+##   "muzzles": [Vector3, ...]  where your shots leave it (model metres, the guns run out; may be left out: the bow's corners)
 ##   "fight": true          a pirate flies it: its model with parts only while it fights (arm)
 ##   "moves": {part: [move, ...]} }
 ## A part "Fin_*" stands for Fin_R and Fin_L: write the move for the right one; the left one gets its mirror image, except on
@@ -258,6 +259,23 @@ var _snap := {"R": [0.0, 0.0], "L": [0.0, 0.0], "C": [0.0, 0.0]}
 ## The rebuilt hull's row for a fleet model name, {} when the model is still the old one.
 static func row(model: String) -> Dictionary:
 	return {} if old else HULLS.get(model, {})
+
+
+## Where the player's next shot leaves hull h's model, in the world: the row's muzzle on that side (1 right, -1 left; one
+## in the middle serves both). `at` unchanged when the row has none. Shots fly and hit on the ship's own plane, so
+## only the place along and across is the gun's, never its height.
+static func muzzle(h: int, model: Node3D, side: float, at: Vector3) -> Vector3:
+	var places: Array = row(String(Data.HULLS[h]["model"])).get("muzzles", [])
+	if places.is_empty() or model == null:
+		return at
+	var best: Vector3 = places[0]
+	for p: Vector3 in places:
+		if p.x * side > best.x * side:
+			best = p
+	var ship := model.get_parent() as Node3D
+	var up := ship.global_basis.y.normalized()
+	var from := model.global_transform * (best * Models.hull_fit(h))
+	return from - up * (from - ship.global_position).dot(up)
 
 
 ## A model with parts as it stands with no rig (the viewers, the start's choice): what the table hides is hidden.
