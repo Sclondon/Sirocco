@@ -264,6 +264,11 @@ beside a patrol of the same house and in the viewer; fails 0). Fit, colour and c
 
 ## House ships
 
+**Where a rebuilt house ship meets the rest of the game** (2026-12-26, all merged on `ships-all`): a one-mesh ship has no material of
+its own, only the shared `.tres` put on it, so whatever swaps its material must put that back (`Derelicts._undarken` did not: a
+trap's ships would have woken bare). Their maps are painted dark and lifted by the glow map, so a wreck, its glow out, is
+drawn `Derelicts.REBUILT` (1.9) paler or it is black on black. The shader list needed nothing new for them.
+
 **Now (2026-12-26):** all thirteen are rebuilt with moving parts (above); what follows is
 how their first models were made.
 
