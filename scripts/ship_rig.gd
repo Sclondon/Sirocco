@@ -17,6 +17,7 @@ extends Node
 ##   "hide": {part: channel}  parts not drawn while that channel is at rest (stowed legs, a glow behind closed plates)
 ##   "glow": [[[part, ...], base, {channel: gain, ...}], ...]  parts whose lit texels follow the ship (base: at rest)
 ##   "flare": [[part, Vector3 place in it, channel, colour, size m, from], ...]  a soft light that swells with the channel
+##   "muzzles": [Vector3, ...]  where your shots leave it (model metres, the guns run out; may be left out: the bow's corners)
 ##   "fight": true          a pirate flies it: its model with parts only while it fights (arm)
 ##   "moves": {part: [move, ...]} }
 ## A part "Fin_*" stands for Fin_R and Fin_L: write the move for the right one; the left one gets its mirror image, except on
@@ -172,6 +173,7 @@ const HULLS := {
 	"house:ossuren": {"glb": "ossuren",
 		"bells": ["Bell_L", "Bell_R", "BellC"],
 		"hide": {"Leg_C": "land", "Leg_*": "land", "VentGlow": "fold"},
+		"muzzles": [Vector3(4.55, 0, -1.8), Vector3(-4.55, 0, -1.8)],
 		"glow": [[["Bell_*", "BellC"], 0.4, {"power": 1.5, "boost": 0.8}], [["VentGlow"], 0.0, {"fold": 2.4}], [["Hull"], 0.9, {"idle": 0.35, "fold": 1.0}]],
 		"moves": {
 			"Rib0": [["turn", "fold", Vector3.RIGHT, 0.62, 0.0, 0.7], ["turn", "idle", Vector3.RIGHT, 0.035]],
@@ -194,6 +196,7 @@ const HULLS := {
 		"hide": {"LegF_*": "land", "LegB_*": "land", "VentGlow": "fold"},
 		"glow": [[["Bell_*", "BellU", "BellD"], 0.35, {"power": 1.5, "boost": 0.8}], [["VentGlow"], 0.0, {"fold": 2.0}],
 			[["Core"], 0.9, {"power": 0.5, "idle": 0.25, "fold": 1.4}]],
+		"muzzles": [Vector3(0, 0, -7.7)],
 		"flare": [["Hull", Vector3(0, 0, -7.0), "fire", Color(1.0, 0.42, 0.12), 2.2, 0.3]],
 		"moves": {
 			"ShellU": [["slide", "fold", Vector3(0, 0.34, 0.0)]],
@@ -214,6 +217,7 @@ const HULLS := {
 	# on its light; a lance runs out between the first two petals; it lands on the tower's foot, four prongs spread
 	"house:solenne": {"glb": "solenne",
 		"bells": ["Petal7_L", "Petal7_R"],
+		"muzzles": [Vector3(0, 0, -6.4)],
 		"glow": [[["Core"], 0.9, {"idle": 0.2, "power": 0.3, "fold": 1.5}]],
 		"moves": {
 			"Petal1_*": [["turn", "fold", Vector3(0.975, 0, 0.223), 0.78, 0.00, 0.65], ["turn", "turn", Vector3(0.975, 0, 0.223), -0.062], ["turn", "snap", Vector3(0.975, 0, 0.223), 0.22], ["turn", "idle", Vector3(0.975, 0, 0.223), 0.02]],
@@ -256,6 +260,23 @@ var _snap := {"R": [0.0, 0.0], "L": [0.0, 0.0], "C": [0.0, 0.0]}
 ## The rebuilt hull's row for a fleet model name, {} when the model is still the old one.
 static func row(model: String) -> Dictionary:
 	return {} if old else HULLS.get(model, {})
+
+
+## Where the player's next shot leaves hull h's model, in the world: the row's muzzle on that side (1 right, -1 left; one
+## in the middle serves both). `at` unchanged when the row has none. Shots fly and hit on the ship's own plane, so
+## only the place along and across is the gun's, never its height.
+static func muzzle(h: int, model: Node3D, side: float, at: Vector3) -> Vector3:
+	var places: Array = row(String(Data.HULLS[h]["model"])).get("muzzles", [])
+	if places.is_empty() or model == null:
+		return at
+	var best: Vector3 = places[0]
+	for p: Vector3 in places:
+		if p.x * side > best.x * side:
+			best = p
+	var ship := model.get_parent() as Node3D
+	var up := ship.global_basis.y.normalized()
+	var from := model.global_transform * (best * Models.hull_fit(h))
+	return from - up * (from - ship.global_position).dot(up)
 
 
 ## A model with parts as it stands with no rig (the viewers, the start's choice): what the table hides is hidden.
