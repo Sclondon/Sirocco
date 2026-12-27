@@ -816,15 +816,16 @@ func refit_ship() -> void:
 	ship.turn_rate = 1.7 / pow(ss, 0.35)
 	ship.accel = 28.0 / pow(ss, 0.3)
 	ship.bank = 0.55 / pow(ss, 0.5)
-	var box := _model_box(ship.model.get_child(0) as Node3D) # (the glb, not the engine glow)
+	var box := _model_box(ship.model.get_child(0) as Node3D, true) # (the glb, not the engine glow)
 	_beam = Vector2(box.size.x, box.size.y).length() * 0.5 * Data.CARRIER_SCALE
 	_half = box.size * 0.5 * Data.CARRIER_SCALE
 	_hull_box = box.grow(1.0 / Data.CARRIER_SCALE)
 	ShipRig.fit(self) # (moving parts, on hulls that have them; after the box, which is the closed ship's)
 
 
-## A model's bounds in its own space (its own scale left out).
-static func _model_box(n: Node3D) -> AABB:
+## A model's bounds in its own space (its own scale left out). exact: parts that stand turned (one mesh used many times: Solenne's
+## petals, Rusk's tanks) are measured by their points, not by their turned boxes, which reach past them.
+static func _model_box(n: Node3D, exact := false) -> AABB:
 	var out := AABB()
 	var first := true
 	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
@@ -835,6 +836,11 @@ static func _model_box(n: Node3D) -> AABB:
 				t = (p as Node3D).transform * t
 			p = p.get_parent()
 		var b := t * mi.get_aabb()
+		if exact and mi.mesh != null and not (t.basis.x.normalized().abs().is_equal_approx(Vector3.RIGHT) and t.basis.y.normalized().abs().is_equal_approx(Vector3.UP)):
+			var pts: PackedVector3Array = t * (mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+			b = AABB(pts[0], Vector3.ZERO)
+			for q in pts:
+				b = b.expand(q)
 		out = b if first else out.merge(b)
 		first = false
 	return out
