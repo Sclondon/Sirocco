@@ -78,6 +78,31 @@ out (`"bays"`), four legs. 14 m tall, 5.27 long, 3.14 wide (was 5.1, 3.2). GPU +
 - `tools/tube_fit.gd` flies hulls through a highliner tube at rest and spread as in a fold and measures their reach (fails 0:
   Mantle 8.8, Regent 7.3, Barge 18.2 of the bore's 24.5).
 
+### Ossuren, Rusk and Solenne rebuilt (2026-12-26)
+
+**House ships Ossuren, Rusk, Solenne** (the user, 2026-12-26, asked whether every ship was as good as the starters, then "Just do
+all of them"). Rows `"house:<name>"` in `ShipRig.HULLS`, files in `assets/models/ships/`, sources `art/ship/houses/<name>/v2/`;
+`tools/build_<name>.py`, `bake_<name>.py`, then `house_far.py` (the one-mesh version without the faces its parts hide) and
+`ship_import.sh`. Their sheets are single painted views, not turnarounds, so shape is built in metres with
+`tools/ship_sweep.py` (chamfered bodies swept through cross-sections, bars, legs; its own `face_normals`, taken over in the bake too)
+and judged from a camera set at the sheet's viewpoint (`--look`, `tools/house_compare.py`). What a sheet does not show is
+Claude's. Size, nozzles and hit box as before (hull half extents within 1%). Moves, paint and numbers Claude's picks. The old
+glbs stay in `assets/models/houses/`, out of the export; `-- --old-ships` flies them.
+
+- **Ossuren** (`ossuren`, sheet `houses/v3/02`; 9,006 triangles, 22 parts): built along the arm (t from the middle to the horn's
+  tip, w across, h up). The ribs, in seven groups, breathe at rest; in a fold they lift like an opening cage over a gold light, the
+  horns run out along the arm and close in, the back plates lift. The horns steer and kick in a dash; guns run out under the back
+  plates; three legs. Both arms are alike and the ribs stand in the middle (the sheet's are off to one side).
+- **Rusk** (`rusk`, sheet `houses/v3/09`; 9,808 triangles, 25 parts): front drum and hatch from the sheet's far copy, the rest from the
+  near one. The eight ball tanks turn their vents to steer and drift out in a fold, when the front drum's shells part on
+  the fire; the furnace brightens with power; the hatch slides open for a rotary gun; four long legs. The old model had
+  a smooth torpedo nose the sheet never showed.
+- **Solenne** (`solenne`, sheet `houses/v2/08`; 6,744 triangles, 23 parts): fourteen petals as drawn (the old one had twelve), each its
+  own part on the ring. They dip and lift to steer, ripple in a dash, and close up from the nose in a fold while the split
+  tower parts on its light; a lance runs out between the first two; it lands on the tower's foot, four prongs spread.
+- Painted paler and cooler than the sheets (the warm light browns them, as it did the dark ships).
+- **Weight**: imported, 820 / 818 / 741 KB each (both files and maps) against 465 / 505 / 533 before and the Drifter's 658.
+
 ## The ships in play are the fleet
 
 **Now (checked in the code 2026-12-24):** the start world and hull are picked on the title (`StartPick`), the

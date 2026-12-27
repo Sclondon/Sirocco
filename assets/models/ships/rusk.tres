@@ -1,0 +1,19 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/models/ships/rusk_rusk_color.jpg" id="1_0eih5"]
+[ext_resource type="Texture2D" path="res://assets/models/ships/rusk_rusk_emit.jpg" id="2_koldv"]
+[ext_resource type="Texture2D" path="res://assets/models/ships/rusk_rusk_normal.jpg" id="3_vv3y3"]
+
+[resource]
+resource_name = "rusk"
+cull_mode = 2
+albedo_texture = ExtResource("1_0eih5")
+metallic = 0.15
+roughness = 0.62
+emission_enabled = true
+emission = Color(1, 1, 1, 1)
+emission_operator = 1
+emission_texture = ExtResource("2_koldv")
+normal_enabled = true
+normal_texture = ExtResource("3_vv3y3")
+metadata/_gltf_primary_texture_coord = 0

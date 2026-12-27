@@ -181,11 +181,34 @@ const HULLS := {
 			"Horn_*": [["slide", "fold", Vector3(0.22, 0, -0.34)], ["turn", "fold", Vector3.UP, 0.20], ["turn", "turn", Vector3.UP, -0.12], ["turn", "snap", Vector3.UP, 0.35],
 				["slide", "recoil", Vector3(-0.03, 0, 0.05)]],
 			"Dorsal_*": [["turn", "fold", Vector3(0.75, 0, 0.66), -0.16, 0.1, 1.0], ["turn", "land", Vector3(0.75, 0, 0.66), -0.10, 0.0, 0.5]],
-			"Gun_*": [["slide", "fire", Vector3(0, 0, -1.0)], ["slide", "recoil", Vector3(0, 0, 0.16)]],
+			"Gun_*": [["slide", "fire", Vector3(0, 0, -1.45)], ["slide", "recoil", Vector3(0, 0, 0.16)]],
 			"Bell_*": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)], ["slide", "power", Vector3(0, 0, 0.05)]],
 			"BellC": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)], ["slide", "power", Vector3(0, 0, 0.05)]],
 			"Leg_C": [["slide", "land", Vector3(0, -0.62, 0), 0.2, 1.0]],
 			"Leg_*": [["slide", "land", Vector3(0, -0.75, 0), 0.2, 1.0]],
+		}},
+	# Rusk's hauler: its eight ball tanks swivel their vents to steer and drift off the furnace in a fold, when the front drum's
+	# shells part too; firing, the round hatch slides open and a rotary gun runs out; four long legs
+	"house:rusk": {"glb": "rusk",
+		"bells": ["Bell_L", "Bell_R", "BellU", "BellD"],
+		"hide": {"LegF_*": "land", "LegB_*": "land", "VentGlow": "fold"},
+		"glow": [[["Bell_*", "BellU", "BellD"], 0.35, {"power": 1.5, "boost": 0.8}], [["VentGlow"], 0.0, {"fold": 2.0}],
+			[["Core"], 0.9, {"power": 0.5, "idle": 0.25, "fold": 1.4}]],
+		"flare": [["Hull", Vector3(0, 0, -7.0), "fire", Color(1.0, 0.42, 0.12), 2.2, 0.3]],
+		"moves": {
+			"ShellU": [["slide", "fold", Vector3(0, 0.34, 0.0)]],
+			"ShellD": [["slide", "fold", Vector3(0, -0.34, 0.0)]],
+			"TankA_*": [["slide", "fold", Vector3(0.36, 0.26, -0.10), 0.0, 0.8], ["turn", "turn", Vector3.UP, 0.55], ["turn", "snap", Vector3.UP, 1.3], ["turn", "idle", Vector3.UP, 0.08]],
+			"TankB_*": [["slide", "fold", Vector3(0.36, -0.26, -0.10), 0.1, 0.9], ["turn", "turn", Vector3.UP, 0.55], ["turn", "snap", Vector3.UP, 1.3], ["turn", "idle2", Vector3.UP, 0.08]],
+			"TankC_*": [["slide", "fold", Vector3(0.34, 0.24, 0.14), 0.1, 0.9], ["turn", "turn", Vector3.UP, -0.45], ["turn", "snap", Vector3.UP, 1.3], ["turn", "idle2", Vector3.UP, -0.08]],
+			"TankD_*": [["slide", "fold", Vector3(0.34, -0.24, 0.14), 0.2, 1.0], ["turn", "turn", Vector3.UP, -0.45], ["turn", "snap", Vector3.UP, 1.3], ["turn", "idle", Vector3.UP, -0.08]],
+			"Door_*": [["slide", "fire", Vector3(0.80, 0, 0), 0.0, 0.5]],
+			"Barrel": [["slide", "fire", Vector3(0, 0, -1.15), 0.3, 1.0], ["slide", "recoil", Vector3(0, 0, 0.14)], ["spin", "fire", Vector3.BACK, 24.0]],
+			"Bell_*": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)]],
+			"BellU": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)]],
+			"BellD": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.06, 0.06, 0)]],
+			"LegF_*": [["slide", "land", Vector3(0, -2.45, 0), 0.1, 0.9]],
+			"LegB_*": [["slide", "land", Vector3(0, -2.45, 0), 0.2, 1.0]],
 		}},
 	# Solenne's crown: its fourteen petals dip and lift to steer and close up from the nose in a fold, when the split tower parts
 	# on its light; a lance runs out between the first two petals; it lands on the tower's foot, four prongs spread
@@ -203,7 +226,7 @@ const HULLS := {
 			"Tower_*": [["slide", "fold", Vector3(0.15, 0.12, 0)]],
 			"FootF_*": [["slide", "fold", Vector3(0.10, -0.12, -0.10)], ["turn", "land", Vector3(0.707, 0, 0.707), 0.20, 0.1, 1.0]],
 			"FootB_*": [["slide", "fold", Vector3(0.10, -0.12, 0.10)], ["turn", "land", Vector3(-0.707, 0, 0.707), 0.20, 0.1, 1.0]],
-			"Gun": [["slide", "fire", Vector3(0, 0, -1.6)], ["slide", "recoil", Vector3(0, 0, 0.25)]],
+			"Gun": [["slide", "fire", Vector3(0, 0, -2.7)], ["slide", "recoil", Vector3(0, 0, 0.25)]],
 		}},
 	# ---- (end of Ossuren, Rusk, Solenne)
 }
