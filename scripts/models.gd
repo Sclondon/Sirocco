@@ -56,6 +56,9 @@ static func _part(parent: Node3D, mesh: Mesh, m: Material, pos: Vector3, rot := 
 	return mi
 
 
+static var _hull_mats := {} # one-mesh ship's file name -> its .tres, held (freed with its last ship it was read, and tinted, anew)
+
+
 ## One of the fleet: the user's turnaround sheets made into models (tools/fleet_ships.py), nose -Z, centred,
 ## sized in metres. Used for the player's hulls (Data.HULLS), the pirates and passing traders.
 ## A hull rebuilt with moving parts (ShipRig.HULLS) comes as its one-mesh version here (one draw: ships you don't fly);
@@ -64,9 +67,14 @@ static func fleet(model_name: String) -> Node3D:
 	var root := Node3D.new()
 	var r := ShipRig.row(model_name)
 	if not r.is_empty():
+		if r.has("whole"): # (the highliner: one file, its parts always there)
+			root.free()
+			return fleet_parts(model_name)
 		root.set_meta("one", model_name)
 		var g := (load("res://assets/models/ships/%s_far.glb" % r["glb"]) as PackedScene).instantiate()
-		var m := load("res://assets/models/ships/%s.tres" % r["glb"]) as Material
+		if not _hull_mats.has(r["glb"]):
+			_hull_mats[r["glb"]] = load("res://assets/models/ships/%s.tres" % r["glb"])
+		var m: Material = _hull_mats[r["glb"]]
 		for mi: MeshInstance3D in g.find_children("*", "MeshInstance3D", true, false):
 			mi.set_surface_override_material(0, m)
 		root.add_child(g)
@@ -79,7 +87,7 @@ static func fleet(model_name: String) -> Node3D:
 
 ## The file a lane ship's model comes from (Lanes' names: "house:vael" or a fleet model).
 static func lane_path(model: String) -> String:
-	if model.begins_with("house:"):
+	if model.begins_with("house:") and ShipRig.row(model).is_empty():
 		return "res://assets/models/houses/%s.glb" % model.substr(6)
 	var r := ShipRig.row(model)
 	return "res://assets/models/ships/%s.glb" % (model if r.is_empty() else "%s_far" % r["glb"])
@@ -129,6 +137,8 @@ static func full_maps(root: Node) -> void:
 ## A great house's own warship (Data.HOUSE_SHIPS, e.g. "vael"), from assets/models/houses/ (tools/house_ships.py).
 ## Real size, nose -Z, like fleet(): the glb is child 0 so lanes can hang the engine glow on it.
 static func house_ship(model_name: String) -> Node3D:
+	if not ShipRig.row("house:" + model_name).is_empty(): # (rebuilt with moving parts: its one-mesh version)
+		return fleet("house:" + model_name)
 	var root := Node3D.new()
 	root.add_child((load("res://assets/models/houses/%s.glb" % model_name) as PackedScene).instantiate())
 	return root
@@ -143,7 +153,7 @@ static func hull_ship(h: int) -> Node3D:
 	var model := String(Data.HULLS[h]["model"])
 	var m: Node3D
 	if model.begins_with("house:"):
-		m = house_ship(model.substr(6))
+		m = house_ship(model.substr(6)) if ShipRig.row(model).is_empty() else fleet_parts(model)
 		var k := hull_fit(h)
 		for c in m.get_child(0).get_children():
 			if c is Node3D:
@@ -167,6 +177,10 @@ static func hull_fit(h: int) -> float:
 	if not model.begins_with("house:"):
 		return 1.0
 	if not _fits.has(model):
+		if ShipRig.row(model).has("box"):
+			var s: Vector3 = (ShipRig.row(model)["box"] as AABB).size
+			_fits[model] = float(Data.HULLS[h]["size"]) / maxf(s.x, maxf(s.y, s.z))
+			return float(_fits[model])
 		var n := house_ship(model.substr(6))
 		var box := AABB()
 		var first := true
@@ -184,6 +198,17 @@ static func hull_fit(h: int) -> float:
 		var big := maxf(box.size.x, maxf(box.size.y, box.size.z))
 		_fits[model] = float(Data.HULLS[h]["size"]) / big if big > 0.01 else 1.0
 	return float(_fits[model])
+
+
+## The box the game plays with for hull h, in the space of its glb (`glb`, the model's first child): the row's own
+## ("box" in ShipRig.HULLS, for a model that replaced one of other proportions), else the model's bounds.
+static func hull_box(h: int, glb: Node3D) -> AABB:
+	var r := ShipRig.row(String(Data.HULLS[h]["model"]))
+	if not r.has("box"):
+		return Main._model_box(glb)
+	var b: AABB = r["box"]
+	var k := hull_fit(h)
+	return AABB(b.position * k, b.size * k)
 
 
 ## Hull h's engine glow row, in the hull's own metres (EngineGlow.setup): a fleet hull's row as it is; a house design
@@ -206,11 +231,21 @@ static func hull_engine(h: int) -> Dictionary:
 	return e
 
 
-## A carrier's fighter of `kind` (Data.FIGHTER_KINDS: interceptor, bomber, drone, scout), from
-## assets/models/fighters/ (tools/build_fighter.py), its root scaled by Data.FIGHTER's scale so its glow follows.
+## A carrier's fighter of `kind` (Data.FIGHTER_KINDS: interceptor, bomber, drone, scout), one mesh, from the file all four share
+## (assets/models/fighters/fighters.glb: one set of maps; tools/build_fighters_v2.py, bake_fighters.py), its root scaled by
+## Data.FIGHTER's scale so its glow follows. `-- --old-ships` has the ones before.
 static func fighter(kind: String = "interceptor") -> Node3D:
 	var root := Node3D.new()
-	root.add_child((load("res://assets/models/fighters/%s.glb" % kind) as PackedScene).instantiate())
+	if ShipRig.old:
+		root.add_child((load("res://assets/models/fighters/%s.glb" % kind) as PackedScene).instantiate())
+	else:
+		var all := (load("res://assets/models/fighters/fighters.glb") as PackedScene).instantiate()
+		var one := all.find_child(kind, true, false) as Node3D
+		one.owner = null
+		one.get_parent().remove_child(one)
+		one.transform = Transform3D.IDENTITY
+		root.add_child(one)
+		all.free()
 	root.scale = Vector3.ONE * float(Data.FIGHTER["scale"])
 	return root
 

@@ -19,9 +19,9 @@ use it. A check prints its fails; watch the run and close it if the log stops or
 | Whole game | `tests/smoke.gd` (bot, 2 minutes, PASSED or FAILED), (`tests/shots.gd`) |
 | Flying | `tools/dash_check.gd`, `tools/player_solid.gd`, `tools/orbit_leave_check.gd`, `tools/fold_orbit_check.gd`, (`tools/cam_shots.gd`) |
 | Wake | `tools/wake_probe.gd`, (`tools/wake_check.gd`, `tools/wake_turn_clip.gd`) |
-| Ships | `tools/tube_fit.gd`, `tools/house_hull_check.gd`, `tools/ship_winding.py`, (`tools/rig_shots.gd`, `tools/raider_shots.gd`) |
+| Ships | `tools/tube_fit.gd`, `tools/house_hull_check.gd`, `tools/ship_winding.py`, (`tools/rig_shots.gd`, `tools/raider_shots.gd`, `tools/fighter_shots.gd`) |
 | Traffic | `tools/pop_check.gd`, `tools/solid_check.gd`, `tools/patrol_check.gd`, `tools/skirmish_check.gd`, `tools/hail_check.gd`, `tools/faction_sheet.gd`, (`tools/entry_shots.gd`) |
-| Highliners, stations | `tools/highliner_check.gd`, `tools/toll_check.gd`, `tools/station_check.gd`, `tools/station_course_check.gd`, (`tools/wheel_shots.gd`) |
+| Highliners, stations | `tools/highliner_check.gd`, `tools/toll_check.gd`, `tools/station_check.gd`, `tools/station_course_check.gd`, (`tools/wheel_shots.gd`, `tools/highliner_shots.gd`) |
 | Fights, robbery | `tools/piracy_check.gd`, `tools/band_check.gd`, `tools/rob_after_check.gd`, (`tools/rob_clip.gd`, `tools/derelict_shots.gd`, `tools/tow_shots.gd`) |
 | Encounter box, speakers | `tools/encounter_check.gd`, `tools/box_steady_check.gd`, `tools/voice_check.gd`, `tools/rig_clip_check.py`, (`tools/bust_beats_clip.gd`, `tools/holo_talk_v2.gd`) |
 | Flight desk | `tools/console_check.gd`, `tools/glass_check.gd`, `tools/screen_states.gd`, `tools/radar_screens.gd`, `tools/projector_check.gd`, `tools/hand_view_check.gd`, (`tools/bubble_shots.gd`, `tools/band_shots.gd`) |

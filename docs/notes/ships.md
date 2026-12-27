@@ -13,7 +13,8 @@ the Drifter). Loading: `scripts/models.gd`. Moving parts: `scripts/ship_rig.gd`.
 | `imperial` | Regent | regent | `tools/build_regent.py`, `tools/bake_regent.py` |
 | `harkonnen` | the pirates' ship | raider | `tools/build_raider.py`, `tools/bake_raider.py` |
 
-All seven were rebuilt with moving parts on 2026-12-23. `-- --old-ships` on a run flies the old models (kept on
+All seven were rebuilt with moving parts on 2026-12-23.
+The house ships Nacre, Verdane and Aurelline: their own section below. `-- --old-ships` on a run flies the old models (kept on
 disk, out of the export).
 
 ## Ships rebuilt with moving parts
@@ -75,8 +76,145 @@ near black and cool on purpose (sRGB 0.10, 0.11, 0.16; the coordinator): the gam
   behind them; the fin is the rudder, the keel gun looks where it turns, the grey door under the prow lets the fighters
 out (`"bays"`), four legs. 14 m tall, 5.27 long, 3.14 wide (was 5.1, 3.2). GPU +0.3 MB in traffic, +0.8 when it is
   yours. Moves and paint Claude's picks.
+- **Corith** (`corith`, key `house:corith`, sheet `art/concept/houses/v3/13_corith.png`; 10,342 triangles, 10 parts; before
+  `houses/corith.glb`): `tools/build_corith.py`, `bake_corith.py`; sources `art/ship/houses/corith/v2/`. The ring is five times the
+  same 72 degrees, so only those are built and painted, and each stone gets five times the texture (`ship_bake.py`'s `copies`,
+  `planes` and `prep` hooks, for any ship made of copies). Nobody can fly it, so its parts are seen only while a patrol of the
+  Emperor's fights you (`fight`, as the pirates'): the towers' tops rise off lit necks bow first, twin guns run out of the bow towers'
+  doors, the wheel in the gallery spins up, the ring under the wall comes down. 14 m across as before, 4.4 tall (was 3.4), its two
+  engines in the stern towers' feet. `ShipRig.arm` now keeps a patrol's side tint. No fold, dash or landing moves: nothing it does.
+  Painted cooler than the sheet, or the warm light turns the stone to sand. `raider_shots.gd --model=house:corith` films it.
+- **The highliner** (`highliner`, key `spacing_guild`, sheet 08; 26,464 triangles, 13 parts, one file, no `_far`; before
+  `spacing_guild.glb`): `highliners-and-stations.md`, "The model".
+- **The fighters** (`assets/models/fighters/fighters.glb`, sheet `art/concept/fighters/01_carrier_fighters.png`; interceptor 2,428
+  triangles, bomber 2,980, drone 2,788, scout 3,154; were 3,500-4,500): `tools/build_fighters_v2.py`, `bake_fighters.py`; sources
+  `art/ship/fighters/v2/`. One mesh each and no moving parts (a few dozen pixels long in play), all four in one file with one set of maps
+  (colour 512, normal 256, glow 128), engines where `Data.FIGHTER_KINDS` has them. `tools/fighter_shots.gd` shows them close.
+- **The house ships Vael, Rhime and Lirr** (2026-12-26; the user, told the house ships were still the old models: "Just do all
+  of them"; moves, parts, paint and numbers Claude's picks). Each v2 house sheet is one painting, not a turnaround. So the camera it was painted
+  from was worked out once from the hull's corners (kept beside the .blend, `sheet_camera.txt`), and every edge was read back
+  through it onto the hull. `tools/build_<name>.py -- --look <dir>` renders `p_sheet.png` from that camera, to lay beside
+  the sheet. Files: rows `house:<name>` in `ShipRig.HULLS`, models in `assets/models/ships/`, sources in
+  `art/ship/houses/<name>/v2/`. Box, size and engine places as the models they replace (14 and 15 m; the old ones in
+  `assets/models/houses/` are retired, out of the export). Download each, both files and maps: 883, 880 and 857 KB (the old one 456, 688, 635; the Drifter 794, the Lancer 959). Shots leave from their guns (`muzzles`). `lean_far` (`tools/bake_vael.py`) leaves every hidden face off the one-mesh versions.
+  - **Painted cooler than the sheets**: the game's warm light turned Vael's own cream to sand. In Blender they look blue; judge
+    them in `tools/house_hull_check.gd`.
+  - **Vael** (`tools/build_vael.py`, `bake_vael.py`; 8,410 triangles, 14 parts): thick ceramic shells over a dark core with teal
+    lights. A fold lifts its two wing cases like a beetle's and parts the nose, the chin and the two halves of the tail; the whole tail is
+    its rudder and flicks in a dash; two guns slide out of the gap; it stands on three pebbles from the belly, the chin
+    lowered. The belly hangs as deep as painted, 0.6 m (model) under the old model's box; the
+    game's sums keep the old box (`box` in its rig row, `Models.hull_box`; the coordinator: shots are judged on the ship's plane). The core
+    stands close under the shells and a line of light runs along every gap, so it reads from the chase camera.
+  - **Rhime** (`tools/build_rhime.py`, `bake_rhime.py`; 5,526 triangles, 18 parts): an icebreaker of frosted slabs with icicles. The four bow
+    slabs break apart on blue light in a fold; the side decks bank it; the bridge is a turret that looks where it turns, its two
+    prongs the guns; four legs.
+  - **Lirr** (`tools/build_lirr.py`, `bake_lirr.py`; 7,312 triangles, 26 parts): black stone with four crystals strapped along its back (opaque: their
+    facets are painted, their glow pure violet: a white one burnt out in a fold). In a fold they rise from their cradles one after another and blaze, and the copper ribs lift like
+    gills; ribs and stern flaps steer; the domes tip up off a lance each to fire; four legs.
 - `tools/tube_fit.gd` flies hulls through a highliner tube at rest and spread as in a fold and measures their reach (fails 0:
   Mantle 8.8, Regent 7.3, Barge 18.2 of the bore's 24.5).
+
+### House Karst, Sable and Astrel (rebuilt 2026-12-26)
+
+Asked for by the user ("Just do all of them", of the ships not yet as good as the starters). A row `"house:<model>"` in
+`ShipRig.HULLS` is all a house ship needs: it then flies `assets/models/ships/<model>.glb` (yours, the viewers) and
+`<model>_far.glb` (traffic, wrecks, the title), and the old model in `assets/models/houses/` is retired (kept, out of the
+export; `-- --old-ships` flies it). The house sheets are one painted view, so the painting's camera was worked out first
+(a fit on its corners, `CAM` in each build script), places read back through it, and the model laid over the painting:
+`--look <dir>`, then `tools/sheet_look.py <sheet> <dir>`. Sources `art/ship/houses/<name>/v2/`; normal maps 256
+(`NS=256 sh tools/ship_import.sh <name>`). `ship_bake` options new here: `far_small` leaves bits under that size off the far
+version. Moves, numbers and paint Claude's picks. In game: `tools/rig_shots.gd --hull=Karst --clip=fold --near`.
+
+- **Karst** (`karst`, sheet v2/04; 6,854 triangles, 22 parts): in a fold the prow opens like a press, upper slabs up and
+  lower ones down off a lit furnace, and the two stacks rise glowing; the armoured collars lift on their hinges with
+  power; the belly fins steer; the great gun runs out between the slabs to fire; four legs. 15 m long as before, 3.1 wide
+  (was 3.6: the generator had fattened it), 4.05 tall (was 4.16).
+- **Sable** (`sable`, sheet v2/06; 3,832 triangles, 20 parts): the standing tower comes apart in a fold, four pillars off a
+  turning violet heart, all slots lit (the strips fore and aft glow at rest as well); in a turn they slip past each other; the crown breathes; blades run out of the
+  bow corners to fire; it lands on splayed feet. 14 m tall as before, 3.0 wide (was 3.3). The slots fore and aft are the lit
+  ones (the painting shows one lit, one dark).
+- **Astrel** (`astrel`, sheet v3/12; 8,258 triangles, 16 parts): rings, clamps, blocks and the even fill light kept in idea
+  from `build_house_scripted.py`; tilts and sizes now fitted to the painting (true circles: up to 90 px of 2688 off, since
+  the painting's are not). In a fold the joints let go, the inner rings draw in and all three tumble round the ball, which
+  opens in eight along its seams; the cage leans in a turn while the ball looks ahead; a lens runs out of the bow port to
+  fire; two feet. Its rings use the move `whirl`, a spin that comes home when its channel rests, and the channel `apart`,
+  which keeps the inner rings drawn in until every whirl is home, so no joint arm passes through a ring. The ball shines
+  more than the stone (`gloss` in `ship_bake`: a second material on the same maps, not in the far version).
+  12.6 wide, 12.4 long, 10.7 tall (was 12.5, 11.1, 13.0).
+- **The box the game plays with** (`"box"` in the row, read by `Models.hull_box` and `hull_fit`): all the flyable house ships but Rhime and Lirr
+  (whose new models measure the same) keep their first models' (the coordinator, 2026-12-26: how the ships play must not change), so hits, beam, height over the ground and the
+  scale as your hull are as before, whatever the new outline. `"muzzles"` puts the shots at the new guns.
+
+### Ossuren, Rusk and Solenne rebuilt (2026-12-26)
+
+**House ships Ossuren, Rusk, Solenne** (the user, 2026-12-26, asked whether every ship was as good as the starters, then "Just do
+all of them"). Rows `"house:<name>"` in `ShipRig.HULLS`, files in `assets/models/ships/`, sources `art/ship/houses/<name>/v2/`;
+`tools/build_<name>.py`, `bake_<name>.py`, then `house_far.py` (the one-mesh version without the faces its parts hide) and
+`ship_import.sh`. Their sheets are single painted views, not turnarounds, so shape is built in metres with
+`tools/ship_sweep.py` (chamfered bodies swept through cross-sections, bars, legs; its own `face_normals`, taken over in the bake too)
+and judged from a camera set at the sheet's viewpoint (`--look`, `tools/house_compare.py`). What a sheet does not show is
+Claude's. Size, nozzles and hit box as before (hull half extents within 1%). Moves, paint and numbers Claude's picks. The old
+glbs stay in `assets/models/houses/`, out of the export; `-- --old-ships` flies them.
+
+- **Ossuren** (`ossuren`, sheet `houses/v3/02`; 9,130 triangles, 26 parts): built along the arm (t from the middle to the horn's
+  tip, w across, h up). The ribs, in seven groups, breathe at rest; in a fold they lift like an opening cage over a gold light, the
+  horns run out along the arm and close in, the back plates lift. The horns steer and kick in a dash; guns run out under the back
+  plates; three legs. Both arms are alike and the ribs stand in the middle (the sheet's are off to one side).
+- **Rusk** (`rusk`, sheet `houses/v3/09`; 11,472 triangles, 31 parts: the ball tanks and hoops are round): front drum and hatch from the sheet's far copy, the rest from the
+  near one. The eight ball tanks turn their vents to steer and drift out in a fold, when the front drum's shells part on
+  the fire; the furnace brightens with power; the hatch slides open for a rotary gun; four long legs. The old model had
+  a smooth torpedo nose the sheet never showed.
+- **Solenne** (`solenne`, sheet `houses/v2/08`; 8,570 triangles, 27 parts): fourteen petals as drawn (the old one had twelve), each its
+  own part on the ring. They dip and lift to steer, ripple in a dash, and close up from the nose in a fold while the split
+  tower parts on its light; a lance runs out between the first two; it lands on the tower's foot, four prongs spread.
+- **Second pass on the paint** (the coordinator, the same day: the first read as soft noise): `tools/house_paint.py` paints plates each its
+  own shade, thin joints with a lit lip, edges rubbed bright, dark crevices and streaks along the hull, from baked edge and
+  crevice pictures (`edges` in `ship_bake.py`). Compare in the ship viewer beside the Drifter and Lancer, and in play. Still
+  painted paler and cooler than the sheets (the warm light browns them).
+- **One mesh, many places**: parts that repeat (Rusk's tanks, mouths and legs; Solenne's petals, two painted, twelve standing; Ossuren's
+  ribs) are one mesh turned by its node (`ship_sweep.again`, the `copy_of` property): painted once, so sharper, and stored once.
+  Such parts' turned boxes reach past them, so these three keep their first models' box in the row (`"box"`, above), which
+  `Main.refit_ship` reads through `Models.hull_box`: no mesh points are read back from the graphics card, a stall in browsers.
+- **Weight** (imported, both files and their maps): 650 / 629 / 624 KB, the Drifter's is 658. `house_far.py --keep=0.65` thins the
+  one-mesh version. `SHIP_CACHE=<folder>` skips the baking when only paint changed.
+- **Shots leave the guns**: optional `"muzzles"` in a `ShipRig` row (model metres, the guns run out); without it, the bow's corners.
+- `tube_fit.gd --hulls=Ossuren,Rusk,Solenne` passes at rest and spread (at most 8.8 of the bore's 24.5), so nothing folds in there.
+
+## Nacre, Verdane and Aurelline rebuilt
+
+**The house ships Nacre, Verdane and Aurelline** (the user, 2026-12-26, of the ships not yet rebuilt: "Just do all of them";
+branch `ships-nacre`): to the standard of the seven above and with the same tools, two files a ship in `assets/models/ships/`, rows
+`house:<model>` in `ShipRig.HULLS`. The old `assets/models/houses/<name>.glb` stay on disk, out of the export; `-- --old-ships`
+flies them. Same size (15 m, fitted to 7 as your hull). Shapes, moves, paint and numbers Claude's picks.
+- **Their sheets are one painted scene each, not turnarounds**: `tools/scene_look.py` stands a camera where the painter stood
+  (`VIEWS`) and adds the sides, `tools/scene_compare.py` lays them beside the sheet. What the painting hides (the far
+  side, the belly, the stern of Nacre) is made up to suit. `tools/ship_tiles.py`: courses of tiles and plates for the painters.
+- **Nacre** (`nacre`, v2 sheet 11; 9,494 triangles, 24 parts; second pass the same day after the coordinator's look: "brown
+  brick", "boxy"): `tools/build_nacre.py`, `bake_nacre.py`; sources `art/ship/houses/nacre/v2/`. The shell is one log spiral worked
+  out in code (`R`, `X`, `over`, `outer`, `section`): the outer turn is the hull, round in section, its plates swelling between ribs
+  that lag over the back (`SWEEP`); the next three stand on each flank inside one another, seen from behind too. In a fold they
+  stand out like a telescope, winding as they go, off grooves that are lit at rest; the gills down the prow ripple with it and lean
+  into a turn, the prow's slabs part on a pink throat that lights when it fires, the split tail rolls it, three legs. A turn wound
+  far against the next opens a hole at the spiral's step: keep the `fold` turns small. Paint: large uneven plates with growth lines
+  (`slabs`, `shell`), cream with drifts of rose, lilac, teal and mint. **What keeps it pearl in the game's warm light is a faint
+  cool glow of its own** in the glow map (as Astrel and Corith had); without it the unlit back goes brown. The one-mesh version
+  keeps 44% of its triangles (`far_ratio`).
+- **Verdane** (`verdane`, v4 sheet 05; 7,046 triangles, 19 parts): `tools/build_verdane.py`, `bake_verdane.py`; sources
+  `art/ship/houses/verdane/v2/`. Everything lies on one hull curve at an angle round from the top (`skin`). The garden is paint, on the
+  glass and on low banks of leaves along the kerb: nothing is see-through, so no new material. In a fold the red husks beside
+  the garden lift off, one pair after the other, over green light; two belly doors for the fighters (`"bays"` in its Data
+  row), four engines on gimbals, stern wedges that roll it, two light guns out of the belt, three legs. Its engines stand wider than
+  the old model's: the nozzles in `Data.HOUSE_SHIPS` moved 0.26 m out and 0.07 m up or down to stay in the mouths.
+- **Aurelline** (`aurelline`, v4 sheet 03; 5,620 triangles, 21 parts): `tools/build_aurelline.py`, `bake_aurelline.py`; sources
+  `art/ship/houses/aurelline/v2/`. A bird: the wings beat slowly at cruise, flex in a turn and sweep back in a fold while the
+  shoulders slide apart on a lit core; flaps in the gold edge, red plates under the engines that trim, two guns out of the red works
+  under the beak, three legs. The ivory has a breath of the same cool light; the gold is painted as
+  metal (`metal`: a bright band, dark joints, rubbed edges). The wing's root runs a metre into the hull so that the sweep opens no gap. Six engines, as in
+  `Data` and on the sheet's far ship; the near one has eight.
+- Imported size, both files and maps (the Drifter 675 KB): Nacre 740, Verdane 711, Aurelline 658 KB (the old one-file models
+  533, 487, 482). `NS=256 ES=128 RDO=4 sh tools/ship_import.sh nacre`, `NS=256` for the other two; `far_cull` and `far_ratio` in the
+  bake lighten the one-mesh version. Shots leave their guns by the row's `"muzzles"`; the row's `"box"` is the first model's, so
+  hits, beam and fit are as they were.
 
 ## The ships in play are the fleet
 
@@ -126,6 +264,14 @@ beside a patrol of the same house and in the viewer; fails 0). Fit, colour and c
 
 ## House ships
 
+**Where a rebuilt house ship meets the rest of the game** (2026-12-26, all merged on `ships-all`): a one-mesh ship has no material of
+its own, only the shared `.tres` put on it, so whatever swaps its material must put that back (`Derelicts._undarken` did not: a
+trap's ships would have woken bare). Their maps are painted dark and lifted by the glow map, so a wreck, its glow out, is
+drawn `Derelicts.REBUILT` (1.9) paler or it is black on black. The shader list needed nothing new for them.
+
+**Now (2026-12-26):** all thirteen are rebuilt with moving parts (above); what follows is
+how their first models were made.
+
 **House ships** (bb634a2): one model per approved v2 house sheet, flown by that house's patrols and escorts; glbs in
 `assets/models/houses/`, the house-to-model table `Data.HOUSE_SHIPS` (others fall back to `NAVY_FALLBACK`), loaded
 by `Models.house_ship(name)`; pipeline settings in `tools/house_ships.py`. All 13 houses have one: the seven v2
@@ -148,7 +294,7 @@ carrier, and fly home and dock when recalled or 2 s after the fight ends; a fold
 back aboard. Pirates shoot a fighter that is nearer them than the carrier; one shot down is lost (`RunState.wing`)
 and replaced on docking at `Data.FIGHTER.cost` each (`RunState.restock`, a gold toast). One steering rule for
 every mode (velocity turned toward a wanted one at a set rate), Main's ordinary bullets, at most six: cheap on
-phones. Models (26c4ed5): `assets/models/fighters/<kind>.glb` (interceptor, bomber, drone, scout; real size,
+phones. Models: `assets/models/fighters/fighters.glb`, a mesh a kind (interceptor, bomber, drone, scout; real size,
 nose -Z), loaded by `Models.fighter(kind)`; each kind's size and engine row in `Data.FIGHTER_KINDS`, each carrier's
 mix by hull name in `Data.WINGS` (`Data.wing_kind(h, slot)`). Stats (speed, hp, guns) are still shared in
 `Data.FIGHTER`. No bay upgrade yet (it would need a port tab).
@@ -197,7 +343,7 @@ code.
 ## History: how the fleet's first models were made
 
 **Now (checked in the code 2026-12-24):** retired for the seven rebuilt ships. The highliner (08, `spacing_guild`)
-still wears its model from here.
+wore its model from here until 2026-12-26.
 
 **The fleet** (2026-12-20; the user: "please create versions of these other ship art I made"): nine models from
 the user's turnaround sheets `art/concept/user_ships/00-08` (one row of five equal-scale views: front, left, top,

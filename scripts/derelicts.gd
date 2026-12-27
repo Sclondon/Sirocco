@@ -55,6 +55,7 @@ const MODELS := ["fleet:flying_wing_dropship", "fleet:imperial", "fleet:monolith
 const RANK_W := [10.0, 10.0, 9.0, 9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 2.7, 1.7, 1.0, 0.4]
 const SCORCH := Color(0.3, 0.25, 0.21) # a real wreck's hull: darkened and burnt warm
 const CLEAN := Color(0.52, 0.53, 0.56) # a trap's: only dimmed (a tell)
+const REBUILT := 1.9 # the house ships' own maps are painted darker (their lit maps lift them): a wreck of one, its lights out, this much paler
 
 signal spark(at: Vector3) # (for sound: a burst of sparks)
 signal flash(at: Vector3) # a small flash inside
@@ -281,7 +282,7 @@ func _build(e: Dictionary) -> void:
 	var k := SIZE / maxf(maxf(box.size.x, box.size.y), maxf(box.size.z, 0.1))
 	model.scale = Vector3.ONE * k
 	model.position = -box.get_center() * k
-	_darken(model, CLEAN if e.trap else SCORCH)
+	_darken(model, (CLEAN if e.trap else SCORCH) * (REBUILT if model.has_meta("one") and mname.begins_with("house:") else 1.0))
 	pivot.rotation = Vector3(r.randf_range(0.25, 0.55) * (1.0 if r.randf() < 0.5 else -1.0), r.randf() * TAU,
 		r.randf_range(-0.6, 0.6))
 	var spin := Vector3(r.randf_range(-1, 1), r.randf_range(-0.4, 0.4), r.randf_range(-1, 1)).normalized()
@@ -347,19 +348,25 @@ func _box(n: Node3D) -> AABB:
 
 
 ## Dead: each surface's material copied (same shader, no new program) with its colour multiplied by tone and its
-## lights out (emission energy 0).
+## lights out (emission energy 0), dull (no sheen). What it wore is noted, for _undarken.
 func _darken(n: Node, tone: Color) -> void:
 	for c in n.get_children():
 		if c is EngineGlow:
 			continue # (its own sprites: left alone)
 		if c is MeshInstance3D and (c as MeshInstance3D).material_override == null:
 			var mi := c as MeshInstance3D
+			var wore: Array = []
+			for s in mi.get_surface_override_material_count():
+				wore.append(mi.get_surface_override_material(s))
+			mi.set_meta("wore", wore)
 			for s in mi.get_surface_override_material_count():
 				var m := mi.get_active_material(s)
 				if m is BaseMaterial3D:
 					var d := (m as BaseMaterial3D).duplicate() as BaseMaterial3D
 					d.albedo_color = d.albedo_color * tone
 					d.emission_energy_multiplier = 0.0
+					d.metallic = 0.0
+					d.roughness = maxf(d.roughness, 0.85)
 					mi.set_surface_override_material(s, d)
 		_darken(c, tone)
 
@@ -370,8 +377,9 @@ func _undarken(n: Node) -> void:
 			continue
 		if c is MeshInstance3D and (c as MeshInstance3D).material_override == null:
 			var mi := c as MeshInstance3D
+			var wore: Array = mi.get_meta("wore", [])
 			for s in mi.get_surface_override_material_count():
-				mi.set_surface_override_material(s, null)
+				mi.set_surface_override_material(s, wore[s] if s < wore.size() else null) # (a one-mesh ship has no material of its own)
 		_undarken(c)
 
 

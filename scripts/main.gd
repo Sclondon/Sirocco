@@ -816,7 +816,7 @@ func refit_ship() -> void:
 	ship.turn_rate = 1.7 / pow(ss, 0.35)
 	ship.accel = 28.0 / pow(ss, 0.3)
 	ship.bank = 0.55 / pow(ss, 0.5)
-	var box := _model_box(ship.model.get_child(0) as Node3D) # (the glb, not the engine glow)
+	var box := Models.hull_box(run.kind, ship.model.get_child(0) as Node3D) # (the glb, not the engine glow)
 	_beam = Vector2(box.size.x, box.size.y).length() * 0.5 * Data.CARRIER_SCALE
 	_half = box.size * 0.5 * Data.CARRIER_SCALE
 	_hull_box = box.grow(1.0 / Data.CARRIER_SCALE)
@@ -1856,6 +1856,7 @@ func _fire_player() -> void:
 	var side := ship.right() * (1.0 if rng.randf() < 0.5 else -1.0)
 	# (from the carrier's bow, off to one side of its beam)
 	var from := ship.position + f * _half.z * 0.9 + side * _half.x * 0.6
+	from = ShipRig.muzzle(run.kind, ship.model, signf(side.dot(ship.right())), from) # (or from its own guns)
 	# aim help (Fight): led to the target within a wide cone of the nose, so the stick needs only rough aim
 	var aimed := lanes.piracy.fight.aim(from, shot_speed) if lanes != null and lanes.piracy != null else Vector3.ZERO
 	if aimed != Vector3.ZERO:
