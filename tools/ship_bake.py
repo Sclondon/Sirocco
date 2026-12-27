@@ -10,7 +10,8 @@
 #   mirror's source end in _R), seams [(mask fn, plane, lines)], plates [(mask fn, plane, (a0, a1, b0, b1), kind)],
 #   glow(ctx) -> emission picture, cull (names to drop hidden faces of), small {prefix: texture share}, look(ctx, img)
 #   for a last touch (it may also cut into ctx.height, metres, for the normal map), far_cull: True leaves out of the one-mesh
-#   version what is hidden at rest. ctx has s, u, z, nx, ny, nz, rid, obj, ao, on, is_obj, fbm, col.
+#   version what is hidden at rest, far_ratio: the share of its triangles it keeps;
+#   uv_angle: how far a piece of the layout may bend (degrees; more: fewer pieces, fewer split points, a smaller file). ctx has s, u, z, nx, ny, nz, rid, obj, ao, on, is_obj, fbm, col.
 import bpy, bmesh, math, os, sys
 import numpy as np
 from mathutils import Vector
@@ -90,6 +91,35 @@ def cull_far(ob):
     me.normals_split_custom_set(out)
     me.attributes.remove(me.attributes["was"])
     print("CULL far", n, "left", sum(len(p.vertices) - 2 for p in me.polygons))
+
+
+def thin_far(ob, ratio):
+    """The one-mesh version with this share of its triangles, the shading taken over from the full one."""
+    full = ob.copy()
+    full.data = ob.data.copy()
+    sp.link(full)
+    m = ob.modifiers.new("thin", "DECIMATE")
+    m.ratio = ratio
+    t = ob.modifiers.new("shade", "DATA_TRANSFER")
+    t.object = full
+    t.use_loop_data = True
+    t.data_types_loops = {"CUSTOM_NORMAL"}
+    t.loop_mapping = "POLYINTERP_LNORPROJ"
+    for q in (m.name, t.name):
+        bpy.ops.object.modifier_apply(modifier=q)
+    bpy.data.objects.remove(full)
+    # (taken over corner by corner they differ by a hair, and every corner would be a point of its own in the file)
+    me = ob.data
+    at = {}
+    for p in me.polygons:
+        for li in p.loop_indices:
+            at.setdefault(me.loops[li].vertex_index, []).append((li, me.corner_normals[li].vector.copy()))
+    out = [None] * len(me.loops)
+    for ls in at.values():
+        for li, n in ls:
+            out[li] = tuple(sum((q for _, q in ls if q.dot(n) > 0.94), Vector()).normalized())
+    me.normals_split_custom_set(out)
+    print("THIN far", sum(len(p.vertices) - 2 for p in ob.data.polygons))
 
 
 def segdist(px, py, line):
@@ -222,7 +252,7 @@ def run(T):
     bpy.context.view_layer.objects.active = parts[0]
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(42), island_margin=0.0, area_weight=0.6, correct_aspect=False, scale_to_bounds=False)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(T.get("uv_angle", 42)), island_margin=0.0, area_weight=0.6, correct_aspect=False, scale_to_bounds=False)
     bpy.ops.uv.select_all(action="SELECT")
     bpy.ops.uv.average_islands_scale()
     bpy.ops.object.mode_set(mode="OBJECT")
@@ -598,6 +628,8 @@ def run(T):
     bpy.ops.object.join()
     if T.get("far_cull"):       # (nothing on it ever moves: what is hidden at rest is left out)
         cull_far(bpy.context.view_layer.objects.active)
+    if T.get("far_ratio"):
+        thin_far(bpy.context.view_layer.objects.active, T["far_ratio"])
     out = os.path.join(SHIPS, name + "_far.glb")
     bpy.ops.export_scene.gltf(filepath=out, use_selection=True, export_materials="NONE", **kw)
     print("EXPORT", out, os.path.getsize(out))

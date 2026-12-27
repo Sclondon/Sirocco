@@ -19,11 +19,14 @@ sp.setup(0.01, 750.0, 0.0)          # (the shared tools count in centimetres fro
 V = lambda x, y, z: Vector((x, y, z))
 CY, CZ = -2.83, -0.5                # the spiral's middle
 R0, GROW = 4.62, 1.8                # its outer edge at the mouth; how much it shrinks a turn
-SEG = math.radians(20)              # one plate and its rib
-SEG1, SEG2, SEG3 = (math.radians(d) for d in (22.84, 360 / 14, 40.5))     # the same on the inner turns
+SEG = math.radians(21.6)            # one plate and its rib
+SEG1, SEG2, SEG3 = (math.radians(d) for d in (26.1, 360 / 17, 48.6))     # the same on the inner turns
+SWEEP = 0.12                        # how far a rib lags over the back of the shell (radians), so it lies in a curve
+ROUND = 1.9                         # how round the back is (2 an ellipse, more is boxier)
+TC = 0.52                           # the crown's place across the band
 MOUTH = math.radians(24)            # the coil begins here, over the prow, and winds up, back, under
 END = math.radians(326)
-RIB = 0.80                          # the share of a plate before its rib
+RIB = 0.82                          # the share of a plate before its rib
 AX = -0.45                          # the height of the prow's middle line
 
 
@@ -33,31 +36,76 @@ def R(phi):
 
 def X(phi):
     """How far out the coil's crown stands: the heart of the spiral bulges most."""
-    return 1.92 + 2.2 * (1 - math.exp(-phi / math.tau * 0.85))
+    return 1.74 + 2.38 * (1 - math.exp(-phi / math.tau * 0.85))
 
 
 def coil(phi, r, x):
     return V(x, CY + r * math.cos(phi), CZ + r * math.sin(phi))
 
 
-# the coil's section: (share of the band inward from its edge, depth under the crown in bands, which way a rib stands out)
-SKIN = [(0.02, 0.50, (1, 0.15)), (0.09, 0.13, (0.75, 0.66)), (0.28, 0.0, (0.25, 0.97)), (0.70, 0.0, (-0.15, 0.98)), (0.86, 0.16, (-0.6, 0.6)), (0.95, 0.44, (-0.25, 0.1))]
+def over(s):
+    """The shell's round back: how far in from the edge (bands) it has come at s of the way out to the crown."""
+    return TC * (1 - (1 - min(s, 1.0) ** ROUND) ** (1 / ROUND))
+
+
+# the coil's section: (share of the band inward from its edge, depth under the crown in bands). A flank's turns:
+SKIN = [(0.02, 0.52), (0.055, 0.25), (0.17, 0.075), (0.40, 0.0), (0.66, 0.035), (0.85, 0.20), (0.95, 0.48)]
+SKIN2 = [(0.02, 0.50), (0.08, 0.17), (0.32, 0.0), (0.64, 0.03), (0.86, 0.20), (0.95, 0.46)]
+SKIN3 = [(0.02, 0.50), (0.10, 0.12), (0.45, 0.0), (0.86, 0.18), (0.95, 0.44)]
+BACK = [0.0, 0.36, 0.68, 0.91, 1.0]                 # the outer turn: shares of the way out to the crown, then
+SIDE = [(0.70, 0.04), (0.86, 0.20), (0.95, 0.48)]   # as a flank's
+
+
+def raised(pts, up):
+    """The section's points (radius, x) stood out by `up` along their own normals."""
+    out = []
+    for i, (r, x) in enumerate(pts):
+        a, b = pts[max(i - 1, 0)], pts[min(i + 1, len(pts) - 1)]
+        n = Vector((b[1] - a[1], -(b[0] - a[0])))
+        n = n.normalized() if n.length > 0 else Vector((1, 0))
+        out.append((r + n.x * up, x + n.y * up))
+    return out
 
 
 def section(phi, up, skin=SKIN):
     r, band = R(phi), R(phi) - R(phi + math.tau)
-    return [coil(phi, r - t * band + n[0] * up * band, X(phi) - d * band + n[1] * up * band) for t, d, n in skin]
+    pts = raised([(r - t * band, X(phi) - d * band) for t, d in skin], up * band)
+    return [coil(phi, q, x) for q, x in pts]
+
+
+def back(phi, s, sink=0.0):
+    """A place on the outer turn's round back, s of the way out (its ribs lag toward the middle)."""
+    p = phi - SWEEP * (1 - s * s)
+    band = R(p) - R(p + math.tau)
+    return coil(p, R(p) - over(s) * band - sink, X(p) * s - sink * s)
+
+
+def outer(phi, up):
+    """The outer turn's starboard half, from the middle of its back round to the groove."""
+    out = []
+    pts = []
+    for s in BACK:
+        p = phi - SWEEP * (1 - s * s)
+        band = R(p) - R(p + math.tau)
+        pts.append((p, R(p) - over(s) * band, X(p) * s))
+    band = R(phi) - R(phi + math.tau)
+    pts += [(phi, R(phi) - t * band, X(phi) - d * band) for t, d in SIDE]
+    for (p, _, _), (r, x) in zip(pts, raised([(r, x) for _, r, x in pts], up * band)):
+        out.append(coil(p, r, x if len(out) else 0.0))
+    return out
 
 
 def stations(a, b, seg=SEG, kind="rib"):
-    """Where the sections stand from a to b: each plate, then its raised rib (rib); or the plate turned up at its end (lip);
-    or plates lapped like tiles (tile), for the small turns."""
+    """Where the sections stand from a to b: each plate swells a little, then its raised rib (rib); or the plate turned up at its
+    end (lip); or plates lapped like tiles (tile, tile2), for the small turns."""
     out = []
     n = round((b - a) / seg)
     for i in range(n):
         p, q = a + (b - a) * i / n, a + (b - a) * (i + 1) / n
         m = p + (q - p) * RIB
-        out += {"rib": [(p, 0.0), (m, 0.0), (m, 0.075), (q, 0.075)], "lip": [(p, 0.0), (m, 0.0), (q, 0.09)], "tile": [(p, 0.0), (q, 0.09)]}[kind]
+        h = (p + m) / 2
+        out += {"rib": [(p, 0.0), (h, 0.022), (m, 0.0), (m, 0.07), (q, 0.06)], "lip": [(p, 0.0), (h, 0.02), (m, 0.0), (q, 0.09)],
+                "tile": [(p, 0.0), (h, 0.06), (q, 0.09)], "tile2": [(p, 0.0), (q, 0.09)]}[kind]
     return out
 
 
@@ -82,9 +130,19 @@ def flank(name, a, b, deep, seg=SEG, skin=SKIN, kind="tile"):
         s = section(phi, up, skin)
         foot = X(phi) - deep
         rings.append([V(foot, s[0].y, s[0].z)] + s + [V(foot, s[-1].y, s[-1].z)])
-    ob = loft(name, rings, "gold", angle=24)
-    mark_inside(ob, lambda p: p.normal.x < -0.9)
+    ob = loft(name, rings, "gold", angle=34)
+
+    def inside(p):         # (underneath, and the wall behind the next turn)
+        q = Vector((0, p.center.y - CY, p.center.z - CZ))
+        return p.normal.x < -0.9 or (abs(p.normal.x) < 0.25 and p.normal.dot(q.normalized()) < -0.8)
+    mark_inside(ob, inside)
     return ob
+
+
+def plain(o):
+    """No bevel on this one (undersides, the legs): cheaper."""
+    o["plain"] = 1
+    return o
 
 
 def pair(o):
@@ -125,46 +183,47 @@ def pipe(pts, w, mat="tan"):
 def shell():
     rings = []
     for phi, up in stations(MOUTH, END):
-        s = section(phi, up)
-        rings.append(s + [V(-p.x, p.y, p.z) for p in reversed(s)])
-    ob = loft("coil", rings, "gold", angle=24)
+        s = outer(phi, up)
+        rings.append(s + [V(-p.x, p.y, p.z) for p in reversed(s[1:])])
+    ob = loft("coil", rings, "gold", angle=34)
 
     def inside(p):
         q = Vector((0, p.center.y - CY, p.center.z - CZ))
         return abs(p.normal.x) < 0.3 and p.normal.dot(q.normalized()) < -0.7
     mark_inside(ob, inside)
     # the lit drum inside: what shows between the turns when they stand out
-    dr = lathe("drum", V(0, CY, CZ), (1, 0, 0), [(-205, 200), (-180, 228), (180, 228), (205, 200)], 20, "glow", 30)
+    dr = lathe("drum", V(0, CY, CZ), (1, 0, 0), [(-205, 200), (-180, 228), (180, 228), (205, 200)], 16, "glow", 30)
     return [ob, dr]
 
 
 def throat_pipes():
     """The stone ribs from the coil's mouth down to the prow, and those under it, over pink light."""
     obs = []
-    phi = MOUTH + 0.02
+    phi = MOUTH + 0.07         # (their heads stay up inside the mouth)
     r1, r2 = R(phi), R(phi + math.tau)
     band = r1 - r2
-    obs.append(sym("slat_neck", [coil(phi + 0.05, r2, X(phi) - 0.5), coil(phi + 0.05, r1 - 0.25, X(phi) - 0.75), V(2.05, -0.5, AX + 0.8), V(1.5, 1.6, AX + 0.8), V(1.3, 1.45, AX + 1.05)], "glow"))
+    obs.append(sym("slat_neck", [coil(phi + 0.05, r2, X(phi) - 0.5), coil(phi + 0.05, r1 - 0.55, X(phi) - 0.55), back(phi + 0.03, 0.3, 0.22), V(2.05, -0.5, AX + 0.8), V(1.5, 1.6, AX + 0.8), V(1.3, 1.45, AX + 1.05)], "glow"))
     for i in range(6):
-        t = 0.87 - i * 0.135
-        p = coil(phi, r1 - t * band, X(phi) - 0.14 * band * (1 if i in (0, 5) else 0.55))
+        t = 0.86 - i * 0.085
+        p = coil(phi, r1 - t * band, X(phi) - (0.30, 0.23, 0.17, 0.14, 0.13, 0.13)[i] * band)
         foot = V(p.x + 0.34, p.y + 0.62, AX + 0.93)
-        obs += pair(pipe([p + V(0, 0, 0.06), p.lerp(foot, 0.35) + V(-0.12, -0.12, -0.02), p.lerp(foot, 0.75) + V(-0.06, 0.0, -0.10), foot + V(0.04, 0.2, -0.04)], 0.085))
-    for x in (1.75, 1.32, 0.86, 0.42):
-        p = coil(phi, r1 - 0.06 * band - 0.03 - max(0, x - 1.35) * 0.5, x)
+        obs += pair(pipe([p + V(0, 0, 0.06), p.lerp(foot, 0.5) + V(-0.12, -0.06, -0.06), foot + V(0.04, 0.2, -0.04)], 0.085))
+    for w in (0.93, 0.78, 0.60, 0.40, 0.18):
+        p = back(phi, w, 0.16)
+        x = p.x
         foot = V(x * 1.06, 2.35 - 0.12 * x, AX + 1.0)
-        obs += pair(pipe([p, p.lerp(foot, 0.35) + V(0, -0.08, -0.12), p.lerp(foot, 0.7) + V(0, 0, -0.12), foot], 0.095))
+        obs += pair(pipe([p, p.lerp(foot, 0.5) + V(0, -0.06, -0.15), foot], 0.09))
     # under: the coil runs up into the prow's belly
     phi = math.radians(322)
     r1, r2 = R(phi), R(phi + math.tau)
-    obs.append(sym("slat_gullet", [coil(phi, r1 - 0.12, X(phi) - 0.95), coil(phi, r2 + 0.2, X(phi) - 0.45), V(2.1, 0.5, AX - 0.85), V(1.5, 1.2, AX - 0.9), V(1.4, 0.6, AX - 1.25), V(2.2, -0.9, AX - 0.6)], "glow"))
+    obs.append(sym("slat_gullet", [coil(phi, r1 - 0.30, X(phi) - 0.95), coil(phi, r2 + 0.2, X(phi) - 0.45), V(2.1, 0.5, AX - 0.85), V(1.5, 1.2, AX - 0.9), V(1.4, 0.6, AX - 1.25), V(2.2, -0.9, AX - 0.6)], "glow"))
     for i in range(6):
         t = i / 5
-        p = coil(phi, r1 - (0.12 + 0.72 * t) * (r1 - r2), X(phi) - (0.42 - 0.36 * min(1, t * 2.5)) * (r1 - r2))
+        p = coil(phi, r1 - (0.12 + 0.72 * t) * (r1 - r2), X(phi) - (0.40, 0.18, 0.09, 0.06, 0.07, 0.16)[i] * (r1 - r2))
         foot = V(1.75 + 0.55 * t, 1.15 - 0.85 * t, AX - 0.80)
         obs += pair(pipe([p, p.lerp(foot, 0.4) + V(0.12, 0.12, -0.10), foot], 0.085))
     for x in (1.45, 0.5):
-        p = coil(phi, r1 - 0.2, x)
+        p = back(phi, x / X(phi), 0.14)
         foot = V(x * 0.8, 0.75, AX - 1.3)
         obs += pair(pipe([p, p.lerp(foot, 0.45) + V(0, 0.1, -0.12), foot], 0.1))
     return obs
@@ -181,8 +240,8 @@ def body():
         obs += pair(box("slat_work", x - 0.2, x + 0.28, y - w / 2, y + w / 2, AX - h, AX + h, "steel"))
     # the deck the gills lie on, and its like below
     deck = [V(W(-0.7) - 0.95, -0.7, AX + 0.30), V(W(3.6) - 0.35, 3.6, AX + 0.30), V(W(-0.7) - 1.6, -0.7, AX + 0.86), V(W(3.6) - 0.9, 3.6, AX + 0.84)]
-    obs.append(sym("deck", deck))
-    obs.append(sym("deckU", flip(deck)))
+    obs.append(plain(sym("deck", deck)))
+    obs.append(plain(sym("deckU", flip(deck))))
     # the blocks that clasp the slot ahead of the gills
     blk = [V(W(2.75) + 0.02, 2.75, AX + 0.40), V(W(3.75) + 0.02, 3.75, AX + 0.36), V(W(2.85) - 0.3, 2.85, AX + 0.62), V(W(3.65) - 0.3, 3.65, AX + 0.56), V(1.6, 2.75, AX + 0.6), V(1.4, 3.75, AX + 0.54)]
     b = hull("block", blk + flip(blk))
@@ -194,18 +253,18 @@ def body():
         pl = [V(xo, y0, AX + 0.80), V(W(y1) - 0.98, y1, AX + 0.78), V(xo - 0.07, y0 + 0.05, AX + 0.99 + up), V(W(y1) - 1.05, y1 - 0.05, AX + 0.95 + up),
               V(xi, y0 - 0.22, AX + 0.80), V(xi, y1 - 0.22, AX + 0.78), V(xi, y0 - 0.17, AX + 1.10 + up), V(xi, y1 - 0.27, AX + 1.06 + up)]
         obs += pair(hull("plate2", pl))
-        obs += pair(hull("plate3", [p + V(0, 0, -0.04) for p in flip(pl)]))
+        obs += [plain(o) for o in pair(hull("plate3", [p + V(0, 0, -0.04) for p in flip(pl)]))]
     # the ridge along the top, stepping down to the prow
     obs.append(sym("ridge1", [V(1.05, 1.55, AX + 1.0), V(0.95, 3.35, AX + 1.0), V(0.85, 1.75, AX + 1.36), V(0.72, 3.0, AX + 1.30)]))
     obs.append(sym("ridge2", [V(0.80, 2.9, AX + 0.8), V(0.62, 5.0, AX + 0.8), V(0.62, 3.0, AX + 1.18), V(0.45, 4.7, AX + 1.04)]))
     # the keel, in two steps
     obs.append(sym("keel1", [V(1.75, 0.3, AX - 0.9), V(1.4, 3.3, AX - 0.85), V(1.25, 0.9, AX - 1.52), V(1.0, 2.7, AX - 1.48)]))
-    obs.append(sym("keel2", [V(1.35, 2.6, AX - 0.7), V(0.85, 5.1, AX - 0.65), V(0.95, 2.75, AX - 1.2), V(0.6, 4.4, AX - 1.08)]))
+    obs.append(plain(sym("keel2", [V(1.35, 2.6, AX - 0.7), V(0.85, 5.1, AX - 0.65), V(0.95, 2.75, AX - 1.2), V(0.6, 4.4, AX - 1.08)])))
     # the tail's core between its vanes
     obs.append(sym("tailcore", [V(2.35, -5.2, -0.02), V(2.35, -5.2, -0.62), V(2.3, -6.9, -0.10), V(2.3, -6.9, -0.52)], d))
     for x, w in ((0.95, 0.24), (2.33, 0.16)):
         obs += pair(box("slat_tw", x - w, x + w, -7.1, -6.7, -0.48, -0.12, "steel"))
-    ro = [V(2.55, -5.3, 0.15), V(2.0, -5.0, 0.95), V(2.3, -6.25, 0.18), V(1.8, -6.05, 0.62), V(2.3, -4.9, 0.1)]
+    ro = [V(1.9, -5.3, 0.10), V(1.2, -5.0, 0.70), V(2.1, -6.25, 0.18), V(1.4, -6.05, 0.55), V(1.6, -4.9, 0.1)]
     obs.append(sym("tailroot", ro))
     obs.append(sym("tailrootU", [V(p.x, p.y, -0.64 - p.z * 1.05) for p in ro]))
     return join("Hull", obs, 0.045)
@@ -225,12 +284,11 @@ def floor(phi, x):
 def coils():
     w = join("Whorl_R", [flank("w", math.tau * 0.985, math.tau * 2, 1.6, SEG1, kind="lip"), floor(math.tau * 1.97, X(math.tau * 1.4) - 0.62)], 0.01)
     pivot(w, V(3.0, CY, CZ))
-    c = join("Coil_R", [flank("c", math.tau * 2, math.tau * 3, 1.05, SEG2), floor(math.tau * 2.97, X(math.tau * 2.4) - 0.42)], 0.01)
+    c = join("Coil_R", [flank("c", math.tau * 2, math.tau * 3, 1.05, SEG2, SKIN2, "tile2"), floor(math.tau * 2.97, X(math.tau * 2.4) - 0.42)], 0.01)
     pivot(c, V(3.4, CY, CZ))
-    small = [SKIN[0], SKIN[1], (0.45, 0.0, (0.0, 1)), SKIN[4], SKIN[5]]
     tip = math.tau * 4.35
-    cap = lathe("cap", V(X(tip) - 0.45, CY, CZ), (1, 0, 0), [(0, R(tip) * 100), (36, R(tip) * 92), (52, R(tip) * 45), (54, 0)], 10, "gold", 40)
-    h = join("Hub_R", [flank("h", math.tau * 3, tip, 0.75, SEG3, small), cap], 0.01)
+    cap = lathe("cap", V(X(tip) - 0.45, CY, CZ), (1, 0, 0), [(0, R(tip) * 100), (36, R(tip) * 92), (52, R(tip) * 45), (54, 0)], 9, "gold", 40)
+    h = join("Hub_R", [flank("h", math.tau * 3, tip, 0.75, SEG3, SKIN3, "tile2"), cap], 0.01)
     pivot(h, V(3.6, CY, CZ))
     bpy.context.view_layer.update()
     child(h, c)
@@ -250,7 +308,7 @@ def gills():
             sw = 0.30
             pl = [V(xo0, y0, AX + 0.20), V(xo1, y1, AX + 0.20), V(xo0 - 0.03, y0 + 0.03, AX + 0.44), V(xo1 - 0.03, y1 - 0.03, AX + 0.44),
                   V(xo0 - 1.12, y0 - sw, AX + 0.60), V(xo1 - 1.12, y1 - sw, AX + 0.60), V(xo0 - 1.12, y0 - sw, AX + 0.90), V(xo1 - 1.12, y1 - sw, AX + 0.90)]
-            obs += [hull("gill", pl), hull("gillU", flip(pl))]
+            obs += [hull("gill", pl), plain(hull("gillU", flip(pl)))]
         g = join(name, obs, 0.04)
         y = -0.12 + (idx[0] + idx[1]) / 2 * 0.735 + 0.3
         pivot(g, V(W(y) - 0.9, y - 0.4, AX))
@@ -273,8 +331,8 @@ def jaw(name, under):
 
 def throat():
     obs = [hull("slat_t", [V(x, y, AX + z) for x, z in ((0.62, 0.0), (0.45, 0.22), (-0.45, 0.22), (-0.62, 0.0), (0.45, -0.22), (-0.45, -0.22)) for y in (5.0, 6.45)], "glow")]
-    for i in range(3):
-        y = 5.5 + i * 0.4
+    for i in range(2):
+        y = 5.65 + i * 0.5
         o = octagon(-92 + i * 4, 92 - i * 4, 45 - 33, 45 + 33, 20)
         ring = hull("ring", [V(u / 100, y + e, -z / 100) for u, z in o for e in (-0.055, 0.055)], "steel")
         i2 = octagon(-66 + i * 3, 66 - i * 3, 45 - 23, 45 + 23, 14)
@@ -298,12 +356,12 @@ def vane(name, under):
 def legs():
     st = hull("strut", [V(x, y, z) for x in (-0.14, 0.14) for y, z in ((2.35, -1.7), (2.65, -1.7), (2.42, -3.7), (2.6, -3.7))], "dark")
     ft = hull("foot", [V(x * k, 2.5 + y * k, z) for x in (-0.34, 0.34) for y in (-0.42, 0.42) for z, k in ((-3.72, 0.7), (-3.9, 1.0))], "steel")
-    f = join("LegF", [st, ft], 0.02)
+    f = join("LegF", [plain(st), plain(ft)], 0.02)
     pivot(f, V(0, 2.5, -1.8))
     f.data.transform(Matrix.Rotation(math.radians(-92), 4, "X"))      # (lying back along the keel at rest)
     st = hull("strut", [V(1.25 + x, y - 2.9, z) for x in (-0.16, 0.16) for y in (-0.2, 0.2) for z in (-2.4, -3.7)], "dark")
     ft = hull("foot", [V(1.25 + x * k, y * k - 2.9, z) for x in (-0.36, 0.36) for y in (-0.6, 0.6) for z, k in ((-3.72, 0.7), (-3.9, 1.0))], "steel")
-    b = join("LegB_R", [st, ft], 0.02)
+    b = join("LegB_R", [plain(st), plain(ft)], 0.02)
     pivot(b, V(1.25, -2.9, -2.6))
     b.location.z += 1.15
     return b

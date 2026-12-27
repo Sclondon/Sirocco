@@ -1,7 +1,7 @@
 #!/bin/sh
 # Brings a rebuilt ship into the game after its bake (tools/ship_bake.py wrote <name>.glb and <name>_far.glb):
 #   sh tools/ship_import.sh <name>
-# (NS=256 ES=128 before it: a smaller normal or glow map, where that is enough)
+# (before it, where a ship is heavy: NS=256 ES=128 a smaller normal or glow map, RDO=4 the maps packed harder)
 # Sets the .import files (no shadow meshes; the maps lossy 0.8, colour 512, normal 512, glow 256), imports, copies the
 # 1024 colour map to full/ (the viewer's) and saves <name>.tres, the material the one-mesh version wears.
 N="$1"
@@ -17,9 +17,11 @@ done
 for m in color normal emit; do
   s=512; [ $m = emit ] && s=${ES:-256}; [ $m = normal ] && s=${NS:-512}
   sed -i -e 's|^compress/mode=.*|compress/mode=4|' -e 's|^compress/lossy_quality=.*|compress/lossy_quality=0.8|' \
-    -e 's|^mipmaps/generate=.*|mipmaps/generate=true|' -e "s|^process/size_limit=.*|process/size_limit=$s|" \
+    -e "s|^compress/rdo_quality_loss=.*|compress/rdo_quality_loss=${RDO:-0.0}|" -e 's|^mipmaps/generate=.*|mipmaps/generate=true|' -e "s|^process/size_limit=.*|process/size_limit=$s|" \
     -e 's|^detect_3d/compress_to=.*|detect_3d/compress_to=0|' "$D/${N}_${N}_$m.jpg.import"
 done
+# (Godot may keep a map it has just read in, whatever its settings now say: its record put aside, it is read again)
+mkdir -p .godot/reread && mv .godot/imported/${N}_${N}_*.jpg-*.md5 .godot/reread/ 2>/dev/null
 cp "$D/${N}_${N}_color.jpg" "$D/full/"
 [ -f "$D/full/${N}_${N}_color.jpg.import" ] || cp "$D/full/drifter_drifter_color.jpg.import" "$D/full/${N}_${N}_color.jpg.import"
 run --import

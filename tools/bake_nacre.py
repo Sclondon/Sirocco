@@ -1,5 +1,5 @@
-# Paints and exports Nacre's ship (tools/build_nacre.py) with tools/ship_bake.py: a mosaic of pale stone tiles with a mother-of-
-# pearl sheen over the crowns of the coil, worn pale ribs, pink light down in the grooves, orange windows in the slot.
+# Paints and exports Nacre's ship (tools/build_nacre.py) with tools/ship_bake.py: mother-of-pearl in large uneven plates
+# with growth lines over the coil, worn pale ribs, pink light down in the grooves, orange windows in the slot.
 # The coil's paint follows the spiral itself: which plate a texel is on, and how far across the band (coil()).
 #   blender -b --factory-startup art/ship/houses/nacre/v2/nacre.blend --python tools/bake_nacre.py
 import os, sys
@@ -55,62 +55,106 @@ def coil(c):
     phi = a + TAU * turn
     R = bn.R0 * bn.GROW ** (-phi / TAU)
     band = R * (1 - 1 / bn.GROW)
-    p = (phi - at) / seg
-    crown = 1.92 + 2.2 * (1 - np.exp(-phi / TAU * 0.85))
+    crown = 1.74 + 2.38 * (1 - np.exp(-phi / TAU * 0.85))
+    lag = np.where(c.is_obj("Hull") & (R - r < bn.TC * band), bn.SWEEP * (1 - np.clip(x / crown, 0, 1) ** 2), 0)
+    p = (phi + lag - at) / seg
     t = (R - r) / band
-    ST.update(m=gold, step=c.on & (c.rid == sp.ROLES.index("glass")), tip=h & (r < bn.R(TAU * 4.35) * 1.02), phi=phi, t=t, f=p - np.floor(p), n=np.floor(p), band=band, R=R, x=x, crown=crown, side=np.where(t < 0.07, x, crown + t * band),
-              rib=np.where(c.is_obj("Hull") | w, 0.80, 0.88))
+    ST.update(m=gold, step=c.on & (c.rid == sp.ROLES.index("glass")), tip=h & (r < bn.R(TAU * 4.35) * 1.02), phi=phi, t=t, f=p - np.floor(p), n=np.floor(p), turn=turn, band=band, R=R, x=x, crown=crown, side=np.where(c.is_obj("Hull") & (t < bn.TC), x + np.clip(t, 0, 1) * band, crown + t * band),
+              rib=np.where(c.is_obj("Hull") | w, bn.RIB, 0.88))
     return ST
+
+
+def slabs(c, k):
+    """The shell between two ribs is a few large plates, no two alike, their joints wandering along the growth of the shell:
+    (a random a plate, another, how near its joint in metres)."""
+    arc = k["f"] * k["R"] * bn.SEG
+    size = 0.95 * np.clip(k["band"] / 1.6, 0.30, 1.0)
+    row = k["n"] + 40 * k["turn"]
+    lean = (h2(row, row * 0, 71) - 0.5) * 0.5
+    w = k["side"] / size + lean * k["f"] + 0.16 * np.sin(arc / size * 3.1 + 6.3 * h2(row, row * 0, 72)) + 0.55 * (c.fbm(55, 151, 2) - 0.5)
+    base = np.floor(w)
+    d1, d2, who = np.full(w.shape, 9.0), np.full(w.shape, 9.0), np.zeros(w.shape)
+    for o in (-2, -1, 0, 1, 2):
+        at = base + o + 0.5 + 0.80 * (h2(base + o, row, 73) - 0.5)
+        d = np.abs(w - at)
+        near = d < d1
+        d2 = np.where(near, d1, np.minimum(d2, d))
+        who = np.where(near, base + o, who)
+        d1 = np.where(near, d, d1)
+    e = (d2 - d1) / 2 * size
+    # a few are broken across
+    br = h2(who, row, 74)
+    y = k["f"] - (0.25 + 0.3 * h2(who, row, 75)) - 0.10 * np.sin(w * 4.0)
+    cut_ = br > 0.62
+    e = np.where(cut_, np.minimum(e, np.abs(y) * k["R"] * bn.SEG), e)
+    who = who * 2 + np.where(cut_ & (y > 0), 1, 0)
+    return h2(who, row, 76), h2(who, row, 77), e
+
+
+def pearl(h):
+    """Mother-of-pearl round its circle: cream, rose, lilac, teal, mint, back to cream."""
+    stops = np.stack([col(0.97, 0.94, 0.92), col(0.99, 0.72, 0.82), col(0.86, 0.78, 0.98), col(0.50, 0.84, 0.90), col(0.68, 0.95, 0.84), col(0.97, 0.94, 0.92)])
+    g = np.mod(h, 1.0) * 5
+    i = np.clip(g.astype(int), 0, 4)
+    f = g - i
+    f = f * f * (3 - 2 * f)
+    return stops[i] + (stops[i + 1] - stops[i]) * f[..., None]
+
+
+def shell(c):
+    """The coil's own colour, before any grime."""
+    if "tone" in ST:
+        return ST["tone"], ST["lines"], ST["e"]
+    k = coil(c)
+    v, v2, e = slabs(c, k)
+    crown = np.clip(1.25 - np.abs(k["t"] - 0.32) * 1.9, 0, 1)
+    slow = c.fbm(210, 160, 3)
+    # cream, warm here and grey there; the colours come over it in drifts, a little different on each plate
+    tone = np.zeros((*k["m"].shape, 3), np.float32)
+    tone[:] = col(0.860, 0.815, 0.810)
+    lay(tone, np.clip((c.fbm(60, 165, 2) - 0.40) * 3, 0, 1) * 0.5, col(0.80, 0.70, 0.70))
+    drift = np.clip((c.fbm(120, 155, 3) + 0.22 * (v2 - 0.5) - 0.40) * 4.5, 0, 1)
+    lay(tone, (0.10 + 0.72 * drift) * (0.45 + 0.55 * crown), pearl(2.2 * slow + 0.45 * (v - 0.5) + 0.16 * k["side"] + 0.06 * k["n"]))
+    tone *= (0.88 + 0.20 * h2(v * 65535, v2 * 65535, 78))[..., None]
+    # growth lines: fine, uneven, running with the ribs
+    g = k["f"] * k["R"] * bn.SEG + 0.10 * (c.fbm(45, 170, 2) - 0.5)
+    fine = 0.5 + 0.5 * np.sin(g * 38 + 3 * np.sin(g * 11))
+    broad = 0.5 + 0.5 * np.sin(g * 14 + 2 * np.sin(g * 6 + k["n"]))
+    lines = 0.55 * fine + 0.45 * broad
+    tone *= (0.90 + 0.16 * lines)[..., None]
+    ST.update(tone=tone, lines=lines, e=e)
+    return tone, lines, e
 
 
 def look(c, img):
     k = coil(c)
     m = k["m"]
-    arc = k["phi"] * k["R"]
-    # tiles
-    big = np.clip(k["band"] / 1.6, 0.35, 1.0)
-    na, nb, e = tiles(arc / big, k["side"] / big, 0.42, 0.24, 3)
-    e = e * big
-    v, v2 = h2(na, nb, 11), h2(na, nb, 12)
-    tone = np.zeros((*m.shape, 3), np.float32)
-    tone[:] = col(0.715, 0.680, 0.665)
-    for lo, hi, q in ((0.0, 0.17, col(0.705, 0.545, 0.550)), (0.17, 0.32, col(0.540, 0.620, 0.580)), (0.32, 0.42, col(0.565, 0.515, 0.530)), (0.42, 0.55, col(0.800, 0.775, 0.755))):
-        tone[(v >= lo) & (v < hi)] = q * 0.6 + col(0.715, 0.680, 0.665) * 0.4
-    tone *= (0.94 + 0.12 * v2)[..., None]
-    # the pearl: over the crowns, in drifts
-    drift = np.clip((c.fbm(150, 140, 3) - 0.38) * 5.5, 0, 1) * np.clip(1.15 - np.abs(k["t"] - 0.40) * 2.0, 0, 1)
-    hue = np.mod(k["phi"] * 1.7 + k["t"] * 2.2 + v * 0.22, 1.0)
-    stops = [col(0.52, 0.90, 0.84), col(0.94, 0.93, 0.95), col(0.97, 0.66, 0.80), col(0.74, 0.72, 0.94), col(0.52, 0.90, 0.84)]
-    g = hue * 4
-    i = np.clip(g.astype(int), 0, 3)
-    st = np.stack(stops)
-    pearl = st[i] + (st[i + 1] - st[i]) * (g - i)[..., None]
-    lay(tone, drift * (0.5 + 0.45 * v2), pearl)
-    tone *= (1 + 0.09 * (c.fine - 0.5) + 0.14 * (c.mid - 0.5))[..., None]
-    lay(tone, np.clip(1 - e / 0.013, 0, 1) * 0.42, col(0.25, 0.20, 0.18))
-    lay(tone, np.clip((c.streak - 0.55) * 3, 0, 1) * 0.28, col(0.36, 0.30, 0.26))
+    tone, lines, e = shell(c)
+    tone = tone.copy()
+    lay(tone, np.clip(1.3 - e / 0.020, 0, 1) * 0.60, col(0.33, 0.24, 0.30))
+    lay(tone, np.clip(1 - np.abs(e - 0.050) / 0.022, 0, 1) * 0.45, col(0.99, 0.95, 0.94))
+    lay(tone, np.clip((c.streak - 0.58) * 3, 0, 1) * 0.16, col(0.46, 0.36, 0.40))
     # ribs, pale and worn, with the dark joint before each
     f, rib = k["f"], k["rib"]
     arcm = k["R"] * bn.SEG
     on_rib = np.clip((f - rib) * arcm / 0.02, 0, 1)
-    lay(tone, on_rib * 0.9, col(0.815, 0.775, 0.740) * (1 + 0.25 * (c.mid - 0.5))[..., None])
-    lay(tone, np.clip(1 - np.abs(f - rib) * arcm / 0.035, 0, 1) * 0.85, col(0.17, 0.13, 0.125))
-    lay(tone, np.clip(1 - f * arcm / 0.05, 0, 1) * 0.8, col(0.17, 0.13, 0.125))
+    lay(tone, on_rib * 0.9, col(0.920, 0.870, 0.850) * (1 + 0.20 * (c.mid - 0.5))[..., None])
+    lay(tone, np.clip(1 - np.abs(f - rib) * arcm / 0.045, 0, 1) * 0.85, col(0.24, 0.16, 0.20))
+    lay(tone, np.clip(1 - f * arcm / 0.060, 0, 1) * 0.75, col(0.24, 0.16, 0.20))
     # the grooves: dusk, then pink light at the bottom, barred by the ribs
-    down = np.clip((k["t"] - 0.72) / 0.14, 0, 1)
-    lay(tone, down * 0.45, col(0.30, 0.22, 0.22))
-    lit = groove(c)
-    lay(tone, np.clip(lit * 1.2, 0, 1), col(0.84, 0.50, 0.60))
-    tone[k["step"]] = (col(0.42, 0.365, 0.345) * (0.85 + 0.3 * c.mid)[..., None])[k["step"]]
-    lay(tone, np.where(k["tip"], 1.0, 0.0), col(0.77, 0.73, 0.70) * (1 + 0.3 * (c.mid - 0.5))[..., None])
+    lay(tone, np.clip((k["t"] - 0.76) / 0.12, 0, 1) * 0.35, col(0.42, 0.24, 0.33))
+    lay(tone, np.clip(groove(c) * 1.2, 0, 1), col(0.98, 0.50, 0.68))
+    tone[k["step"]] = (col(0.52, 0.42, 0.45) * (0.85 + 0.3 * c.mid)[..., None])[k["step"]]
+    lay(tone, np.where(k["tip"], 1.0, 0.0), pearl(0.12 + 0.3 * c.big) * (1 + 0.2 * (c.mid - 0.5))[..., None])
     img[m] = tone[m]
-    cut(c, m & ~k["step"], e, 0.016, 0.006)
-    cut(c, m & ~k["step"], np.abs(f - rib) * arcm, 0.035, 0.014)
+    cut(c, m & ~k["step"], e, 0.026, 0.010)
+    cut(c, m & ~k["step"], np.abs(f - rib) * arcm, 0.040, 0.014)
+    c.height[:] = np.where(m & ~k["step"], c.height - 0.0022 * lines, c.height)
     # the prow's stone: the same tiles, plainer
     s, u = c.s / 100, c.u / 100
     flat = np.abs(c.nz) > 0.5
     stone = c.on & np.isin(c.rid, [sp.ROLES.index("tan")])
-    na, nb, e = tiles(s, np.where(flat, u, c.z / 100 + 7), 0.55, 0.27, 5)
+    na, nb, e = tiles(s, np.where(flat, u, c.z / 100 + 7), 1.05, 0.52, 5)
     v, v2 = h2(na, nb, 21), h2(na, nb, 22)
     q = np.ones((*m.shape, 3), np.float32)
     q[v < 0.16] = col(1.02, 0.84, 0.80)
@@ -132,8 +176,8 @@ def groove(c):
     """How lit the floor of a groove is, 0..1."""
     k = coil(c)
     bars = np.clip(1.25 - 1.6 * np.abs(np.mod(k["f"] * 4, 1.0) - 0.5), 0, 1) * np.clip((k["rib"] - k["f"]) / 0.05, 0, 1) * np.clip(k["f"] / 0.05, 0, 1)
-    floor = np.clip((k["t"] - 0.83) / 0.06, 0, 1)
-    skirt = np.where((k["t"] < 0.06) & ~c.is_obj("Hull"), np.clip((k["crown"] - k["x"] - 0.66 * k["band"]) / (0.30 * k["band"]), 0, 1), 0)
+    floor = np.clip((k["t"] - 0.80) / 0.09, 0, 1)
+    skirt = np.where((k["t"] < 0.06) & ~c.is_obj("Hull"), np.clip((k["crown"] - k["x"] - 0.68 * k["band"]) / (0.22 * k["band"]), 0, 1), 0)
     return np.where(k["m"] & ~k["step"] & ~k["tip"], np.maximum(floor, skirt) * bars, 0)
 
 
@@ -148,7 +192,14 @@ def windows(c):
 def glow(c):
     emi = np.zeros((*c.s.shape, 3), np.float32)
     pink = col(1.0, 0.30, 0.50)
-    emi += pink * (groove(c) * 0.75)[..., None]
+    # (a little light of its own in the shell: pearl shines from within, and the game's warm lamp cannot brown it)
+    k = coil(c)
+    tone, _, e = shell(c)
+    own = k["m"] & ~k["step"]
+    emi[own] = (tone * col(0.150, 0.190, 0.310) * np.clip(e / 0.04, 0.3, 1)[..., None])[own]
+    stone = c.on & (c.rid == sp.ROLES.index("tan"))
+    emi[stone] = (np.broadcast_to(col(0.060, 0.072, 0.115), emi.shape) * (0.7 + 0.6 * c.mid)[..., None])[stone]
+    emi += pink * groove(c)[..., None]
     lit = c.on & (c.rid == sp.ROLES.index("glow"))
     y = (750 - c.s) / 100
     bars = 0.45 + 0.55 * np.clip(1.3 - np.abs(np.sin(y * 9.0 + c.u / 30)) * 1.6, 0, 1)
@@ -159,9 +210,9 @@ def glow(c):
     return emi
 
 
-# (paler and cooler than the sheet, toward lilac: the game's warm light turned the sheet's own sand to brown wood)
+# (paler and cooler than the sheet, with a faint glow of its own: the game's warm light turned the sheet's own sand to brown)
 sb.run({"name": "nacre", "art": bn.ART, "seams": [], "plates": [], "glow": glow, "cull": ("Hull",), "look": look, "line": 2.5,
         "sym": ("Hull", "JawU", "JawD", "Throat", "Bell_C", "LegF"),
-        "rough": 0.62, "metallic": 0.12, "base": (0.685, 0.645, 0.625), "pale": (0.85, 0.81, 0.78), "seam_col": (0.17, 0.13, 0.125), "gun": (0.175, 0.165, 0.175),
+        "rough": 0.45, "metallic": 0.12, "base": (0.790, 0.755, 0.775), "pale": (0.95, 0.92, 0.91), "seam_col": (0.17, 0.13, 0.125), "gun": (0.175, 0.165, 0.175),
         "grime": (0.60, 0.56, 0.56), "chips": 0.7, "dust": 0.1, "stain": 0.6, "slab": 0.14, "ao": 0.5,
-        "small": {"Leg": 0.45, "Bell": 0.8, "Throat": 0.8}, "role_small": {"dark": 0.7, "glow": 0.4, "glass": 0.25}, "far_drop": ("Leg",), "far_cull": True})
+        "small": {"Leg": 0.45, "Bell": 0.8, "Throat": 0.8}, "role_small": {"dark": 0.7, "glow": 0.4, "glass": 0.25}, "far_drop": ("Leg",), "far_cull": True, "far_ratio": 0.44, "uv_angle": 60})
