@@ -11,6 +11,7 @@ var out := "user://variety_shots"
 var clip := false
 var pages := false
 var towed := false
+var looks := false
 var fails := 0
 var main: Main
 var port: PortUI
@@ -23,6 +24,8 @@ func _initialize() -> void:
 			out = a.substr(6)
 		elif a == "--clip":
 			clip = true
+		elif a == "--looks": # only the still of the three finishes
+			looks = true
 		elif a == "--towed": # only the towed cards
 			towed = true
 		elif a == "--pages":
@@ -144,6 +147,9 @@ func _run() -> void:
 	await _deal([c.call(1, 9), c.call(3, 9, 1), c.call(0, 9, 2), c.call(1, 9, 3)], [c.call(0, 4), c.call(1, 4, 1), c.call(2, 4, 2), c.call(3, 4, 3), c.call(0, 12, 2), c.call(2, 12, 3)], [], "")
 	await _frames(20)
 	await _shot("three_finishes")
+	if looks:
+		quit()
+		return
 	run.demands.append({"faction": 0, "port": port.planet, "need": "pair_of", "rank": 9, "by": run.day + 18.0, "prize": 1500})
 	ex._demand_card.open(run, 0, port.skin, port.planet)
 	await _frames(20)
