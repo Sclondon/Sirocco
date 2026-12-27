@@ -56,6 +56,9 @@ static func _part(parent: Node3D, mesh: Mesh, m: Material, pos: Vector3, rot := 
 	return mi
 
 
+static var _hull_mats := {} # one-mesh ship's file name -> its .tres, held (freed with its last ship it was read, and tinted, anew)
+
+
 ## One of the fleet: the user's turnaround sheets made into models (tools/fleet_ships.py), nose -Z, centred,
 ## sized in metres. Used for the player's hulls (Data.HULLS), the pirates and passing traders.
 ## A hull rebuilt with moving parts (ShipRig.HULLS) comes as its one-mesh version here (one draw: ships you don't fly);
@@ -66,7 +69,9 @@ static func fleet(model_name: String) -> Node3D:
 	if not r.is_empty():
 		root.set_meta("one", model_name)
 		var g := (load("res://assets/models/ships/%s_far.glb" % r["glb"]) as PackedScene).instantiate()
-		var m := load("res://assets/models/ships/%s.tres" % r["glb"]) as Material
+		if not _hull_mats.has(r["glb"]):
+			_hull_mats[r["glb"]] = load("res://assets/models/ships/%s.tres" % r["glb"])
+		var m: Material = _hull_mats[r["glb"]]
 		for mi: MeshInstance3D in g.find_children("*", "MeshInstance3D", true, false):
 			mi.set_surface_override_material(0, m)
 		root.add_child(g)
