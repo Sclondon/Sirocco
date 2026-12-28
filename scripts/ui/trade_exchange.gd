@@ -146,6 +146,12 @@ var _scrolling := false
 var _scroll_from := 0.0
 var _overlap := false # the hand's cards overlap (only the last shows its model)
 var _feet := 0.0 # the hand's cards' feet (hold units): the lip stands here
+var desk_drop := 0.0: # how far under its place the 3D desk stands now (screen units, DeskSwap): the hand and the fitted parts ride with it
+	set(v):
+		if v != desk_drop:
+			desk_drop = v
+			if _fitted != null:
+				_fitted.queue_redraw()
 var feet_lift := 0.0 # hold units the hand stands higher upright (DeskHook: its feet on the 3D desk's lip)
 var drop_globe: Control # where a spice card is dropped to burn it, if not PortUI's bubble (DeskHook: the desk's globe)
 var _globe_aim := false # a spice card that the tank can take is held: the desk's globe glows as the target
@@ -2891,7 +2897,7 @@ func _step_entrance(delta: float) -> void:
 	_step_rule()
 	if _u_rate == 0.0:
 		return
-	_u = clampf(_u + _u_rate * delta, 0.0, 1.0)
+	_u = clampf(_u + _u_rate * minf(delta, DeskSwap.STEP_MAX), 0.0, 1.0) # (the long frame a port opens in is not skipped over)
 	var done := (_u_rate > 0.0 and _u >= 1.0) or (_u_rate < 0.0 and _u <= 0.0)
 	_anim()
 	if done:
@@ -2976,7 +2982,7 @@ func _anim() -> void:
 					_cue("card", key)
 					_fx.burst(_fx_at(c, Vector2(0.5, 1.0)), dust, 12, 260.0)
 			else: # dealt into the tray from the left, one after another, a small settle
-				c.position = home + Vector2(-(1.0 - _out(e)) * 120.0, -(1.0 - _out(e)) * 50.0)
+				c.position = home + Vector2(-(1.0 - _out(e)) * 120.0, -(1.0 - _out(e)) * 50.0 + desk_drop / maxf(_hold.get_global_transform().get_scale().y, 0.001))
 				c.scale = Vector2.ONE * (0.8 + 0.2 * _back(e))
 				c.rotation = (1.0 - _out(e)) * -0.25
 				c.modulate.a = clampf(e * 2.5, 0.0, 1.0)
@@ -3265,6 +3271,7 @@ class _Fitted extends Control:
 		var left := ceili(parts.size() / 2.0)
 		if not ex.stacked: # (sideways: in one row in the open space over the desk)
 			c = get_viewport().get_visible_rect().size * Vector2(0.81, 0.68)
+		c.y += ex.desk_drop
 		var now := Time.get_ticks_msec()
 		var k0 := inv.get_scale().x * u
 		for k in parts.size():

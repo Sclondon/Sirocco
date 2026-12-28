@@ -107,7 +107,7 @@ docked camera). Effects are in `scripts/fx/` (`fx.gd` shared materials, `wake_le
 `Voices`). Screens are in `scripts/ui/`, built in code by `scripts/ui/hud.gd`: `title_view.gd` and `start_pick.gd`; the flight
 desk `console.gd`, `console_model.gd`, `console_screen.gd`, `ledger.gd`, `shield_band.gd`, `fuel_bubble.gd`,
 `notice_projector.gd`, `markers.gd`; the port `port_ui.gd`, `trade_exchange.gd` (cards), `trade_desk.gd` with
-`desk_hook.gd` (the 3D desk), `yard_desk.gd` (shipyard, ships); the box `talk_box.gd` with `bust_view.gd`; `map_ui.gd` (the
+`desk_hook.gd` (the 3D desk), `desk_swap.gd` (the two desks changing places), `yard_desk.gd` (shipyard, ships); the box `talk_box.gd` with `bust_view.gd`; `map_ui.gd` (the
 chart), `planet_page.gd` (a world's lore page, its words in `scripts/lore.gd`), `market_panel.gd`, `reputation_panel.gd`, `ship_viewer.gd`, `hand_view.gd`, `swap_view.gd`, `goods_card.gd`, `kit.gd`,
 `skins.gd`, `fonts.gd`, `icon.gd`. Old code is in `retired/` folders and is not loaded.
 

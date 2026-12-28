@@ -377,6 +377,14 @@ func _set_open(beam: float, card: float) -> void:
 	_row.modulate.a = clampf(card * 1.6 - 0.4, 0.0, 1.0)
 
 
+## How far down it reaches (its lamp, and a note's card while one is out): DeskSwap slides it that far up.
+func foot() -> float:
+	var y := _tex.position.y + _tex.size.y
+	if _card.visible:
+		y = maxf(y, _holo.position.y + (_card.position.y + _card.size.y) * _holo.scale.y)
+	return y + 6.0
+
+
 ## Pixels per UI unit, and the device's place: top centre, below any notch.
 func _layout() -> void:
 	var vw := get_viewport_rect().size.x

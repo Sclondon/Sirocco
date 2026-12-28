@@ -216,6 +216,17 @@ flies them. Same size (15 m, fitted to 7 as your hull). Shapes, moves, paint and
   bake lighten the one-mesh version. Shots leave their guns by the row's `"muzzles"`; the row's `"box"` is the first model's, so
   hits, beam and fit are as they were.
 
+### What the rebuilt ships cost on a phone (release 5i against 5h, 2026-12-26)
+- **Traffic ships' materials are held for the session (`Models._hull_mats`), and that is fine.** Flown past every house twice: 146 MB
+  of graphics memory at the peak in both builds, level at the end, no growth on the second lap. `Lanes` never let a seen design go
+  before either (`_held`, `_pool`, `_tints`). The highliner's maps are what is dearer: 4-5 MB more on the recording tour (182 against
+  177 MB docked sideways, 194 against 187 at its peak).
+- Your own hull: every rebuilt one draws in the Drifter's time; a house ship is about 1 ms a frame (CPU slowed 4 times) over its old still
+  model, ~0.3 ms of it `ShipRig`. 24 traffic ships in view and a highliner near: level, or within 1 ms.
+- Measured with `tools/rc_check/phone/route_houses.js` and `route_hulls.js`.
+- A hull of many parts measures smaller, turned, than one mesh (each part's box is tight): fit it by its box square to its own axes
+  (`StartPick._frame_hull`; Karst ran off both edges of the start screen).
+
 ## The ships in play are the fleet
 
 **Now (checked in the code 2026-12-24):** the start world and hull are picked on the title (`StartPick`), the

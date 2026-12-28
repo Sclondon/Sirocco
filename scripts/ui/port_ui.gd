@@ -354,6 +354,10 @@ func _warm(delta: float) -> void:
 		_far_t = 0.0
 		if not built():
 			build_step(budget)
+		elif not visible and budget == RUSH_USEC: # (the port's skin put on while coming down: ~10 ms, in the frame it opened)
+			var p: int = main._land if main._land >= 0 else main.station_dock.port
+			if p >= 0 and Skins.for_planet(p) != skin:
+				set_skin(Skins.for_planet(p))
 		return
 	if near > FREE_FAR and not visible:
 		_far_t += delta
@@ -539,10 +543,15 @@ func launch() -> void:
 		main.undock()
 	elif tab == 0 and _exchange.is_visible_in_tree():
 		if not _exchange.entering() or _exchange.phase(0.0, 1.0) >= 1.0:
-			_exchange.leave(func() -> void: main.undock()) # (the entrance played backwards, then up and away)
+			# the entrance played backwards, the desks changing back in its last half second (DeskSwap), then up and away
+			if main.hud.swap.to_flight(TradeExchange.LEAVE_TIME - DeskSwap.TIME, func() -> void: main.undock()):
+				_exchange.leave(func() -> void: pass)
+			else:
+				_exchange.leave(func() -> void: main.undock())
 	else:
 		_exchange._trim_models() # (from the shipyard or ships page: its leave() is not run, and the extra copies stayed)
-		main.undock()
+		if not main.hud.swap.to_flight(0.0, func() -> void: main.undock()):
+			main.undock()
 
 
 func _build_market() -> void:
@@ -1000,7 +1009,9 @@ func _step_holdv() -> void:
 ## The port's part of the entrance (TradeExchange plays the rest and keeps the time): the ship gliding in with its
 ## doors opening (0-0.45) and the tabs rising last (0.8-1); and the money counting after a deal.
 func _step_entrance(delta: float) -> void:
-	var k := _exchange.phase(0.8, 1.0) if tab == 0 else 1.0
+	# (with the 3D desk the tabs are see-through and only say where its foot lies held sideways: at rest, so the foot rises
+	# with the rest of the desk instead of a second after it)
+	var k := _exchange.phase(0.8, 1.0) if tab == 0 and not has_node("DeskHook") else 1.0
 	if _tabs.position != _tabs_set:
 		_tabs_home = _tabs.position # (laid out afresh by its box)
 	var e := 1.0 - pow(1.0 - k, 3.0)
