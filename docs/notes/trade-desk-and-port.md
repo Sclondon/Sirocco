@@ -43,6 +43,27 @@ shader through small orthographic views that redraw only on a change.
 - **Building**: in steps of a few ms (`build_step`, `built`), as the port is. `tools/_desk_steps.gd` times it,
   `tools/_crest_shots.gd` takes the crest's stills.
 
+## The change of desk
+
+(The user's yes, 2026-12-28, to the flight desk sinking away as the trade desk rises, about half a second in all; before, one was
+swapped for the other in a single frame.) `scripts/ui/desk_swap.gd` (`DeskSwap`, `Hud.swap`). Numbers and method Claude's.
+
+- **Docking** (planets and stations, every screen shape): `Hud.show_port` opens the port as before, then the flight desk sinks
+  over the first 60% of `TIME` (0.5 s) and the trade desk rises over the last 76%, coming to rest. The page's own entrance runs
+  from the start as it did, so the hand comes in as the desk arrives; the hand and fitted parts ride with the desk (`desk_drop`).
+  The notice projector slides off the top. On the shipyard and ships pages the page fades in as the desk comes to rest.
+- **Leaving** is the same backwards, inside the entrance's own 0.6 s, and `undock` comes at its end, so lift-off is no later than
+  before. From the shipyard or ships page it takes 0.5 s where it was instant.
+- **Presses** are swallowed while it runs (`DeskSwap._input`). Any other screen (`Hud._hide_all`) ends it with all in place.
+- **Cost**: both desks are pictures already and are only moved. The sinking one is held still. The trade desk's nine small views
+  are drawn over five frames while it is under the screen (`TradeDesk.spread`), and the port's skin goes on during the landing
+  (`PortUI._warm`). The frame the port opens in: 26-48 ms before, 15-25 after (desktop, 390x844, vsync off; the PC was not idle).
+  No new shader or material.
+- **Laying out from the desk**: use `TradeDesk.home_xf()`, its place at rest, never its transform: it may be on its way.
+- **Money**: the hidden desk kept the last visit's sum and counted up from it on opening; a new visit now shows the sum at once.
+- Held sideways the foot used to come a second after the tray (it followed the old hidden tabs' entrance); it rises with the rest.
+- `tools/desk_change.gd`: `--film`, `--time`, `--taps`, `--sounds`, `--station`, `--tab=1`.
+
 ## Shipyard and ships pages
 
 `YardDesk` (the user's yes, 2026-12-23, through the coordinator: "so they match the 3D trade desk"; layout and look

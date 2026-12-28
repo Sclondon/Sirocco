@@ -137,6 +137,25 @@ func top() -> float:
 	return y
 
 
+## How tall the desk stands from the screen's foot with all that rises past its strip (the plate, the globe, the glass tube):
+## DeskSwap moves it that far down.
+func tall() -> float:
+	return strip().size.y * (1.0 + (ConsoleModel.TOP_K_WIDE if wide() else ConsoleModel.TOP_K)) + 12.0
+
+
+## Docked: the glass is no longer the land key and the leave plate is down, so neither shows when the desk comes back.
+func settle() -> void:
+	dock_on = false
+	_dock_k = 0.0
+	_dock_press = 0.0
+	_dock_pulse = -1.0
+	screen.dock_k = 0.0
+	screen.dock_press = 0.0
+	screen.dock_pulse = -1.0
+	plate_on = false
+	_plate_t = 0.0
+
+
 var _seen_draws := -1
 var _fresh := 0
 

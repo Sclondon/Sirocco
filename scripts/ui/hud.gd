@@ -38,6 +38,7 @@ var viewer: ShipViewer
 var market: MarketPanel
 var rep: ReputationPanel
 var view_btn: Button
+var swap: DeskSwap # the flight desk and the trade desk changing places (docking, leaving)
 var _taps := 0
 var _tap_time := 0.0
 
@@ -150,6 +151,8 @@ func setup(m: Main) -> void:
 	flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	flash_rect.color = Color(1.0, 0.25, 0.1, 0.0)
 	root.add_child(flash_rect)
+	swap = DeskSwap.new(self)
+	add_child(swap) # (last: it hears presses first)
 	if DevPanel.on_at_start():
 		_build_dev()
 
@@ -281,8 +284,13 @@ func show_flight() -> void:
 
 
 func show_port(p: int) -> void:
+	var from_flight := swap != null and swap.ready_to_dock()
 	_hide_all()
+	if from_flight and swap.desk() != null:
+		swap.desk().spread = true # (its pictures drawn over the next few frames, while it is still under the screen)
 	port.open(p)
+	if from_flight:
+		swap.to_port()
 
 
 func show_map() -> void:
@@ -290,6 +298,8 @@ func show_map() -> void:
 
 
 func _hide_all() -> void:
+	if swap != null:
+		swap.stop()
 	title.hide()
 	flight.hide()
 	port.hide()

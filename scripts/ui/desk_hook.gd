@@ -133,7 +133,7 @@ func _place_marks() -> void:
 
 
 func _lay() -> void:
-	var inv := desk.get_global_transform().affine_inverse()
+	var inv := desk.home_xf().affine_inverse()
 	var vsz := desk.get_viewport().get_visible_rect().size
 	var trading := port.tab == 0 and ex.is_visible_in_tree()
 	var lv := port._leave_b
@@ -183,7 +183,7 @@ func _stand_hand() -> void:
 	if not ex.flip():
 		return
 	var xf := ex._hold.get_global_transform()
-	var lip := desk.get_global_transform() * Vector2(0.0, desk.lip_y())
+	var lip := desk.home_xf() * Vector2(0.0, desk.lip_y())
 	var feet := xf * Vector2(0.0, ex._feet)
 	var d := (feet.y - lip.y) / maxf(xf.get_scale().y, 0.001)
 	if absf(d) > 0.5 and _lift_k < 8:
