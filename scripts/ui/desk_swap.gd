@@ -132,7 +132,8 @@ func _place() -> void:
 	var d := desk()
 	if d == null:
 		return
-	d.set_drop((d.size.y - d.highest()) * (1.0 - r))
+	# (all its height down until it starts: a station's page takes a few frames to settle, and its deal keys peeked up, sank and rose)
+	d.set_drop(d.size.y if r <= 0.0 else (d.size.y - d.highest()) * (1.0 - r))
 	hud.port._exchange.desk_drop = d.drop
 	hud.port._pages.modulate.a = 1.0 if hud.port.tab == 0 else clampf((r - 0.8) / 0.2, 0.0, 1.0) # (the shipyard and ships pages have no entrance of their own: they fade in on the desk as it comes to rest)
 

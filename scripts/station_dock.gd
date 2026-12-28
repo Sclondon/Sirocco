@@ -155,6 +155,12 @@ func _process(delta: float) -> void:
 				main._dock(port, true)
 				main.ship.position = keep # (Main's dock puts a ship by the planet; a station's stays at the bay)
 				main.ship.visible = false
+				# (this runs after the camera, the port and its desk have had their step: without these the frame it opens in
+				# was seen from beside the planet, with the old frame the 3D desk hides)
+				main.cam.global_transform = _from
+				var hook := main.hud.port.get_node_or_null("DeskHook") as DeskHook if main.hud != null else null
+				if hook != null:
+					hook._process(0.0)
 		DOCKED:
 			if main.state != Main.S.PORT: # (left some other way: the end card, a new run)
 				phase = NONE
