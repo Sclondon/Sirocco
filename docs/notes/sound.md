@@ -36,6 +36,10 @@ Files: `scripts/sound.gd`, `assets/sounds/`. Voices: `characters-and-voices.md`.
 - **Derelicts**: sparks (every one, so a trap's even 1.5 s beat is heard), a creak and far-fire loop by the
   nearest wreck (60-420 m), `card_pick` when its card is taken, `trap_sprung` with the battle in from 0.6 s;
   hooked by the signals' names. The radar glass turning a page plays the key's tick, higher and softer.
+- **Refused on accept** (2026-12-28): it played 0.15 s after every sale that went through. The page's own handler pays first
+  and `paid` cleared the wait, then the same press reached `_on_button`, which set it again. A press that has paid in the
+  same frame no longer sets it. And a real refusal was silent (the desk's dark accept key takes no press): `DeskHook` plays it
+  when a deal lies on the line and can't be made. Check: `tools/desk_change.gd --sounds`.
 - `tools/voice_check.gd` (0 fails); `tools/sound_tour.gd` is about a minute of play with each sound printed, and
   can be recorded with `--write-movie` to hear the mix.
 - Picks and numbers are Claude's.

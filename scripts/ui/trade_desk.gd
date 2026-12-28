@@ -409,6 +409,31 @@ func lay_wide(tray_rect: Rect2, foot_rect: Rect2) -> void:
 	lay_ok = _relay()
 
 
+## How far under its place the desk stands now (canvas units): DeskSwap raises and lowers it.
+var drop := 0.0
+
+
+func set_drop(d: float) -> void:
+	if d != drop:
+		drop = d
+		position.y = d
+
+
+## The desk's transform at rest: what is laid out from the desk is laid from here, not from where it is on its way.
+func home_xf() -> Transform2D:
+	return get_global_transform().translated_local(Vector2(0.0, -drop))
+
+
+## The highest point of all it draws (the crest, and the deal keys, which stand over it), in its own units at rest.
+func highest() -> float:
+	var y := top_y() if not _xf.is_empty() else 0.0
+	for k in ["KeyLeave", "KeyAccept"]:
+		var c: Vector2 = _round_at[k]
+		if c != Vector2.INF:
+			y = minf(y, c.y - 0.5 * medal_side(k))
+	return maxf(0.0, y - 8.0)
+
+
 ## Where the hand's feet stand (canvas units): the lip's top.
 func lip_y() -> float:
 	return to_canvas(Vector2(1.0, float(layout["lip"][1]))).y
@@ -627,6 +652,9 @@ func _notification(what: int) -> void:
 				vp.size = Vector2i(2, 2)
 				vp.msaa_3d = Viewport.MSAA_DISABLED
 		else:
+			_money = -1 # (a new visit shows the money you have; it had stood at the last visit's sum and counted up from it)
+			_shown = -1.0
+			_count_t = 1.0
 			_relay()
 			_redraw()
 
@@ -740,12 +768,19 @@ func _set_view(nm: String, wr: Rect2, cr: Rect2) -> void:
 		px = Vector2i(2, 2)
 	if _laying:
 		_size_q[nm] = px
+	elif px.x <= 2:
+		_late.erase(nm)
+		vp.size = px
+	elif spread or _late.has(nm):
+		if vp.size != px:
+			_late[nm] = px
 	elif vp.size != px:
 		vp.size = px
 	# (a canvas rect of another shape than the world's stretches it: only the tray's, along its height, by _extra)
 	cam.size = wr.size.y
 	cam.position = Vector3(wr.get_center().x, wr.get_center().y, 20.0)
-	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	if not _late.has(nm):
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _stretch_tray() -> void:
@@ -822,6 +857,29 @@ func _light_keys() -> void:
 	_redraw()
 
 
+## Shown with this on, the views are given their pictures and drawn one a frame (the small round keys two), the tray first,
+## instead of all nine in the frame the port opens in: DeskSwap has the desk under the screen meanwhile.
+var spread := false
+var _late := {} # view -> its picture's size, still to be drawn
+
+
+func _draw_late() -> void:
+	var n := 0
+	while not _late.is_empty() and n < 2:
+		var nm: String = _late.keys()[0]
+		if n == 1 and not ROUND.has(nm):
+			break
+		var vp: SubViewport = _views[nm][0]
+		vp.size = _late[nm]
+		vp.msaa_3d = _msaa()
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		_drawn_at = Engine.get_frames_drawn()
+		_late.erase(nm)
+		n += 1 if ROUND.has(nm) else 2
+	if _late.is_empty():
+		spread = false
+
+
 var _drawn_at := -1 # (Engine frames drawn) when the views were last asked to draw, -1 once their MSAA is let go
 
 
@@ -831,12 +889,17 @@ var _drawn_at := -1 # (Engine frames drawn) when the views were last asked to dr
 ## 390-wide 2x screen they were ~21 MB for the one draw (the memory pass, 2026-12-23: the docking peak), ~46 MB at 3x;
 ## a pixel there is a half or a third of a point, where 2x reads as 4x does at 1x.
 func _redraw() -> void:
-	var msaa := Viewport.MSAA_2X if DisplayServer.screen_get_scale() >= 1.75 else Viewport.MSAA_4X
 	for nm in _views:
+		if _late.has(nm):
+			continue # (its turn comes)
 		var vp: SubViewport = _views[nm][0]
-		vp.msaa_3d = msaa
+		vp.msaa_3d = _msaa()
 		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_drawn_at = Engine.get_frames_drawn()
+
+
+func _msaa() -> Viewport.MSAA:
+	return Viewport.MSAA_2X if DisplayServer.screen_get_scale() >= 1.75 else Viewport.MSAA_4X
 
 
 func _process(delta: float) -> void:
@@ -844,6 +907,8 @@ func _process(delta: float) -> void:
 		if not is_visible_in_tree():
 			return
 		build_step(1 << 40) # (shown before the port finished it: the rest at once)
+	if not _late.is_empty():
+		_draw_late()
 	if _drawn_at >= 0 and Engine.get_frames_drawn() > _drawn_at + 1: # (drawn: the multisampled buffers go, the picture stays;
 		_drawn_at = -1 # the node's update mode still reads ONCE after the draw, so it is counted in frames)
 		for nm in _views:

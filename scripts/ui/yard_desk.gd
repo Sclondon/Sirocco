@@ -274,7 +274,7 @@ func _lay() -> void:
 		_tray.position = Vector2(0, size.y * 0.65)
 		_tray.size = Vector2(w, size.y * 0.3)
 	else:
-		var dx := d.get_global_transform()
+		var dx := d.home_xf()
 		var tr: Rect2 = t[1]
 		var arch := (inv * (dx * Vector2(tr.position.x + tr.size.x * 0.12, d.arch_y(tr.position.x + tr.size.x * 0.12)))).y
 		var lip := (inv * (dx * Vector2(0, d.lip_y()))).y
@@ -297,7 +297,7 @@ func _lay() -> void:
 			bottom = (inv * (dx * foot.position)).y - 10.0
 			for c: Control in [d._coin, d._money_l]: # (the coin and money stand over the foot sideways)
 				if c != null and c.visible:
-					bottom = minf(bottom, (inv * c.get_global_rect().position).y - 8.0)
+					bottom = minf(bottom, (inv * (dx * c.position)).y - 8.0)
 			_hx = Vector2(kx + 70.0, (inv * Vector2(v.x - 10.0, 0)).x)
 			_line_y = bottom - 30.0
 	if not _wide or t.is_empty():
