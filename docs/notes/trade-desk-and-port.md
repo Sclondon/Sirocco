@@ -54,6 +54,10 @@ swapped for the other in a single frame.) `scripts/ui/desk_swap.gd` (`DeskSwap`,
   The notice projector slides off the top. On the shipyard and ships pages the page fades in as the desk comes to rest.
 - **Leaving** is the same backwards, inside the entrance's own 0.6 s, and `undock` comes at its end, so lift-off is no later than
   before. From the shipyard or ships page it takes 0.5 s where it was instant.
+- **At a station** the port opens from `StationDock._process`, after the camera, the port and `DeskHook` have had their step: it puts the
+  camera back and steps the hook itself, or one frame shows the view by the planet with the old frame. The desk stays its whole
+  height down until its rise starts (`DeskSwap._place`): a station's page settles for a few frames and its deal keys peeked up.
+  Web check, stepped a frame at a time by touch: `tools/rc_check/phone/route_desk.js` (`ONLY=film,taps,sounds,tow`, `O=v|h`, `ST=0|1`).
 - **Presses** are swallowed while it runs (`DeskSwap._input`). Any other screen (`Hud._hide_all`) ends it with all in place.
 - **Cost**: both desks are pictures already and are only moved. The sinking one is held still. The trade desk's nine small views
   are drawn over five frames while it is under the screen (`TradeDesk.spread`), and the port's skin goes on during the landing
