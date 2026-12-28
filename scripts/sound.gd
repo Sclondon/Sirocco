@@ -75,6 +75,8 @@ const FX := {
 	"fold_drop": {"max": 1},
 	"coin_tick": {"gap": 0.03, "max": 2},
 }
+const SCORE_RISE := 0.06
+const SCORE_GAP := 0.6 # s without a beat: the next one starts a new sum
 const LOOPS := ["engine_low", "engine_high", "fold_loop", "derelict_loop"]
 const WRECK_NEAR := 60.0 # derelict creak at full within this of a wreck's centre ...
 const WRECK_FAR := 420.0 # ... and gone by this (their sparks and smoke stop there too)
@@ -120,6 +122,8 @@ var _kick := 0.0
 var _notice := false
 var _approve_at := -1.0
 var _dip_until := -1.0
+var _score_n := 0 # beats of the sale scoring now, and when the last one came
+var _score_at := -10.0
 var _np: Node # the notice projector (flight_overlay.gd makes it)
 ## Web memory checks only (the page's ?snd=off|nomusic|nofx): parts of the sound left out, to see what they cost.
 var _diag := ""
@@ -454,6 +458,24 @@ func _on_cue(what: String) -> void:
 			play("key", -4.0)
 		"burn":
 			play("spice_burn")
+		"base": # (a sale scoring: a coin a card, a key a part, each a little higher than the last)
+			play("coin_tick", 0.0, _score_step())
+		"mult":
+			play("key", -5.0, _score_step())
+		"prize":
+			play("confirm", -4.0)
+		"total":
+			play("card_land", -2.0)
+			_score_n = 0
+
+
+## The pitch of the next beat of a sale scoring: up SCORE_RISE a beat to a fifth at most, from the start again at a new sum.
+func _score_step() -> float:
+	if clock - _score_at > SCORE_GAP:
+		_score_n = 0
+	_score_at = clock
+	_score_n += 1
+	return minf(1.0 + SCORE_RISE * (_score_n - 1), 1.5)
 
 
 # ---------------------------------------------------------------- each frame
