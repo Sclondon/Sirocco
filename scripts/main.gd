@@ -979,6 +979,7 @@ func _start_land(i: int, dir: int) -> void:
 	if hud != null and hud.markers != null:
 		hud.markers.visible = false # (no place labels over the ground while landing or lifting off)
 	_land_step(0.0)
+	_size_ship() # (undocking starts this after the frame's own sizing: the ship flashed up at orbit size for one frame)
 
 
 ## A step of the landing or lift-off. PortView.land_place works out the view and where in it the ship is; the ship keeps
