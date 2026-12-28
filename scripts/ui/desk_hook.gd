@@ -211,6 +211,8 @@ func _input(e: InputEvent) -> void:
 			Sound.play("refused", -8.0) # (a soft no: a station has no shipyard)
 			desk.get_viewport().set_input_as_handled()
 			return
+		if k == "KeyAccept" and port.tab == 0 and ex._ok_b.disabled and ex.any():
+			Sound.play("refused") # (a deal lies on the line and can't be made: the dark key takes no press, so nothing else would say so)
 		if k == "KeyAccept" and port.tab == 0 and ex._ok_b.disabled and String(ex._q.get("why", "")) == "here":
 			ex._here_at = Time.get_ticks_msec() # (the shut seal shows why again, as the old one did)
 			desk.get_viewport().set_input_as_handled()

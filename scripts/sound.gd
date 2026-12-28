@@ -120,7 +120,8 @@ var _dock_press := 0.0
 var _fire := false
 var _kick := 0.0
 var _notice := false
-var _approve_at := -1.0
+var _approve_at := -1.0 # when accept was pressed with nothing paid yet
+var _paid_at := -1.0 # and when a deal last paid: before this hears of the press, as the page's own handler runs first
 var _dip_until := -1.0
 var _score_n := 0 # beats of the sale scoring now, and when the last one came
 var _score_at := -10.0
@@ -424,6 +425,7 @@ func _on_node(n: Node) -> void:
 		te.cue.connect(_on_cue)
 		te.paid.connect(func(a: int, b: int) -> void:
 			_approve_at = -1.0
+			_paid_at = clock
 			play("confirm")
 			play("coins_gain" if b >= a else "coins_pay"))
 	elif n is NoticeProjector:
@@ -441,7 +443,8 @@ func _on_node(n: Node) -> void:
 
 func _on_button(b: BaseButton) -> void:
 	if b.name == "Approve":
-		_approve_at = clock # (no payment within a moment: refused)
+		if _paid_at != clock: # (this very press has paid: the clock stands still within a frame)
+			_approve_at = clock # (no payment within a moment: refused)
 		return
 	play("tap")
 
