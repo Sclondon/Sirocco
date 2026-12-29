@@ -295,6 +295,19 @@ faint even fill in the glow map so they read pale in the game's warm light). Don
 its projection smeared them (their `scripted`/`core` rows are only that old path's).
 Textures capped from the start in each `.import` (colour 512, normal and glow 256, lossy 0.8).
 
+## New Nacre and Astrel ships: shapes to pick from (2026-12-29)
+
+The user, 2026-12-29: "Can we redo nacre and astrels and make totally new designs". The same day they moved Astrel to
+Vael's side (Lirr to Karst's), so Astrel is deep blue, bronze and parchment. **Waiting on the user's pick**: three rough shapes
+a house, plain colours, no texture, no moving parts, not in the game. The ships in play are unchanged.
+- Nacre: A the Bloom, B the Antler, C the Egg Case. Astrel: A the Hourglass, B the Mirror, C the Dividers. All Claude's ideas.
+- `tools/build_house_sketches.py` (one function a design; its header has the command) on `tools/ship_sketch.py` (lofts,
+  lathes, distance-field skins, plain materials, the sheet's camera and light). Files `art/ship/houses/<house>/v3/`: a
+  .blend each (thinned to about 160,000 triangles; the pictures use the full mesh) and `<house>_designs.png`;
+  `art/ship/houses/v3_new_ships_in_their_factions.png` sets them beside the other two ships of their side.
+- Tried and dropped: a jellyfish bell for Nacre (its scalloped edges read as shells), a sundial blade on a dished deck for
+  Astrel (read as a sailing boat), three claws on the Mirror (one always stood in front of the pool).
+
 ## Fighters
 
 **Fighters** (`scripts/wing.gd`, `Main.wing`): hulls with a `bay` in `Data.HULLS` (Mantle 2, the Verdane house ship
