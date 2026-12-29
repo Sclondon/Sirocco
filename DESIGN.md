@@ -63,8 +63,15 @@ apart and reaches clear, the map is 1.1x larger (`Data.GAL_CORE` 3520, the galax
 `HAZE_MID` 1210, `HAZE_HALF` 5610), twelve systems moved to new real objects, and nine names traded places so each
 faction's houses lie near its seat (a name keeps its planets, house, stock and danger; the place keeps the real
 object and the star). The four spice worlds, one per faction: Ochre (Rusk), Ember
-(now at Aurelline; renamed Amaranth), Cerule (now at Lirr) and Carmine (new, at Sable, Karst's; renamed Solferine). Still nearer a rival seat than their own: Astrel (Ossuren 2544
+(now at Aurelline; renamed Amaranth), Cerule (now at Astrel, Vael's) and Carmine (new, at Sable, Karst's; renamed Solferine). Still nearer a rival seat than their own: Lirr (Ossuren 2544
 against Karst 2852) and Aurelline (Vael 3013 against Nacre 3185); no real place within the rules fixes those.
+**Lirr and Astrel swap sides** (the user, 2026-12-29: "Lirrs seems to fit in more with the Karst group", then "Swap em" to
+the coordinator's proposal): Karst's side is Karst, Sable, Lirr; Vael's is Vael, Rhime, Astrel. Claude's picks that go with it:
+the two names traded places on the map as nine did before (Lirr is at W51, Astrel at NGC 5286), since left where they stood
+Vael's houses would lie up to 5060 apart (now 3067) and Karst's 6068 (now 3982); so the ground, the fronts and the war's balance
+are as they were. Cerule went with the place to Astrel, so each side keeps one spice world: the same spot on the map,
+the same star, planet number and map (and since then its own daylight, so it reads blue: `docs/notes/planets-and-stars.md`). Vael's side makes ore and relics it did not, and has a port more (Grail); Karst's
+makes glass and has one fewer. No price or number changed. Lirr's ship is repainted for its new side (`docs/notes/ships.md`).
 The galaxy keeps the old middle layer's look (the top 25 under the plane, the bulge through it); the deep stars and
 lower haze sheets made for the lower layer are gone. Real objects and the trade are Claude's picks.
 Stars are drawn at sizes by type (60 to 150); five have a companion drawn beside them (`pair`, scenery). Reach per
@@ -78,10 +85,10 @@ system 420 to 820. `WORLD_EDGE` 6900 from Sgr A*. The real name shows small on t
 | 3 | Aurelline | NGC 2298 (globular) | Dakhla, Hadra, Amaranth (spice world) |
 | 4 | Nacre | Sh2-269 (Perseus arm) | Corvel, Brisk (no port) |
 | 5 | Rusk | G097.53+03.18 (Outer arm) | Ochre (spice world), Tallow (gas, no port; moon Sennet) |
-| 6 | Astrel | W51 (pair) | Vesper, Grail |
+| 6 | Astrel | NGC 5286 (globular) | Vesper, Grail, Cerule (spice world) |
 | 7 | Verdane | G240.31+00.07 (Perseus arm) | Lumen (moon Pell, no port), Halcyon (no port) |
 | 8 | Corith, the throne | LBV 1806-20 | Aurel, Regalia (gas, no port; moon Crest), Bastion |
-| 9 | Lirr | NGC 5286 (globular) | Cinder, Mire (no port), Cerule (spice world) |
+| 9 | Lirr | W51 (pair) | Cinder, Mire (no port) |
 | 10 | Rhime | Eta Carinae (pair) | Glacis, Pale (gas, no port; moon Sleet, no port) |
 | 11 | Solenne | G075.29+01.32 (Outer arm) | Mirage |
 | 12 | Sable | G031.24-00.11 (Perseus arm) | Shroud, Solferine (spice world) |
@@ -114,7 +121,7 @@ Jupiter, Saturn, Tallow, Regalia and Pale have them. **Ports**: 53 of the 69 bod
 loaded only while their system is drawn (`Models.set_maps`, from `Main._scale_systems`), so a phone never holds them all.
 
 The table below is from the goods market (2026-12-21), before cards: `Data.PLANETS` is the truth. Parts are gone, and Salt,
-Labor, Organics and Xenon are not in it; Ember is Amaranth now, at Aurelline, and Cerule is at Lirr.
+Labor, Organics and Xenon are not in it; Ember is Amaranth now, at Aurelline, and Cerule is at Astrel.
 
 | System | Port | Cheap (made there) | Dear (wanted) |
 | --- | --- | --- | --- |
@@ -579,7 +586,7 @@ higher are rarer like gold or relics or whatever", and "The suit should instead 
   140, priced for 20-crate holds), 29 to 166 gold by the spice price's lean; a hop inside a system ~0.5 units, a jump
   between systems ~2.2. The run starts with 800 gold (was 600).
 - **Suit is the faction** whose worlds made the crate (`Data.FACTIONS`, the coordinator's four, approved): Ossuren
-  (with Rusk, Solenne), Vael (Rhime, Lirr), Karst (Sable, Astrel), Nacre (Verdane, Aurelline). The other eight houses
+  (with Rusk, Solenne), Vael (Rhime, Astrel), Karst (Sable, Lirr; those two swapped sides 2026-12-29, the user's call), Nacre (Verdane, Aurelline). The other eight houses
   are no longer factions; their systems, planets and ship designs stay, flying in their faction's fleet. Corith, Sol
   and the unclaimed systems are nobody's and deal every suit alike (`RunState.NOBODY_SUIT`), so they are where pairs
   are matched; faction ports deal mostly their own suit (`OWN_SUIT` 1 against `OTHER_SUIT` 0.12), so flushes are
@@ -911,7 +918,7 @@ on screen since 2026-12-25 (`scripts/lore.gd`, a page per planet from the chart,
 | Rhime | frost miners of ice and coolant; value endurance | ice blue, white, slate | a six-pointed frost star | heavy icebreaker wedge hulls in frost-white armour; cold blue-white | buried bunkers, low domes, ice spires |
 | Solenne | sun-priests who sell power and light; value radiance | white, saffron, sun orange | a sun disc with long rays | slim hulls ringed by mirror petals and solar vanes; bright white | mirror fields, solar towers, white pyramids |
 | Rusk | scrappers and ex-raiders gone legal; value freedom | rust red, dirty yellow, black | a broken chain | patched mismatched plates, spikes and hooks; sputtering orange | stacked containers, gutted hulks turned into homes |
-| Lirr | crystal growers of lenses, glass and gems; value precision | clear quartz, black, copper | a faceted crystal | faceted grown-crystal hulls with copper ribs; prismatic, shifting | grown crystal spires, prism halls |
+| Lirr | crystal growers of lenses, glass and gems; value precision | ember crystal, black iron, a little copper (clear quartz and copper until 2026-12-29) | a faceted crystal | faceted grown-crystal hulls with iron ribs; ember red-orange | grown crystal spires, prism halls |
 | Nacre | biotech house of medicine and grown things; value life | mother-of-pearl, coral pink, sea green | a spiral shell | living shell hulls, grown not built, ridged and pearly; soft rose | coral towers, shell domes, grown arches |
 | Astrel | navigators and astronomers, star charts and clocks; value knowledge | deep blue, bronze, parchment | an astrolabe ring | bronze hulls wrapped in turning armillary rings, clockwork; deep indigo | observatory domes, orreries, tall bronze towers |
 | Corith (the Throne) | the imperial house that rules the others; values order and the line | marble white, gold, black | a crowned eight-pointed star | white stepped pyramid hulls with gold lines (the fleet's white-and-gold ship); pale gold | vast white ziggurats, processional avenues, a palace city |

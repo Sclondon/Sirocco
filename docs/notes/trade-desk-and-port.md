@@ -386,8 +386,8 @@ text). Widgets are built once and updated in place (`refresh`; `rebuild` kept as
 **Skins** (`scripts/ui/skins.gd`): a Theme per skin from baked pictures in `assets/ui/skins/<skin>/` (9-patch frame,
 bay, plain/buy/sell plates, tiling pattern, valance; `tools/bake_ui.gd`, then `--import`) and a small palette;
 three skins: desert (carved wood, gold, carpet, cloth awning), glass (silver, teal glass, caustics), iron (black
-steel, rivets, hazard orange). Which a market wears: `Skins.SYSTEM_SKIN` by system name (Vael, Nacre, Lirr, Rhime
-glass; Karst, Rusk, Sable iron; the rest desert: Claude's first mapping from the house colours, to redo when the
+steel, rivets, hazard orange). Which a market wears: `Skins.SYSTEM_SKIN` by system name (Vael, Nacre, Astrel, Rhime
+glass; Karst, Rusk, Sable, Lirr iron; the rest desert: Claude's first mapping from the house colours, to redo when the
 houses get their own skins). The encounter card (`popup_ui.gd`) wears the last market's skin; paying shows a minus
 on a sell plate, fighting a red plate. Font: Rajdhani Bold (OFL, `assets/fonts/`), 34 units by default, nothing
 under 32 (17 px on a 390-wide phone); taps at least 96 units (52 px). **Goods holograms**: low-poly full-colour models

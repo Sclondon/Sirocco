@@ -1,6 +1,7 @@
 # Paints and exports House Lirr's ship (tools/build_lirr.py) with tools/ship_bake.py: blocks of black stone with rubbed
-# edges, copper ribs and straps, bronze fretwork over the dark in the split, and clear crystals with violet fire in them
+# edges, dark iron ribs and straps, bronze fretwork over the dark in the split, and ember crystals with red-orange fire in them
 # (their inner facets painted on: they are not see-through).
+# Violet crystals, blue-black stone and copper until 2026-12-29, when Lirr went over to Karst's side (that paint: v2/retired_violet/).
 #   blender -b --factory-startup art/ship/houses/lirr/v2/lirr.blend --python tools/bake_lirr.py
 import os, sys
 import numpy as np
@@ -23,7 +24,7 @@ CRYS = {"CrysA": (233, 442, 112, (300, 352)), "CrysB": (510, 834, 128, (600, 640
 
 
 def shards(c):
-    """The crystals: flat inner facets, each its own tone, bright along their edges, and a violet heart. Gives (mask, colour, light)."""
+    """The crystals: flat inner facets, each its own tone, bright along their edges, and a burning heart. Gives (mask, colour, light)."""
     if hasattr(c, "shard"):
         return c.shard
     m = c.on & (c.rid == 3)
@@ -46,22 +47,22 @@ def shards(c):
             who = np.where(nearer, i, who)
             d1 = np.where(nearer, q, d1)
         t, v = tone[who], tint[who]
-        base = col(0.77, 0.76, 0.87) * (0.72 + 0.40 * t)[:, None]
-        base = np.where((v > 0.80)[:, None], base * 0.62 + col(0.56, 0.40, 0.86) * 0.42, base)
-        base = np.where((v < 0.14)[:, None], base * 0.65 + col(0.50, 0.64, 0.86) * 0.32, base)
+        base = col(0.80, 0.25, 0.10) * (0.62 + 0.55 * t)[:, None]
+        base = np.where((v > 0.80)[:, None], base * 0.62 + col(1.0, 0.46, 0.14) * 0.42, base)
+        base = np.where((v < 0.14)[:, None], base * 0.55 + col(0.42, 0.05, 0.05) * 0.32, base)
         edge = np.clip(1.2 - (d2 - d1) / 0.9, 0, 1)[:, None]
-        base = base * (1 - 0.55 * edge) + col(0.95, 0.94, 1.0) * 0.55 * edge
+        base = base * (1 - 0.55 * edge) + col(1.0, 0.62, 0.34) * 0.55 * edge
         heart = np.zeros(s.shape)
         for i, sc in enumerate(hearts):
             r = np.hypot((s - sc) / 34, (a - 8 + 10 * i) / 17)
             spark = np.clip(1.15 - np.minimum(np.abs(s - sc) / 3 + np.abs(a - 8 + 10 * i) / 20, np.abs(s - sc) / 26 + np.abs(a - 8 + 10 * i) / 2.4), 0, 1)
             heart = np.maximum(heart, np.exp(-r * r) * (0.35 + 0.65 * t))
-            base = base * (1 - spark[:, None] * 0.9) + col(1.0, 0.97, 1.0) * spark[:, None] * 0.9
+            base = base * (1 - spark[:, None] * 0.9) + col(1.0, 0.80, 0.48) * spark[:, None] * 0.9
             heart = np.maximum(heart, spark)
-        base = base * (1 - 0.6 * heart[:, None]) + col(0.66, 0.42, 1.0) * 0.6 * heart[:, None]
-        # (violet pressed into both, so the crystals keep it in the game's warm light and when they blaze in a fold)
-        out[k] = np.clip(base * col(0.80, 0.74, 1.0), 0, 1)
-        lit[k] = np.clip(col(0.40, 0.18, 0.95) * (0.10 + 0.16 * t[:, None] + heart[:, None] * 0.70) + edge * 0.05, 0, 1)
+        base = base * (1 - 0.6 * heart[:, None]) + col(1.0, 0.36, 0.08) * 0.6 * heart[:, None]
+        # (red kept deep in the light, so a fold's blaze stays ember and does not burn out to yellow)
+        out[k] = np.clip(base, 0, 1)
+        lit[k] = np.clip(col(0.95, 0.17, 0.03) * (0.10 + 0.16 * t[:, None] + heart[:, None] * 0.70) + edge * col(0.05, 0.02, 0.01), 0, 1)
     c.shard = (m, out, lit)
     return c.shard
 
@@ -105,17 +106,17 @@ def look(c, img):
     bar = ((fs < 1.7) & (r1 > 0.42)) | ((fh < 1.6) & (r2 > 0.36)) | (np.mod(c.s, 51) < 4.5)
     img[fret] = (col(0.052, 0.054, 0.062) * (0.8 + 0.4 * c.mid)[..., None])[fret]
     lay(np.where(fret & bar, 0.95, 0), col(0.330, 0.255, 0.200) * (0.75 + 0.5 * c.mid)[..., None])
-    # copper: streaked, dark in its channels, with a bright rubbed edge
+    # iron with a little of the old copper in it: streaked, dark in its channels, with a bright rubbed edge
     cu = c.on & (c.rid == 10)
     streak = 0.78 + 0.44 * c.fbm(5, 31, 3)
-    img[cu] = (col(0.500, 0.318, 0.235) * streak[..., None] * (0.55 + 0.45 * np.clip(c.ao * 1.3, 0, 1))[..., None])[cu]
-    lay(np.where(cu, np.clip((c.fbm(7, 88, 3) - 0.56) * 7, 0, 1) * 0.4, 0), col(0.23, 0.185, 0.17))
+    img[cu] = (col(0.315, 0.245, 0.215) * streak[..., None] * (0.55 + 0.45 * np.clip(c.ao * 1.3, 0, 1))[..., None])[cu]
+    lay(np.where(cu, np.clip((c.fbm(7, 88, 3) - 0.56) * 7, 0, 1) * 0.4, 0), col(0.30, 0.165, 0.105))
     groove = cu & c.is_obj("Ribs") & (np.abs(np.mod(c.s - np.where(c.is_obj("RibsB"), 984, 534) + np.where(c.is_obj("RibsB"), 16.5, 15.5), np.where(c.is_obj("RibsB"), 33, 31)) - np.where(c.is_obj("RibsB"), 16.5, 15.5)) < 2.0)
     lay(groove * 0.6, col(0.15, 0.10, 0.085))
     st = c.on & (c.rid == 5) & c.is_obj("Ribs")
     img[st] = (col(0.205, 0.205, 0.225) * streak[..., None])[st]
     edge = st & (np.abs(np.abs(np.mod(c.s - 534 + 15.5, 31) - 15.5) - 5.6) < 1.1)
-    lay(edge * 0.6, col(0.50, 0.40, 0.29))
+    lay(edge * 0.6, col(0.44, 0.37, 0.31))
     m, shard, _ = shards(c)
     img[m] = shard[m]
 
@@ -127,12 +128,12 @@ def _hash(i, q, k):
 def glow(c):
     emi = shards(c)[2].copy()
     b = c.is_obj("Bell") & (c.rid == 4)
-    emi[b] = (col(0.80, 0.66, 1.0) * np.ones((*c.s.shape, 1), np.float32))[b]
+    emi[b] = (col(1.0, 0.24, 0.05) * np.ones((*c.s.shape, 1), np.float32))[b]
     return emi
 
 
 if __name__ == "__main__":
     sb.run({"name": "lirr", "art": bl.ART, "seams": SEAMS, "plates": [], "glow": glow, "cull": ("Hull",), "look": look, "sym": ("Hull", "CrysA", "CrysB", "CrysC", "CrysD", "BellC"), "line": 1.2,
-            "rough": 0.62, "metallic": 0.15, "base": (0.205, 0.225, 0.262), "pale": (0.42, 0.42, 0.43), "gun": (0.13, 0.135, 0.15), "grime": (0.70, 0.66, 0.62), "seam_col": (0.045, 0.047, 0.055), "chips": 0.5, "chip_col": (0.40, 0.36, 0.33), "dust": 0.06,
-            "stain": 0.8, "slab": 0.10, "ao": 0.35, "small": {"Leg": 0.45, "Bell": 0.6, "Crys": 1.35, "Gun": 0.6}, "role_small": {"dark": 0.8, "steel": 0.7, "black": 0.5}, "glow_col": (0.3, 0.24, 0.4), "far_drop": ("Leg", "Gun")})
+            "rough": 0.62, "metallic": 0.15, "base": (0.232, 0.246, 0.274), "pale": (0.42, 0.42, 0.43), "gun": (0.13, 0.135, 0.15), "grime": (0.70, 0.66, 0.62), "seam_col": (0.045, 0.047, 0.055), "chips": 0.5, "chip_col": (0.30, 0.215, 0.165), "dust": 0.06,
+            "stain": 0.8, "slab": 0.10, "ao": 0.35, "small": {"Leg": 0.45, "Bell": 0.6, "Crys": 1.35, "Gun": 0.6}, "role_small": {"dark": 0.8, "steel": 0.7, "black": 0.5}, "glow_col": (0.42, 0.18, 0.08), "far_drop": ("Leg", "Gun")})
     lean_far("lirr")

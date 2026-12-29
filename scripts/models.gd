@@ -259,7 +259,7 @@ static func planet(i: int) -> Node3D:
 	var radius := Data.planet_radius(i)
 	var key := Data.planet_key(i)
 	var sun := Data.system_pos(Data.planet_system(i))
-	var sun_col: Color = Data.SYSTEMS[Data.planet_system(i)]["col"]
+	var sun_col := Data.planet_sun(i)
 	var root := Node3D.new()
 	var m := ShaderMaterial.new()
 	m.shader = PLANET_SHADER

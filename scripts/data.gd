@@ -53,6 +53,8 @@ const GOODS := [ # goods: 0 water, 1 spice, 2 ore, 3 silk, 4 parts (retired), 5 
 # world; the place keeps its real object, position and star. Each name now stands where the second one stood before:
 # Rusk - Aurelline, Solenne - Verdane, Rhime - Sable, Lirr - Rusk, Sable - Solenne, Verdane - Fenn, Aurelline - Orrin,
 # Fenn - Rhime, Orrin - Lirr.
+# Then Lirr and Astrel traded places the same way (2026-12-29), when the user had the two houses swap sides ("Swap em"),
+# so each still lies by its own seat and the map's ground is as it was.
 const SYSTEMS := [
 	{"name": "Ossuren", "real": "Rho Cassiopeiae", "type": "yellow hypergiant", "house": true, "l": 115.301, "b": -4.525, "ly": 9200.0,
 		"star": 115.0, "reach": 500.0, "col": Color(1.0, 0.86, 0.58),
@@ -74,20 +76,20 @@ const SYSTEMS := [
 	{"name": "Rusk", "real": "G097.53+03.18", "type": "star-forming region, Outer arm", "house": true, "l": 97.53, "b": 3.18, "ly": 24526.0,
 		"star": 100.0, "reach": 560.0, "col": Color(1.0, 0.96, 0.88),
 		"hot": Color(1.0, 1.0, 0.96), "cool": Color(0.94, 0.72, 0.46), "flow": 0.8},
-	{"name": "Astrel", "real": "W51", "type": "massive star-forming region", "house": true, "l": 49.49, "b": -0.38, "ly": 17600.0,
-		"star": 70.0, "reach": 480.0, "col": Color(0.76, 0.85, 1.0),
-		"hot": Color(0.94, 0.97, 1.0), "cool": Color(0.42, 0.56, 1.0), "flow": 1.3,
-		"pair": {"r": 52.0, "at": Vector3(-150.0, 60.0, 140.0), "col": Color(1.0, 0.72, 0.42),
-			"hot": Color(1.0, 0.86, 0.6), "cool": Color(0.82, 0.36, 0.1)}},
+	{"name": "Astrel", "real": "NGC 5286", "type": "globular cluster: old red giants", "house": true, "l": 311.610, "b": 10.570, "ly": 38160.0,
+		"star": 120.0, "reach": 500.0, "col": Color(1.0, 0.6, 0.32),
+		"hot": Color(1.0, 0.8, 0.5), "cool": Color(0.72, 0.22, 0.05), "flow": 0.6},
 	{"name": "Verdane", "real": "G240.31+00.07", "type": "star-forming region, Perseus arm", "house": true, "l": 240.310, "b": 0.070, "ly": 17441.0,
 		"star": 60.0, "reach": 490.0, "col": Color(0.8, 0.88, 1.0),
 		"hot": Color(0.96, 0.98, 1.0), "cool": Color(0.5, 0.62, 1.0), "flow": 1.2},
 	{"name": "Corith", "real": "LBV 1806-20", "type": "luminous blue variable", "house": false, "imperial": true, "l": 9.997, "b": -0.245, "ly": 28400.0,
 		"star": 95.0, "reach": 540.0, "col": Color(0.84, 0.9, 1.0),
 		"hot": Color(0.97, 0.98, 1.0), "cool": Color(0.52, 0.62, 1.0), "flow": 1.1},
-	{"name": "Lirr", "real": "NGC 5286", "type": "globular cluster: old red giants", "house": true, "l": 311.610, "b": 10.570, "ly": 38160.0,
-		"star": 120.0, "reach": 500.0, "col": Color(1.0, 0.6, 0.32),
-		"hot": Color(1.0, 0.8, 0.5), "cool": Color(0.72, 0.22, 0.05), "flow": 0.6},
+	{"name": "Lirr", "real": "W51", "type": "massive star-forming region", "house": true, "l": 49.49, "b": -0.38, "ly": 17600.0,
+		"star": 70.0, "reach": 480.0, "col": Color(0.76, 0.85, 1.0),
+		"hot": Color(0.94, 0.97, 1.0), "cool": Color(0.42, 0.56, 1.0), "flow": 1.3,
+		"pair": {"r": 52.0, "at": Vector3(-150.0, 60.0, 140.0), "col": Color(1.0, 0.72, 0.42),
+			"hot": Color(1.0, 0.86, 0.6), "cool": Color(0.82, 0.36, 0.1)}},
 	{"name": "Rhime", "real": "Eta Carinae", "type": "LBV hypergiant + O/WR", "house": true, "l": 287.597, "b": -0.630, "ly": 7500.0,
 		"star": 140.0, "reach": 540.0, "col": Color(0.86, 0.9, 1.0),
 		"hot": Color(0.96, 0.97, 1.0), "cool": Color(0.75, 0.42, 0.5), "flow": 2.2,
@@ -282,7 +284,7 @@ const PLANETS := [
 			"land": [Color(0.56, 0.62, 0.7), Color(0.76, 0.82, 0.88), Color(0.9, 0.93, 0.96), Color(1.0, 1.0, 1.0)],
 			"sea": 0.0, "caps": 0.0, "craters": 20, "crack": Color(0.5, 0.42, 0.36), "clouds": 0.0,
 			"atmo": Color(0, 0, 0), "atmo_k": 0.0, "atmo_thick": 0.0}},
-	# 14-15 Astrel (W51): parts and relics
+	# 14-15 Astrel (NGC 5286): parts and relics, and Cerule, a spice world (its row is under Sable's)
 	{"name": "Vesper", "dev": 3, "res": 2, "system": 6, "angle": 70.0, "orbit": 320.0, "radius": 60.0, "capital": true, "cheap": [2, 4], "dear": [0, 3],
 		"look": {"gen": {"type": "lava", "plates": 11, "crust_lift": 1.5, "relief": 0.08, "crags": 0.03, "fine": 0.01, "cont": 0.55, "mountains": 0.35, "hills": 0.12, "volcanoes": 6, "ash": Color(0.42, 0.4, 0.46)},
 			"kind": "lava", "seed": 139, "dot": Color(0.5, 0.5, 0.8),
@@ -355,7 +357,7 @@ const PLANETS := [
 			"land": [Color(0.12, 0.12, 0.13), Color(0.3, 0.3, 0.3), Color(0.6, 0.57, 0.52), Color(0.9, 0.88, 0.84)],
 			"sea": 0.0, "caps": 0.06, "craters": 30, "clouds": 0.1, "cloud_col": Color(0.9, 0.9, 0.92), "storms": [],
 			"atmo": Color(0.7, 0.75, 0.85), "atmo_k": 0.35, "atmo_thick": 0.04}},
-	# 23-24 Lirr (NGC 5286): glass and ore, and Cerule, a spice world (its row is under Sable's)
+	# 23-24 Lirr (W51): glass and ore
 	{"name": "Cinder", "dev": 3, "res": 2, "system": 9, "angle": 20.0, "orbit": 330.0, "radius": 56.0, "capital": true, "cheap": [5, 2], "dear": [0, 3],
 		"look": {"gen": {"type": "lava", "plates": 17, "crust_lift": 1.1, "relief": 0.07, "crags": 0.025, "fine": 0.008, "cont": 0.45, "mountains": 0.3, "hills": 0.09, "volcanoes": 16},
 			"kind": "lava", "seed": 191, "dot": Color(0.9, 0.55, 0.3),
@@ -424,11 +426,12 @@ const PLANETS := [
 			"clouds": 0.4, "cloud_col": Color(0.7, 0.62, 0.85), "storms": [[22.0, 20.0, 32.0], [-18.0, 230.0, 26.0]],
 			"atmo": Color(0.7, 0.5, 1.0), "atmo_k": 0.9, "atmo_thick": 0.08}},
 	# a spice world (was Scald, a lava world with no port, until 2026-12-21): blue sand that shifts hue across its dunes.
-	# At Lirr (Vael) since one spice world per faction (the user, 2026-12-23: "There should be 4 spice producing planets
+	# Vael's, at Astrel (at Lirr until the two houses swapped sides, 2026-12-29) since one spice world per faction (the user, 2026-12-23: "There should be 4 spice producing planets
 	# one for each faction at the start"); it was at Sable, where Solferine (last row) now stands
-	{"name": "Cerule", "dev": 2, "res": 3, "system": 9, "angle": 320.0, "orbit": 560.0, "radius": 56.0, "spice": true, "cheap": [8], "dear": [0, 5],
+	{"name": "Cerule", "dev": 2, "res": 3, "system": 6, "angle": 320.0, "orbit": 560.0, "radius": 56.0, "spice": true, "cheap": [8], "dear": [0, 5],
 		"look": {"gen": {"type": "desert", "plates": 11, "cont": 0.45, "mountains": 0.3, "hills": 0.2, "relief": 0.08, "crags": 0.03, "erg": 0.25, "massif_at": 0.86, "draa_n": 30, "bend": 0.07, "dune_k": 0.4, "slip_k": 0.3, "reg": 0.45, "tone": 0.6, "tone_k": 0.25, "crescents": 0.0, "star_f": 16.0, "rock": Color(0.04, 0.08, 0.26), "salt": Color(0.85, 0.95, 1)},
 			"kind": "desert", "seed": 233, "dot": Color(0.3, 0.6, 1.0), "dunes": 1.0, "iridescent": 1.0,
+			"sun": Color(0.9, 0.86, 1.04), # (its own daylight: Astrel's orange star turned the blue sand murky green)
 			"land": [Color(0.04, 0.1, 0.34), Color(0.1, 0.3, 0.7), Color(0.26, 0.58, 0.95), Color(0.66, 0.86, 1.0)],
 			"dust": Color(0.08, 0.16, 0.46),
 			"sea": 0.0, "caps": 0.0, "craters": 0,
@@ -812,13 +815,13 @@ const HULLS := [
 	{"name": "Rhime", "house": "Rhime", "class": "house", "model": "house:rhime", "size": 7.0, "hold": 20, "tank": 14, "hull": 110, "speed": 36, "guns": 10, "price": 1500,
 		"engine": {"style": "jet", "col": Color(0.32, 0.48, 0.98), "core": Color(0.85, 0.9, 1.0), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
 	{"name": "Lirr", "house": "Lirr", "class": "house", "model": "house:lirr", "size": 7.0, "hold": 20, "tank": 10, "hull": 90, "speed": 50, "guns": 10, "price": 1500,
-		"engine": {"style": "flare", "col": Color(0.32, 0.48, 0.98), "core": Color(0.85, 0.9, 1.0), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
+		"engine": {"style": "flare", "col": Color(0.78, 0.3, 0.33), "core": Color(1.0, 0.6, 0.5), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
 	{"name": "Karst", "house": "Karst", "class": "house", "model": "house:karst", "size": 7.0, "hold": 20, "tank": 10, "hull": 100, "speed": 36, "guns": 18, "price": 1500,
 		"engine": {"style": "flare", "col": Color(0.78, 0.3, 0.33), "core": Color(1.0, 0.6, 0.5), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
 	{"name": "Sable", "house": "Sable", "class": "house", "model": "house:sable", "size": 7.0, "hold": 20, "tank": 10, "hull": 120, "speed": 40, "guns": 12, "price": 1500,
 		"engine": {"style": "pulse", "col": Color(0.78, 0.3, 0.33), "core": Color(1.0, 0.6, 0.5), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
 	{"name": "Astrel", "house": "Astrel", "class": "house", "model": "house:astrel", "size": 7.0, "hold": 20, "tank": 10, "hull": 100, "speed": 40, "guns": 10, "price": 1500,
-		"engine": {"style": "pulse", "col": Color(0.78, 0.3, 0.33), "core": Color(1.0, 0.6, 0.5), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
+		"engine": {"style": "pulse", "col": Color(0.32, 0.48, 0.98), "core": Color(0.85, 0.9, 1.0), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
 	{"name": "Nacre", "house": "Nacre", "class": "house", "model": "house:nacre", "size": 7.0, "hold": 20, "tank": 10, "hull": 100, "speed": 40, "guns": 8, "price": 1500,
 		"engine": {"style": "pulse", "col": Color(0.62, 0.4, 0.9), "core": Color(0.95, 0.9, 1.0), "size": 0.35, "len": 2.5, "nozzles": [Vector3(0.0, 0.0, 3.0)]}},
 	{"name": "Verdane", "house": "Verdane", "class": "house", "model": "house:verdane", "size": 7.0, "bay": 2, "bays": [Vector3(0.45, -0.75, -0.86)], "hold": 20, "tank": 10, "hull": 100, "speed": 36, "guns": 8, "price": 1500,
@@ -1141,14 +1144,15 @@ static func planet_system(i: int) -> int:
 # other houses' systems keep their names, planets and ships, which now fly in their faction's fleet. Corith (the
 # throne), Sol and the unclaimed systems belong to nobody. A card's suit is the faction whose worlds made it (Cards).
 # The four, their members and colours are the coordinator's proposal, put to the user 2026-12-23: change them here.
+# Lirr and Astrel swapped sides 2026-12-29 (the user: "Lirrs seems to fit in more with the Karst group", "Swap em").
 # Colours follow the cards (GoodsCard.SUITS, the user: "The blue should be deeper, and the pink more purple, the red more
 # maroon"): "col" is the card's metal (lines, text, glows on dark), "dark" its deep body colour (big areas).
 const FACTIONS := [
 	{"name": "Ossuren", "systems": ["Ossuren", "Rusk", "Solenne"], "look": "bone and sand",
 		"col": Color(0.95, 0.75, 0.36), "dark": Color(0.62, 0.43, 0.10)},
-	{"name": "Vael", "systems": ["Vael", "Rhime", "Lirr"], "look": "water and ice",
+	{"name": "Vael", "systems": ["Vael", "Rhime", "Astrel"], "look": "water and ice",
 		"col": Color(0.32, 0.48, 0.98), "dark": Color(0.06, 0.15, 0.60)},
-	{"name": "Karst", "systems": ["Karst", "Sable", "Astrel"], "look": "iron and fire",
+	{"name": "Karst", "systems": ["Karst", "Sable", "Lirr"], "look": "iron and fire",
 		"col": Color(0.78, 0.30, 0.33), "dark": Color(0.36, 0.03, 0.07)},
 	{"name": "Nacre", "systems": ["Nacre", "Verdane", "Aurelline"], "look": "life and grown things",
 		"col": Color(0.88, 0.70, 1.0), "dark": Color(0.34, 0.10, 0.55)},
@@ -1224,6 +1228,11 @@ static func planet_faction(i: int) -> int:
 static func faction_name(s: int) -> String:
 	var f := system_faction(s)
 	return "" if f < 0 else String(FACTIONS[f]["name"])
+
+
+## The daylight on planet i: its star's colour, or its own ("sun" in its look; Main adds what the star's light lacks).
+static func planet_sun(i: int) -> Color:
+	return planet_look(i).get("sun", SYSTEMS[planet_system(i)]["col"])
 
 
 ## Where planet (or moon) i is: round its star, or round its parent planet. True places; Main draws them shrunk.

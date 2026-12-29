@@ -96,7 +96,7 @@ func setup(m: Main) -> void:
 	add_child(_best_row)
 	_sun = DirectionalLight3D.new()
 	_sun.light_cull_mask = 3 # (ships and planets)
-	_sun.light_color = (Data.SYSTEMS[Data.planet_system(home)]["col"] as Color).lerp(Color.WHITE, 0.45)
+	_sun.light_color = Data.planet_sun(home).lerp(Color.WHITE, 0.45)
 	add_child(_sun)
 	ships = TitleShips.new()
 	ships.view = self
@@ -470,7 +470,7 @@ func set_home(i: int) -> void:
 	_night0.clear()
 	_night_read = false
 	home = i
-	_sun.light_color = (Data.SYSTEMS[Data.planet_system(home)]["col"] as Color).lerp(Color.WHITE, 0.45)
+	_sun.light_color = Data.planet_sun(home).lerp(Color.WHITE, 0.45)
 	open()
 	if _hide_on:
 		hide_home(true)
