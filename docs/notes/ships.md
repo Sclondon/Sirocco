@@ -300,6 +300,21 @@ Textures capped from the start in each `.import` (colour 512, normal and glow 25
 The user, 2026-12-29: "Can we redo nacre and astrels and make totally new designs". The same day they moved Astrel to
 Vael's side (Lirr to Karst's), so Astrel is deep blue, bronze and parchment. **Waiting on the user's pick**: three rough shapes
 a house, plain colours, no texture, no moving parts, not in the game. The ships in play are unchanged.
+**Round two** (the user, the same day, of the shapes below: "They aren't spaceshipy enough", then "Dont totally drop the
+shape inspiration it just shouldnt be so literal"; the coordinator's reading: first thought "spaceship", second thought the
+seed). The same six seeds as armed capital ships about 16 m long. **Waiting on the user's pick**; not in the game.
+- Nacre: A, four unequal armour plates parting round a lit throat with the main gun; B, a frigate with grown outrigger
+  booms; C, a nursery carrier, ribs closing over a lit hold in a four-boom frame. Astrel: A, two hulls joined by a wrung,
+  lit waist over a straight keel; B, a dark glass in the fore deck between two armoured shoulders; C, a split bow, two
+  unequal blade hulls opening from one stern.
+- `tools/build_house_round2.py` (a function a design) on `tools/ship_hull_kit.py`: hulls lofted from a table of stations,
+  their plates, seams, trenches, bays, shut gun covers and grown layers cut into the skin as relief; open wells at bow and
+  stern for engines and guns. Pictures `<house>_designs_round2.png` and `v3_new_ships_in_their_factions_round2.png`. The six
+  `<name>_round2.blend` (0.8 to 1.3 million faces, 20 to 40 MB each) are on this PC only until one is picked; `save` rebuilds them.
+- Learned: dark or bronze squares in rows read as windows, so gun covers keep the hull's colour, in a groove; choose from
+  block outlines first (curved tapering twin hulls look like claws, round-ended ones like a bone).
+
+Round one, retired (files kept):
 - Nacre: A the Bloom, B the Antler, C the Egg Case. Astrel: A the Hourglass, B the Mirror, C the Dividers. All Claude's ideas.
 - `tools/build_house_sketches.py` (one function a design; its header has the command) on `tools/ship_sketch.py` (lofts,
   lathes, distance-field skins, plain materials, the sheet's camera and light). Files `art/ship/houses/<house>/v3/`: a

@@ -11,3 +11,4 @@ __pycache__/
 /art/ship/fighters/*/*_gen_raw*.glb
 /art/ship/houses/*/*_gen_raw*.glb
 /art/ship/**/*_whole.blend
+/art/ship/houses/*/v3/*_round2.blend
