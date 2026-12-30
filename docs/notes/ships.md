@@ -108,7 +108,9 @@ out (`"bays"`), four legs. 14 m tall, 5.27 long, 3.14 wide (was 5.1, 3.2). GPU +
   - **Rhime** (`tools/build_rhime.py`, `bake_rhime.py`; 5,526 triangles, 18 parts): an icebreaker of frosted slabs with icicles. The four bow
     slabs break apart on blue light in a fold; the side decks bank it; the bridge is a turret that looks where it turns, its two
     prongs the guns; four legs.
-  - **Lirr** (`tools/build_lirr.py`, `bake_lirr.py`; 7,312 triangles, 26 parts): black stone with four crystals strapped along its back (opaque: their
+  - **Lirr** (`tools/build_lirr.py`, `bake_lirr.py`; 7,312 triangles, 26 parts): **now** (2026-12-29, Lirr on Karst's side) dark iron near
+    Karst's with ember red-orange crystals and iron ribs, the maps only, same model and `_far`; the violet paint is kept in
+    `art/ship/houses/lirr/v2/retired_violet/`. Colours Claude's. As first painted: black stone with four crystals strapped along its back (opaque: their
     facets are painted, their glow pure violet: a white one burnt out in a fold). In a fold they rise from their cradles one after another and blaze, and the copper ribs lift like
     gills; ribs and stern flaps steer; the domes tip up off a lance each to fire; four legs.
 - `tools/tube_fit.gd` flies hulls through a highliner tube at rest and spread as in a fold and measures their reach (fails 0:

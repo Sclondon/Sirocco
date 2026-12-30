@@ -260,6 +260,24 @@ func _add_inputs() -> void:
 	_key("dev", [KEY_F1])
 
 
+## Planet i's own daylight (Data.planet_sun): a second light at its star, on that planet alone, giving the colour the star's
+## light is short of. Nothing else sees it, and no shader or map changes.
+const OWN_SUN_LAYER := 1 << 7
+
+
+func _own_sun(i: int) -> void:
+	var star := star_lights[Data.planet_system(i)]
+	var want := Data.planet_sun(i).srgb_to_linear()
+	var has := star.light_color.srgb_to_linear()
+	var fill := star.duplicate() as OmniLight3D
+	fill.position = Vector3.ZERO
+	fill.light_color = Color(maxf(0.0, want.r - has.r), maxf(0.0, want.g - has.g), maxf(0.0, want.b - has.b)).linear_to_srgb()
+	fill.light_cull_mask = OWN_SUN_LAYER
+	star.add_child(fill)
+	var body := planets[i].get_node("Body") as VisualInstance3D
+	body.layers |= OWN_SUN_LAYER
+
+
 func _build_world() -> void:
 	var we := WorldEnvironment.new()
 	var e := Environment.new()
@@ -307,6 +325,8 @@ func _build_world() -> void:
 		pl.position = Data.planet_pos(i)
 		add_child(pl)
 		planets.append(pl)
+		if Data.planet_look(i).has("sun"):
+			_own_sun(i)
 		planet_k.append(1.0)
 
 	ship = Ship.new()
@@ -443,6 +463,8 @@ func _scale_systems() -> void:
 		(glow.material_override as StandardMaterial3D).albedo_color = (glow.get_meta("glow") as Color) * smoothstep(4.0, 9.0, gd)
 		stars[s].visible = true
 		star_lights[s].omni_range = Data.system_reach(s) * 1.8 * k
+		for fill in star_lights[s].get_children():
+			(fill as OmniLight3D).omni_range = star_lights[s].omni_range
 		star_lights[s].visible = true
 	for i in planets.size():
 		var s := Data.planet_system(i)

@@ -282,3 +282,9 @@ Alternatives: Basis on the full maps (tested on Earth, Nefta, Jupiter, Ennedi: n
 than WebP, the sea mask off by up to 100/255 at a few coast pixels; but ~440 KB a map against ~100-200 KB WebP, so
 ~+35 MB in the pck, which the page keeps in its JS heap, to save ~5 MB of GPU memory with the sizes above: not
 done, except Ennedi), one 512 cut for all (lower up close: refused). Numbers Claude's.
+
+**A planet's own daylight** (2026-12-29, the coordinator's call for Cerule alone; how, and the colour, Claude's): the
+orange star at Astrel (Lirr's until the two traded places) turned Cerule's blue map murky green. A look may now hold "sun", a daylight colour
+(`Data.planet_sun`): the clouds and glint use it, and `Main._own_sun` puts a second light at the star, seen by that
+planet's body only (`OWN_SUN_LAYER`), with just the colour the star's light lacks. The map, the shaders and the rest of
+the system are as they were. Not taken: painting the map bluer, which would show wrong on the lore page's plain light.

@@ -15,8 +15,8 @@ const NAMES := ["desert", "glass", "iron"]
 ## Which skin each system's markets wear, by system name (the house that holds it). Claude's first mapping from the
 ## house colours in DESIGN.md; systems not listed (and any new ones) wear the desert bazaar.
 const SYSTEM_SKIN := {
-	"Vael": "glass", "Nacre": "glass", "Lirr": "glass", "Rhime": "glass",
-	"Karst": "iron", "Rusk": "iron", "Sable": "iron",
+	"Vael": "glass", "Nacre": "glass", "Astrel": "glass", "Rhime": "glass",
+	"Karst": "iron", "Rusk": "iron", "Sable": "iron", "Lirr": "iron",
 }
 
 ## Amber on dark everywhere; teal (buy_text, on the main-action glass) only for the chosen or confirming thing.

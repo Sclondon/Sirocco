@@ -30,3 +30,6 @@ DESIGN.md "Card trading" onwards.
   (the user was asked web vs PC and did not answer).
 - The user's (2026-12-26): card variety "like balatro", and which of the five ways offered: special parts, treated cards,
   planets with rules ("Lets do A B and E"). Their names, numbers, looks and rules are Claude's picks.
+- The user's (2026-12-29): Lirr and Astrel swap sides ("Lirrs seems to fit in more with the Karst group", "Swap em"). Claude's
+  picks: the two trading places on the map, Cerule moving to Astrel, Lirr's ember and iron paint, and their markets' tint (DESIGN.md "One plane"). The
+  coordinator's: Cerule must read as blue in the game, so it has its own daylight (`planets-and-stars.md`).
