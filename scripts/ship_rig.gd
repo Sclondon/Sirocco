@@ -217,28 +217,22 @@ const HULLS := {
 			"Bell_*": [["turn", "turn", Vector3.UP, 0.15], ["swell", "power", Vector3(0.06, 0.06, 0)]],
 			"Heart": [["spin", "on", Vector3.UP, 0.25], ["spin", "fold", Vector3.UP, 3.0]],
 		}},
-	# Astrel: in a fold the joints let go, the two inner rings draw in and all three tumble round the ball, which comes open
-	# along its seams on a violet heart; flying, the cage leans into a turn while the ball looks ahead; a lens runs out of
-	# the bow port to fire; two feet under the standing ring
-	"house:astrel": {"glb": "astrel",
-		"box": AABB(Vector3(-6.2361, -6.5, -5.5674), Vector3(12.4722, 13.0, 11.1348)), # (the first model's)
-		"bells": ["Bell"],
-		"hide": {"LegF": "land", "LegB": "land"},
-		"muzzles": [Vector3(0, 0, -3.45)],
-		"glow": [[["Bell"], 0.4, {"power": 1.5, "boost": 0.8}], [["Hull"], 0.5, {"power": 0.3, "fold": 2.2}], [["Eye"], 0.7, {"fire": 5.0, "recoil": 3.0}]],
-		"flare": [["Eye", Vector3(0, 0, -2.6), "fire", Color(0.55, 0.42, 1.0), 1.6, 0.2]],
+	# Astrel (since 2026-12-29, the user's pick): a split bow. Its two blade hulls swing wide on their bearings in a fold, off the lit bay
+	# between them, draw in a little with power and lean together into a turn; guns run out of their tips
+	"house:astrel": {"glb": "astrel2",
+		"bells": ["Bell_L", "Bell_R", "Bell_C"],
+		"hide": {"LegF_*": "land", "LegB_*": "land"},
+		"muzzles": [Vector3(2.534, -0.398, -6.2), Vector3(-2.534, -0.398, -7.55)],
+		"glow": [[["Bell_*", "Bell_C"], 0.5, {"power": 1.4, "boost": 0.8}], [["Blade_*"], 1.0, {"fold": 0.5, "fire": 0.2, "idle": 0.1}],
+			[["Bay"], 0.8, {"fold": 2.2, "bay": 1.2}]],
+		"flare": [["Bay", Vector3(0, 0, -0.9), "fold", Color(0.35, 0.6, 1.0), 2.2, 0.3]],
 		"moves": {
-			"RingA": [["whirl", "fold", Vector3.BACK, 1.7, 0.55, 1.0], ["turn", "turn", Vector3(0, 0.35, 1), -0.24], ["turn", "idle", Vector3(1, 0, 0.4), 0.025]],
-			"RingB": [["swell", "apart", Vector3(-0.14, -0.14, -0.14), 0.0, 0.55], ["whirl", "fold", Vector3.UP, -2.2, 0.55, 1.0], ["turn", "turn", Vector3(0, 0.35, 1), -0.24], ["turn", "idle", Vector3(1, 0, 0.4), 0.025]],
-			"RingC": [["swell", "apart", Vector3(-0.19, -0.19, -0.19), 0.0, 0.55], ["whirl", "fold", Vector3.RIGHT, 2.8, 0.55, 1.0], ["turn", "turn", Vector3(0, 0.35, 1), -0.24], ["turn", "idle", Vector3(1, 0, 0.4), 0.025]],
-			"OctTF_*": [["slide", "fold", Vector3(0.2, 0.2, -0.2), 0.3, 1.0], ["slide", "fire", Vector3(0.05, 0.05, 0)]],
-			"OctUF_*": [["slide", "fold", Vector3(0.2, -0.2, -0.2), 0.3, 1.0], ["slide", "fire", Vector3(0.05, -0.05, 0)]],
-			"OctTB_*": [["slide", "fold", Vector3(0.2, 0.2, 0.2), 0.3, 1.0]],
-			"OctUB_*": [["slide", "fold", Vector3(0.2, -0.2, 0.2), 0.3, 1.0]],
-			"Eye": [["slide", "fire", Vector3(0, 0, -0.75)], ["slide", "recoil", Vector3(0, 0, 0.35)]],
-			"Bell": [["turn", "turn", Vector3.UP, 0.17], ["swell", "power", Vector3(0.07, 0.07, 0)], ["slide", "power", Vector3(0, 0, 0.05)]],
-			"LegF": [["slide", "land", Vector3(0, -0.7, 0), 0.1, 0.9]],
-			"LegB": [["slide", "land", Vector3(0, -0.7, 0), 0.2, 1.0]],
+			"Blade_*": [["turn", "fold", Vector3.UP, -0.16], ["turn", "power", Vector3.UP, 0.02], ["turn", "turn", Vector3.UP, 0.04], ["turn", "snap", Vector3.UP, 0.06], ["turn", "idle", Vector3.UP, -0.008]],
+			"Gun_*": [["slide", "fire", Vector3(0, 0, -0.32)], ["slide", "recoil", Vector3(0, 0, 0.2)]],
+			"Bell_*": [["turn", "turn", Vector3.UP, 0.10], ["swell", "power", Vector3(0.04, 0.04, 0)], ["slide", "power", Vector3(0, 0, 0.05)]],
+			"Bell_C": [["turn", "turn", Vector3.UP, 0.10], ["swell", "power", Vector3(0.04, 0.04, 0)], ["slide", "power", Vector3(0, 0, 0.05)]],
+			"LegF_*": [["slide", "land", Vector3(0, -0.905, 0), 0.1, 0.9]],
+			"LegB_*": [["slide", "land", Vector3(0, -0.869, 0), 0.2, 1.0]],
 		}},
 	# ---- end of Karst, Sable and Astrel ----
 	# ---- Corith, the Emperor's, and the highliner ----
@@ -415,31 +409,23 @@ const HULLS := {
 		}},
 	# ---- (end of Vael, Rhime and Lirr)
 	# ---- the house ships Nacre, Verdane and Aurelline
-	# Nacre: in a fold the coils on its flanks stand out turn by turn, winding as they go, off the lit drum inside; the gills down
-	# the prow ripple with it and lean into a turn, the prow's two slabs part on its throat, which lights when it fires
-	"house:nacre": {"glb": "nacre",
-		"box": AABB(Vector3(-4.177, -3.535, -7.515), Vector3(8.337, 7.061, 15.021)), # (the first model's: play is unchanged)
-		"muzzles": [Vector3(0, 0, -7.6)],
+	# Nacre (since 2026-12-29, the user's pick): four armour plates round a lit throat. In a fold they part, the hood up, the cheeks out,
+	# the keel down, over bands of light; they breathe, give a little when the great gun runs out, and the keel plates are its front feet
+	"house:nacre": {"glb": "nacre2",
 		"bells": ["Bell_L", "Bell_R", "Bell_C"],
-		"hide": {"LegF": "land", "LegB_*": "land"},
-		"glow": [[["Bell_*", "Bell_C"], 0.5, {"power": 1.4, "boost": 0.8}], [["Whorl_*", "Coil_*", "Hub_*"], 0.85, {"fold": 1.0, "idle": 0.25}],
-			[["Throat"], 0.6, {"fold": 1.5, "fire": 2.4, "idle2": 0.3}]],
-		"flare": [["Throat", Vector3(0, 0, -1.25), "fire", Color(1.0, 0.35, 0.6), 2.6, 0.1]],
+		"hide": {"Leg_*": "land", "VentGlow": "fold"},
+		"muzzles": [Vector3(0, 0, -6.95)],
+		"glow": [[["Bell_*", "Bell_C"], 0.5, {"power": 1.4, "boost": 0.8}], [["VentGlow"], 0.0, {"fold": 1.8}],
+			[["Throat"], 0.75, {"fold": 1.2, "fire": 2.0, "idle2": 0.25}]],
+		"flare": [["Throat", Vector3(0, 0, -1.0), "fire", Color(1.0, 0.35, 0.6), 2.4, 0.1]],
 		"moves": {
-			"Whorl_*": [["slide", "fold", Vector3(0.62, 0, 0)], ["turn", "fold", Vector3.RIGHT, 0.2], ["slide", "idle", Vector3(0.05, 0, 0)]],
-			"Coil_*": [["slide", "fold", Vector3(0.5, 0, 0), 0.15, 1.0], ["turn", "fold", Vector3.RIGHT, 0.3, 0.1, 1.0], ["slide", "idle", Vector3(0.04, 0, 0)]],
-			"Hub_*": [["slide", "fold", Vector3(0.36, 0, 0), 0.3, 1.0], ["turn", "fold", Vector3.RIGHT, 0.5, 0.2, 1.0], ["slide", "idle", Vector3(0.03, 0, 0)]],
-			"GillA_*": [["slide", "fold", Vector3(0.34, 0, 0.1), 0.0, 0.7], ["slide", "turn", Vector3(0.12, 0, 0)], ["slide", "idle", Vector3(0.03, 0, 0)]],
-			"GillB_*": [["slide", "fold", Vector3(0.34, 0, 0.1), 0.3, 1.0], ["slide", "turn", Vector3(0.12, 0, 0)], ["slide", "idle2", Vector3(0.03, 0, 0)]],
-			"JawU": [["turn", "fold", Vector3.RIGHT, 0.10], ["turn", "fire", Vector3.RIGHT, 0.06], ["turn", "recoil", Vector3.RIGHT, 0.05]],
-			"JawD": [["turn", "fold", Vector3.RIGHT, -0.10], ["turn", "fire", Vector3.RIGHT, -0.06], ["turn", "recoil", Vector3.RIGHT, -0.05]],
-			"Throat": [["slide", "fire", Vector3(0, 0, -0.3)], ["slide", "recoil", Vector3(0, 0, 0.2)]],
-			"VaneU_*": [["turn", "turn", Vector3.RIGHT, 0.12], ["turn", "snap", Vector3.RIGHT, 0.3], ["turn", "fold", Vector3.RIGHT, -0.17]],
-			"VaneD_*": [["turn", "turn", Vector3.RIGHT, 0.12], ["turn", "snap", Vector3.RIGHT, 0.3], ["turn", "fold", Vector3.RIGHT, 0.17], ["turn", "land", Vector3.RIGHT, 0.12]],
-			"Bell_*": [["turn", "turn", Vector3.UP, 0.14], ["swell", "power", Vector3(0.05, 0.05, 0)]],
-			"Bell_C": [["turn", "turn", Vector3.UP, 0.14], ["swell", "power", Vector3(0.05, 0.05, 0)]],
-			"LegF": [["turn", "land", Vector3.RIGHT, 1.605, 0.0, 0.9]],
-			"LegB_*": [["slide", "land", Vector3(0, -1.15, 0), 0.2, 1.0]],
+			"Hood": [["turn", "fold", Vector3.RIGHT, 0.12], ["turn", "fire", Vector3.RIGHT, 0.04], ["turn", "recoil", Vector3.RIGHT, 0.03], ["turn", "idle", Vector3.RIGHT, 0.006]],
+			"Cheek_*": [["turn", "fold", Vector3.UP, -0.13, 0.1, 1.0], ["turn", "fire", Vector3.UP, -0.03], ["turn", "turn", Vector3.UP, 0.014], ["turn", "snap", Vector3.UP, 0.03], ["turn", "idle2", Vector3.UP, -0.006]],
+			"Keel_*": [["turn", "fold", Vector3.RIGHT, -0.11, 0.2, 1.0], ["turn", "fire", Vector3.RIGHT, -0.02], ["slide", "land", Vector3(0, -0.235, 0), 0.0, 0.8]],
+			"Gun": [["slide", "fire", Vector3(0, 0, -0.5)], ["slide", "recoil", Vector3(0, 0, 0.35)]],
+			"Bell_*": [["turn", "turn", Vector3.UP, 0.10], ["swell", "power", Vector3(0.04, 0.04, 0)], ["slide", "power", Vector3(0, 0, 0.05)]],
+			"Bell_C": [["turn", "turn", Vector3.UP, 0.10], ["swell", "power", Vector3(0.04, 0.04, 0)], ["slide", "power", Vector3(0, 0, 0.05)]],
+			"Leg_*": [["slide", "land", Vector3(0, -1.485, 0), 0.1, 1.0]],
 		}},
 	# Verdane: in a fold its husks lift off beside the garden, one pair after the other, over rows of green light; four engines on
 	# gimbals, the wedges at the stern roll it, two light guns slide out of the belt, the belly opens for its two fighters
