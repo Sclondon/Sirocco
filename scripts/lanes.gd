@@ -60,7 +60,7 @@ const HOUSE_GLOW := {
 	"Vael": Color(0.55, 1.0, 0.95), "Ossuren": Color(1.0, 0.85, 0.45), "Aurelline": Color(1.0, 0.75, 0.3),
 	"Karst": Color(1.0, 0.25, 0.1), "Verdane": Color(0.55, 1.0, 0.5), "Sable": Color(0.6, 0.4, 1.0),
 	"Rhime": Color(0.75, 0.9, 1.0), "Solenne": Color(1.0, 1.0, 0.95), "Rusk": Color(1.0, 0.5, 0.15),
-	"Lirr": Color(0.8, 0.95, 1.0), "Nacre": Color(1.0, 0.6, 0.7), "Astrel": Color(0.4, 0.4, 1.0),
+	"Lirr": Color(1.0, 0.36, 0.12), "Nacre": Color(1.0, 0.6, 0.7), "Astrel": Color(0.4, 0.4, 1.0),
 	"Corith": Color(1.0, 0.88, 0.55),
 }
 const THRONE := "Corith" # the one house outside the four factions that keeps warships, at home only
@@ -627,7 +627,9 @@ func step(delta: float) -> void:
 		var r: Dictionary = routes[g["route"]]
 		g["d"] = float(g["d"]) + float(g["dir"]) * float(g["speed"]) * delta
 		if r["loop"]:
-			g["d"] = fposmod(float(g["d"]), float(r["len"]))
+			if float(g["d"]) > float(r["len"]) or float(g["d"]) < 0.0:
+				g["d"] = fposmod(float(g["d"]), float(r["len"]))
+				_redress(g) # (a home patrol's trip is a lap: it never comes to a route's end, and kept the old side's ships for good)
 		elif float(g["d"]) > float(r["len"]) or float(g["d"]) < 0.0:
 			_turnout(g)
 	_overtake(delta)

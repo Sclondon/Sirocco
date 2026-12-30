@@ -52,17 +52,30 @@ func _run() -> void:
 			var mi := (o["node"] as Node3D).find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 			var tex := String((mi.material_override as StandardMaterial3D).albedo_texture.resource_path).get_file()
 			print("STATION ", Data.system_name(int(o["sys"])), " faction ", Data.faction_name(int(o["sys"])), " palette ", tex)
-	# a forced re-dress: a patrol told it set out for another side takes its own side's ships again at its trip's end
+	# a change of hands: every home goes to the next side, and each patrol out of sight must fly that side's ships within
+	# a few laps or trips (the home patrols too: they circle, and never did until 2026-12-29); then all goes back
+	var held := Data.held.duplicate()
+	for s in Data.SYSTEMS.size():
+		if Data.system_faction(s) >= 0:
+			Data.held[s] = (Data.system_faction(s) + 1) % Data.FACTIONS.size()
+	main.ship.position = Vector3(0.0, 0.0, 60000.0) # (nobody watching: no ship is drawn as a model)
+	main.cam.global_position = main.ship.position
+	for i in 2400:
+		lanes.step(0.25)
+	var old := 0
+	var seen := 0
 	for g in lanes.groups:
-		if g["kind"] == "patrol" and not g["had"]:
-			var was: Dictionary = g["members"][0]
-			g["fac"] = 99
-			lanes._redress(g)
-			await process_frame
-			print("REDRESS ", "ok" if g["fac"] != 99 and g["members"][0] != was else "FAIL")
-			if g["fac"] == 99:
-				fails += 1
-			break
+		if g["kind"] == "patrol" and int(g["home"]) >= 0 and Data.system_faction(int(g["home"])) >= 0:
+			seen += 1
+			var want: Array = lanes.fleet_for(int(g["home"]))
+			if not (g["members"][0]["col"] as Color).is_equal_approx(want[0]) or String(g["members"][0]["model"]) != String(want[1][0]):
+				old += 1
+	print("REDRESS ", "ok" if old == 0 and seen > 0 else "FAIL", " (%d patrols, %d still the old side's)" % [seen, old])
+	if old > 0 or seen == 0:
+		fails += 1
+	Data.held = held
+	for i in 2400:
+		lanes.step(0.25)
 	# the sheet: one patrol a row, in formation, seen three-quarters from the front
 	var seats := []
 	for f in Data.FACTIONS.size():

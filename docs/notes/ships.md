@@ -108,7 +108,9 @@ out (`"bays"`), four legs. 14 m tall, 5.27 long, 3.14 wide (was 5.1, 3.2). GPU +
   - **Rhime** (`tools/build_rhime.py`, `bake_rhime.py`; 5,526 triangles, 18 parts): an icebreaker of frosted slabs with icicles. The four bow
     slabs break apart on blue light in a fold; the side decks bank it; the bridge is a turret that looks where it turns, its two
     prongs the guns; four legs.
-  - **Lirr** (`tools/build_lirr.py`, `bake_lirr.py`; 7,312 triangles, 26 parts): black stone with four crystals strapped along its back (opaque: their
+  - **Lirr** (`tools/build_lirr.py`, `bake_lirr.py`; 7,312 triangles, 26 parts): **now** (2026-12-29, Lirr on Karst's side) dark iron near
+    Karst's with ember red-orange crystals and iron ribs, the maps only, same model and `_far`; the violet paint is kept in
+    `art/ship/houses/lirr/v2/retired_violet/`. Colours Claude's. As first painted: black stone with four crystals strapped along its back (opaque: their
     facets are painted, their glow pure violet: a white one burnt out in a fold). In a fold they rise from their cradles one after another and blaze, and the copper ribs lift like
     gills; ribs and stern flaps steer; the domes tip up off a lance each to fire; four legs.
 - `tools/tube_fit.gd` flies hulls through a highliner tube at rest and spread as in a fold and measures their reach (fails 0:
@@ -133,7 +135,7 @@ version. Moves, numbers and paint Claude's picks. In game: `tools/rig_shots.gd -
   turning violet heart, all slots lit (the strips fore and aft glow at rest as well); in a turn they slip past each other; the crown breathes; blades run out of the
   bow corners to fire; it lands on splayed feet. 14 m tall as before, 3.0 wide (was 3.3). The slots fore and aft are the lit
   ones (the painting shows one lit, one dark).
-- **Astrel** (`astrel`, sheet v3/12; 8,258 triangles, 16 parts): rings, clamps, blocks and the even fill light kept in idea
+- **Astrel, retired 2026-12-29** (the ship in play is `astrel2`: "Nacre and Astrel since 2026-12-29") (`astrel`, sheet v3/12; 8,258 triangles, 16 parts): rings, clamps, blocks and the even fill light kept in idea
   from `build_house_scripted.py`; tilts and sizes now fitted to the painting (true circles: up to 90 px of 2688 off, since
   the painting's are not). In a fold the joints let go, the inner rings draw in and all three tumble round the ball, which
   opens in eight along its seams; the cage leans in a turn while the ball looks ahead; a lens runs out of the bow port to
@@ -189,7 +191,7 @@ flies them. Same size (15 m, fitted to 7 as your hull). Shapes, moves, paint and
 - **Their sheets are one painted scene each, not turnarounds**: `tools/scene_look.py` stands a camera where the painter stood
   (`VIEWS`) and adds the sides, `tools/scene_compare.py` lays them beside the sheet. What the painting hides (the far
   side, the belly, the stern of Nacre) is made up to suit. `tools/ship_tiles.py`: courses of tiles and plates for the painters.
-- **Nacre** (`nacre`, v2 sheet 11; 9,494 triangles, 24 parts; second pass the same day after the coordinator's look: "brown
+- **Nacre, retired 2026-12-29** (the ship in play is `nacre2`: "Nacre and Astrel since 2026-12-29") (`nacre`, v2 sheet 11; 9,494 triangles, 24 parts; second pass the same day after the coordinator's look: "brown
   brick", "boxy"): `tools/build_nacre.py`, `bake_nacre.py`; sources `art/ship/houses/nacre/v2/`. The shell is one log spiral worked
   out in code (`R`, `X`, `over`, `outer`, `section`): the outer turn is the hull, round in section, its plates swelling between ribs
   that lag over the back (`SWEEP`); the next three stand on each flank inside one another, seen from behind too. In a fold they
@@ -215,6 +217,13 @@ flies them. Same size (15 m, fitted to 7 as your hull). Shapes, moves, paint and
   533, 487, 482). `NS=256 ES=128 RDO=4 sh tools/ship_import.sh nacre`, `NS=256` for the other two; `far_cull` and `far_ratio` in the
   bake lighten the one-mesh version. Shots leave their guns by the row's `"muzzles"`; the row's `"box"` is the first model's, so
   hits, beam and fit are as they were.
+
+### Release 5k (2026-12-29)
+- The new Nacre and Astrel play with their own, slimmer boxes, not the old wide ones (the coordinator's call): harder to hit, and they pass closer.
+- Past every house twice, the same evening under the same load: 163 MB of graphics memory at the peak in 5i, 167 in 5j, 160 in 5k. The number moves
+  by ~15 MB with how busy the PC is (planet maps come and go later), so measure old and new side by side, never against an old log.
+- Home patrols circle and never reach a route's end: they take a new side's ships at the end of a lap (`Lanes.step`).
+- The `create_frustum_points` error a landing clip prints is the engine's light culler; every hull prints it, the Drifter too.
 
 ### What the rebuilt ships cost on a phone (release 5i against 5h, 2026-12-26)
 - **Traffic ships' materials are held for the session (`Models._hull_mats`), and that is fine.** Flown past every house twice: 146 MB
@@ -294,6 +303,59 @@ marble blocks, gold-edged black bands, bronze clamps, a blue sphere with violet 
 faint even fill in the glow map so they read pale in the game's warm light). Don't run build_fighter on those two:
 its projection smeared them (their `scripted`/`core` rows are only that old path's).
 Textures capped from the start in each `.import` (colour 512, normal and glow 256, lossy 0.8).
+
+## Nacre and Astrel since 2026-12-29
+
+The user picked from round two below: "A and c", Nacre A (from the Bloom) and Astrel C (from the Dividers). Built as shown, but
+Nacre's stern, which was a bottle neck, is an engine block that flows from the hull (the coordinator). Moves, paint, sizes: Claude's.
+- **Nacre** (`nacre2`, 7,592 triangles, 14 parts; one-mesh 5,661; 15 m long, 4.2 wide, 3.8 tall): `tools/build_nacre2.py`. In a fold the
+  four plates part on their arms, hood up, cheeks out, keel down, over two bands of light; the great gun runs out of the lit throat to
+  fire and the plates give; it lands on its keel plates and two legs.
+- **Astrel** (`astrel2`, 5,932 triangles, 13 parts; one-mesh 4,015; 15 m long, 5.7 wide, 3.3 tall): `tools/build_astrel2.py`. The blade
+  hulls swing wide on their bearings in a fold, off the lit bay, and lean together into a turn; guns run out of the tips; four legs.
+- **How** (`tools/ship_finish.py`): the detailed ship of `ship_hull_kit.py` and a light one stand on the same hull curves; paint, glow and
+  relief are baked from the first into the second's maps (halves that mirror share their place). Then `NS=256 sh tools/ship_import.sh
+  nacre2`. `SHIP_CACHE=<dir>` keeps the bakes and `SHIP_REPAINT=1` with it repaints in 20 s: `look()` is judged in the game, whose warm
+  light turned the midnight brown and the pearl pink (both are painted cooler than the design). Two traps: Blender's bake draws the whole
+  scene once per detailed object, so they are joined first; the part of the glow map that lifts the paint is left off engine
+  mouths, or their rims flare with the throttle.
+- **Checks**: `tools/ship_clip.py -- nacre2` (parts running into each other at both ends of every move; its table copies the rig's,
+  change both), `tools/ship_winding.py`, `tools/house_lineup.gd` (houses side by side in game light; `--side=Vael` in that side's tint).
+- **Their box is their own** (no `"box"` in the rig rows): the first models' boxes, kept until now so that play did not change, were 8.3 x 7 m and
+  12.5 x 13 m round ships 4 to 6 m wide, and shots would have stopped in empty space. So both are smaller targets than before, like
+  Vael and Karst. Claude's pick.
+- **For films**: `art/ship/houses/<house>/v3/<name>_film.blend` (on this PC only; 3.6 and 4.4 million faces; `-- film_only` makes it
+  again): the detailed ship, procedural paint, every part under an empty at the game's pivot and name (`Hood`, `Cheek_R`, `Blade_R`...).
+- The ships before (`assets/models/ships/nacre.*`, `nacre_*`, `astrel.*`, `astrel_*`) stay on disk, out of the export; their start
+  screen pictures are in `art/ship/houses/<house>/v2/retired_start/`.
+
+## New Nacre and Astrel ships: how they were picked (2026-12-29)
+
+The user, 2026-12-29: "Can we redo nacre and astrels and make totally new designs". The same day they moved Astrel to
+Vael's side (Lirr to Karst's), so Astrel is deep blue, bronze and parchment. Three rough shapes
+a house, plain colours, no texture, no moving parts, not in the game. The ships in play are unchanged.
+**Round two** (the user, the same day, of the shapes below: "They aren't spaceshipy enough", then "Dont totally drop the
+shape inspiration it just shouldnt be so literal"; the coordinator's reading: first thought "spaceship", second thought the
+seed). The same six seeds as armed capital ships about 16 m long. The four not picked are retired, files kept.
+- Nacre: A, four unequal armour plates parting round a lit throat with the main gun; B, a frigate with grown outrigger
+  booms; C, a nursery carrier, ribs closing over a lit hold in a four-boom frame. Astrel: A, two hulls joined by a wrung,
+  lit waist over a straight keel; B, a dark glass in the fore deck between two armoured shoulders; C, a split bow, two
+  unequal blade hulls opening from one stern.
+- `tools/build_house_round2.py` (a function a design) on `tools/ship_hull_kit.py`: hulls lofted from a table of stations,
+  their plates, seams, trenches, bays, shut gun covers and grown layers cut into the skin as relief; open wells at bow and
+  stern for engines and guns. Pictures `<house>_designs_round2.png` and `v3_new_ships_in_their_factions_round2.png`. The six
+  `<name>_round2.blend` (0.8 to 1.3 million faces, 20 to 40 MB each) are on this PC only until one is picked; `save` rebuilds them.
+- Learned: dark or bronze squares in rows read as windows, so gun covers keep the hull's colour, in a groove; choose from
+  block outlines first (curved tapering twin hulls look like claws, round-ended ones like a bone).
+
+Round one, retired (files kept):
+- Nacre: A the Bloom, B the Antler, C the Egg Case. Astrel: A the Hourglass, B the Mirror, C the Dividers. All Claude's ideas.
+- `tools/build_house_sketches.py` (one function a design; its header has the command) on `tools/ship_sketch.py` (lofts,
+  lathes, distance-field skins, plain materials, the sheet's camera and light). Files `art/ship/houses/<house>/v3/`: a
+  .blend each (thinned to about 160,000 triangles; the pictures use the full mesh) and `<house>_designs.png`;
+  `art/ship/houses/v3_new_ships_in_their_factions.png` sets them beside the other two ships of their side.
+- Tried and dropped: a jellyfish bell for Nacre (its scalloped edges read as shells), a sundial blade on a dished deck for
+  Astrel (read as a sailing boat), three claws on the Mirror (one always stood in front of the pool).
 
 ## Fighters
 
