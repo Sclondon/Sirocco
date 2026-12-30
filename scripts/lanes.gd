@@ -627,7 +627,9 @@ func step(delta: float) -> void:
 		var r: Dictionary = routes[g["route"]]
 		g["d"] = float(g["d"]) + float(g["dir"]) * float(g["speed"]) * delta
 		if r["loop"]:
-			g["d"] = fposmod(float(g["d"]), float(r["len"]))
+			if float(g["d"]) > float(r["len"]) or float(g["d"]) < 0.0:
+				g["d"] = fposmod(float(g["d"]), float(r["len"]))
+				_redress(g) # (a home patrol's trip is a lap: it never comes to a route's end, and kept the old side's ships for good)
 		elif float(g["d"]) > float(r["len"]) or float(g["d"]) < 0.0:
 			_turnout(g)
 	_overtake(delta)
