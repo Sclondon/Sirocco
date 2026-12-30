@@ -218,6 +218,13 @@ flies them. Same size (15 m, fitted to 7 as your hull). Shapes, moves, paint and
   bake lighten the one-mesh version. Shots leave their guns by the row's `"muzzles"`; the row's `"box"` is the first model's, so
   hits, beam and fit are as they were.
 
+### Release 5k (2026-12-29)
+- The new Nacre and Astrel play with their own, slimmer boxes, not the old wide ones (the coordinator's call): harder to hit, and they pass closer.
+- Past every house twice, the same evening under the same load: 163 MB of graphics memory at the peak in 5i, 167 in 5j, 160 in 5k. The number moves
+  by ~15 MB with how busy the PC is (planet maps come and go later), so measure old and new side by side, never against an old log.
+- Home patrols circle and never reach a route's end: they take a new side's ships at the end of a lap (`Lanes.step`).
+- The `create_frustum_points` error a landing clip prints is the engine's light culler; every hull prints it, the Drifter too.
+
 ### What the rebuilt ships cost on a phone (release 5i against 5h, 2026-12-26)
 - **Traffic ships' materials are held for the session (`Models._hull_mats`), and that is fine.** Flown past every house twice: 146 MB
   of graphics memory at the peak in both builds, level at the end, no growth on the second lap. `Lanes` never let a seen design go
