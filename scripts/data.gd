@@ -727,7 +727,7 @@ const PLANETS := [
 	# 2026-12-23 by bake_worlds.gd to match its marble (the Ace's card): black-glass dunes with a thin crimson gleam on
 	# the crests, thin broken fissures glowing ember red ("veins": lava, so they glow on the night side) and a few hot
 	# specks; no orange plains, so it never reads as Mars. Last in the table so no planet changes index.
-	{"name": "Solferine", "map": "carmine", "dev": 2, "res": 3, "system": 12, "angle": 320.0, "orbit": 540.0, "radius": 54.0, "spice": true, "cheap": [8], "dear": [0, 5],
+	{"name": "Solferine", "map": "carmine", "dev": 2, "res": 3, "system": 12, "angle": 320.0, "orbit": 540.0, "radius": 54.0, "spice": true, "cheap": [13], "dear": [0, 5],
 		"look": {"gen": {"type": "desert", "plates": 11, "cont": 0.45, "mountains": 0.3, "hills": 0.2, "relief": 0.08, "crags": 0.03, "erg": 0.25, "massif_at": 0.86, "draa_n": 30, "bend": 0.07, "dune_k": 0.45, "slip_k": 0.35, "reg": 0.3,
 				"rock": Color(0.05, 0.008, 0.014), "salt": Color(0.16, 0.02, 0.035),
 				"glass": 1.0, "gleam": Color(0.95, 0.3, 0.32), "veins": 1.0, "vein_w": 0.035, "vein_f": 2.2, "specks": 1.0,

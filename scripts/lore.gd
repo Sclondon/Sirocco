@@ -43,7 +43,7 @@ const TEXT := {
 	# Lirr
 	"Cinder": "Seat of House Lirr. Crystal growers work beside the lava seas, using controlled cooling to produce glass of exceptional clarity. Even common windows are cut to exact dimensions.",
 	"Mire": "Its acid marshes support little permanent life, but specialist collectors gather resilient organisms beneath the cloud cover. Landing parties use sealed walkways to reach the few dry islands.",
-	"Cerule": "Spice harvesters work the shifting blue dunes, sorting each day's yield by hue. The rare spice is prized by navigators, who claim it improves judgement on long passages.",
+	"Cerule": "The dunes of Cerule support a spreading blue slime mold that produces the substance bearing the world's name. Cerule is one of four xenogenetic spices, a hyper-efficient and addictive organosubstance used as fertilizer, universal food and the backbone of the food factory planets.",
 	# Rhime
 	"Glacis": "Seat of House Rhime. Ice miners supply water and coolant to distant fleets. Families live in buried bunkers, where meals are traditionally shared in complete silence during storms.",
 	"Pale": "The ice giant's rings are a hazard to passing ships. Rhime prospectors once proposed a harvesting station, but the cost of maintaining it proved too high.",
